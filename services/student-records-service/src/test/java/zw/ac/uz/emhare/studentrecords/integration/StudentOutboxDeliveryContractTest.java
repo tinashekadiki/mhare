@@ -173,9 +173,7 @@ class StudentOutboxDeliveryContractTest {
 
   @Test
   void confirmedRosterCarriesTheAuthoritativeModuleAndAcademicSnapshot() {
-    registration.submit("Ready", NOW, 0);
-    registration.approveAcademically(UUID.randomUUID(), "Reviewed", NOW, 0);
-    registration.confirm(UUID.randomUUID(), "Confirmed", NOW, 0);
+    registration.complete(UUID.randomUUID(), "Registration completed", NOW, 0);
     service.enqueueRegistrationConfirmed(registration, List.of(registeredModule));
     var event =
         mapper.readValue(

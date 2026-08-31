@@ -171,7 +171,7 @@ class StudentConversionMigrationTest {
     }
 
     @Test
-    void requiresApprovalEvidenceBeforeRegistrationCanBeConfirmed() throws SQLException {
+    void requiresCompletionEvidenceBeforeRegistrationCanBeConfirmed() throws SQLException {
         ConversionFixture fixture = createConversionFixture();
         UUID registrationId = UUID.randomUUID();
         insertRegistration(fixture.studentId(), fixture, registrationId);
@@ -183,6 +183,20 @@ class StudentConversionMigrationTest {
                         registrationId));
 
         assertEquals("23514", exception.getSQLState());
+    }
+
+    @Test
+    void confirmsRegistrationWithoutManualAcademicApprovalEvidence() throws SQLException {
+        ConversionFixture fixture = createConversionFixture();
+        UUID registrationId = UUID.randomUUID();
+        UUID completingUserId = UUID.randomUUID();
+        insertRegistration(fixture.studentId(), fixture, registrationId);
+
+        execute(
+                "UPDATE registration_sessions SET status = 'CONFIRMED', submitted_at = now(), "
+                        + "confirmed_at = now(), confirmed_by_user_id = ? WHERE id = ?",
+                completingUserId,
+                registrationId);
     }
 
     private ConversionFixture createConversionFixture() throws SQLException {

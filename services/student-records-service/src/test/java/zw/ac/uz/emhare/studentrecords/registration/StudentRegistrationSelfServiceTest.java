@@ -142,7 +142,7 @@ class StudentRegistrationSelfServiceTest {
     }
 
     @Test
-    void studentCannotSubmitAnotherStudentsRegistration() {
+    void studentCannotCompleteAnotherStudentsRegistration() {
         UUID actorUserId = UUID.randomUUID();
         UUID registrationId = UUID.randomUUID();
         StudentProfile authenticatedStudent = mock(StudentProfile.class);
@@ -158,7 +158,7 @@ class StudentRegistrationSelfServiceTest {
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> registrationService.submitForUser(registrationId, 0, actorUserId));
+                () -> registrationService.completeForUser(registrationId, 0, actorUserId));
 
         assertEquals("Registration does not belong to the authenticated student.", exception.getMessage());
     }

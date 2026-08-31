@@ -27,38 +27,28 @@ class RegistrationSessionTest {
     private static final UUID ACTOR = UUID.fromString("98f755af-cbd9-4dbf-9ac8-df1abc6c4e38");
 
     @Test
-    void requiresAcademicApprovalBeforeRegistryConfirmation() {
-        RegistrationSession registration = registration();
-
-        assertThrows(IllegalStateException.class, () -> registration.confirm(
-                ACTOR, "Registry checked the record.", INITIATED_AT.plusSeconds(60), 0));
-    }
-
-    @Test
-    void recordsTheGovernedSubmissionApprovalAndConfirmationLifecycle() {
+    void completesDraftWithoutManualApprovalStages() {
         RegistrationSession registration = registration();
 
         assertEquals(RegistrationStatus.DRAFT, registration.getStatus());
-        registration.submit("Student and curriculum reviewed.", INITIATED_AT.plusSeconds(60), 0);
-        assertEquals(RegistrationStatus.SUBMITTED, registration.getStatus());
-        registration.approveAcademically(
-                ACTOR, "Academic unit approved the Module load.", INITIATED_AT.plusSeconds(120), 0);
-        assertEquals(RegistrationStatus.ACADEMIC_APPROVED, registration.getStatus());
-        registration.confirm(
-                ACTOR, "Registry confirmed the registration.", INITIATED_AT.plusSeconds(180), 0);
+        registration.complete(
+                ACTOR,
+                "Student completed every required registration step.",
+                INITIATED_AT.plusSeconds(60),
+                0);
 
         assertEquals(RegistrationStatus.CONFIRMED, registration.getStatus());
         assertNotNull(registration.getSubmittedAt());
-        assertNotNull(registration.getAcademicApprovedAt());
+        assertEquals(null, registration.getAcademicApprovedAt());
         assertNotNull(registration.getConfirmedAt());
     }
 
     @Test
-    void rejectsBlankDecisionReasons() {
+    void rejectsBlankCompletionReasons() {
         RegistrationSession registration = registration();
 
-        assertThrows(IllegalArgumentException.class, () -> registration.submit(
-                "  ", INITIATED_AT.plusSeconds(60), 0));
+        assertThrows(IllegalArgumentException.class, () -> registration.complete(
+                ACTOR, "  ", INITIATED_AT.plusSeconds(60), 0));
     }
 
     private RegistrationSession registration() {

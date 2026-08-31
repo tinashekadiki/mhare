@@ -219,20 +219,11 @@ class StudentRegistrationGovernanceTest {
   }
 
   @Test
-  void confirmedRegistrationAlonePublishesTheDownstreamAcademicRoster() {
-    RegistrationSummary submitted =
-        service.submit(registration.getId(), 0, "  Staff submission evidence  ", actor);
-    assertEquals(RegistrationStatus.SUBMITTED, submitted.status());
-    assertEquals(NOW, submitted.submittedAt());
-    verify(outbox, never()).enqueueRegistrationConfirmed(any(), any());
-    RegistrationSummary approved =
-        service.approveAcademically(registration.getId(), 0, "Curriculum checked", actor);
-    assertEquals(RegistrationStatus.ACADEMIC_APPROVED, approved.status());
-    assertEquals(NOW, approved.academicApprovedAt());
-    verify(outbox, never()).enqueueRegistrationConfirmed(any(), any());
-    RegistrationSummary confirmed =
-        service.confirm(registration.getId(), 0, "Registry verified", UUID.randomUUID());
+  void completionAutomaticallyConfirmsAndPublishesTheDownstreamAcademicRoster() {
+    RegistrationSummary confirmed = service.complete(registration.getId(), 0, actor);
     assertEquals(RegistrationStatus.CONFIRMED, confirmed.status());
+    assertEquals(NOW, confirmed.submittedAt());
+    assertNull(confirmed.academicApprovedAt());
     assertEquals(NOW, confirmed.confirmedAt());
     verify(outbox)
         .enqueueRegistrationConfirmed(
@@ -243,58 +234,32 @@ class StudentRegistrationGovernanceTest {
                         && list.getFirst()
                             .getCurriculumModuleId()
                             .equals(compulsory.curriculumModuleId())));
-    verify(events, times(3)).save(any(RegistrationStatusEvent.class));
-    verify(outbox, times(3)).enqueueRegistrationActionNotification(eq(registration), anyString());
+    verify(events).save(any(RegistrationStatusEvent.class));
+    verify(outbox).enqueueRegistrationActionNotification(
+        registration,
+        "Registration for Semester one is complete and was confirmed automatically. No staff approval is required.");
   }
 
   @Test
-  void ownSubmissionRecordsSelfServiceEvidenceAndConfirmationRequiresModules() {
-    RegistrationSummary result = service.submitForUser(registration.getId(), 0, actor);
-    assertEquals("Submitted by the student through self-service.", result.statusReason());
-    service.approveAcademically(registration.getId(), 0, "Reviewed", actor);
+  void completionRequiresModulesAndCannotLeaveAPartialState() {
     when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
         .thenReturn(List.of());
     assertThrows(
         IllegalStateException.class,
-        () -> service.confirm(registration.getId(), 0, "Checked", actor));
-    assertEquals(RegistrationStatus.ACADEMIC_APPROVED, registration.getStatus());
+        () -> service.completeForUser(registration.getId(), 0, actor));
+    assertEquals(RegistrationStatus.DRAFT, registration.getStatus());
     verify(outbox, never()).enqueueRegistrationConfirmed(any(), any());
+    verifyNoInteractions(events);
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void rejectedAcademicOrRegistryDecisionRetainsReasonAndNeverPublishesRoster(boolean approved) {
-    registration.submit("Ready", NOW, 0);
-    if (approved) registration.approveAcademically(actor, "Academic review", NOW, 0);
-    RegistrationSummary result =
-        service.reject(registration.getId(), 0, "  Missing evidence  ", actor);
-    assertEquals(RegistrationStatus.REJECTED, result.status());
-    assertEquals("Missing evidence", result.statusReason());
-    verify(outbox)
-        .enqueueRegistrationActionNotification(eq(registration), contains("Missing evidence"));
-    verify(outbox, never()).enqueueRegistrationConfirmed(any(), any());
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"submit", "approve", "confirm", "reject"})
-  void staleDecisionVersionsDoNotProduceAuditOrIntegrationWrites(String action) {
-    if (!action.equals("submit")) registration.submit("Ready for review", NOW, 0);
-    if (action.equals("confirm")) registration.approveAcademically(actor, "Reviewed", NOW, 0);
+  @Test
+  void staleCompletionVersionsDoNotProduceAuditOrIntegrationWrites() {
     RegistrationStatus previousStatus = registration.getStatus();
     String previousReason = registration.getStatusReason();
     IllegalStateException error =
         assertThrows(
             IllegalStateException.class,
-            () -> {
-              switch (action) {
-                case "submit" -> service.submit(registration.getId(), 99, "Reason", actor);
-                case "approve" ->
-                    service.approveAcademically(registration.getId(), 99, "Reason", actor);
-                case "confirm" -> service.confirm(registration.getId(), 99, "Reason", actor);
-                case "reject" -> service.reject(registration.getId(), 99, "Reason", actor);
-                default -> throw new AssertionError(action);
-              }
-            });
+            () -> service.complete(registration.getId(), 99, actor));
     assertEquals(
         "Registration was changed by another user. Refresh before retrying.", error.getMessage());
     assertEquals(previousStatus, registration.getStatus());
@@ -315,18 +280,18 @@ class StudentRegistrationGovernanceTest {
     assertThrows(IllegalArgumentException.class, () -> service.listForUser(actor));
     assertThrows(
         IllegalArgumentException.class,
-        () -> service.submit(UUID.randomUUID(), 0, "Reason", actor));
+        () -> service.complete(UUID.randomUUID(), 0, actor));
     verifyNoInteractions(outbox, events);
   }
 
   @Test
-  void authenticatedStudentCannotSubmitAnotherStudentsRegistration() {
+  void authenticatedStudentCannotCompleteAnotherStudentsRegistration() {
     StudentProfile other = new StudentProfile("R260002", offer(actor));
     persisted(other);
     when(students.findByUserIdAndDeletedAtIsNull(actor)).thenReturn(Optional.of(other));
     assertThrows(
         IllegalArgumentException.class,
-        () -> service.submitForUser(registration.getId(), 0, actor));
+        () -> service.completeForUser(registration.getId(), 0, actor));
     assertEquals(RegistrationStatus.DRAFT, registration.getStatus());
     verifyNoInteractions(outbox, events);
   }
