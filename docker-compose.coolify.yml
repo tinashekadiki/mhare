@@ -6,14 +6,14 @@ x-java-build: &java-build
 
 x-service-environment: &service-environment
   JAVA_TOOL_OPTIONS: ${EMHARE_JAVA_OPTIONS:--Xms32m -Xmx256m -XX:+UseSerialGC}
-  EUREKA_DEFAULT_ZONE: http://emhare-discovery:${EUREKA_PASSWORD:?Set a URL-safe Eureka password}@discovery-server:8761/eureka/
+  EUREKA_DEFAULT_ZONE: http://emhare-discovery:${EUREKA_PASSWORD:?}@discovery-server:8761/eureka/
   EUREKA_PREFER_IP_ADDRESS: "true"
   OIDC_ISSUER_URI: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}
   EMHARE_SERVICE_DB_USER: emhare_service
-  EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:?Set the service database password}
+  EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:?}
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_USERNAME: emhare
-  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set the RabbitMQ password}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
   SPRING_DATA_REDIS_HOST: valkey
   OTEL_SDK_DISABLED: "true"
 
@@ -58,8 +58,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: emhare_admin
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set the Postgres administrator password}
-      EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:?Set the service database password}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+      EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:?}
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -74,7 +74,7 @@ services:
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: emhare
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set the RabbitMQ password}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
     volumes: [rabbitmq-data:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -93,8 +93,8 @@ services:
     image: rustfs/rustfs:latest
     restart: unless-stopped
     environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?Set the object storage access key}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set the object storage secret key}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
       RUSTFS_CONSOLE_ENABLE: "false"
     volumes: [rustfs-data:/data]
 
@@ -119,7 +119,7 @@ services:
     restart: unless-stopped
     environment:
       EUREKA_USERNAME: emhare-discovery
-      EUREKA_PASSWORD: ${EUREKA_PASSWORD:?Set a URL-safe Eureka password}
+      EUREKA_PASSWORD: ${EUREKA_PASSWORD:?}
       EUREKA_INSTANCE_HOSTNAME: discovery-server
       JAVA_TOOL_OPTIONS: ${EMHARE_JAVA_OPTIONS:--Xms32m -Xmx256m -XX:+UseSerialGC}
     healthcheck:
@@ -163,7 +163,7 @@ services:
       EMHARE_CLIENT_CREDENTIALS_ENABLED: "true"
       EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background
       ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
-      ADMISSIONS_SERVICE_CLIENT_SECRET: ${ADMISSIONS_SERVICE_CLIENT_SECRET:?Set the existing Admissions service client secret}
+      ADMISSIONS_SERVICE_CLIENT_SECRET: ${ADMISSIONS_SERVICE_CLIENT_SECRET:?}
       EMHARE_SERVICE_TOKEN_URI: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}/protocol/openid-connect/token
 
   api-gateway:
@@ -212,7 +212,7 @@ services:
       KEYCLOAK_BASE_URL: ${EMHARE_KEYCLOAK_BASE_URL:-https://egate.uz.ac.zw}
       KEYCLOAK_REALM: emhare
       CORE_IDENTITY_KEYCLOAK_CLIENT_ID: ${CORE_IDENTITY_KEYCLOAK_CLIENT_ID:-emhare-core-identity-provisioner}
-      CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET: ${CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET:?Set the existing provisioning client secret}
+      CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET: ${CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET:?}
       AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID: ${AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID:-emhare-authorization}
 
   dining-service:
