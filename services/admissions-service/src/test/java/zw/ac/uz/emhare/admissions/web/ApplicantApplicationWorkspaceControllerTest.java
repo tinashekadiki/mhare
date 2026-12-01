@@ -34,12 +34,8 @@ import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileComm
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreUserSummary;
-import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver;
 
-/**
- * Verifies applicant-owned profile fields that are governed by registration identity. @author
- * Tinashe K
- */
+/** Verifies editable draft names while retaining authenticated ownership. @author Tinashe K */
 @ExtendWith(MockitoExtension.class)
 class ApplicantApplicationWorkspaceControllerTest {
 
@@ -59,13 +55,12 @@ class ApplicantApplicationWorkspaceControllerTest {
         new ApplicantApplicationWorkspaceController(
             workspaceService,
             coreIdentityClient,
-            new ApplicantRegistrationIdentityResolver(),
             rollingWorkflowService,
             applicantDocumentPrefillService);
   }
 
   @Test
-  void saveProfile_shouldUseRegisteredNamesInsteadOfApplicantRequestFields() {
+  void saveProfile_shouldSaveApplicantReviewedNamesWithoutChangingLoginIdentity() {
     UUID applicationId = UUID.randomUUID();
     UUID userId = UUID.randomUUID();
     JwtAuthenticationToken authentication = new JwtAuthenticationToken(jwt());
@@ -90,7 +85,9 @@ class ApplicantApplicationWorkspaceControllerTest {
         new SaveOwnProfileRequest(
             "LOCAL",
             "Ms",
+            "Reviewed",
             "Middle",
+            "Document",
             LocalDate.of(2000, 1, 1),
             "FEMALE",
             "SINGLE",
@@ -111,8 +108,8 @@ class ApplicantApplicationWorkspaceControllerTest {
     ArgumentCaptor<UpdateApplicantProfileCommand> commandCaptor =
         ArgumentCaptor.forClass(UpdateApplicantProfileCommand.class);
     verify(workspaceService).saveOwnProfile(eq(applicationId), eq(userId), commandCaptor.capture());
-    assertEquals("Registered", commandCaptor.getValue().firstName());
-    assertEquals("Applicant", commandCaptor.getValue().lastName());
+    assertEquals("Reviewed", commandCaptor.getValue().firstName());
+    assertEquals("Document", commandCaptor.getValue().lastName());
   }
 
   @Test

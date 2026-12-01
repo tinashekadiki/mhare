@@ -51,6 +51,12 @@ class AdmissionsDocumentGovernanceTest {
   @Mock private ApplicationDocumentRequirementSnapshotRepository snapshots;
   @Mock private ApplicationTypeDocumentRequirementCategoryRepository categories;
   @Mock private ApplicationDocumentRepository documents;
+
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence
+          .ApplicantQualificationSittingRepository
+      sittings;
+
   @Mock private ApplicantIdentityNameCorrectionRepository corrections;
   @Mock private ApplicationProgrammeChoiceRepository choices;
   @Mock private DocumentsReportingClient client;

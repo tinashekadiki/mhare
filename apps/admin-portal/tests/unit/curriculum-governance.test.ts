@@ -391,7 +391,10 @@ describe("curriculum versions and guarded Module amendments", () => {
     };
     confirm.mockResolvedValue({ isConfirmed: true, value: "2026-12-31" });
     await render();
-    expect(wrapper.text()).toContain("Approved curriculum remains amendable");
+    expect(wrapper.text()).toContain("Approved curriculum is immutable");
+    expect(wrapper.text()).toContain("Create a new draft version");
+    for (const label of ["Edit", "Remove", "Add Module", "Approve curriculum"])
+      expect(wrapper.findAll("button").some((button) => button.text() === label)).toBe(false);
     await clickButton(wrapper, "Retire version");
     expect(writes()[0]).toEqual([
       "/api/academic/programme-versions/version/retire",
@@ -414,10 +417,10 @@ describe("curriculum versions and guarded Module amendments", () => {
       "Unavailable",
     );
   });
-  it("makes retired placements historical and hides amendment/approval actions", async () => {
+  it("makes retired placements immutable and hides amendment/approval actions", async () => {
     versions[0]!.status = "RETIRED";
     await render();
-    expect(wrapper.text()).toContain("Historical");
+    expect(wrapper.text()).toContain("Immutable");
     for (const label of ["Edit", "Remove", "Add Module", "Approve curriculum", "Retire version"])
       expect(wrapper.findAll("button").some((button) => button.text() === label)).toBe(false);
   });

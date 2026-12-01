@@ -3,6 +3,7 @@ import {
   request as playwrightRequest,
   test,
   type APIRequestContext,
+  type BrowserContext,
   type Page,
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
@@ -64,6 +65,7 @@ async function createKeycloakAdminRequestContext() {
 async function createFixture(): Promise<AcademicUiFixture> {
   const runId = randomUUID();
   const codeSuffix = runId.replaceAll("-", "").slice(0, 8).toUpperCase();
+  const independentApproverUserId = randomUUID();
   const username = `academic-ui-${runId}@example.test`;
   const keycloakAdmin = await createKeycloakAdminRequestContext();
   const createUserResponse = await keycloakAdmin.post(
@@ -86,9 +88,10 @@ async function createFixture(): Promise<AcademicUiFixture> {
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/roles/system-admin`,
   );
   expect(roleResponse.ok()).toBeTruthy();
+  const systemAdministratorRole = await roleResponse.json();
   const assignRoleResponse = await keycloakAdmin.post(
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}/role-mappings/realm`,
-    { data: [await roleResponse.json()] },
+    { data: [systemAdministratorRole] },
   );
   expect(assignRoleResponse.status()).toBe(204);
   await keycloakAdmin.dispose();
@@ -165,7 +168,7 @@ INSERT INTO programme_versions (id, programme_id, version_code, effective_from, 
 VALUES ('${fixture.programmeVersionId}', '${fixture.programmeId}', '${calendarYear}.1', DATE '${calendarYear}-01-01', 'DRAFT', now(), now(), '${userId}', 0);
 INSERT INTO curriculum_modules (id, programme_version_id, module_id, period_number, module_type, credit_value, minimum_mark_required, sort_order, created_at, updated_at, created_by_user_id, version)
 VALUES ('${fixture.curriculumModuleId}', '${fixture.programmeVersionId}', '${fixture.moduleId}', 1, 'COMPULSORY', 12.00, 50.00, 1, now(), now(), '${userId}', 0);
-UPDATE programme_versions SET status = 'APPROVED', approved_by_user_id = '${userId}', approved_at = now(), updated_at = now(), version = 1 WHERE id = '${fixture.programmeVersionId}';
+UPDATE programme_versions SET status = 'APPROVED', approved_by_user_id = '${independentApproverUserId}', approved_at = now(), updated_at = now(), version = 1 WHERE id = '${fixture.programmeVersionId}';
 `,
   );
   return fixture;
@@ -271,6 +274,8 @@ function executeSql(database: string, sql: string, tuplesOnly = false) {
 type AcademicCrudFixture = {
   userId: string;
   username: string;
+  checkerUserId: string;
+  checkerUsername: string;
   academicUnitId: string;
   academicUnitRootId: string;
   codeSuffix: string;
@@ -305,9 +310,10 @@ async function createProgrammeGuidanceFixture(): Promise<ProgrammeGuidanceFixtur
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/roles/system-admin`,
   );
   expect(roleResponse.ok()).toBeTruthy();
+  const systemAdministratorRole = await roleResponse.json();
   const assignRoleResponse = await keycloakAdmin.post(
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}/role-mappings/realm`,
-    { data: [await roleResponse.json()] },
+    { data: [systemAdministratorRole] },
   );
   expect(assignRoleResponse.status()).toBe(204);
   await keycloakAdmin.dispose();
@@ -348,11 +354,34 @@ async function createCrudFixture(): Promise<AcademicCrudFixture> {
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/roles/system-admin`,
   );
   expect(roleResponse.ok()).toBeTruthy();
+  const systemAdministratorRole = await roleResponse.json();
   const assignRoleResponse = await keycloakAdmin.post(
     `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}/role-mappings/realm`,
-    { data: [await roleResponse.json()] },
+    { data: [systemAdministratorRole] },
   );
   expect(assignRoleResponse.status()).toBe(204);
+  const checkerUsername = `academic-checker-${runId}@example.test`;
+  const createCheckerResponse = await keycloakAdmin.post(
+    `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users`,
+    {
+      data: {
+        username: checkerUsername,
+        email: checkerUsername,
+        firstName: "Academic",
+        lastName: "Checker",
+        enabled: true,
+        emailVerified: true,
+        credentials: [{ type: "password", value: testPassword, temporary: false }],
+      },
+    },
+  );
+  expect(createCheckerResponse.status()).toBe(201);
+  const checkerUserId = createCheckerResponse.headers().location!.split("/").at(-1)!;
+  const assignCheckerRoleResponse = await keycloakAdmin.post(
+    `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${checkerUserId}/role-mappings/realm`,
+    { data: [systemAdministratorRole] },
+  );
+  expect(assignCheckerRoleResponse.status()).toBe(204);
   await keycloakAdmin.dispose();
 
   const academicUnitTypeRootId = executeSql(
@@ -381,7 +410,15 @@ VALUES
   ('${academicUnitId}', '${academicUnitTypeLeafId}', '${academicUnitRootId}', 'CRD_${codeSuffix}', 'Department of Crud Operations', 'ACTIVE', now(), now(), '${userId}', 0);
 `,
   );
-  return { userId, username, academicUnitId, academicUnitRootId, codeSuffix };
+  return {
+    userId,
+    username,
+    checkerUserId,
+    checkerUsername,
+    academicUnitId,
+    academicUnitRootId,
+    codeSuffix,
+  };
 }
 
 type CrudCreatedIds = {
@@ -425,15 +462,16 @@ WHERE NOT EXISTS (SELECT 1 FROM academic_units_aud audit WHERE audit.rev = revis
 COMMIT;
 `,
   );
-  const localUserId = executeSql(
-    "emhare_core_identity",
-    `SELECT id FROM users WHERE email = '${fixture.username}';`,
-    true,
-  ).trim();
-  if (localUserId) {
-    executeSql(
+  for (const username of [fixture.username, fixture.checkerUsername]) {
+    const localUserId = executeSql(
       "emhare_core_identity",
-      `
+      `SELECT id FROM users WHERE email = '${username}';`,
+      true,
+    ).trim();
+    if (localUserId) {
+      executeSql(
+        "emhare_core_identity",
+        `
 DELETE FROM user_role_assignments_aud WHERE user_id = '${localUserId}';
 DELETE FROM user_role_assignments WHERE user_id = '${localUserId}';
 DELETE FROM login_events_aud WHERE user_id = '${localUserId}';
@@ -441,16 +479,17 @@ DELETE FROM login_events WHERE user_id = '${localUserId}';
 DELETE FROM users_aud WHERE id = '${localUserId}';
 DELETE FROM users WHERE id = '${localUserId}';
 `,
-    );
+      );
+    }
   }
   const keycloakAdmin = await createKeycloakAdminRequestContext();
-  await keycloakAdmin.delete(
-    `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${fixture.userId}`,
-  );
+  for (const userId of [fixture.userId, fixture.checkerUserId]) {
+    await keycloakAdmin.delete(`${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}`);
+  }
   await keycloakAdmin.dispose();
 }
 
-async function loginWithKeycloak(page: Page, fixture: AcademicUiFixture) {
+async function loginWithKeycloak(page: Page, fixture: { username: string }) {
   await page.locator("#username").fill(fixture.username);
   await page.locator("#password").fill(testPassword);
   await page.locator("#kc-login").click();
@@ -1187,8 +1226,11 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
       await programmeSearch.press("Escape");
       await expect(
-        page.getByText("Approved curriculum remains amendable", { exact: true }),
+        page.getByText("Approved curriculum is immutable", { exact: true }),
       ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
       await expect(page.getByText("Year 1 · Semester 1", { exact: true })).toBeVisible();
       await expect(
         page.getByText("Programming Fundamentals", { exact: true }).first(),
@@ -1297,9 +1339,11 @@ test.describe("Academic Setup operational UI", () => {
 
   test("creates a Module, a programme, and its curriculum mapping end-to-end through the operator UI", async ({
     page,
+    browser,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     let fixture: AcademicCrudFixture | null = null;
+    let checkerContext: BrowserContext | null = null;
     const created: CrudCreatedIds = {};
     try {
       fixture = await createCrudFixture();
@@ -1502,7 +1546,8 @@ test.describe("Academic Setup operational UI", () => {
         versionDrawer.getByRole("button", { name: "Create draft version" }).click(),
       ]);
       expect(versionResponse.ok()).toBeTruthy();
-      created.programmeVersionId = (await versionResponse.json()).id;
+      const createdProgrammeVersion = await versionResponse.json();
+      created.programmeVersionId = createdProgrammeVersion.id;
       await expect(
         page.getByText("Draft curriculum version created", { exact: true }),
       ).toBeVisible();
@@ -1541,48 +1586,70 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page.getByText(moduleName, { exact: true }).first()).toBeVisible();
       await expect(page.getByText("Year 2 · Semester 2", { exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Approve curriculum" }).click();
+      const makerAccessToken = await page.evaluate(() => {
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (!key?.startsWith("oidc.user:")) continue;
+          const stored = localStorage.getItem(key);
+          if (!stored) continue;
+          const accessToken = (JSON.parse(stored) as { access_token?: string }).access_token;
+          if (accessToken) return accessToken;
+        }
+        return null;
+      });
+      expect(makerAccessToken).toBeTruthy();
+      const makerApi = await playwrightRequest.newContext({
+        baseURL: "http://localhost:8080",
+        extraHTTPHeaders: { Authorization: `Bearer ${makerAccessToken}` },
+      });
+      const sameMakerApprovalResponse = await makerApi.post(
+        `/api/academic/programme-versions/${created.programmeVersionId}/approve`,
+        { data: { expectedVersion: createdProgrammeVersion.version } },
+      );
+      expect(sameMakerApprovalResponse.ok()).toBeFalsy();
+      expect(await sameMakerApprovalResponse.text()).toContain(
+        "creator cannot approve the same version",
+      );
+      await makerApi.dispose();
+
+      checkerContext = await browser.newContext();
+      const checkerPage = await checkerContext.newPage();
+      await checkerPage.goto(`/operations/curriculum?programmeId=${created.programmeId}`);
+      await checkerPage.locator("#username").fill(fixture.checkerUsername);
+      await checkerPage.locator("#password").fill(testPassword);
+      await checkerPage.locator("#kc-login").click();
+      await checkerPage.waitForURL(/\/operations\/curriculum.*/, { timeout: 30_000 });
+      await checkerPage.waitForLoadState("networkidle");
+      await expect(checkerPage.getByText(`Version ${versionCode}`)).toBeVisible();
+      await checkerPage.getByRole("button", { name: "Approve curriculum" }).click();
       const [approveResponse] = await Promise.all([
-        page.waitForResponse((response) =>
+        checkerPage.waitForResponse((response) =>
           response
             .url()
             .endsWith(`/api/academic/programme-versions/${created.programmeVersionId}/approve`),
         ),
-        page.locator("button.swal2-confirm").click(),
+        checkerPage.locator("button.swal2-confirm").click(),
       ]);
-      expect(approveResponse.ok()).toBeTruthy();
-      await expect(page.getByText("Curriculum version approved", { exact: true })).toBeVisible();
+      expect(approveResponse.ok(), await approveResponse.text()).toBeTruthy();
       await expect(
-        page.getByText("Approved curriculum remains amendable", { exact: true }),
+        checkerPage.getByText("Curriculum version approved", { exact: true }),
       ).toBeVisible();
+      await checkerContext.close();
+      checkerContext = null;
 
-      const curriculumRow = page.getByRole("row").filter({ hasText: moduleCode });
-      await curriculumRow.getByRole("button", { name: "Edit" }).click();
-      const amendmentDrawer = page.getByRole("region", { name: `Amend ${moduleCode}` });
+      await page.reload();
       await expect(
-        amendmentDrawer.getByRole("heading", { name: `Amend ${moduleCode}` }),
+        page.getByText("Approved curriculum is immutable", { exact: true }),
       ).toBeVisible();
-      await amendmentDrawer.getByLabel("Minimum pass mark").fill("55");
-      await amendmentDrawer
-        .getByLabel("Amendment reason")
-        .fill("Approved by the curriculum committee after academic review.");
-      const [amendmentResponse] = await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response
-              .url()
-              .endsWith(
-                `/api/academic/programme-versions/${created.programmeVersionId}/curriculum/${created.curriculumModuleId}`,
-              ) && response.request().method() === "PUT",
-        ),
-        amendmentDrawer.getByRole("button", { name: "Save amendment" }).click(),
-      ]);
-      expect(amendmentResponse.ok()).toBeTruthy();
-      await expect(page.getByText("Curriculum Module amended", { exact: true })).toBeVisible();
-      await expect(curriculumRow.getByText("55.00%", { exact: true })).toBeVisible();
+      const curriculumRow = page.getByRole("row").filter({ hasText: moduleCode });
+      await expect(curriculumRow.getByText("Immutable", { exact: true })).toBeVisible();
+      await expect(curriculumRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      await expect(curriculumRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);
 
       // --- Activate the programme once its curriculum is approved ---
       await page.goto("/operations/programmes");
+      await page.getByPlaceholder("Search the current register").fill(programmeCode);
       const activatedProgrammeRow = page.getByRole("row").filter({ hasText: programmeCode });
       await expect(activatedProgrammeRow.getByText("DRAFT", { exact: true })).toBeVisible();
       await activatedProgrammeRow.getByRole("button", { name: "Activate" }).click();
@@ -1617,6 +1684,7 @@ test.describe("Academic Setup operational UI", () => {
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
     } finally {
+      await checkerContext?.close();
       await cleanupCrudFixture(fixture, created);
     }
   });

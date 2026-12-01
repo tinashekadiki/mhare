@@ -1,0 +1,513 @@
+package zw.ac.uz.emhare.coreidentity.authorization;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityDefinition;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityGrantCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityManifestCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateAssignmentCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationVersionPolicy;
+
+/** PostgreSQL lifecycle and effective user/group capability query. @author Tinashe K */
+@Testcontainers
+@Transactional
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@SpringBootTest(
+    properties = {
+      "eureka.client.enabled=false",
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "spring.task.scheduling.enabled=false",
+      "emhare.messaging.integration-enabled=false",
+      "emhare.identity-provisioning.keycloak.client-secret=isolated-test-secret"
+    })
+class AuthorizationEffectiveAccessPostgresqlTest {
+
+  @Container
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
+          .withDatabaseName("emhare_core_identity")
+          .withUsername("emhare_service")
+          .withPassword("emhare_test_password");
+
+  @DynamicPropertySource
+  static void database(DynamicPropertyRegistry registry) {
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .locations("classpath:db/migration")
+        .load()
+        .migrate();
+    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", POSTGRES::getUsername);
+    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Autowired AuthorizationGovernanceService governanceService;
+  @Autowired AuthorizationPolicyService policyService;
+  @Autowired JdbcTemplate jdbcTemplate;
+
+  @Test
+  void migratesTheApplicantRoleAsSelfServiceAccess() {
+    String applicantScopeType =
+        jdbcTemplate.queryForObject(
+            """
+            SELECT scope_slot.scope_type
+            FROM authorization_role_scope_slots scope_slot
+            JOIN authorization_role_versions role_version
+              ON role_version.id = scope_slot.role_version_id
+            JOIN authorization_role_bundles role_bundle
+              ON role_bundle.id = role_version.role_bundle_id
+            WHERE role_bundle.code = 'APPLICANT'
+              AND role_version.version_number = 1
+            """,
+            String.class);
+
+    assertThat(applicantScopeType).isEqualTo("SELF");
+  }
+
+  @Test
+  void publishesAndApprovesMixedRole_thenCombinesDirectUserAndGroupAssignments() {
+    UUID makerId = UUID.randomUUID();
+    UUID checkerId = UUID.randomUUID();
+    UUID userId = UUID.randomUUID();
+    UUID facultyId = UUID.randomUUID();
+    String groupPath = "/faculties/engineering/admissions";
+    AuthorizationRoleBundleSummary role =
+        governanceService.createRoleBundle(
+            new CreateRoleBundleCommand(
+                "POSTGRES_MIXED_ADMISSIONS",
+                "PostgreSQL mixed admissions",
+                "Integration-test role",
+                false,
+                "Initial integration-test version",
+                List.of(
+                    new ScopeSlotCommand(
+                        "institution",
+                        AuthorizationScopeType.INSTITUTION,
+                        true,
+                        "Institution review"),
+                    new ScopeSlotCommand(
+                        "faculty",
+                        AuthorizationScopeType.ACADEMIC_UNIT,
+                        true,
+                        "Faculty recommendation")),
+                List.of(
+                    new CapabilityGrantCommand("ADMISSIONS_APPLICATION_REVIEW", "institution"),
+                    new CapabilityGrantCommand("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", "faculty"))));
+    UUID versionId = role.versions().getFirst().id();
+    AuthorizationApprovalSummary publication =
+        governanceService.submitRoleVersion(versionId, makerId);
+    governanceService.decideApproval(publication.id(), checkerId, true, "Reviewed definition");
+
+    AuthorizationAssignmentSummary userAssignment =
+        governanceService.requestAssignment(
+            new CreateAssignmentCommand(
+                AuthorizationPrincipalType.USER,
+                userId.toString(),
+                role.id(),
+                null,
+                AuthorizationVersionPolicy.FLOATING,
+                Map.of("institution", "INSTITUTION", "faculty", facultyId.toString()),
+                Instant.parse("2026-09-01T00:00:00Z"),
+                null),
+            makerId);
+    approveAssignment(userAssignment.id(), checkerId);
+
+    AuthorizationAssignmentSummary groupAssignment =
+        governanceService.requestAssignment(
+            new CreateAssignmentCommand(
+                AuthorizationPrincipalType.GROUP,
+                groupPath,
+                role.id(),
+                null,
+                AuthorizationVersionPolicy.FLOATING,
+                Map.of("institution", "INSTITUTION", "faculty", facultyId.toString()),
+                Instant.parse("2026-09-01T00:00:00Z"),
+                null),
+            makerId);
+    approveAssignment(groupAssignment.id(), checkerId);
+
+    assertThat(governanceService.listAssignments(AuthorizationPrincipalType.GROUP, groupPath))
+        .singleElement()
+        .extracting(AuthorizationAssignmentSummary::status)
+        .isEqualTo("ACTIVE");
+
+    EffectiveAccessSummary access = policyService.effectiveAccess(userId, Set.of(groupPath));
+
+    assertThat(access.capabilityCodes())
+        .contains("ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+    assertThat(
+            access.allows(
+                "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+                AuthorizationScopeType.ACADEMIC_UNIT,
+                facultyId))
+        .isTrue();
+    assertThat(
+            access.allows(
+                "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+                AuthorizationScopeType.ACADEMIC_UNIT,
+                UUID.randomUUID()))
+        .isFalse();
+    assertThat(access.grants())
+        .extracting(EffectiveCapabilityGrant::assignmentId)
+        .contains(userAssignment.id(), groupAssignment.id());
+    assertThat(access.permissionEpoch()).isEqualTo(2);
+    assertThat(governanceService.listSyncEvents())
+        .filteredOn(
+            event ->
+                role.id().equals(event.aggregateId())
+                    || userAssignment.id().equals(event.aggregateId())
+                    || groupAssignment.id().equals(event.aggregateId()))
+        .hasSize(3);
+  }
+
+  @Test
+  void registersVersionedServiceManifestAndRetiresCapabilitiesMissingFromTheNextManifest() {
+    CapabilityDefinition review = capabilityDefinition("TEST_APPLICATION_REVIEW");
+    CapabilityDefinition recommend = capabilityDefinition("TEST_APPLICATION_RECOMMEND");
+
+    List<AuthorizationCapabilitySummary> initial =
+        governanceService.registerCapabilityManifest(
+            new CapabilityManifestCommand(" test-service ", "1", List.of(review, recommend)));
+    assertThat(initial)
+        .filteredOn(capability -> capability.serviceCode().equals("TEST_SERVICE"))
+        .extracting(AuthorizationCapabilitySummary::code)
+        .containsExactly("TEST_APPLICATION_RECOMMEND", "TEST_APPLICATION_REVIEW");
+
+    List<AuthorizationCapabilitySummary> refreshed =
+        governanceService.registerCapabilityManifest(
+            new CapabilityManifestCommand("TEST_SERVICE", "2", List.of(review)));
+    assertThat(refreshed)
+        .filteredOn(capability -> capability.code().equals("TEST_APPLICATION_REVIEW"))
+        .singleElement()
+        .satisfies(
+            capability -> {
+              assertThat(capability.assignable()).isTrue();
+              assertThat(capability.manifestVersion()).isEqualTo("2");
+            });
+    assertThat(refreshed)
+        .filteredOn(capability -> capability.code().equals("TEST_APPLICATION_RECOMMEND"))
+        .singleElement()
+        .extracting(AuthorizationCapabilitySummary::assignable)
+        .isEqualTo(false);
+
+    assertThatThrownBy(
+            () ->
+                governanceService.registerCapabilityManifest(
+                    new CapabilityManifestCommand("TEST_SERVICE", "3", List.of())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("cannot be empty");
+    assertThatThrownBy(
+            () ->
+                governanceService.registerCapabilityManifest(
+                    new CapabilityManifestCommand("TEST_SERVICE", "3", List.of(review, review))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("unique");
+    assertThatThrownBy(
+            () ->
+                governanceService.registerCapabilityManifest(
+                    new CapabilityManifestCommand("OTHER_SERVICE", "1", List.of(review))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("owned by TEST_SERVICE");
+  }
+
+  @Test
+  void versionsRolesAndValidatesHypotheticalScopeBindings() {
+    UUID makerId = UUID.randomUUID();
+    UUID checkerId = UUID.randomUUID();
+    UUID facultyId = UUID.randomUUID();
+    AuthorizationRoleBundleSummary role = createMixedRole("SIMULATION_ROLE");
+    UUID publishedVersionId = publishRole(role, makerId, checkerId);
+
+    List<EffectiveCapabilityGrant> hypothetical =
+        governanceService.hypotheticalGrants(
+            role.id(), null, Map.of("faculty", facultyId.toString()));
+    assertThat(hypothetical)
+        .extracting(EffectiveCapabilityGrant::capabilityCode)
+        .containsExactlyInAnyOrder(
+            "ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+    assertThat(hypothetical)
+        .filteredOn(grant -> grant.scopeType() == AuthorizationScopeType.INSTITUTION)
+        .singleElement()
+        .extracting(EffectiveCapabilityGrant::scopeId)
+        .isNull();
+    assertThat(hypothetical)
+        .filteredOn(grant -> grant.scopeType() == AuthorizationScopeType.ACADEMIC_UNIT)
+        .singleElement()
+        .extracting(EffectiveCapabilityGrant::scopeId)
+        .isEqualTo(facultyId);
+
+    assertThatThrownBy(
+            () -> governanceService.hypotheticalGrants(role.id(), publishedVersionId, Map.of()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("faculty");
+    assertThatThrownBy(
+            () ->
+                governanceService.hypotheticalGrants(
+                    role.id(), publishedVersionId, Map.of("faculty", "not-a-uuid")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("valid identifier");
+    assertThat(
+            governanceService.hypotheticalGrants(
+                role.id(), publishedVersionId, Map.of("faculty", "SELF")))
+        .filteredOn(grant -> grant.scopeType() == AuthorizationScopeType.ACADEMIC_UNIT)
+        .singleElement()
+        .extracting(EffectiveCapabilityGrant::scopeId)
+        .isNull();
+
+    AuthorizationRoleVersionSummary secondVersion =
+        governanceService.createRoleVersion(
+            role.id(),
+            new CreateRoleVersionCommand(
+                "Second immutable version", mixedScopeSlots(), mixedCapabilityGrants()));
+    assertThat(secondVersion.versionNumber()).isEqualTo(2);
+    assertThat(governanceService.getRoleBundle(role.id()).versions())
+        .extracting(AuthorizationRoleVersionSummary::versionNumber)
+        .containsExactly(2, 1);
+    assertThat(governanceService.listRoleBundles())
+        .extracting(AuthorizationRoleBundleSummary::code)
+        .contains("SIMULATION_ROLE");
+
+    assertThatThrownBy(() -> createMixedRole("SIMULATION_ROLE"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("already exists");
+    AuthorizationRoleBundleSummary unpublished = createMixedRole("UNPUBLISHED_SIMULATION_ROLE");
+    assertThatThrownBy(() -> governanceService.hypotheticalGrants(unpublished.id(), null, Map.of()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("no version");
+    AuthorizationRoleBundleSummary other = createMixedRole("OTHER_SIMULATION_ROLE");
+    UUID otherVersionId = publishRole(other, makerId, checkerId);
+    assertThatThrownBy(
+            () ->
+                governanceService.hypotheticalGrants(
+                    role.id(), otherVersionId, Map.of("faculty", facultyId.toString())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("does not belong");
+  }
+
+  @Test
+  void rejectsInvalidRoleDefinitionsAndIncompleteSubmission() {
+    assertThatThrownBy(
+            () ->
+                governanceService.createRoleBundle(
+                    new CreateRoleBundleCommand(
+                        "INCOMPLETE_ROLE",
+                        "Incomplete role",
+                        null,
+                        false,
+                        "No grants yet",
+                        List.of(),
+                        List.of())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("scope slot");
+
+    assertThatThrownBy(
+            () ->
+                governanceService.createRoleBundle(
+                    new CreateRoleBundleCommand(
+                        "UNKNOWN_CAPABILITY_ROLE",
+                        "Unknown capability role",
+                        null,
+                        false,
+                        "Invalid capability",
+                        List.of(
+                            new ScopeSlotCommand(
+                                "institution", AuthorizationScopeType.INSTITUTION, true, null)),
+                        List.of(
+                            new CapabilityGrantCommand(
+                                "NOT_REGISTERED_CAPABILITY", "institution")))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("not registered");
+
+    assertThatThrownBy(
+            () ->
+                governanceService.createRoleBundle(
+                    new CreateRoleBundleCommand(
+                        "UNKNOWN_SCOPE_ROLE",
+                        "Unknown scope role",
+                        null,
+                        false,
+                        "Invalid scope",
+                        List.of(
+                            new ScopeSlotCommand(
+                                "institution", AuthorizationScopeType.INSTITUTION, true, null)),
+                        List.of(
+                            new CapabilityGrantCommand(
+                                "ADMISSIONS_APPLICATION_REVIEW", "missing")))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("unknown scope slot");
+  }
+
+  @Test
+  void rejectsAndRevokesAssignmentsThroughIndependentMakerCheckerDecisions() {
+    UUID makerId = UUID.randomUUID();
+    UUID checkerId = UUID.randomUUID();
+    UUID roleRejectCheckerId = UUID.randomUUID();
+    AuthorizationRoleBundleSummary rejectedRole = createMixedRole("REJECTED_ROLE");
+    AuthorizationApprovalSummary roleApproval =
+        governanceService.submitRoleVersion(rejectedRole.versions().getFirst().id(), makerId);
+    AuthorizationApprovalSummary rejectedPublication =
+        governanceService.decideApproval(
+            roleApproval.id(), roleRejectCheckerId, false, "Definition needs work");
+    assertThat(rejectedPublication.status()).isEqualTo("REJECTED");
+
+    AuthorizationRoleBundleSummary role = createMixedRole("REVOCATION_ROLE");
+    publishRole(role, makerId, checkerId);
+    AuthorizationAssignmentSummary rejectedAssignment =
+        requestFloatingAssignment(role, UUID.randomUUID(), makerId);
+    AuthorizationApprovalSummary rejectedAssignmentRequest =
+        pendingApproval("ASSIGNMENT", rejectedAssignment.id());
+    governanceService.decideApproval(
+        rejectedAssignmentRequest.id(), checkerId, false, "Wrong academic unit");
+    assertThat(
+            governanceService.listAssignments(
+                AuthorizationPrincipalType.USER, rejectedAssignment.principalReference()))
+        .singleElement()
+        .extracting(AuthorizationAssignmentSummary::status)
+        .isEqualTo("REJECTED");
+
+    AuthorizationAssignmentSummary activeAssignment =
+        requestFloatingAssignment(role, UUID.randomUUID(), makerId);
+    AuthorizationApprovalSummary activation = pendingApproval("ASSIGNMENT", activeAssignment.id());
+    governanceService.decideApproval(activation.id(), checkerId, true, "Assignment verified");
+    AuthorizationApprovalSummary revocation =
+        governanceService.requestRevocation(activeAssignment.id(), makerId);
+    assertThatThrownBy(
+            () -> governanceService.decideApproval(revocation.id(), makerId, true, "Self approve"))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("different administrator");
+    AuthorizationApprovalSummary approvedRevocation =
+        governanceService.decideApproval(revocation.id(), checkerId, true, "Access removed");
+    assertThat(approvedRevocation.status()).isEqualTo("APPROVED");
+    assertThat(
+            governanceService.listAssignments(
+                AuthorizationPrincipalType.USER, activeAssignment.principalReference()))
+        .singleElement()
+        .extracting(AuthorizationAssignmentSummary::status)
+        .isEqualTo("REVOKED");
+    assertThat(governanceService.listSyncEvents())
+        .filteredOn(event -> event.aggregateId().equals(activeAssignment.id()))
+        .extracting(AuthorizationSyncSummary::actionCode)
+        .contains("ASSIGN_CLIENT_ROLE", "REMOVE_CLIENT_ROLE");
+    assertThatThrownBy(() -> governanceService.requestRevocation(activeAssignment.id(), makerId))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("active assignment");
+  }
+
+  @Test
+  void retriesPendingProjectionAndRejectsUnknownSynchronizationEvent() {
+    UUID makerId = UUID.randomUUID();
+    UUID checkerId = UUID.randomUUID();
+    AuthorizationRoleBundleSummary role = createMixedRole("SYNC_RETRY_ROLE");
+    publishRole(role, makerId, checkerId);
+    AuthorizationSyncSummary pending =
+        governanceService.listSyncEvents().stream()
+            .filter(event -> event.aggregateId().equals(role.id()))
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(governanceService.retrySync(pending.id()).status()).isEqualTo("PENDING");
+    assertThatThrownBy(() -> governanceService.retrySync(UUID.randomUUID()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("not found");
+  }
+
+  private void approveAssignment(UUID assignmentId, UUID checkerId) {
+    AuthorizationApprovalSummary approval =
+        governanceService.listPendingApprovals().stream()
+            .filter(request -> "ASSIGNMENT".equals(request.targetType()))
+            .filter(request -> assignmentId.equals(request.targetId()))
+            .findFirst()
+            .orElseThrow();
+    governanceService.decideApproval(approval.id(), checkerId, true, "Reviewed assignment");
+  }
+
+  private AuthorizationRoleBundleSummary createMixedRole(String code) {
+    return governanceService.createRoleBundle(
+        new CreateRoleBundleCommand(
+            code,
+            code.replace('_', ' '),
+            "Integration-test governed role",
+            false,
+            "Initial version",
+            mixedScopeSlots(),
+            mixedCapabilityGrants()));
+  }
+
+  private List<ScopeSlotCommand> mixedScopeSlots() {
+    return List.of(
+        new ScopeSlotCommand(
+            "institution", AuthorizationScopeType.INSTITUTION, true, "Institution-wide review"),
+        new ScopeSlotCommand(
+            "faculty", AuthorizationScopeType.ACADEMIC_UNIT, true, "Faculty recommendation"));
+  }
+
+  private List<CapabilityGrantCommand> mixedCapabilityGrants() {
+    return List.of(
+        new CapabilityGrantCommand("ADMISSIONS_APPLICATION_REVIEW", "institution"),
+        new CapabilityGrantCommand("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", "faculty"));
+  }
+
+  private UUID publishRole(AuthorizationRoleBundleSummary role, UUID makerId, UUID checkerId) {
+    UUID versionId = role.versions().getFirst().id();
+    AuthorizationApprovalSummary approval = governanceService.submitRoleVersion(versionId, makerId);
+    governanceService.decideApproval(approval.id(), checkerId, true, "Definition verified");
+    return versionId;
+  }
+
+  private AuthorizationAssignmentSummary requestFloatingAssignment(
+      AuthorizationRoleBundleSummary role, UUID principalId, UUID makerId) {
+    return governanceService.requestAssignment(
+        new CreateAssignmentCommand(
+            AuthorizationPrincipalType.USER,
+            principalId.toString(),
+            role.id(),
+            null,
+            AuthorizationVersionPolicy.FLOATING,
+            Map.of("institution", "INSTITUTION", "faculty", UUID.randomUUID().toString()),
+            null,
+            null),
+        makerId);
+  }
+
+  private AuthorizationApprovalSummary pendingApproval(String targetType, UUID targetId) {
+    return governanceService.listPendingApprovals().stream()
+        .filter(request -> targetType.equals(request.targetType()))
+        .filter(request -> targetId.equals(request.targetId()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private CapabilityDefinition capabilityDefinition(String code) {
+    return new CapabilityDefinition(
+        code,
+        code.replace('_', ' '),
+        "Integration-test semantic capability",
+        AuthorizationRiskLevel.ELEVATED,
+        Set.of(AuthorizationScopeType.INSTITUTION));
+  }
+}

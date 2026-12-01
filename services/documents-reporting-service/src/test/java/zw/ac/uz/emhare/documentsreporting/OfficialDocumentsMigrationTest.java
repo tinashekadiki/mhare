@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.documentsreporting;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -216,6 +217,104 @@ class OfficialDocumentsMigrationTest {
                     '30000000-0000-4000-8000-000000000002', now(), 'PENDING', now(), now(), 0
                 )
                 """)) {
+      assertEquals(1, insert.executeUpdate());
+    }
+  }
+
+  @Test
+  void acceptsOneVersionedPhotoBearingStudentIdentityCardDocument() throws SQLException {
+    String sourceCardId = "10000000-0000-4000-8000-000000000031";
+    insertStudentIdentityCardDocument(
+        "10000000-0000-4000-8000-000000000032", sourceCardId, "SID-R260001A-V1");
+
+    SQLException duplicate =
+        assertThrows(
+            SQLException.class,
+            () ->
+                insertStudentIdentityCardDocument(
+                    "10000000-0000-4000-8000-000000000033",
+                    sourceCardId,
+                    "SID-R260001A-V1-DUPLICATE"));
+
+    assertEquals("23505", duplicate.getSQLState());
+  }
+
+  @Test
+  void acceptsOneImmutableRegistrationReportSnapshotPerRequest() throws SQLException {
+    String requestId = "10000000-0000-4000-8000-000000000041";
+    insertRegistrationReport(
+        "10000000-0000-4000-8000-000000000042", requestId, "REG-REGISTRATION_PROGRESS-1");
+
+    SQLException duplicate =
+        assertThrows(
+            SQLException.class,
+            () ->
+                insertRegistrationReport(
+                    "10000000-0000-4000-8000-000000000043",
+                    requestId,
+                    "REG-REGISTRATION_PROGRESS-2"));
+
+    assertEquals("23505", duplicate.getSQLState());
+  }
+
+  private void insertRegistrationReport(String documentId, String requestId, String documentNumber)
+      throws SQLException {
+    try (PreparedStatement insert =
+        connection.prepareStatement(
+            """
+                INSERT INTO generated_documents (
+                    id, document_number, document_type, owner_user_id,
+                    source_progression_decision_version, source_registration_report_request_id,
+                    registration_report_type, registration_report_output_format,
+                    registration_report_scope_json, registration_report_columns_json,
+                    registration_report_rows_json, template_code, template_version, status,
+                    requested_at, generation_attempt_count, next_generation_attempt_at,
+                    created_at, updated_at, version)
+                VALUES (
+                    ?::uuid, ?, 'REGISTRATION_REPORT',
+                    '30000000-0000-4000-8000-000000000041', 1, ?::uuid,
+                    'REGISTRATION_PROGRESS', 'CSV', '{}'::jsonb,
+                    '[\"Student number\"]'::jsonb,
+                    '[{\"Student number\":\"R260001A\"}]'::jsonb,
+                    'REGISTRATION-REPORT-REGISTRATION_PROGRESS', 1, 'REQUESTED',
+                    now(), 0, now(), now(), now(), 0)
+                """)) {
+      insert.setString(1, documentId);
+      insert.setString(2, documentNumber);
+      insert.setString(3, requestId);
+      assertEquals(1, insert.executeUpdate());
+    }
+  }
+
+  private void insertStudentIdentityCardDocument(
+      String documentId, String sourceCardId, String documentNumber) throws SQLException {
+    try (PreparedStatement insert =
+        connection.prepareStatement(
+            """
+                INSERT INTO generated_documents (
+                    id, document_number, document_type, student_id, owner_user_id,
+                    student_number, programme_id, programme_version_id,
+                    source_progression_decision_version, source_student_identity_card_id,
+                    cardholder_name, programme_code, programme_name, academic_unit_code,
+                    academic_unit_name, photo_document_id, barcode_payload, issue_date, expiry_date,
+                    template_code, template_version, status, requested_at,
+                    generation_attempt_count, next_generation_attempt_at,
+                    created_at, updated_at, version)
+                VALUES (
+                    ?::uuid, ?, 'STUDENT_ID_CARD',
+                    '20000000-0000-4000-8000-000000000031',
+                    '30000000-0000-4000-8000-000000000031', 'R260001A',
+                    '40000000-0000-4000-8000-000000000031',
+                    '50000000-0000-4000-8000-000000000031', 1, ?::uuid,
+                    'Tariro Moyo', 'BSC-COMP', 'BSc Computer Science', 'SCI',
+                    'Faculty of Science', '60000000-0000-4000-8000-000000000031',
+                    'EMHARE:STUDENT:R260001A:V1', DATE '2026-09-02', DATE '2030-09-02',
+                    'OFFICIAL-STUDENT-IDENTITY-CARD', 1, 'REQUESTED', now(), 0, now(),
+                    now(), now(), 0)
+                """)) {
+      insert.setString(1, documentId);
+      insert.setString(2, documentNumber);
+      insert.setString(3, sourceCardId);
       assertEquals(1, insert.executeUpdate());
     }
   }

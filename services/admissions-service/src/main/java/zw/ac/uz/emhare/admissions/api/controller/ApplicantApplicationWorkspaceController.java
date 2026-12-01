@@ -42,8 +42,6 @@ import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultC
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
-import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver;
-import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver.ApplicantRegistrationIdentity;
 
 /** Applicant workspace and staff verification endpoints. @author Tinashe K */
 @RestController
@@ -52,19 +50,16 @@ public class ApplicantApplicationWorkspaceController {
 
   private final ApplicantApplicationWorkspaceService workspaceService;
   private final CoreIdentityClient coreIdentityClient;
-  private final ApplicantRegistrationIdentityResolver applicantRegistrationIdentityResolver;
   private final AdmissionsRollingWorkflowService rollingWorkflowService;
   private final ApplicantDocumentPrefillService documentPrefillService;
 
   public ApplicantApplicationWorkspaceController(
       ApplicantApplicationWorkspaceService workspaceService,
       CoreIdentityClient coreIdentityClient,
-      ApplicantRegistrationIdentityResolver applicantRegistrationIdentityResolver,
       AdmissionsRollingWorkflowService rollingWorkflowService,
       ApplicantDocumentPrefillService documentPrefillService) {
     this.workspaceService = workspaceService;
     this.coreIdentityClient = coreIdentityClient;
-    this.applicantRegistrationIdentityResolver = applicantRegistrationIdentityResolver;
     this.rollingWorkflowService = rollingWorkflowService;
     this.documentPrefillService = documentPrefillService;
   }
@@ -97,17 +92,15 @@ public class ApplicantApplicationWorkspaceController {
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
       @Valid @RequestBody SaveOwnProfileRequest request) {
-    ApplicantRegistrationIdentity registeredIdentity =
-        applicantRegistrationIdentityResolver.requireIdentity(authentication);
     return workspaceService.saveOwnProfile(
         applicationId,
         currentUser(authentication).user().id(),
         new UpdateApplicantProfileCommand(
             request.applicantCategoryCode(),
             request.titleCode(),
-            registeredIdentity.firstName(),
+            request.firstName(),
             request.middleNames(),
-            registeredIdentity.lastName(),
+            request.lastName(),
             request.dateOfBirth(),
             request.genderCode(),
             request.maritalStatusCode(),

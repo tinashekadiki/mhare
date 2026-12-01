@@ -56,6 +56,8 @@ class OfficialDocumentLifecycleTest {
   @Mock private ProgressionDecisionResultProjectionRepository results;
   @Mock private OfficialResultSlipPdfRenderer resultRenderer;
   @Mock private OfficialOfferLetterPdfRenderer offerRenderer;
+  @Mock private OfficialStudentIdentityCardPdfRenderer identityCardRenderer;
+  @Mock private RegistrationOperationalReportRenderer registrationReportRenderer;
   @Mock private DocumentVerificationOutboxService outbox;
   @Mock private S3Client s3;
   private OfficialDocumentGenerationWorker worker;
@@ -68,6 +70,8 @@ class OfficialDocumentLifecycleTest {
             results,
             resultRenderer,
             offerRenderer,
+            identityCardRenderer,
+            registrationReportRenderer,
             outbox,
             s3,
             new DocumentsStorageProperties(
@@ -225,7 +229,7 @@ class OfficialDocumentLifecycleTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"render", "bucket", "upload"})
-  void renderingOrStorageFailuresLeaveRetryableFailureAndDoNotPublishStoredEvidence(
+  void renderingOrStorageFailuresPersistRetryableFailureAndDoNotPublishStoredEvidence(
       String failure) {
     GeneratedDocument document = offer();
     when(documents.lockNextGenerationBatch(NOW)).thenReturn(List.of(document));
@@ -247,7 +251,7 @@ class OfficialDocumentLifecycleTest {
     assertThat(document.canRetry()).isTrue();
     assertThat(document.getLastFailureReason()).isNotBlank();
     verifyNoInteractions(outbox);
-    verify(documents, never()).saveAndFlush(any());
+    verify(documents).saveAndFlush(document);
     verify(s3, never()).createBucket(any(CreateBucketRequest.class));
   }
 

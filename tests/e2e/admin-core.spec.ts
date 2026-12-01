@@ -79,6 +79,20 @@ async function assignRealmRole(adminRequest: APIRequestContext, userId: string, 
   expect([204, 409]).toContain(response.status());
 }
 
+async function resetKeycloakPassword(adminRequest: APIRequestContext, userId: string) {
+  const response = await adminRequest.put(
+    `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}/reset-password`,
+    {
+      data: {
+        type: "password",
+        value: testPassword,
+        temporary: false,
+      },
+    },
+  );
+  expect(response.status()).toBe(204);
+}
+
 async function ensureSystemAdminUser(username: string) {
   const adminRequest = await createKeycloakAdminRequestContext();
   const createResponse = await adminRequest.post(
@@ -104,6 +118,7 @@ async function ensureSystemAdminUser(username: string) {
   expect([201, 409]).toContain(createResponse.status());
 
   const userId = await findKeycloakUserId(adminRequest, username);
+  await resetKeycloakPassword(adminRequest, userId);
   await assignRealmRole(adminRequest, userId, "system-admin");
   await adminRequest.dispose();
 }
@@ -131,6 +146,8 @@ async function ensureApplicantUser(username: string) {
     },
   );
   expect([201, 409]).toContain(createResponse.status());
+  const userId = await findKeycloakUserId(adminRequest, username);
+  await resetKeycloakPassword(adminRequest, userId);
   await adminRequest.dispose();
 }
 
@@ -159,6 +176,7 @@ async function ensureOperationalUser(username: string, roleName: string, lastNam
   expect([201, 409]).toContain(createResponse.status());
 
   const userId = await findKeycloakUserId(adminRequest, username);
+  await resetKeycloakPassword(adminRequest, userId);
   await assignRealmRole(adminRequest, userId, roleName);
   await adminRequest.dispose();
 }
@@ -1378,15 +1396,16 @@ test.describe("Core Identity authentication and RBAC", () => {
       }
       await route.fallback();
     });
-    await page.route("**/api/student-records/registrations/*/academic-approve", async (route) => {
+    await page.route("**/api/student-records/registrations/*/complete", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
           ...submittedRegistration,
-          status: "ACADEMIC_APPROVED",
-          statusReason: "Academic unit approved the Module load.",
-          academicApprovedAt: "2027-07-01T08:10:00Z",
+          status: "CONFIRMED",
+          automaticallyConfirmed: true,
+          statusReason: "Registration completed automatically.",
+          confirmedAt: "2027-07-01T08:10:00Z",
           version: 2,
         }),
       });
@@ -1429,13 +1448,14 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByText("STU-2027-0000191")).toBeVisible();
     await expect(page.getByText("ACC101 · 12 credits")).toBeVisible();
     await expect(page.getByText("ECO101 · 12 credits")).toBeVisible();
-    await expect(page.getByText("Academic review").first()).toBeVisible();
+    await expect(page.getByText("Legacy pending").first()).toBeVisible();
 
-    await page.getByRole("button", { name: "Academic approve" }).click();
-    await page.getByLabel("Decision reason").fill("Academic unit approved the Module load.");
-    await page.getByRole("button", { name: "Record academic approval" }).click();
-    await expect(page.getByText("Registration academic approved", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Registry confirm" })).toBeVisible();
+    await page.getByRole("button", { name: "Complete registration", exact: true }).click();
+    await page.getByLabel("Decision reason").fill("Student and Module selection verified.");
+    await page.getByRole("button", { name: "Complete registration", exact: true }).last().click();
+    await expect(page.getByText("Registration confirmed", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Registry confirm" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Academic approve" })).toHaveCount(0);
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
@@ -2600,6 +2620,22 @@ test.describe("Core Identity authentication and RBAC", () => {
           evaluationSummary: null,
           decisionReason: null,
         },
+        {
+          id: "9c229a7b-f6cd-469c-b4d4-ae9853435f0a",
+          programmeId: "8fe14efb-21ef-492a-9162-c356102fd26a",
+          programmeVersionId: "659bc138-2b0b-460f-afd5-041139d07f14",
+          programmeCode: "ALT",
+          programmeName: "Bachelor of Science Information Systems",
+          awardName: "Bachelor of Science",
+          owningAcademicUnitName: "Department of Computing",
+          programmeVersionCode: "2027",
+          choiceRank: 2,
+          choiceSource: "ADMISSIONS_REASSIGNMENT",
+          choiceStatus: "UNDER_ACADEMIC_REVIEW",
+          evaluationSummary:
+            "Admissions reassignment automatically qualified after lower choices were exhausted.",
+          decisionReason: null,
+        },
       ],
     };
     const documentRequirement = {
@@ -2880,6 +2916,18 @@ test.describe("Core Identity authentication and RBAC", () => {
           ],
           publications: [],
           auditHistory: [],
+          reassignmentHistory: [
+            {
+              id: "80d6313c-46aa-471d-90b4-e9befd5dc1c1",
+              rejectedProgrammeChoiceId: application.programmeChoices[0].id,
+              selectedProgrammeChoiceId: application.programmeChoices[1].id,
+              outcome: "INSTITUTION_ALTERNATIVE",
+              evidenceJson:
+                '{"policy":"ADR-0020","ordering":["ACADEMIC_DISTANCE_ASC","MINIMUM_POINTS_DESC"]}',
+              routedByUserId: "1273d682-fe79-4f15-984c-fc1290738e31",
+              routedAt: "2027-06-09T14:25:00Z",
+            },
+          ],
           blockers: [],
           availableActions: ["RETURN_ACADEMIC_RECOMMENDATION", "UPDATE_OFFER", "PUBLISH_AND_SEND"],
         }),
@@ -2950,6 +2998,19 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByRole("heading", { name: "Ruvimbo Moyo" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Personal and contact details" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Programme choices" })).toBeVisible();
+    await expect(page.getByText("Admissions reassignment", { exact: true })).toBeVisible();
+    const reassignmentHistoryPanel = page.getByRole("region", {
+      name: "Programme reassignment history",
+    });
+    await expect(
+      reassignmentHistoryPanel.getByRole("heading", { name: "Programme reassignment history" }),
+    ).toBeVisible();
+    await expect(page.getByText("Institution Alternative", { exact: true })).toBeVisible();
+    await expect(
+      reassignmentHistoryPanel.getByText("ALT · Bachelor of Science Information Systems", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(page.getByText("Step 5 of 6", { exact: true })).toBeVisible();
     await expect(page.getByText("Verify 1 qualification sitting", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Verify qualification" }).click();
@@ -3027,6 +3088,51 @@ test.describe("Core Identity authentication and RBAC", () => {
       path: testInfo.outputPath("inline-document-preview.png"),
       fullPage: true,
     });
+    // Bulk verification uses versioned writes and a single evidence confirmation.
+    let bulkDocumentDecision: Record<string, unknown> | null = null;
+    let progressionRechecked = false;
+    await page.route(`**/api/documents/uploads/${documentId}/verify`, async (route) => {
+      bulkDocumentDecision = route.request().postDataJSON();
+      await route.fulfill({ json: {} });
+    });
+    await page.route(
+      `**/api/admissions/applications/${applicationId}/verification/recheck`,
+      async (route) => {
+        progressionRechecked = true;
+        await route.fulfill({ json: {} });
+      },
+    );
+    await page.getByRole("button", { name: "Verify all details", exact: true }).click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Missing or rejected evidence, payment and duplicate checks are not overridden.",
+    );
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(bulkDocumentDecision).toBeNull();
+    expect(progressionRechecked).toBe(false);
+    await page.getByRole("button", { name: "Verify all details", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .locator("textarea.swal2-textarea")
+      .fill("All applicant evidence checked.");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Verify all details", exact: true })
+      .click();
+    await expect
+      .poll(() => bulkDocumentDecision)
+      .toEqual({ expectedVersion: 2, comment: "All applicant evidence checked." });
+    await expect
+      .poll(() => recordedQualificationDecision)
+      .toEqual({
+        decision: "VERIFIED",
+        reason: "All applicant evidence checked.",
+        expectedVersion: 3,
+      });
+    await expect.poll(() => progressionRechecked).toBe(true);
+    await page
+      .getByRole("dialog", { name: "Details verified", exact: true })
+      .getByRole("button", { name: "OK" })
+      .click();
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });

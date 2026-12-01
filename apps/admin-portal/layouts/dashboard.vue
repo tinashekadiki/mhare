@@ -22,6 +22,12 @@ const coreIdentityPermissions = [
   "CORE_AUDIT_READ",
   "CORE_WORKFLOW_MANAGE",
   "CORE_WORKFLOW_TASK",
+  "CORE_AUTHORIZATION_ROLE_MANAGE",
+  "CORE_AUTHORIZATION_ASSIGN",
+  "CORE_AUTHORIZATION_APPROVE",
+  "CORE_AUTHORIZATION_SYNC",
+  "ADMISSIONS_APPLICATION_REVIEW",
+  "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
 ];
 const navigationAccessByGroupLabel: Record<
   string,
@@ -97,6 +103,11 @@ const navigationGroups = [
         icon: "i-lucide-shield-check",
         to: "/operations/core",
       },
+      {
+        label: "Roles and access",
+        icon: "i-lucide-key-round",
+        to: "/operations/authorization",
+      },
     ],
   },
   {
@@ -132,6 +143,11 @@ const navigationGroups = [
         label: "Curriculum",
         icon: "i-lucide-list-tree",
         to: "/operations/curriculum",
+      },
+      {
+        label: "Registration rules",
+        icon: "i-lucide-list-checks",
+        to: "/operations/academic-registration-rules",
       },
     ],
   },
@@ -205,6 +221,11 @@ const navigationGroups = [
         icon: "i-lucide-notebook-tabs",
         to: "/operations/finance-accounts",
       },
+      {
+        label: "Registration clearance",
+        icon: "i-lucide-shield-check",
+        to: "/operations/finance-clearance-policies",
+      },
     ],
   },
   {
@@ -222,9 +243,29 @@ const navigationGroups = [
         to: "/operations/student-conversions",
       },
       {
+        label: "Student register",
+        icon: "i-lucide-contact-round",
+        to: "/operations/students",
+      },
+      {
         label: "Student registration",
         icon: "i-lucide-clipboard-list",
         to: "/operations/student-registrations",
+      },
+      {
+        label: "Registration policy",
+        icon: "i-lucide-calendar-range",
+        to: "/operations/registration-governance",
+      },
+      {
+        label: "Registration changes",
+        icon: "i-lucide-git-compare-arrows",
+        to: "/operations/registration-changes",
+      },
+      {
+        label: "Registration reports",
+        icon: "i-lucide-table-properties",
+        to: "/operations/registration-reports",
       },
     ],
   },

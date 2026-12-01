@@ -28,6 +28,7 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatusEvent;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirement;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirementCategory;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeSection;
 import zw.ac.uz.emhare.admissions.domain.model.EvaluationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.OfferCondition;
@@ -55,6 +56,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationEvaluati
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocumentRequirementCategoryRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocumentRequirementRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
@@ -80,6 +82,8 @@ public class AdmissionsSelectionOfferService {
   private final ApplicationTypeRepository applicationTypeRepository;
   private final ApplicationTypeDocumentRequirementRepository
       applicationTypeDocumentRequirementRepository;
+  private final ApplicationTypeDocumentRequirementCategoryRepository
+      applicationTypeDocumentRequirementCategoryRepository;
   private final ApplicationTypeSectionRepository applicationTypeSectionRepository;
   private final ApplicationRepository applicationRepository;
   private final ApplicationProgrammeChoiceRepository programmeChoiceRepository;
@@ -111,6 +115,8 @@ public class AdmissionsSelectionOfferService {
       AdmissionCycleArchiveSummaryRepository admissionCycleArchiveSummaryRepository,
       ApplicationTypeRepository applicationTypeRepository,
       ApplicationTypeDocumentRequirementRepository applicationTypeDocumentRequirementRepository,
+      ApplicationTypeDocumentRequirementCategoryRepository
+          applicationTypeDocumentRequirementCategoryRepository,
       ApplicationTypeSectionRepository applicationTypeSectionRepository,
       ApplicationRepository applicationRepository,
       ApplicationProgrammeChoiceRepository programmeChoiceRepository,
@@ -141,6 +147,8 @@ public class AdmissionsSelectionOfferService {
     this.applicationTypeRepository = applicationTypeRepository;
     this.applicationTypeDocumentRequirementRepository =
         applicationTypeDocumentRequirementRepository;
+    this.applicationTypeDocumentRequirementCategoryRepository =
+        applicationTypeDocumentRequirementCategoryRepository;
     this.applicationTypeSectionRepository = applicationTypeSectionRepository;
     this.applicationRepository = applicationRepository;
     this.programmeChoiceRepository = programmeChoiceRepository;
@@ -198,8 +206,11 @@ public class AdmissionsSelectionOfferService {
     applicationType.associateFeeStructure(
         financeFeeStructureId, financeFeeStructureCode, financeFeeStructureName);
     ApplicationType savedApplicationType = applicationTypeRepository.saveAndFlush(applicationType);
-    applicationTypeDocumentRequirementRepository.saveAllAndFlush(
-        defaultDocumentRequirements(savedApplicationType));
+    List<ApplicationTypeDocumentRequirement> documentRequirements =
+        defaultDocumentRequirements(savedApplicationType);
+    applicationTypeDocumentRequirementRepository.saveAllAndFlush(documentRequirements);
+    applicationTypeDocumentRequirementCategoryRepository.saveAllAndFlush(
+        defaultDocumentRequirementCategories(documentRequirements));
     applicationTypeSectionRepository.saveAllAndFlush(defaultSections(savedApplicationType));
     return ApplicationTypeSummary.from(savedApplicationType);
   }
@@ -223,13 +234,46 @@ public class AdmissionsSelectionOfferService {
       ApplicationType applicationType) {
     return List.of(
         new ApplicationTypeDocumentRequirement(
-            applicationType, "IDENTITY_DOCUMENT", "Identity document", true, 10),
+            applicationType, "NATIONAL_ID", "National ID", true, "PERSONAL_DETAILS", 10),
+        new ApplicationTypeDocumentRequirement(
+            applicationType,
+            "BIRTH_CERTIFICATE",
+            "Birth certificate",
+            true,
+            "PERSONAL_DETAILS",
+            20),
+        new ApplicationTypeDocumentRequirement(
+            applicationType, "PASSPORT", "Passport", true, "PERSONAL_DETAILS", 30),
         new ApplicationTypeDocumentRequirement(
             applicationType,
             "ACADEMIC_QUALIFICATION_EVIDENCE",
             "Academic qualification evidence",
             true,
-            20));
+            "QUALIFICATIONS",
+            40));
+  }
+
+  private List<ApplicationTypeDocumentRequirementCategory> defaultDocumentRequirementCategories(
+      List<ApplicationTypeDocumentRequirement> requirements) {
+    ApplicationTypeDocumentRequirement nationalId =
+        documentRequirement(requirements, "NATIONAL_ID");
+    ApplicationTypeDocumentRequirement birthCertificate =
+        documentRequirement(requirements, "BIRTH_CERTIFICATE");
+    ApplicationTypeDocumentRequirement passport = documentRequirement(requirements, "PASSPORT");
+    return List.of(
+        new ApplicationTypeDocumentRequirementCategory(nationalId, "LOCAL"),
+        new ApplicationTypeDocumentRequirementCategory(birthCertificate, "LOCAL"),
+        new ApplicationTypeDocumentRequirementCategory(passport, "SADC"),
+        new ApplicationTypeDocumentRequirementCategory(passport, "INTERNATIONAL"),
+        new ApplicationTypeDocumentRequirementCategory(passport, "CLE"));
+  }
+
+  private ApplicationTypeDocumentRequirement documentRequirement(
+      List<ApplicationTypeDocumentRequirement> requirements, String requirementCode) {
+    return requirements.stream()
+        .filter(requirement -> requirementCode.equals(requirement.getRequirementCode()))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Transactional
@@ -574,6 +618,7 @@ public class AdmissionsSelectionOfferService {
             .findById(requirementSetId)
             .orElseThrow(
                 () -> new IllegalArgumentException("Admission requirement set not found."));
+    requirementSet.requireIndependentApprover(actorUserId);
     if (requirementSet.getAdvancedRulesJson() != null) {
       advancedRuleEvaluator.validate(
           requirementSet.getAdvancedRulesVersion(), requirementSet.getAdvancedRulesJson());

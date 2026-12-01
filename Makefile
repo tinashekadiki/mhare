@@ -34,7 +34,7 @@ EMHARE_STARTUP_TIMEOUT_SECONDS ?= 180
 export EMHARE_STARTUP_TIMEOUT_SECONDS
 
 .PHONY: help doctor ports \
-	infra-up infra-wait keycloak-provisioner-config infra-down infra-restart infra-status infra-logs \
+	infra-up infra-wait keycloak-provisioner-config keycloak-admissions-config infra-down infra-restart infra-status infra-logs \
 	build-commons build-all template-validate backend-validate backend-test frontend-install frontend-typecheck frontend-build test \
 	db-info db-migrate migrate \
 	services-up services-down services-restart services-status backend-health \
@@ -120,6 +120,7 @@ infra-up: doctor ## Start PostgreSQL, RabbitMQ, Valkey, RustFS, Keycloak, Mailpi
 	docker compose up -d postgres rabbitmq valkey rustfs keycloak mailpit clamav docling-serve
 	@$(MAKE) infra-wait
 	@$(MAKE) keycloak-provisioner-config
+	@$(MAKE) keycloak-admissions-config
 
 infra-wait: ## Wait until every infrastructure dependency is ready
 	@set -euo pipefail; \
@@ -146,6 +147,9 @@ infra-wait: ## Wait until every infrastructure dependency is ready
 		(( SECONDS < deadline )) || { echo 'Keycloak realm did not become ready.' >&2; exit 1; }; sleep 2; \
 	done; \
 	echo 'Infrastructure is ready.'
+
+keycloak-admissions-config: ## Reconcile the Admissions Academic reader used by background progression
+	@bash infrastructure/keycloak/configure-admissions-academic-client.sh
 
 keycloak-provisioner-config: ## Reconcile Keycloak service accounts (Core Identity provisioner, background service clients) and realm email
 	@bash infrastructure/keycloak/configure-core-identity-provisioner.sh

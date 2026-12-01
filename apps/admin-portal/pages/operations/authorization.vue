@@ -1,0 +1,1511 @@
+<script setup lang="ts">
+// Author: Tinashe K
+definePageMeta({ layout: "dashboard" });
+
+type ScopeType = "INSTITUTION" | "ACADEMIC_UNIT" | "SELF";
+type PrincipalType = "USER" | "GROUP";
+type VersionPolicy = "FLOATING" | "PINNED";
+type CoreUser = {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  status: string;
+};
+type Capability = {
+  id: string;
+  code: string;
+  serviceCode: string;
+  name: string;
+  description: string;
+  riskLevel: string;
+  allowedScopeTypes: ScopeType[];
+  manifestVersion: string;
+  assignable: boolean;
+};
+type ScopeSlot = {
+  id?: string;
+  slotKey: string;
+  scopeType: ScopeType;
+  required: boolean;
+  description?: string;
+};
+type CapabilityGrant = {
+  id?: string;
+  capabilityCode: string;
+  capabilityName?: string;
+  scopeSlotKey: string;
+};
+type RoleVersion = {
+  id: string;
+  versionNumber: number;
+  status: string;
+  changeSummary: string;
+  submittedByUserId?: string;
+  approvedByUserId?: string;
+  publishedAt?: string;
+  definitionChecksum?: string;
+  scopeSlots: ScopeSlot[];
+  grants: CapabilityGrant[];
+};
+type RoleBundle = {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  status: string;
+  systemManaged: boolean;
+  currentPublishedVersionId?: string;
+  versions: RoleVersion[];
+};
+type Assignment = {
+  id: string;
+  principalType: PrincipalType;
+  principalReference: string;
+  roleCode: string;
+  roleName: string;
+  versionPolicy: VersionPolicy;
+  scopeBindings: Record<string, string>;
+  startsAt: string;
+  endsAt?: string;
+  status: string;
+};
+type Approval = {
+  id: string;
+  targetType: string;
+  targetId: string;
+  actionCode: string;
+  status: string;
+  requestedByUserId: string;
+  requestedAt: string;
+  requestSnapshot: Record<string, unknown>;
+};
+type EffectiveGrant = {
+  assignmentId?: string;
+  roleCode: string;
+  capabilityCode: string;
+  scopeType: ScopeType;
+  scopeId?: string;
+};
+type EffectiveAccess = {
+  userId: string;
+  grants: EffectiveGrant[];
+  conflicts: {
+    severity: string;
+    capabilityACode: string;
+    capabilityBCode: string;
+    message: string;
+  }[];
+  permissionEpoch: number;
+};
+type SyncEvent = {
+  id: string;
+  aggregateType: string;
+  aggregateId: string;
+  actionCode: string;
+  status: string;
+  attemptCount: number;
+  nextAttemptAt?: string;
+  lastError?: string;
+};
+type CapabilityManifest = {
+  serviceCode: string;
+  manifestVersion: string;
+  capabilities: Array<{
+    code: string;
+    name: string;
+    description: string;
+    riskLevel: string;
+    allowedScopeTypes: string[];
+  }>;
+};
+
+const api = useEmhareApi();
+const auth = useEmhareAuth();
+const academicSetup = useAcademicSetup();
+const { confirmAction, showError, showSuccess } = useEmhareConfirm();
+const activeDataset = ref("roles");
+const loading = ref(false);
+const saving = ref(false);
+const operatingId = ref<string | null>(null);
+const roleDrawerOpen = ref(false);
+const editingRoleBundleId = ref<string | null>(null);
+const capabilities = ref<Capability[]>([]);
+const roles = ref<RoleBundle[]>([]);
+const users = ref<CoreUser[]>([]);
+const assignments = ref<Assignment[]>([]);
+const approvals = ref<Approval[]>([]);
+const syncEvents = ref<SyncEvent[]>([]);
+const effectiveAccess = ref<EffectiveAccess | null>(null);
+
+const roleForm = reactive({
+  code: "",
+  name: "",
+  description: "",
+  changeSummary: "",
+  scopeSlots: [] as ScopeSlot[],
+  grants: [] as CapabilityGrant[],
+});
+const assignmentForm = reactive({
+  principalType: "USER" as PrincipalType,
+  userId: "",
+  groupPath: "",
+  roleBundleId: "",
+  versionPolicy: "FLOATING" as VersionPolicy,
+  roleVersionId: "",
+  startsAt: "",
+  endsAt: "",
+  scopeBindings: {} as Record<string, string>,
+});
+const accessUserId = ref("");
+
+const canManageRoles = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ROLE_MANAGE"));
+const canAssign = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ASSIGN"));
+const canApprove = computed(() => auth.hasPermission("CORE_AUTHORIZATION_APPROVE"));
+const canSync = computed(() => auth.hasPermission("CORE_AUTHORIZATION_SYNC"));
+const canViewRoles = computed(() => canManageRoles.value || canAssign.value);
+const canViewCapabilities = computed(
+  () => canManageRoles.value || canAssign.value || canSync.value,
+);
+const datasets = computed(() =>
+  [
+    canViewRoles.value
+      ? { label: "Roles", value: "roles", icon: "i-lucide-layers-3", badge: roles.value.length }
+      : null,
+    canAssign.value
+      ? {
+          label: "Assignments",
+          value: "assignments",
+          icon: "i-lucide-user-round-cog",
+          badge: assignments.value.length,
+        }
+      : null,
+    canApprove.value
+      ? {
+          label: "Approvals",
+          value: "approvals",
+          icon: "i-lucide-stamp",
+          badge: approvals.value.length,
+        }
+      : null,
+    canViewRoles.value
+      ? {
+          label: "Effective access",
+          value: "effective",
+          icon: "i-lucide-shield-check",
+        }
+      : null,
+    canSync.value
+      ? {
+          label: "Keycloak sync",
+          value: "sync",
+          icon: "i-lucide-refresh-cw",
+          badge: syncEvents.value.filter((event) => event.status !== "SYNCED").length,
+        }
+      : null,
+    canViewCapabilities.value
+      ? {
+          label: "Capability catalogue",
+          value: "capabilities",
+          icon: "i-lucide-package-search",
+          badge: capabilities.value.filter((capability) => capability.assignable).length,
+        }
+      : null,
+  ].filter((dataset) => dataset !== null),
+);
+const userItems = computed(() =>
+  users.value
+    .filter((user) => user.status === "ACTIVE")
+    .map((user) => ({ label: `${user.displayName} · ${user.email}`, value: user.id })),
+);
+const roleItems = computed(() =>
+  roles.value
+    .filter((role) => role.currentPublishedVersionId)
+    .map((role) => ({ label: `${role.name} · ${role.code}`, value: role.id })),
+);
+const selectedRole = computed(() =>
+  roles.value.find((role) => role.id === assignmentForm.roleBundleId),
+);
+const selectedAssignmentVersion = computed(() => {
+  const role = selectedRole.value;
+  if (!role) return undefined;
+  const versionId =
+    assignmentForm.versionPolicy === "PINNED"
+      ? assignmentForm.roleVersionId
+      : role.currentPublishedVersionId;
+  return role.versions.find((version) => version.id === versionId);
+});
+const versionItems = computed(() =>
+  (selectedRole.value?.versions ?? [])
+    .filter((version) => version.status === "PUBLISHED")
+    .map((version) => ({ label: `Version ${version.versionNumber}`, value: version.id })),
+);
+const academicUnitItems = computed(() =>
+  (academicSetup.overview.value?.academicUnits ?? [])
+    .filter((unit) => unit.status === "ACTIVE")
+    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id })),
+);
+const scopeTypeItems = [
+  { label: "Institution", value: "INSTITUTION" },
+  { label: "Academic unit", value: "ACADEMIC_UNIT" },
+  { label: "Self", value: "SELF" },
+];
+const principalTypeItems = [
+  { label: "User", value: "USER" },
+  { label: "Keycloak group", value: "GROUP" },
+];
+const versionPolicyItems = [
+  { label: "Follow published versions", value: "FLOATING" },
+  { label: "Pin one published version", value: "PINNED" },
+];
+const capabilityItems = computed(() =>
+  capabilities.value
+    .filter((capability) => capability.assignable)
+    .map((capability) => ({
+      label: `${capability.name} · ${capability.code}`,
+      value: capability.code,
+    })),
+);
+const roleScopeItems = computed(() =>
+  roleForm.scopeSlots.map((slot) => ({
+    label: `${title(slot.slotKey)} · ${title(slot.scopeType)}`,
+    value: slot.slotKey,
+  })),
+);
+const pendingApprovalCount = computed(() => approvals.value.length);
+const failedSyncCount = computed(
+  () => syncEvents.value.filter((event) => ["FAILED", "DRIFTED"].includes(event.status)).length,
+);
+const serviceCount = computed(
+  () => new Set(capabilities.value.map((item) => item.serviceCode)).size,
+);
+
+watch(
+  () => assignmentForm.roleBundleId,
+  () => {
+    const role = selectedRole.value;
+    assignmentForm.roleVersionId = role?.currentPublishedVersionId ?? "";
+    assignmentForm.scopeBindings = {};
+    for (const slot of selectedAssignmentVersion.value?.scopeSlots ?? []) {
+      if (slot.scopeType === "INSTITUTION")
+        assignmentForm.scopeBindings[slot.slotKey] = "INSTITUTION";
+      if (slot.scopeType === "SELF") assignmentForm.scopeBindings[slot.slotKey] = "SELF";
+    }
+  },
+);
+
+onMounted(loadWorkspace);
+
+async function loadWorkspace() {
+  loading.value = true;
+  try {
+    const [capabilityResult, roleResult, userResult, approvalResult, syncResult] =
+      await Promise.all([
+        canViewCapabilities.value
+          ? api.request<Capability[]>("/api/core/authorization/capabilities")
+          : Promise.resolve([]),
+        canViewRoles.value
+          ? api.request<RoleBundle[]>("/api/core/authorization/roles")
+          : Promise.resolve([]),
+        canAssign.value
+          ? api.request<CoreUser[]>("/api/core/authorization/principals/users")
+          : Promise.resolve([]),
+        canApprove.value
+          ? api.request<Approval[]>("/api/core/authorization/approvals")
+          : Promise.resolve([]),
+        canSync.value
+          ? api.request<SyncEvent[]>("/api/core/authorization/keycloak-sync")
+          : Promise.resolve([]),
+        canAssign.value ? academicSetup.ensureOverview() : Promise.resolve(),
+      ]);
+    capabilities.value = capabilityResult;
+    roles.value = roleResult;
+    users.value = userResult;
+    approvals.value = approvalResult;
+    syncEvents.value = syncResult;
+    if (!datasets.value.some((dataset) => dataset.value === activeDataset.value)) {
+      activeDataset.value = datasets.value[0]?.value ?? "capabilities";
+    }
+  } catch (error) {
+    await showError("Authorization governance could not be loaded", api.errorMessage(error));
+  } finally {
+    loading.value = false;
+  }
+}
+
+function resetRoleForm() {
+  Object.assign(roleForm, {
+    code: "",
+    name: "",
+    description: "",
+    changeSummary: "",
+    scopeSlots: [
+      {
+        slotKey: "institution",
+        scopeType: "INSTITUTION" as ScopeType,
+        required: true,
+        description: "Institution-wide access",
+      },
+    ],
+    grants: [{ capabilityCode: "", scopeSlotKey: "institution" }],
+  });
+}
+
+function openRoleCreation() {
+  editingRoleBundleId.value = null;
+  resetRoleForm();
+  roleDrawerOpen.value = true;
+}
+
+function openRoleVersion(role: RoleBundle) {
+  const source =
+    role.versions.find((version) => version.id === role.currentPublishedVersionId) ??
+    role.versions[0];
+  if (!source) return;
+  editingRoleBundleId.value = role.id;
+  Object.assign(roleForm, {
+    code: role.code,
+    name: role.name,
+    description: role.description ?? "",
+    changeSummary: "",
+    scopeSlots: source.scopeSlots.map((slot) => ({ ...slot, id: undefined })),
+    grants: source.grants.map((grant) => ({
+      capabilityCode: grant.capabilityCode,
+      scopeSlotKey: grant.scopeSlotKey,
+    })),
+  });
+  roleDrawerOpen.value = true;
+}
+
+function addScopeSlot() {
+  roleForm.scopeSlots.push({
+    slotKey: "",
+    scopeType: "ACADEMIC_UNIT",
+    required: true,
+    description: "",
+  });
+}
+
+function removeScopeSlot(index: number) {
+  if (roleForm.scopeSlots.length === 1) return;
+  const [removed] = roleForm.scopeSlots.splice(index, 1);
+  roleForm.grants = roleForm.grants.filter((grant) => grant.scopeSlotKey !== removed?.slotKey);
+}
+
+function addCapabilityGrant() {
+  roleForm.grants.push({
+    capabilityCode: "",
+    scopeSlotKey: roleForm.scopeSlots[0]?.slotKey ?? "",
+  });
+}
+
+function removeCapabilityGrant(index: number) {
+  if (roleForm.grants.length > 1) roleForm.grants.splice(index, 1);
+}
+
+async function saveRole() {
+  if (
+    !roleForm.name.trim() ||
+    !roleForm.changeSummary.trim() ||
+    roleForm.scopeSlots.some((slot) => !slot.slotKey.trim()) ||
+    roleForm.grants.some((grant) => !grant.capabilityCode || !grant.scopeSlotKey)
+  ) {
+    await showError(
+      "Complete the role definition",
+      "A name, change summary, scopes, and capabilities are required.",
+    );
+    return;
+  }
+  saving.value = true;
+  try {
+    const body = {
+      ...(editingRoleBundleId.value
+        ? {}
+        : {
+            code: normalizeCode(roleForm.code),
+            name: roleForm.name.trim(),
+            description: roleForm.description.trim(),
+          }),
+      changeSummary: roleForm.changeSummary.trim(),
+      scopeSlots: roleForm.scopeSlots.map((slot) => ({
+        slotKey: normalizeSlotKey(slot.slotKey),
+        scopeType: slot.scopeType,
+        required: slot.required,
+        description: slot.description?.trim() || null,
+      })),
+      grants: roleForm.grants.map((grant) => ({
+        capabilityCode: grant.capabilityCode,
+        scopeSlotKey: normalizeSlotKey(grant.scopeSlotKey),
+      })),
+    };
+    const path = editingRoleBundleId.value
+      ? `/api/core/authorization/roles/${editingRoleBundleId.value}/versions`
+      : "/api/core/authorization/roles";
+    await api.request(path, { method: "POST", body });
+    roleDrawerOpen.value = false;
+    await showSuccess(
+      editingRoleBundleId.value ? "Draft role version created" : "Draft role bundle created",
+      "Submit the draft for approval when the definition has been independently reviewed.",
+    );
+    await loadWorkspace();
+  } catch (error) {
+    await showError("Role definition could not be saved", api.errorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function submitVersion(role: RoleBundle, version: RoleVersion) {
+  const confirmed = await confirmAction({
+    title: `Submit ${role.name} version ${version.versionNumber}?`,
+    text: "The definition becomes immutable and a different administrator must approve publication.",
+    confirmButtonText: "Submit for approval",
+  });
+  if (!confirmed) return;
+  await perform(
+    version.id,
+    () =>
+      api.request(`/api/core/authorization/role-versions/${version.id}/submit`, {
+        method: "POST",
+      }),
+    "Role version submitted",
+  );
+}
+
+async function decideApproval(approval: Approval, approved: boolean) {
+  const confirmed = await confirmAction({
+    title: approved ? "Approve this authorization change?" : "Reject this authorization change?",
+    text: approved
+      ? "Confirm the scope, capabilities, principal, dates, and segregation-of-duties warnings."
+      : "The maker will need to submit a corrected request.",
+    confirmButtonText: approved ? "Approve change" : "Reject change",
+    destructive: !approved,
+  });
+  if (!confirmed) return;
+  await perform(
+    approval.id,
+    () =>
+      api.request(`/api/core/authorization/approvals/${approval.id}/decision`, {
+        method: "POST",
+        body: {
+          approved,
+          comment: approved
+            ? "Independently reviewed in the authorization governance workspace."
+            : "Rejected after independent authorization review.",
+        },
+      }),
+    approved ? "Authorization change approved" : "Authorization change rejected",
+  );
+}
+
+function principalReference() {
+  return assignmentForm.principalType === "USER"
+    ? assignmentForm.userId
+    : assignmentForm.groupPath.trim();
+}
+
+function resolvedScopeBindings() {
+  const bindings: Record<string, string> = {};
+  for (const slot of selectedAssignmentVersion.value?.scopeSlots ?? []) {
+    const value = assignmentForm.scopeBindings[slot.slotKey];
+    if (slot.scopeType === "INSTITUTION") bindings[slot.slotKey] = "INSTITUTION";
+    else if (slot.scopeType === "SELF") bindings[slot.slotKey] = "SELF";
+    else if (value) bindings[slot.slotKey] = value;
+  }
+  return bindings;
+}
+
+async function previewAssignment() {
+  if (assignmentForm.principalType !== "USER" || !assignmentForm.userId || !selectedRole.value) {
+    await showError(
+      "Choose a user and role",
+      "Effective-access preview requires a Core user. Group assignments can be inspected after approval through a group member.",
+    );
+    return;
+  }
+  saving.value = true;
+  try {
+    effectiveAccess.value = await api.request<EffectiveAccess>(
+      "/api/core/authorization/effective-access/simulations",
+      {
+        method: "POST",
+        body: {
+          userId: assignmentForm.userId,
+          groups: [],
+          roleBundleId: assignmentForm.roleBundleId,
+          roleVersionId:
+            assignmentForm.versionPolicy === "PINNED" ? assignmentForm.roleVersionId : null,
+          scopeBindings: resolvedScopeBindings(),
+        },
+      },
+    );
+  } catch (error) {
+    await showError("Effective access could not be previewed", api.errorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function requestAssignment() {
+  if (!principalReference() || !selectedRole.value) {
+    await showError(
+      "Choose a principal and role",
+      "A user or Keycloak group and a published role bundle are required.",
+    );
+    return;
+  }
+  const confirmed = await confirmAction({
+    title: "Request this role assignment?",
+    text: "A different administrator must approve it before application access or the Keycloak projection changes.",
+    confirmButtonText: "Request assignment",
+  });
+  if (!confirmed) return;
+  saving.value = true;
+  try {
+    await api.request("/api/core/authorization/assignments", {
+      method: "POST",
+      body: {
+        principalType: assignmentForm.principalType,
+        principalReference: principalReference(),
+        roleBundleId: assignmentForm.roleBundleId,
+        roleVersionId:
+          assignmentForm.versionPolicy === "PINNED" ? assignmentForm.roleVersionId : null,
+        versionPolicy: assignmentForm.versionPolicy,
+        scopeBindings: resolvedScopeBindings(),
+        startsAt: assignmentForm.startsAt ? new Date(assignmentForm.startsAt).toISOString() : null,
+        endsAt: assignmentForm.endsAt ? new Date(assignmentForm.endsAt).toISOString() : null,
+      },
+    });
+    await showSuccess(
+      "Role assignment requested",
+      "A checker must approve the assignment before it becomes effective.",
+    );
+    await loadWorkspace();
+    await loadAssignments();
+  } catch (error) {
+    await showError("Role assignment could not be requested", api.errorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function loadAssignments() {
+  if (!principalReference()) {
+    await showError("Choose a principal", "Select a user or enter a Keycloak group path first.");
+    return;
+  }
+  try {
+    assignments.value = await api.request<Assignment[]>(
+      `/api/core/authorization/assignments?principalType=${assignmentForm.principalType}&principalReference=${encodeURIComponent(principalReference())}`,
+    );
+  } catch (error) {
+    await showError("Assignments could not be loaded", api.errorMessage(error));
+  }
+}
+
+async function requestRevocation(assignment: Assignment) {
+  const confirmed = await confirmAction({
+    title: `Request revocation of ${assignment.roleName}?`,
+    text: "A different administrator must approve the revocation. Application access changes immediately after that approval.",
+    confirmButtonText: "Request revocation",
+    destructive: true,
+  });
+  if (!confirmed) return;
+  await perform(
+    assignment.id,
+    () =>
+      api.request(`/api/core/authorization/assignments/${assignment.id}/revocation`, {
+        method: "POST",
+      }),
+    "Role revocation requested",
+  );
+}
+
+async function inspectEffectiveAccess() {
+  if (!accessUserId.value) return;
+  saving.value = true;
+  try {
+    effectiveAccess.value = await api.request<EffectiveAccess>(
+      `/api/core/authorization/effective-access/${accessUserId.value}`,
+    );
+  } catch (error) {
+    await showError("Effective access could not be loaded", api.errorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function synchronizeServiceManifests() {
+  operatingId.value = "manifest";
+  try {
+    const manifestEndpoints = [
+      "/api/admissions/authorization/capability-manifest",
+      "/api/academic/authorization/capability-manifest",
+      "/api/finance/authorization/capability-manifest",
+      "/api/student-records/authorization/capability-manifest",
+      "/api/documents/authorization/capability-manifest",
+    ];
+    const manifests = await Promise.all(
+      manifestEndpoints.map((endpoint) => api.request<CapabilityManifest>(endpoint)),
+    );
+    for (const manifest of manifests) {
+      await api.request("/api/core/authorization/capability-manifests", {
+        method: "POST",
+        body: manifest,
+      });
+    }
+    await showSuccess("Service capability catalogues synchronized");
+    await loadWorkspace();
+  } catch (error) {
+    await showError("Capability catalogue could not be synchronized", api.errorMessage(error));
+  } finally {
+    operatingId.value = null;
+  }
+}
+
+async function retrySync(event: SyncEvent) {
+  await perform(
+    event.id,
+    () =>
+      api.request(`/api/core/authorization/keycloak-sync/${event.id}/retry`, {
+        method: "POST",
+      }),
+    "Keycloak synchronization queued",
+  );
+}
+
+async function perform(id: string, action: () => Promise<unknown>, successTitle: string) {
+  operatingId.value = id;
+  try {
+    await action();
+    await showSuccess(successTitle);
+    await loadWorkspace();
+  } catch (error) {
+    await showError("Authorization operation could not be completed", api.errorMessage(error));
+  } finally {
+    operatingId.value = null;
+  }
+}
+
+function publishedVersion(role: RoleBundle) {
+  return role.versions.find((version) => version.id === role.currentPublishedVersionId);
+}
+
+function roleScopeSummary(version: RoleVersion) {
+  return version.scopeSlots
+    .map((slot) => `${title(slot.slotKey)} (${title(slot.scopeType)})`)
+    .join(" · ");
+}
+
+function title(value?: string) {
+  if (!value) return "—";
+  return value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .replaceAll("-", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function normalizeCode(value: string) {
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_");
+}
+
+function normalizeSlotKey(value: string) {
+  return value
+    .trim()
+    .replace(/[^A-Za-z0-9]+(.)/g, (_, letter: string) => letter.toUpperCase())
+    .replace(/^[A-Z]/, (letter) => letter.toLowerCase());
+}
+
+function formatDate(value?: string) {
+  return value
+    ? new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium", timeStyle: "short" }).format(
+        new Date(value),
+      )
+    : "—";
+}
+
+function statusColour(status: string) {
+  if (["PUBLISHED", "ACTIVE", "SYNCED", "APPROVED"].includes(status)) return "success";
+  if (["DRAFT", "PENDING", "PENDING_APPROVAL", "PROCESSING"].includes(status)) return "warning";
+  if (["FAILED", "DRIFTED", "REJECTED", "REVOKED"].includes(status)) return "error";
+  return "neutral";
+}
+</script>
+
+<template>
+  <UDashboardPanel>
+    <template #header>
+      <UDashboardNavbar title="Roles and access governance">
+        <template #leading><UDashboardSidebarCollapse /></template>
+        <template #right>
+          <UButton
+            label="Refresh"
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="outline"
+            :loading="loading"
+            @click="loadWorkspace"
+          />
+          <UButton
+            v-if="canManageRoles"
+            label="Create role bundle"
+            icon="i-lucide-plus"
+            color="primary"
+            @click="openRoleCreation"
+          />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <div class="w-full space-y-5 p-4 sm:p-6">
+        <UAlert
+          color="primary"
+          variant="soft"
+          icon="i-lucide-shield-check"
+          title="Applications authorize semantic capabilities; Keycloak receives a downstream projection"
+          description="Build reusable roles from service-owned capabilities, bind each scope when assigning the role, preview effective access, then use a different administrator to approve the change. Endpoint paths never become the role model."
+        />
+
+        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <UCard :ui="{ body: 'p-4' }"
+            ><p class="text-xs uppercase text-muted">Role bundles</p>
+            <p class="mt-2 text-2xl font-semibold text-primary">{{ roles.length }}</p></UCard
+          >
+          <UCard :ui="{ body: 'p-4' }"
+            ><p class="text-xs uppercase text-muted">Assignable capabilities</p>
+            <p class="mt-2 text-2xl font-semibold text-primary">
+              {{ capabilities.filter((item) => item.assignable).length }}
+            </p></UCard
+          >
+          <UCard :ui="{ body: 'p-4' }"
+            ><p class="text-xs uppercase text-muted">Publishing services</p>
+            <p class="mt-2 text-2xl font-semibold">{{ serviceCount }}</p></UCard
+          >
+          <UCard :ui="{ body: 'p-4' }"
+            ><p class="text-xs uppercase text-muted">Awaiting checker</p>
+            <p class="mt-2 text-2xl font-semibold text-warning">
+              {{ pendingApprovalCount }}
+            </p></UCard
+          >
+          <UCard :ui="{ body: 'p-4' }"
+            ><p class="text-xs uppercase text-muted">Sync attention</p>
+            <p
+              class="mt-2 text-2xl font-semibold"
+              :class="failedSyncCount ? 'text-error' : 'text-success'"
+            >
+              {{ failedSyncCount }}
+            </p></UCard
+          >
+        </section>
+
+        <UTabs
+          v-model="activeDataset"
+          :items="datasets"
+          :content="false"
+          color="primary"
+          variant="pill"
+        />
+
+        <UCard v-if="activeDataset === 'roles'" :ui="{ body: 'p-0' }">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
+            <div>
+              <p class="text-xs uppercase text-primary">Reusable governed definitions</p>
+              <h2 class="mt-1 text-lg font-semibold">Versioned role bundles</h2>
+            </div>
+            <p class="max-w-2xl text-sm text-muted">
+              Floating assignments follow the next approved version. Pinned assignments retain their
+              selected published version.
+            </p>
+          </div>
+          <EmharePaginatedCollection v-slot="{ items: paginatedRoles }" :items="roles">
+            <div class="divide-y divide-muted">
+              <article v-for="role in paginatedRoles" :key="role.id" class="p-4">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="font-mono text-xs text-primary">{{ role.code }}</p>
+                      <UBadge
+                        :label="title(role.status)"
+                        :color="statusColour(role.status)"
+                        variant="subtle"
+                      /><UBadge
+                        v-if="role.systemManaged"
+                        label="Migrated system role"
+                        color="neutral"
+                        variant="outline"
+                      />
+                    </div>
+                    <h3 class="mt-1 font-semibold">{{ role.name }}</h3>
+                    <p class="mt-1 text-sm text-muted">
+                      {{ role.description || "No purpose recorded." }}
+                    </p>
+                    <p v-if="publishedVersion(role)" class="mt-2 text-xs text-muted">
+                      Published v{{ publishedVersion(role)?.versionNumber }} ·
+                      {{ publishedVersion(role)?.grants.length }} capabilities ·
+                      {{ publishedVersion(role)?.scopeSlots.length }} named scopes
+                    </p>
+                  </div>
+                  <UButton
+                    v-if="canManageRoles"
+                    label="Create next version"
+                    icon="i-lucide-copy-plus"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    @click="openRoleVersion(role)"
+                  />
+                </div>
+                <div class="mt-4 grid gap-3 lg:grid-cols-2">
+                  <div
+                    v-for="version in role.versions"
+                    :key="version.id"
+                    class="rounded-lg border border-muted p-3"
+                  >
+                    <div class="flex items-center justify-between gap-3">
+                      <p class="font-medium">Version {{ version.versionNumber }}</p>
+                      <UBadge
+                        :label="title(version.status)"
+                        :color="statusColour(version.status)"
+                        variant="subtle"
+                      />
+                    </div>
+                    <p class="mt-1 text-xs text-muted">{{ version.changeSummary }}</p>
+                    <div class="mt-3 flex flex-wrap gap-1">
+                      <UBadge
+                        v-for="grant in version.grants"
+                        :key="`${grant.capabilityCode}:${grant.scopeSlotKey}`"
+                        :label="`${grant.capabilityName || title(grant.capabilityCode)} · ${title(grant.scopeSlotKey)}`"
+                        color="neutral"
+                        variant="outline"
+                      />
+                    </div>
+                    <div class="mt-3 flex items-center justify-between">
+                      <p class="text-xs text-muted">{{ roleScopeSummary(version) }}</p>
+                      <UButton
+                        v-if="canManageRoles && version.status === 'DRAFT'"
+                        label="Submit for approval"
+                        size="xs"
+                        :loading="operatingId === version.id"
+                        @click="submitVersion(role, version)"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </article>
+              <p v-if="!roles.length" class="p-8 text-center text-sm text-muted">
+                Create the first capability-based role bundle.
+              </p>
+            </div>
+          </EmharePaginatedCollection>
+        </UCard>
+
+        <div
+          v-if="activeDataset === 'assignments'"
+          class="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]"
+        >
+          <UCard>
+            <template #header
+              ><div>
+                <p class="text-xs uppercase text-primary">Maker step</p>
+                <h2 class="mt-1 text-lg font-semibold">Request a scoped assignment</h2>
+                <p class="mt-1 text-sm text-muted">
+                  Choose a reusable role, then bind its named scope slots to this user or Keycloak
+                  group.
+                </p>
+              </div></template
+            >
+            <div class="grid gap-4 sm:grid-cols-2">
+              <UFormField label="Principal type" required
+                ><USelect
+                  v-model="assignmentForm.principalType"
+                  :items="principalTypeItems"
+                  class="w-full"
+              /></UFormField>
+              <UFormField v-if="assignmentForm.principalType === 'USER'" label="User" required
+                ><USelectMenu
+                  v-model="assignmentForm.userId"
+                  :items="userItems"
+                  value-key="value"
+                  class="w-full"
+                  searchable
+              /></UFormField>
+              <UFormField
+                v-else
+                label="Keycloak group path"
+                required
+                description="Use the full realm group path, for example /faculties/engineering/admissions."
+                ><UInput
+                  v-model="assignmentForm.groupPath"
+                  class="w-full"
+                  placeholder="/faculties/engineering/admissions"
+              /></UFormField>
+              <UFormField label="Role bundle" required
+                ><USelectMenu
+                  v-model="assignmentForm.roleBundleId"
+                  :items="roleItems"
+                  value-key="value"
+                  class="w-full"
+                  searchable
+              /></UFormField>
+              <UFormField label="Version policy" required
+                ><USelect
+                  v-model="assignmentForm.versionPolicy"
+                  :items="versionPolicyItems"
+                  class="w-full"
+              /></UFormField>
+              <UFormField
+                v-if="assignmentForm.versionPolicy === 'PINNED'"
+                label="Published version"
+                required
+                ><USelect
+                  v-model="assignmentForm.roleVersionId"
+                  :items="versionItems"
+                  class="w-full"
+              /></UFormField>
+              <UFormField label="Starts at"
+                ><UInput v-model="assignmentForm.startsAt" type="datetime-local" class="w-full"
+              /></UFormField>
+              <UFormField label="Ends at"
+                ><UInput v-model="assignmentForm.endsAt" type="datetime-local" class="w-full"
+              /></UFormField>
+            </div>
+            <div v-if="selectedAssignmentVersion" class="mt-5 rounded-lg border border-muted p-4">
+              <p class="text-sm font-semibold">Required scope bindings</p>
+              <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <template v-for="slot in selectedAssignmentVersion.scopeSlots" :key="slot.slotKey">
+                  <UFormField
+                    v-if="slot.scopeType === 'ACADEMIC_UNIT'"
+                    :label="title(slot.slotKey)"
+                    :required="slot.required"
+                    ><USelectMenu
+                      v-model="assignmentForm.scopeBindings[slot.slotKey]"
+                      :items="academicUnitItems"
+                      value-key="value"
+                      class="w-full"
+                      searchable
+                  /></UFormField>
+                  <UFormField v-else :label="title(slot.slotKey)"
+                    ><UInput
+                      :model-value="
+                        slot.scopeType === 'INSTITUTION' ? 'Institution' : 'Assigned principal'
+                      "
+                      class="w-full"
+                      disabled
+                  /></UFormField>
+                </template>
+              </div>
+            </div>
+            <div class="mt-5 flex flex-wrap justify-end gap-2">
+              <UButton
+                label="Review assignments"
+                color="neutral"
+                variant="outline"
+                @click="loadAssignments"
+              /><UButton
+                v-if="assignmentForm.principalType === 'USER'"
+                label="Preview effective access"
+                icon="i-lucide-scan-search"
+                color="neutral"
+                variant="outline"
+                :loading="saving"
+                @click="previewAssignment"
+              /><UButton
+                label="Request assignment"
+                icon="i-lucide-send"
+                :loading="saving"
+                @click="requestAssignment"
+              />
+            </div>
+          </UCard>
+
+          <UCard>
+            <template #header
+              ><div>
+                <p class="text-xs uppercase text-primary">Before approval</p>
+                <h2 class="mt-1 text-lg font-semibold">Effective-access preview</h2>
+              </div></template
+            >
+            <UAlert
+              v-if="effectiveAccess?.conflicts.length"
+              color="warning"
+              variant="soft"
+              title="Segregation-of-duties warning"
+              :description="effectiveAccess.conflicts.map((conflict) => conflict.message).join(' ')"
+            />
+            <div v-if="effectiveAccess" class="mt-3 space-y-2">
+              <div
+                v-for="grant in effectiveAccess.grants"
+                :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
+                class="rounded-md border border-muted p-3"
+              >
+                <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
+                <p class="mt-1 text-sm">
+                  {{ grant.roleCode }} · {{ title(grant.scopeType)
+                  }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
+                </p>
+              </div>
+              <p class="text-xs text-muted">
+                Permission epoch {{ effectiveAccess.permissionEpoch }}
+              </p>
+            </div>
+            <p v-else class="text-sm text-muted">
+              Select a Core user, role bundle, and concrete scopes, then preview the result before
+              submitting.
+            </p>
+          </UCard>
+
+          <UCard class="xl:col-span-2" :ui="{ body: 'p-0' }">
+            <div class="border-b border-muted p-4">
+              <p class="text-xs uppercase text-primary">Selected principal</p>
+              <h2 class="mt-1 text-lg font-semibold">Assignment register</h2>
+            </div>
+            <EmharePaginatedCollection v-slot="{ items: paginatedAssignments }" :items="assignments"
+              ><div class="divide-y divide-muted">
+                <div
+                  v-for="assignment in paginatedAssignments"
+                  :key="assignment.id"
+                  class="flex flex-wrap items-start justify-between gap-4 p-4"
+                >
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <p class="font-medium">{{ assignment.roleName }}</p>
+                      <UBadge
+                        :label="title(assignment.status)"
+                        :color="statusColour(assignment.status)"
+                        variant="subtle"
+                      />
+                    </div>
+                    <p class="mt-1 font-mono text-xs text-primary">
+                      {{ assignment.roleCode }} · {{ title(assignment.versionPolicy) }}
+                    </p>
+                    <p class="mt-1 text-xs text-muted">
+                      {{
+                        Object.entries(assignment.scopeBindings)
+                          .map(([key, value]) => `${title(key)}: ${value}`)
+                          .join(" · ")
+                      }}
+                      · starts {{ formatDate(assignment.startsAt) }}
+                    </p>
+                  </div>
+                  <UButton
+                    v-if="assignment.status === 'ACTIVE'"
+                    label="Request revocation"
+                    size="xs"
+                    color="error"
+                    variant="outline"
+                    :loading="operatingId === assignment.id"
+                    @click="requestRevocation(assignment)"
+                  />
+                </div>
+                <p v-if="!assignments.length" class="p-6 text-center text-sm text-muted">
+                  Choose a principal and load their assignments.
+                </p>
+              </div></EmharePaginatedCollection
+            >
+          </UCard>
+        </div>
+
+        <UCard v-if="activeDataset === 'approvals'" :ui="{ body: 'p-0' }">
+          <div class="border-b border-muted p-4">
+            <p class="text-xs uppercase text-primary">Checker step</p>
+            <h2 class="mt-1 text-lg font-semibold">Independent approval queue</h2>
+            <p class="mt-1 text-sm text-muted">
+              The administrator who made a request cannot approve it. The server enforces that
+              separation.
+            </p>
+          </div>
+          <EmharePaginatedCollection v-slot="{ items: paginatedApprovals }" :items="approvals"
+            ><div class="divide-y divide-muted">
+              <article
+                v-for="approval in paginatedApprovals"
+                :key="approval.id"
+                class="flex flex-wrap items-start justify-between gap-4 p-4"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-medium">{{ title(approval.actionCode) }}</p>
+                    <UBadge :label="title(approval.targetType)" color="neutral" variant="outline" />
+                  </div>
+                  <p class="mt-2 text-sm text-muted">
+                    {{
+                      Object.entries(approval.requestSnapshot)
+                        .map(
+                          ([key, value]) =>
+                            `${title(key)}: ${typeof value === "object" ? JSON.stringify(value) : value}`,
+                        )
+                        .join(" · ")
+                    }}
+                  </p>
+                  <p class="mt-1 text-xs text-muted">
+                    Requested {{ formatDate(approval.requestedAt) }}
+                  </p>
+                </div>
+                <div class="flex gap-2">
+                  <UButton
+                    label="Approve"
+                    size="sm"
+                    :loading="operatingId === approval.id"
+                    @click="decideApproval(approval, true)"
+                  /><UButton
+                    label="Reject"
+                    size="sm"
+                    color="error"
+                    variant="outline"
+                    @click="decideApproval(approval, false)"
+                  />
+                </div>
+              </article>
+              <p v-if="!approvals.length" class="p-8 text-center text-sm text-muted">
+                No authorization changes are awaiting an independent checker.
+              </p>
+            </div></EmharePaginatedCollection
+          >
+        </UCard>
+
+        <div
+          v-if="activeDataset === 'effective'"
+          class="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]"
+        >
+          <UCard
+            ><template #header
+              ><div>
+                <p class="text-xs uppercase text-primary">Explainable authorization</p>
+                <h2 class="mt-1 text-lg font-semibold">Inspect a user</h2>
+              </div></template
+            ><UFormField label="User" required
+              ><USelectMenu
+                v-model="accessUserId"
+                :items="userItems"
+                value-key="value"
+                class="w-full"
+                searchable /></UFormField
+            ><UButton
+              label="Inspect effective access"
+              icon="i-lucide-scan-search"
+              class="mt-4 w-full justify-center"
+              :loading="saving"
+              @click="inspectEffectiveAccess"
+          /></UCard>
+          <UCard
+            ><template #header
+              ><div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs uppercase text-primary">Application source of truth</p>
+                  <h2 class="mt-1 text-lg font-semibold">Resolved capabilities and scopes</h2>
+                </div>
+                <UBadge
+                  v-if="effectiveAccess"
+                  :label="`Permission epoch ${effectiveAccess.permissionEpoch}`"
+                  color="primary"
+                  variant="subtle"
+                /></div></template
+            ><UAlert
+              v-for="conflict in effectiveAccess?.conflicts ?? []"
+              :key="`${conflict.capabilityACode}:${conflict.capabilityBCode}`"
+              color="warning"
+              variant="soft"
+              :title="`${title(conflict.severity)} conflict`"
+              :description="conflict.message"
+              class="mb-3"
+            /><EmharePaginatedCollection
+              v-if="effectiveAccess"
+              v-slot="{ items: paginatedGrants }"
+              :items="effectiveAccess.grants"
+              ><div class="grid gap-3 md:grid-cols-2">
+                <div
+                  v-for="grant in paginatedGrants"
+                  :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
+                  class="rounded-lg border border-muted p-3"
+                >
+                  <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
+                  <p class="mt-1 font-medium">{{ grant.roleCode }}</p>
+                  <p class="mt-1 text-xs text-muted">
+                    {{ title(grant.scopeType)
+                    }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
+                  </p>
+                </div>
+              </div></EmharePaginatedCollection
+            >
+            <p v-else class="text-sm text-muted">
+              Select a user to see the exact application-owned result used at runtime.
+            </p></UCard
+          >
+        </div>
+
+        <UCard v-if="activeDataset === 'sync'" :ui="{ body: 'p-0' }">
+          <div class="border-b border-muted p-4">
+            <p class="text-xs uppercase text-primary">Downstream projection</p>
+            <h2 class="mt-1 text-lg font-semibold">Keycloak synchronization and drift</h2>
+            <p class="mt-1 text-sm text-muted">
+              Application access remains authoritative. Durable events retry role and user/group
+              client-role projections without widening access when Keycloak is unavailable.
+            </p>
+          </div>
+          <EmharePaginatedCollection v-slot="{ items: paginatedSyncEvents }" :items="syncEvents"
+            ><div class="divide-y divide-muted">
+              <div
+                v-for="event in paginatedSyncEvents"
+                :key="event.id"
+                class="flex flex-wrap items-start justify-between gap-4 p-4"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-medium">{{ title(event.actionCode) }}</p>
+                    <UBadge
+                      :label="title(event.status)"
+                      :color="statusColour(event.status)"
+                      variant="subtle"
+                    />
+                  </div>
+                  <p class="mt-1 text-xs text-muted">
+                    {{ title(event.aggregateType) }} · attempt {{ event.attemptCount
+                    }}<span v-if="event.nextAttemptAt">
+                      · next {{ formatDate(event.nextAttemptAt) }}</span
+                    >
+                  </p>
+                  <p v-if="event.lastError" class="mt-2 text-sm text-error">
+                    {{ event.lastError }}
+                  </p>
+                </div>
+                <UButton
+                  v-if="['FAILED', 'DRIFTED'].includes(event.status)"
+                  label="Retry"
+                  icon="i-lucide-refresh-cw"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :loading="operatingId === event.id"
+                  @click="retrySync(event)"
+                />
+              </div>
+              <p v-if="!syncEvents.length" class="p-8 text-center text-sm text-muted">
+                No Keycloak projection events are pending.
+              </p>
+            </div></EmharePaginatedCollection
+          >
+        </UCard>
+
+        <UCard v-if="activeDataset === 'capabilities'" :ui="{ body: 'p-0' }">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
+            <div>
+              <p class="text-xs uppercase text-primary">Code-owned contracts</p>
+              <h2 class="mt-1 text-lg font-semibold">Semantic capability catalogue</h2>
+              <p class="mt-1 text-sm text-muted">
+                Services publish stable business actions and valid scope types. Administrators
+                compose them; they do not invent capabilities.
+              </p>
+            </div>
+            <UButton
+              v-if="canSync"
+              label="Sync service manifests"
+              icon="i-lucide-refresh-cw"
+              color="neutral"
+              variant="outline"
+              :loading="operatingId === 'manifest'"
+              @click="synchronizeServiceManifests"
+            />
+          </div>
+          <EmharePaginatedCollection v-slot="{ items: paginatedCapabilities }" :items="capabilities"
+            ><div class="divide-y divide-muted">
+              <article v-for="capability in paginatedCapabilities" :key="capability.id" class="p-4">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="font-mono text-xs text-primary">{{ capability.code }}</p>
+                  <UBadge
+                    :label="capability.serviceCode"
+                    color="neutral"
+                    variant="outline"
+                  /><UBadge
+                    :label="title(capability.riskLevel)"
+                    :color="
+                      capability.riskLevel === 'CRITICAL'
+                        ? 'error'
+                        : capability.riskLevel === 'ELEVATED'
+                          ? 'warning'
+                          : 'neutral'
+                    "
+                    variant="subtle"
+                  /><UBadge
+                    v-if="!capability.assignable"
+                    label="Retired"
+                    color="error"
+                    variant="outline"
+                  />
+                </div>
+                <h3 class="mt-1 font-medium">{{ capability.name }}</h3>
+                <p class="mt-1 text-sm text-muted">{{ capability.description }}</p>
+                <p class="mt-2 text-xs text-muted">
+                  Scopes: {{ capability.allowedScopeTypes.map(title).join(", ") }} · manifest
+                  {{ capability.manifestVersion }}
+                </p>
+              </article>
+              <p v-if="!capabilities.length" class="p-8 text-center text-sm text-muted">
+                Synchronize a service capability manifest before composing roles.
+              </p>
+            </div></EmharePaginatedCollection
+          >
+        </UCard>
+      </div>
+    </template>
+  </UDashboardPanel>
+
+  <EmhareRecordDrawer
+    v-model:open="roleDrawerOpen"
+    presentation="page"
+    :title="editingRoleBundleId ? 'Create role version' : 'Create role bundle'"
+    description="Compose semantic capabilities under named scopes. The submitted definition is immutable and requires independent approval."
+  >
+    <template #body>
+      <form id="authorization-role-form" class="space-y-6" @submit.prevent="saveRole">
+        <section class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="Role code" required
+            ><UInput
+              v-model="roleForm.code"
+              class="w-full"
+              placeholder="FACULTY_ADMISSIONS"
+              :disabled="Boolean(editingRoleBundleId)"
+          /></UFormField>
+          <UFormField label="Role name" required
+            ><UInput
+              v-model="roleForm.name"
+              class="w-full"
+              placeholder="Faculty admissions"
+              :disabled="Boolean(editingRoleBundleId)"
+          /></UFormField>
+          <UFormField label="Purpose" class="sm:col-span-2"
+            ><UTextarea
+              v-model="roleForm.description"
+              :rows="2"
+              class="w-full"
+              :disabled="Boolean(editingRoleBundleId)"
+          /></UFormField>
+          <UFormField label="Change summary" required class="sm:col-span-2"
+            ><UTextarea
+              v-model="roleForm.changeSummary"
+              :rows="2"
+              class="w-full"
+              placeholder="Explain why this exact access definition is needed."
+          /></UFormField>
+        </section>
+
+        <section>
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="font-semibold">Named scope slots</h3>
+              <p class="text-sm text-muted">
+                The role stays reusable; assignment supplies concrete academic units or principals.
+              </p>
+            </div>
+            <UButton
+              type="button"
+              label="Add scope slot"
+              icon="i-lucide-plus"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              @click="addScopeSlot"
+            />
+          </div>
+          <div class="mt-3 space-y-3">
+            <div
+              v-for="(slot, index) in roleForm.scopeSlots"
+              :key="index"
+              class="grid gap-3 rounded-lg border border-muted p-3 sm:grid-cols-[1fr_1fr_1.4fr_auto]"
+            >
+              <UFormField label="Scope key" required
+                ><UInput v-model="slot.slotKey" class="w-full" placeholder="faculty" /></UFormField
+              ><UFormField label="Scope type" required
+                ><USelect
+                  v-model="slot.scopeType"
+                  :items="scopeTypeItems"
+                  class="w-full" /></UFormField
+              ><UFormField label="Scope purpose"
+                ><UInput v-model="slot.description" class="w-full"
+              /></UFormField>
+              <div class="flex items-end">
+                <UButton
+                  type="button"
+                  label="Remove scope"
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  :disabled="roleForm.scopeSlots.length === 1"
+                  @click="removeScopeSlot(index)"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="font-semibold">Capability grants</h3>
+              <p class="text-sm text-muted">
+                Each business action must use a compatible named scope.
+              </p>
+            </div>
+            <UButton
+              type="button"
+              label="Add capability"
+              icon="i-lucide-plus"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              @click="addCapabilityGrant"
+            />
+          </div>
+          <div class="mt-3 space-y-3">
+            <div
+              v-for="(grant, index) in roleForm.grants"
+              :key="index"
+              class="grid gap-3 rounded-lg border border-muted p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
+            >
+              <UFormField label="Capability" required
+                ><USelectMenu
+                  v-model="grant.capabilityCode"
+                  :items="capabilityItems"
+                  value-key="value"
+                  class="w-full"
+                  searchable /></UFormField
+              ><UFormField label="Bound scope" required
+                ><USelect v-model="grant.scopeSlotKey" :items="roleScopeItems" class="w-full"
+              /></UFormField>
+              <div class="flex items-end">
+                <UButton
+                  type="button"
+                  label="Remove capability"
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  :disabled="roleForm.grants.length === 1"
+                  @click="removeCapabilityGrant(index)"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      </form>
+    </template>
+    <template #footer
+      ><div class="flex w-full justify-end gap-2">
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="outline"
+          @click="roleDrawerOpen = false"
+        /><UButton
+          type="submit"
+          form="authorization-role-form"
+          :label="editingRoleBundleId ? 'Create draft version' : 'Create draft role'"
+          icon="i-lucide-save"
+          :loading="saving"
+        /></div
+    ></template>
+  </EmhareRecordDrawer>
+</template>

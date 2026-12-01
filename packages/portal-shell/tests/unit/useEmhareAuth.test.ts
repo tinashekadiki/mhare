@@ -130,6 +130,41 @@ describe("useEmhareAuth path-scoped sessions", () => {
     expect(oidc.signoutRedirect).toHaveBeenCalled();
   });
 
+  it("recovers an already-completed OIDC callback from the established session", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    oidc.signinCallback.mockRejectedValueOnce(new Error("No matching state found in storage"));
+    oidc.currentUser = user({ state: "/student/finance" });
+
+    expect(await auth.handleCallback()).toBe("/student/finance");
+    expect(oidc.getUser).toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalled();
+  });
+
+  it("rejects callback recovery for unrelated errors and expired sessions", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    const exchangeFailure = new Error("Authorization code exchange failed");
+    oidc.signinCallback.mockRejectedValueOnce(exchangeFailure);
+
+    await expect(auth.handleCallback()).rejects.toBe(exchangeFailure);
+
+    const missingState = new Error("No matching state found in storage");
+    oidc.signinCallback.mockRejectedValueOnce(missingState);
+    oidc.currentUser = user({ expired: true });
+
+    await expect(auth.handleCallback()).rejects.toBe(missingState);
+  });
+
+  it("treats an empty callback result as an unauthenticated session", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    oidc.callbackUser = undefined;
+
+    expect(await auth.handleCallback()).toBe("/student");
+    expect(oidc.signinRedirect).toHaveBeenCalledWith({ state: "/student" });
+  });
+
   it("recognizes operational and system administrator access", async () => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();

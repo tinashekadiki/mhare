@@ -10,6 +10,7 @@ import type {
 import { useApplicationStartJourney } from "../../composables/useApplicationStartJourney";
 
 const request = vi.fn();
+const existingApplicationsRequest = vi.fn();
 const loadUser = vi.fn();
 const syncCoreUser = vi.fn();
 const navigateTo = vi.fn();
@@ -85,7 +86,14 @@ beforeEach(() => {
     vi.stubGlobal(name, value);
   }
   vi.stubGlobal("useEmhareAuth", () => ({ authenticated, loadUser, syncCoreUser }));
-  vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: (error: Error) => error.message }));
+  existingApplicationsRequest.mockResolvedValue([]);
+  vi.stubGlobal("useEmhareApi", () => ({
+    request: (path: string, ...args: unknown[]) =>
+      path === "/api/admissions/applications/mine"
+        ? existingApplicationsRequest()
+        : request(path, ...args),
+    errorMessage: (error: Error) => error.message,
+  }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
   vi.stubGlobal("navigateTo", navigateTo);
   request.mockResolvedValue(options());
@@ -97,6 +105,24 @@ afterEach(() => {
 });
 
 describe("Authenticated application start journey", () => {
+  it("returns an applicant with an existing application to that application", async () => {
+    existingApplicationsRequest.mockResolvedValue([
+      { id: "existing-application", status: "SUBMITTED" },
+    ]);
+    const journey = await start();
+    expect(navigateTo).toHaveBeenCalledWith("/applications/existing-application", {
+      replace: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(journey.startOptions.value).toBeNull();
+  });
+
+  it("does not load creation options if existing applications cannot be checked", async () => {
+    existingApplicationsRequest.mockRejectedValue(new Error("Applications unavailable"));
+    const journey = await start();
+    expect(journey.pageError.value).toBe("Applications unavailable");
+    expect(request).not.toHaveBeenCalled();
+  });
   it("synchronizes identity before loading category-specific routes", async () => {
     const journey = await start();
     expect(loadUser).toHaveBeenCalledOnce();

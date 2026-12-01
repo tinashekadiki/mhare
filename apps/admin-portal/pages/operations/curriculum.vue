@@ -389,7 +389,7 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
 async function approveVersion(version: ProgrammeVersionSummary) {
   const confirmed = await confirmAction({
     title: `Approve curriculum ${version.versionCode}?`,
-    text: "Approval makes this version operational. Later amendments remain audited, and Module removal is blocked when registrations or results exist.",
+    text: "A different authorised user must approve this draft. Approval makes the version operational and immutable; create a new version for later changes.",
     confirmButtonText: "Approve curriculum",
     icon: "warning",
   });
@@ -403,7 +403,7 @@ async function approveVersion(version: ProgrammeVersionSummary) {
     await refreshSelectedVersion();
     toast.add({
       title: "Curriculum version approved",
-      description: "The version is operational and remains governed by amendment safeguards.",
+      description: "The version is operational and immutable. Use a new version for changes.",
       color: "success",
       icon: "i-lucide-shield-check",
     });
@@ -494,6 +494,7 @@ function versionTone(status: string) {
             :items="versionStatusItems"
             value-key="value"
             placeholder="Select version"
+            aria-label="Curriculum version"
             class="w-72"
             :disabled="!programmeVersions.length"
         /></template>
@@ -572,7 +573,7 @@ function versionTone(status: string) {
               </div>
               <div class="flex flex-wrap gap-2">
                 <EmhareGuidedActionButton
-                  v-if="selectedVersion.status !== 'RETIRED'"
+                  v-if="selectedVersion.status === 'DRAFT'"
                   label="Add Module"
                   icon="i-lucide-list-plus"
                   color="neutral"
@@ -611,8 +612,8 @@ function versionTone(status: string) {
             color="success"
             variant="soft"
             icon="i-lucide-shield-check"
-            title="Approved curriculum remains amendable"
-            description="You may add Modules or amend placement details. Removal is permitted only when Student Records and Results both confirm that the Module has no usage."
+            title="Approved curriculum is immutable"
+            description="Create a new draft version to add, amend, or remove Modules while preserving this approved academic record."
           />
           <UAlert
             v-if="selectedVersion?.status === 'DRAFT' && addModuleGuidance.length"
@@ -670,7 +671,7 @@ function versionTone(status: string) {
                   : `${Number(row.original.minimumMarkRequired).toFixed(2)}%`
               }}</template>
               <template #actions-cell="{ row }">
-                <div v-if="selectedVersion?.status !== 'RETIRED'" class="flex justify-end gap-1">
+                <div v-if="selectedVersion?.status === 'DRAFT'" class="flex justify-end gap-1">
                   <UButton
                     label="Edit"
                     icon="i-lucide-pencil"
@@ -686,7 +687,7 @@ function versionTone(status: string) {
                     @click="removeCurriculumModule(row.original)"
                   />
                 </div>
-                <span v-else class="text-xs text-muted">Historical</span>
+                <span v-else class="text-xs text-muted">Immutable</span>
               </template>
               <template #empty
                 ><div class="py-12 text-center">

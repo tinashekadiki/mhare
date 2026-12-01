@@ -17,6 +17,105 @@ class ApplicantEvidenceFactExtractorTest {
   private final ApplicantEvidenceFactExtractor extractor = new ApplicantEvidenceFactExtractor();
 
   @Test
+  void readsExplicitSubjectGradeSequencesFromTheRedacted2005AdvancedLevelCertificate() {
+    // Docling's actual region output merges all three printed rows into one text block.
+    Map<String, Object> structuredExtraction =
+        Map.of(
+            "document",
+                Map.of(
+                    "texts",
+                    List.of(
+                        textBlock("ECONOMICS ACCOUNTING MANAGEMENT OF BUS.", 292, 520, 562, 570),
+                        textBlock(
+                            "GRADE A (a) PASS GRADE D (d) PASS GRADE C (c) PASS",
+                            1164,
+                            522,
+                            1379,
+                            574))),
+            "qualificationRegionDocument",
+                Map.of(
+                    "texts",
+                    List.of(
+                        textBlock("GCE ADVANCED LEVEL", 45, 527, 594, 567),
+                        textBlock(
+                            "ECONOMICS GRADE A (a) PA ACCOUNTING GRADE D (d) PA MANAGEMENT OF BUS GRADE C (C) PA",
+                            227,
+                            368,
+                            2338,
+                            468))));
+
+    var extraction =
+        extractor.extract("ZIMSEC EXAMINATION OF NOVEMBER 2005", structuredExtraction, "A_LEVEL");
+
+    assertEquals(
+        List.of(
+            Map.of("subjectName", "ECONOMICS", "grade", "A"),
+            Map.of("subjectName", "ACCOUNTING", "grade", "D"),
+            Map.of("subjectName", "MANAGEMENT OF BUS", "grade", "C")),
+        extraction.facts().get("qualificationResults"));
+    assertTrue(
+        extraction.warnings().stream()
+            .noneMatch(
+                value -> value.contains("aligned safely") || value.contains("could not be read")));
+  }
+
+  @Test
+  void readsLabelledGradesAcrossBlocksButLeavesConflictingGradeLettersForReview() {
+    var extraction =
+        extractor.extract(
+            "ZIMSEC Advanced Level",
+            Map.of(
+                "document",
+                Map.of(
+                    "texts",
+                    List.of(
+                        textBlock("Economics GRADE A PASS", 200, 200, 1800, 230),
+                        textBlock("Accounting GRADE D (c) PASS", 200, 160, 1800, 190),
+                        textBlock("Business Studies GRADE B (b) PASS", 200, 120, 1800, 150)))),
+            "A_LEVEL");
+
+    assertEquals(
+        List.of(
+            Map.of("subjectName", "ECONOMICS", "grade", "A"),
+            Map.of("subjectName", "ACCOUNTING", "grade", ""),
+            Map.of("subjectName", "BUSINESS STUDIES", "grade", "B")),
+        extraction.facts().get("qualificationResults"));
+    assertTrue(
+        extraction.warnings().stream().anyMatch(value -> value.contains("could not be read")));
+  }
+
+  @Test
+  void doesNotTreatHeadingsOrUnpairedLabelledGradesAsSubjects() {
+    for (String text :
+        List.of(
+            "GRADE A (a) PASS GRADE D (d) PASS",
+            "EXAMINATION RESULT GRADE A PASS",
+            "ECONOMICS GRADE G PASS")) {
+      var extraction =
+          extractor.extract(
+              "ZIMSEC",
+              Map.of("document", Map.of("texts", List.of(textBlock(text, 200, 200, 1800, 230)))),
+              "A_LEVEL");
+      assertNull(extraction.facts().get("qualificationResults"), text);
+    }
+  }
+
+  @Test
+  void limitsExplicitLabelledResultsToTwentyRows() {
+    var extraction =
+        extractor.extract(
+            "ZIMSEC",
+            Map.of(
+                "document",
+                Map.of(
+                    "texts",
+                    List.of(
+                        textBlock("ECONOMICS GRADE A (a) PASS ".repeat(21), 200, 100, 1800, 700)))),
+            "A_LEVEL");
+    assertEquals(20, ((List<?>) extraction.facts().get("qualificationResults")).size());
+  }
+
+  @Test
   void proposesIdentityFieldsWithoutTreatingThemAsPersistedAdmissionsData() {
     ApplicantEvidenceFactExtractor.ExtractionFacts extraction =
         extractor.extract(

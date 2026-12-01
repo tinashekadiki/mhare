@@ -2,6 +2,10 @@ server:
   port: ${SERVER_PORT:8084}
 
 spring:
+  http:
+    serviceclient:
+      core-identity:
+        base-url: lb://core-identity-service
   config:
     import: classpath:emhare-service-foundation.yml
   application:

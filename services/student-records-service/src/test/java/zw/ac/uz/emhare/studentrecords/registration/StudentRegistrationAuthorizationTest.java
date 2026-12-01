@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import jakarta.validation.Validation;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -23,11 +24,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.studentrecords.registration.api.controller.StudentRegistrationController;
 import zw.ac.uz.emhare.studentrecords.registration.api.model.RegistrationRequests.*;
 import zw.ac.uz.emhare.studentrecords.registration.domain.model.RegistrationType;
+import zw.ac.uz.emhare.studentrecords.security.StudentRecordsRbacGuard;
 
 /**
  * Actual method-security interception with mocked service boundaries; not an HTTP test. @author
@@ -48,6 +51,11 @@ class StudentRegistrationAuthorizationTest {
       return mock(CoreIdentityClient.class);
     }
 
+    @Bean("studentRecordsRbac")
+    StudentRecordsRbacGuard studentRecordsRbacGuard() {
+      return mock(StudentRecordsRbacGuard.class);
+    }
+
     @Bean
     StudentRegistrationController registrationController(
         StudentRegistrationService service, CoreIdentityClient identity) {
@@ -58,12 +66,13 @@ class StudentRegistrationAuthorizationTest {
   @Autowired private StudentRegistrationController controller;
   @Autowired private StudentRegistrationService service;
   @Autowired private CoreIdentityClient identity;
+  @Autowired private StudentRecordsRbacGuard rbac;
   private final UUID localUser = UUID.randomUUID(), registrationId = UUID.randomUUID();
   private JwtAuthenticationToken authentication;
 
   @BeforeEach
   void resetBoundaries() {
-    reset(service, identity);
+    reset(service, identity, rbac);
   }
 
   @AfterEach
@@ -92,10 +101,6 @@ class StudentRegistrationAuthorizationTest {
   @CsvSource({
     "system-admin,submit",
     "registry-officer,submit",
-    "system-admin,approve",
-    "academic-admin,approve",
-    "system-admin,confirm",
-    "registry-officer,confirm",
     "system-admin,reject",
     "registry-officer,reject",
     "academic-admin,reject"
@@ -105,14 +110,21 @@ class StudentRegistrationAuthorizationTest {
     authenticate(role);
     decide(action);
     switch (action) {
-      case "submit" -> verify(service).submit(registrationId, 7, "Authority checked", localUser);
-      case "approve" ->
-          verify(service).approveAcademically(registrationId, 7, "Authority checked", localUser);
-      case "confirm" -> verify(service).confirm(registrationId, 7, "Authority checked", localUser);
+      case "submit" -> verify(service).complete(registrationId, 7, "Authority checked", localUser);
       case "reject" -> verify(service).reject(registrationId, 7, "Authority checked", localUser);
       default -> throw new AssertionError(action);
     }
     verifyNoInteractions(identity);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"system-admin,approve", "academic-admin,approve", "registry-officer,confirm"})
+  void retiredApprovalCommandsCannotBypassAutomaticCompletion(String role, String action) {
+    authenticate(role);
+    ResponseStatusException exception =
+        assertThrows(ResponseStatusException.class, () -> decide(action));
+    assertEquals(410, exception.getStatusCode().value());
+    verifyNoInteractions(service, identity);
   }
 
   @ParameterizedTest
@@ -154,6 +166,17 @@ class StudentRegistrationAuthorizationTest {
   }
 
   @Test
+  void finalStudentDeclarationMustBeAccepted() {
+    try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
+      var validator = validatorFactory.getValidator();
+      assertTrue(validator.validate(new CompleteOwnRegistration(0, true)).isEmpty());
+      assertEquals(
+          "The registration declaration must be accepted.",
+          validator.validate(new CompleteOwnRegistration(0, false)).iterator().next().getMessage());
+    }
+  }
+
+  @Test
   void studentEndpointsUseSynchronizedLocalIdentityInsteadOfAcceptingAClientStudentId() {
     authenticate("student");
     UUID studentUser = UUID.randomUUID();
@@ -165,8 +188,8 @@ class StudentRegistrationAuthorizationTest {
     when(summary.id()).thenReturn(registrationId);
     when(service.createForUser(request, studentUser)).thenReturn(summary);
     assertEquals(201, controller.createMine(authentication, request).getStatusCode().value());
-    controller.submitMine(authentication, registrationId, new SubmitOwnRegistration(8, true));
-    verify(service).submitForUser(registrationId, 8, studentUser);
+    controller.completeMine(authentication, registrationId, new CompleteOwnRegistration(8, true));
+    verify(service).completeForUser(registrationId, 8, studentUser);
     verify(identity, times(3)).syncCurrentUserId(authentication);
   }
 
@@ -184,15 +207,15 @@ class StudentRegistrationAuthorizationTest {
     assertThrows(
         AccessDeniedException.class,
         () ->
-            controller.submitMine(
-                authentication, registrationId, new SubmitOwnRegistration(0, true)));
+            controller.completeMine(
+                authentication, registrationId, new CompleteOwnRegistration(0, true)));
     verifyNoInteractions(service, identity);
   }
 
   private void decide(String action) {
     var request = new RegistrationDecision(7, "Authority checked");
     switch (action) {
-      case "submit" -> controller.submit(authentication, registrationId, request);
+      case "submit" -> controller.complete(authentication, registrationId, request);
       case "approve" -> controller.approveAcademically(authentication, registrationId, request);
       case "confirm" -> controller.confirm(authentication, registrationId, request);
       case "reject" -> controller.reject(authentication, registrationId, request);
@@ -209,6 +232,10 @@ class StudentRegistrationAuthorizationTest {
             .build();
     authentication =
         new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_MANAGE")))
+        .thenReturn(role.equals("system-admin") || role.equals("registry-officer"));
+    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW")))
+        .thenReturn(role.equals("system-admin") || role.equals("academic-admin"));
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }
 }

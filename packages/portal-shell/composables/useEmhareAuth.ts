@@ -48,6 +48,7 @@ const SELF_SERVICE_ROLE_CODES = new Set(["APPLICANT", "STUDENT"]);
 
 let authUserManager: UserManager | undefined;
 let signInRedirectPromise: Promise<void> | undefined;
+let signInCallbackPromise: Promise<User | null> | undefined;
 let rejectedSessionRecoveryPromise: Promise<void> | undefined;
 
 type HttpErrorResponse = {
@@ -69,6 +70,36 @@ function httpStatus(error: unknown) {
     httpError?.status ??
     httpError?.statusCode
   );
+}
+
+function isAlreadyCompletedCallback(error: unknown) {
+  return error instanceof Error && error.message.includes("No matching state found in storage");
+}
+
+async function completeSignInCallback(manager: UserManager): Promise<User | null> {
+  if (!signInCallbackPromise) {
+    signInCallbackPromise = manager
+      .signinCallback()
+      .then((callbackUser) => callbackUser ?? null)
+      .catch(async (error: unknown) => {
+        if (!isAlreadyCompletedCallback(error)) {
+          throw error;
+        }
+        const establishedUser = await manager.getUser();
+        if (!establishedUser || establishedUser.expired) {
+          throw error;
+        }
+        return establishedUser;
+      });
+  }
+  const currentCallbackPromise = signInCallbackPromise;
+  try {
+    return await currentCallbackPromise;
+  } finally {
+    if (signInCallbackPromise === currentCallbackPromise) {
+      signInCallbackPromise = undefined;
+    }
+  }
 }
 
 function publicEnv(name: string, fallback: string) {
@@ -298,7 +329,7 @@ export function useEmhareAuth() {
     }
     loading.value = true;
     try {
-      oidcUser.value = (await (await userManager()).signinCallback()) ?? null;
+      oidcUser.value = await completeSignInCallback(await userManager());
       const callbackState = typeof oidcUser.value?.state === "string" ? oidcUser.value.state : null;
       const returnTo = sanitizePortalReturnPath(
         callbackState ||

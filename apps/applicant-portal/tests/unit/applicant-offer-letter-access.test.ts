@@ -327,6 +327,88 @@ describe("Applicant offer-letter access", () => {
     expect(viewModel.resultForms).toHaveLength(2);
   });
 
+  it("keeps applicant-entered O Level sitting metadata when OCR proposes a different year (UAT-ADM-003)", async () => {
+    const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
+      .default;
+    const wrapper = shallowMount(ApplicantApplicationPage);
+    const viewModel = wrapper.vm as unknown as {
+      applyDocumentPrefill: (documentId: string, qualificationLevel?: string) => Promise<void>;
+      openQualification: (record?: ApplicantQualificationSitting) => void;
+      saveInlineRecord: () => Promise<boolean>;
+      qualificationForm: {
+        kind: string;
+        examBodyId: string;
+        institutionName: string;
+        yearWritten: number | null;
+        centreNumber: string;
+        candidateNumber: string;
+        documentId: string;
+      };
+      resultForms: Array<{ subjectId: string; grade: string; principalSubject: boolean }>;
+    };
+
+    viewModel.openQualification();
+    expect(viewModel.qualificationForm.yearWritten).toBeNull();
+
+    Object.assign(viewModel.qualificationForm, {
+      examBodyId: "zimsec-id",
+      institutionName: "Chinhoyi High School",
+      yearWritten: 2018,
+      centreNumber: "080120",
+      candidateNumber: "5035",
+      documentId: "document-1",
+    });
+    request.mockResolvedValueOnce({
+      documentId: "document-1",
+      extractionStatus: "COMPLETED",
+      manualEntryAllowed: true,
+      personalFields: {
+        examBodyCode: "ZIMSEC",
+        schoolOrInstitution: "OCR School",
+        yearWritten: "2026",
+        centreNumber: "999999",
+        candidateNumber: "0001",
+      },
+      qualificationResults: Array.from({ length: 8 }, (_, index) => ({
+        subjectId: `subject-${index}`,
+        subjectName: `Subject ${index}`,
+        grade: "A",
+        confirmationRequired: false,
+        candidateSubjects: [`Subject ${index}`],
+      })),
+      identityNameMismatch: null,
+      warnings: [],
+    });
+
+    await viewModel.applyDocumentPrefill("document-1", "O_LEVEL");
+
+    expect(viewModel.qualificationForm).toMatchObject({
+      institutionName: "Chinhoyi High School",
+      yearWritten: 2018,
+      centreNumber: "080120",
+      candidateNumber: "5035",
+    });
+    expect(viewModel.resultForms).toHaveLength(8);
+
+    request.mockResolvedValueOnce(undefined);
+    await viewModel.saveInlineRecord().catch(() => false);
+    const aggregateCall = request.mock.calls.find(([path]) =>
+      String(path).includes("/qualification-aggregates"),
+    );
+    expect(aggregateCall?.[1]).toMatchObject({
+      method: "POST",
+      body: {
+        level: "O_LEVEL",
+        institutionName: "Chinhoyi High School",
+        yearWritten: 2018,
+        centreNumber: "080120",
+        candidateNumber: "5035",
+        documentId: "document-1",
+      },
+    });
+    expect((aggregateCall?.[1] as { body: { results: unknown[] } }).body.results).toHaveLength(8);
+  });
+
   it("uses the same popup-safe offer-letter access from the applicant home page", async () => {
     const ApplicantHomePage = (await import("../../pages/index.vue")).default;
     shallowMount(ApplicantHomePage, {

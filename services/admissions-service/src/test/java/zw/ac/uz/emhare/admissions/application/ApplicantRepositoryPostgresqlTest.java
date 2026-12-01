@@ -64,6 +64,47 @@ class ApplicantRepositoryPostgresqlTest {
   @Autowired private MockMvc mockMvc;
 
   @Autowired private EntityManager entityManager;
+  @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+  @Test
+  void applicationCreationLockSerializesRequestsForTheSameApplicant() {
+    UUID userId = UUID.randomUUID();
+    Applicant applicant =
+        applicantRepository.saveAndFlush(
+            new Applicant(userId, "LOCK" + userId, "LOCAL", "Lock", "Test", "lock@example.test"));
+    var transaction =
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+      transaction.executeWithoutResult(
+          status -> {
+            applicantRepository.findByUserIdForApplicationCreation(userId).orElseThrow();
+            var competingRequest =
+                executor.submit(
+                    () ->
+                        transaction.executeWithoutResult(
+                            otherStatus -> {
+                              entityManager
+                                  .createNativeQuery("SET LOCAL lock_timeout = '200ms'")
+                                  .executeUpdate();
+                              applicantRepository.findByUserIdForApplicationCreation(userId);
+                            }));
+            var failure =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> competingRequest.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            org.junit.jupiter.api.Assertions.assertInstanceOf(
+                org.springframework.dao.PessimisticLockingFailureException.class,
+                failure.getCause());
+          });
+      transaction.executeWithoutResult(
+          status ->
+              org.junit.jupiter.api.Assertions.assertTrue(
+                  applicantRepository.findByUserIdForApplicationCreation(userId).isPresent()));
+    } finally {
+      applicant.markDeleted(userId);
+      applicantRepository.saveAndFlush(applicant);
+    }
+  }
 
   @Test
   void applicantRegisterQuerySupportsCaseInsensitivePostgresqlPagination() {

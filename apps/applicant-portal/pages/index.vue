@@ -21,6 +21,7 @@ const { openingOfferId, openOfferLetter } = useApplicantOfferLetter();
 const applications = ref<AdmissionsApplicationSummary[]>([]);
 const offers = ref<AdmissionOfferSummary[]>([]);
 const loadingApplications = ref(false);
+const applicationListLoaded = ref(false);
 const submittingApplicationId = ref<string | null>(null);
 const respondingOfferId = ref<string | null>(null);
 const loadError = ref("");
@@ -80,11 +81,13 @@ onMounted(async () => {
 
 async function loadApplications() {
   loadingApplications.value = true;
+  applicationListLoaded.value = false;
   loadError.value = "";
   try {
     applications.value = await api.request<AdmissionsApplicationSummary[]>(
       "/api/admissions/applications/mine",
     );
+    applicationListLoaded.value = true;
     await Promise.all(
       applications.value.map((application) => loadDocumentRegister(application, false)),
     );
@@ -498,6 +501,7 @@ function formatDate(value: string) {
           </h1>
         </div>
         <UButton
+          v-if="!loadingApplications && applicationListLoaded && !applications.length"
           icon="i-lucide-plus"
           label="Start application"
           color="primary"
@@ -696,7 +700,7 @@ function formatDate(value: string) {
       </div>
 
       <UEmpty
-        v-else-if="!applications.length"
+        v-else-if="applicationListLoaded && !applications.length"
         variant="subtle"
         icon="i-lucide-file-plus-2"
         title="No applications yet"

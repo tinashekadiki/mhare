@@ -128,3 +128,17 @@ Keep each service's database private to that service. Cross-service access must 
 - Changed executable backend and frontend code must maintain at least 90% line coverage and 90% branch coverage. Lines without executable statements and files without branches are not penalised.
 - Playwright is a separate acceptance gate and is not counted toward the numerical unit/integration coverage percentage.
 - Run `npm run quality` before declaring a change ready. Use `QUALITY_BASE_REF` when the comparison base is not `HEAD`.
+
+<!-- local-graphify:start -->
+## Automatic code graph
+
+Author: Tinashe K
+
+- Use Graphify automatically for codebase architecture, relationships, and change-impact questions. Consult the graph before broad source searches; do not wait for the user to request Graphify.
+- At the start of project work, register the project root idempotently with `/Users/tinashekadiki/.local/share/uv/tools/graphifyy/bin/python3 "/Users/tinashekadiki/Library/Application Support/GraphifyAuto/graphify_auto.py" register "$PWD"` from that root. This also enrolls new projects in background updates.
+- When `graphify-out/graph.json` exists, use `graphify query "<terms>"`, `graphify explain "<symbol>"`, or `graphify path "<A>" "<B>"`. Use the installed Graphify skill for query guidance.
+- A login-started local service checks saved source changes every minute, coalesces edits, and refreshes graphs, reports, and HTML sequentially. Larger rebuilds can take several minutes.
+- After editing code, run `graphify update .` if a fresh graph is needed immediately; otherwise the service handles it. Check maintenance status with `/Users/tinashekadiki/.local/share/uv/tools/graphifyy/bin/python3 "/Users/tinashekadiki/Library/Application Support/GraphifyAuto/graphify_auto.py" status`.
+- Verify consequential graph claims against source. During a pending refresh, or for unsupported formats and missing edges, inspect the current source directly; absence from the graph does not prove absence of a dependency.
+- Preserve `.graphifyignore` exclusions. Automatic updates use local code extraction without LLM API calls. Do not commit unless explicitly instructed.
+<!-- local-graphify:end -->

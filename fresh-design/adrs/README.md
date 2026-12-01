@@ -25,6 +25,11 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0015](0015-standard-microservice-architecture.md) | Standard microservice architecture | Accepted |
 | [ADR-0016](0016-single-public-gateway-and-communications-service.md) | Single public gateway and Communications service | Accepted |
 | [ADR-0017](0017-evidence-first-applicant-capture-and-ocr.md) | Evidence-first applicant capture and OCR | Accepted |
+| [ADR-0018](0018-applicant-reviewed-draft-names.md) | Applicant-reviewed draft names | Accepted |
+| [ADR-0019](0019-automatic-registration-completion.md) | Automatic registration completion | Accepted |
+| [ADR-0020](0020-capacity-aware-programme-reassignment.md) | Capacity-aware programme reassignment after rejection | Accepted |
+| [ADR-0021](0021-governed-dynamic-capability-authorization.md) | Governed dynamic capability authorization and Keycloak projection | Accepted |
+| [ADR-0022](0022-complete-student-records-and-registration-governance.md) | Complete student records and registration governance | Accepted |
 
 ## Rules
 

@@ -84,6 +84,7 @@ Initial service ownership:
 ### Identity and Institution Profile
 
 `institution_profile`
+
 - `id`
 - `code`
 - `name`
@@ -96,6 +97,7 @@ Initial service ownership:
 - `legacy_code`
 
 `users`
+
 - `id`
 - `keycloak_user_id` unique nullable
 - `username`
@@ -109,6 +111,7 @@ Initial service ownership:
 - `last_login_at`
 
 `official_name_synchronizations`
+
 - `source_request_id` unique; Admissions identity-name correction ID
 - `source_application_id`
 - `source_document_id`
@@ -119,24 +122,94 @@ Initial service ownership:
 
 Core applies each source request idempotently, records its evidence context, updates the local user, and synchronizes the linked Keycloak account. The Core audit row and Envers history remain authoritative for account-profile changes.
 
-`roles`
-- `id`
-- `code` unique
-- `name`
-- `scope` enum: `SYSTEM`, `ACADEMIC_UNIT`
+### Governed Authorization
 
-`user_role_assignments`
-- `id`
-- `user_id`
-- `academic_unit_id` nullable
-- `role_id`
-- `starts_at`
-- `ends_at`
-- unique active assignment on `user_id`, `academic_unit_id`, `role_id`
+Per ADR-0021, Core Identity owns the runtime authorization policy. The original `roles`, `permissions`, `role_permissions`, and `user_role_assignments` tables remain a Release 1 compatibility source and are backfilled into system-managed role bundles. New governed changes use the following model.
+
+`authorization_capabilities`
+
+- `code` unique semantic business action
+- `service_code` owning service
+- `name`, `description`
+- `risk_level`: `STANDARD`, `ELEVATED`, `CRITICAL`
+- `allowed_scope_types` JSON array containing `INSTITUTION`, `ACADEMIC_UNIT`, or `SELF`
+- `manifest_version`
+- `is_assignable`
+- `registered_at`
+
+`authorization_role_bundles`
+
+- stable unique `code`, `name`, and `description`
+- `status`: `DRAFT`, `PUBLISHED`, `RETIRED`
+- `is_system_managed`
+- `current_published_version_id`
+
+`authorization_role_versions`
+
+- `role_bundle_id`, `version_number` unique together
+- `status`: `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `PUBLISHED`, `SUPERSEDED`, `REJECTED`
+- `change_summary`
+- submission, approval, and publication actor/time evidence
+- `definition_checksum`
+
+`authorization_role_scope_slots`
+
+- `role_version_id`, `slot_key` unique together
+- `scope_type`: `INSTITUTION`, `ACADEMIC_UNIT`, `SELF`
+- `is_required`, `description`
+
+`authorization_role_version_grants`
+
+- `role_version_id`
+- `capability_id`
+- `scope_slot_id`
+- unique role-version/capability/scope-slot grant
+
+`authorization_assignments`
+
+- `principal_type`: `USER`, `GROUP`
+- `principal_reference`: Core user UUID or full Keycloak group path
+- `role_bundle_id`
+- nullable `role_version_id` for pinned assignments
+- `version_policy`: `FLOATING`, `PINNED`
+- `scope_bindings` JSON object from named slot to `INSTITUTION`, academic-unit UUID, or `SELF`
+- `starts_at`, `ends_at`
+- `status`: `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `REVOKED`
+- request, approval, and revocation actor/time evidence
+- unique pending/active principal, bundle, and scope binding
+
+`authorization_approval_requests`
+
+- target type/id and action code
+- `status`: `PENDING`, `APPROVED`, `REJECTED`
+- requester and checker evidence
+- `decision_comment`
+- immutable `request_snapshot` JSON object
+
+`authorization_conflict_rules`
+
+- ordered capability pair unique together
+- severity and explanation
+- blocking indicator for conflicts that policy explicitly prohibits
+
+`authorization_permission_epochs`
+
+- principal type/reference unique together
+- monotonically increasing `permission_epoch`
+
+`authorization_keycloak_sync_outbox`
+
+- aggregate type/id, action code, payload, and expected checksum
+- idempotency uniqueness across aggregate/action/checksum
+- `status`: `PENDING`, `PROCESSING`, `SYNCED`, `FAILED`, `DRIFTED`
+- attempt, retry, completion, and error evidence
+
+Effective access is a read-side result, not a mutable table. It joins the current active user assignment and Keycloak-group assignments to a pinned version or the bundle's current published version, then resolves each capability through its named scope binding. Keycloak client roles are a downstream projection and never replace this query.
 
 ### Reference Data
 
 `countries`
+
 - `id`
 - `iso2_code` unique
 - `iso3_code` unique
@@ -144,12 +217,14 @@ Core applies each source request idempotently, records its evidence context, upd
 - `nationality_name`
 
 `lookup_sets`
+
 - `id`
 - `code`
 - `name`
 - unique `code`
 
 `lookup_values`
+
 - `id`
 - `lookup_set_id`
 - `code`
@@ -163,6 +238,7 @@ Use lookup sets for titles, genders, marital statuses, applicant types, sponsor 
 ### Academic Structure
 
 `academic_unit_types`
+
 - `id`
 - `code`
 - `name`
@@ -171,6 +247,7 @@ Use lookup sets for titles, genders, marital statuses, applicant types, sponsor 
 - unique `code`
 
 `academic_units`
+
 - `id`
 - `academic_unit_type_id`
 - `parent_id` nullable
@@ -184,6 +261,7 @@ Use lookup sets for titles, genders, marital statuses, applicant types, sponsor 
 This replaces hardcoded `Faculty` and `Department` assumptions. Modern workflows use configurable academic-unit names and types; those legacy terms remain only in migration mappings.
 
 `academic_years`
+
 - `id`
 - `name`
 - `start_date`
@@ -192,12 +270,14 @@ This replaces hardcoded `Faculty` and `Department` assumptions. Modern workflows
 - unique `name`
 
 `academic_period_types`
+
 - `id`
 - `code`
 - `name`
 - `sort_order`
 
 `academic_periods`
+
 - `id`
 - `academic_year_id`
 - `academic_period_type_id`
@@ -209,6 +289,7 @@ This replaces hardcoded `Faculty` and `Department` assumptions. Modern workflows
 - unique `code`
 
 `intakes`
+
 - `id`
 - `academic_year_id`
 - `code`
@@ -220,6 +301,7 @@ This replaces hardcoded `Faculty` and `Department` assumptions. Modern workflows
 - unique `code`
 
 `intake_programme_level_targets`
+
 - `id`
 - `intake_id`
 - `programme_level_id`
@@ -228,6 +310,7 @@ This replaces hardcoded `Faculty` and `Department` assumptions. Modern workflows
 Every intake must have at least one active programme-level target before it can be opened. Programme levels represent the applicant route, such as undergraduate or postgraduate; programme types remain classifications of individual programmes.
 
 `intake_programme_targets`
+
 - `id`
 - `intake_id`
 - `programme_id`
@@ -238,17 +321,20 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 ### Programmes and Modules
 
 `programme_levels`
+
 - `id`
 - `code`
 - `name`
 - `sort_order`
 
 `programme_types`
+
 - `id`
 - `code`
 - `name`
 
 `programmes`
+
 - `id`
 - `owning_academic_unit_id`
 - `programme_type_id`
@@ -263,6 +349,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 - unique `code`
 
 `programme_versions`
+
 - `id`
 - `programme_id`
 - `version_code`
@@ -274,6 +361,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 - unique `programme_id`, `version_code`
 
 `modules`
+
 - `id`
 - `owning_academic_unit_id`
 - `code`
@@ -286,6 +374,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 - unique `code`
 
 `curriculum_modules`
+
 - `id`
 - `programme_version_id`
 - `module_id`
@@ -298,6 +387,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 ### Documents, Workflow, Audit
 
 `documents`
+
 - `id`
 - `owner_type`
 - `owner_id`
@@ -313,6 +403,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 - `verified_at`
 
 `document_ocr_extractions`
+
 - `id`
 - `uploaded_document_id` unique
 - `status` enum: `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, `UNSUPPORTED`
@@ -332,6 +423,7 @@ Specific programme targets form an optional whitelist. An empty whitelist means 
 Documents and Reporting owns this evidence. Admissions may read applicant-owned completed extraction records to build editable proposals, but it shall not persist those values until the applicant saves the corresponding form.
 
 `workflow_instances`
+
 - `id`
 - `workflow_code`
 - `subject_type`
@@ -342,6 +434,7 @@ Documents and Reporting owns this evidence. Admissions may read applicant-owned 
 - `completed_at`
 
 `workflow_tasks`
+
 - `id`
 - `workflow_instance_id`
 - `step_code`
@@ -354,6 +447,7 @@ Documents and Reporting owns this evidence. Admissions may read applicant-owned 
 - `completed_at`
 
 `audit_events`
+
 - `id`
 - `actor_user_id`
 - `event_type`
@@ -371,6 +465,7 @@ Documents and Reporting owns this evidence. Admissions may read applicant-owned 
 There is no separately managed admission-cycle business entity. The Academic Setup intake owns the application window, status, maximum programme choices, and programme availability. Admissions may retain a one-to-one internal compatibility projection during migration, but public APIs and new relationships use `intake_id`.
 
 `application_types`
+
 - `id`
 - `code`
 - `name`
@@ -406,6 +501,7 @@ Route-aware governance adds:
 Academic Setup owns versioned `programme_entry_options` and each programme version's minimum and maximum entry-option selection counts. Admissions snapshots those values at draft creation. Student Records preserves accepted entry-option preferences without treating them as a curriculum or Module-registration decision.
 
 `application_fees` (legacy compatibility only)
+
 - `id`
 - `application_type_id`
 - `applicant_category_code`
@@ -418,6 +514,7 @@ Academic Setup owns versioned `programme_entry_options` and each programme versi
 Finance-owned `finance_fee_structures` are the canonical source for new application pricing. Application-fee structures are scoped by programme level, may be specialised by applicant category, carry transaction currency and effective timestamps, and contain the governed fee lines used to calculate the total. Admissions shall resolve the applicable structure through Finance using programme level, applicant category, and effective instant, then snapshot the resolved structure and price on the application. The single `application_types.finance_fee_structure_id` and the Admissions-owned `application_fees` table are migration bridges; neither is sufficient by itself to resolve a category-aware, effective-dated fee and neither may bypass the Finance resolution contract.
 
 `admission_quotas`
+
 - `id`
 - `intake_id`
 - `programme_id`
@@ -427,11 +524,12 @@ Finance-owned `finance_fee_structures` are the canonical source for new applicat
 - `notes`
 - unique `intake_id`, `programme_id`, `quota_type_code`
 
-Per ADR-0014, `admission_quotas` is retained only for institutional capacity planning and reporting. No eligibility evaluation, academic recommendation, or admission decision may read or gate on this table.
+Per ADR-0014 and ADR-0020, category quotas and reserved capacity remain planning and reporting data. The explicit `GENERAL` row is additionally the fail-closed capacity source for post-rejection routing. Admissions locks the intake's `GENERAL` rows while checking occupancy and opening a replacement academic review; the quota does not change an eligibility result or academic recommendation.
 
 ### Applicant Profile
 
 `applicants`
+
 - `id`
 - `user_id`
 - `applicant_number` unique; configurable format, default `A` plus six digits
@@ -457,9 +555,10 @@ Per ADR-0014, `admission_quotas` is retained only for institutional capacity pla
 - `residential_address`
 - `legacy_applicants_detail_id`
 
-Constraint: `user_id` is required because applicants must sign up or log in before applying. `first_name` and `last_name` are copied from the authenticated registration identity and are read-only in the applicant-owned application workflow; authorised staff correction remains separately governed and audited.
+Constraint: `user_id` is required because applicants must sign up or log in before applying. `first_name` and `last_name` are initially copied from the authenticated registration identity. Draft applicants may amend their application names under ADR-0018; saving updates the Admissions profile and current application snapshot, while account-name correction remains separately governed and audited.
 
 `applicant_identity_name_corrections`
+
 - `application_id`
 - `applicant_id`
 - `document_id`
@@ -473,6 +572,7 @@ Constraint: `user_id` is required because applicants must sign up or log in befo
 The record is unique per application and source document. OCR correction changes only the applicant-reviewed proposal; it never mutates Documents and Reporting extraction evidence. A replacement document supersedes an unresolved request. Approval updates Admissions only after Core accepts the idempotent synchronization identified by this record ID.
 
 `applicant_next_of_kin`
+
 - `id`
 - `applicant_id`
 - `full_name`
@@ -483,6 +583,7 @@ The record is unique per application and source document. OCR correction changes
 - `is_primary`
 
 `applicant_employment_histories`
+
 - `id`
 - `applicant_id`
 - `employer_name`
@@ -493,6 +594,7 @@ The record is unique per application and source document. OCR correction changes
 - `responsibilities`
 
 `applicant_referees`
+
 - `id`
 - `applicant_id`
 - `full_name`
@@ -509,6 +611,7 @@ Referee contacts remain reusable applicant-level contacts, but `application_refe
 ### Applications and Choices
 
 `applications`
+
 - `id`
 - `intake_id`
 - `applicant_id`
@@ -534,9 +637,10 @@ Referee contacts remain reusable applicant-level contacts, but `application_refe
 
 Constraint: fee-required applications cannot move to `UNDER_REVIEW`, evaluation, or academic review unless `payment_confirmed_at` is present or a payment override is recorded.
 
-The official-name columns are captured when the draft is created and preserve the name applicable to that application. An approved identity-name correction updates the applicable application snapshot and the applicant profile; other historical application snapshots are not rewritten.
+The official-name columns are captured when the draft is created and preserve the name applicable to that application. Draft profile saves update only that application snapshot; workspace profile names are projected from it, so later applicant-profile changes do not rewrite historical names (ADR-0018). An approved identity-name correction updates the applicable application snapshot and the applicant profile; other historical application snapshots are not rewritten.
 
 `application_status_events`
+
 - `id`
 - `application_id`
 - `from_status`
@@ -546,19 +650,35 @@ The official-name columns are captured when the draft is created and preserve th
 - `changed_at`
 
 `application_programme_choices`
+
 - `id`
 - `application_id`
 - `programme_id`
 - `choice_rank`
-- `choice_status` enum: `PENDING`, `ELIGIBLE`, `CONDITIONALLY_ELIGIBLE`, `INELIGIBLE`, `REQUIRES_REVIEW`, `UNDER_ACADEMIC_REVIEW`, `ADMITTED`, `REJECTED`, `OFFERED` (per ADR-0014: `SHORTLISTED` and `SELECTED` are retired; `CONDITIONALLY_ELIGIBLE`, `REQUIRES_REVIEW`, and `UNDER_ACADEMIC_REVIEW` are new, aligning with the four `application_evaluations.status` outcomes; `ADMITTED` replaces `SELECTED`)
+- `choice_source` enum: `APPLICANT_CHOICE`, `ADMISSIONS_REASSIGNMENT`
+- `choice_status` enum: `PENDING`, `ELIGIBLE`, `CONDITIONALLY_ELIGIBLE`, `INELIGIBLE`, `REQUIRES_REVIEW`, `UNDER_ACADEMIC_REVIEW`, `ADMITTED`, `REJECTED`, `OFFERED`, `CONVERTED` (per ADR-0014: `SHORTLISTED` and `SELECTED` are retired; `CONDITIONALLY_ELIGIBLE`, `REQUIRES_REVIEW`, and `UNDER_ACADEMIC_REVIEW` are new, aligning with the four `application_evaluations.status` outcomes; `ADMITTED` replaces `SELECTED`)
 - `evaluation_summary`
 - `decision_reason`
 - unique `application_id`, `choice_rank`
 - unique `application_id`, `programme_id`
 
-The two uniqueness constraints directly fix the legacy duplicate programme-choice problem.
+The two uniqueness constraints directly fix the legacy duplicate programme-choice problem. Applicant choices remain constrained by the intake maximum. An `ADMISSIONS_REASSIGNMENT` is appended after submission with the next rank and is exempt from that capture limit; its source makes clear that Admissions, not the applicant, added it.
+
+`programme_reassignment_events`
+
+- `id`
+- `application_id`
+- `rejected_programme_choice_id`
+- `selected_programme_choice_id` nullable
+- `outcome` enum: `LOWER_PREFERENCE`, `INSTITUTION_ALTERNATIVE`, `APPLICATION_REJECTED`
+- `evidence_json` JSONB
+- `routed_by_user_id`
+- `routed_at`
+
+The event is immutable workflow evidence for ADR-0020. It records the capacity and eligibility facts used, the hierarchy and points ordering applied, and why the search was exhausted when no candidate was selected. The standard audit, soft-delete, version, and Envers requirements apply.
 
 `application_documents`
+
 - `id`
 - `application_id`
 - `document_id`
@@ -572,6 +692,7 @@ Application-type document requirements and their application snapshots also carr
 ### Academic Evidence and Subject Catalogues
 
 `exam_bodies`
+
 - `id`
 - `code`
 - `name`
@@ -580,6 +701,7 @@ Application-type document requirements and their application snapshots also carr
 - unique `code`
 
 `admission_subjects`
+
 - `id`
 - `code`
 - `name`
@@ -594,6 +716,7 @@ Application-type document requirements and their application snapshots also carr
 - unique `level`, `code`
 
 `grading_scales`
+
 - `id`
 - `code`
 - `name`
@@ -602,6 +725,7 @@ Application-type document requirements and their application snapshots also carr
 - `effective_to`
 
 `grading_scale_values`
+
 - `id`
 - `grading_scale_id`
 - `grade`
@@ -613,6 +737,7 @@ Application-type document requirements and their application snapshots also carr
 ZIMSEC is the baseline grading scale. Only A Level `grading_scale_values` carry a meaningful `points` value; O Level results are graded (pass/fail via `is_pass`) but do not contribute to `application_evaluations.total_points`. How other exam bodies (FR-ADM-030) map onto or alongside the ZIMSEC baseline scale is open (see functional requirements section 34).
 
 `applicant_qualification_sittings`
+
 - `id`
 - `application_id`
 - `level` enum: `O_LEVEL`, `A_LEVEL`, `DIPLOMA`, `DEGREE`, `PROFESSIONAL`, `OTHER`
@@ -629,6 +754,7 @@ ZIMSEC is the baseline grading scale. Only A Level `grading_scale_values` carry 
 - `legacy_source_id`
 
 `applicant_qualification_results`
+
 - `id`
 - `qualification_sitting_id`
 - `subject_id` nullable
@@ -647,6 +773,7 @@ For ZIMSEC A Level results the system-calculated point mapping is A = 5, B = 4, 
 ### Eligibility, Scoring, Selection
 
 `admission_requirement_sets`
+
 - `id`
 - `programme_id`
 - `application_type_id`
@@ -672,6 +799,7 @@ Use relational `admission_subject_requirements` for common rules and `advanced_r
 Approval of a replacement requirement set retires overlapping approved versions for the same programme, application type, and intake before the new version becomes approved.
 
 `admission_subject_requirements`
+
 - `id`
 - `requirement_set_id`
 - `level`
@@ -685,6 +813,7 @@ Approval of a replacement requirement set retires overlapping approved versions 
 - `sort_order`
 
 `application_evaluations`
+
 - `id`
 - `application_id`
 - `programme_choice_id`
@@ -701,6 +830,7 @@ Approval of a replacement requirement set retires overlapping approved versions 
 `total_points` is copied from the server-calculated application submission snapshot; it is not captured manually by an admissions officer.
 
 `application_clearances`
+
 - `id`
 - `application_id`
 - `outcome` enum: `CONFIRMED`, `INVALIDATED`
@@ -719,6 +849,7 @@ Approval of a replacement requirement set retires overlapping approved versions 
 This is the audited evidence behind the user-facing “Confirmed by Admissions” state; the application retains its internal `UNDER_REVIEW` status.
 
 `selection_rounds` (historical — read-only from ADR-0014 onward)
+
 - `id`
 - `intake_id`
 - `code`
@@ -728,6 +859,7 @@ This is the audited evidence behind the user-facing “Confirmed by Admissions�
 - `closed_at`
 
 `selection_decisions` (historical — read-only from ADR-0014 onward)
+
 - `id`
 - `selection_round_id`
 - `programme_choice_id`
@@ -740,6 +872,7 @@ This is the audited evidence behind the user-facing “Confirmed by Admissions�
 - unique `selection_round_id`, `programme_choice_id`
 
 `academic_review_assignments` (historical — read-only from ADR-0014 onward)
+
 - `id`
 - `selection_round_id`
 - `application_id`
@@ -753,6 +886,7 @@ This is the audited evidence behind the user-facing “Confirmed by Admissions�
 - release, claim, completion actors and timestamps
 
 `academic_unit_recommendations` (historical — read-only from ADR-0014 onward)
+
 - `id`
 - `academic_review_assignment_id`
 - `recommendation_sequence`
@@ -769,6 +903,7 @@ This is the audited evidence behind the user-facing “Confirmed by Admissions�
 These four tables are preserved exactly as-is for audit and case history per ADR-0014. No new row is ever written to any of them after this ADR; new academic review, recommendation, and decision processing uses the three tables below instead.
 
 `academic_reviews`
+
 - `id`
 - `application_id`
 - `programme_choice_id`
@@ -784,6 +919,7 @@ These four tables are preserved exactly as-is for audit and case history per ADR
 The successor to `academic_review_assignments`, scoped directly to the application and programme choice instead of a `selection_round_id`. Created automatically per FR-SEL-027 as soon as a choice becomes eligible, not released as part of a round batch. The owning leaf and resolved highest unit remain immutable workflow snapshots; recommendation authority still requires an active staff assignment at the exact `recommendation_academic_unit_id`. `status: CANCELLED` covers a review whose application or programme choice is withdrawn before completion.
 
 `academic_recommendations`
+
 - `id`
 - `academic_review_id`
 - `recommendation_sequence`
@@ -797,6 +933,7 @@ The successor to `academic_review_assignments`, scoped directly to the applicati
 The successor to `academic_unit_recommendations`, referencing `academic_reviews` instead of `academic_review_assignments`. `rank_position` and `quota_type_code` are dropped — per ADR-0014, ranking and quota category no longer factor into a recommendation. Recommendations remain advisory. Returning a recommendation for reconsideration (`review_status: RETURNED`) is a workflow action distinct from the two admission-decision actions in ADR-0014 (`Approve admission` and `Reject`); it sends the choice back to the academic unit rather than admitting or rejecting the applicant.
 
 `programme_choice_decisions`
+
 - `id`
 - `application_id`
 - `programme_choice_id`
@@ -812,6 +949,7 @@ The successor to `selection_decisions`, scoped directly to the application and p
 ### Payments
 
 `application_payment_references`
+
 - `id`
 - `application_id`
 - `reference`
@@ -825,6 +963,7 @@ The successor to `selection_decisions`, scoped directly to the application and p
 - unique `reference`
 
 `application_payments`
+
 - `id`
 - `application_id`
 - `payment_reference_id`
@@ -846,6 +985,7 @@ Payment ownership note: Finance owns payment references, payment confirmations, 
 ### Offers and Conversion
 
 `offer_batches` (historical — read-only from ADR-0014 onward)
+
 - `id`
 - `intake_id`
 - `selection_round_id`
@@ -859,6 +999,7 @@ Payment ownership note: Finance owns payment references, payment confirmations, 
 Preserved for audit and case history; no new offer batch is created after ADR-0014.
 
 `offers`
+
 - `id`
 - `application_id`
 - `programme_choice_id`
@@ -880,6 +1021,7 @@ Preserved for audit and case history; no new offer batch is created after ADR-00
 Per ADR-0014, an offer is created directly from an `ADMIT` `programme_choice_decisions` row, with no `offer_batch_id`. Regenerating the offer letter creates a new document version in Documents and Reporting and republishes `generated_document_id` to point at it; it does not create a new `offers` row. Publishing an offer emits an offer-publication event so Documents and Reporting can maintain its own programme/intake/publication-timestamp/applicant-ownership/latest-version export projection without querying Admissions directly (see FR-OFFER-047).
 
 `offer_dispatches`
+
 - `id`
 - `offer_id`
 - `delivery_method_code`
@@ -889,6 +1031,7 @@ Per ADR-0014, an offer is created directly from an `ADMIT` `programme_choice_dec
 - `provider_message_id`
 
 `offer_responses`
+
 - `id`
 - `offer_id`
 - `response` enum: `ACCEPTED`, `DECLINED`
@@ -898,31 +1041,169 @@ Per ADR-0014, an offer is created directly from an `ADMIT` `programme_choice_dec
 - unique `offer_id`
 
 `students`
+
 - `id`
+- `user_id` — immutable Core Identity owner link
 - `person_source_applicant_id`
+- `source_application_id`
+- `source_offer_id`
 - `student_number`; also the permanent registration number, default local format `RYY####C` and foreign format `FRYY####C`
-- `status` enum: `PROVISIONAL`, `ACTIVE`, `DEFERRED`, `SUSPENDED`, `WITHDRAWN`, `GRADUATED`
+- official name, birth date, gender, disability, primary email, and primary phone snapshots
+- postal and residential addresses
+- emergency-contact name, relationship, phone, and email
+- next-of-kin name, relationship, phone, email, and address
+- `medical_information` nullable
+- `student_type_code` enum: `REGULAR`, `PART_TIME`, `BLOCK_RELEASE`, `DISTANCE`, `OCCASIONAL`, `WINTER_SCHOOL`, `EXCHANGE`
+- `status` enum: `PROVISIONING`, `ACTIVE`, `SUSPENDED`, `WITHDRAWN`, `DEFERRED`, `GRADUATED`, `DECEASED`, `EXPELLED`, `INACTIVE`
+- `status_effective_from`, `status_effective_until`
+- `photo_document_id` nullable
+- `expected_graduation_year` nullable
+- `current_specialisation` nullable
 - `created_from_offer_id`
 - unique `student_number`
+- unique `user_id`, `person_source_applicant_id`, `source_application_id`, and `source_offer_id`
 
 Student-number allocation is owned by Student Records. Prefixes, year/serial widths, safe check-letter alphabet, and layout are configurable. The default check-letter alphabet excludes letters that are easily mistaken for numbers, and overflow of the four-digit serial space advances to another safe check letter. Registration sessions and Finance reuse this value rather than allocating independent `REG-` or student-account numbers.
 
 `student_programme_enrolments`
+
 - `id`
 - `student_id`
+- `predecessor_enrolment_id` nullable for the original offer-derived enrolment and required by an approved transfer successor
 - `programme_id`
 - `programme_version_id`
 - `intake_id`
-- `status` enum: `PROVISIONAL`, `ACTIVE`, `COMPLETED`, `WITHDRAWN`, `TRANSFERRED`
+- immutable programme code, name, version, intake, and source-offer snapshots
+- `status` enum: `PROVISIONING`, `ACTIVE`, `DEFERRED`, `SUSPENDED`, `TRANSFERRED`, `WITHDRAWN`, `COMPLETED`
 - `started_on`
 - `ended_on`
-- unique active enrolment guard on `student_id`, `programme_id`
+- unique active enrolment guard on `student_id`
+- unique original `source_offer_id` where `predecessor_enrolment_id` is null, plus one current successor per predecessor
 
 The conversion service should atomically mark the offer accepted/converted, create the student, assign the programme, provision the student account, and trigger initial billing.
 
+`student_status_events`
+
+- `id`
+- `student_id`
+- `from_status`, `to_status`
+- `reason`
+- `changed_by_user_id`, `changed_at`
+- `effective_from`, `effective_until`
+- `change_request_id` nullable for conversion-era/bootstrap events and required for governed staff changes
+
+`student_lifecycle_change_requests`
+
+- `id`
+- `student_id`
+- `request_type` enum: `STATUS_CHANGE`, `STUDENT_TYPE_CHANGE`
+- exactly one of `requested_status` or `requested_student_type_code`
+- `effective_from`, `effective_until`
+- `reason`
+- `request_status` enum: `PENDING`, `APPROVED`, `REJECTED`, `APPLIED`
+- `requested_by_user_id`, `requested_at`
+- `decided_by_user_id`, `decided_at`, `decision_reason`
+- `applied_at`
+- unique pending request per `student_id`, `request_type`
+
+The requester cannot decide the same lifecycle request. An approved status request updates `students`, appends `student_status_events`, and marks the request applied in one transaction. Student-type approval updates the profile without fabricating a status event.
+
+`student_identity_cards`
+
+- `id`, `student_id`, `card_number`, `card_version`
+- `student_number`, name, programme, and academic-unit snapshots
+- `photo_document_id`, `generated_document_id`, `barcode_payload`
+- `issued_on`, `expires_on`
+- `status` enum: `REQUESTED`, `GENERATING`, `ISSUED`, `REPLACED`, `LOST`, `STOLEN`, `EXPIRED`, `CANCELLED`, `FAILED`
+- unique current-card guard per student
+
+`student_identity_card_events` records `event_type` (`REQUEST`, `GENERATION`, `ISSUE`, `REPRINT`, `REPLACEMENT`, `LOSS`, `THEFT`, `EXPIRY`, `CANCELLATION`, or `FAILURE`), from/to status, actor, reason, and time. The generated document is owned by Documents and Reporting; Student Records owns the card lifecycle. A card snapshots the owning academic unit from the latest confirmed registration for the same active programme enrolment and cannot be created without that registration.
+
+`registration_windows`
+
+- `id`, `code`, `name`, `academic_period_id`
+- `window_type` enum: `NORMAL`, `LATE`, `ADD_DROP`, `AMENDMENT`
+- `opens_at`, `closes_at`, `status`
+- optional programme-level, academic-unit, programme, student-type, and study-stage scope
+- `rule_configuration_json` for small versioned local limit switches only
+- approval and retirement evidence
+
+`registration_sessions`
+
+- `id`
+- `registration_number` equal to the student's permanent student number
+- `student_id`, `programme_enrolment_id`, `programme_version_id`, `academic_period_id`
+- immutable programme, academic-period, and study-stage snapshots
+- `registration_type` enum: `NORMAL`, `LATE`, `AMENDMENT`
+- `status` enum: `DRAFT`, historical `SUBMITTED`, historical `ACADEMIC_APPROVED`, `CONFIRMED`, `REJECTED`, `CANCELLED`
+- declaration, automatic-confirmation, status-reason, actor, and timestamp evidence
+- unique non-cancelled student/enrolment/academic-period guard
+
+`registration_modules`
+
+- `id`, `registration_session_id`, `curriculum_module_id`, `module_id`
+- immutable Module code, name, curriculum type, credit, and minimum-mark snapshots
+- `selection_source` enum: `AUTO_COMPULSORY`, `STUDENT_ELECTIVE`, `STAFF_ELECTIVE`, `CARRY`, `REPEAT`
+- `sort_order`
+- partial unique current-row guard on `registration_session_id`, `curriculum_module_id`; an applied amendment soft-deletes a dropped row and may later add a new governed row without rewriting history
+
+`curriculum_module_requirements` in Academic Setup owns versioned prerequisite and corequisite rules for a curriculum Module. `module_offering_policies` owns period-specific capacity and timetable-slot evidence. Student Records consumes the registration catalogue contract and snapshots the source offering-policy version used by validation.
+
+`registration_overrides`
+
+- `id`, `student_id`, `programme_enrolment_id`, `academic_period_id`
+- `rule_code`, optional `module_id`, `scope_type`, `scope_id`
+- `valid_from`, `valid_until`, `maximum_uses`, `consumed_uses`
+- request, independent decision, reason, evidence, and status fields
+
+`registration_amendments`
+
+- `id`, `registration_session_id`, `amendment_number`, `status`
+- before and proposed Module snapshots
+- add/drop reason, window evidence, required override links
+- request, decision, application, and failure evidence
+
+Applying an amendment soft-deletes dropped current `registration_modules`, inserts added Module snapshots, confirms or releases reserved capacity, and retains the original rows for audit. The proposed snapshot contains the complete desired Module set, not only the delta.
+
+`programme_transfer_requests`
+
+- `id`, `student_id`, `source_enrolment_id`
+- target programme/version, transfer kind, requested specialisation, and effective date
+- credit/equivalence evaluation snapshot
+- immutable source/target academic-unit and faculty snapshots
+- `current_decision_stage`, request/decision/application evidence, and route status
+- `created_enrolment_id` after atomic application
+
+`programme_transfer_decisions`
+
+- `programme_transfer_request_id`, `decision_stage`, and `stage_order`
+- `required_capability`
+- `status` enum: `PENDING`, `APPROVED`, `REJECTED`, `SKIPPED`
+- decision actor/time/reason and JSON evidence
+- unique request/stage and request/order guards
+
+The route is current department, target department, current faculty, target faculty, Registry credit evaluation, and Registry final approval. Same-unit and same-faculty target stages are created as `SKIPPED`; only the current pending stage can be decided.
+
+`student_module_result_projections`, `student_progression_projections`, and `student_financial_clearance_projections` retain versioned source-service evidence used by registration eligibility. Published-result supersession removes the previous result from current eligibility without deleting its audit trail.
+
+`module_capacity_projections` and `module_capacity_allocations` separate Academic Setup's versioned capacity fact from Student Records' concurrency-safe reservation/confirmation/release lifecycle.
+
+`registration_report_requests`
+
+- report type and output format (`PDF`, `CSV`, `XLSX`)
+- JSON scope, requester, request/completion timestamps, status, generated-document ID, and failure reason
+
+Documents and Reporting `generated_documents` stores `REGISTRATION_REPORT` source metadata and the immutable scope, columns, and row snapshots. `source_registration_report_request_id` is unique, so redelivery cannot materialise a second document.
+
+Finance owns `student_financial_clearance_policies` and immutable `student_financial_clearance_evaluations`. Policies are institution or academic-period scoped, effective-dated, USD-base thresholds with independent activation/retirement. The evaluation records request identity, account, applied policy where present, outstanding USD amount, decision code/reason, source version, and evaluated time before publishing the result to Student Records.
+
+Student Records V7 implements the transfer, amendment, Module-attempt, capacity, eligibility-evidence, and report-request records above. V8 adds explicit predecessor lineage so a transfer successor can retain the originating offer facts without violating origin uniqueness. Capacity limits remain Academic Setup facts projected with a source version; Student Records owns only concurrency-safe reservations and confirmations. Carry and repeat requirements remain Assessment and Results facts projected by source result and decision identity. The original confirmed registration and source programme enrolment are immutable: an applied amendment or transfer is the durable successor evidence.
+
+All Student Records business tables use the standard audit columns, optimistic locking, soft deletion where permitted, and corresponding Envers audit tables. Confirmed registration and Module snapshots are immutable; corrections use amendments rather than destructive updates.
+
 ## Suggested Implementation Order
 
-1. Core migrations: `institution_profile`, users/roles, lookups, academic unit types/units, academic years/periods/intakes.
+1. Core migrations: `institution_profile`, users, governed authorization roles/capabilities/assignments, lookups, academic unit types/units, academic years/periods/intakes.
 2. Academic setup migrations: programme levels/types, programmes, programme versions, modules, curriculum modules.
 3. Documents/workflow/audit base.
 4. Admissions setup: intake-scoped application types, fees, quotas, exam bodies, admission subjects, and grading scales.
@@ -935,24 +1216,24 @@ The conversion service should atomically mark the offer accepted/converted, crea
 
 ## Legacy Migration Mapping
 
-| Legacy model/table concept | Fresh target |
-| --- | --- |
-| `ApplicantsDetail` | `applicants` plus `applications` |
-| `ApplicationType` | `application_types` |
-| `Intake` | `intakes` |
-| `ProgrammeChoice` | `application_programme_choices` |
+| Legacy model/table concept     | Fresh target                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `ApplicantsDetail`             | `applicants` plus `applications`                                                                |
+| `ApplicationType`              | `application_types`                                                                             |
+| `Intake`                       | `intakes`                                                                                       |
+| `ProgrammeChoice`              | `application_programme_choices`                                                                 |
 | `ApplicantOlevelQualification` | `applicant_qualification_sittings` + `applicant_qualification_results` where level is `O_LEVEL` |
 | `ApplicantAlevelQualification` | `applicant_qualification_sittings` + `applicant_qualification_results` where level is `A_LEVEL` |
-| `OlevelSubject`, `Subject` | `admission_subjects` |
-| `Point` | `grading_scale_values` |
-| `ApplicantsPoint` | `application_evaluations` |
-| `ProgrammeRequirement` | `admission_requirement_sets` |
-| `ProgrammeRequirementsSubject` | `admission_subject_requirements` |
-| `ApplicantPayment` | `application_payment_references` + `application_payments` |
-| `OfferLetter` | `offers`, `offer_dispatches`, generated document record |
-| `Faculty`, `Department` | `academic_unit_types`, `academic_units` |
-| `Programme` | `programmes`, `programme_versions` |
-| legacy `Course` | `modules`, `curriculum_modules` |
+| `OlevelSubject`, `Subject`     | `admission_subjects`                                                                            |
+| `Point`                        | `grading_scale_values`                                                                          |
+| `ApplicantsPoint`              | `application_evaluations`                                                                       |
+| `ProgrammeRequirement`         | `admission_requirement_sets`                                                                    |
+| `ProgrammeRequirementsSubject` | `admission_subject_requirements`                                                                |
+| `ApplicantPayment`             | `application_payment_references` + `application_payments`                                       |
+| `OfferLetter`                  | `offers`, `offer_dispatches`, generated document record                                         |
+| `Faculty`, `Department`        | `academic_unit_types`, `academic_units`                                                         |
+| `Programme`                    | `programmes`, `programme_versions`                                                              |
+| legacy `Course`                | `modules`, `curriculum_modules`                                                                 |
 
 ## Settled Decisions
 

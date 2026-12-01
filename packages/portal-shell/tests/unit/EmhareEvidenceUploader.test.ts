@@ -36,6 +36,54 @@ describe("EmhareEvidenceUploader", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it.each(["replacement", "unmount", "late failure"])(
+    "ignores old reading responses after %s",
+    async (scenario) => {
+      let resolveOld!: (value: unknown) => void;
+      let rejectOld!: (error: Error) => void;
+      request
+        .mockReturnValueOnce(
+          new Promise((resolve, reject) => {
+            resolveOld = resolve;
+            rejectOld = reject;
+          }),
+        )
+        .mockResolvedValueOnce({ status: "COMPLETED", documentId: "new" });
+      const wrapper = mount(EmhareEvidenceUploader, {
+        props: {
+          applicationId: "application-1",
+          documentTypeCode: "IDENTITY_DOCUMENT",
+          label: "Identity document",
+        },
+        global: {
+          stubs: {
+            UFileUpload: fileUploadStub,
+            UIcon: true,
+            UBadge: true,
+            UProgress: true,
+            UAlert: true,
+          },
+        },
+      });
+      const vm = wrapper.vm as unknown as {
+        pollExtraction: (id: string) => Promise<void>;
+        checkExtraction: () => void;
+      };
+      vm.checkExtraction();
+      expect(request).not.toHaveBeenCalled();
+      const original = vm.pollExtraction("old");
+      if (scenario === "replacement") await vm.pollExtraction("new");
+      else wrapper.unmount();
+      if (scenario === "late failure") rejectOld(new Error("disconnected"));
+      else resolveOld({ status: "COMPLETED", documentId: "old" });
+      await original;
+      expect(wrapper.emitted("extractionReady") ?? []).toEqual(
+        scenario === "replacement" ? [[{ status: "COMPLETED", documentId: "new" }]] : [],
+      );
+      wrapper.unmount();
+    },
+  );
+
   it("stops the spinner after a short wait and can check the stored document again", async () => {
     vi.useFakeTimers();
     request.mockResolvedValue({ status: "QUEUED" });

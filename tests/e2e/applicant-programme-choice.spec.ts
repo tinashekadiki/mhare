@@ -51,6 +51,7 @@ type ApplicantFixture = {
 
 type ApplicantFixtureOptions = {
   route?: "UNDERGRAD" | "POSTGRAD" | "MBA" | "EDUCATION";
+  minimumProgrammeChoices?: number;
 };
 
 type ApplicantLoginFixture = Pick<ApplicantFixture, "userId" | "username">;
@@ -171,6 +172,7 @@ DELETE FROM users_aud WHERE id = '${coreUserId}'; DELETE FROM users WHERE id = '
 
 async function createFixture(options: ApplicantFixtureOptions = {}): Promise<ApplicantFixture> {
   const admissionRoute = options.route ?? "UNDERGRAD";
+  const minimumProgrammeChoices = options.minimumProgrammeChoices ?? 1;
   const isPostgraduateProgramme = admissionRoute !== "UNDERGRAD";
   const requiresEmploymentHistory = admissionRoute !== "UNDERGRAD";
   const refereeMinimumRecords =
@@ -398,7 +400,7 @@ ${
     : ""
 }
 ${refereeMinimumRecords > 0 ? `(gen_random_uuid(), '${fixture.applicationTypeId}', 'REFEREES', 'Referees', true, true, ${refereeMinimumRecords}, 50, true, now(), now(), 0),` : ""}
-(gen_random_uuid(), '${fixture.applicationTypeId}', 'PROGRAMME_CHOICES', 'Programme choices', true, true, 1, 60, true, now(), now(), 0),
+(gen_random_uuid(), '${fixture.applicationTypeId}', 'PROGRAMME_CHOICES', 'Programme choices', true, true, ${minimumProgrammeChoices}, 60, true, now(), now(), 0),
 (gen_random_uuid(), '${fixture.applicationTypeId}', 'DOCUMENTS', 'Supporting documents', true, true, 0, 70, true, now(), now(), 0),
 (gen_random_uuid(), '${fixture.applicationTypeId}', 'REVIEW_DECLARATION', 'Review and declaration', true, false, 0, 90, true, now(), now(), 0);
 INSERT INTO application_type_document_requirements (id, application_type_id, requirement_code, requirement_name, is_required, capture_section_code, sort_order, is_active, created_at, updated_at, version)
@@ -870,6 +872,399 @@ async function submitConfidentialReference(page: Page, responseUrl: string, rela
 }
 
 test.describe("Applicant programme choices", () => {
+  test("limits an applicant to one application in the portal and API", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    let fixture: ApplicantFixture | null = null;
+    try {
+      fixture = await createFixture();
+      await page.goto(applicantPortalUrl);
+      await login(page, fixture);
+      await page.getByRole("link", { name: "Start application", exact: true }).first().click();
+      await selectApplicationRoute(page, fixture.applicationTypeName);
+      await selectOption(page, "Intake", fixture.intakeName);
+      const creationResponse = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/admissions/applications") &&
+          response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Create draft", exact: true }).click();
+      const created = await creationResponse;
+      expect(created.status()).toBe(201);
+      const application = await created.json();
+      const applicationUrl = `${applicantPortalUrl}/applications/${application.id}`;
+      await expect(page).toHaveURL(applicationUrl);
+      const repeated = await page.request.post(created.url(), {
+        headers: { Authorization: created.request().headers().authorization! },
+        data: created.request().postDataJSON(),
+      });
+      expect(repeated.status()).toBe(409);
+      expect(await repeated.text()).toContain("Only one application is allowed at the moment");
+      await page.goto(applicantPortalUrl);
+      await expect(page.getByText(application.applicationNumber, { exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Start application", exact: true })).toHaveCount(
+        0,
+      );
+      await page.goto(`${applicantPortalUrl}/applications/new`);
+      await expect(page).toHaveURL(applicationUrl);
+      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toHaveCount(0);
+      await page.screenshot({
+        path: testInfo.outputPath("single-application.png"),
+        fullPage: true,
+      });
+    } finally {
+      await cleanupFixture(fixture);
+    }
+  });
+  test("reviews both saved qualification certificates without requesting another upload", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    let fixture: ApplicantLoginFixture | null = null;
+    try {
+      fixture = await createApplicantLoginFixture();
+      await page.goto(applicantPortalUrl);
+      await login(page, fixture);
+      const applicationId = randomUUID();
+      const evidenceDocuments = ["O Level", "A Level"].map((label, index) => ({
+        label: `${label} · 2025`,
+        qualificationSittingId: randomUUID(),
+        documentId: randomUUID(),
+        fileName: `${index === 0 ? "ordinary" : "advanced"}-certificate.png`,
+        mimeType: "image/png",
+        state: "PENDING",
+        documentVersion: 3,
+        version: 0,
+        checksumSha256: "checksum",
+        linkedAt: "2026-08-01T12:00:00Z",
+        verifiedByUserId: null,
+        verifiedAt: null,
+        rejectionReason: null,
+      }));
+      await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
+        route.fulfill({
+          json: {
+            application: {
+              id: applicationId,
+              applicationNumber: "EMH-EVIDENCE-REVIEW",
+              applicantNumber: "A-REVIEW",
+              status: "DRAFT",
+              applicationTypeId: randomUUID(),
+              applicationTypeName: "Undergraduate",
+              intakeCode: "AUG-2027",
+              paymentRequired: false,
+              paymentClearanceStatus: "NOT_REQUIRED",
+              payment: null,
+              programmeChoices: [],
+            },
+            profile: {
+              id: randomUUID(),
+              userId: fixture!.userId,
+              applicantNumber: "A-REVIEW",
+              applicantCategoryCode: "LOCAL",
+              firstName: "Route",
+              lastName: "Applicant",
+              primaryEmail: fixture!.username,
+              missingRequiredFields: [],
+              version: 0,
+            },
+            sections: [
+              {
+                id: randomUUID(),
+                code: "REVIEW_DECLARATION",
+                name: "Review and declaration",
+                required: true,
+                repeatable: false,
+                minimumRecords: 1,
+                sortOrder: 10,
+                status: "IN_PROGRESS",
+                version: 0,
+              },
+            ],
+            nextOfKin: [],
+            employmentHistory: [],
+            referees: [],
+            qualifications: [],
+            professionalAchievements: [],
+            programmeEntryPreferences: [],
+            priorUzDeclaration: null,
+            documents: {
+              requiredDocumentsUploaded: true,
+              requiredDocumentsVerified: false,
+              missingRequirementCodes: [],
+              pendingRequirementCodes: ["ACADEMIC_QUALIFICATIONS"],
+              rejectedRequirementCodes: [],
+              requirements: [
+                {
+                  requirementCode: "ACADEMIC_QUALIFICATIONS",
+                  requirementName: "Academic qualification evidence",
+                  required: true,
+                  captureSectionCode: "QUALIFICATIONS",
+                  applicantCategoryCodes: [],
+                  state: "PENDING",
+                  documentId: null,
+                  applicationDocumentId: null,
+                  fileName: null,
+                  mimeType: null,
+                  checksumSha256: null,
+                  linkedAt: null,
+                  verifiedByUserId: null,
+                  verifiedAt: null,
+                  rejectionReason: null,
+                  documentVersion: 0,
+                  version: 0,
+                  evidenceDocuments,
+                },
+              ],
+            },
+            readyForSubmission: false,
+            missingRequirements: [
+              "Review and declaration: Review and accept the applicant declaration.",
+            ],
+            workflowProgress: { currentStageCode: "DRAFT", stages: [] },
+          },
+        }),
+      );
+      await page.route("**/api/admissions/applications/start-options**", (route) =>
+        route.fulfill({
+          json: {
+            applicantCategories: [],
+            applicationTypes: [],
+            intakes: [],
+            routes: [],
+          },
+        }),
+      );
+      await page.route("**/api/admissions/qualification-reference-data", (route) =>
+        route.fulfill({
+          json: {
+            examBodies: [],
+            subjects: [],
+            qualificationLevels: [],
+            awardTypes: [],
+          },
+        }),
+      );
+      for (const evidence of evidenceDocuments) {
+        await page.route(`**/api/documents/uploads/${evidence.documentId}/download`, (route) =>
+          route.fulfill({
+            json: {
+              documentId: evidence.documentId,
+              originalFileName: evidence.fileName,
+              mimeType: "image/png",
+              downloadUrl:
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGAAAAABJRU5ErkJggg==",
+            },
+          }),
+        );
+      }
+      await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
+      await expect(
+        page.getByRole("heading", { name: "Review and declaration", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText("No file uploaded", { exact: true })).toHaveCount(0);
+      await expect(
+        page.getByText("Supporting documents: Required documents are missing or rejected.", {
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      for (const evidence of evidenceDocuments) {
+        await expect(
+          page.getByText(`${evidence.fileName} · image/png`, { exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", {
+            name: `Preview Academic qualification evidence · ${evidence.label}`,
+            exact: true,
+          })
+          .click();
+        await expect(page.locator("#application-document-preview img")).toBeVisible();
+        await page.getByRole("button", { name: "Close document preview" }).click();
+      }
+      await expect(
+        page.getByRole("button", { name: "Submit application", exact: true }),
+      ).toBeDisabled();
+      await page.screenshot({
+        path: testInfo.outputPath("qualification-evidence-review.png"),
+        fullPage: true,
+      });
+    } finally {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      if (fixture) await cleanupApplicantLoginFixture(fixture);
+    }
+  });
+  test("prefills all three A Level subject and grade controls from the 2005 certificate proposals", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    let fixture: ApplicantLoginFixture | null = null;
+    try {
+      fixture = await createApplicantLoginFixture();
+      await page.goto(applicantPortalUrl);
+      await login(page, fixture);
+      const applicationId = randomUUID();
+      const documentId = randomUUID();
+      const examBodyId = randomUUID();
+      const countryId = randomUUID();
+      const subjects = [
+        { id: randomUUID(), code: "6073", name: "Economics", grade: "A" },
+        { id: randomUUID(), code: "6001", name: "Accounting", grade: "D" },
+        { id: randomUUID(), code: "6025", name: "Business Studies", grade: "C" },
+      ];
+      await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
+        route.fulfill({
+          json: {
+            application: {
+              id: applicationId,
+              applicationNumber: "EMH-OCR-2005",
+              applicantNumber: "A-OCR",
+              applicantName: "Route Applicant",
+              intakeCode: "AUG-2027",
+              applicationTypeId: randomUUID(),
+              applicationTypeName: "Undergraduate and Diploma",
+              status: "DRAFT",
+              paymentRequired: false,
+              paymentClearanceStatus: "NOT_REQUIRED",
+              programmeChoices: [],
+              payment: null,
+            },
+            profile: {
+              id: randomUUID(),
+              userId: fixture!.userId,
+              applicantNumber: "A-OCR",
+              applicantCategoryCode: "LOCAL",
+              firstName: "Route",
+              lastName: "Applicant",
+              primaryEmail: fixture!.username,
+              completenessPercentage: 100,
+              missingRequiredFields: [],
+              version: 0,
+            },
+            sections: [
+              {
+                id: randomUUID(),
+                code: "QUALIFICATIONS",
+                name: "Qualifications",
+                required: true,
+                repeatable: true,
+                minimumRecords: 1,
+                sortOrder: 10,
+                status: "NOT_STARTED",
+                version: 0,
+              },
+            ],
+            nextOfKin: [],
+            employmentHistory: [],
+            referees: [],
+            qualifications: [],
+            professionalAchievements: [],
+            programmeEntryPreferences: [],
+            priorUzDeclaration: null,
+            documents: {
+              requirements: [],
+              requiredDocumentsUploaded: false,
+              allRequiredDocumentsVerified: false,
+            },
+            readyForSubmission: false,
+            missingRequirements: [],
+            workflowProgress: { currentStageCode: "DRAFT", stages: [] },
+          },
+        }),
+      );
+      await page.route("**/api/admissions/applications/start-options**", (route) =>
+        route.fulfill({
+          json: {
+            applicantCategories: [],
+            applicationTypes: [],
+            intakes: [],
+            routes: [],
+          },
+        }),
+      );
+      await page.route("**/api/admissions/qualification-reference-data", (route) =>
+        route.fulfill({
+          json: {
+            examBodies: [
+              { id: examBodyId, code: "ZIMSEC", name: "Zimbabwe School Examinations Council" },
+            ],
+            oLevelSubjects: [],
+            aLevelSubjects: subjects,
+            otherSubjects: [],
+          },
+        }),
+      );
+      await page.route("**/api/core/reference/countries", (route) =>
+        route.fulfill({ json: [{ id: countryId, code: "ZW", name: "Zimbabwe" }] }),
+      );
+      await page.route("**/api/documents/uploads?**", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/documents/uploads", (route) =>
+        route.fulfill({
+          json: {
+            id: documentId,
+            extractionStatus: "COMPLETED",
+            verificationStatus: "PENDING",
+          },
+        }),
+      );
+      await page.route("**/api/documents/uploads/*/ocr-extraction", (route) =>
+        route.fulfill({
+          json: {
+            documentId,
+            status: "COMPLETED",
+            warningsJson: "[]",
+          },
+        }),
+      );
+      // Backend regression tests assert this contract against the actual Docling output.
+      await page.route(
+        `**/api/admissions/applications/${applicationId}/documents/*/prefill**`,
+        (route) =>
+          route.fulfill({
+            json: {
+              personalFields: { examBodyCode: "ZIMSEC", countryCode: "ZWE", yearWritten: 2005 },
+              qualificationResults: subjects.map((subject) => ({
+                subjectId: subject.id,
+                subjectName: subject.name,
+                grade: subject.grade,
+                confirmationRequired: false,
+                matchedSubjectNames: [subject.name],
+              })),
+              warnings: [],
+              manualEntryAllowed: true,
+            },
+          }),
+      );
+      await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
+      await page.getByRole("combobox", { name: "Qualification type" }).click();
+      await page.getByRole("option", { name: "A Level", exact: true }).click();
+      const evidencePath = testInfo.outputPath("redacted-a-level-evidence.pdf");
+      mkdirSync(dirname(evidencePath), { recursive: true });
+      writeFileSync(evidencePath, "%PDF-1.4\n% redacted browser fixture\n%%EOF\n");
+      await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
+      await expect(page.getByLabel("Year written")).toHaveAttribute("aria-valuenow", "2005");
+      for (const [index, subject] of subjects.entries()) {
+        await expect(page.getByLabel("Subject", { exact: true }).nth(index)).toContainText(
+          subject.name,
+        );
+        await expect(
+          page.getByRole("combobox", { name: "Grade", exact: true }).nth(index),
+        ).toHaveText(subject.grade);
+      }
+      await expect(page.getByRole("switch", { name: "Principal subject" })).toHaveCount(3);
+      for (const principal of await page.getByRole("switch", { name: "Principal subject" }).all())
+        await expect(principal).toBeChecked();
+      await expect(
+        page.getByText("A grouped qualification grade column could not be aligned safely", {
+          exact: false,
+        }),
+      ).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath("prefilled-a-level.png"), fullPage: true });
+    } finally {
+      await cleanupApplicantLoginFixture(fixture);
+    }
+  });
+
   for (const evidenceScenario of (
     [
       {
@@ -1128,7 +1523,7 @@ test.describe("Applicant programme choices", () => {
           await uploadAutomaticEvidence(page, requirementName, evidencePath);
           const expectedStatus = {
             COMPLETED: "Ready to review",
-            QUEUED: "Waiting for OCR",
+            QUEUED: "Reading document",
             FAILED: "Uploaded — enter details manually",
           }[evidenceScenario.extractionStatus];
           await expect(evidenceCard.getByText(expectedStatus, { exact: true })).toBeVisible();
@@ -1141,9 +1536,24 @@ test.describe("Applicant programme choices", () => {
         await expect(page.getByLabel("Date of birth")).toHaveValue(
           evidenceScenario.extractionStatus === "COMPLETED" ? "1999-01-15" : "",
         );
-        await expect(page.getByLabel("First name")).not.toBeEditable();
-        await expect(page.getByLabel("Last name")).not.toBeEditable();
+        await expect(page.getByLabel("First name")).toBeEditable();
+        await expect(page.getByLabel("Last name")).toBeEditable();
         await expect(page.getByLabel("Applicant category")).not.toBeEditable();
+        if (evidenceScenario.extractionStatus === "QUEUED") {
+          await page.getByLabel("Date of birth").fill("1999-01-15");
+          for (const [, requirementName] of evidenceScenario.requirements) {
+            const evidenceCard = page
+              .getByRole("heading", { name: new RegExp(`^${requirementName}`) })
+              .locator("xpath=ancestor::section[1]");
+            await expect(
+              evidenceCard.getByText("Document reading is taking longer than expected"),
+            ).toBeVisible({ timeout: 20_000 });
+            await expect(evidenceCard.getByRole("progressbar")).toHaveCount(0);
+            await expect(evidenceCard.getByRole("button", { name: "Check again" })).toBeVisible();
+          }
+          await expect(page.getByLabel("Date of birth")).toBeEditable();
+          await expect(page.getByLabel("Date of birth")).toHaveValue("1999-01-15");
+        }
         if (evidenceScenario.categoryCode === "INTERNATIONAL") {
           await expect(page.getByLabel("Passport number")).toHaveValue(
             evidenceScenario.extractionStatus === "COMPLETED" ? "AB123456" : "",
@@ -1741,6 +2151,7 @@ test.describe("Applicant programme choices", () => {
       const financePaymentReferenceId = randomUUID();
       const checkoutAttemptId = randomUUID();
       let paymentConfirmed = false;
+      let paymentProofUploaded = false;
       let reconciledAttemptId: string | undefined;
       await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
         route.fulfill({
@@ -1823,6 +2234,19 @@ test.describe("Applicant programme choices", () => {
                 completionSummary: paymentConfirmed
                   ? "Application fee confirmed."
                   : "Application fee confirmation or waiver is required.",
+                version: 0,
+              },
+              {
+                id: randomUUID(),
+                code: "REVIEW_DECLARATION",
+                name: "Review and declaration",
+                required: true,
+                repeatable: false,
+                minimumRecords: 0,
+                sortOrder: 90,
+                status: "IN_PROGRESS",
+                completedAt: null,
+                completionSummary: "Review and submit the application.",
                 version: 0,
               },
             ],
@@ -1954,9 +2378,38 @@ test.describe("Applicant programme choices", () => {
           route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: "[]",
+            body: JSON.stringify(
+              paymentProofUploaded
+                ? [
+                    {
+                      id: "pending-payment-proof",
+                      documentTypeCode: "PROOF_OF_PAYMENT",
+                      originalFileName: "bank-proof.pdf",
+                      uploadedAt: "2026-08-10T08:15:00Z",
+                      verificationStatus: "PENDING",
+                      rejectionReason: null,
+                    },
+                  ]
+                : [],
+            ),
           }),
       );
+      await page.route("**/api/documents/uploads", (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        paymentProofUploaded = true;
+        return route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({
+            id: "pending-payment-proof",
+            documentTypeCode: "PROOF_OF_PAYMENT",
+            originalFileName: "bank-proof.pdf",
+            uploadedAt: "2026-08-10T08:15:00Z",
+            verificationStatus: "PENDING",
+            rejectionReason: null,
+          }),
+        });
+      });
 
       await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
       await expect(
@@ -1973,6 +2426,25 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByRole("heading", { name: "Pay online", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Pay USD 25 now", exact: true })).toBeVisible();
       await expect(page.getByText(/iVeri/i)).toHaveCount(0);
+
+      await page.getByLabel("Proof of payment").setInputFiles({
+        name: "bank-proof.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\n% pending bank proof\n%%EOF\n"),
+      });
+      await expect(page.getByRole("heading", { name: "Proof of payment uploaded" })).toBeVisible();
+      await page.getByRole("button", { name: "OK" }).click();
+      await page
+        .getByRole("navigation", { name: "Application process" })
+        .getByRole("button", { name: /Review and declaration/ })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Submit application", exact: true }),
+      ).toBeDisabled();
+      await page
+        .getByRole("navigation", { name: "Application process" })
+        .getByRole("button", { name: /Application fee/ })
+        .click();
 
       await page.getByRole("button", { name: "Pay USD 25 now", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Make payment" })).toHaveCount(0);
@@ -2229,6 +2701,57 @@ test.describe("Applicant programme choices", () => {
     }
   });
 
+  test("enforces the configured minimum of two programme choices before saving", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    let fixture: ApplicantFixture | null = null;
+    try {
+      fixture = await createFixture({ minimumProgrammeChoices: 2 });
+      await page.goto(applicantPortalUrl);
+      await login(page, fixture);
+      await page.getByRole("link", { name: "Start application" }).first().click();
+      await selectApplicationRoute(page, fixture.applicationTypeName);
+      await selectOption(page, "Intake", fixture.intakeName);
+      await Promise.all([
+        page.waitForURL(`${applicantPortalUrl}/applications/**`),
+        page
+          .getByRole("button", { name: "Create draft", exact: true })
+          .evaluate((element: HTMLElement) => element.click()),
+      ]);
+
+      const workspaceNavigator = page.getByRole("navigation", { name: "Application process" });
+      await expect(
+        page.getByRole("heading", { name: "Applicant details", exact: true }),
+      ).toBeVisible();
+      await page.waitForTimeout(1_100);
+      await workspaceNavigator.getByRole("button", { name: /Next of kin/ }).click();
+      await expect(page.getByLabel("Full name", { exact: true })).toBeVisible();
+      await workspaceNavigator
+        .getByRole("button", { name: /Programme choices/ })
+        .evaluate((element: HTMLButtonElement) => {
+          element.click();
+        });
+      await page.getByLabel("Programme choices").click();
+      await page.getByRole("option", { name: new RegExp(fixture.programmeCode) }).click();
+      await page.keyboard.press("Escape");
+      const programmeChoiceWrites: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() === "PUT" && request.url().endsWith("/programme-choices"))
+          programmeChoiceWrites.push(request.url());
+      });
+
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+
+      await expect(
+        page.getByText("Choose at least 2 distinct Programmes.", { exact: true }),
+      ).toBeVisible();
+      expect(programmeChoiceWrites).toEqual([]);
+    } finally {
+      await cleanupFixture(fixture);
+    }
+  });
+
   test("completes the draft workspace as one sequential applicant journey", async ({
     page,
   }, testInfo) => {
@@ -2286,6 +2809,25 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByLabel("First name")).toHaveValue("Browser");
       await expect(page.getByLabel("Last name")).not.toBeEditable();
       await expect(page.getByLabel("Last name")).toHaveValue("Applicant");
+      await page.route("**/documents/*/prefill", (route) =>
+        route.fulfill({
+          json: {
+            personalFields: {},
+            qualificationResults: [],
+            warnings: [],
+            manualEntryAllowed: true,
+            identityNameMismatch: {
+              id: null,
+              applicationId: page.url().split("/").at(-1),
+              documentId: new URL(route.request().url()).pathname.split("/").at(-2),
+              registeredName: { firstName: "Browser", middleNames: null, lastName: "Applicant" },
+              documentName: { firstName: "Jordan", middleNames: "Alex", lastName: "Document" },
+              status: "UNRESOLVED",
+              version: 0,
+            },
+          },
+        }),
+      );
       await uploadRequiredPersonalEvidence(page, testInfo, fixture.codeSuffix);
       const replacementIdentityPath = testInfo.outputPath(
         `replacement-identity-${fixture.codeSuffix}.pdf`,
@@ -2295,6 +2837,13 @@ test.describe("Applicant programme choices", () => {
         `%PDF-1.4\n% corrected identity evidence ${fixture.codeSuffix}\n%%EOF\n`,
       );
       await uploadAutomaticEvidence(page, "National ID", replacementIdentityPath);
+      await page.reload();
+      await page.getByRole("button", { name: "Use document details", exact: true }).click();
+      await expect(page.getByLabel("First name")).toHaveValue("Jordan");
+      await expect(page.getByLabel("Last name")).toHaveValue("Document");
+      await expect(page.getByLabel("Middle names")).toHaveValue("Alex");
+      await page.getByLabel("First name").fill("Reviewed");
+      await page.getByLabel("Last name").fill("Applicantname");
 
       const profileSave = page.waitForResponse(
         (response) =>
@@ -2315,6 +2864,20 @@ test.describe("Applicant programme choices", () => {
       await activeSection.getByLabel("Residential address").fill("630 Churchill Avenue, Harare");
       await profileSave;
       await expect(page.getByText(/^Draft saved/)).toBeVisible();
+      await page.reload();
+      await workspaceNavigator.getByRole("button", { name: /Applicant details/ }).click();
+      await expect(page.getByLabel("First name")).toHaveValue("Reviewed");
+      await expect(page.getByLabel("Last name")).toHaveValue("Applicantname");
+      const accountContext = await keycloakAdminContext();
+      try {
+        const account = await accountContext.get(
+          `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${fixture.userId}`,
+        );
+        expect(account.ok()).toBeTruthy();
+        expect(await account.json()).toMatchObject({ firstName: "Browser", lastName: "Applicant" });
+      } finally {
+        await accountContext.dispose();
+      }
 
       await clickVisibleButtonContaining(page, "Continue: Next of kin");
       await expect(page.getByRole("heading", { name: "Next of kin", exact: true })).toBeVisible();
@@ -2396,8 +2959,8 @@ test.describe("Applicant programme choices", () => {
           exact: true,
         }),
       ).toBeVisible();
-      await expect(activeSection.getByText("Browser", { exact: true })).toBeVisible();
-      await expect(activeSection.getByText("Applicant", { exact: true })).toBeVisible();
+      await expect(activeSection.getByText("Reviewed", { exact: true })).toBeVisible();
+      await expect(activeSection.getByText("Applicantname", { exact: true })).toBeVisible();
       await expect(
         activeSection.getByRole("heading", {
           name: "Next of kin",
@@ -2649,8 +3212,10 @@ test.describe("Applicant programme choices", () => {
         if (routeScenario.requiresMbaDeclarations) {
           await clickVisibleButtonContaining(page, "Continue: Previous UZ study");
           await expect(
-            page.getByText("Previous University of Zimbabwe study", {
+            page.getByRole("heading", {
+              name: "Previous UZ study",
               exact: true,
+              level: 1,
             }),
           ).toBeVisible();
           await clickVisibleButtonContaining(page, "Save");

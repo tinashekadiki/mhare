@@ -77,7 +77,7 @@ test.describe("Student self-service workspace", () => {
 
       await page.getByRole("tab", { name: "Registrations" }).click();
       await expect(page.getByText("Year 2 · Semester 2", { exact: true })).toBeVisible();
-      await expect(page.getByText("SUBMITTED", { exact: true })).toBeVisible();
+      await expect(page.getByText("CONFIRMED", { exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: "View Semester 2 registration" }).click();
       const detailsDrawer = page.getByRole("dialog");
@@ -97,11 +97,11 @@ test.describe("Student self-service workspace", () => {
       const registrationDrawer = page.getByRole("dialog");
       await expect(registrationDrawer.getByLabel("Period number")).toHaveCount(0);
       await registrationDrawer.getByLabel("Year of study").click();
-      await page.getByRole("option", { name: "Year 2", exact: true }).click();
+      await page.getByRole("option", { name: "Year 3", exact: true }).click();
       await registrationDrawer.getByLabel("Semester").click();
-      await page.getByRole("option", { name: "Semester 2", exact: true }).click();
-      await expect(registrationDrawer.getByText(/Advanced Cell Biology/)).toBeVisible();
-      await expect(registrationDrawer.getByText(/Plant Ecology/)).toBeVisible();
+      await page.getByRole("option", { name: "Semester 1", exact: true }).click();
+      await expect(registrationDrawer.getByText(/Molecular Biology/)).toBeVisible();
+      await expect(registrationDrawer.getByText(/Biodiversity/)).toBeVisible();
       const registrationBox = await registrationDrawer.boundingBox();
       if (registrationBox && viewport && viewport.width >= 640) {
         expect(registrationBox.x).toBeGreaterThan(viewport.width / 3);

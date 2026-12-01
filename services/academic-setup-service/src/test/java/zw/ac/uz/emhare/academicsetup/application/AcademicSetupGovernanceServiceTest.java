@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.*;
 import zw.ac.uz.emhare.academicsetup.domain.model.*;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
@@ -18,6 +19,44 @@ import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
  * @author Tinashe K
  */
 class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
+  @Test
+  void programmeVersionRequiresAnIndependentApprover() {
+    var version = draftVersion(programme);
+    ReflectionTestUtils.setField(version, "createdByUserId", ACTOR);
+    var module = activeModule("CSC101");
+    service.addCurriculumModule(version.getId(), add(module.getId(), 1, 1, null));
+
+    assertThrows(
+        IllegalStateException.class, () -> service.approveProgrammeVersion(version.getId(), 0));
+    assertEquals(ProgrammeVersionStatus.DRAFT, version.getStatus());
+  }
+
+  @Test
+  void approvedProgrammeVersionCannotBeAmendedInPlace() {
+    var version = draftVersion(programme);
+    ReflectionTestUtils.setField(version, "createdByUserId", UUID.randomUUID());
+    var module = activeModule("CSC101");
+    var placement = service.addCurriculumModule(version.getId(), add(module.getId(), 1, 1, null));
+    service.approveProgrammeVersion(version.getId(), 0);
+
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            service.updateCurriculumModule(
+                version.getId(),
+                placement.id(),
+                new UpdateCurriculumModule(
+                    1,
+                    CurriculumModuleType.COMPULSORY,
+                    new BigDecimal("15"),
+                    new BigDecimal("55"),
+                    1,
+                    "Attempt to alter approved history",
+                    0)));
+    assertEquals(
+        new BigDecimal("50"), storedCurricula.get(placement.id()).getMinimumMarkRequired());
+  }
+
   @Test
   void createsHierarchyLevelsInSequenceAndKeepsParentAndLegacySnapshots() {
     when(unitTypes.existsByLevelOrder(1)).thenReturn(true);

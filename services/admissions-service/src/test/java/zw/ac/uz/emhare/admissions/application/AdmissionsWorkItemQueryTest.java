@@ -33,6 +33,7 @@ import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.*;
 @ExtendWith(MockitoExtension.class)
 @SuppressWarnings({"unchecked", "rawtypes"})
 class AdmissionsWorkItemQueryTest {
+  @Mock private zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient academic;
   @Mock private ApplicationRepository applications;
   @Mock private ApplicationProgrammeChoiceRepository choices;
   @Mock private AcademicReviewRepository reviews;
@@ -134,23 +135,47 @@ class AdmissionsWorkItemQueryTest {
   }
 
   @Test
+  void intakeFilterIncludesApplicationsWithoutRetiredAdmissionCycles() {
+    UUID intake = UUID.randomUUID();
+    service.list(null, null, null, intake, null, null, null, 0, 10, global());
+    verify(root).get("intakeId");
+    verify(root, never()).get("admissionCycle");
+    verify(builder).equal(path, intake);
+  }
+
+  @Test
   void calendarAndRouteFiltersBindExactIdentifiers() {
     UUID year = UUID.randomUUID(), intake = UUID.randomUUID(), route = UUID.randomUUID();
+    when(builder.and(any(Predicate[].class))).thenReturn(predicate);
+    when(academic.getIntakeIdsForAcademicYear(year)).thenReturn(List.of(intake));
     Join<Application, ?> cycle = mock(Join.class);
     doReturn(cycle).when(root).join("admissionCycle", JoinType.LEFT);
     when(cycle.get("academicYearId")).thenReturn(path);
     when(builder.or(any(Expression.class), any(Expression.class))).thenReturn(predicate);
     service.list(null, null, year, intake, route, null, null, 0, 10, global());
-    // The academic year matches the intake's recorded year or, for cycle-based applications, the cycle's.
-    verify(root).get("intakeAcademicYearId");
-    verify(cycle).get("academicYearId");
-    verify(root).get("admissionCycle");
-    verify(path).get("intakeId");
+    verify(root, never()).get("admissionCycle");
+    verify(root, times(2)).get("intakeId");
+    verify(path).in(List.of(intake));
     verify(root).get("applicationType");
     verify(path).get("id");
+    verify(root).get("intakeAcademicYearId");
+    verify(cycle).get("academicYearId");
     verify(builder, times(2)).equal(path, year);
     verify(builder).equal(path, intake);
     verify(builder).equal(path, route);
+  }
+
+  @Test
+  void academicYearWithNoCalendarIntakesMatchesOnlyPersistedYears() {
+    UUID year = UUID.randomUUID();
+    Join<Application, ?> cycle = mock(Join.class);
+    doReturn(cycle).when(root).join("admissionCycle", JoinType.LEFT);
+    when(cycle.get("academicYearId")).thenReturn(path);
+    when(builder.or(any(Expression.class), any(Expression.class))).thenReturn(predicate);
+    when(academic.getIntakeIdsForAcademicYear(year)).thenReturn(List.of());
+    service.list(null, null, year, null, null, null, null, 0, 10, global());
+    verify(builder, times(2)).equal(path, year);
+    verify(path, never()).in(any(Collection.class));
   }
 
   @Test

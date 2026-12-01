@@ -1,0 +1,713 @@
+package zw.ac.uz.emhare.coreidentity.authorization;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityDefinition;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityGrantCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityManifestCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateAssignmentCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationApprovalRequest;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignment;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationCapability;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationKeycloakSyncEvent;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionEpoch;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleBundle;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleScopeSlot;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersion;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersionGrant;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersionStatus;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationVersionPolicy;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationApprovalRequestRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationAssignmentRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationCapabilityRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationKeycloakSyncEventRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationPermissionEpochRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationRoleBundleRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationRoleScopeSlotRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationRoleVersionGrantRepository;
+import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationRoleVersionRepository;
+
+/**
+ * Transactional lifecycle for capability manifests, role versions, and assignments. @author Tinashe
+ * K
+ */
+@Service
+public class AuthorizationGovernanceService {
+
+  private static final String ROLE_VERSION_TARGET = "ROLE_VERSION";
+  private static final String ASSIGNMENT_TARGET = "ASSIGNMENT";
+  private static final String REVOCATION_TARGET = "REVOCATION";
+  private static final String PUBLISH_ACTION = "PUBLISH_ROLE_VERSION";
+  private static final String ASSIGN_ACTION = "ACTIVATE_ASSIGNMENT";
+  private static final String REVOKE_ACTION = "REVOKE_ASSIGNMENT";
+
+  private final AuthorizationCapabilityRepository capabilityRepository;
+  private final AuthorizationRoleBundleRepository roleBundleRepository;
+  private final AuthorizationRoleVersionRepository roleVersionRepository;
+  private final AuthorizationRoleScopeSlotRepository scopeSlotRepository;
+  private final AuthorizationRoleVersionGrantRepository grantRepository;
+  private final AuthorizationAssignmentRepository assignmentRepository;
+  private final AuthorizationApprovalRequestRepository approvalRequestRepository;
+  private final AuthorizationPermissionEpochRepository permissionEpochRepository;
+  private final AuthorizationKeycloakSyncEventRepository syncEventRepository;
+  private final Clock clock;
+
+  public AuthorizationGovernanceService(
+      AuthorizationCapabilityRepository capabilityRepository,
+      AuthorizationRoleBundleRepository roleBundleRepository,
+      AuthorizationRoleVersionRepository roleVersionRepository,
+      AuthorizationRoleScopeSlotRepository scopeSlotRepository,
+      AuthorizationRoleVersionGrantRepository grantRepository,
+      AuthorizationAssignmentRepository assignmentRepository,
+      AuthorizationApprovalRequestRepository approvalRequestRepository,
+      AuthorizationPermissionEpochRepository permissionEpochRepository,
+      AuthorizationKeycloakSyncEventRepository syncEventRepository,
+      Clock clock) {
+    this.capabilityRepository = capabilityRepository;
+    this.roleBundleRepository = roleBundleRepository;
+    this.roleVersionRepository = roleVersionRepository;
+    this.scopeSlotRepository = scopeSlotRepository;
+    this.grantRepository = grantRepository;
+    this.assignmentRepository = assignmentRepository;
+    this.approvalRequestRepository = approvalRequestRepository;
+    this.permissionEpochRepository = permissionEpochRepository;
+    this.syncEventRepository = syncEventRepository;
+    this.clock = clock;
+  }
+
+  @Transactional
+  public List<AuthorizationCapabilitySummary> registerCapabilityManifest(
+      CapabilityManifestCommand command) {
+    String serviceCode = normalizeCode(command.serviceCode());
+    String manifestVersion = requireText(command.manifestVersion(), "Manifest version");
+    if (command.capabilities() == null || command.capabilities().isEmpty()) {
+      throw new IllegalArgumentException("A capability manifest cannot be empty.");
+    }
+    Set<String> receivedCodes = new LinkedHashSet<>();
+    Instant now = clock.instant();
+    for (CapabilityDefinition definition : command.capabilities()) {
+      String code = normalizeCode(definition.code());
+      if (!receivedCodes.add(code)) {
+        throw new IllegalArgumentException("Capability codes must be unique within a manifest.");
+      }
+      AuthorizationCapability capability =
+          capabilityRepository
+              .findByCode(code)
+              .orElseGet(
+                  () ->
+                      new AuthorizationCapability(
+                          code,
+                          serviceCode,
+                          definition.name(),
+                          definition.description(),
+                          definition.riskLevel(),
+                          definition.allowedScopeTypes(),
+                          manifestVersion,
+                          now));
+      if (!capability.getServiceCode().equals(serviceCode)) {
+        throw new IllegalStateException(
+            "Capability " + code + " is owned by " + capability.getServiceCode() + ".");
+      }
+      capability.refresh(
+          serviceCode,
+          definition.name(),
+          definition.description(),
+          definition.riskLevel(),
+          definition.allowedScopeTypes(),
+          manifestVersion,
+          true,
+          now);
+      capabilityRepository.save(capability);
+    }
+    for (AuthorizationCapability existing :
+        capabilityRepository.findByServiceCodeAndDeletedAtIsNull(serviceCode)) {
+      if (!receivedCodes.contains(existing.getCode())) {
+        existing.refresh(
+            existing.getServiceCode(),
+            existing.getName(),
+            existing.getDescription(),
+            existing.getRiskLevel(),
+            scopeTypes(existing.getAllowedScopeTypes()),
+            manifestVersion,
+            false,
+            now);
+      }
+    }
+    return listCapabilities();
+  }
+
+  @Transactional(readOnly = true)
+  public List<AuthorizationCapabilitySummary> listCapabilities() {
+    return capabilityRepository.findByDeletedAtIsNullOrderByServiceCodeAscCodeAsc().stream()
+        .map(AuthorizationCapabilitySummary::from)
+        .toList();
+  }
+
+  @Transactional
+  public AuthorizationRoleBundleSummary createRoleBundle(CreateRoleBundleCommand command) {
+    String code = normalizeCode(command.code());
+    if (roleBundleRepository.findByCode(code).isPresent()) {
+      throw new IllegalStateException("A role bundle with this code already exists.");
+    }
+    AuthorizationRoleBundle bundle =
+        roleBundleRepository.save(
+            new AuthorizationRoleBundle(
+                code, command.name(), command.description(), command.systemManaged()));
+    createDraftVersion(bundle, 1, command.changeSummary(), command.scopeSlots(), command.grants());
+    return roleBundleSummary(bundle);
+  }
+
+  @Transactional
+  public AuthorizationRoleVersionSummary createRoleVersion(
+      UUID roleBundleId, CreateRoleVersionCommand command) {
+    AuthorizationRoleBundle bundle = requireLockedBundle(roleBundleId);
+    int nextVersion =
+        roleVersionRepository
+            .findFirstByRoleBundleIdAndDeletedAtIsNullOrderByVersionNumberDesc(roleBundleId)
+            .map(version -> version.getVersionNumber() + 1)
+            .orElse(1);
+    AuthorizationRoleVersion version =
+        createDraftVersion(
+            bundle, nextVersion, command.changeSummary(), command.scopeSlots(), command.grants());
+    return roleVersionSummary(version);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AuthorizationRoleBundleSummary> listRoleBundles() {
+    return roleBundleRepository.findByDeletedAtIsNullOrderByNameAsc().stream()
+        .map(this::roleBundleSummary)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public AuthorizationRoleBundleSummary getRoleBundle(UUID roleBundleId) {
+    return roleBundleSummary(requireBundle(roleBundleId));
+  }
+
+  @Transactional
+  public AuthorizationApprovalSummary submitRoleVersion(UUID roleVersionId, UUID makerId) {
+    AuthorizationRoleVersion version = requireVersion(roleVersionId);
+    List<AuthorizationRoleScopeSlot> slots =
+        scopeSlotRepository.findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(roleVersionId);
+    List<AuthorizationRoleVersionGrant> grants =
+        grantRepository.findByRoleVersionIdAndDeletedAtIsNull(roleVersionId);
+    if (slots.isEmpty() || grants.isEmpty()) {
+      throw new IllegalStateException(
+          "A role version requires scopes and capabilities before submission.");
+    }
+    Instant now = clock.instant();
+    version.submit(makerId, now);
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("roleCode", version.getRoleBundle().getCode());
+    snapshot.put("versionNumber", version.getVersionNumber());
+    snapshot.put("scopeSlots", slots.stream().map(AuthorizationRoleScopeSlot::getSlotKey).toList());
+    snapshot.put(
+        "capabilities",
+        grants.stream().map(grant -> grant.getCapability().getCode()).sorted().toList());
+    AuthorizationApprovalRequest request =
+        approvalRequestRepository.save(
+            new AuthorizationApprovalRequest(
+                ROLE_VERSION_TARGET, roleVersionId, PUBLISH_ACTION, makerId, now, snapshot));
+    return AuthorizationApprovalSummary.from(request);
+  }
+
+  @Transactional
+  public AuthorizationAssignmentSummary requestAssignment(
+      CreateAssignmentCommand command, UUID makerId) {
+    AuthorizationRoleBundle bundle = requireBundle(command.roleBundleId());
+    AuthorizationRoleVersion effectiveVersion = resolveAssignmentVersion(bundle, command);
+    List<AuthorizationRoleScopeSlot> slots =
+        scopeSlotRepository.findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(
+            effectiveVersion.getId());
+    List<AuthorizationRoleVersion.ScopeSlotDefinition> slotDefinitions =
+        slots.stream()
+            .map(
+                slot ->
+                    new AuthorizationRoleVersion.ScopeSlotDefinition(
+                        slot.getSlotKey(),
+                        slot.getScopeType(),
+                        slot.isRequired(),
+                        slot.getDescription()))
+            .toList();
+    AuthorizationAssignment assignment =
+        assignmentRepository.save(
+            new AuthorizationAssignment(
+                command.principalType(),
+                command.principalReference(),
+                bundle,
+                command.versionPolicy() == AuthorizationVersionPolicy.PINNED
+                    ? effectiveVersion
+                    : null,
+                command.versionPolicy(),
+                command.scopeBindings(),
+                slotDefinitions,
+                command.startsAt() == null ? clock.instant() : command.startsAt(),
+                command.endsAt(),
+                makerId));
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("principalType", assignment.getPrincipalType().name());
+    snapshot.put("principalReference", assignment.getPrincipalReference());
+    snapshot.put("roleCode", bundle.getCode());
+    snapshot.put("versionPolicy", assignment.getVersionPolicy().name());
+    snapshot.put("scopeBindings", assignment.getScopeBindings());
+    approvalRequestRepository.save(
+        new AuthorizationApprovalRequest(
+            ASSIGNMENT_TARGET,
+            assignment.getId(),
+            ASSIGN_ACTION,
+            makerId,
+            clock.instant(),
+            snapshot));
+    return AuthorizationAssignmentSummary.from(assignment);
+  }
+
+  @Transactional
+  public AuthorizationApprovalSummary requestRevocation(UUID assignmentId, UUID makerId) {
+    AuthorizationAssignment assignment = requireAssignment(assignmentId);
+    if (!assignment.isActiveAt(clock.instant())) {
+      throw new IllegalStateException("Only an active assignment can be submitted for revocation.");
+    }
+    Map<String, Object> snapshot = new LinkedHashMap<>();
+    snapshot.put("principalType", assignment.getPrincipalType().name());
+    snapshot.put("principalReference", assignment.getPrincipalReference());
+    snapshot.put("roleCode", assignment.getRoleBundle().getCode());
+    return AuthorizationApprovalSummary.from(
+        approvalRequestRepository.save(
+            new AuthorizationApprovalRequest(
+                REVOCATION_TARGET,
+                assignmentId,
+                REVOKE_ACTION,
+                makerId,
+                clock.instant(),
+                snapshot)));
+  }
+
+  @Transactional
+  public AuthorizationApprovalSummary decideApproval(
+      UUID approvalRequestId, UUID checkerId, boolean approved, String comment) {
+    AuthorizationApprovalRequest request =
+        approvalRequestRepository
+            .findById(approvalRequestId)
+            .orElseThrow(() -> new IllegalArgumentException("Approval request not found."));
+    Instant now = clock.instant();
+    switch (request.getTargetType()) {
+      case ROLE_VERSION_TARGET -> decideRoleVersion(request, checkerId, approved, now);
+      case ASSIGNMENT_TARGET -> decideAssignment(request, checkerId, approved, now);
+      case REVOCATION_TARGET -> decideRevocation(request, checkerId, approved, now);
+      default -> throw new IllegalStateException("Unsupported authorization approval target.");
+    }
+    request.decide(checkerId, approved, comment, now);
+    return AuthorizationApprovalSummary.from(request);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AuthorizationApprovalSummary> listPendingApprovals() {
+    return approvalRequestRepository
+        .findByStatusAndDeletedAtIsNullOrderByRequestedAtAsc(
+            AuthorizationApprovalRequest.Status.PENDING)
+        .stream()
+        .map(AuthorizationApprovalSummary::from)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<AuthorizationAssignmentSummary> listAssignments(
+      AuthorizationPrincipalType principalType, String principalReference) {
+    return assignmentRepository
+        .findByPrincipalTypeAndPrincipalReferenceAndDeletedAtIsNullOrderByStartsAtDesc(
+            principalType, requireText(principalReference, "Principal reference"))
+        .stream()
+        .map(AuthorizationAssignmentSummary::from)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<AuthorizationSyncSummary> listSyncEvents() {
+    return syncEventRepository.findTop200ByDeletedAtIsNullOrderByCreatedAtDesc().stream()
+        .map(AuthorizationSyncSummary::from)
+        .toList();
+  }
+
+  @Transactional
+  public AuthorizationSyncSummary retrySync(UUID syncEventId) {
+    AuthorizationKeycloakSyncEvent event =
+        syncEventRepository
+            .findById(syncEventId)
+            .orElseThrow(() -> new IllegalArgumentException("Synchronization event not found."));
+    event.retryNow(clock.instant());
+    return AuthorizationSyncSummary.from(event);
+  }
+
+  @Transactional(readOnly = true)
+  public List<EffectiveCapabilityGrant> hypotheticalGrants(
+      UUID roleBundleId, UUID roleVersionId, Map<String, String> scopeBindings) {
+    AuthorizationRoleBundle bundle = requireBundle(roleBundleId);
+    UUID effectiveVersionId =
+        roleVersionId == null ? bundle.getCurrentPublishedVersionId() : roleVersionId;
+    if (effectiveVersionId == null) {
+      throw new IllegalStateException("The role bundle has no version to simulate.");
+    }
+    AuthorizationRoleVersion version = requireVersion(effectiveVersionId);
+    if (!version.getRoleBundle().getId().equals(bundle.getId())) {
+      throw new IllegalArgumentException(
+          "The simulated role version does not belong to the bundle.");
+    }
+    Map<String, String> bindings = scopeBindings == null ? Map.of() : Map.copyOf(scopeBindings);
+    Map<UUID, AuthorizationRoleScopeSlot> slots = new LinkedHashMap<>();
+    scopeSlotRepository
+        .findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(effectiveVersionId)
+        .forEach(slot -> slots.put(slot.getId(), slot));
+    for (AuthorizationRoleScopeSlot slot : slots.values()) {
+      if (slot.isRequired()
+          && slot.getScopeType() != AuthorizationScopeType.INSTITUTION
+          && !bindings.containsKey(slot.getSlotKey())) {
+        throw new IllegalArgumentException(
+            "Scope binding " + slot.getSlotKey() + " is required for this role.");
+      }
+    }
+    return grantRepository.findByRoleVersionIdAndDeletedAtIsNull(effectiveVersionId).stream()
+        .map(
+            grant -> {
+              AuthorizationRoleScopeSlot slot = slots.get(grant.getScopeSlot().getId());
+              return new EffectiveCapabilityGrant(
+                  null,
+                  bundle.getCode(),
+                  grant.getCapability().getCode(),
+                  slot.getScopeType(),
+                  scopeReference(slot, bindings));
+            })
+        .toList();
+  }
+
+  private AuthorizationRoleVersion createDraftVersion(
+      AuthorizationRoleBundle bundle,
+      int versionNumber,
+      String changeSummary,
+      List<ScopeSlotCommand> scopeSlotCommands,
+      List<CapabilityGrantCommand> grantCommands) {
+    List<ScopeSlotCommand> safeScopeSlotCommands =
+        scopeSlotCommands == null ? List.of() : scopeSlotCommands;
+    List<CapabilityGrantCommand> safeGrantCommands =
+        grantCommands == null ? List.of() : grantCommands;
+    List<AuthorizationRoleVersion.ScopeSlotDefinition> definitions =
+        safeScopeSlotCommands.stream()
+            .map(
+                slot ->
+                    new AuthorizationRoleVersion.ScopeSlotDefinition(
+                        slot.slotKey(), slot.scopeType(), slot.required(), slot.description()))
+            .toList();
+    List<AuthorizationRoleVersion.CapabilityGrantDefinition> grantDefinitions =
+        safeGrantCommands.stream()
+            .map(
+                grant ->
+                    new AuthorizationRoleVersion.CapabilityGrantDefinition(
+                        normalizeCode(grant.capabilityCode()), grant.scopeSlotKey()))
+            .toList();
+    AuthorizationRoleVersion version =
+        new AuthorizationRoleVersion(bundle, versionNumber, changeSummary);
+    version.replaceDefinition(definitions, grantDefinitions);
+    roleVersionRepository.save(version);
+
+    Map<String, AuthorizationRoleScopeSlot> slotsByKey = new LinkedHashMap<>();
+    for (ScopeSlotCommand slotCommand : safeScopeSlotCommands) {
+      AuthorizationRoleScopeSlot slot =
+          scopeSlotRepository.save(
+              new AuthorizationRoleScopeSlot(
+                  version,
+                  slotCommand.slotKey(),
+                  slotCommand.scopeType(),
+                  slotCommand.required(),
+                  slotCommand.description()));
+      slotsByKey.put(slot.getSlotKey(), slot);
+    }
+    for (CapabilityGrantCommand grantCommand : safeGrantCommands) {
+      AuthorizationCapability capability =
+          capabilityRepository
+              .findByCode(normalizeCode(grantCommand.capabilityCode()))
+              .orElseThrow(
+                  () ->
+                      new IllegalArgumentException(
+                          "Capability " + grantCommand.capabilityCode() + " is not registered."));
+      AuthorizationRoleScopeSlot slot = slotsByKey.get(grantCommand.scopeSlotKey());
+      if (slot == null) {
+        throw new IllegalArgumentException(
+            "Capability "
+                + capability.getCode()
+                + " references unknown scope slot "
+                + grantCommand.scopeSlotKey()
+                + ".");
+      }
+      if (!capability.isAssignable()) {
+        throw new IllegalArgumentException(
+            "Capability " + capability.getCode() + " is retired and cannot be assigned.");
+      }
+      if (!capability.allows(slot.getScopeType())) {
+        throw new IllegalArgumentException(
+            "Capability "
+                + capability.getCode()
+                + " does not allow "
+                + slot.getScopeType()
+                + " scope.");
+      }
+      grantRepository.save(new AuthorizationRoleVersionGrant(version, capability, slot));
+    }
+    return version;
+  }
+
+  private UUID scopeReference(AuthorizationRoleScopeSlot slot, Map<String, String> scopeBindings) {
+    if (slot.getScopeType() == AuthorizationScopeType.INSTITUTION) {
+      return null;
+    }
+    String reference = scopeBindings.get(slot.getSlotKey());
+    if (reference == null || reference.isBlank() || "SELF".equalsIgnoreCase(reference)) {
+      return null;
+    }
+    try {
+      return UUID.fromString(reference);
+    } catch (IllegalArgumentException exception) {
+      throw new IllegalArgumentException(
+          "Scope binding " + slot.getSlotKey() + " must be a valid identifier.", exception);
+    }
+  }
+
+  private void decideRoleVersion(
+      AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
+    AuthorizationRoleVersion version = requireVersion(request.getTargetId());
+    if (!approved) {
+      version.reject(checkerId, now);
+      return;
+    }
+    version.approve(checkerId, now);
+    AuthorizationRoleBundle bundle = requireLockedBundle(version.getRoleBundle().getId());
+    UUID previousVersionId = bundle.getCurrentPublishedVersionId();
+    if (previousVersionId != null && !previousVersionId.equals(version.getId())) {
+      AuthorizationRoleVersion previousVersion = requireVersion(previousVersionId);
+      if (previousVersion.getStatus() == AuthorizationRoleVersionStatus.PUBLISHED) {
+        previousVersion.supersede();
+      }
+    }
+    String checksum = definitionChecksum(version.getId());
+    version.publish(now, checksum);
+    bundle.publish(version.getId());
+    enqueueRoleProjection(bundle, version, checksum, now);
+    assignmentRepository.findByRoleBundleIdAndDeletedAtIsNull(bundle.getId()).stream()
+        .filter(assignment -> assignment.getStatus().name().equals("ACTIVE"))
+        .forEach(
+            assignment -> {
+              incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
+              enqueueAssignmentProjection(assignment, "ASSIGN_CLIENT_ROLE", now);
+            });
+  }
+
+  private void decideAssignment(
+      AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
+    AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
+    if (approved) {
+      assignment.approve(checkerId, now);
+      incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
+      enqueueAssignmentProjection(assignment, "ASSIGN_CLIENT_ROLE", now);
+    } else {
+      assignment.reject(checkerId, now);
+    }
+  }
+
+  private void decideRevocation(
+      AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
+    AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
+    if (approved) {
+      if (checkerId.equals(request.getRequestedByUserId())) {
+        throw new IllegalStateException(
+            "A different administrator must approve the role revocation.");
+      }
+      assignment.revoke(checkerId, now);
+      incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
+      enqueueAssignmentProjection(assignment, "REMOVE_CLIENT_ROLE", now);
+    }
+  }
+
+  private AuthorizationRoleVersion resolveAssignmentVersion(
+      AuthorizationRoleBundle bundle, CreateAssignmentCommand command) {
+    UUID versionId =
+        command.versionPolicy() == AuthorizationVersionPolicy.PINNED
+            ? command.roleVersionId()
+            : bundle.getCurrentPublishedVersionId();
+    if (versionId == null) {
+      throw new IllegalStateException("The role bundle has no published version.");
+    }
+    AuthorizationRoleVersion version = requireVersion(versionId);
+    if (!version.getRoleBundle().getId().equals(bundle.getId()) || !version.isPublished()) {
+      throw new IllegalArgumentException(
+          "Assignment role version is not a published bundle version.");
+    }
+    return version;
+  }
+
+  private void incrementEpoch(AuthorizationPrincipalType principalType, String principalReference) {
+    AuthorizationPermissionEpoch epoch =
+        permissionEpochRepository
+            .findByPrincipalTypeAndPrincipalReference(principalType.name(), principalReference)
+            .orElseGet(
+                () -> new AuthorizationPermissionEpoch(principalType.name(), principalReference));
+    if (epoch.getId() != null) {
+      epoch.increment();
+    }
+    permissionEpochRepository.save(epoch);
+  }
+
+  private void enqueueRoleProjection(
+      AuthorizationRoleBundle bundle,
+      AuthorizationRoleVersion version,
+      String checksum,
+      Instant now) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("roleCode", bundle.getCode());
+    payload.put("roleName", bundle.getName());
+    payload.put(
+        "description",
+        bundle.getDescription() == null ? bundle.getName() : bundle.getDescription());
+    payload.put("versionNumber", version.getVersionNumber());
+    saveSyncEvent(
+        new AuthorizationKeycloakSyncEvent(
+            "ROLE_BUNDLE", bundle.getId(), "UPSERT_CLIENT_ROLE", payload, checksum, now));
+  }
+
+  private void enqueueAssignmentProjection(
+      AuthorizationAssignment assignment, String actionCode, Instant now) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("principalType", assignment.getPrincipalType().name());
+    payload.put("principalReference", assignment.getPrincipalReference());
+    payload.put("roleCode", assignment.getRoleBundle().getCode());
+    String checksum =
+        sha256(assignment.getId() + ":" + actionCode + ":" + assignment.getStatus().name());
+    saveSyncEvent(
+        new AuthorizationKeycloakSyncEvent(
+            "ASSIGNMENT", assignment.getId(), actionCode, payload, checksum, now));
+  }
+
+  private void saveSyncEvent(AuthorizationKeycloakSyncEvent event) {
+    syncEventRepository
+        .findByAggregateTypeAndAggregateIdAndActionCodeAndExpectedChecksum(
+            event.getAggregateType(),
+            event.getAggregateId(),
+            event.getActionCode(),
+            event.getExpectedChecksum())
+        .orElseGet(() -> syncEventRepository.save(event));
+  }
+
+  private String definitionChecksum(UUID roleVersionId) {
+    List<String> values = new ArrayList<>();
+    scopeSlotRepository
+        .findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(roleVersionId)
+        .forEach(
+            slot ->
+                values.add(
+                    "S:"
+                        + slot.getSlotKey()
+                        + ":"
+                        + slot.getScopeType()
+                        + ":"
+                        + slot.isRequired()));
+    grantRepository.findByRoleVersionIdAndDeletedAtIsNull(roleVersionId).stream()
+        .map(
+            grant ->
+                "G:" + grant.getCapability().getCode() + ":" + grant.getScopeSlot().getSlotKey())
+        .sorted()
+        .forEach(values::add);
+    return sha256(String.join("|", values));
+  }
+
+  private String sha256(String value) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException exception) {
+      throw new IllegalStateException("SHA-256 is unavailable.", exception);
+    }
+  }
+
+  private AuthorizationRoleBundleSummary roleBundleSummary(AuthorizationRoleBundle bundle) {
+    List<AuthorizationRoleVersionSummary> versions =
+        roleVersionRepository
+            .findByRoleBundleIdAndDeletedAtIsNullOrderByVersionNumberDesc(bundle.getId())
+            .stream()
+            .map(this::roleVersionSummary)
+            .toList();
+    return AuthorizationRoleBundleSummary.from(bundle, versions);
+  }
+
+  private AuthorizationRoleVersionSummary roleVersionSummary(AuthorizationRoleVersion version) {
+    List<AuthorizationScopeSlotSummary> slots =
+        scopeSlotRepository
+            .findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(version.getId())
+            .stream()
+            .map(AuthorizationScopeSlotSummary::from)
+            .toList();
+    List<AuthorizationCapabilityGrantSummary> grants =
+        grantRepository.findByRoleVersionIdAndDeletedAtIsNull(version.getId()).stream()
+            .sorted(Comparator.comparing(grant -> grant.getCapability().getCode()))
+            .map(AuthorizationCapabilityGrantSummary::from)
+            .toList();
+    return AuthorizationRoleVersionSummary.from(version, slots, grants);
+  }
+
+  private AuthorizationRoleBundle requireBundle(UUID roleBundleId) {
+    return roleBundleRepository
+        .findById(roleBundleId)
+        .orElseThrow(() -> new IllegalArgumentException("Role bundle not found."));
+  }
+
+  private AuthorizationRoleBundle requireLockedBundle(UUID roleBundleId) {
+    return roleBundleRepository
+        .lockById(roleBundleId)
+        .orElseThrow(() -> new IllegalArgumentException("Role bundle not found."));
+  }
+
+  private AuthorizationRoleVersion requireVersion(UUID roleVersionId) {
+    return roleVersionRepository
+        .findById(roleVersionId)
+        .orElseThrow(() -> new IllegalArgumentException("Role version not found."));
+  }
+
+  private AuthorizationAssignment requireAssignment(UUID assignmentId) {
+    return assignmentRepository
+        .findByIdAndDeletedAtIsNull(assignmentId)
+        .orElseThrow(() -> new IllegalArgumentException("Role assignment not found."));
+  }
+
+  private static Set<AuthorizationScopeType> scopeTypes(Set<String> values) {
+    Set<AuthorizationScopeType> result = new LinkedHashSet<>();
+    values.forEach(value -> result.add(AuthorizationScopeType.valueOf(value)));
+    return result;
+  }
+
+  private static String normalizeCode(String value) {
+    return requireText(value, "Code").toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+  }
+
+  private static String requireText(String value, String label) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException(label + " is required.");
+    }
+    return value.trim();
+  }
+}

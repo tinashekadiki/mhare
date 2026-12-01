@@ -39,6 +39,22 @@ public final class AdmissionsDocumentViews {
       Instant verifiedAt,
       String rejectionReason,
       long documentVersion,
+      long version,
+      List<ApplicationDocumentEvidence> evidenceDocuments) {}
+
+  public record ApplicationDocumentEvidence(
+      String label,
+      String state,
+      UUID qualificationSittingId,
+      UUID documentId,
+      String fileName,
+      String mimeType,
+      String checksumSha256,
+      Instant linkedAt,
+      UUID verifiedByUserId,
+      Instant verifiedAt,
+      String rejectionReason,
+      long documentVersion,
       long version) {}
 
   public record ApplicationDocumentRegister(

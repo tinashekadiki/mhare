@@ -20,26 +20,35 @@ spring:
         base-url: lb://finance-service
       student-records:
         base-url: lb://student-records-service
-  datasource:
-    url: ${ADMISSIONS_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_admissions}
-    username: ${EMHARE_SERVICE_DB_USER:emhare_service}
-    password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
-  # Service identity for background client groups (ADR 0015); used only when
-  # EMHARE_CLIENT_CREDENTIALS_ENABLED is true.
   security:
     oauth2:
       client:
         registration:
+          admissions-academic:
+            provider: admissions-keycloak
+            client-id: ${ADMISSIONS_ACADEMIC_CLIENT_ID:emhare-admissions-academic}
+            client-secret: ${ADMISSIONS_ACADEMIC_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+          # Service identity for background client groups (ADR 0015).
           emhare-service:
             provider: emhare-keycloak
             client-id: ${ADMISSIONS_SERVICE_CLIENT_ID:emhare-admissions-service}
             client-secret: ${ADMISSIONS_SERVICE_CLIENT_SECRET:}
             authorization-grant-type: client_credentials
         provider:
+          admissions-keycloak:
+            token-uri: ${OIDC_ISSUER_URI:http://localhost:8099/realms/emhare}/protocol/openid-connect/token
           emhare-keycloak:
             token-uri: ${EMHARE_SERVICE_TOKEN_URI:http://localhost:8099/realms/emhare/protocol/openid-connect/token}
+  datasource:
+    url: ${ADMISSIONS_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_admissions}
+    username: ${EMHARE_SERVICE_DB_USER:emhare_service}
+    password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
 
 emhare:
+  admissions:
+    academic-client:
+      enabled: ${ADMISSIONS_ACADEMIC_CLIENT_ENABLED:false}
   messaging:
     integration-enabled: true
   reference-numbers:

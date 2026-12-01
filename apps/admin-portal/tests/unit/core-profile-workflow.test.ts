@@ -191,7 +191,8 @@ beforeEach(() => {
         ];
       if (path === "/api/core/roles")
         return [{ id: "role", code: "REGISTRY", name: "Registry", scope: "SYSTEM" }];
-      if (path === "/api/core/workflows/tasks") return structuredClone(tasks);
+      if (path === "/api/core/workflows/tasks" || path === "/api/core/workflows/tasks/mine")
+        return structuredClone(tasks);
       if (path === "/api/core/audit-events")
         return [
           {
@@ -244,6 +245,7 @@ async function render() {
         EmhareFormSection: section,
         USeparator: true,
         EmhareJourneyStepper: true,
+        EmhareAdmissionsWorkflowTasks: true,
       },
     },
   });
@@ -520,6 +522,38 @@ describe("institution profile governance", () => {
   });
 });
 describe("Core workflow and audit evidence", () => {
+  it("opens an assigned worker's queue without requesting administrative catalogues", async () => {
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: (permission: string) => permission === "CORE_WORKFLOW_TASK",
+      hasRole: () => false,
+      syncCoreUser,
+    }));
+    await render();
+    expect(wrapper.text()).toContain("TASK-001");
+    expect(context.request).toHaveBeenCalledWith("/api/core/workflows/tasks/mine");
+    expect(context.request).not.toHaveBeenCalledWith("/api/core/users");
+    expect(context.request).not.toHaveBeenCalledWith("/api/core/roles");
+    expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks");
+    await clickButton(wrapper, "Open task");
+    await clickButton(wrapper, "Claim task");
+    expect(context.request).toHaveBeenLastCalledWith("/api/core/workflows/tasks/mine");
+  });
+  it.each(["ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"])(
+    "makes Identity workflow tasks available with only %s",
+    async (permission) => {
+      vi.stubGlobal("useEmhareAuth", () => ({
+        hasPermission: (candidate: string) => candidate === permission,
+        hasRole: () => false,
+        syncCoreUser,
+      }));
+      await render();
+      expect(wrapper.find("emhare-admissions-workflow-tasks-stub").exists()).toBe(true);
+      expect(context.request).not.toHaveBeenCalledWith("/api/core/users");
+      expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks");
+      expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks/mine");
+      expect(wrapper.text()).not.toContain("Institution Profile");
+    },
+  );
   it("claims an open task with the persisted version and no premature decision", async () => {
     await render();
     await clickButton(wrapper, "Workflow Tasks");

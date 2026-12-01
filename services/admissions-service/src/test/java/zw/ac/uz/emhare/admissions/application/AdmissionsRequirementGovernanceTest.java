@@ -350,6 +350,31 @@ class AdmissionsRequirementGovernanceTest {
         .hasMessage("Admission requirement set not found.");
   }
 
+  @Test
+  void requirementSetRequiresAnIndependentApprover() {
+    AdmissionRequirementSet requirement =
+        requirement("maker-owned", LocalDate.of(2026, 1, 1), null, false);
+    ReflectionTestUtils.setField(requirement, "createdByUserId", actor);
+    when(requirements.findById(requirement.getId())).thenReturn(Optional.of(requirement));
+
+    assertThatThrownBy(() -> service.approveRequirementSet(requirement.getId(), actor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("The admission requirement-set creator cannot approve the same version.");
+    assertThat(requirement.getStatus()).isEqualTo(RequirementSetStatus.DRAFT);
+    verify(requirements, never()).findApprovedForRouteForUpdate(any(), any(), any());
+  }
+
+  @Test
+  void requirementSetApprovalRequiresAnIdentifiedApprover() {
+    AdmissionRequirementSet requirement =
+        requirement("missing-approver", LocalDate.of(2026, 1, 1), null, false);
+
+    assertThatThrownBy(() -> requirement.approve(null, NOW))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("The admission requirement-set creator cannot approve the same version.");
+    assertThat(requirement.getStatus()).isEqualTo(RequirementSetStatus.DRAFT);
+  }
+
   private AdmissionRequirementSetSummary create(
       String version,
       Map<String, Object> advanced,

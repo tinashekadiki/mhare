@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.AcademicUnitApplicationDocumentEntry;
+import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentEvidence;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRegister;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRequirementState;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.DocumentRequirementSummary;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicantQualificationSitting;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationDocument;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationDocumentRequirementSnapshot;
@@ -20,6 +23,7 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirement;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirementCategory;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantQualificationSittingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationDocumentRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationDocumentRequirementSnapshotRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
@@ -43,6 +47,7 @@ public class AdmissionsDocumentService {
   private final ApplicationDocumentRequirementSnapshotRepository requirementSnapshotRepository;
   private final ApplicationTypeDocumentRequirementCategoryRepository requirementCategoryRepository;
   private final ApplicationDocumentRepository documentRepository;
+  private final ApplicantQualificationSittingRepository qualificationSittingRepository;
   private final zw.ac.uz.emhare.admissions.infrastructure.persistence
           .ApplicantIdentityNameCorrectionRepository
       identityNameCorrectionRepository;
@@ -58,6 +63,7 @@ public class AdmissionsDocumentService {
       ApplicationDocumentRequirementSnapshotRepository requirementSnapshotRepository,
       ApplicationTypeDocumentRequirementCategoryRepository requirementCategoryRepository,
       ApplicationDocumentRepository documentRepository,
+      ApplicantQualificationSittingRepository qualificationSittingRepository,
       zw.ac.uz.emhare.admissions.infrastructure.persistence
               .ApplicantIdentityNameCorrectionRepository
           identityNameCorrectionRepository,
@@ -71,6 +77,7 @@ public class AdmissionsDocumentService {
     this.requirementSnapshotRepository = requirementSnapshotRepository;
     this.requirementCategoryRepository = requirementCategoryRepository;
     this.documentRepository = documentRepository;
+    this.qualificationSittingRepository = qualificationSittingRepository;
     this.identityNameCorrectionRepository = identityNameCorrectionRepository;
     this.programmeChoiceRepository = programmeChoiceRepository;
     this.documentsReportingClient = documentsReportingClient;
@@ -256,7 +263,7 @@ public class AdmissionsDocumentService {
   }
 
   public boolean isReadyForReview(Application application) {
-    return register(application).requiredDocumentsVerified();
+    return register(application, false).requiredDocumentsVerified();
   }
 
   @Transactional
@@ -265,13 +272,41 @@ public class AdmissionsDocumentService {
         documentRepository
             .findByDocumentIdAndCurrentTrueAndDeletedAtIsNull(event.documentId())
             .orElse(null);
-    if (document == null) return;
+    if (document == null || document.getRequirementCode().startsWith("QUALIFICATION_")) {
+      if (!"APPLICATION".equals(event.ownerType())) return;
+      var sitting =
+          qualificationSittingRepository
+              .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(event.ownerId())
+              .stream()
+              .filter(value -> event.documentId().equals(value.getDocumentId()))
+              .filter(
+                  value ->
+                      isGeneralQualificationCode(event.documentTypeCode())
+                          || matchesQualificationType(event.documentTypeCode(), value))
+              .findFirst()
+              .orElse(null);
+      if (sitting == null) return;
+      if (document == null)
+        document =
+            new ApplicationDocument(
+                sitting.getApplication(),
+                event.documentId(),
+                "QUALIFICATION_" + event.documentId(),
+                true,
+                null,
+                null,
+                null,
+                event.verifiedAt(),
+                null);
+    }
     if (!document.applyVerification(event)) return;
     documentRepository.saveAndFlush(document);
     if (document.getStatus() == ApplicationDocument.VerificationStatus.REJECTED) {
       integrationOutboxService.enqueueMissingDocumentsNotification(
           document.getApplication(),
-          document.getRequirementCode(),
+          document.getRequirementCode().startsWith("QUALIFICATION_")
+              ? event.documentTypeCode()
+              : document.getRequirementCode(),
           document.getRejectionReason(),
           document.getDocumentId(),
           event.documentVersion(),
@@ -295,12 +330,39 @@ public class AdmissionsDocumentService {
   }
 
   private ApplicationDocumentRegister register(Application application) {
+    return register(application, true);
+  }
+
+  private ApplicationDocumentRegister register(Application application, boolean refreshEvidence) {
     List<DocumentRule> requirements = documentRules(application);
     Map<String, ApplicationDocument> currentDocuments = new LinkedHashMap<>();
     documentRepository
         .findAllByApplicationIdAndCurrentTrueAndDeletedAtIsNullOrderByRequirementCodeAsc(
             application.getId())
         .forEach(document -> currentDocuments.put(document.getRequirementCode(), document));
+    List<ApplicantQualificationSitting> sittings =
+        qualificationSittingRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(application.getId());
+    boolean hasQualificationEvidence =
+        requirements.stream()
+            .anyMatch(
+                requirement ->
+                    sittings.stream()
+                        .anyMatch(
+                            sitting ->
+                                sitting.getDocumentId() != null
+                                    && matchesQualificationRequirement(requirement, sitting)));
+    Map<UUID, UploadedDocumentSnapshot> uploads =
+        hasQualificationEvidence && refreshEvidence
+            ? documentsReportingClient
+                .getUploadedDocuments("APPLICATION", application.getId())
+                .stream()
+                .filter(
+                    document ->
+                        "APPLICATION".equals(document.ownerType())
+                            && application.getId().equals(document.ownerId()))
+                .collect(Collectors.toMap(UploadedDocumentSnapshot::id, document -> document))
+            : Map.of();
     List<String> missing = new ArrayList<>();
     List<String> pending = new ArrayList<>();
     List<String> rejected = new ArrayList<>();
@@ -308,13 +370,40 @@ public class AdmissionsDocumentService {
     for (DocumentRule requirement : requirements) {
       ApplicationDocument document = currentDocuments.get(requirement.code());
       String state = document == null ? "MISSING" : document.getStatus().name();
+      boolean legacyEvidenceOnly =
+          document != null
+              && sittings.stream().allMatch(sitting -> sitting.getDocumentId() == null);
+      List<ApplicationDocumentEvidence> evidence =
+          legacyEvidenceOnly
+              ? List.of()
+              : sittings.stream()
+                  .filter(sitting -> matchesQualificationRequirement(requirement, sitting))
+                  .map(
+                      sitting ->
+                          refreshEvidence
+                              ? qualificationEvidence(
+                                  sitting,
+                                  sitting.getDocumentId() == null
+                                      ? null
+                                      : uploads.get(sitting.getDocumentId()))
+                              : projectedQualificationEvidence(sitting, currentDocuments))
+                  .toList();
+      if (refreshEvidence) {
+        evidence.forEach(
+            item -> synchronizeQualificationEvidence(application, currentDocuments, item));
+      }
+      if (!evidence.isEmpty()) {
+        state =
+            List.of("MISSING", "REJECTED", "PENDING", "VERIFIED").stream()
+                .filter(
+                    candidate -> evidence.stream().anyMatch(item -> candidate.equals(item.state())))
+                .findFirst()
+                .orElseThrow();
+      }
       if (requirement.required()) {
-        if (document == null) missing.add(requirement.code());
-        else if (document.getStatus() == ApplicationDocument.VerificationStatus.PENDING) {
-          pending.add(requirement.code());
-        } else if (document.getStatus() == ApplicationDocument.VerificationStatus.REJECTED) {
-          rejected.add(requirement.code());
-        }
+        if ("MISSING".equals(state)) missing.add(requirement.code());
+        else if ("PENDING".equals(state)) pending.add(requirement.code());
+        else if ("REJECTED".equals(state)) rejected.add(requirement.code());
       }
       states.add(
           new ApplicationDocumentRequirementState(
@@ -334,7 +423,8 @@ public class AdmissionsDocumentService {
               document == null ? null : document.getVerifiedAt(),
               document == null ? null : document.getRejectionReason(),
               document == null ? 0 : document.getLastDocumentVersion(),
-              document == null ? 0 : document.getVersion()));
+              document == null ? 0 : document.getVersion(),
+              evidence));
     }
     boolean hasRequirements = !requirements.isEmpty();
     return new ApplicationDocumentRegister(
@@ -346,6 +436,115 @@ public class AdmissionsDocumentService {
         List.copyOf(pending),
         List.copyOf(rejected),
         List.copyOf(states));
+  }
+
+  private void synchronizeQualificationEvidence(
+      Application application,
+      Map<String, ApplicationDocument> currentDocuments,
+      ApplicationDocumentEvidence evidence) {
+    if ("MISSING".equals(evidence.state())) return;
+    ApplicationDocument projection =
+        currentDocuments.values().stream()
+            .filter(value -> value.getDocumentId().equals(evidence.documentId()))
+            .findFirst()
+            .orElse(null);
+    if (projection == null) {
+      projection =
+          new ApplicationDocument(
+              application,
+              evidence.documentId(),
+              "QUALIFICATION_" + evidence.documentId(),
+              true,
+              evidence.fileName(),
+              evidence.mimeType(),
+              evidence.checksumSha256(),
+              evidence.linkedAt(),
+              null);
+      currentDocuments.put(projection.getRequirementCode(), projection);
+    }
+    projection.refreshEvidenceSnapshot(
+        evidence.fileName(),
+        evidence.mimeType(),
+        evidence.checksumSha256(),
+        ApplicationDocument.VerificationStatus.valueOf(evidence.state()),
+        evidence.verifiedByUserId(),
+        evidence.verifiedAt(),
+        evidence.rejectionReason(),
+        evidence.documentVersion());
+    documentRepository.save(projection);
+  }
+
+  private ApplicationDocumentEvidence projectedQualificationEvidence(
+      ApplicantQualificationSitting sitting, Map<String, ApplicationDocument> currentDocuments) {
+    ApplicationDocument document =
+        currentDocuments.values().stream()
+            .filter(value -> value.getDocumentId().equals(sitting.getDocumentId()))
+            .findFirst()
+            .orElse(null);
+    return new ApplicationDocumentEvidence(
+        qualificationEvidenceLabel(sitting),
+        document == null ? "MISSING" : document.getStatus().name(),
+        sitting.getId(),
+        document == null ? null : document.getDocumentId(),
+        document == null ? null : document.getDocumentFileName(),
+        document == null ? null : document.getDocumentMimeType(),
+        document == null ? null : document.getDocumentChecksumSha256(),
+        document == null ? null : document.getLinkedAt(),
+        document == null ? null : document.getVerifiedByUserId(),
+        document == null ? null : document.getVerifiedAt(),
+        document == null ? null : document.getRejectionReason(),
+        document == null ? 0 : document.getLastDocumentVersion(),
+        sitting.getVersion());
+  }
+
+  private String qualificationEvidenceLabel(ApplicantQualificationSitting sitting) {
+    return sitting.getLevel().name().replace('_', ' ') + " · " + sitting.getYearWritten();
+  }
+
+  private boolean matchesQualificationRequirement(
+      DocumentRule requirement, ApplicantQualificationSitting sitting) {
+    return isGeneralQualificationCode(requirement.code())
+        || ("QUALIFICATIONS".equals(requirement.captureSectionCode())
+            && matchesQualificationType(requirement.code(), sitting));
+  }
+
+  private boolean isGeneralQualificationCode(String code) {
+    return "ACADEMIC_QUALIFICATIONS".equals(code) || "ACADEMIC_QUALIFICATION_EVIDENCE".equals(code);
+  }
+
+  private boolean matchesQualificationType(String code, ApplicantQualificationSitting sitting) {
+    return sitting.getLevel().name().equals(code)
+        || (sitting.getAwardType() != null && sitting.getAwardType().name().equals(code));
+  }
+
+  private ApplicationDocumentEvidence qualificationEvidence(
+      ApplicantQualificationSitting sitting, UploadedDocumentSnapshot upload) {
+    if (upload != null
+        && !isGeneralQualificationCode(upload.documentTypeCode())
+        && !matchesQualificationType(upload.documentTypeCode(), sitting)) {
+      upload = null;
+    }
+    String state =
+        upload == null
+            ? "MISSING"
+            : switch (upload.verificationStatus()) {
+              case "PENDING", "VERIFIED", "REJECTED" -> upload.verificationStatus();
+              case null, default -> "MISSING";
+            };
+    return new ApplicationDocumentEvidence(
+        qualificationEvidenceLabel(sitting),
+        state,
+        sitting.getId(),
+        upload == null ? null : upload.id(),
+        upload == null ? null : upload.originalFileName(),
+        upload == null ? null : upload.mimeType(),
+        upload == null ? null : upload.checksumSha256(),
+        upload == null ? null : upload.uploadedAt(),
+        upload == null ? null : upload.verifiedByUserId(),
+        upload == null ? null : upload.verifiedAt(),
+        upload == null ? null : upload.rejectionReason(),
+        upload == null ? 0 : upload.version(),
+        sitting.getVersion());
   }
 
   private DocumentRule documentRule(Application application, String requirementCode) {

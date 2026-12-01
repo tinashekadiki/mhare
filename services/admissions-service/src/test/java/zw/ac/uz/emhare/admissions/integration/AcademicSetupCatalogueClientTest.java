@@ -27,145 +27,241 @@ import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupBackgroundHttpSe
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 class AcademicSetupCatalogueClientTest {
 
-    private static final UUID ACADEMIC_YEAR_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
-    private static final UUID INTAKE_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
+  private static final UUID ACADEMIC_YEAR_ID =
+      UUID.fromString("10000000-0000-0000-0000-000000000001");
+  private static final UUID INTAKE_ID = UUID.fromString("20000000-0000-0000-0000-000000000002");
 
-    private MockRestServiceServer server;
-    private AcademicSetupCatalogueClient client;
+  private MockRestServiceServer server;
+  private AcademicSetupCatalogueClient client;
 
-    @BeforeEach
-    void setUp() {
-        RestClient.Builder restClientBuilder = RestClient.builder();
-        server = MockRestServiceServer.bindTo(restClientBuilder).build();
-        RestClient restClient = restClientBuilder
-                .baseUrl("http://academic-setup.test")
-                .requestInterceptor((request, body, execution) -> {
-                    request.getHeaders().setBearerAuth("forwarded-jwt");
-                    return execution.execute(request, body);
+  @BeforeEach
+  void setUp() {
+    RestClient.Builder restClientBuilder = RestClient.builder();
+    server = MockRestServiceServer.bindTo(restClientBuilder).build();
+    RestClient restClient =
+        restClientBuilder
+            .baseUrl("http://academic-setup.test")
+            .requestInterceptor(
+                (request, body, execution) -> {
+                  request.getHeaders().setBearerAuth("forwarded-jwt");
+                  return execution.execute(request, body);
                 })
-                .build();
-        AcademicSetupHttpService httpService = HttpServiceProxyFactory
-                .builderFor(RestClientAdapter.create(restClient))
-                .build()
-                .createClient(AcademicSetupHttpService.class);
-        client = new AcademicSetupCatalogueClient(httpService);
+            .build();
+    AcademicSetupHttpService httpService =
+        HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient))
+            .build()
+            .createClient(AcademicSetupHttpService.class);
+    client = new AcademicSetupCatalogueClient(httpService);
 
-        Instant now = Instant.now();
-        Jwt jwt = new Jwt(
-                "forwarded-jwt",
-                now,
-                now.plusSeconds(300),
-                Map.of("alg", "none"),
-                Map.of("sub", UUID.randomUUID().toString()));
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
-    }
+    Instant now = Instant.now();
+    Jwt jwt =
+        new Jwt(
+            "forwarded-jwt",
+            now,
+            now.plusSeconds(300),
+            Map.of("alg", "none"),
+            Map.of("sub", UUID.randomUUID().toString()));
+    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+  }
 
-    @AfterEach
-    void tearDown() {
-        SecurityContextHolder.clearContext();
-        server.verify();
-    }
+  @AfterEach
+  void tearDown() {
+    SecurityContextHolder.clearContext();
+    server.verify();
+  }
 
-    @Test
-    void getAdmissionsCatalogue_shouldPreserveAcademicBusinessConflict() {
-        expectCatalogueRequest(HttpStatus.CONFLICT, "The intake must be open before applications can start.");
+  @Test
+  void calendarContractIncludesClosedIntakesAndFiltersByAcademicYear() {
+    server
+        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .andRespond(
+            withSuccess(
+                """
+{"intakes":[
+  {"id":"20000000-0000-0000-0000-000000000002","academicYearId":"10000000-0000-0000-0000-000000000001","status":"CLOSED"},
+  {"id":"20000000-0000-0000-0000-000000000003","academicYearId":"10000000-0000-0000-0000-000000000004","status":"OPEN"}
+],"modules":[],"programmes":[]}
+""",
+                MediaType.APPLICATION_JSON));
+    assertEquals(
+        java.util.List.of(INTAKE_ID), client.getIntakeIdsForAcademicYear(ACADEMIC_YEAR_ID));
+  }
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
-                () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"null", "{}"})
+  void absentIntakeCalendarFailsClosed(String response) {
+    server
+        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+    assertThrows(
+        ServiceDependencyUnavailableException.class,
+        () -> client.getIntakeIdsForAcademicYear(ACADEMIC_YEAR_ID));
+  }
 
-        assertEquals("The intake must be open before applications can start.", exception.getMessage());
-    }
+  @Test
+  void unavailableIntakeCalendarDoesNotSilentlyRemoveTheYearFilter() {
+    server
+        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    assertThrows(
+        ServiceDependencyUnavailableException.class,
+        () -> client.getIntakeIdsForAcademicYear(ACADEMIC_YEAR_ID));
+  }
 
-    @Test
-    void getAdmissionsCatalogue_shouldPreserveInvalidAcademicSelection() {
-        expectCatalogueRequest(HttpStatus.BAD_REQUEST, "The selected intake does not belong to the academic year.");
+  @Test
+  void getAdmissionsCatalogue_shouldPreserveAcademicBusinessConflict() {
+    expectCatalogueRequest(
+        HttpStatus.CONFLICT, "The intake must be open before applications can start.");
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
-
-        assertEquals("The selected intake does not belong to the academic year.", exception.getMessage());
-    }
-
-    @Test
-    void getAdmissionsCatalogue_shouldFailClosedForDependencyFailure() {
-        expectCatalogueRequest(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected dependency failure.");
-
+    IllegalStateException exception =
         assertThrows(
-                ServiceDependencyUnavailableException.class,
-                () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
-    }
+            IllegalStateException.class,
+            () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
 
-    @Test
-    void getProgrammeHierarchyForwardsAuthenticationAndPreservesTheRootPathContract() {
-        UUID programmeId = UUID.fromString("30000000-0000-0000-0000-000000000003");
-        UUID rootUnitId = UUID.fromString("40000000-0000-0000-0000-000000000004");
-        UUID leafUnitId = UUID.fromString("50000000-0000-0000-0000-000000000005");
-        String root = "{\"id\":\"" + rootUnitId + "\",\"academicUnitTypeId\":\"" + UUID.randomUUID()
-                + "\",\"academicUnitTypeCode\":\"COLLEGE\",\"parentId\":null,\"code\":\"SCI\"," 
-                + "\"name\":\"College of Science\",\"status\":\"ACTIVE\",\"version\":0}";
-        String leaf = "{\"id\":\"" + leafUnitId + "\",\"academicUnitTypeId\":\"" + UUID.randomUUID()
-                + "\",\"academicUnitTypeCode\":\"SCHOOL\",\"parentId\":\"" + rootUnitId
-                + "\",\"code\":\"COMP\",\"name\":\"School of Computing\",\"status\":\"ACTIVE\",\"version\":0}";
-        server.expect(requestTo("http://academic-setup.test/api/academic/programmes/" + programmeId + "/hierarchy"))
-                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer forwarded-jwt"))
-                .andRespond(withSuccess("{\"programmeId\":\"" + programmeId
-                        + "\",\"programmeCode\":\"BSC-CS\",\"programmeName\":\"Computer Science\"," 
-                        + "\"owningAcademicUnit\":" + leaf + ",\"highestAcademicUnit\":" + root
-                        + ",\"ancestorPath\":[" + root + "," + leaf + "]}", MediaType.APPLICATION_JSON));
+    assertEquals("The intake must be open before applications can start.", exception.getMessage());
+  }
 
-        var hierarchy = client.getProgrammeHierarchy(programmeId);
+  @Test
+  void getAdmissionsCatalogue_shouldPreserveInvalidAcademicSelection() {
+    expectCatalogueRequest(
+        HttpStatus.BAD_REQUEST, "The selected intake does not belong to the academic year.");
 
-        assertEquals(rootUnitId, hierarchy.highestAcademicUnit().id());
-        assertEquals(leafUnitId, hierarchy.owningAcademicUnit().id());
-        assertEquals(2, hierarchy.ancestorPath().size());
-    }
+    IllegalArgumentException exception =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
 
-    @Test
-    void getProgrammeHierarchyUsesTheBackgroundClientWhenNoUserIsSignedIn() {
-        SecurityContextHolder.clearContext();
-        UUID programmeId = UUID.randomUUID();
-        UUID unitId = UUID.randomUUID();
-        String unit = "{\"id\":\"" + unitId + "\",\"academicUnitTypeId\":\"" + UUID.randomUUID()
-                + "\",\"academicUnitTypeCode\":\"FACULTY\",\"parentId\":null,\"code\":\"SCI\","
-                + "\"name\":\"Faculty of Science\",\"status\":\"ACTIVE\",\"version\":0}";
-        RestClient.Builder backgroundBuilder = RestClient.builder();
-        MockRestServiceServer backgroundServer = MockRestServiceServer.bindTo(backgroundBuilder).build();
-        backgroundServer.expect(requestTo(
-                        "http://academic-setup.test/api/academic/programmes/" + programmeId + "/hierarchy"))
-                .andRespond(withSuccess("{\"programmeId\":\"" + programmeId
-                        + "\",\"programmeCode\":\"BSCCS\",\"programmeName\":\"Computer Science\","
-                        + "\"owningAcademicUnit\":" + unit + ",\"highestAcademicUnit\":" + unit
-                        + ",\"ancestorPath\":[" + unit + "]}", MediaType.APPLICATION_JSON));
-        AcademicSetupBackgroundHttpService background = HttpServiceProxyFactory
-                .builderFor(RestClientAdapter.create(
-                        backgroundBuilder.baseUrl("http://academic-setup.test").build()))
+    assertEquals(
+        "The selected intake does not belong to the academic year.", exception.getMessage());
+  }
+
+  @Test
+  void getAdmissionsCatalogue_shouldFailClosedForDependencyFailure() {
+    expectCatalogueRequest(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected dependency failure.");
+
+    assertThrows(
+        ServiceDependencyUnavailableException.class,
+        () -> client.getAdmissionsCatalogue(ACADEMIC_YEAR_ID, INTAKE_ID));
+  }
+
+  @Test
+  void getProgrammeHierarchyForwardsAuthenticationAndPreservesTheRootPathContract() {
+    UUID programmeId = UUID.fromString("30000000-0000-0000-0000-000000000003");
+    UUID rootUnitId = UUID.fromString("40000000-0000-0000-0000-000000000004");
+    UUID leafUnitId = UUID.fromString("50000000-0000-0000-0000-000000000005");
+    String root =
+        "{\"id\":\""
+            + rootUnitId
+            + "\",\"academicUnitTypeId\":\""
+            + UUID.randomUUID()
+            + "\",\"academicUnitTypeCode\":\"COLLEGE\",\"parentId\":null,\"code\":\"SCI\","
+            + "\"name\":\"College of Science\",\"status\":\"ACTIVE\",\"version\":0}";
+    String leaf =
+        "{\"id\":\""
+            + leafUnitId
+            + "\",\"academicUnitTypeId\":\""
+            + UUID.randomUUID()
+            + "\",\"academicUnitTypeCode\":\"SCHOOL\",\"parentId\":\""
+            + rootUnitId
+            + "\",\"code\":\"COMP\",\"name\":\"School of"
+            + " Computing\",\"status\":\"ACTIVE\",\"version\":0}";
+    server
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/programmes/" + programmeId + "/hierarchy"))
+        .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer forwarded-jwt"))
+        .andRespond(
+            withSuccess(
+                "{\"programmeId\":\""
+                    + programmeId
+                    + "\",\"programmeCode\":\"BSC-CS\",\"programmeName\":\"Computer Science\","
+                    + "\"owningAcademicUnit\":"
+                    + leaf
+                    + ",\"highestAcademicUnit\":"
+                    + root
+                    + ",\"ancestorPath\":["
+                    + root
+                    + ","
+                    + leaf
+                    + "]}",
+                MediaType.APPLICATION_JSON));
+
+    var hierarchy = client.getProgrammeHierarchy(programmeId);
+
+    assertEquals(rootUnitId, hierarchy.highestAcademicUnit().id());
+    assertEquals(leafUnitId, hierarchy.owningAcademicUnit().id());
+    assertEquals(2, hierarchy.ancestorPath().size());
+  }
+
+  @Test
+  void getProgrammeHierarchyUsesTheBackgroundClientWhenNoUserIsSignedIn() {
+    SecurityContextHolder.clearContext();
+    UUID programmeId = UUID.randomUUID();
+    UUID unitId = UUID.randomUUID();
+    String unit =
+        "{\"id\":\""
+            + unitId
+            + "\",\"academicUnitTypeId\":\""
+            + UUID.randomUUID()
+            + "\",\"academicUnitTypeCode\":\"FACULTY\",\"parentId\":null,\"code\":\"SCI\","
+            + "\"name\":\"Faculty of Science\",\"status\":\"ACTIVE\",\"version\":0}";
+    RestClient.Builder backgroundBuilder = RestClient.builder();
+    MockRestServiceServer backgroundServer =
+        MockRestServiceServer.bindTo(backgroundBuilder).build();
+    backgroundServer
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/programmes/" + programmeId + "/hierarchy"))
+        .andRespond(
+            withSuccess(
+                "{\"programmeId\":\""
+                    + programmeId
+                    + "\",\"programmeCode\":\"BSCCS\",\"programmeName\":\"Computer Science\","
+                    + "\"owningAcademicUnit\":"
+                    + unit
+                    + ",\"highestAcademicUnit\":"
+                    + unit
+                    + ",\"ancestorPath\":["
+                    + unit
+                    + "]}",
+                MediaType.APPLICATION_JSON));
+    AcademicSetupBackgroundHttpService background =
+        HttpServiceProxyFactory.builderFor(
+                RestClientAdapter.create(
+                    backgroundBuilder.baseUrl("http://academic-setup.test").build()))
+            .build()
+            .createClient(AcademicSetupBackgroundHttpService.class);
+    AcademicSetupCatalogueClient eventClient =
+        new AcademicSetupCatalogueClient(
+            HttpServiceProxyFactory.builderFor(RestClientAdapter.create(RestClient.create()))
                 .build()
-                .createClient(AcademicSetupBackgroundHttpService.class);
-        AcademicSetupCatalogueClient eventClient = new AcademicSetupCatalogueClient(
-                HttpServiceProxyFactory.builderFor(RestClientAdapter.create(RestClient.create()))
-                        .build()
-                        .createClient(AcademicSetupHttpService.class),
-                background);
+                .createClient(AcademicSetupHttpService.class),
+            background);
 
-        var hierarchy = eventClient.getProgrammeHierarchy(programmeId);
+    var hierarchy = eventClient.getProgrammeHierarchy(programmeId);
 
-        assertEquals(unitId, hierarchy.highestAcademicUnit().id());
-        backgroundServer.verify();
-    }
+    assertEquals(unitId, hierarchy.highestAcademicUnit().id());
+    backgroundServer.verify();
+  }
 
-    private void expectCatalogueRequest(HttpStatus status, String detail) {
-        String requestUrl = "http://academic-setup.test/api/academic/admissions-catalogue"
-                + "?academicYearId=" + ACADEMIC_YEAR_ID
-                + "&intakeId=" + INTAKE_ID;
-        server.expect(requestTo(requestUrl))
-                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer forwarded-jwt"))
-                .andRespond(withStatus(status)
-                        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                        .body("{\"title\":\"Academic catalogue rejected\",\"detail\":\"" + detail + "\"}"));
-    }
+  private void expectCatalogueRequest(HttpStatus status, String detail) {
+    String requestUrl =
+        "http://academic-setup.test/api/academic/admissions-catalogue"
+            + "?academicYearId="
+            + ACADEMIC_YEAR_ID
+            + "&intakeId="
+            + INTAKE_ID;
+    server
+        .expect(requestTo(requestUrl))
+        .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer forwarded-jwt"))
+        .andRespond(
+            withStatus(status)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body("{\"title\":\"Academic catalogue rejected\",\"detail\":\"" + detail + "\"}"));
+  }
 }

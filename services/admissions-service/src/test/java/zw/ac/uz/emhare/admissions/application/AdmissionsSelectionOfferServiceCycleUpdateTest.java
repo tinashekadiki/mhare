@@ -23,6 +23,7 @@ import zw.ac.uz.emhare.admissions.domain.model.AdmissionSubject;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionSubjectRequirement;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirement;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirementCategory;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeSection;
 import zw.ac.uz.emhare.admissions.domain.model.RequirementSetStatus;
 import zw.ac.uz.emhare.admissions.domain.model.SubjectLevel;
@@ -39,6 +40,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationEvaluati
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocumentRequirementCategoryRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocumentRequirementRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
@@ -64,6 +66,10 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
 
   @Mock
   private ApplicationTypeDocumentRequirementRepository applicationTypeDocumentRequirementRepository;
+
+  @Mock
+  private ApplicationTypeDocumentRequirementCategoryRepository
+      applicationTypeDocumentRequirementCategoryRepository;
 
   @Mock private ApplicationTypeSectionRepository applicationTypeSectionRepository;
   @Mock private ApplicationRepository applicationRepository;
@@ -155,18 +161,70 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
                   List<ApplicationTypeDocumentRequirement> requirementList =
                       java.util.stream.StreamSupport.stream(requirements.spliterator(), false)
                           .toList();
-                  return requirementList.size() == 2
+                  return requirementList.size() == 4
                       && requirementList.stream()
                           .anyMatch(
                               requirement ->
-                                  "IDENTITY_DOCUMENT".equals(requirement.getRequirementCode())
-                                      && requirement.isRequired())
+                                  "NATIONAL_ID".equals(requirement.getRequirementCode())
+                                      && requirement.isRequired()
+                                      && "PERSONAL_DETAILS"
+                                          .equals(requirement.getCaptureSectionCode()))
+                      && requirementList.stream()
+                          .anyMatch(
+                              requirement ->
+                                  "BIRTH_CERTIFICATE".equals(requirement.getRequirementCode())
+                                      && requirement.isRequired()
+                                      && "PERSONAL_DETAILS"
+                                          .equals(requirement.getCaptureSectionCode()))
+                      && requirementList.stream()
+                          .anyMatch(
+                              requirement ->
+                                  "PASSPORT".equals(requirement.getRequirementCode())
+                                      && requirement.isRequired()
+                                      && "PERSONAL_DETAILS"
+                                          .equals(requirement.getCaptureSectionCode()))
                       && requirementList.stream()
                           .anyMatch(
                               requirement ->
                                   "ACADEMIC_QUALIFICATION_EVIDENCE"
                                           .equals(requirement.getRequirementCode())
                                       && requirement.isRequired());
+                }));
+    verify(applicationTypeDocumentRequirementCategoryRepository)
+        .saveAllAndFlush(
+            org.mockito.ArgumentMatchers.argThat(
+                categories -> {
+                  List<ApplicationTypeDocumentRequirementCategory> categoryList =
+                      java.util.stream.StreamSupport.stream(categories.spliterator(), false)
+                          .toList();
+                  return categoryList.size() == 5
+                      && categoryList.stream()
+                          .filter(
+                              category ->
+                                  "NATIONAL_ID"
+                                      .equals(
+                                          category.getDocumentRequirement().getRequirementCode()))
+                          .map(ApplicationTypeDocumentRequirementCategory::getApplicantCategoryCode)
+                          .toList()
+                          .equals(List.of("LOCAL"))
+                      && categoryList.stream()
+                          .filter(
+                              category ->
+                                  "BIRTH_CERTIFICATE"
+                                      .equals(
+                                          category.getDocumentRequirement().getRequirementCode()))
+                          .map(ApplicationTypeDocumentRequirementCategory::getApplicantCategoryCode)
+                          .toList()
+                          .equals(List.of("LOCAL"))
+                      && categoryList.stream()
+                          .filter(
+                              category ->
+                                  "PASSPORT"
+                                      .equals(
+                                          category.getDocumentRequirement().getRequirementCode()))
+                          .map(ApplicationTypeDocumentRequirementCategory::getApplicantCategoryCode)
+                          .toList()
+                          .equals(List.of("SADC", "INTERNATIONAL", "CLE"));
                 }));
     verify(applicationTypeSectionRepository)
         .saveAllAndFlush(

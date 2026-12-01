@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses;
@@ -25,9 +26,11 @@ import zw.ac.uz.emhare.academicsetup.domain.model.AcademicPeriod;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicYear;
 import zw.ac.uz.emhare.academicsetup.domain.model.CalendarStatus;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModule;
+import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleRequirement;
 import zw.ac.uz.emhare.academicsetup.domain.model.Intake;
 import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeLevelTarget;
 import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeTarget;
+import zw.ac.uz.emhare.academicsetup.domain.model.ModuleOfferingPolicy;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersionStatus;
@@ -38,9 +41,11 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitRepo
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicYearRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRepository;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRequirementRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeLevelTargetRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeTargetRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeRepository;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ModuleOfferingPolicyRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeTypeRepository;
@@ -69,6 +74,8 @@ public class AcademicCatalogueQueryService {
   private final AcademicModuleRepository academicModuleRepository;
   private final CurriculumModuleRepository curriculumModuleRepository;
   private final Clock clock;
+  private CurriculumModuleRequirementRepository curriculumModuleRequirementRepository;
+  private ModuleOfferingPolicyRepository moduleOfferingPolicyRepository;
 
   public AcademicCatalogueQueryService(
       AcademicUnitTypeRepository academicUnitTypeRepository,
@@ -101,6 +108,14 @@ public class AcademicCatalogueQueryService {
     this.academicModuleRepository = academicModuleRepository;
     this.curriculumModuleRepository = curriculumModuleRepository;
     this.clock = clock;
+  }
+
+  @Autowired
+  void setRegistrationRuleRepositories(
+      CurriculumModuleRequirementRepository requirementRepository,
+      ModuleOfferingPolicyRepository offeringPolicyRepository) {
+    this.curriculumModuleRequirementRepository = requirementRepository;
+    this.moduleOfferingPolicyRepository = offeringPolicyRepository;
   }
 
   public AcademicSetupOverview overview() {
@@ -248,16 +263,52 @@ public class AcademicCatalogueQueryService {
             .stream()
             .filter(module -> module.getPeriodNumber() == periodNumber)
             .map(
-                module ->
-                    new RegistrationModuleOption(
-                        module.getId(),
-                        module.getAcademicModule().getId(),
-                        module.getAcademicModule().getCode(),
-                        module.getAcademicModule().getName(),
-                        module.getModuleType(),
-                        module.getCreditValue(),
-                        module.getMinimumMarkRequired(),
-                        module.getSortOrder()))
+                module -> {
+                  List<AcademicSetupResponses.RegistrationModuleRequirement> requirements =
+                      curriculumModuleRequirementRepository == null
+                          ? List.of()
+                          : curriculumModuleRequirementRepository
+                              .findAllByCurriculumModuleIdAndStatusAndDeletedAtIsNull(
+                                  module.getId(), CurriculumModuleRequirement.Status.ACTIVE)
+                              .stream()
+                              .map(
+                                  requirement ->
+                                      new AcademicSetupResponses.RegistrationModuleRequirement(
+                                          requirement.getRequiredCurriculumModule().getId(),
+                                          requirement
+                                              .getRequiredCurriculumModule()
+                                              .getAcademicModule()
+                                              .getId(),
+                                          requirement
+                                              .getRequiredCurriculumModule()
+                                              .getAcademicModule()
+                                              .getCode(),
+                                          requirement.getRequirementType().name(),
+                                          requirement.getMinimumMark()))
+                              .toList();
+                  ModuleOfferingPolicy offering =
+                      moduleOfferingPolicyRepository == null
+                          ? null
+                          : moduleOfferingPolicyRepository
+                              .findByAcademicPeriodIdAndCurriculumModuleIdAndStatusAndDeletedAtIsNull(
+                                  academicPeriodId,
+                                  module.getId(),
+                                  ModuleOfferingPolicy.Status.ACTIVE)
+                              .orElse(null);
+                  return new RegistrationModuleOption(
+                      module.getId(),
+                      module.getAcademicModule().getId(),
+                      module.getAcademicModule().getCode(),
+                      module.getAcademicModule().getName(),
+                      module.getModuleType(),
+                      module.getCreditValue(),
+                      module.getMinimumMarkRequired(),
+                      module.getSortOrder(),
+                      requirements,
+                      offering == null ? null : offering.getCapacityLimit(),
+                      offering == null ? "[]" : offering.getTimetableSlotsJson(),
+                      offering == null ? null : offering.getVersion());
+                })
             .toList();
     if (modules.isEmpty()) {
       throw new IllegalStateException(

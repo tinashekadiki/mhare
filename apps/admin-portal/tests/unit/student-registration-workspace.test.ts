@@ -31,6 +31,8 @@ function registration(
     studentNumber: `R-${id}`,
     studentName: `Student ${id}`,
     programmeEnrolmentId: "enrolment",
+    programmeId: "programme",
+    programmeVersionId: "programme-version",
     programmeCode: "BSC",
     programmeName: "Science",
     academicPeriodId,
@@ -46,6 +48,19 @@ function registration(
     submittedAt: null,
     academicApprovedAt: null,
     confirmedAt: null,
+    automaticallyConfirmed: status === "CONFIRMED",
+    registrationWindowId: "window-normal",
+    registrationWindowCode: "2026-NORMAL",
+    registrationWindowType: "NORMAL",
+    registrationWindowOpensAt: "2026-08-01T00:00:00Z",
+    registrationWindowClosesAt: "2026-09-30T23:59:59Z",
+    windowOverrideId: null,
+    completionPolicyCheckedAt: status === "CONFIRMED" ? "2026-08-30T08:00:00Z" : null,
+    lateRegistration: false,
+    eligibilityEvidenceJson: status === "CONFIRMED" ? '{"status":"PASSED"}' : "{}",
+    eligibilityCheckedAt: status === "CONFIRMED" ? "2026-08-30T08:00:00Z" : null,
+    financialClearanceRequestSequence: 0,
+    financialClearanceRequestedAt: null,
     version: 4,
     totalCredits: 12,
     modules: [
@@ -414,9 +429,7 @@ describe("student registration workspace controls", () => {
   });
 
   it.each([
-    ["Submit", "draft", "submit", "SUBMITTED"],
-    ["Academic approve", "academic", "academic-approve", "ACADEMIC_APPROVED"],
-    ["Registry confirm", "registry", "confirm", "CONFIRMED"],
+    ["Complete registration", "draft", "complete", "CONFIRMED"],
     ["Reject", "academic", "reject", "REJECTED"],
   ] as const)(
     "records %s with version and reason, updates only that row",
@@ -434,7 +447,8 @@ describe("student registration workspace controls", () => {
       expect(options.inputValidator("   ")).toBe("A decision reason is required.");
       expect(options.inputValidator("Evidence verified")).toBeUndefined();
       expect(options.icon).toBe(action === "reject" ? "warning" : "question");
-      if (action === "confirm") expect(options.text).toContain("Assessment/Results and Exams");
+      if (action === "complete")
+        expect(options.text).toContain("automatically approves registration");
       expect(notify).toHaveBeenCalledWith(
         expect.objectContaining({ color: action === "reject" ? "warning" : "success" }),
       );
@@ -447,7 +461,7 @@ describe("student registration workspace controls", () => {
       await render();
       fire.mockResolvedValue(result);
       request.mockClear();
-      await click("Submit");
+      await click("Complete registration");
       expect(request).not.toHaveBeenCalled();
       expect(notify).not.toHaveBeenCalled();
     },
@@ -457,7 +471,7 @@ describe("student registration workspace controls", () => {
     await render();
     fire.mockResolvedValue({ isConfirmed: true, value: "Evidence checked" });
     request.mockRejectedValueOnce(new Error("Registration version has changed"));
-    await click("Submit");
+    await click("Complete registration");
     expect(showError).toHaveBeenCalledWith(
       "Registration decision could not be recorded",
       "Registration version has changed",
@@ -465,7 +479,7 @@ describe("student registration workspace controls", () => {
     expect(
       wrapper
         .findAll("button")
-        .find((button) => button.text() === "Submit")!
+        .find((button) => button.text() === "Complete registration")!
         .attributes("aria-busy"),
     ).toBe("false");
     expect(notify).not.toHaveBeenCalled();

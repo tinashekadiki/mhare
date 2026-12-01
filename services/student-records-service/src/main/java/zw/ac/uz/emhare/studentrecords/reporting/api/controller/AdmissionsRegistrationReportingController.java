@@ -13,15 +13,15 @@ import zw.ac.uz.emhare.studentrecords.reporting.AdmissionsRegistrationReportingS
 @RequestMapping("/api/student-records/reporting/admissions-registration-outcomes")
 public class AdmissionsRegistrationReportingController {
 
-    private final AdmissionsRegistrationReportingService service;
+  private final AdmissionsRegistrationReportingService service;
 
-    public AdmissionsRegistrationReportingController(AdmissionsRegistrationReportingService service) {
-        this.service = service;
-    }
+  public AdmissionsRegistrationReportingController(AdmissionsRegistrationReportingService service) {
+    this.service = service;
+  }
 
-    @GetMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_system-admin', 'ROLE_registry-officer', 'ROLE_admissions-officer', 'ROLE_admissions-manager', 'ROLE_reporting-officer')")
-    public List<AdmissionsRegistrationOutcome> outcomes() {
-        return service.outcomes();
-    }
+  @GetMapping
+  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_REPORT_READ')")
+  public List<AdmissionsRegistrationOutcome> outcomes() {
+    return service.outcomes();
+  }
 }

@@ -135,6 +135,18 @@ class ProgrammeVersionEntryOptionGovernanceTest extends AcademicServiceTestFixtu
   }
 
   @Test
+  void programmeVersionApprovalRequiresAnIdentifiedApprover() {
+    ProgrammeVersion version = draftVersion(programme);
+
+    IllegalStateException error =
+        assertThrows(IllegalStateException.class, () -> version.approve(null, NOW, 0));
+
+    assertEquals(
+        "The programme-version creator cannot approve the same version.", error.getMessage());
+    assertEquals(ProgrammeVersionStatus.DRAFT, version.getStatus());
+  }
+
+  @Test
   void draftCannotBeRetiredBeforeItsCurriculumIsApproved() {
     ProgrammeVersion version = draftVersion(programme);
     assertThrows(IllegalStateException.class, () -> version.retire(END, 0));

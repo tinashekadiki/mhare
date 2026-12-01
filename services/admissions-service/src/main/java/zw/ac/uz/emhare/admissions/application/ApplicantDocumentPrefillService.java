@@ -33,6 +33,8 @@ public class ApplicantDocumentPrefillService {
       Map.of(
           "INTEGRATEDSCIENCE", "COMBINEDSCIENCE",
           "RELIGIOUSSTUDIES", "FAMILYANDRELIGIOUSSTUDIES",
+          "MANAGEMENTOFBUS", "BUSINESSSTUDIES",
+          "MANAGEMENTOFBUSINESS", "BUSINESSSTUDIES",
           "SHONA", "SHONALANGUAGE");
 
   private final ApplicationRepository applicationRepository;

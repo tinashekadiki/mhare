@@ -39,7 +39,7 @@ const Evidence = defineComponent({
 });
 const Identity = defineComponent({
   props: ["correction", "loading", "editable"],
-  emits: ["corrected", "request", "replace"],
+  emits: ["corrected", "use-document", "replace"],
   template:
     '<aside data-testid="name-mismatch">{{correction.status}} {{correction.documentName?.firstName}}</aside>',
 });
@@ -509,47 +509,33 @@ describe("applicant identity extraction and governed corrections", () => {
       "Correction conflict",
     );
   });
-  it("requests an audited official correction without changing the account name", async () => {
+  it("uses document names, allows amendments, and saves them without a correction request", async () => {
     workspace.identityNameCorrection = identityCorrection();
+    workspace.documents.requirements = [
+      documentRequirement({ documentId: "identity-document", state: "PENDING" }),
+    ];
     await render();
-    wrapper.findComponent(Identity).vm.$emit("request", name);
+    const documentName = { firstName: "Document", middleNames: "Middle", lastName: "Person" };
+    wrapper.findComponent(Identity).vm.$emit("use-document", documentName);
     await flushPromises();
-    const dialog = vi.mocked(Swal.fire).mock.calls[0]![0] as any;
-    expect(dialog.inputValidator("short")).toContain("10 characters");
-    expect(dialog.inputValidator("Official document spelling")).toBeUndefined();
-    expect(writes()[0]).toEqual([
-      "/api/admissions/applications/application/identity-name-correction/request",
-      {
-        method: "POST",
-        body: {
-          documentId: "identity-document",
-          ...name,
-          reason: "Correct official identity spelling",
-        },
-      },
-    ]);
-    expect(wrapper.text()).toContain("REQUESTED");
-    expect(field("First name").props("modelValue")).toBe("Ada");
-    expect(showSuccess).toHaveBeenCalledWith(
-      "Official-name correction requested",
-      expect.any(String),
+    expect(field("First name").props("modelValue")).toBe("Document");
+    expect(field("Middle names").props("modelValue")).toBe("Middle");
+    expect(field("Last name").props("modelValue")).toBe("Person");
+    expect(field("First name").props("readonly")).toBeFalsy();
+    expect(field("Last name").props("readonly")).toBeFalsy();
+    await setField(wrapper, "First name", "Amended");
+    await clickButton(wrapper, "Save");
+    expect(writes().find(([path]) => path.endsWith("/profile"))?.[1].body).toMatchObject({
+      firstName: "Amended",
+      middleNames: "Middle",
+      lastName: "Person",
+    });
+    expect(writes().some(([path]) => path.endsWith("/identity-name-correction/request"))).toBe(
+      false,
     );
+    expect(Swal.fire).not.toHaveBeenCalled();
   });
-  it("cancels and safely retries an official-name correction", async () => {
-    workspace.identityNameCorrection = identityCorrection();
-    await render();
-    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
-    wrapper.findComponent(Identity).vm.$emit("request", name);
-    await flushPromises();
-    expect(writes()).toHaveLength(0);
-    context.request.mockRejectedValueOnce(new Error("Request service unavailable"));
-    wrapper.findComponent(Identity).vm.$emit("request", name);
-    await flushPromises();
-    expect(context.showError).toHaveBeenCalledWith(
-      "Correction request could not be submitted",
-      "Request service unavailable",
-    );
-  });
+
   it("replaces identity evidence from the correction panel's public action", async () => {
     workspace.identityNameCorrection = identityCorrection();
     workspace.documents.requirements = [
@@ -565,6 +551,21 @@ describe("applicant identity extraction and governed corrections", () => {
     await flushPromises();
     expect(clicked).toHaveBeenCalledOnce();
   });
+  it.each(["DRAFT", "SUBMITTED"])(
+    "only applies document names to an editable %s application",
+    async (status) => {
+      workspace.application.status = status;
+      workspace.identityNameCorrection = identityCorrection();
+      await render();
+      wrapper
+        .findComponent(Identity)
+        .vm.$emit("use-document", { firstName: "Document", middleNames: null, lastName: "Person" });
+      await flushPromises();
+      expect(field("First name").props("modelValue")).toBe(status === "DRAFT" ? "Document" : "Ada");
+      expect(field("Middle names").props("modelValue")).toBe("");
+      expect(field("First name").props("disabled")).toBe(status !== "DRAFT");
+    },
+  );
 });
 
 describe("applicant evidence-aware qualification edits", () => {
@@ -735,7 +736,7 @@ describe("applicant profile and programme preference contracts", () => {
         }),
       },
     ]);
-    expect(writes()[0]![1].body).not.toHaveProperty("firstName");
+    expect(writes()[0]![1].body).toMatchObject({ firstName: "Ada", lastName: "Example" });
     expect(context.notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" }));
   });
   it("blocks malformed calendar values and uses passports for international applicants", async () => {
@@ -937,6 +938,52 @@ describe("applicant profile and programme preference contracts", () => {
 });
 
 describe("applicant final review evidence visibility", () => {
+  it("shows and previews each certificate attached to the qualification requirement", async () => {
+    workspace.documents.requirements = [
+      documentRequirement({
+        requirementCode: "ACADEMIC_QUALIFICATIONS",
+        requirementName: "Academic qualification evidence",
+        captureSectionCode: "QUALIFICATIONS",
+        state: "PENDING",
+        evidenceDocuments: ["O Level", "A Level"].map((label, index) => ({
+          label: `${label} · 2025`,
+          qualificationSittingId: `sitting-${index}`,
+          documentId: `certificate-${index}`,
+          fileName: `${label}.png`,
+          mimeType: "image/png",
+          state: "PENDING",
+          documentVersion: 3,
+          version: 0,
+        })),
+      }),
+    ];
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) =>
+      path.endsWith("/download")
+        ? {
+            downloadUrl: "https://documents.example.test/certificate",
+            originalFileName: "certificate.png",
+            mimeType: "image/png",
+          }
+        : original(path, options),
+    );
+    await render();
+    await section("Review and declaration");
+    expect(wrapper.text()).toContain("O Level.png");
+    expect(wrapper.text()).toContain("A Level.png");
+    expect(wrapper.text()).not.toContain("No file uploaded");
+    const previews = wrapper.findAll(
+      'button[aria-label^="Preview Academic qualification evidence"]',
+    );
+    expect(previews).toHaveLength(2);
+    for (const [index, preview] of previews.entries()) {
+      await preview.trigger("click");
+      await flushPromises();
+      expect(context.request).toHaveBeenCalledWith(
+        `/api/documents/uploads/certificate-${index}/download`,
+      );
+    }
+  });
   it("renders populated submitted evidence and never exposes edit or submission actions", async () => {
     workspace.application.status = "SUBMITTED";
     workspace.application.paymentRequired = true;

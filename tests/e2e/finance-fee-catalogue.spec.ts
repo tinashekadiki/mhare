@@ -217,6 +217,73 @@ for (const viewport of [
   { name: "desktop", width: 1440, height: 1000 },
   { name: "mobile", width: 390, height: 844 },
 ]) {
+  test(`keeps fee structure entry full-width and compact on ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({
+      width: viewport.name === "desktop" ? 1800 : viewport.width,
+      height: viewport.height,
+    });
+    await page.route("**/api/academic/overview", (route) =>
+      route.fulfill({ json: academicOverviewFixture().overview }),
+    );
+    await page.route("**/api/finance/fee-catalogues", (route) =>
+      route.fulfill({ json: { catalogues: [] } }),
+    );
+    await page.route("**/api/finance/fee-structures", (route) =>
+      route.fulfill({ json: { structures: [] } }),
+    );
+    await page.goto("/operations/finance-fees");
+    await login(page);
+    await page.getByRole("tab", { name: /Student fee structures/ }).click();
+    await page.getByRole("button", { name: "New student fee structure" }).click();
+    const workspace = page.getByRole("region", { name: "Create fee structure" });
+    const workspaceBounds = await workspace.boundingBox();
+    for (const section of ["header", "main", "footer"]) {
+      const containerBounds = await workspace.locator(`${section} > div`).boundingBox();
+      expect(containerBounds!.width).toBeCloseTo(workspaceBounds!.width, 0);
+    }
+    const fieldLabels = [
+      "Reuse definition",
+      "Fee code",
+      "Fee name",
+      "Amount",
+      "Invoice description",
+      "Receivable account",
+      "Revenue account",
+      "Tax code",
+    ];
+    const rowPositions: number[] = [];
+    for (const label of fieldLabels) {
+      const bounds = await workspace
+        .locator("label")
+        .filter({ hasText: new RegExp(`^${label}$`) })
+        .boundingBox();
+      expect(bounds).not.toBeNull();
+      rowPositions.push(Math.round(bounds!.y));
+    }
+    expect(new Set(rowPositions).size).toBe(viewport.name === "desktop" ? 2 : 8);
+    await expect(workspace.getByRole("button", { name: "Remove fee line" })).toBeDisabled();
+    await workspace.getByRole("button", { name: "Add line item" }).click();
+    await page.getByRole("menuitem", { name: "Student levy" }).click();
+    await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(2);
+    await workspace.getByLabel("Amount", { exact: true }).first().fill("100");
+    await workspace.getByLabel("Amount", { exact: true }).last().fill("25");
+    await workspace.getByLabel("Amount", { exact: true }).last().press("Tab");
+    await expect(workspace.getByText("US$125.00", { exact: true })).toBeVisible();
+    await workspace.getByRole("button", { name: "Remove fee line" }).last().click();
+    await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(1);
+    await expect(workspace.getByText("US$100.00", { exact: true })).toBeVisible();
+    expect(
+      await workspace
+        .locator("main")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await workspace.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(workspace).toBeHidden();
+  });
+
   test(`presents governed fee definitions and effective pricing on ${viewport.name}`, async ({
     page,
   }) => {

@@ -934,8 +934,9 @@ public class AcademicSetupService {
   }
 
   private void requireAmendableCurriculum(ProgrammeVersion programmeVersion) {
-    if (programmeVersion.getStatus() == ProgrammeVersionStatus.RETIRED) {
-      throw new IllegalStateException("A retired programme version cannot be amended.");
+    if (programmeVersion.getStatus() != ProgrammeVersionStatus.DRAFT) {
+      throw new IllegalStateException(
+          "Only a draft programme version can be amended. Create a new version to change an approved curriculum.");
     }
   }
 

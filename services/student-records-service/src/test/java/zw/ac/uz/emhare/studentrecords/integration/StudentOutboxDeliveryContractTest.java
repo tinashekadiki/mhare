@@ -205,8 +205,9 @@ class StudentOutboxDeliveryContractTest {
             });
     service.enqueueRegistrationActionNotification(registration, "Complete the declaration");
     service.enqueueRegistrationActionNotification(registration, "Complete the declaration");
-    registration.submit("Ready", NOW, 0);
-    service.enqueueRegistrationActionNotification(registration, "Await academic review");
+    registration.complete(UUID.randomUUID(), "Ready", NOW, 0);
+    service.enqueueRegistrationActionNotification(
+        registration, "Registration automatically confirmed");
     var captured = capture(4);
     var first =
         mapper.readValue(captured.getFirst().getPayload(), NotificationRequestedEvent.class);
@@ -215,7 +216,8 @@ class StudentOutboxDeliveryContractTest {
     assertEquals("EMAIL", first.channel());
     assertEquals("tariro@example.test", first.recipientAddress());
     assertEquals("Complete the declaration", first.variables().get("requiredAction"));
-    assertEquals("Await academic review", submitted.variables().get("requiredAction"));
+    assertEquals(
+        "Registration automatically confirmed", submitted.variables().get("requiredAction"));
     assertNotEquals(first.eventId(), submitted.eventId());
     assertEquals(4, saved.size());
   }

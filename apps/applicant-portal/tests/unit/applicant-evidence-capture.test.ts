@@ -47,10 +47,28 @@ describe("applicant evidence-first qualification capture", () => {
     expect(identityMismatchPanelSource).toContain("Identity name mismatch");
     expect(identityMismatchPanelSource).toContain("Replace document");
     expect(identityMismatchPanelSource).toContain("Correct OCR reading");
-    expect(identityMismatchPanelSource).toContain("Request official-name correction");
+    expect(identityMismatchPanelSource).toContain("Use document details");
     expect(identityMismatchPanelSource).toContain("You can continue completing this draft");
     expect(source).toContain("hydrateExistingIdentityNameMismatch");
     expect(source).toContain("hydratedIdentityDocumentIds");
     expect(source).not.toContain("identityNameMismatch.value ? false");
+  });
+
+  it("keeps programme-version and employment evidence visible while reviewing a draft", () => {
+    expect(source).toContain(
+      "description: `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`",
+    );
+    expect(source).toContain('v-if="workspace.employmentHistory.length"');
+    expect(
+      source.match(
+        /v-if="workspace\.employmentHistory\.length && \(!isDraft \|\| activeSection\?\.repeatable\)"/g,
+      ),
+    ).toHaveLength(2);
+    expect(source).toContain('v-if="workspace.referees.length"');
+    expect(
+      source.match(
+        /v-if="workspace\.referees\.length && \(!isDraft \|\| activeSection\?\.repeatable\)"/g,
+      ),
+    ).toHaveLength(2);
   });
 });

@@ -14,7 +14,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   replace: [];
   corrected: [name: IdentityName];
-  request: [name: IdentityName];
+  "use-document": [name: IdentityName];
   approve: [];
   reject: [];
 }>();
@@ -80,8 +80,11 @@ function saveCorrectedReading() {
             Identity name mismatch
           </h2>
           <p class="mt-1 text-sm text-slate-600">
-            The registered account name has not been overwritten. Compare the identity document and
-            choose the correct action.
+            {{
+              mode === "applicant"
+                ? "Check the name on your document. You can use it in this application and amend it below."
+                : "Compare the account name with the identity document."
+            }}
           </p>
         </div>
       </div>
@@ -96,7 +99,6 @@ function saveCorrectedReading() {
         <p class="mt-2 text-lg font-semibold text-slate-950">
           {{ displayName(correction.registeredName) }}
         </p>
-        <p class="mt-1 text-sm text-slate-500">Current protected account name</p>
       </div>
       <div class="bg-white p-5">
         <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -105,7 +107,6 @@ function saveCorrectedReading() {
         <p class="mt-2 text-lg font-semibold text-slate-950">
           {{ displayName(correction.documentName) }}
         </p>
-        <p class="mt-1 text-sm text-slate-500">OCR reading, editable before a request</p>
       </div>
     </div>
 
@@ -160,12 +161,12 @@ function saveCorrectedReading() {
           @click="editing = true"
         />
         <UButton
-          label="Request official-name correction"
+          label="Use document details"
           icon="i-lucide-file-signature"
-          color="warning"
+          color="primary"
           :loading="loading"
-          :disabled="!editable || decisionPending || decided"
-          @click="emit('request', correction.documentName)"
+          :disabled="!editable || loading"
+          @click="emit('use-document', correction.documentName)"
         />
         <p v-if="decisionPending" class="w-full text-sm text-slate-600">
           Your request is awaiting staff approval. You can continue completing this draft.

@@ -76,6 +76,17 @@ describe("EmhareIdentityNameMismatchPanel", () => {
     expect(wrapper.emitted("corrected")?.[0]?.[0]).toEqual(correction.documentName);
   });
 
+  it("copies document names into the draft without requesting staff approval", async () => {
+    const wrapper = mountPanel();
+    expect(wrapper.text()).not.toContain("Request official-name correction");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Use document details")!
+      .trigger("click");
+    expect(wrapper.emitted("use-document")?.[0]?.[0]).toEqual(correction.documentName);
+    expect(wrapper.emitted("request")).toBeUndefined();
+  });
+
   it("keeps a pending request visible while allowing the draft to continue", () => {
     const wrapper = mountPanel({
       correction: {

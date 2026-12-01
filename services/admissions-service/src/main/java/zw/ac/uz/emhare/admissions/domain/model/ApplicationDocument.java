@@ -143,6 +143,26 @@ public class ApplicationDocument extends AuditableEntity {
     return true;
   }
 
+  public void refreshEvidenceSnapshot(
+      String fileName,
+      String mimeType,
+      String checksumSha256,
+      VerificationStatus verificationStatus,
+      UUID verifiedByUserId,
+      Instant verifiedAt,
+      String rejectionReason,
+      long documentVersion) {
+    if (documentVersion < lastDocumentVersion) return;
+    this.documentFileName = fileName;
+    this.documentMimeType = mimeType;
+    this.documentChecksumSha256 = checksumSha256;
+    this.status = verificationStatus;
+    this.verifiedByUserId = verifiedByUserId;
+    this.verifiedAt = verifiedAt;
+    this.rejectionReason = rejectionReason;
+    this.lastDocumentVersion = documentVersion;
+  }
+
   public Application getApplication() {
     return application;
   }

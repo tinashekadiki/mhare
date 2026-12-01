@@ -284,6 +284,65 @@ class ApplicantDocumentPrefillServiceTest {
   }
 
   @Test
+  void resolvesTheRedactedAdvancedLevelCertificateIncludingItsHistoricalBusinessSubject() {
+    AdmissionSubject economics = subject(UUID.randomUUID(), "6073", "Economics");
+    AdmissionSubject accounting = subject(UUID.randomUUID(), "6001", "Accounting");
+    AdmissionSubject business = subject(UUID.randomUUID(), "6025", "Business Studies");
+    when(subjectRepository.findAllByLevelAndActiveTrueAndDeletedAtIsNullOrderByNameAsc(
+            zw.ac.uz.emhare.admissions.domain.model.SubjectLevel.A_LEVEL))
+        .thenReturn(List.of(economics, accounting, business));
+    when(documentsReportingClient.getOcrExtraction(documentId))
+        .thenReturn(
+            extraction(
+                "COMPLETED",
+                """
+        {"qualificationResults":[
+          {"subjectName":"ECONOMICS","grade":"A"},
+          {"subjectName":"ACCOUNTING","grade":"D"},
+          {"subjectName":"MANAGEMENT OF BUS.","grade":"C"}
+        ]}
+        """,
+                "[]"));
+
+    var prefill = service.prefill(applicationId, applicantUserId, documentId, "A_LEVEL");
+
+    assertThat(prefill.qualificationResults())
+        .extracting(result -> result.subjectId(), result -> result.grade())
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(economics.getId(), "A"),
+            org.assertj.core.groups.Tuple.tuple(accounting.getId(), "D"),
+            org.assertj.core.groups.Tuple.tuple(business.getId(), "C"));
+    assertThat(prefill.qualificationResults()).noneMatch(result -> result.confirmationRequired());
+  }
+
+  @Test
+  void preservesDirectHistoricalBusinessNamesAndRequiresReviewForDuplicateAliases() {
+    AdmissionSubject historical = subject(UUID.randomUUID(), "9198", "Management of Business");
+    AdmissionSubject business = subject(UUID.randomUUID(), "6025", "Business Studies");
+    AdmissionSubject duplicate = subject(UUID.randomUUID(), "BUS", "Business Studies");
+    when(subjectRepository.findAllByLevelAndActiveTrueAndDeletedAtIsNullOrderByNameAsc(
+            zw.ac.uz.emhare.admissions.domain.model.SubjectLevel.A_LEVEL))
+        .thenReturn(List.of(historical, business, duplicate));
+    when(documentsReportingClient.getOcrExtraction(documentId))
+        .thenReturn(
+            extraction(
+                "COMPLETED",
+                """
+        {"qualificationResults":[
+          {"subjectName":"MANAGEMENT OF BUSINESS","grade":"A"},
+          {"subjectName":"MANAGEMENT OF BUS.","grade":"C"}
+        ]}
+        """,
+                "[]"));
+    var prefill = service.prefill(applicationId, applicantUserId, documentId, "A_LEVEL");
+    assertThat(prefill.qualificationResults()).hasSize(2);
+    assertThat(prefill.qualificationResults().getFirst().subjectId()).isEqualTo(historical.getId());
+    assertThat(prefill.qualificationResults().getFirst().confirmationRequired()).isFalse();
+    assertThat(prefill.qualificationResults().get(1).subjectId()).isNull();
+    assertThat(prefill.qualificationResults().get(1).confirmationRequired()).isTrue();
+  }
+
+  @Test
   void filtersMalformedStructuredRowsAndLimitsAmbiguousCodeMatchesToTwenty() throws Exception {
     AdmissionSubject english = subject(UUID.randomUUID(), "4005", "English Language");
     AdmissionSubject legacyEnglish = subject(UUID.randomUUID(), "4005", "English");

@@ -41,6 +41,21 @@
         "http://localhost:3101",
         "http://localhost:3102",
         "https://emhare.uz.ac.zw"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups",
+            "userinfo.token.claim": "true"
+          }
+        }
       ]
     },
     {
@@ -54,6 +69,18 @@
       "redirectUris": []
     },
     {
+      "clientId": "emhare-admissions-academic",
+      "name": "eMhare Admissions Academic Reader",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${ADMISSIONS_ACADEMIC_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect"
+    },
+    {
       "clientId": "emhare-core-identity-provisioner",
       "name": "eMhare Core Identity Provisioner",
       "enabled": true,
@@ -65,6 +92,19 @@
       "authorizationServicesEnabled": false,
       "fullScopeAllowed": true,
       "protocol": "openid-connect"
+    },
+    {
+      "clientId": "emhare-authorization",
+      "name": "eMhare Authorization Projection",
+      "description": "Non-authoritative Keycloak projection of governed eMhare role bundles.",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
@@ -73,7 +113,14 @@
       "enabled": true,
       "serviceAccountClientId": "emhare-core-identity-provisioner",
       "clientRoles": {
-        "realm-management": ["manage-users", "query-users", "view-users"]
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-users",
+          "manage-clients",
+          "query-clients",
+          "view-clients"
+        ]
       }
     }
   ],

@@ -30,6 +30,10 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
   @JoinColumn(name = "student_id", nullable = false)
   private StudentProfile student;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "predecessor_enrolment_id")
+  private StudentProgrammeEnrolment predecessorEnrolment;
+
   @Column(name = "source_offer_id", nullable = false)
   private UUID sourceOfferId;
 
@@ -96,8 +100,58 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
     approvedAt = now;
   }
 
+  public StudentProgrammeEnrolment(
+      StudentProgrammeEnrolment source,
+      UUID targetProgrammeId,
+      UUID targetProgrammeVersionId,
+      String targetProgrammeCode,
+      String targetProgrammeName,
+      LocalDate effectiveDate,
+      UUID approvedByUserId,
+      Instant approvedAt) {
+    if (source == null || !source.isActive()) {
+      throw new IllegalStateException("A transfer requires an active source programme enrolment.");
+    }
+    // Hibernate can lazily enhance these attributes on a managed source entity. Read them
+    // through accessors so the successor never bypasses the persistence interceptor.
+    this.student = source.getStudent();
+    this.predecessorEnrolment = source;
+    this.sourceOfferId = source.getSourceOfferId();
+    this.sourceProgrammeChoiceId = source.getSourceProgrammeChoiceId();
+    this.programmeId = java.util.Objects.requireNonNull(targetProgrammeId);
+    this.programmeVersionId = java.util.Objects.requireNonNull(targetProgrammeVersionId);
+    this.programmeCode = requireText(targetProgrammeCode, "Target programme code");
+    this.programmeName = requireText(targetProgrammeName, "Target programme name");
+    this.intakeId = source.getIntakeId();
+    this.commencementDate = java.util.Objects.requireNonNull(effectiveDate);
+    this.status = ProgrammeEnrolmentStatus.ACTIVE;
+    this.statusReason = "Created by an approved programme transfer.";
+    this.approvedByUserId = java.util.Objects.requireNonNull(approvedByUserId);
+    this.approvedAt = java.util.Objects.requireNonNull(approvedAt);
+  }
+
+  public void markTransferred(String reason, Instant transferredAt) {
+    if (!isActive()) {
+      throw new IllegalStateException("Only an active programme enrolment can be transferred.");
+    }
+    status = ProgrammeEnrolmentStatus.TRANSFERRED;
+    statusReason = requireText(reason, "Transfer reason");
+    endedAt = java.util.Objects.requireNonNull(transferredAt);
+  }
+
+  private static String requireText(String value, String label) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException(label + " is required.");
+    }
+    return value.trim();
+  }
+
   public StudentProfile getStudent() {
     return student;
+  }
+
+  public StudentProgrammeEnrolment getPredecessorEnrolment() {
+    return predecessorEnrolment;
   }
 
   public UUID getProgrammeId() {
@@ -134,6 +188,14 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
 
   public Instant getApprovedAt() {
     return approvedAt;
+  }
+
+  public UUID getSourceOfferId() {
+    return sourceOfferId;
+  }
+
+  public UUID getSourceProgrammeChoiceId() {
+    return sourceProgrammeChoiceId;
   }
 
   public boolean isActive() {

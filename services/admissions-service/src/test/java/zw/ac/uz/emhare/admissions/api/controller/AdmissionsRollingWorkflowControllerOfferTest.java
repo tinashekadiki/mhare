@@ -21,52 +21,101 @@ import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreUserSummary;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 class AdmissionsRollingWorkflowControllerOfferTest {
-    @Test
-    void forwardsTheAuthenticatedBearerTokenToGovernedGeneration() {
-        CoreIdentityClient core = mock(CoreIdentityClient.class);
-        DirectAdmissionOfferService offers = mock(DirectAdmissionOfferService.class);
-        UUID offerId = UUID.randomUUID();
-        UUID actorId = UUID.randomUUID();
-        JwtAuthenticationToken authentication = jwtAuthentication("signed-token");
-        CoreCurrentUserProfile profile = profile(actorId);
-        DocumentGenerationResult expected = mock(DocumentGenerationResult.class);
-        when(core.syncCurrentUser(authentication)).thenReturn(profile);
-        when(offers.generate(offerId, actorId, "Bearer signed-token")).thenReturn(expected);
-        AdmissionsRollingWorkflowController controller = controller(core, offers);
+  @Test
+  void forwardsTheAuthenticatedBearerTokenToGovernedGeneration() {
+    CoreIdentityClient core = mock(CoreIdentityClient.class);
+    DirectAdmissionOfferService offers = mock(DirectAdmissionOfferService.class);
+    UUID offerId = UUID.randomUUID();
+    UUID actorId = UUID.randomUUID();
+    JwtAuthenticationToken authentication = jwtAuthentication("signed-token");
+    CoreCurrentUserProfile profile = profile(actorId);
+    DocumentGenerationResult expected = mock(DocumentGenerationResult.class);
+    when(core.syncCurrentUser(authentication)).thenReturn(profile);
+    when(offers.generate(offerId, actorId, "Bearer signed-token")).thenReturn(expected);
+    AdmissionsRollingWorkflowController controller = controller(core, offers);
 
-        assertSame(expected, controller.generateDocument(authentication, offerId));
-        verify(offers).generate(offerId, actorId, "Bearer signed-token");
-    }
+    assertSame(expected, controller.generateDocument(authentication, offerId));
+    verify(offers).generate(offerId, actorId, "Bearer signed-token");
+  }
 
-    @Test
-    void rejectsNonJwtGenerationContexts() {
-        CoreIdentityClient core = mock(CoreIdentityClient.class);
-        DirectAdmissionOfferService offers = mock(DirectAdmissionOfferService.class);
-        Authentication authentication = mock(Authentication.class);
-        when(core.syncCurrentUser(authentication)).thenReturn(profile(UUID.randomUUID()));
+  @Test
+  void rejectsNonJwtGenerationContexts() {
+    CoreIdentityClient core = mock(CoreIdentityClient.class);
+    DirectAdmissionOfferService offers = mock(DirectAdmissionOfferService.class);
+    Authentication authentication = mock(Authentication.class);
+    when(core.syncCurrentUser(authentication)).thenReturn(profile(UUID.randomUUID()));
 
-        assertThrows(IllegalStateException.class,
-                () -> controller(core, offers).generateDocument(authentication, UUID.randomUUID()));
-    }
+    assertThrows(
+        IllegalStateException.class,
+        () -> controller(core, offers).generateDocument(authentication, UUID.randomUUID()));
+  }
 
-    private AdmissionsRollingWorkflowController controller(CoreIdentityClient core,
-            DirectAdmissionOfferService offers) {
-        return new AdmissionsRollingWorkflowController(mock(AdmissionsWorkItemService.class),
-                mock(AdmissionsRollingWorkflowService.class), core, offers,
-                mock(zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class));
-    }
+  @Test
+  void verificationRecheckRefreshesEvidenceThenAdvancesAsTheActingReviewer() throws Exception {
+    var core = mock(CoreIdentityClient.class);
+    var workItems = mock(AdmissionsWorkItemService.class);
+    var workflow = mock(AdmissionsRollingWorkflowService.class);
+    var authentication = jwtAuthentication("signed-token");
+    var profile = profile(UUID.randomUUID());
+    var applicationId = UUID.randomUUID();
+    var result =
+        mock(zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemViews.WorkItemCase.class);
+    when(core.syncCurrentUser(authentication)).thenReturn(profile);
+    when(workItems.get(applicationId, profile)).thenReturn(result);
+    var controller =
+        new AdmissionsRollingWorkflowController(
+            workItems,
+            workflow,
+            core,
+            mock(DirectAdmissionOfferService.class),
+            mock(
+                zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill
+                    .class));
+    assertSame(result, controller.recheckVerification(authentication, applicationId));
+    var order = org.mockito.Mockito.inOrder(workItems, workflow);
+    order.verify(workItems).get(applicationId, profile);
+    order.verify(workflow).advance(applicationId, profile.user().id());
+    order.verify(workItems).get(applicationId, profile);
+    var security =
+        AdmissionsRollingWorkflowController.class
+            .getMethod("recheckVerification", Authentication.class, UUID.class)
+            .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+    org.junit.jupiter.api.Assertions.assertTrue(
+        security.value().contains("ADMISSIONS_APPLICATION_REVIEW"));
+  }
 
-    private JwtAuthenticationToken jwtAuthentication(String tokenValue) {
-        Jwt jwt = Jwt.withTokenValue(tokenValue).header("alg", "none").subject("user")
-                .issuedAt(Instant.parse("2028-01-10T08:00:00Z"))
-                .expiresAt(Instant.parse("2028-01-10T09:00:00Z")).build();
-        return new JwtAuthenticationToken(jwt);
-    }
+  private AdmissionsRollingWorkflowController controller(
+      CoreIdentityClient core, DirectAdmissionOfferService offers) {
+    return new AdmissionsRollingWorkflowController(
+        mock(AdmissionsWorkItemService.class),
+        mock(AdmissionsRollingWorkflowService.class),
+        core,
+        offers,
+        mock(zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class));
+  }
 
-    private CoreCurrentUserProfile profile(UUID actorId) {
-        return new CoreCurrentUserProfile(new CoreUserSummary(actorId, UUID.randomUUID(), "user",
-                "user@example.test", "User", "ACTIVE"), List.of(), List.of(), List.of(), true);
-    }
+  private JwtAuthenticationToken jwtAuthentication(String tokenValue) {
+    Jwt jwt =
+        Jwt.withTokenValue(tokenValue)
+            .header("alg", "none")
+            .subject("user")
+            .issuedAt(Instant.parse("2028-01-10T08:00:00Z"))
+            .expiresAt(Instant.parse("2028-01-10T09:00:00Z"))
+            .build();
+    return new JwtAuthenticationToken(jwt);
+  }
+
+  private CoreCurrentUserProfile profile(UUID actorId) {
+    return new CoreCurrentUserProfile(
+        new CoreUserSummary(
+            actorId, UUID.randomUUID(), "user", "user@example.test", "User", "ACTIVE"),
+        List.of(),
+        List.of(),
+        List.of(),
+        true);
+  }
 }

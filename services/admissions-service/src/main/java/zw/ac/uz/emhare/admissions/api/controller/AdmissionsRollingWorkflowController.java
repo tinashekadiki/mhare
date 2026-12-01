@@ -82,6 +82,29 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, coreIdentityClient.syncCurrentUser(authentication));
   }
 
+  @GetMapping("/workflow-tasks")
+  @PreAuthorize(
+      "@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW') or @admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  public WorkItemPage myTasks(
+      Authentication authentication,
+      @RequestParam(value = "search", required = false) String search,
+      @RequestParam(value = "page", defaultValue = "0") int page,
+      @RequestParam(value = "size", defaultValue = "10") int size) {
+    return workItemService.listMyTasks(
+        search, page, size, coreIdentityClient.syncCurrentUser(authentication));
+  }
+
+  @PostMapping("/applications/{applicationId}/verification/recheck")
+  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
+  public WorkItemCase recheckVerification(
+      Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
+    var profile = coreIdentityClient.syncCurrentUser(authentication);
+    // Refresh the evidence projection before retrying a previously interrupted transition.
+    workItemService.get(applicationId, profile);
+    workflowService.advance(applicationId, profile.user().id());
+    return workItemService.get(applicationId, profile);
+  }
+
   @PostMapping("/applications/{applicationId}/eligibility/recalculate")
   @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_ELIGIBILITY_REVIEW')")
   public WorkItemCase recalculate(

@@ -12,6 +12,8 @@ spring:
         base-url: lb://student-records-service
       assessment-results:
         base-url: lb://assessment-results-service
+      core-identity:
+        base-url: lb://core-identity-service
   datasource:
     url: ${ACADEMIC_SETUP_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_academic_setup}
     username: ${EMHARE_SERVICE_DB_USER:emhare_service}

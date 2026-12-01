@@ -48,6 +48,7 @@ class AdmissionsWorkItemCaseTest {
   @Mock private OfferDocumentVersionRepository documents;
   @Mock private OfferPublicationRepository publications;
   @Mock private ApplicationStatusEventRepository events;
+  @Mock private ProgrammeReassignmentEventRepository reassignmentEvents;
   @Mock private ApplicantApplicationWorkspaceService workspace;
   @Mock private AdmissionsApplicationWorkflowProgressService progress;
   @Mock private ApplicationDuplicateCheckService duplicates;
@@ -110,11 +111,53 @@ class AdmissionsWorkItemCaseTest {
   @Test
   void exactAcademicUnitCanReadCaseWithoutSystemReviewPermission() {
     AcademicReview review = review(choice(EvaluationStatus.ELIGIBLE));
+    startAcademicReview(review.getProgrammeChoice());
     givenReview(review);
     var result = service.get(application.getId(), reviewer(academicUnit, "ACADEMIC_UNIT_STAFF"));
     assertThat(result.academicReview().recommendationAcademicUnitId()).isEqualTo(academicUnit);
     assertThat(result.availableActions()).containsExactly("RECORD_ACADEMIC_RECOMMENDATION");
     verify(workspace).staffWorkspace(application.getId());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"RECOMMENDED", "COMPLETED", "CANCELLED", "CLAIMED_BY_OTHER"})
+  void academicReviewStatePreventsActionsEvenWhenTheRecommendationProjectionIsMissing(
+      String status) {
+    AcademicReview review = review(choice(EvaluationStatus.ELIGIBLE));
+    startAcademicReview(review.getProgrammeChoice());
+    review.claim(status.equals("CLAIMED_BY_OTHER") ? UUID.randomUUID() : actor, NOW, 0);
+    if (status.equals("RECOMMENDED") || status.equals("COMPLETED"))
+      review.markRecommended(actor, 0);
+    if (status.equals("COMPLETED")) review.complete(NOW);
+    if (status.equals("CANCELLED")) review.cancel(NOW);
+    givenReview(review);
+    assertThat(
+            service
+                .get(application.getId(), reviewer(academicUnit, "ACADEMIC_UNIT_STAFF"))
+                .availableActions())
+        .isEmpty();
+  }
+
+  @Test
+  void academicCaseCannotBeReadWithAMissingOrDisabledCoreUser() {
+    AcademicReview review = review(choice(EvaluationStatus.ELIGIBLE));
+    givenReview(review);
+    var active = reviewer(academicUnit, "ACADEMIC_UNIT_STAFF");
+    assertThatThrownBy(
+            () ->
+                service.get(
+                    application.getId(),
+                    new CoreCurrentUserProfile(null, active.roleAssignments())))
+        .isInstanceOf(AccessDeniedException.class);
+    var disabled =
+        new CoreUserSummary(
+            actor, UUID.randomUUID(), "staff", "staff@example.test", "Staff", "DISABLED");
+    assertThatThrownBy(
+            () ->
+                service.get(
+                    application.getId(),
+                    new CoreCurrentUserProfile(disabled, active.roleAssignments())))
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   @ParameterizedTest
@@ -135,6 +178,7 @@ class AdmissionsWorkItemCaseTest {
   void academicRecommendationActionFollowsRecordedReviewStatus(
       AcademicRecommendationReviewStatus status) {
     ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
+    startAcademicReview(choice);
     AcademicReview review = review(choice);
     givenReview(review);
     AcademicRecommendation recommendation =
@@ -367,8 +411,29 @@ class AdmissionsWorkItemCaseTest {
   }
 
   @ParameterizedTest
+  @EnumSource(
+      value = EvaluationStatus.class,
+      names = {"NOT_ELIGIBLE", "ELIGIBLE"})
+  void listShowsTheProgrammeCurrentlyUnderReviewInsteadOfAnEarlierChoice(
+      EvaluationStatus earlierStatus) {
+    choice(earlierStatus);
+    ApplicationProgrammeChoice active = choice(EvaluationStatus.ELIGIBLE);
+    active.enterAcademicReview();
+    when(progress.progress(application.getId()))
+        .thenReturn(new AdmissionsApplicationWorkflowProgress("ACADEMIC_REVIEW", List.of()));
+    when(applications.findAll(any(Specification.class), any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of(application)));
+
+    var row =
+        service.list(null, null, null, null, null, null, null, 0, 10, officer()).content().get(0);
+
+    assertThat(row.programmeId()).isEqualTo(active.getProgrammeId());
+    assertThat(row.stage()).isEqualTo("ACADEMIC_REVIEW");
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"ELIGIBLE", "ADMITTED", "OFFERED", "CONVERTED", "REJECTED"})
-  void listSelectsActiveProgrammeAndFallsBackToRejectedHistory(String status) {
+  void listSelectsOnlyAProgrammeThatCanStillBeActive(String status) {
     ApplicationProgrammeChoice first = choice(EvaluationStatus.ELIGIBLE);
     first.enterAcademicReview();
     first.recordDecision(DecisionOutcome.REJECT, REASON);
@@ -389,8 +454,12 @@ class AdmissionsWorkItemCaseTest {
         .thenReturn(new PageImpl<>(List.of(application)));
     var row =
         service.list(null, null, null, null, null, null, null, 0, 10, officer()).content().get(0);
-    assertThat(row.programmeId())
-        .isEqualTo(status.equals("REJECTED") ? first.getProgrammeId() : selected.getProgrammeId());
+    if (status.equals("REJECTED")) {
+      assertThat(row.programmeId()).isNull();
+      assertThat(row.programmeCode()).isNull();
+    } else {
+      assertThat(row.programmeId()).isEqualTo(selected.getProgrammeId());
+    }
   }
 
   @Test
@@ -515,6 +584,14 @@ class AdmissionsWorkItemCaseTest {
             "SCI",
             "Science",
             "[]"));
+  }
+
+  private void startAcademicReview(ApplicationProgrammeChoice choice) {
+    application.submit(REASON);
+    application.moveToUnderReview(actor, REASON);
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    choice.enterAcademicReview();
   }
 
   private void givenReview(AcademicReview review) {

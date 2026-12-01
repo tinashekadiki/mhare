@@ -56,6 +56,8 @@ public class ApplicantEvidenceFactExtractor {
   private static final Pattern ISOLATED_GRADE =
       Pattern.compile("(?i)(?<![A-Z])([A-EU])(?![A-Z])(?:\\s*\\([^)]*\\))?");
   private static final Pattern COMPACT_GRADES = Pattern.compile("(?i)^[A-EU]{2,20}$");
+  private static final Pattern LABELLED_QUALIFICATION_GRADE =
+      Pattern.compile("\\bGRADE\\s+([A-EU])\\s*(?:\\(([A-EU])\\)\\s*)?PA(?:SS)?\\b");
   private static final Pattern OCR_PARENTHETICAL_GRADE =
       Pattern.compile("(?i)(?:\\(|<)\\s*([A-EU⊂P])\\s*\\)");
   private static final Pattern ZIMSEC_CANDIDATE_NUMBER =
@@ -271,9 +273,14 @@ public class ApplicantEvidenceFactExtractor {
       if (!tableResults.isEmpty()) {
         candidates.add(new QualificationResultCandidate(tableResults, List.of()));
       }
+      List<LayoutText> layoutBlocks = qualificationLayoutBlocks(document);
+      List<Map<String, Object>> labelledResults = labelledQualificationResults(layoutBlocks);
+      if (!labelledResults.isEmpty()) {
+        candidates.add(new QualificationResultCandidate(labelledResults, List.of()));
+      }
       List<String> coordinateWarnings = new ArrayList<>();
       List<Map<String, Object>> coordinateResults =
-          pairQualificationRows(qualificationLayoutBlocks(document), coordinateWarnings);
+          pairQualificationRows(layoutBlocks, coordinateWarnings);
       if (!coordinateResults.isEmpty()) {
         candidates.add(
             new QualificationResultCandidate(coordinateResults, List.copyOf(coordinateWarnings)));
@@ -290,6 +297,26 @@ public class ApplicantEvidenceFactExtractor {
     if (selected == null) return List.of();
     warnings.addAll(selected.warnings());
     return selected.results();
+  }
+
+  private List<Map<String, Object>> labelledQualificationResults(List<LayoutText> blocks) {
+    List<Map<String, Object>> results = new ArrayList<>();
+    for (LayoutText block : blocks) {
+      String text = normalizeQualificationText(block.text());
+      Matcher gradeMatcher = LABELLED_QUALIFICATION_GRADE.matcher(text);
+      int subjectStart = 0;
+      while (gradeMatcher.find()) {
+        String subject = text.substring(subjectStart, gradeMatcher.start()).trim();
+        subjectStart = gradeMatcher.end();
+        if (!isSubjectCandidate(subject)) continue;
+        String grade = gradeMatcher.group(1);
+        String repeatedGrade = gradeMatcher.group(2);
+        if (repeatedGrade != null && !grade.equals(repeatedGrade)) grade = "";
+        results.add(Map.of("subjectName", subject, "grade", grade));
+        if (results.size() == 20) return List.copyOf(results);
+      }
+    }
+    return List.copyOf(results);
   }
 
   private int qualificationResultQuality(List<Map<String, Object>> results) {

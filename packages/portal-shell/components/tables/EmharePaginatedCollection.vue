@@ -54,12 +54,15 @@ watch(pageSize, () => {
         of {{ items.length }} records · Page {{ page }} of {{ pageCount }}
       </span>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <USelect
-          v-model="pageSize"
-          :items="pageSizeItems"
-          class="w-36"
+        <select
+          v-model.number="pageSize"
           aria-label="Records per page"
-        />
+          class="min-h-8 w-36 rounded-md border border-muted bg-default px-2.5 py-1.5 text-sm text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <option v-for="item in pageSizeItems" :key="item.value" :value="item.value">
+            {{ item.label }}
+          </option>
+        </select>
         <UPagination
           :page="page"
           :items-per-page="pageSize"

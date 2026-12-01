@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemViews.*;
 import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.*;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 
 /** Server-paginated rolling Admissions queue and complete case view. @author Tinashe K */
@@ -33,9 +34,11 @@ public class AdmissionsWorkItemService {
   private final OfferDocumentVersionRepository documentVersionRepository;
   private final OfferPublicationRepository publicationRepository;
   private final ApplicationStatusEventRepository statusEventRepository;
+  private final ProgrammeReassignmentEventRepository reassignmentEventRepository;
   private final ApplicantApplicationWorkspaceService workspaceService;
   private final AdmissionsApplicationWorkflowProgressService progressService;
   private final ApplicationDuplicateCheckService duplicateCheckService;
+  private final AcademicSetupCatalogueClient academicSetupCatalogueClient;
 
   public AdmissionsWorkItemService(
       ApplicationRepository applicationRepository,
@@ -49,9 +52,11 @@ public class AdmissionsWorkItemService {
       OfferDocumentVersionRepository documentVersionRepository,
       OfferPublicationRepository publicationRepository,
       ApplicationStatusEventRepository statusEventRepository,
+      ProgrammeReassignmentEventRepository reassignmentEventRepository,
       ApplicantApplicationWorkspaceService workspaceService,
       AdmissionsApplicationWorkflowProgressService progressService,
-      ApplicationDuplicateCheckService duplicateCheckService) {
+      ApplicationDuplicateCheckService duplicateCheckService,
+      AcademicSetupCatalogueClient academicSetupCatalogueClient) {
     this.applicationRepository = applicationRepository;
     this.choiceRepository = choiceRepository;
     this.reviewRepository = reviewRepository;
@@ -63,9 +68,11 @@ public class AdmissionsWorkItemService {
     this.documentVersionRepository = documentVersionRepository;
     this.publicationRepository = publicationRepository;
     this.statusEventRepository = statusEventRepository;
+    this.reassignmentEventRepository = reassignmentEventRepository;
     this.workspaceService = workspaceService;
     this.progressService = progressService;
     this.duplicateCheckService = duplicateCheckService;
+    this.academicSetupCatalogueClient = academicSetupCatalogueClient;
   }
 
   @Transactional
@@ -86,7 +93,10 @@ public class AdmissionsWorkItemService {
         Specification.where(notDeleted())
             .and(search(search))
             .and(academicYear(academicYearId))
-            .and(equalsId("admissionCycle", "intakeId", intakeId))
+            .and(
+                intakeId == null
+                    ? unrestricted()
+                    : (root, query, builder) -> builder.equal(root.get("intakeId"), intakeId))
             .and(equalsId("applicationType", "id", applicationTypeId))
             .and(programme(programmeId))
             .and(outcome(outcome))
@@ -96,6 +106,23 @@ public class AdmissionsWorkItemService {
         applicationRepository.findAll(
             specification,
             PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "updatedAt")));
+    return new WorkItemPage(
+        result.stream().map(this::row).toList(),
+        safePage,
+        safeSize,
+        result.getTotalElements(),
+        result.getTotalPages());
+  }
+
+  @Transactional
+  public WorkItemPage listMyTasks(
+      String search, int page, int size, CoreCurrentUserProfile profile) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(100, Math.max(1, size));
+    var result =
+        applicationRepository.findAll(
+            AdmissionsWorkflowTaskScope.forProfile(profile).and(search(search)),
+            PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "updatedAt", "id")));
     return new WorkItemPage(
         result.stream().map(this::row).toList(),
         safePage,
@@ -197,6 +224,21 @@ public class AdmissionsWorkItemService {
                         event.getChangedByUserId(),
                         event.getChangedAt()))
             .toList();
+    List<ProgrammeReassignmentView> reassignments =
+        reassignmentEventRepository.findAllByApplicationIdOrderByRoutedAtAsc(applicationId).stream()
+            .map(
+                event ->
+                    new ProgrammeReassignmentView(
+                        event.getId(),
+                        event.getRejectedProgrammeChoice().getId(),
+                        event.getSelectedProgrammeChoice() == null
+                            ? null
+                            : event.getSelectedProgrammeChoice().getId(),
+                        event.getOutcome().name(),
+                        event.getEvidenceJson(),
+                        event.getRoutedByUserId(),
+                        event.getRoutedAt()))
+            .toList();
     return new WorkItemCase(
         workspaceService.staffWorkspace(applicationId),
         reviewView(review),
@@ -206,6 +248,7 @@ public class AdmissionsWorkItemService {
         documents,
         publications,
         audit,
+        reassignments,
         caseBlockers(application, offer),
         availableActions(application, review, recommendation, offer, profile));
   }
@@ -247,14 +290,15 @@ public class AdmissionsWorkItemService {
             choice ->
                 choice.getChoiceStatus() == ProgrammeChoiceStatus.ADMITTED
                     || choice.getChoiceStatus() == ProgrammeChoiceStatus.OFFERED
-                    || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONVERTED)
+                    || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONVERTED
+                    || choice.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW)
         .findFirst()
         .orElseGet(
             () ->
                 choices.stream()
                     .filter(choice -> choice.getChoiceStatus() != ProgrammeChoiceStatus.REJECTED)
                     .findFirst()
-                    .orElse(choices.isEmpty() ? null : choices.get(0)));
+                    .orElse(null));
   }
 
   private List<String> blockers(Application application, AdmissionOffer offer) {
@@ -309,6 +353,7 @@ public class AdmissionsWorkItemService {
     }
     if (review != null
         && isAcademicReviewer(profile, review)
+        && review.canRecordRecommendation(profile.user().id())
         && (recommendation == null
             || recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.RETURNED)) {
       actions.add("RECORD_ACADEMIC_RECOMMENDATION");
@@ -341,20 +386,20 @@ public class AdmissionsWorkItemService {
   }
 
   private void requireCaseScope(CoreCurrentUserProfile profile, AcademicReview review) {
-    if (profile.effectivePermissionCodes() != null
-        && profile.effectivePermissionCodes().contains("ADMISSIONS_APPLICATION_REVIEW")) return;
+    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) return;
     if (review == null || !isAcademicReviewer(profile, review)) {
       throw new AccessDeniedException("The application is outside the assigned academic unit.");
     }
   }
 
   private boolean isAcademicReviewer(CoreCurrentUserProfile profile, AcademicReview review) {
-    return profile.roleAssignments() != null
-        && profile.roleAssignments().stream()
-            .anyMatch(
-                role ->
-                    "ACADEMIC_UNIT_STAFF".equals(role.roleCode())
-                        && review.getRecommendationAcademicUnitId().equals(role.academicUnitId()));
+    UUID recommendationAcademicUnitId = review.getRecommendationAcademicUnitId();
+    return recommendationAcademicUnitId != null
+        && profile.user() != null
+        && "ACTIVE".equals(profile.user().status())
+        && profile
+            .academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")
+            .contains(recommendationAcademicUnitId);
   }
 
   private AcademicReviewView reviewView(AcademicReview review) {
@@ -429,11 +474,23 @@ public class AdmissionsWorkItemService {
   /** Intake-based applications carry their own academic year; cycle-based ones use the cycle's. */
   private Specification<Application> academicYear(UUID academicYearId) {
     if (academicYearId == null) return unrestricted();
+    List<UUID> intakeIds = academicSetupCatalogueClient.getIntakeIdsForAcademicYear(academicYearId);
     return (root, query, builder) -> {
       var cycle = root.join("admissionCycle", jakarta.persistence.criteria.JoinType.LEFT);
+      var recordedYear = root.get("intakeAcademicYearId");
+      var cycleYear = cycle.get("academicYearId");
+      var yearMatches =
+          builder.or(
+              builder.equal(recordedYear, academicYearId),
+              builder.equal(cycleYear, academicYearId));
+      if (intakeIds.isEmpty()) return yearMatches;
+      // Older intake applications may still be waiting for the academic-year backfill.
       return builder.or(
-          builder.equal(root.get("intakeAcademicYearId"), academicYearId),
-          builder.equal(cycle.get("academicYearId"), academicYearId));
+          yearMatches,
+          builder.and(
+              builder.isNull(recordedYear),
+              builder.isNull(cycleYear),
+              root.get("intakeId").in(intakeIds)));
     };
   }
 
@@ -502,20 +559,8 @@ public class AdmissionsWorkItemService {
   }
 
   private Specification<Application> scope(CoreCurrentUserProfile profile) {
-    if (profile.effectivePermissionCodes() != null
-        && profile.effectivePermissionCodes().contains("ADMISSIONS_APPLICATION_REVIEW"))
-      return unrestricted();
-    List<UUID> unitIds =
-        profile.roleAssignments() == null
-            ? List.of()
-            : profile.roleAssignments().stream()
-                .filter(
-                    role ->
-                        "ACADEMIC_UNIT_STAFF".equals(role.roleCode())
-                            && role.academicUnitId() != null)
-                .map(role -> role.academicUnitId())
-                .distinct()
-                .toList();
+    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) return unrestricted();
+    List<UUID> unitIds = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
     if (unitIds.isEmpty()) return (root, query, builder) -> builder.disjunction();
     return (root, query, builder) -> {
       Subquery<UUID> subquery = query.subquery(UUID.class);

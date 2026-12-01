@@ -61,7 +61,7 @@ class StudentIdentityOwnershipClientTest {
         assertThrows(
             ServiceDependencyUnavailableException.class,
             () -> client.syncCurrentUserId(authentication));
-    assertTrue(error.getMessage().contains("ownership cannot be verified"));
+    assertTrue(error.getMessage().contains("Student Records access cannot be verified"));
   }
 
   @ParameterizedTest

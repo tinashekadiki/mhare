@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
@@ -92,6 +93,55 @@ public class StudentProfile extends AuditableEntity {
   private String sponsorDetails;
 
   @Enumerated(EnumType.STRING)
+  @Column(name = "student_type_code", nullable = false, length = 30)
+  private StudentType studentType;
+
+  @Column(name = "photo_document_id")
+  private UUID photoDocumentId;
+
+  @Column(name = "emergency_contact_name", length = 250)
+  private String emergencyContactName;
+
+  @Column(name = "emergency_contact_relationship", length = 100)
+  private String emergencyContactRelationship;
+
+  @Column(name = "emergency_contact_phone", length = 50)
+  private String emergencyContactPhone;
+
+  @Column(name = "emergency_contact_email", length = 200)
+  private String emergencyContactEmail;
+
+  @Column(name = "next_of_kin_name", length = 250)
+  private String nextOfKinName;
+
+  @Column(name = "next_of_kin_relationship", length = 100)
+  private String nextOfKinRelationship;
+
+  @Column(name = "next_of_kin_phone", length = 50)
+  private String nextOfKinPhone;
+
+  @Column(name = "next_of_kin_email", length = 200)
+  private String nextOfKinEmail;
+
+  @Column(name = "next_of_kin_address", length = 500)
+  private String nextOfKinAddress;
+
+  @Column(name = "medical_information", length = 2000)
+  private String medicalInformation;
+
+  @Column(name = "status_effective_from")
+  private LocalDate statusEffectiveFrom;
+
+  @Column(name = "status_effective_until")
+  private LocalDate statusEffectiveUntil;
+
+  @Column(name = "expected_graduation_year")
+  private Integer expectedGraduationYear;
+
+  @Column(name = "current_specialisation", length = 200)
+  private String currentSpecialisation;
+
+  @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 30)
   private StudentStatus status;
 
@@ -111,6 +161,7 @@ public class StudentProfile extends AuditableEntity {
     this.firstName = requireText(event.firstName(), "First name");
     this.lastName = requireText(event.lastName(), "Last name");
     this.primaryEmail = requireText(event.primaryEmail(), "Primary email");
+    this.studentType = StudentType.REGULAR;
     this.status = StudentStatus.PROVISIONING;
   }
 
@@ -186,5 +237,137 @@ public class StudentProfile extends AuditableEntity {
 
   public boolean isActive() {
     return status == StudentStatus.ACTIVE;
+  }
+
+  public void updateContactAndWellbeing(
+      String primaryPhone,
+      String postalAddress,
+      String residentialAddress,
+      String emergencyContactName,
+      String emergencyContactRelationship,
+      String emergencyContactPhone,
+      String emergencyContactEmail,
+      String nextOfKinName,
+      String nextOfKinRelationship,
+      String nextOfKinPhone,
+      String nextOfKinEmail,
+      String nextOfKinAddress,
+      String medicalInformation) {
+    this.primaryPhone = nullableText(primaryPhone);
+    this.postalAddress = nullableText(postalAddress);
+    this.residentialAddress = nullableText(residentialAddress);
+    this.emergencyContactName = nullableText(emergencyContactName);
+    this.emergencyContactRelationship = nullableText(emergencyContactRelationship);
+    this.emergencyContactPhone = nullableText(emergencyContactPhone);
+    this.emergencyContactEmail = nullableText(emergencyContactEmail);
+    this.nextOfKinName = nullableText(nextOfKinName);
+    this.nextOfKinRelationship = nullableText(nextOfKinRelationship);
+    this.nextOfKinPhone = nullableText(nextOfKinPhone);
+    this.nextOfKinEmail = nullableText(nextOfKinEmail);
+    this.nextOfKinAddress = nullableText(nextOfKinAddress);
+    this.medicalInformation = nullableText(medicalInformation);
+  }
+
+  public void applyStatusChange(
+      StudentStatus requestedStatus, LocalDate effectiveFrom, LocalDate effectiveUntil) {
+    if (requestedStatus == null || requestedStatus == StudentStatus.PROVISIONING) {
+      throw new IllegalArgumentException("A governed student status is required.");
+    }
+    if (effectiveFrom != null && effectiveUntil != null && effectiveUntil.isBefore(effectiveFrom)) {
+      throw new IllegalArgumentException("Status end date cannot precede its start date.");
+    }
+    status = requestedStatus;
+    statusEffectiveFrom = effectiveFrom;
+    statusEffectiveUntil = effectiveUntil;
+  }
+
+  public void applyStudentTypeChange(StudentType requestedStudentType) {
+    if (requestedStudentType == null) {
+      throw new IllegalArgumentException("Student type is required.");
+    }
+    studentType = requestedStudentType;
+  }
+
+  public void linkVerifiedPhoto(UUID verifiedPhotoDocumentId) {
+    if (verifiedPhotoDocumentId == null) {
+      throw new IllegalArgumentException("A verified student photo document is required.");
+    }
+    photoDocumentId = verifiedPhotoDocumentId;
+  }
+
+  private static String nullableText(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  public StudentType getStudentType() {
+    return studentType;
+  }
+
+  public UUID getPhotoDocumentId() {
+    return photoDocumentId;
+  }
+
+  public String getPostalAddress() {
+    return postalAddress;
+  }
+
+  public String getResidentialAddress() {
+    return residentialAddress;
+  }
+
+  public String getEmergencyContactName() {
+    return emergencyContactName;
+  }
+
+  public String getEmergencyContactRelationship() {
+    return emergencyContactRelationship;
+  }
+
+  public String getEmergencyContactPhone() {
+    return emergencyContactPhone;
+  }
+
+  public String getEmergencyContactEmail() {
+    return emergencyContactEmail;
+  }
+
+  public String getNextOfKinName() {
+    return nextOfKinName;
+  }
+
+  public String getNextOfKinRelationship() {
+    return nextOfKinRelationship;
+  }
+
+  public String getNextOfKinPhone() {
+    return nextOfKinPhone;
+  }
+
+  public String getNextOfKinEmail() {
+    return nextOfKinEmail;
+  }
+
+  public String getNextOfKinAddress() {
+    return nextOfKinAddress;
+  }
+
+  public String getMedicalInformation() {
+    return medicalInformation;
+  }
+
+  public LocalDate getStatusEffectiveFrom() {
+    return statusEffectiveFrom;
+  }
+
+  public LocalDate getStatusEffectiveUntil() {
+    return statusEffectiveUntil;
+  }
+
+  public Integer getExpectedGraduationYear() {
+    return expectedGraduationYear;
+  }
+
+  public String getCurrentSpecialisation() {
+    return currentSpecialisation;
   }
 }

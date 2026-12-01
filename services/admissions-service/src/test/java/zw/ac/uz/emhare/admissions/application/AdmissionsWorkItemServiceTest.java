@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.admissions.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +31,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferDocumentVersio
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferPublicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferResponseRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeReassignmentEventRepository;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreRoleAssignmentSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreUserSummary;
@@ -49,6 +51,7 @@ class AdmissionsWorkItemServiceTest {
   @Mock private OfferDocumentVersionRepository documentVersionRepository;
   @Mock private OfferPublicationRepository publicationRepository;
   @Mock private ApplicationStatusEventRepository statusEventRepository;
+  @Mock private ProgrammeReassignmentEventRepository reassignmentEventRepository;
   @Mock private ApplicantApplicationWorkspaceService workspaceService;
   @Mock private AdmissionsApplicationWorkflowProgressService progressService;
   @Mock private ApplicationDuplicateCheckService duplicateCheckService;
@@ -70,9 +73,11 @@ class AdmissionsWorkItemServiceTest {
             documentVersionRepository,
             publicationRepository,
             statusEventRepository,
+            reassignmentEventRepository,
             workspaceService,
             progressService,
-            duplicateCheckService);
+            duplicateCheckService,
+            mock(zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.class));
   }
 
   @Test
@@ -105,6 +110,7 @@ class AdmissionsWorkItemServiceTest {
     AcademicReview review = mock(AcademicReview.class);
     AcademicRecommendation returnedRecommendation = mock(AcademicRecommendation.class);
 
+    when(review.canRecordRecommendation(any())).thenReturn(true);
     when(review.getRecommendationAcademicUnitId()).thenReturn(academicUnitId);
     when(returnedRecommendation.getReviewStatus())
         .thenReturn(AcademicRecommendationReviewStatus.RETURNED);
@@ -166,6 +172,7 @@ class AdmissionsWorkItemServiceTest {
     when(application.getId()).thenReturn(applicationId);
     when(choice.getChoiceStatus()).thenReturn(ProgrammeChoiceStatus.REQUIRES_REVIEW);
     when(review.getRecommendationAcademicUnitId()).thenReturn(academicUnitId);
+    when(review.canRecordRecommendation(any())).thenReturn(true);
     when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
         .thenReturn(List.of(choice));
 
@@ -183,6 +190,7 @@ class AdmissionsWorkItemServiceTest {
     Application application = mock(Application.class);
     AcademicReview review = mock(AcademicReview.class);
     AcademicRecommendation pendingRecommendation = mock(AcademicRecommendation.class);
+    when(review.canRecordRecommendation(any())).thenReturn(true);
     when(review.getRecommendationAcademicUnitId()).thenReturn(academicUnitId);
     when(pendingRecommendation.getReviewStatus())
         .thenReturn(AcademicRecommendationReviewStatus.PENDING);

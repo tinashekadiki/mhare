@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
@@ -44,6 +45,15 @@ public class StudentStatusEvent extends AuditableEntity {
   @Column(name = "changed_at", nullable = false)
   private Instant changedAt;
 
+  @Column(name = "effective_from")
+  private LocalDate effectiveFrom;
+
+  @Column(name = "effective_until")
+  private LocalDate effectiveUntil;
+
+  @Column(name = "change_request_id")
+  private UUID changeRequestId;
+
   protected StudentStatusEvent() {}
 
   public StudentStatusEvent(
@@ -57,5 +67,22 @@ public class StudentStatusEvent extends AuditableEntity {
     this.toStatus = toStatus;
     this.reason = reason;
     this.changedAt = changedAt;
+  }
+
+  public StudentStatusEvent(
+      StudentProfile student,
+      StudentStatus fromStatus,
+      StudentStatus toStatus,
+      String reason,
+      UUID changedByUserId,
+      Instant changedAt,
+      LocalDate effectiveFrom,
+      LocalDate effectiveUntil,
+      UUID changeRequestId) {
+    this(student, fromStatus, toStatus, reason, changedAt);
+    this.changedByUserId = changedByUserId;
+    this.effectiveFrom = effectiveFrom;
+    this.effectiveUntil = effectiveUntil;
+    this.changeRequestId = changeRequestId;
   }
 }

@@ -463,7 +463,7 @@ describe("intake route coverage and capacity safeguards", () => {
       }
       expect(wrapper.text()).toContain("Fee-free route");
       await clickButton(wrapper, "Continue to Programme quotas");
-      expect(wrapper.text()).toContain("Planning capacity only");
+      expect(wrapper.text()).toContain("Planning and reassignment capacity");
     },
   );
   it.each([

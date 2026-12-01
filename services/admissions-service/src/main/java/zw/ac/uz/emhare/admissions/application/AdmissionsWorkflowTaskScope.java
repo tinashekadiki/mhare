@@ -1,0 +1,89 @@
+package zw.ac.uz.emhare.admissions.application;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.domain.Specification;
+import zw.ac.uz.emhare.admissions.domain.model.*;
+import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+
+/** Actionable Admissions work, filtered before database pagination. @author Tinashe K */
+final class AdmissionsWorkflowTaskScope {
+  private AdmissionsWorkflowTaskScope() {}
+
+  static Specification<Application> forProfile(CoreCurrentUserProfile profile) {
+    return (application, query, builder) -> {
+      if (profile == null
+          || profile.user() == null
+          || profile.user().id() == null
+          || !"ACTIVE".equals(profile.user().status())) return builder.disjunction();
+      var permissions =
+          profile.effectivePermissionCodes() == null
+              ? List.<String>of()
+              : profile.effectivePermissionCodes();
+      var assignedUnits = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+      var tasks = new ArrayList<jakarta.persistence.criteria.Predicate>();
+      if (permissions.contains("ADMISSIONS_APPLICATION_REVIEW")) {
+        tasks.add(
+            builder.and(
+                builder.isNotNull(application.get("submittedAt")),
+                application
+                    .get("status")
+                    .in(
+                        List.of(
+                            ApplicationStatus.SUBMITTED,
+                            ApplicationStatus.PAYMENT_PENDING,
+                            ApplicationStatus.INCOMPLETE,
+                            ApplicationStatus.UNDER_REVIEW,
+                            ApplicationStatus.ELIGIBLE,
+                            ApplicationStatus.NOT_ELIGIBLE))));
+      }
+      if (permissions.contains("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND") && !assignedUnits.isEmpty()) {
+        var reviews = query.subquery(UUID.class);
+        var review = reviews.from(AcademicReview.class);
+        reviews
+            .select(review.get("application").get("id"))
+            .where(
+                builder.isNull(review.get("deletedAt")),
+                review.get("recommendationAcademicUnitId").in(assignedUnits),
+                builder.equal(
+                    review.get("programmeChoice").get("choiceStatus"),
+                    ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW),
+                builder.or(
+                    review
+                        .get("status")
+                        .in(List.of(AcademicReviewStatus.OPEN, AcademicReviewStatus.RETURNED)),
+                    builder.and(
+                        builder.equal(review.get("status"), AcademicReviewStatus.CLAIMED),
+                        builder.equal(review.get("claimedByUserId"), profile.user().id()))));
+        tasks.add(
+            builder.and(
+                builder.equal(application.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
+                application.get("id").in(reviews)));
+      }
+      if (permissions.contains("ADMISSIONS_DECISION_MAKE")) {
+        var recommendations = query.subquery(UUID.class);
+        var recommendation = recommendations.from(AcademicRecommendation.class);
+        var review = recommendation.get("academicReview");
+        recommendations
+            .select(review.get("application").get("id"))
+            .where(
+                builder.isNull(recommendation.get("deletedAt")),
+                builder.isNull(review.get("deletedAt")),
+                builder.equal(
+                    recommendation.get("reviewStatus"), AcademicRecommendationReviewStatus.PENDING),
+                builder.equal(review.get("status"), AcademicReviewStatus.RECOMMENDED),
+                builder.equal(
+                    review.get("programmeChoice").get("choiceStatus"),
+                    ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW));
+        tasks.add(
+            builder.and(
+                builder.equal(application.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
+                application.get("id").in(recommendations)));
+      }
+      return builder.and(
+          builder.isNull(application.get("deletedAt")),
+          builder.or(tasks.toArray(jakarta.persistence.criteria.Predicate[]::new)));
+    };
+  }
+}

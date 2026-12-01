@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 // Author: Tinashe K
 import Swal from "sweetalert2";
 import type {
@@ -162,7 +163,7 @@ const qualificationForm = reactive({
   institutionName: "",
   centreNumber: "",
   candidateNumber: "",
-  yearWritten: new Date().getFullYear(),
+  yearWritten: null as number | null,
   durationMonths: null as number | null,
   countryId: "",
   documentId: "",
@@ -201,6 +202,9 @@ function canUploadEvidence(requirement: ApplicationDocumentRequirementState) {
   );
 }
 const allDocumentRequirements = computed(() => workspace.value?.documents.requirements ?? []);
+const reviewDocumentRequirements = computed(() =>
+  expandDocumentEvidence(allDocumentRequirements.value),
+);
 const personalEvidenceRequirements = computed(() =>
   allDocumentRequirements.value.filter(
     (requirement) =>
@@ -351,7 +355,11 @@ const qualificationAggregateReady = computed(
     Boolean(qualificationForm.documentId) &&
     Boolean(qualificationForm.yearWritten) &&
     (schoolQualification.value
-      ? Boolean(qualificationForm.examBodyId) && resultBatchReady.value
+      ? Boolean(qualificationForm.examBodyId) &&
+        Boolean(qualificationForm.institutionName) &&
+        Boolean(qualificationForm.centreNumber) &&
+        Boolean(qualificationForm.candidateNumber) &&
+        resultBatchReady.value
       : Boolean(qualificationForm.qualificationName) &&
         Boolean(qualificationForm.institutionName) &&
         Boolean(qualificationForm.durationMonths)),
@@ -361,7 +369,7 @@ const programmeItems = computed(() =>
   eligibleProgrammes.value.map((programme) => ({
     label: `${programme.code} · ${programme.name}`,
     value: programme.id,
-    description: programme.owningAcademicUnitName,
+    description: `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`,
   })),
 );
 const countryItems = computed(() =>
@@ -1275,6 +1283,8 @@ function profileRequestBody() {
   return {
     applicantCategoryCode: nullableString(profileForm.applicantCategoryCode),
     titleCode: nullableString(profileForm.titleCode),
+    firstName: nullableString(profileForm.firstName),
+    lastName: nullableString(profileForm.lastName),
     middleNames: nullableString(profileForm.middleNames),
     dateOfBirth: localDate(profileForm.dateOfBirth),
     genderCode: nullableString(profileForm.genderCode),
@@ -1389,7 +1399,7 @@ function openQualification(record?: ApplicantQualificationSitting) {
           institutionName: record.institutionName ?? "",
           centreNumber: record.centreNumber ?? "",
           candidateNumber: record.candidateNumber ?? "",
-          yearWritten: record.yearWritten ?? new Date().getFullYear(),
+          yearWritten: record.yearWritten ?? null,
           durationMonths: record.durationMonths ?? null,
           countryId: record.countryId ?? "",
           documentId: record.documentId ?? "",
@@ -1404,7 +1414,7 @@ function openQualification(record?: ApplicantQualificationSitting) {
           institutionName: "",
           centreNumber: "",
           candidateNumber: "",
-          yearWritten: new Date().getFullYear(),
+          yearWritten: null,
           durationMonths: null,
           countryId: "",
           documentId: "",
@@ -1517,7 +1527,12 @@ async function applyDocumentPrefill(documentId: string, qualificationLevel?: str
         qualificationForm.institutionName = fields.schoolOrInstitution.trim();
       }
       const extractedYear = Number(fields.yearWritten);
-      if (Number.isInteger(extractedYear) && extractedYear >= 1900 && extractedYear <= 2100) {
+      if (
+        !qualificationForm.yearWritten &&
+        Number.isInteger(extractedYear) &&
+        extractedYear >= 1900 &&
+        extractedYear <= 2100
+      ) {
         qualificationForm.yearWritten = extractedYear;
       }
       if (typeof fields.centreNumber === "string" && !qualificationForm.centreNumber) {
@@ -1658,51 +1673,12 @@ async function correctIdentityOcrReading(name: IdentityName) {
   }
 }
 
-async function requestOfficialNameCorrection(name: IdentityName) {
-  const correction = identityNameMismatch.value;
-  if (!correction) return;
-  const result = await Swal.fire({
-    title: "Request an official-name correction?",
-    text: "Admissions will compare the registered account name with the uploaded identity document before changing either record.",
-    input: "textarea",
-    inputLabel: "Reason for the correction",
-    inputPlaceholder: "Explain why the registered name needs to be corrected",
-    inputAttributes: { maxlength: "1000" },
-    inputValidator: (value) =>
-      value.trim().length >= 10
-        ? undefined
-        : "Enter at least 10 characters explaining the correction.",
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonText: "Submit correction request",
-    cancelButtonText: "Cancel",
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!result.isConfirmed) return;
-  identityNameCorrectionWorking.value = true;
-  try {
-    identityNameMismatch.value = await api.request<IdentityNameCorrectionSummary>(
-      `/api/admissions/applications/${applicationId.value}/identity-name-correction/request`,
-      {
-        method: "POST",
-        body: {
-          documentId: correction.documentId,
-          firstName: name.firstName,
-          middleNames: name.middleNames,
-          lastName: name.lastName,
-          reason: result.value.trim(),
-        },
-      },
-    );
-    await showSuccess(
-      "Official-name correction requested",
-      "You may continue completing this draft while Admissions reviews the identity evidence.",
-    );
-  } catch (error) {
-    await showError("Correction request could not be submitted", api.errorMessage(error));
-  } finally {
-    identityNameCorrectionWorking.value = false;
-  }
+function useDocumentName(name: IdentityName) {
+  if (!isDraft.value) return;
+  profileForm.firstName = name.firstName;
+  profileForm.middleNames = name.middleNames ?? "";
+  profileForm.lastName = name.lastName;
+  toast.add({ title: "Document details applied", color: "success" });
 }
 
 async function handlePersonalExtractionReady(extraction: { documentId: string }) {
@@ -1786,7 +1762,7 @@ async function saveInlineRecord(): Promise<boolean> {
         institutionName: nullableString(qualificationForm.institutionName),
         centreNumber: nullableString(qualificationForm.centreNumber),
         candidateNumber: nullableString(qualificationForm.candidateNumber),
-        yearWritten: Number(qualificationForm.yearWritten),
+        yearWritten: qualificationForm.yearWritten ? Number(qualificationForm.yearWritten) : null,
         durationMonths: qualificationForm.durationMonths,
         countryId: nullableString(qualificationForm.countryId),
         documentId: qualificationForm.documentId,
@@ -1890,8 +1866,12 @@ async function removeRecord(
 }
 
 async function saveProgrammeChoices(): Promise<boolean> {
-  if (!programmeIds.value.length) {
-    sectionError.value = "Choose at least one programme.";
+  const minimumProgrammeChoices = Math.max(1, activeSection.value?.minimumRecords ?? 1);
+  if (programmeIds.value.length < minimumProgrammeChoices) {
+    sectionError.value =
+      minimumProgrammeChoices === 1
+        ? "Choose at least one programme."
+        : `Choose at least ${minimumProgrammeChoices} distinct Programmes.`;
     return false;
   }
   working.value = true;
@@ -2324,7 +2304,7 @@ function formatStatus(value: string) {
                 :editable="isDraft"
                 @replace="replaceIdentityDocument"
                 @corrected="correctIdentityOcrReading"
-                @request="requestOfficialNameCorrection"
+                @use-document="useDocumentName"
               />
 
               <UAlert
@@ -2370,14 +2350,14 @@ function formatStatus(value: string) {
                     v-model="profileForm.firstName"
                     label="First name"
                     required
-                    readonly
+                    :disabled="!isDraft"
                     :error="fieldErrors['First name']"
                   />
                   <EmhareFormField
                     v-model="profileForm.lastName"
                     label="Last name"
                     required
-                    readonly
+                    :disabled="!isDraft"
                     :error="fieldErrors['Last name']"
                   />
                   <EmhareFormField
@@ -3094,6 +3074,7 @@ function formatStatus(value: string) {
                     <EmhareFormField
                       v-model="qualificationForm.institutionName"
                       label="School or institution"
+                      :required="schoolQualification"
                       :error="fieldErrors['School or institution']"
                     />
                     <EmhareFormField
@@ -3118,11 +3099,13 @@ function formatStatus(value: string) {
                     <EmhareFormField
                       v-model="qualificationForm.centreNumber"
                       label="Centre number"
+                      :required="schoolQualification"
                       :error="fieldErrors['Centre number']"
                     />
                     <EmhareFormField
                       v-model="qualificationForm.candidateNumber"
                       label="Candidate number"
+                      :required="schoolQualification"
                       :error="fieldErrors['Candidate number']"
                     />
                     <EmhareFormField
@@ -3848,7 +3831,7 @@ function formatStatus(value: string) {
               </section>
 
               <section
-                v-if="workspace.employmentHistory.length && (!isDraft || activeSection?.repeatable)"
+                v-if="workspace.employmentHistory.length"
                 class="overflow-hidden rounded-xl border border-muted"
               >
                 <header
@@ -3976,7 +3959,7 @@ function formatStatus(value: string) {
               </section>
 
               <section
-                v-if="workspace.referees.length && (!isDraft || activeSection?.repeatable)"
+                v-if="workspace.referees.length"
                 class="overflow-hidden rounded-xl border border-muted"
               >
                 <header
@@ -4145,8 +4128,8 @@ function formatStatus(value: string) {
                 </header>
                 <div class="divide-y divide-muted">
                   <div
-                    v-for="requirement in workspace.documents.requirements"
-                    :key="requirement.requirementCode"
+                    v-for="requirement in reviewDocumentRequirements"
+                    :key="`${requirement.requirementCode}:${requirement.qualificationSittingId ?? requirement.applicationDocumentId}`"
                     class="flex flex-wrap items-center justify-between gap-4 p-5"
                   >
                     <div>

@@ -25,15 +25,23 @@ import zw.ac.uz.emhare.documentsreporting.upload.domain.model.DocumentOcrExtract
 import zw.ac.uz.emhare.documentsreporting.upload.domain.model.UploadedDocument;
 import zw.ac.uz.emhare.documentsreporting.upload.infrastructure.persistence.DocumentOcrExtractionRepository;
 
-/** Tests queue progress against real PostgreSQL with inaccessible historical uploads. @author Tinashe K */
+/**
+ * Tests queue progress against real PostgreSQL with inaccessible historical uploads. @author
+ * Tinashe K
+ */
 @Testcontainers
 class DocumentOcrQueueRepositoryTest {
-  @Container static final PostgreSQLContainer DATABASE = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+  @Container
+  static final PostgreSQLContainer DATABASE =
+      new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+
   static EntityManagerFactory factory;
 
   @BeforeAll
   static void configurePersistence() {
-    var dataSource = new DriverManagerDataSource(DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
+    var dataSource =
+        new DriverManagerDataSource(
+            DATABASE.getJdbcUrl(), DATABASE.getUsername(), DATABASE.getPassword());
     Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
     var configuration = new LocalContainerEntityManagerFactoryBean();
     configuration.setDataSource(dataSource);
@@ -44,7 +52,10 @@ class DocumentOcrQueueRepositoryTest {
     factory = configuration.getObject();
   }
 
-  @AfterAll static void closePersistence() { if (factory != null) factory.close(); }
+  @AfterAll
+  static void closePersistence() {
+    if (factory != null) factory.close();
+  }
 
   @Test
   void skipsMissingAndSoftDeletedUploadsWithoutStarvingTheNextDocument() {
@@ -54,24 +65,68 @@ class DocumentOcrQueueRepositoryTest {
       var orphan = queue(entityManager, now.minusSeconds(60));
       var deleted = queue(entityManager, now.minusSeconds(50));
       var ready = queue(entityManager, now.minusSeconds(40));
+      queue(entityManager, now.plusSeconds(300));
       entityManager.flush();
       UUID readyId = ready.getId();
-      entityManager.createNativeQuery("set local session_replication_role = replica").executeUpdate();
-      entityManager.createNativeQuery("delete from uploaded_documents where id = :id")
-          .setParameter("id", orphan.getUploadedDocument().getId()).executeUpdate();
-      entityManager.createNativeQuery("update uploaded_documents set deleted_at = now(), deleted_by_user_id = :actor where id = :id")
-          .setParameter("actor", UUID.randomUUID()).setParameter("id", deleted.getUploadedDocument().getId()).executeUpdate();
+      entityManager
+          .createNativeQuery("set local session_replication_role = replica")
+          .executeUpdate();
+      entityManager
+          .createNativeQuery("delete from uploaded_documents where id = :id")
+          .setParameter("id", orphan.getUploadedDocument().getId())
+          .executeUpdate();
+      entityManager
+          .createNativeQuery(
+              "update uploaded_documents set deleted_at = now(), deleted_by_user_id = :actor where id = :id")
+          .setParameter("actor", UUID.randomUUID())
+          .setParameter("id", deleted.getUploadedDocument().getId())
+          .executeUpdate();
+      entityManager.getTransaction().commit();
       entityManager.clear();
-      var repository = new JpaRepositoryFactory(entityManager).getRepository(DocumentOcrExtractionRepository.class);
-      var selected = repository.findFirstByStatusAndNextAttemptAtLessThanEqualAndDeletedAtIsNullOrderByQueuedAtAsc(DocumentOcrStatus.QUEUED, now).orElseThrow();
+      entityManager.getTransaction().begin();
+      var repository =
+          new JpaRepositoryFactory(entityManager)
+              .getRepository(DocumentOcrExtractionRepository.class);
+      var selected =
+          repository
+              .findFirstByStatusAndNextAttemptAtLessThanEqualAndDeletedAtIsNullOrderByQueuedAtAsc(
+                  DocumentOcrStatus.QUEUED, now)
+              .orElseThrow();
       assertThat(selected.getId()).isEqualTo(readyId);
       assertThat(selected.getUploadedDocument().getOriginalFileName()).isEqualTo("identity.pdf");
+      try (EntityManager concurrentWorker = factory.createEntityManager()) {
+        concurrentWorker.getTransaction().begin();
+        concurrentWorker.createNativeQuery("set local lock_timeout = '2s'").executeUpdate();
+        var concurrentRepository =
+            new JpaRepositoryFactory(concurrentWorker)
+                .getRepository(DocumentOcrExtractionRepository.class);
+        assertThat(
+                concurrentRepository
+                    .findFirstByStatusAndNextAttemptAtLessThanEqualAndDeletedAtIsNullOrderByQueuedAtAsc(
+                        DocumentOcrStatus.QUEUED, now))
+            .isEmpty();
+        concurrentWorker.getTransaction().rollback();
+      }
       entityManager.getTransaction().rollback();
     }
   }
 
   private DocumentOcrExtraction queue(EntityManager entityManager, Instant at) {
-    var document = new UploadedDocument(UploadedDocument.OwnerType.APPLICATION, UUID.randomUUID(), "IDENTITY_DOCUMENT", "identity.pdf", "test", UUID.randomUUID().toString(), null, "application/pdf", 10, "a".repeat(64), UUID.randomUUID(), at, null);
+    var document =
+        new UploadedDocument(
+            UploadedDocument.OwnerType.APPLICATION,
+            UUID.randomUUID(),
+            "IDENTITY_DOCUMENT",
+            "identity.pdf",
+            "test",
+            UUID.randomUUID().toString(),
+            null,
+            "application/pdf",
+            10,
+            "a".repeat(64),
+            UUID.randomUUID(),
+            at,
+            null);
     timestamps(document, at);
     entityManager.persist(document);
     var extraction = new DocumentOcrExtraction(document, "TEST", "1", at);
@@ -79,6 +134,7 @@ class DocumentOcrQueueRepositoryTest {
     entityManager.persist(extraction);
     return extraction;
   }
+
   private void timestamps(AuditableEntity entity, Instant at) {
     ReflectionTestUtils.setField(entity, "createdAt", at);
     ReflectionTestUtils.setField(entity, "updatedAt", at);

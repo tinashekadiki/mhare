@@ -64,6 +64,10 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
   private int choiceRank;
 
   @Enumerated(EnumType.STRING)
+  @Column(name = "choice_source", nullable = false, length = 30)
+  private ProgrammeChoiceSource choiceSource;
+
+  @Enumerated(EnumType.STRING)
   @Column(name = "choice_status", nullable = false, length = 30)
   private ProgrammeChoiceStatus choiceStatus;
 
@@ -88,7 +92,16 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
     this.programmeVersionCode = programmeSelection.programmeVersionCode();
     this.catalogueSnapshotStatus = "VALIDATED";
     this.choiceRank = choiceRank;
+    this.choiceSource = ProgrammeChoiceSource.APPLICANT_CHOICE;
     this.choiceStatus = ProgrammeChoiceStatus.PENDING;
+  }
+
+  public static ApplicationProgrammeChoice admissionsReassignment(
+      Application application, ProgrammeSelectionSnapshot programmeSelection, int choiceRank) {
+    ApplicationProgrammeChoice choice =
+        new ApplicationProgrammeChoice(application, programmeSelection, choiceRank);
+    choice.choiceSource = ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT;
+    return choice;
   }
 
   public Application getApplication() {
@@ -101,6 +114,10 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
 
   public int getChoiceRank() {
     return choiceRank;
+  }
+
+  public ProgrammeChoiceSource getChoiceSource() {
+    return choiceSource;
   }
 
   public UUID getProgrammeVersionId() {

@@ -77,6 +77,17 @@ function button(label: string) {
 }
 describe("shared record drawer accessibility and action contract", () => {
   it.each([
+    ["contained", "max-w-6xl"],
+    ["full", "max-w-none"],
+  ])("aligns the page header, body and footer at %s width", async (pageWidth, expected) => {
+    await render("page", { pageWidth });
+    for (const section of ["header", "main", "footer"]) {
+      const container = workspace.querySelector(`${section} > div`)!;
+      expect(container.classList.contains("w-full")).toBe(true);
+      expect(container.classList.contains(expected)).toBe(true);
+    }
+  });
+  it.each([
     ["md", "30rem"],
     ["lg", "38rem"],
     ["xl", "52rem"],

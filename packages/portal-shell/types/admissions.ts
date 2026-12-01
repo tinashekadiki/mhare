@@ -125,6 +125,7 @@ export type AdmissionsProgrammeChoiceSummary = {
   owningAcademicUnitName: string;
   programmeVersionCode: string;
   choiceRank: number;
+  choiceSource?: "APPLICANT_CHOICE" | "ADMISSIONS_REASSIGNMENT";
   choiceStatus: string;
   evaluationSummary: string | null;
   decisionReason: string | null;
@@ -460,12 +461,28 @@ export type ApplicationRouteOption = {
 
 export type ApplicationDocumentState = "MISSING" | "PENDING" | "VERIFIED" | "REJECTED";
 
+export type ApplicationDocumentEvidence = Pick<
+  ApplicationDocumentRequirementState,
+  | "state"
+  | "documentId"
+  | "fileName"
+  | "mimeType"
+  | "checksumSha256"
+  | "linkedAt"
+  | "verifiedByUserId"
+  | "verifiedAt"
+  | "rejectionReason"
+  | "documentVersion"
+  | "version"
+> & { label: string; qualificationSittingId: string };
+
 export type ApplicationDocumentRequirementState = {
   requirementCode: string;
   requirementName: string;
   required: boolean;
   captureSectionCode: string;
   applicantCategoryCodes: string[];
+  evidenceDocuments?: ApplicationDocumentEvidence[];
   state: ApplicationDocumentState;
   applicationDocumentId: string | null;
   documentId: string | null;
@@ -814,6 +831,15 @@ export type AdmissionsWorkItemCase = {
     reason: string;
     changedByUserId: string;
     changedAt: string;
+  }>;
+  reassignmentHistory?: Array<{
+    id: string;
+    rejectedProgrammeChoiceId: string;
+    selectedProgrammeChoiceId: string | null;
+    outcome: "LOWER_PREFERENCE" | "INSTITUTION_ALTERNATIVE" | "APPLICATION_REJECTED";
+    evidenceJson: string;
+    routedByUserId: string;
+    routedAt: string;
   }>;
   blockers: string[];
   availableActions: string[];

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 import Swal from "sweetalert2";
 import type {
   ApplicantApplicationWorkspace,
@@ -36,6 +37,7 @@ const loadingDocumentPreview = ref(false);
 const documentPreviewError = ref("");
 const downloadingDocument = ref(false);
 const savingDocumentDecision = ref(false);
+const verifyingAllDetails = ref(false);
 const savingQualificationId = ref<string | null>(null);
 const openingOfferDocument = ref(false);
 const offerDocumentPollIntervalMs = 500;
@@ -65,6 +67,9 @@ const returnToWorkflowPath = computed(() =>
 );
 
 const application = computed(() => workspace.value?.application ?? null);
+const reviewDocumentRequirements = computed(() =>
+  expandDocumentEvidence(workspace.value?.documents.requirements ?? []),
+);
 const profile = computed(() => workspace.value?.profile ?? null);
 const identityNameCorrection = computed(() => workspace.value?.identityNameCorrection ?? null);
 const completedSections = computed(
@@ -75,9 +80,10 @@ const completedSections = computed(
 const documentCounts = computed(() => {
   const register = workspace.value?.documents;
   return {
-    total: register?.requirements.length ?? 0,
-    uploaded:
-      register?.requirements.filter((requirement) => Boolean(requirement.documentId)).length ?? 0,
+    total: reviewDocumentRequirements.value.length,
+    uploaded: reviewDocumentRequirements.value.filter((requirement) =>
+      Boolean(requirement.documentId),
+    ).length,
     pending: register?.pendingRequirementCodes.length ?? 0,
     missing: register?.missingRequirementCodes.length ?? 0,
     rejected: register?.rejectedRequirementCodes.length ?? 0,
@@ -103,6 +109,32 @@ const qualificationsAwaitingDecision = computed(
       (qualification) => qualification.verificationStatus === "CAPTURED",
     ) ?? [],
 );
+const applicationDetailsComplete = computed(
+  () =>
+    workspace.value?.readyForSubmission ||
+    (application.value?.status !== "DRAFT" &&
+      workspace.value?.workflowProgress.stages.some(
+        (stage) => stage.code === "VERIFICATION" && stage.state === "COMPLETED",
+      )),
+);
+const pendingVerificationDocuments = computed(() =>
+  Array.from(
+    new Map(
+      reviewDocumentRequirements.value
+        .filter((document) => document.state === "PENDING" && document.documentId)
+        .map((document) => [document.documentId, document]),
+    ).values(),
+  ),
+);
+const canVerifyAllDetails = computed(
+  () =>
+    !isAcademicRecommendationProfile.value &&
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") &&
+    ["SUBMITTED", "UNDER_REVIEW"].includes(application.value?.status ?? "") &&
+    (pendingVerificationDocuments.value.length > 0 ||
+      qualificationsAwaitingDecision.value.length > 0),
+);
+
 const programmeRequirementsRoute = computed(() => ({
   path: "/operations/programme-requirements",
   query: {
@@ -169,6 +201,13 @@ const currentChoiceId = computed(
     "",
 );
 const can = (action: string) => workItem.value?.availableActions.includes(action) ?? false;
+const reassignmentHistory = computed(() => workItem.value?.reassignmentHistory ?? []);
+
+function programmeChoiceLabel(choiceId: string | null) {
+  if (!choiceId) return "No programme selected";
+  const choice = application.value?.programmeChoices.find((candidate) => candidate.id === choiceId);
+  return choice ? `${choice.programmeCode} · ${choice.programmeName}` : "Recorded programme choice";
+}
 
 async function runWorkflowAction(path: string, body?: Record<string, unknown>) {
   workflowActionLoading.value = true;
@@ -409,6 +448,65 @@ async function retryOfferEmail() {
     });
 }
 
+async function recheckVerification() {
+  await runWorkflowAction(
+    `/api/admissions/applications/${applicationId.value}/verification/recheck`,
+  );
+}
+
+async function verifyAllDetails() {
+  if (!canVerifyAllDetails.value || verifyingAllDetails.value) return;
+  const documents = [...pendingVerificationDocuments.value];
+  const qualifications = [...qualificationsAwaitingDecision.value];
+  const result = await Swal.fire({
+    title: "Verify all details for this applicant?",
+    text: `Confirm you have reviewed the applicant's details, uploaded evidence and captured results. This verifies ${documents.length} pending document(s) and ${qualifications.length} qualification sitting(s). Missing or rejected evidence, payment and duplicate checks are not overridden.`,
+    input: "textarea",
+    inputLabel: "Verification note (optional)",
+    inputAttributes: { maxlength: "500" },
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: "Verify all details",
+    confirmButtonColor: "var(--color-uzazure-600)",
+  });
+  if (!result.isConfirmed) return;
+  const reason = String(result.value ?? "").trim() || null;
+  verifyingAllDetails.value = true;
+  try {
+    for (const document of documents) {
+      await api.request(`/api/documents/uploads/${document.documentId}/verify`, {
+        method: "POST",
+        body: { expectedVersion: document.documentVersion, comment: reason },
+      });
+    }
+    for (const qualification of qualifications) {
+      await api.request(
+        `/api/admissions/applications/${applicationId.value}/qualifications/${qualification.id}/decision`,
+        {
+          method: "POST",
+          body: { decision: "VERIFIED", reason, expectedVersion: qualification.version },
+        },
+      );
+    }
+    await api.request(`/api/admissions/applications/${applicationId.value}/verification/recheck`, {
+      method: "POST",
+    });
+    await loadApplication({ background: true });
+    await showSuccess(
+      "Details verified",
+      "Verification decisions have been saved. The current stage and any remaining blockers are shown on this case.",
+    );
+  } catch (error) {
+    await loadApplication({ background: true });
+    await showError(
+      "Verification could not be completed",
+      `${api.errorMessage(error)} Any completed decisions are retained; review the remaining items before retrying.`,
+    );
+  } finally {
+    verifyingAllDetails.value = false;
+  }
+}
+
 async function recordQualificationDecision(
   qualification: Pick<ApplicantQualificationSitting, "id" | "level" | "version">,
   decision: "VERIFIED" | "REJECTED",
@@ -499,7 +597,7 @@ async function openOfferDocument(disposition: "inline" | "attachment") {
 }
 
 function synchronizeSelectedDocument(preferredDocumentId?: string | null) {
-  const requirements = workspace.value?.documents.requirements ?? [];
+  const requirements = reviewDocumentRequirements.value;
   const currentDocumentId = preferredDocumentId ?? selectedDocument.value?.documentId;
   const nextDocument =
     requirements.find((requirement) => requirement.documentId === currentDocumentId) ??
@@ -723,7 +821,7 @@ async function refreshDocumentProjection(
 ) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     await loadApplication({ background: true, preferredDocumentId: documentId });
-    const projectedDocument = workspace.value?.documents.requirements.find(
+    const projectedDocument = reviewDocumentRequirements.value.find(
       (requirement) => requirement.documentId === documentId,
     );
     if (projectedDocument?.state === expectedState) return;
@@ -1130,6 +1228,29 @@ function formatDateTime(value: string | null | undefined) {
               tone="info"
             />
           </div>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <UButton
+              v-if="canVerifyAllDetails"
+              label="Verify all details"
+              icon="i-lucide-list-checks"
+              :loading="verifyingAllDetails"
+              :disabled="savingDocumentDecision || Boolean(savingQualificationId)"
+              @click="verifyAllDetails"
+            />
+            <UButton
+              v-if="
+                ['SUBMITTED', 'UNDER_REVIEW', 'ELIGIBLE'].includes(application.status) &&
+                auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') &&
+                !isAcademicRecommendationProfile
+              "
+              label="Recheck progression"
+              icon="i-lucide-refresh-cw"
+              variant="outline"
+              :loading="workflowActionLoading"
+              :disabled="verifyingAllDetails"
+              @click="recheckVerification"
+            />
+          </div>
           <div
             v-if="recordedEligibility"
             class="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4"
@@ -1158,8 +1279,8 @@ function formatDateTime(value: string | null | undefined) {
             color="info"
             variant="soft"
             icon="i-lucide-loader-circle"
-            title="Review starts automatically"
-            description="Once payment, documents, qualifications and duplicate checks are clear, this application moves to the next action without a manual hand-off."
+            title="Automatic progression pending"
+            description="If this stage remains unchanged after verification, recheck progression to retry the transition and display any service error."
           />
           <UAlert
             v-if="workItem.blockers.length"
@@ -1327,9 +1448,9 @@ function formatDateTime(value: string | null | undefined) {
                   </div>
                   <EmhareStatusPill
                     :label="
-                      workspace.readyForSubmission ? 'Application complete' : 'Attention required'
+                      applicationDetailsComplete ? 'Application complete' : 'Attention required'
                     "
-                    :tone="workspace.readyForSubmission ? 'success' : 'warning'"
+                    :tone="applicationDetailsComplete ? 'success' : 'warning'"
                   />
                 </div>
 
@@ -1446,6 +1567,14 @@ function formatDateTime(value: string | null | undefined) {
                       <p class="font-medium text-highlighted">
                         {{ choice.programmeCode }} · {{ choice.programmeName }}
                       </p>
+                      <UBadge
+                        v-if="choice.choiceSource === 'ADMISSIONS_REASSIGNMENT'"
+                        label="Admissions reassignment"
+                        color="primary"
+                        variant="soft"
+                        size="sm"
+                        class="mt-1"
+                      />
                       <p class="mt-1 text-sm text-muted">
                         {{ choice.awardName }} · {{ choice.owningAcademicUnitName }}
                       </p>
@@ -1468,6 +1597,55 @@ function formatDateTime(value: string | null | undefined) {
                   title="No programme choices"
                   description="The applicant has not recorded a programme choice."
                 />
+              </UCard>
+            </section>
+
+            <section
+              v-if="reassignmentHistory.length"
+              aria-labelledby="reassignment-history-heading"
+            >
+              <UCard :ui="{ body: 'p-5 sm:p-5' }">
+                <div class="flex items-center gap-2">
+                  <UIcon name="i-lucide-route" class="size-5 text-primary" />
+                  <h2
+                    id="reassignment-history-heading"
+                    class="text-lg font-semibold text-highlighted"
+                  >
+                    Programme reassignment history
+                  </h2>
+                </div>
+                <p class="mt-1 text-sm text-muted">
+                  Capacity, eligibility and academic-proximity routing recorded after an approved
+                  rejection.
+                </p>
+                <div class="mt-4 space-y-3">
+                  <article
+                    v-for="event in reassignmentHistory"
+                    :key="event.id"
+                    class="rounded-lg border border-muted p-4"
+                  >
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p class="font-medium text-highlighted">
+                          {{ formatStatus(event.outcome) }}
+                        </p>
+                        <p class="mt-1 text-sm text-muted">
+                          {{ programmeChoiceLabel(event.selectedProgrammeChoiceId) }}
+                        </p>
+                      </div>
+                      <EmhareStatusPill
+                        :label="
+                          event.outcome === 'APPLICATION_REJECTED' ? 'No placement' : 'Routed'
+                        "
+                        :tone="event.outcome === 'APPLICATION_REJECTED' ? 'error' : 'success'"
+                      />
+                    </div>
+                    <p class="mt-3 text-xs text-muted">
+                      ADR-0020 · {{ formatDateTime(event.routedAt) }} · actor
+                      {{ event.routedByUserId }}
+                    </p>
+                  </article>
+                </div>
               </UCard>
             </section>
 
@@ -1533,6 +1711,7 @@ function formatDateTime(value: string | null | undefined) {
                             color="primary"
                             size="xs"
                             :loading="savingQualificationId === qualification.id"
+                            :disabled="verifyingAllDetails"
                             @click="
                               recordQualificationDecision(qualification, 'VERIFIED')
                             " /><UButton
@@ -1542,6 +1721,7 @@ function formatDateTime(value: string | null | undefined) {
                             variant="outline"
                             size="xs"
                             :loading="savingQualificationId === qualification.id"
+                            :disabled="verifyingAllDetails"
                             @click="recordQualificationDecision(qualification, 'REJECTED')"
                         /></template>
                       </div>
@@ -1870,8 +2050,8 @@ function formatDateTime(value: string | null | undefined) {
                 class="max-h-60 overflow-y-auto border-b border-muted p-2"
               >
                 <button
-                  v-for="requirement in workspace.documents.requirements"
-                  :key="requirement.requirementCode"
+                  v-for="requirement in reviewDocumentRequirements"
+                  :key="`${requirement.requirementCode}:${requirement.qualificationSittingId ?? requirement.applicationDocumentId}`"
                   type="button"
                   class="flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   :class="
@@ -1928,6 +2108,7 @@ function formatDateTime(value: string | null | undefined) {
                       variant="soft"
                       size="xs"
                       :loading="savingDocumentDecision"
+                      :disabled="verifyingAllDetails"
                       @click="verifySelectedDocument"
                     />
                     <UButton
@@ -1939,7 +2120,7 @@ function formatDateTime(value: string | null | undefined) {
                       color="error"
                       variant="soft"
                       size="xs"
-                      :disabled="savingDocumentDecision"
+                      :disabled="savingDocumentDecision || verifyingAllDetails"
                       @click="rejectSelectedDocument"
                     />
                     <UButton

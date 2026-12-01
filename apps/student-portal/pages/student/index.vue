@@ -2,6 +2,7 @@
 definePageMeta({ public: false });
 
 import type { TableColumn } from "@nuxt/ui";
+import Swal from "sweetalert2";
 import type {
   AcademicPeriodSummary,
   AcademicSetupOverview,
@@ -9,10 +10,16 @@ import type {
 } from "@emhare/portal-shell/types/academic";
 import type {
   RegisteredModuleSummary,
+  RegistrationAccessSummary,
   RegistrationSummary,
+  StudentIdentityCardSummary,
   StudentProgrammeEnrolmentSummary,
   StudentWorkspaceSummary,
 } from "@emhare/portal-shell/types/student-records";
+import type {
+  OfficialDocumentDownload,
+  UploadedDocumentSummary,
+} from "@emhare/portal-shell/types/documents";
 
 const auth = useEmhareAuth();
 const api = useEmhareApi();
@@ -26,14 +33,22 @@ const loading = ref(true);
 const loadError = ref("");
 const workspace = ref<StudentWorkspaceSummary | null>(null);
 const registrations = ref<RegistrationSummary[]>([]);
+const identityCards = ref<StudentIdentityCardSummary[]>([]);
+const portraitDocuments = ref<UploadedDocumentSummary[]>([]);
 const academicOverview = ref<AcademicSetupOverview | null>(null);
 const registrationDrawerOpen = ref(false);
+const profileDrawerOpen = ref(false);
 const registrationDetailsOpen = ref(false);
 const selectedRegistration = ref<RegistrationSummary | null>(null);
 const registrationCatalogue = ref<RegistrationCatalogue | null>(null);
+const registrationAccess = ref<RegistrationAccessSummary | null>(null);
 const loadingCatalogue = ref(false);
 const savingRegistration = ref(false);
+const savingProfile = ref(false);
+const identityCardWorking = ref(false);
+const portraitFile = ref<File | null>(null);
 const submittingRegistrationId = ref<string | null>(null);
+const refreshingClearanceId = ref<string | null>(null);
 const registrationFormError = ref("");
 const catalogueRequestSequence = ref(0);
 
@@ -45,8 +60,26 @@ const registrationForm = reactive({
   selectedElectiveCurriculumModuleIds: [] as string[],
 });
 
+const profileForm = reactive({
+  primaryPhone: "",
+  postalAddress: "",
+  residentialAddress: "",
+  emergencyContactName: "",
+  emergencyContactRelationship: "",
+  emergencyContactPhone: "",
+  emergencyContactEmail: "",
+  nextOfKinName: "",
+  nextOfKinRelationship: "",
+  nextOfKinPhone: "",
+  nextOfKinEmail: "",
+  nextOfKinAddress: "",
+  medicalInformation: "",
+});
+
 const sectionItems = [
   { label: "Overview", value: "OVERVIEW", icon: "i-lucide-layout-dashboard" },
+  { label: "My profile", value: "PROFILE", icon: "i-lucide-contact-round" },
+  { label: "My ID card", value: "IDENTITY_CARD", icon: "i-lucide-id-card" },
   { label: "Registrations", value: "REGISTRATIONS", icon: "i-lucide-clipboard-check" },
   { label: "My Modules", value: "MODULES", icon: "i-lucide-book-open-check" },
 ];
@@ -106,8 +139,23 @@ const openAcademicPeriods = computed(() =>
     .filter((period) => period.status === "OPEN")
     .sort((left, right) => left.startDate.localeCompare(right.startDate)),
 );
+const availableAcademicPeriods = computed(() => {
+  return availableAcademicPeriodsFor(registrationForm.programmeEnrolmentId);
+});
+function availableAcademicPeriodsFor(programmeEnrolmentId?: string) {
+  const registeredPeriodIds = new Set(
+    registrations.value
+      .filter(
+        (registration) =>
+          registration.programmeEnrolmentId === programmeEnrolmentId &&
+          registration.status !== "CANCELLED",
+      )
+      .map((registration) => registration.academicPeriodId),
+  );
+  return openAcademicPeriods.value.filter((period) => !registeredPeriodIds.has(period.id));
+}
 const academicPeriodItems = computed(() =>
-  openAcademicPeriods.value.map((period) => ({
+  availableAcademicPeriods.value.map((period) => ({
     label: `${period.code} · ${period.name}`,
     value: period.id,
     description: `${formatDate(period.startDate)} – ${formatDate(period.endDate)}`,
@@ -139,6 +187,7 @@ const registrationFormReady = computed(() =>
     registrationForm.academicPeriodId &&
     registrationCatalogue.value &&
     registrationCatalogue.value.modules.length &&
+    registrationAccess.value?.allowed &&
     !loadingCatalogue.value,
   ),
 );
@@ -146,8 +195,12 @@ const registrationStartGuidance = computed(() => {
   const instructions: string[] = [];
   if (!activeEnrolments.value.length)
     instructions.push("Registry must activate your programme enrolment before you can register.");
-  if (!openAcademicPeriods.value.length)
-    instructions.push("Registry must open an academic period for student registration.");
+  if (!availableAcademicPeriods.value.length)
+    instructions.push(
+      openAcademicPeriods.value.length
+        ? "You already have a registration for every open academic period."
+        : "Registry must open an academic period for student registration.",
+    );
   return instructions;
 });
 const registrationFormGuidance = computed(() => {
@@ -161,6 +214,8 @@ const registrationFormGuidance = computed(() => {
     instructions.push(
       "Registry must attach active Modules to the applicable approved curriculum version.",
     );
+  if (registrationAccess.value && !registrationAccess.value.allowed)
+    instructions.push(registrationAccess.value.explanation);
   return instructions;
 });
 const latestConfirmedRegistration = computed(
@@ -171,6 +226,22 @@ const totalConfirmedCredits = computed(() =>
   registrations.value
     .filter((registration) => registration.status === "CONFIRMED")
     .reduce((total, registration) => total + Number(registration.totalCredits), 0),
+);
+const currentIdentityCard = computed(() =>
+  identityCards.value.find((card) => ["REQUESTED", "GENERATING", "ISSUED"].includes(card.status)),
+);
+const latestIdentityCard = computed(() => identityCards.value[0] ?? null);
+const verifiedPortrait = computed(() =>
+  portraitDocuments.value.find(
+    (document) =>
+      document.documentTypeCode === "STUDENT_PHOTO" && document.verificationStatus === "VERIFIED",
+  ),
+);
+const pendingPortrait = computed(() =>
+  portraitDocuments.value.find(
+    (document) =>
+      document.documentTypeCode === "STUDENT_PHOTO" && document.verificationStatus === "PENDING",
+  ),
 );
 
 onMounted(loadWorkspace);
@@ -201,6 +272,16 @@ async function loadWorkspace() {
     workspace.value = studentWorkspace;
     registrations.value = ownedRegistrations;
     academicOverview.value = overview;
+    const [cards, portraits] = await Promise.all([
+      api.request<StudentIdentityCardSummary[]>("/api/student-records/identity-cards/mine"),
+      api.request<UploadedDocumentSummary[]>(
+        `/api/documents/uploads?ownerType=STUDENT&ownerId=${encodeURIComponent(studentWorkspace.id)}`,
+      ),
+    ]);
+    identityCards.value = cards;
+    portraitDocuments.value = portraits.filter(
+      (document) => document.documentTypeCode === "STUDENT_PHOTO",
+    );
   } catch (error) {
     loadError.value = api.errorMessage(error, "The student workspace could not be loaded.");
   } finally {
@@ -208,9 +289,209 @@ async function loadWorkspace() {
   }
 }
 
+function capturePortraitFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  portraitFile.value = input.files?.[0] ?? null;
+}
+
+async function uploadPortrait() {
+  if (!workspace.value || !portraitFile.value) return;
+  identityCardWorking.value = true;
+  try {
+    const rejectedPortrait = portraitDocuments.value.find(
+      (document) =>
+        document.documentTypeCode === "STUDENT_PHOTO" && document.verificationStatus === "REJECTED",
+    );
+    const body = new FormData();
+    body.append("ownerType", "STUDENT");
+    body.append("ownerId", workspace.value.id);
+    body.append("documentTypeCode", "STUDENT_PHOTO");
+    if (rejectedPortrait) body.append("replacesDocumentId", rejectedPortrait.id);
+    body.append("file", portraitFile.value);
+    await api.request<UploadedDocumentSummary>("/api/documents/uploads", {
+      method: "POST",
+      body,
+    });
+    portraitFile.value = null;
+    await loadWorkspace();
+    await Swal.fire({
+      icon: "success",
+      title: "Portrait uploaded",
+      text: "Documents staff must verify the portrait before it can be linked to your official card.",
+      confirmButtonColor: "#005baa",
+    });
+  } catch (error) {
+    await showError("Portrait could not be uploaded", api.errorMessage(error));
+  } finally {
+    identityCardWorking.value = false;
+  }
+}
+
+async function linkVerifiedPortrait() {
+  if (!workspace.value || !verifiedPortrait.value) return;
+  identityCardWorking.value = true;
+  try {
+    workspace.value = await api.request<StudentWorkspaceSummary>("/api/student-records/me/photo", {
+      method: "PUT",
+      body: {
+        photoDocumentId: verifiedPortrait.value.id,
+        expectedVersion: workspace.value.version ?? 0,
+      },
+    });
+    toast.add({
+      title: "Verified portrait linked",
+      description: "You can now request your official student identity card.",
+      color: "success",
+      icon: "i-lucide-user-round-check",
+    });
+  } catch (error) {
+    await showError("Portrait could not be linked", api.errorMessage(error));
+  } finally {
+    identityCardWorking.value = false;
+  }
+}
+
+async function requestIdentityCard() {
+  if (!workspace.value || !workspace.value.photoDocumentId || currentIdentityCard.value) return;
+  const confirmed = await confirmAction({
+    title: "Request an official student identity card?",
+    text: "A duplex PDF card will be generated from your verified portrait and current programme record.",
+    confirmButtonText: "Request ID card",
+    icon: "question",
+  });
+  if (!confirmed) return;
+  identityCardWorking.value = true;
+  try {
+    const created = await api.request<StudentIdentityCardSummary>(
+      "/api/student-records/identity-cards/mine",
+      { method: "POST", body: { reason: "Student requested first or replacement issue." } },
+    );
+    identityCards.value = [created, ...identityCards.value];
+    toast.add({
+      title: "Identity card requested",
+      description: "Documents and Reporting is generating the official PDF.",
+      color: "success",
+      icon: "i-lucide-id-card",
+    });
+  } catch (error) {
+    await showError("Identity card could not be requested", api.errorMessage(error));
+  } finally {
+    identityCardWorking.value = false;
+  }
+}
+
+async function downloadIdentityCard(card: StudentIdentityCardSummary) {
+  if (!card.generatedDocumentId) return;
+  identityCardWorking.value = true;
+  try {
+    const download = await api.request<OfficialDocumentDownload>(
+      `/api/documents/${card.generatedDocumentId}/student-download?disposition=inline`,
+    );
+    window.open(download.downloadUrl, "_blank", "noopener,noreferrer");
+  } catch (error) {
+    await showError("Identity card could not be opened", api.errorMessage(error));
+  } finally {
+    identityCardWorking.value = false;
+  }
+}
+
+async function reportIdentityCardUnavailable(card: StudentIdentityCardSummary) {
+  const statusResult = await Swal.fire({
+    icon: "warning",
+    title: "Report card unavailable",
+    input: "select",
+    inputOptions: { LOST: "Lost", STOLEN: "Stolen" },
+    inputPlaceholder: "Select what happened",
+    showCancelButton: true,
+    confirmButtonText: "Continue",
+    confirmButtonColor: "#b42318",
+    inputValidator: (value) => (!value ? "Select lost or stolen." : undefined),
+  });
+  if (!statusResult.isConfirmed || !statusResult.value) return;
+  const reasonResult = await Swal.fire({
+    icon: "warning",
+    title: `Report card ${String(statusResult.value).toLowerCase()}`,
+    input: "textarea",
+    inputLabel: "What happened?",
+    inputPlaceholder: "Record when and where the card became unavailable",
+    showCancelButton: true,
+    confirmButtonText: "Report and invalidate card",
+    confirmButtonColor: "#b42318",
+    inputValidator: (value) => (!value?.trim() ? "A reason is required." : undefined),
+  });
+  if (!reasonResult.isConfirmed || !reasonResult.value?.trim()) return;
+  identityCardWorking.value = true;
+  try {
+    const updated = await api.request<StudentIdentityCardSummary>(
+      `/api/student-records/identity-cards/mine/${card.id}/unavailable`,
+      {
+        method: "POST",
+        body: { status: statusResult.value, reason: reasonResult.value.trim() },
+      },
+    );
+    const index = identityCards.value.findIndex((item) => item.id === updated.id);
+    if (index >= 0) identityCards.value.splice(index, 1, updated);
+    await Swal.fire({
+      icon: "success",
+      title: "Card invalidated",
+      text: "You may now request a replacement card with a new version number.",
+      confirmButtonColor: "#005baa",
+    });
+  } catch (error) {
+    await showError("Card could not be reported", api.errorMessage(error));
+  } finally {
+    identityCardWorking.value = false;
+  }
+}
+
+function openProfileDrawer() {
+  if (!workspace.value) return;
+  Object.assign(profileForm, {
+    primaryPhone: workspace.value.primaryPhone ?? "",
+    postalAddress: workspace.value.postalAddress ?? "",
+    residentialAddress: workspace.value.residentialAddress ?? "",
+    emergencyContactName: workspace.value.emergencyContactName ?? "",
+    emergencyContactRelationship: workspace.value.emergencyContactRelationship ?? "",
+    emergencyContactPhone: workspace.value.emergencyContactPhone ?? "",
+    emergencyContactEmail: workspace.value.emergencyContactEmail ?? "",
+    nextOfKinName: workspace.value.nextOfKinName ?? "",
+    nextOfKinRelationship: workspace.value.nextOfKinRelationship ?? "",
+    nextOfKinPhone: workspace.value.nextOfKinPhone ?? "",
+    nextOfKinEmail: workspace.value.nextOfKinEmail ?? "",
+    nextOfKinAddress: workspace.value.nextOfKinAddress ?? "",
+    medicalInformation: workspace.value.medicalInformation ?? "",
+  });
+  profileDrawerOpen.value = true;
+}
+
+async function saveProfile() {
+  if (!workspace.value) return;
+  savingProfile.value = true;
+  try {
+    workspace.value = await api.request<StudentWorkspaceSummary>(
+      "/api/student-records/me/profile",
+      {
+        method: "PUT",
+        body: { ...profileForm, expectedVersion: workspace.value.version ?? 0 },
+      },
+    );
+    profileDrawerOpen.value = false;
+    toast.add({
+      title: "Student profile updated",
+      description: "Your contact, emergency, next-of-kin, and wellbeing details were saved.",
+      color: "success",
+      icon: "i-lucide-badge-check",
+    });
+  } catch (error) {
+    await showError("Profile could not be updated", api.errorMessage(error));
+  } finally {
+    savingProfile.value = false;
+  }
+}
+
 function openRegistrationDrawer() {
   const firstEnrolment = activeEnrolments.value[0];
-  const firstPeriod = currentOrNextOpenPeriod(openAcademicPeriods.value);
+  const firstPeriod = currentOrNextOpenPeriod(availableAcademicPeriodsFor(firstEnrolment?.id));
   const nextPeriodNumber = nextProgrammePeriodNumber(firstEnrolment?.id);
   const nextStudyStage = fromInternalPeriod(nextPeriodNumber);
   Object.assign(registrationForm, {
@@ -221,6 +502,7 @@ function openRegistrationDrawer() {
     selectedElectiveCurriculumModuleIds: [],
   });
   registrationCatalogue.value = null;
+  registrationAccess.value = null;
   registrationFormError.value = "";
   registrationDrawerOpen.value = true;
 }
@@ -247,17 +529,24 @@ function fromInternalPeriod(periodNumber: number) {
 async function loadRegistrationCatalogue() {
   const requestSequence = ++catalogueRequestSequence.value;
   registrationCatalogue.value = null;
+  registrationAccess.value = null;
   registrationForm.selectedElectiveCurriculumModuleIds = [];
   registrationFormError.value = "";
   const enrolment = selectedEnrolment.value;
   if (!registrationDrawerOpen.value || !enrolment || !registrationForm.academicPeriodId) return;
   loadingCatalogue.value = true;
   try {
-    const loadedCatalogue = await api.request<RegistrationCatalogue>(
-      `/api/academic/registration-catalogue?academicPeriodId=${encodeURIComponent(registrationForm.academicPeriodId)}&programmeVersionId=${encodeURIComponent(enrolment.programmeVersionId)}&periodNumber=${programmePeriodNumber.value}`,
-    );
+    const [loadedCatalogue, access] = await Promise.all([
+      api.request<RegistrationCatalogue>(
+        `/api/academic/registration-catalogue?academicPeriodId=${encodeURIComponent(registrationForm.academicPeriodId)}&programmeVersionId=${encodeURIComponent(enrolment.programmeVersionId)}&periodNumber=${programmePeriodNumber.value}`,
+      ),
+      api.request<RegistrationAccessSummary>(
+        `/api/student-records/registrations/mine/access?programmeEnrolmentId=${encodeURIComponent(enrolment.id)}&academicPeriodId=${encodeURIComponent(registrationForm.academicPeriodId)}&programmePeriodNumber=${programmePeriodNumber.value}`,
+      ),
+    ]);
     if (requestSequence === catalogueRequestSequence.value) {
       registrationCatalogue.value = loadedCatalogue;
+      registrationAccess.value = access;
     }
   } catch (error) {
     if (requestSequence === catalogueRequestSequence.value) {
@@ -295,7 +584,7 @@ async function createRegistration() {
     activeSection.value = "REGISTRATIONS";
     toast.add({
       title: "Draft registration created",
-      description: "Review the Modules and submit when the registration is complete.",
+      description: "Review the Modules, then complete registration for automatic approval.",
       color: "success",
       icon: "i-lucide-clipboard-check",
     });
@@ -307,17 +596,18 @@ async function createRegistration() {
 }
 
 async function submitRegistration(registration: RegistrationSummary) {
+  if (submittingRegistrationId.value) return;
   const confirmed = await confirmAction({
-    title: `Submit registration for ${registration.academicPeriodName}?`,
-    text: "You confirm that the selected Modules are correct. Academic and Registry approval will follow.",
-    confirmButtonText: "Confirm and submit",
+    title: `Complete registration for ${registration.academicPeriodName}?`,
+    text: "I confirm that my selected Modules are correct. Registration will be automatically approved when validation succeeds; no staff approval is needed.",
+    confirmButtonText: "Accept declaration and complete",
     icon: "question",
   });
   if (!confirmed) return;
   submittingRegistrationId.value = registration.id;
   try {
     const updated = await api.request<RegistrationSummary>(
-      `/api/student-records/registrations/mine/${registration.id}/submit`,
+      `/api/student-records/registrations/mine/${registration.id}/complete`,
       {
         method: "POST",
         body: { expectedVersion: registration.version, declarationAccepted: true },
@@ -325,15 +615,38 @@ async function submitRegistration(registration: RegistrationSummary) {
     );
     replaceRegistration(updated);
     toast.add({
-      title: "Registration submitted",
-      description: "It is now awaiting academic approval.",
+      title: "Registration completed",
+      description: "Your registration is automatically approved and your Modules are confirmed.",
       color: "success",
       icon: "i-lucide-send",
     });
   } catch (error) {
-    await showError("Registration could not be submitted", api.errorMessage(error));
+    await showError("Registration could not be completed", api.errorMessage(error));
   } finally {
     submittingRegistrationId.value = null;
+  }
+}
+
+async function refreshFinancialClearance(registration: RegistrationSummary) {
+  if (refreshingClearanceId.value) return;
+  refreshingClearanceId.value = registration.id;
+  try {
+    const updated = await api.request<RegistrationSummary>(
+      `/api/student-records/registrations/mine/${registration.id}/refresh-financial-clearance`,
+      { method: "POST" },
+    );
+    replaceRegistration(updated);
+    toast.add({
+      title: "Finance clearance requested",
+      description:
+        "Finance will evaluate your current USD account balance against the active policy.",
+      color: "success",
+      icon: "i-lucide-shield-check",
+    });
+  } catch (error) {
+    await showError("Finance clearance could not be refreshed", api.errorMessage(error));
+  } finally {
+    refreshingClearanceId.value = null;
   }
 }
 
@@ -358,10 +671,25 @@ function currentOrNextOpenPeriod(periods: AcademicPeriodSummary[]) {
 }
 
 function statusTone(status: string) {
-  if (status === "ACTIVE" || status === "CONFIRMED") return "success" as const;
-  if (status === "DRAFT" || status === "SUBMITTED" || status === "ACADEMIC_APPROVED")
+  if (status === "ACTIVE" || status === "CONFIRMED" || status === "ISSUED")
+    return "success" as const;
+  if (
+    status === "DRAFT" ||
+    status === "SUBMITTED" ||
+    status === "ACADEMIC_APPROVED" ||
+    status === "REQUESTED" ||
+    status === "GENERATING"
+  )
     return "info" as const;
-  if (status === "REJECTED" || status === "SUSPENDED" || status === "WITHDRAWN")
+  if (
+    status === "REJECTED" ||
+    status === "SUSPENDED" ||
+    status === "WITHDRAWN" ||
+    status === "LOST" ||
+    status === "STOLEN" ||
+    status === "FAILED" ||
+    status === "CANCELLED"
+  )
     return "error" as const;
   return "neutral" as const;
 }
@@ -376,300 +704,637 @@ function formatDate(value?: string | null) {
 
 <template>
   <div class="min-h-screen bg-default">
-    <header class="border-b border-muted bg-elevated/70">
-      <UContainer class="flex min-h-16 items-center justify-between gap-4 py-3">
-        <EmhareProductBrand label="eMhare Student" description="Academic self-service" />
-        <div class="flex items-center gap-3">
-          <div class="hidden text-right sm:block">
-            <p class="text-sm font-medium text-highlighted">{{ auth.displayName.value }}</p>
-            <p class="text-xs text-muted">{{ workspace?.studentNumber ?? "Student account" }}</p>
-          </div>
-          <UButton
-            label="Sign out"
-            icon="i-lucide-log-out"
-            color="neutral"
-            variant="outline"
-            @click="auth.logout"
-          />
-        </div>
-      </UContainer>
-    </header>
-
-    <main>
-      <UContainer class="space-y-5 py-5 sm:py-7">
-        <EmharePageHeader
-          title="Student workspace"
-          description="Registration, approved Modules, and the institutional student record linked to your account."
-          icon="i-lucide-graduation-cap"
-          :badge="workspace?.studentNumber"
-        >
-          <template #actions>
+    <div id="emhare-route-content" class="contents">
+      <header class="border-b border-muted bg-elevated/70">
+        <UContainer class="flex min-h-16 items-center justify-between gap-4 py-3">
+          <EmhareProductBrand label="eMhare Student" description="Academic self-service" />
+          <div class="flex items-center gap-3">
+            <div class="hidden text-right sm:block">
+              <p class="text-sm font-medium text-highlighted">{{ auth.displayName.value }}</p>
+              <p class="text-xs text-muted">{{ workspace?.studentNumber ?? "Student account" }}</p>
+            </div>
             <UButton
-              label="Refresh"
-              icon="i-lucide-refresh-cw"
+              label="Sign out"
+              icon="i-lucide-log-out"
               color="neutral"
               variant="outline"
-              :loading="loading"
-              @click="loadWorkspace"
-            />
-            <EmhareGuidedActionButton
-              label="Start registration"
-              icon="i-lucide-clipboard-plus"
-              guidance-title="Registration is not open yet"
-              :guidance-instructions="registrationStartGuidance"
-              @click="openRegistrationDrawer"
-            />
-          </template>
-        </EmharePageHeader>
-
-        <EmhareFeedbackState
-          v-if="loading"
-          state="loading"
-          title="Loading student workspace"
-          description="Retrieving the governed student record and registrations."
-        />
-        <EmhareFeedbackState
-          v-else-if="loadError"
-          state="error"
-          title="Student workspace unavailable"
-          :description="loadError"
-        >
-          <UButton label="Try again" icon="i-lucide-refresh-cw" @click="loadWorkspace" />
-        </EmhareFeedbackState>
-
-        <template v-else-if="workspace">
-          <UAlert
-            v-if="workspace.status !== 'ACTIVE'"
-            color="warning"
-            variant="soft"
-            icon="i-lucide-shield-alert"
-            title="Student account is not active"
-            :description="`Current status: ${workspace.status}. Registration remains unavailable until Registry completes activation.`"
-          />
-
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <EmhareKpiCard
-              label="Student number"
-              :value="workspace.studentNumber"
-              hint="Institutional identifier"
-              icon="i-lucide-id-card"
-              tone="primary"
-            />
-            <EmhareKpiCard
-              label="Active programmes"
-              :value="activeEnrolments.length"
-              hint="Current programme enrolments"
-              icon="i-lucide-graduation-cap"
-              tone="success"
-            />
-            <EmhareKpiCard
-              label="Confirmed registrations"
-              :value="registrations.filter((item) => item.status === 'CONFIRMED').length"
-              hint="Approved academic periods"
-              icon="i-lucide-badge-check"
-              tone="success"
-            />
-            <EmhareKpiCard
-              label="Confirmed credits"
-              :value="totalConfirmedCredits.toFixed(2)"
-              hint="Across confirmed registrations"
-              icon="i-lucide-sigma"
-              tone="warning"
+              @click="auth.logout"
             />
           </div>
+        </UContainer>
+      </header>
 
-          <div class="rounded-md border border-muted bg-elevated/35 p-1">
-            <UTabs
-              v-model="activeSection"
-              :items="sectionItems"
-              :content="false"
-              value-key="value"
-              color="primary"
-              variant="pill"
-            />
-          </div>
-
-          <section
-            v-if="activeSection === 'OVERVIEW'"
-            class="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]"
+      <main>
+        <UContainer class="space-y-5 py-5 sm:py-7">
+          <EmharePageHeader
+            title="Student workspace"
+            description="Registration, approved Modules, and the institutional student record linked to your account."
+            icon="i-lucide-graduation-cap"
+            :badge="workspace?.studentNumber"
           >
-            <UCard>
-              <template #header>
-                <div>
-                  <h2 class="font-semibold text-highlighted">Student identity</h2>
-                  <p class="text-sm text-muted">Read-only information governed by Registry.</p>
-                </div>
-              </template>
-              <EmhareDescriptionList
-                :items="[
-                  {
-                    label: 'Full name',
-                    value: [workspace.firstName, workspace.middleNames, workspace.lastName]
-                      .filter(Boolean)
-                      .join(' '),
-                  },
-                  { label: 'Student number', value: workspace.studentNumber },
-                  { label: 'Email', value: workspace.primaryEmail },
-                  { label: 'Phone', value: workspace.primaryPhone },
-                  { label: 'Date of birth', value: formatDate(workspace.dateOfBirth) },
-                  { label: 'Account status', value: workspace.status },
-                ]"
+            <template #actions>
+              <UButton
+                label="Refresh"
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="outline"
+                :loading="loading"
+                @click="loadWorkspace"
               />
-            </UCard>
+              <EmhareGuidedActionButton
+                label="Start registration"
+                icon="i-lucide-clipboard-plus"
+                guidance-title="Registration is not open yet"
+                :guidance-instructions="registrationStartGuidance"
+                @click="openRegistrationDrawer"
+              />
+            </template>
+          </EmharePageHeader>
 
-            <UCard :ui="{ body: 'p-0' }">
-              <template #header>
-                <div>
-                  <h2 class="font-semibold text-highlighted">Programme enrolments</h2>
-                  <p class="text-sm text-muted">Current and historical programme assignments.</p>
-                </div>
-              </template>
-              <EmharePaginatedTable
-                :data="workspace.programmeEnrolments"
-                :columns="enrolmentColumns"
-              >
-                <template #programmeCode-cell="{ row }"
-                  ><span class="font-mono font-semibold text-primary">{{
-                    row.original.programmeCode
-                  }}</span></template
-                >
-                <template #commencementDate-cell="{ row }">{{
-                  formatDate(row.original.commencementDate)
-                }}</template>
-                <template #status-cell="{ row }"
-                  ><EmhareStatusPill
-                    :label="row.original.status"
-                    :tone="statusTone(row.original.status)"
-                /></template>
-                <template #empty
-                  ><div class="py-10 text-center text-sm text-muted">
-                    No programme enrolments are linked to this student.
-                  </div></template
-                >
-              </EmharePaginatedTable>
-            </UCard>
-          </section>
+          <EmhareFeedbackState
+            v-if="loading"
+            state="loading"
+            title="Loading student workspace"
+            description="Retrieving the governed student record and registrations."
+          />
+          <EmhareFeedbackState
+            v-else-if="loadError"
+            state="error"
+            title="Student workspace unavailable"
+            :description="loadError"
+          >
+            <UButton label="Try again" icon="i-lucide-refresh-cw" @click="loadWorkspace" />
+          </EmhareFeedbackState>
 
-          <section v-else-if="activeSection === 'REGISTRATIONS'">
-            <UCard :ui="{ body: 'p-0' }">
-              <template #header>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <template v-else-if="workspace">
+            <UAlert
+              v-if="workspace.status !== 'ACTIVE'"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-shield-alert"
+              title="Student account is not active"
+              :description="`Current status: ${workspace.status}. Registration remains unavailable until Registry completes activation.`"
+            />
+
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <EmhareKpiCard
+                label="Student number"
+                :value="workspace.studentNumber"
+                hint="Institutional identifier"
+                icon="i-lucide-id-card"
+                tone="primary"
+              />
+              <EmhareKpiCard
+                label="Active programmes"
+                :value="activeEnrolments.length"
+                hint="Current programme enrolments"
+                icon="i-lucide-graduation-cap"
+                tone="success"
+              />
+              <EmhareKpiCard
+                label="Confirmed registrations"
+                :value="registrations.filter((item) => item.status === 'CONFIRMED').length"
+                hint="Approved academic periods"
+                icon="i-lucide-badge-check"
+                tone="success"
+              />
+              <EmhareKpiCard
+                label="Confirmed credits"
+                :value="totalConfirmedCredits.toFixed(2)"
+                hint="Across confirmed registrations"
+                icon="i-lucide-sigma"
+                tone="warning"
+              />
+            </div>
+
+            <div class="rounded-md border border-muted bg-elevated/35 p-1">
+              <UTabs
+                v-model="activeSection"
+                :items="sectionItems"
+                :content="false"
+                value-key="value"
+                color="primary"
+                variant="pill"
+              />
+            </div>
+
+            <section
+              v-if="activeSection === 'OVERVIEW'"
+              class="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]"
+            >
+              <UCard>
+                <template #header>
                   <div>
-                    <h2 class="font-semibold text-highlighted">Registration history</h2>
-                    <p class="text-sm text-muted">
-                      Draft, submitted, approved, confirmed, and rejected registration sessions.
-                    </p>
+                    <h2 class="font-semibold text-highlighted">Student identity</h2>
+                    <p class="text-sm text-muted">Read-only information governed by Registry.</p>
                   </div>
-                  <EmhareGuidedActionButton
-                    label="Start registration"
-                    icon="i-lucide-clipboard-plus"
-                    guidance-title="Registration is not open yet"
-                    :guidance-instructions="registrationStartGuidance"
-                    @click="openRegistrationDrawer"
-                  />
-                </div>
-              </template>
-              <EmharePaginatedTable :data="registrations" :columns="registrationColumns" sticky>
-                <template #programmeCode-cell="{ row }"
-                  ><span class="font-mono font-semibold text-primary">{{
-                    row.original.programmeCode
-                  }}</span></template
+                </template>
+                <EmhareDescriptionList
+                  :items="[
+                    {
+                      label: 'Full name',
+                      value: [workspace.firstName, workspace.middleNames, workspace.lastName]
+                        .filter(Boolean)
+                        .join(' '),
+                    },
+                    { label: 'Student number', value: workspace.studentNumber },
+                    { label: 'Email', value: workspace.primaryEmail },
+                    { label: 'Phone', value: workspace.primaryPhone },
+                    { label: 'Date of birth', value: formatDate(workspace.dateOfBirth) },
+                    { label: 'Account status', value: workspace.status },
+                  ]"
+                />
+              </UCard>
+
+              <UCard :ui="{ body: 'p-0' }">
+                <template #header>
+                  <div>
+                    <h2 class="font-semibold text-highlighted">Programme enrolments</h2>
+                    <p class="text-sm text-muted">Current and historical programme assignments.</p>
+                  </div>
+                </template>
+                <EmharePaginatedTable
+                  :data="workspace.programmeEnrolments"
+                  :columns="enrolmentColumns"
                 >
-                <template #programmePeriodNumber-cell="{ row }"
-                  ><span class="whitespace-nowrap">{{
-                    studyPeriodLabel(row.original.programmePeriodNumber)
-                  }}</span></template
-                >
-                <template #totalCredits-cell="{ row }">{{
-                  Number(row.original.totalCredits).toFixed(2)
-                }}</template>
-                <template #status-cell="{ row }"
-                  ><EmhareStatusPill
-                    :label="row.original.status"
-                    :tone="statusTone(row.original.status)"
-                /></template>
-                <template #actions-cell="{ row }">
-                  <div class="flex items-center justify-end gap-2">
+                  <template #programmeCode-cell="{ row }"
+                    ><span class="font-mono font-semibold text-primary">{{
+                      row.original.programmeCode
+                    }}</span></template
+                  >
+                  <template #commencementDate-cell="{ row }">{{
+                    formatDate(row.original.commencementDate)
+                  }}</template>
+                  <template #status-cell="{ row }"
+                    ><div class="flex flex-col items-start gap-1">
+                      <EmhareStatusPill
+                        :label="row.original.status"
+                        :tone="statusTone(row.original.status)"
+                      /><span
+                        v-if="row.original.automaticallyConfirmed"
+                        class="text-xs font-medium text-success"
+                        >Automatically approved</span
+                      >
+                    </div></template
+                  >
+                  <template #empty
+                    ><div class="py-10 text-center text-sm text-muted">
+                      No programme enrolments are linked to this student.
+                    </div></template
+                  >
+                </EmharePaginatedTable>
+              </UCard>
+            </section>
+
+            <section v-else-if="activeSection === 'PROFILE'" class="grid gap-5 xl:grid-cols-2">
+              <UCard>
+                <template #header>
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 class="font-semibold text-highlighted">Contact and addresses</h2>
+                      <p class="text-sm text-muted">Keep Registry able to reach you.</p>
+                    </div>
                     <UButton
-                      :aria-label="`View ${row.original.academicPeriodName} registration`"
-                      icon="i-lucide-eye"
-                      color="neutral"
-                      variant="ghost"
-                      @click="openRegistrationDetails(row.original)"
-                    />
-                    <UButton
-                      v-if="row.original.status === 'DRAFT'"
-                      :aria-label="`Submit ${row.original.academicPeriodName} registration`"
-                      icon="i-lucide-send"
+                      label="Update profile"
+                      icon="i-lucide-pencil-line"
                       color="primary"
                       variant="soft"
-                      :loading="submittingRegistrationId === row.original.id"
-                      @click="submitRegistration(row.original)"
+                      @click="openProfileDrawer"
                     />
                   </div>
                 </template>
-                <template #empty
-                  ><div class="py-12 text-center">
-                    <UIcon name="i-lucide-clipboard-x" class="mx-auto size-8 text-muted" />
-                    <p class="mt-3 font-medium text-highlighted">No registration history</p>
-                    <p class="mt-1 text-sm text-muted">
-                      Start registration when an academic period is open.
-                    </p>
-                  </div></template
-                >
-              </EmharePaginatedTable>
-            </UCard>
-          </section>
+                <EmhareDescriptionList
+                  :items="[
+                    { label: 'Primary phone', value: workspace.primaryPhone },
+                    { label: 'Postal address', value: workspace.postalAddress },
+                    { label: 'Residential address', value: workspace.residentialAddress },
+                    { label: 'Student type', value: workspace.studentType ?? 'REGULAR' },
+                    { label: 'Specialisation', value: workspace.currentSpecialisation },
+                    { label: 'Expected graduation', value: workspace.expectedGraduationYear },
+                  ]"
+                />
+              </UCard>
 
-          <section v-else>
-            <UCard :ui="{ body: 'p-0' }">
-              <template #header>
-                <div>
-                  <h2 class="font-semibold text-highlighted">My confirmed Modules</h2>
-                  <p class="text-sm text-muted">
-                    {{
-                      latestConfirmedRegistration
-                        ? `${latestConfirmedRegistration.academicPeriodName} · ${studyPeriodLabel(latestConfirmedRegistration.programmePeriodNumber)}`
-                        : "Modules appear after Registry confirms a registration."
-                    }}
-                  </p>
-                </div>
-              </template>
-              <EmharePaginatedTable :data="currentModules" :columns="moduleColumns">
-                <template #moduleCode-cell="{ row }"
-                  ><span class="font-mono font-semibold text-primary">{{
-                    row.original.moduleCode
-                  }}</span></template
-                >
-                <template #curriculumModuleType-cell="{ row }"
-                  ><EmhareStatusPill
-                    :label="row.original.curriculumModuleType"
-                    :tone="row.original.curriculumModuleType === 'COMPULSORY' ? 'info' : 'neutral'"
-                /></template>
-                <template #creditValue-cell="{ row }">{{
-                  Number(row.original.creditValue).toFixed(2)
-                }}</template>
-                <template #minimumMarkRequired-cell="{ row }">{{
-                  row.original.minimumMarkRequired == null
-                    ? "Institution rule"
-                    : `${Number(row.original.minimumMarkRequired).toFixed(2)}%`
-                }}</template>
-                <template #empty
-                  ><div class="py-12 text-center">
-                    <UIcon name="i-lucide-book-dashed" class="mx-auto size-8 text-muted" />
-                    <p class="mt-3 font-medium text-highlighted">No confirmed Modules</p>
-                    <p class="mt-1 text-sm text-muted">
-                      Complete the registration approval workflow to populate this register.
+              <UCard>
+                <template #header>
+                  <div>
+                    <h2 class="font-semibold text-highlighted">Emergency and wellbeing</h2>
+                    <p class="text-sm text-muted">
+                      Confidential operational information available to authorised staff.
                     </p>
-                  </div></template
-                >
-              </EmharePaginatedTable>
-            </UCard>
-          </section>
-        </template>
-      </UContainer>
-    </main>
+                  </div>
+                </template>
+                <EmhareDescriptionList
+                  :items="[
+                    { label: 'Emergency contact', value: workspace.emergencyContactName },
+                    { label: 'Relationship', value: workspace.emergencyContactRelationship },
+                    { label: 'Emergency phone', value: workspace.emergencyContactPhone },
+                    { label: 'Next of kin', value: workspace.nextOfKinName },
+                    { label: 'Next-of-kin phone', value: workspace.nextOfKinPhone },
+                    { label: 'Medical information', value: workspace.medicalInformation },
+                  ]"
+                />
+              </UCard>
+            </section>
+
+            <section
+              v-else-if="activeSection === 'IDENTITY_CARD'"
+              class="grid gap-5 xl:grid-cols-2"
+            >
+              <UCard>
+                <template #header>
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-primary">
+                      Governed portrait
+                    </p>
+                    <h2 class="mt-1 font-semibold text-highlighted">Student card photograph</h2>
+                    <p class="text-sm text-muted">
+                      Upload a clear JPG or PNG portrait. Documents staff verify it before the card
+                      can be issued.
+                    </p>
+                  </div>
+                </template>
+                <UAlert
+                  v-if="workspace.photoDocumentId"
+                  color="success"
+                  variant="soft"
+                  icon="i-lucide-user-round-check"
+                  title="Verified portrait linked"
+                  description="This governed portrait will be embedded in new card versions."
+                />
+                <UAlert
+                  v-else-if="pendingPortrait"
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-clock-3"
+                  title="Portrait awaiting verification"
+                  :description="pendingPortrait.originalFileName"
+                />
+                <UAlert
+                  v-else-if="verifiedPortrait"
+                  color="info"
+                  variant="soft"
+                  icon="i-lucide-link"
+                  title="Verified portrait ready to link"
+                  :description="verifiedPortrait.originalFileName"
+                />
+                <div v-if="!workspace.photoDocumentId" class="mt-5 space-y-4">
+                  <UButton
+                    v-if="verifiedPortrait"
+                    label="Link verified portrait"
+                    icon="i-lucide-link"
+                    :loading="identityCardWorking"
+                    @click="linkVerifiedPortrait"
+                  />
+                  <template v-else-if="!pendingPortrait">
+                    <UFormField
+                      label="Portrait image"
+                      description="JPG or PNG only. Use a recent front-facing photograph."
+                      required
+                    >
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        class="block w-full rounded-md border border-muted bg-default px-3 py-2 text-sm"
+                        @change="capturePortraitFile"
+                      />
+                    </UFormField>
+                    <UButton
+                      label="Upload portrait for verification"
+                      icon="i-lucide-upload"
+                      :disabled="!portraitFile"
+                      :loading="identityCardWorking"
+                      @click="uploadPortrait"
+                    />
+                  </template>
+                </div>
+              </UCard>
+
+              <UCard>
+                <template #header>
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-xs font-semibold uppercase tracking-wide text-primary">
+                        Official document
+                      </p>
+                      <h2 class="mt-1 font-semibold text-highlighted">My student identity card</h2>
+                      <p class="text-sm text-muted">
+                        Each issue is versioned, auditable, and generated by Documents and
+                        Reporting.
+                      </p>
+                    </div>
+                    <EmhareStatusPill
+                      v-if="latestIdentityCard"
+                      :label="latestIdentityCard.status"
+                      :tone="statusTone(latestIdentityCard.status)"
+                    />
+                  </div>
+                </template>
+
+                <template v-if="latestIdentityCard">
+                  <div class="rounded-xl bg-[#005b41] p-5 text-white shadow-sm">
+                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
+                      University of Zimbabwe
+                    </p>
+                    <p class="mt-4 text-lg font-semibold">
+                      {{ latestIdentityCard.cardholderName }}
+                    </p>
+                    <p class="mt-1 font-mono text-sm text-white/90">
+                      {{ latestIdentityCard.studentNumber }}
+                    </p>
+                    <p class="mt-4 text-sm">{{ latestIdentityCard.programmeName }}</p>
+                    <p class="mt-1 text-xs text-white/75">
+                      {{ latestIdentityCard.academicUnitName }}
+                    </p>
+                    <div class="mt-5 flex items-end justify-between gap-3 text-xs text-white/75">
+                      <span>{{ latestIdentityCard.cardNumber }}</span>
+                      <span>Valid until {{ formatDate(latestIdentityCard.expiryDate) }}</span>
+                    </div>
+                  </div>
+                  <p class="mt-4 text-sm text-muted">{{ latestIdentityCard.statusReason }}</p>
+                  <div class="mt-5 flex flex-wrap gap-2">
+                    <UButton
+                      v-if="latestIdentityCard.status === 'ISSUED'"
+                      label="Open official PDF"
+                      icon="i-lucide-file-down"
+                      :loading="identityCardWorking"
+                      @click="downloadIdentityCard(latestIdentityCard)"
+                    />
+                    <UButton
+                      v-if="latestIdentityCard.status === 'ISSUED'"
+                      label="Report lost or stolen"
+                      icon="i-lucide-shield-alert"
+                      color="error"
+                      variant="outline"
+                      :loading="identityCardWorking"
+                      @click="reportIdentityCardUnavailable(latestIdentityCard)"
+                    />
+                    <UButton
+                      v-if="
+                        ['LOST', 'STOLEN', 'EXPIRED', 'CANCELLED', 'FAILED'].includes(
+                          latestIdentityCard.status,
+                        )
+                      "
+                      label="Request replacement"
+                      icon="i-lucide-refresh-cw"
+                      :disabled="!workspace.photoDocumentId"
+                      :loading="identityCardWorking"
+                      @click="requestIdentityCard"
+                    />
+                  </div>
+                </template>
+                <EmhareFeedbackState
+                  v-else
+                  state="empty"
+                  title="No student identity card yet"
+                  description="Link a verified portrait, then request the first official card."
+                />
+                <UButton
+                  v-if="!latestIdentityCard"
+                  class="mt-5"
+                  label="Request first ID card"
+                  icon="i-lucide-id-card"
+                  :disabled="!workspace.photoDocumentId"
+                  :loading="identityCardWorking"
+                  @click="requestIdentityCard"
+                />
+              </UCard>
+            </section>
+
+            <section v-else-if="activeSection === 'REGISTRATIONS'">
+              <UCard :ui="{ body: 'p-0' }">
+                <template #header>
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h2 class="font-semibold text-highlighted">Registration history</h2>
+                      <p class="text-sm text-muted">
+                        Complete your draft for automatic approval. Historical registration
+                        decisions remain visible.
+                      </p>
+                    </div>
+                    <EmhareGuidedActionButton
+                      label="Start registration"
+                      icon="i-lucide-clipboard-plus"
+                      guidance-title="Registration is not open yet"
+                      :guidance-instructions="registrationStartGuidance"
+                      @click="openRegistrationDrawer"
+                    />
+                  </div>
+                </template>
+                <EmharePaginatedTable :data="registrations" :columns="registrationColumns" sticky>
+                  <template #programmeCode-cell="{ row }"
+                    ><span class="font-mono font-semibold text-primary">{{
+                      row.original.programmeCode
+                    }}</span></template
+                  >
+                  <template #programmePeriodNumber-cell="{ row }"
+                    ><span class="whitespace-nowrap">{{
+                      studyPeriodLabel(row.original.programmePeriodNumber)
+                    }}</span></template
+                  >
+                  <template #totalCredits-cell="{ row }">{{
+                    Number(row.original.totalCredits).toFixed(2)
+                  }}</template>
+                  <template #status-cell="{ row }"
+                    ><EmhareStatusPill
+                      :label="row.original.status"
+                      :tone="statusTone(row.original.status)"
+                  /></template>
+                  <template #actions-cell="{ row }">
+                    <div class="flex items-center justify-end gap-2">
+                      <UButton
+                        :aria-label="`View ${row.original.academicPeriodName} registration`"
+                        icon="i-lucide-eye"
+                        color="neutral"
+                        variant="ghost"
+                        @click="openRegistrationDetails(row.original)"
+                      />
+                      <UButton
+                        v-if="
+                          row.original.financialClearanceRequestSequence > 0 &&
+                          ['DRAFT', 'SUBMITTED', 'ACADEMIC_APPROVED'].includes(row.original.status)
+                        "
+                        label="Refresh Finance clearance"
+                        :aria-label="`Refresh Finance clearance for ${row.original.academicPeriodName}`"
+                        icon="i-lucide-shield-check"
+                        color="neutral"
+                        variant="soft"
+                        :loading="refreshingClearanceId === row.original.id"
+                        @click="refreshFinancialClearance(row.original)"
+                      />
+                      <UButton
+                        v-if="
+                          ['DRAFT', 'SUBMITTED', 'ACADEMIC_APPROVED'].includes(row.original.status)
+                        "
+                        label="Complete registration"
+                        :aria-label="`Complete ${row.original.academicPeriodName} registration`"
+                        icon="i-lucide-send"
+                        color="primary"
+                        variant="soft"
+                        :loading="submittingRegistrationId === row.original.id"
+                        @click="submitRegistration(row.original)"
+                      />
+                    </div>
+                  </template>
+                  <template #empty
+                    ><div class="py-12 text-center">
+                      <UIcon name="i-lucide-clipboard-x" class="mx-auto size-8 text-muted" />
+                      <p class="mt-3 font-medium text-highlighted">No registration history</p>
+                      <p class="mt-1 text-sm text-muted">
+                        Start registration when an academic period is open.
+                      </p>
+                    </div></template
+                  >
+                </EmharePaginatedTable>
+              </UCard>
+            </section>
+
+            <section v-else>
+              <UCard :ui="{ body: 'p-0' }">
+                <template #header>
+                  <div>
+                    <h2 class="font-semibold text-highlighted">My confirmed Modules</h2>
+                    <p class="text-sm text-muted">
+                      {{
+                        latestConfirmedRegistration
+                          ? `${latestConfirmedRegistration.academicPeriodName} · ${studyPeriodLabel(latestConfirmedRegistration.programmePeriodNumber)}`
+                          : "Modules appear as soon as you complete registration."
+                      }}
+                    </p>
+                  </div>
+                </template>
+                <EmharePaginatedTable :data="currentModules" :columns="moduleColumns">
+                  <template #moduleCode-cell="{ row }"
+                    ><span class="font-mono font-semibold text-primary">{{
+                      row.original.moduleCode
+                    }}</span></template
+                  >
+                  <template #curriculumModuleType-cell="{ row }"
+                    ><EmhareStatusPill
+                      :label="row.original.curriculumModuleType"
+                      :tone="
+                        row.original.curriculumModuleType === 'COMPULSORY' ? 'info' : 'neutral'
+                      "
+                  /></template>
+                  <template #creditValue-cell="{ row }">{{
+                    Number(row.original.creditValue).toFixed(2)
+                  }}</template>
+                  <template #minimumMarkRequired-cell="{ row }">{{
+                    row.original.minimumMarkRequired == null
+                      ? "Institution rule"
+                      : `${Number(row.original.minimumMarkRequired).toFixed(2)}%`
+                  }}</template>
+                  <template #empty
+                    ><div class="py-12 text-center">
+                      <UIcon name="i-lucide-book-dashed" class="mx-auto size-8 text-muted" />
+                      <p class="mt-3 font-medium text-highlighted">No confirmed Modules</p>
+                      <p class="mt-1 text-sm text-muted">
+                        Review your Modules and complete registration to populate this register
+                        automatically.
+                      </p>
+                    </div></template
+                  >
+                </EmharePaginatedTable>
+              </UCard>
+            </section>
+          </template>
+        </UContainer>
+      </main>
+    </div>
+
+    <div
+      id="emhare-main-workspace"
+      class="pointer-events-none fixed inset-0 z-50"
+      aria-live="polite"
+    />
   </div>
+
+  <EmhareRecordDrawer
+    v-model:open="profileDrawerOpen"
+    presentation="page"
+    title="Update my student profile"
+    description="Your official name, email, status, and student type remain governed by Registry."
+    width="xl"
+  >
+    <template #body>
+      <form id="student-profile-form" class="space-y-5" @submit.prevent="saveProfile">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="Primary phone"
+            ><UInput v-model="profileForm.primaryPhone" class="w-full"
+          /></UFormField>
+          <UFormField label="Postal address"
+            ><UInput v-model="profileForm.postalAddress" class="w-full"
+          /></UFormField>
+          <UFormField label="Residential address" class="sm:col-span-2"
+            ><UInput v-model="profileForm.residentialAddress" class="w-full"
+          /></UFormField>
+        </div>
+
+        <div class="border-t border-muted pt-5">
+          <h3 class="font-semibold text-highlighted">Emergency contact</h3>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <UFormField label="Full name"
+              ><UInput v-model="profileForm.emergencyContactName" class="w-full"
+            /></UFormField>
+            <UFormField label="Relationship"
+              ><UInput v-model="profileForm.emergencyContactRelationship" class="w-full"
+            /></UFormField>
+            <UFormField label="Phone"
+              ><UInput v-model="profileForm.emergencyContactPhone" class="w-full"
+            /></UFormField>
+            <UFormField label="Email"
+              ><UInput v-model="profileForm.emergencyContactEmail" type="email" class="w-full"
+            /></UFormField>
+          </div>
+        </div>
+
+        <div class="border-t border-muted pt-5">
+          <h3 class="font-semibold text-highlighted">Next of kin</h3>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <UFormField label="Full name"
+              ><UInput v-model="profileForm.nextOfKinName" class="w-full"
+            /></UFormField>
+            <UFormField label="Relationship"
+              ><UInput v-model="profileForm.nextOfKinRelationship" class="w-full"
+            /></UFormField>
+            <UFormField label="Phone"
+              ><UInput v-model="profileForm.nextOfKinPhone" class="w-full"
+            /></UFormField>
+            <UFormField label="Email"
+              ><UInput v-model="profileForm.nextOfKinEmail" type="email" class="w-full"
+            /></UFormField>
+            <UFormField label="Address" class="sm:col-span-2"
+              ><UInput v-model="profileForm.nextOfKinAddress" class="w-full"
+            /></UFormField>
+          </div>
+        </div>
+
+        <UFormField
+          label="Medical information"
+          description="Capture only information the institution needs for your safety and support."
+        >
+          <UTextarea v-model="profileForm.medicalInformation" :rows="4" class="w-full" />
+        </UFormField>
+      </form>
+    </template>
+    <template #footer>
+      <div class="flex justify-end gap-3">
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="outline"
+          @click="profileDrawerOpen = false"
+        />
+        <UButton
+          label="Save profile"
+          icon="i-lucide-save"
+          type="submit"
+          form="student-profile-form"
+          :loading="savingProfile"
+        />
+      </div>
+    </template>
+  </EmhareRecordDrawer>
 
   <EmhareRecordDrawer
     v-model:open="registrationDrawerOpen"
@@ -727,6 +1392,24 @@ function formatDate(value?: string | null) {
         />
 
         <template v-else-if="registrationCatalogue">
+          <UAlert
+            v-if="registrationAccess"
+            :color="
+              registrationAccess.allowed
+                ? registrationAccess.registrationType === 'LATE'
+                  ? 'warning'
+                  : 'success'
+                : 'error'
+            "
+            variant="soft"
+            icon="i-lucide-calendar-check-2"
+            :title="
+              registrationAccess.allowed
+                ? `${registrationAccess.registrationType === 'LATE' ? 'Late' : 'Normal'} registration access`
+                : 'Registration window unavailable'
+            "
+            :description="registrationAccess.explanation"
+          />
           <UAlert
             color="info"
             variant="soft"
@@ -819,6 +1502,16 @@ function formatDate(value?: string | null) {
             { label: 'Registration type', value: selectedRegistration.registrationType },
             { label: 'Status', value: selectedRegistration.status },
             { label: 'Total credits', value: Number(selectedRegistration.totalCredits).toFixed(2) },
+            {
+              label: 'Finance clearance requests',
+              value: String(selectedRegistration.financialClearanceRequestSequence),
+            },
+            {
+              label: 'Last Finance request',
+              value: selectedRegistration.financialClearanceRequestedAt
+                ? new Date(selectedRegistration.financialClearanceRequestedAt).toLocaleString()
+                : 'Not required',
+            },
           ]"
         />
         <UAlert

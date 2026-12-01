@@ -79,7 +79,13 @@ services:
     ports:
       - "5001:5001"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')",
+        ]
       interval: 20s
       timeout: 10s
       retries: 20
@@ -110,6 +116,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET: ${CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET}
+      ADMISSIONS_ACADEMIC_CLIENT_SECRET: ${ADMISSIONS_ACADEMIC_CLIENT_SECRET}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/emhare_keycloak
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}

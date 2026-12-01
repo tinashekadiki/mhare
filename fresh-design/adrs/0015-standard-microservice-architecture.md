@@ -55,6 +55,10 @@ Client interfaces live in consumer infrastructure packages and are wrapped by ad
 
 RabbitMQ with transactional outbox/inbox remains the standard for asynchronous business workflows. No synchronous client may replace an event merely to avoid durable messaging.
 
+### Authorization contracts
+
+In accordance with ADR-0021, each service owns a versioned semantic-capability manifest. Capability codes describe stable business actions and valid scope types, never controller paths. Core Identity aggregates manifests and exposes application-owned effective access. Services enforce the capability and concrete business scope at the point of use. A dedicated transactional outbox is valid for the Keycloak projection because it is a durable external-infrastructure synchronization, not a replacement for a service-owned business event.
+
 ### Resilience and observability
 
 - Default HTTP connection and read timeouts are two and five seconds respectively.
@@ -79,5 +83,6 @@ Spring Cloud Config and central secret management are deferred. Configuration us
 - ArchUnit verifies domain isolation, service boundaries, controller and command placement, business and technical entity placement, repository placement, and the canonical Hibernate soft-delete restriction on every auditable entity.
 - Springdoc generates OpenAPI from live MVC mappings; documentation endpoints remain restricted to system administrators.
 - Contract tests verify internal HTTP and RabbitMQ payloads.
+- Authorization contract tests verify service capability manifests, scope compatibility, and fail-closed point-of-use enforcement independently of Keycloak role names.
 - Topology tests verify registration, load-balanced routing, removal, and recovery.
 - Failure tests cover timeouts, circuit opening, and recovery without fabricated responses.

@@ -194,6 +194,7 @@ describe("applicant home authenticated workspace", () => {
     applications = [applicationFixture()];
     await refresh();
     expect(wrapper.text()).toContain("APP-001");
+    expect(wrapper.text()).not.toContain("Start application");
     expect(wrapper.text()).not.toContain("No applications yet");
     await clickButton(wrapper, "Sign out");
     expect(auth.logout).toHaveBeenCalledOnce();
@@ -215,6 +216,7 @@ describe("applicant home authenticated workspace", () => {
   it.each(["applications", "offers"])(
     "reports %s fetch failure and clears it on refresh",
     async (resource) => {
+      applications = [];
       const original = context.request.getMockImplementation()!;
       let failed = false;
       context.request.mockImplementation(async (path: string, options?: any) => {
@@ -227,6 +229,7 @@ describe("applicant home authenticated workspace", () => {
       await render();
       expect(wrapper.text()).toContain(`${resource} offline`);
       expect(wrapper.text()).toContain("Applications unavailable");
+      expect(wrapper.text().includes("Start application")).toBe(resource === "offers");
       await refresh();
       expect(wrapper.text()).not.toContain(`${resource} offline`);
     },

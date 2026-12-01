@@ -1,0 +1,345 @@
+package zw.ac.uz.emhare.coreidentity.integration;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
+import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationKeycloakProjectionPort;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
+
+/** Keycloak client-role projection for governed application roles. @author Tinashe K */
+@Component
+public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycloakProjectionPort {
+
+  private static final ParameterizedTypeReference<List<KeycloakClientRepresentation>> CLIENTS =
+      new ParameterizedTypeReference<>() {};
+  private static final ParameterizedTypeReference<List<KeycloakRoleRepresentation>> ROLES =
+      new ParameterizedTypeReference<>() {};
+  private final RestClient restClient;
+  private final String realm;
+  private final String administrationClientId;
+  private final String administrationClientSecret;
+  private final String projectionClientId;
+
+  @Autowired
+  public KeycloakAuthorizationProjectionClient(
+      org.springframework.core.env.Environment environment) {
+    this(
+        RestClient.builder(),
+        environment.getRequiredProperty("emhare.identity-provisioning.keycloak.server-url"),
+        environment.getRequiredProperty("emhare.identity-provisioning.keycloak.realm"),
+        environment.getRequiredProperty("emhare.identity-provisioning.keycloak.client-id"),
+        environment.getRequiredProperty("emhare.identity-provisioning.keycloak.client-secret"),
+        environment.getProperty(
+            "emhare.authorization.keycloak.projection-client-id", "emhare-authorization"));
+  }
+
+  KeycloakAuthorizationProjectionClient(
+      RestClient.Builder restClientBuilder,
+      String serverUrl,
+      String realm,
+      String administrationClientId,
+      String administrationClientSecret,
+      String projectionClientId) {
+    this.restClient = restClientBuilder.baseUrl(removeTrailingSlash(serverUrl)).build();
+    this.realm = requireText(realm, "Keycloak realm");
+    this.administrationClientId =
+        requireText(administrationClientId, "Keycloak administration client id");
+    this.administrationClientSecret =
+        requireText(administrationClientSecret, "Keycloak administration client secret");
+    this.projectionClientId = requireText(projectionClientId, "Keycloak projection client id");
+  }
+
+  @Override
+  public void upsertClientRole(String roleCode, String roleName, String description) {
+    String token = accessToken();
+    String clientUuid = projectionClientUuid(token);
+    String keycloakRoleName = keycloakRoleName(roleCode);
+    KeycloakRoleRepresentation existing = clientRole(token, clientUuid, keycloakRoleName);
+    Map<String, Object> payload =
+        Map.of(
+            "name", keycloakRoleName,
+            "description", requireText(description, "Role description"),
+            "attributes", Map.of("emhareRoleCode", List.of(requireText(roleCode, "Role code"))));
+    try {
+      if (existing == null) {
+        restClient
+            .post()
+            .uri("/admin/realms/{realm}/clients/{clientUuid}/roles", realm, clientUuid)
+            .header(HttpHeaders.AUTHORIZATION, bearer(token))
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(payload)
+            .retrieve()
+            .toBodilessEntity();
+      } else {
+        restClient
+            .put()
+            .uri(
+                "/admin/realms/{realm}/clients/{clientUuid}/roles/{roleName}",
+                realm,
+                clientUuid,
+                keycloakRoleName)
+            .header(HttpHeaders.AUTHORIZATION, bearer(token))
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(payload)
+            .retrieve()
+            .toBodilessEntity();
+      }
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak could not project role " + roleName + ".", exception);
+    }
+  }
+
+  @Override
+  public void assignClientRole(
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId,
+      String roleCode) {
+    changeRoleMapping(principalType, principalReference, keycloakUserId, roleCode, true);
+  }
+
+  @Override
+  public void removeClientRole(
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId,
+      String roleCode) {
+    changeRoleMapping(principalType, principalReference, keycloakUserId, roleCode, false);
+  }
+
+  @Override
+  public boolean hasClientRole(
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId,
+      String roleCode) {
+    String token = accessToken();
+    String clientUuid = projectionClientUuid(token);
+    String subjectPath =
+        subjectRoleMappingPath(
+            token, principalType, principalReference, keycloakUserId, clientUuid);
+    try {
+      List<KeycloakRoleRepresentation> roles =
+          restClient
+              .get()
+              .uri(
+                  subjectPath,
+                  realm,
+                  subjectIdentifier(token, principalType, principalReference, keycloakUserId),
+                  clientUuid)
+              .header(HttpHeaders.AUTHORIZATION, bearer(token))
+              .retrieve()
+              .body(ROLES);
+      String expectedRoleName = keycloakRoleName(roleCode);
+      return roles != null && roles.stream().anyMatch(role -> expectedRoleName.equals(role.name()));
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak role drift could not be checked.", exception);
+    }
+  }
+
+  private void changeRoleMapping(
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId,
+      String roleCode,
+      boolean assign) {
+    String token = accessToken();
+    String clientUuid = projectionClientUuid(token);
+    KeycloakRoleRepresentation role = clientRole(token, clientUuid, keycloakRoleName(roleCode));
+    if (role == null) {
+      throw new IllegalStateException("The projected Keycloak client role does not exist.");
+    }
+    String subjectId = subjectIdentifier(token, principalType, principalReference, keycloakUserId);
+    String path =
+        principalType == AuthorizationPrincipalType.USER
+            ? "/admin/realms/{realm}/users/{subjectId}/role-mappings/clients/{clientUuid}"
+            : "/admin/realms/{realm}/groups/{subjectId}/role-mappings/clients/{clientUuid}";
+    try {
+      RestClient.RequestBodySpec request =
+          (assign ? restClient.post() : restClient.method(HttpMethod.DELETE))
+              .uri(path, realm, subjectId, clientUuid);
+      request
+          .header(HttpHeaders.AUTHORIZATION, bearer(token))
+          .contentType(MediaType.APPLICATION_JSON)
+          .body(List.of(role))
+          .retrieve()
+          .toBodilessEntity();
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak role mapping could not be synchronized.", exception);
+    }
+  }
+
+  private String subjectRoleMappingPath(
+      String token,
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId,
+      String clientUuid) {
+    return principalType == AuthorizationPrincipalType.USER
+        ? "/admin/realms/{realm}/users/{subjectId}/role-mappings/clients/{clientUuid}"
+        : "/admin/realms/{realm}/groups/{subjectId}/role-mappings/clients/{clientUuid}";
+  }
+
+  private String subjectIdentifier(
+      String token,
+      AuthorizationPrincipalType principalType,
+      String principalReference,
+      UUID keycloakUserId) {
+    if (principalType == AuthorizationPrincipalType.USER) {
+      if (keycloakUserId == null) {
+        throw new IllegalStateException("The assigned Core user is not linked to Keycloak.");
+      }
+      return keycloakUserId.toString();
+    }
+    String groupPath = requireText(principalReference, "Keycloak group path");
+    if (!groupPath.startsWith("/")) {
+      throw new IllegalArgumentException("The Keycloak group reference must be a full group path.");
+    }
+    try {
+      KeycloakGroupRepresentation group =
+          restClient
+              .get()
+              .uri(
+                  uriBuilder ->
+                      uriBuilder
+                          .path("/admin/realms/{realm}/group-by-path")
+                          .path(groupPath)
+                          .build(realm))
+              .header(HttpHeaders.AUTHORIZATION, bearer(token))
+              .retrieve()
+              .body(KeycloakGroupRepresentation.class);
+      if (group == null || group.id() == null || !groupPath.equals(group.path())) {
+        throw new IllegalStateException("The assigned Keycloak group was not found.");
+      }
+      return group.id();
+    } catch (RestClientResponseException exception) {
+      if (exception.getStatusCode().value() == 404) {
+        throw new IllegalStateException("The assigned Keycloak group was not found.", exception);
+      }
+      throw unavailable("Keycloak group lookup failed.", exception);
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak group lookup failed.", exception);
+    }
+  }
+
+  private String projectionClientUuid(String token) {
+    try {
+      List<KeycloakClientRepresentation> clients =
+          restClient
+              .get()
+              .uri(
+                  uriBuilder ->
+                      uriBuilder
+                          .path("/admin/realms/{realm}/clients")
+                          .queryParam("clientId", projectionClientId)
+                          .build(realm))
+              .header(HttpHeaders.AUTHORIZATION, bearer(token))
+              .retrieve()
+              .body(CLIENTS);
+      return (clients == null ? List.<KeycloakClientRepresentation>of() : clients)
+          .stream()
+              .filter(client -> projectionClientId.equals(client.clientId()))
+              .map(KeycloakClientRepresentation::id)
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new IllegalStateException(
+                          "Keycloak authorization projection client not found."));
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak projection client lookup failed.", exception);
+    }
+  }
+
+  private KeycloakRoleRepresentation clientRole(String token, String clientUuid, String roleName) {
+    try {
+      return restClient
+          .get()
+          .uri(
+              "/admin/realms/{realm}/clients/{clientUuid}/roles/{roleName}",
+              realm,
+              clientUuid,
+              roleName)
+          .header(HttpHeaders.AUTHORIZATION, bearer(token))
+          .retrieve()
+          .body(KeycloakRoleRepresentation.class);
+    } catch (RestClientResponseException exception) {
+      if (exception.getStatusCode().value() == 404) {
+        return null;
+      }
+      throw unavailable("Keycloak client role lookup failed.", exception);
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak client role lookup failed.", exception);
+    }
+  }
+
+  private String accessToken() {
+    MultiValueMap<String, String> tokenRequest = new LinkedMultiValueMap<>();
+    tokenRequest.add("grant_type", "client_credentials");
+    tokenRequest.add("client_id", administrationClientId);
+    tokenRequest.add("client_secret", administrationClientSecret);
+    try {
+      KeycloakTokenResponse response =
+          restClient
+              .post()
+              .uri("/realms/{realm}/protocol/openid-connect/token", realm)
+              .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+              .body(tokenRequest)
+              .retrieve()
+              .body(KeycloakTokenResponse.class);
+      if (response == null || response.accessToken() == null || response.accessToken().isBlank()) {
+        throw new IllegalStateException("Keycloak returned no administration token.");
+      }
+      return response.accessToken();
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak projection authentication failed.", exception);
+    }
+  }
+
+  private String keycloakRoleName(String roleCode) {
+    return "emhare-role-"
+        + requireText(roleCode, "Role code").toLowerCase(Locale.ROOT).replace('_', '-');
+  }
+
+  private String bearer(String token) {
+    return "Bearer " + token;
+  }
+
+  private ServiceDependencyUnavailableException unavailable(
+      String message, RestClientException exception) {
+    return new ServiceDependencyUnavailableException(message, exception);
+  }
+
+  private static String removeTrailingSlash(String value) {
+    String normalized = requireText(value, "Keycloak server URL");
+    return normalized.endsWith("/") ? normalized.substring(0, normalized.length() - 1) : normalized;
+  }
+
+  private static String requireText(String value, String label) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalArgumentException(label + " is required.");
+    }
+    return value.trim();
+  }
+
+  record KeycloakClientRepresentation(String id, String clientId) {}
+
+  record KeycloakRoleRepresentation(String id, String name, String description) {}
+
+  record KeycloakGroupRepresentation(String id, String name, String path) {}
+
+  record KeycloakTokenResponse(
+      @com.fasterxml.jackson.annotation.JsonProperty("access_token") String accessToken) {}
+}

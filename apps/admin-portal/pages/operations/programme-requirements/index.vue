@@ -334,7 +334,7 @@ async function saveRequirementSet() {
 async function approveRequirementSet(requirementSet: ProgrammeRequirementSet) {
   const confirmed = await confirmAction({
     title: "Approve these programme requirements?",
-    text: `${requirementSet.versionCode} will become active evaluation configuration. An overlapping approved version will be retired automatically.`,
+    text: `${requirementSet.versionCode} must be approved by a different authorised user. It will become active evaluation configuration, and an overlapping approved version will be retired automatically.`,
     confirmButtonText: "Approve requirements",
     icon: "question",
   });

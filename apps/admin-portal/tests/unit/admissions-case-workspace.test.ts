@@ -185,6 +185,7 @@ function fixture() {
     auditHistory: [
       { fromStatus: "UNDER_REVIEW", toStatus: "ELIGIBLE", reason: "Meets entry requirements" },
     ],
+    reassignmentHistory: [],
     blockers: [],
     availableActions: [],
     offer: null,
@@ -290,6 +291,50 @@ function previewTab() {
 }
 
 describe("admissions case evidence and boundaries", () => {
+  it("labels system-added choices and presents the audited reassignment outcome", async () => {
+    workItem.workspace.application.programmeChoices.push({
+      ...workItem.workspace.application.programmeChoices[0],
+      id: "reassigned-choice",
+      programmeCode: "ALT",
+      programmeName: "Alternative Programme",
+      choiceRank: 2,
+      choiceSource: "ADMISSIONS_REASSIGNMENT",
+      choiceStatus: "UNDER_ACADEMIC_REVIEW",
+    });
+    workItem.reassignmentHistory = [
+      {
+        id: "routing-event",
+        rejectedProgrammeChoiceId: "choice",
+        selectedProgrammeChoiceId: "reassigned-choice",
+        outcome: "INSTITUTION_ALTERNATIVE",
+        evidenceJson: '{"policy":"ADR-0020"}',
+        routedByUserId: "admissions-user",
+        routedAt: "2026-09-01T10:00:00Z",
+      },
+    ];
+
+    await render();
+
+    expect(wrapper.text()).toContain("Admissions reassignment");
+    expect(wrapper.text()).toContain("Programme reassignment history");
+    expect(wrapper.text()).toContain("Institution Alternative");
+    expect(wrapper.text()).toContain("ALT · Alternative Programme");
+    expect(wrapper.text()).toContain("ADR-0020");
+  });
+  it.each(["COMPLETED", "CURRENT"])(
+    "uses recorded verification readiness after submission: %s",
+    async (state) => {
+      workItem.workspace.readyForSubmission = false;
+      workItem.workspace.application.status = "UNDER_ACADEMIC_REVIEW";
+      workItem.workspace.workflowProgress.stages[0].state = state;
+      await render();
+      const readiness = wrapper.get('[aria-labelledby="readiness-heading"]');
+      expect(readiness.text()).toContain(
+        state === "COMPLETED" ? "Application complete" : "Attention required",
+      );
+    },
+  );
+
   it("renders consolidated readiness, workflow stages, programme evidence and secure PDF", async () => {
     await render();
     expect(wrapper.text()).toContain("Ada Example");
@@ -450,7 +495,7 @@ describe("admissions case evidence and boundaries", () => {
       expect(wrapper.text()).toContain(label);
       expect(wrapper.text()).toContain(
         status === "SUBMITTED"
-          ? "Review starts automatically"
+          ? "Automatic progression pending"
           : "Qualification gap · Document mismatch",
       );
       expect(wrapper.text()).toContain("Below subject minimum");
@@ -746,6 +791,50 @@ describe("admissions workflow decisions through staff actions", () => {
 });
 
 describe("admissions document evidence review", () => {
+  it("previews and verifies each qualification attachment using its own document version", async () => {
+    workItem.workspace.documents.requirements = [
+      documentFixture({
+        requirementCode: "ACADEMIC_QUALIFICATIONS",
+        requirementName: "Qualification evidence",
+        documentId: null,
+        evidenceDocuments: ["O Level", "A Level"].map((label, index) => ({
+          label,
+          qualificationSittingId: `sitting-${index}`,
+          documentId: `certificate-${index}`,
+          state: "PENDING",
+          fileName: `${label}.png`,
+          mimeType: "image/png",
+          documentVersion: index + 3,
+        })),
+      }),
+    ];
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path.endsWith("/verify")) {
+        const evidence = workItem.workspace.documents.requirements[0].evidenceDocuments.find(
+          (item: any) => path.includes(item.documentId),
+        );
+        evidence.state = "VERIFIED";
+        return {};
+      }
+      return original(path, options);
+    });
+    await render();
+    for (const [index, label] of ["O Level", "A Level"].entries()) {
+      await selectDocument(label);
+      expect(context.request).toHaveBeenCalledWith(
+        `/api/documents/uploads/certificate-${index}/download?disposition=inline`,
+      );
+      await clickButton(wrapper, "Verify");
+      expect(writes().at(-1)).toEqual([
+        `/api/documents/uploads/certificate-${index}/verify`,
+        {
+          method: "POST",
+          body: { expectedVersion: index + 3, comment: "Evidence checked and approved" },
+        },
+      ]);
+    }
+  });
   it("switches among missing, rejected and uploaded evidence with clear preview states", async () => {
     workItem.workspace.documents.requirements.push(
       documentFixture({
@@ -1195,5 +1284,106 @@ describe("admissions offer document operations", () => {
     expect(writes()).toHaveLength(0);
     expect(Swal.fire).not.toHaveBeenCalled();
     expect(confirmAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("verify all applicant details", () => {
+  it("verifies each distinct pending document and captured sitting after one confirmation", async () => {
+    workItem.workspace.documents.requirements.push(documentFixture({ requirementCode: "ALSO_ID" }));
+    await render();
+    await clickButton(wrapper, "Verify all details");
+    expect(Swal.fire).toHaveBeenCalledTimes(1);
+    expect(
+      writes().filter(([path]) => path === "/api/documents/uploads/document/verify"),
+    ).toHaveLength(1);
+    expect(writes()).toContainEqual([
+      "/api/admissions/applications/application/qualifications/qualification/decision",
+      {
+        method: "POST",
+        body: { decision: "VERIFIED", reason: "Evidence checked and approved", expectedVersion: 9 },
+      },
+    ]);
+  });
+
+  it("makes no changes when the evidence confirmation is cancelled", async () => {
+    vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: false } as any);
+    await render();
+    await clickButton(wrapper, "Verify all details");
+    expect(writes()).toEqual([]);
+  });
+
+  it("does not expose bulk verification to a reviewer without application review permission", async () => {
+    permissions.delete("ADMISSIONS_APPLICATION_REVIEW");
+    await render();
+    expect(wrapper.text()).not.toContain("Verify all details");
+  });
+});
+
+describe("bulk verification recovery", () => {
+  it("leaves missing and rejected evidence unchanged and verifies only captured sittings", async () => {
+    workItem.workspace.documents.requirements = [
+      documentFixture({ state: "MISSING", documentId: null }),
+      documentFixture({ state: "REJECTED", documentId: "rejected" }),
+    ];
+    workItem.workspace.qualifications.push(
+      qualificationFixture({ id: "verified", verificationStatus: "VERIFIED" }),
+    );
+    vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: true, value: "" } as any);
+    await render();
+    await clickButton(wrapper, "Verify all details");
+    expect(writes()).toEqual([
+      [
+        "/api/admissions/applications/application/qualifications/qualification/decision",
+        { method: "POST", body: { decision: "VERIFIED", reason: null, expectedVersion: 9 } },
+      ],
+      ["/api/admissions/applications/application/verification/recheck", { method: "POST" }],
+    ]);
+  });
+
+  it("stops on a rejected write, refreshes saved decisions and reports partial completion", async () => {
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path, options) => {
+      if (String(path).endsWith("/decision"))
+        throw new Error("Evidence changed; refresh before retrying.");
+      return original(path, options);
+    });
+    await render();
+    await clickButton(wrapper, "Verify all details");
+    expect(workItem.workspace.documents.requirements[0].state).toBe("VERIFIED");
+    expect(writes().some(([path]) => String(path).endsWith("verification/recheck"))).toBe(false);
+    expect(context.showError).toHaveBeenCalledWith(
+      "Verification could not be completed",
+      expect.stringContaining("completed decisions are retained"),
+    );
+    expect(showSuccess).not.toHaveBeenCalled();
+  });
+
+  it.each(["SUBMITTED", "UNDER_REVIEW", "ELIGIBLE"])(
+    "retries interrupted %s progression without reverifying evidence",
+    async (status) => {
+      workItem.workspace.application.status = status;
+      workItem.workspace.qualifications = [
+        qualificationFixture({ verificationStatus: "VERIFIED" }),
+      ];
+      workItem.workspace.documents.requirements = [documentFixture({ state: "VERIFIED" })];
+      await render();
+      expect(wrapper.text()).not.toContain("Verify all details");
+      await clickButton(wrapper, "Recheck progression");
+      expect(writes()).toEqual([
+        ["/api/admissions/applications/application/verification/recheck", { method: "POST" }],
+      ]);
+    },
+  );
+
+  it("does not verify withdrawn applications or academic recommendation workspaces", async () => {
+    workItem.workspace.application.status = "WITHDRAWN";
+    await render();
+    expect(wrapper.text()).not.toContain("Verify all details");
+    wrapper.unmount();
+    workItem.workspace.application.status = "SUBMITTED";
+    route.query.academicReviewAssignmentId = "review";
+    await render();
+    expect(wrapper.text()).not.toContain("Verify all details");
+    expect(wrapper.text()).not.toContain("Recheck progression");
   });
 });

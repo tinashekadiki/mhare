@@ -500,6 +500,22 @@ describe("Applicant workspace public actions", () => {
     );
   });
 
+  it("enforces the snapshotted programme-choice minimum before saving", async () => {
+    workspace.sections.find((item: any) => item.code === "PROGRAMME_CHOICES").minimumRecords = 2;
+    await render();
+    await section("Programme choices");
+    wrapper
+      .findAllComponents(FormField)
+      .find((field) => field.props("label") === "Programme choices")!
+      .vm.$emit("update:modelValue", ["programme"]);
+    await flushPromises();
+    await nextSection();
+
+    expect(wrapper.get("h1").text()).toBe("Programme choices");
+    expect(wrapper.text()).toContain("Choose at least 2 distinct Programmes.");
+    expect(context.request.mock.calls.some(([, options]) => options?.method === "PUT")).toBe(false);
+  });
+
   it.each(recordCases)(
     "creates $section through the inline form and resets after save",
     async (scenario) => {
@@ -716,6 +732,9 @@ describe("Applicant workspace public actions", () => {
       while (wrapper.findAll('[aria-label^="Remove subject"]').length)
         await wrapper.find('[aria-label^="Remove subject"]').trigger("click");
       await setField(wrapper, "Exam body", "zimsec");
+      await setField(wrapper, "School or institution", "Example School");
+      await setField(wrapper, "Centre number", "C100");
+      await setField(wrapper, "Candidate number", "A001");
       await setField(wrapper, "Subject", level === "O_LEVEL" ? "maths" : "physics");
       await setField(wrapper, "Grade", "A");
       if (level === "A_LEVEL") await setField(wrapper, "Principal subject", true);

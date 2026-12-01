@@ -1,9 +1,5 @@
 package zw.ac.uz.emhare.documentsreporting.document;
 
-import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
-import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
-import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.ProgressionDecisionResultProjectionRepository;
-
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -19,111 +15,162 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
+import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.ProgressionDecisionResultProjectionRepository;
 import zw.ac.uz.emhare.documentsreporting.integration.DocumentVerificationOutboxService;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 @Component
 public class OfficialDocumentGenerationWorker {
-    private static final org.slf4j.Logger LOGGER =
-            org.slf4j.LoggerFactory.getLogger(OfficialDocumentGenerationWorker.class);
+  private static final org.slf4j.Logger LOGGER =
+      org.slf4j.LoggerFactory.getLogger(OfficialDocumentGenerationWorker.class);
 
-    private final GeneratedDocumentRepository documentRepository;
-    private final ProgressionDecisionResultProjectionRepository decisionResultRepository;
-    private final OfficialResultSlipPdfRenderer pdfRenderer;
-    private final OfficialOfferLetterPdfRenderer offerLetterPdfRenderer;
-    private final zw.ac.uz.emhare.documentsreporting.integration.DocumentVerificationOutboxService outboxService;
-    private final S3Client s3Client;
-    private final DocumentsStorageProperties storageProperties;
-    private final Clock clock;
+  private final GeneratedDocumentRepository documentRepository;
+  private final ProgressionDecisionResultProjectionRepository decisionResultRepository;
+  private final OfficialResultSlipPdfRenderer pdfRenderer;
+  private final OfficialOfferLetterPdfRenderer offerLetterPdfRenderer;
+  private final OfficialStudentIdentityCardPdfRenderer identityCardPdfRenderer;
+  private final RegistrationOperationalReportRenderer registrationReportRenderer;
+  private final DocumentVerificationOutboxService outboxService;
+  private final S3Client s3Client;
+  private final DocumentsStorageProperties storageProperties;
+  private final Clock clock;
 
-    public OfficialDocumentGenerationWorker(
-            GeneratedDocumentRepository documentRepository,
-            ProgressionDecisionResultProjectionRepository decisionResultRepository,
-            OfficialResultSlipPdfRenderer pdfRenderer,
-            OfficialOfferLetterPdfRenderer offerLetterPdfRenderer,
-            zw.ac.uz.emhare.documentsreporting.integration.DocumentVerificationOutboxService outboxService,
-            S3Client s3Client,
-            DocumentsStorageProperties storageProperties,
-            Clock clock) {
-        this.documentRepository = documentRepository;
-        this.decisionResultRepository = decisionResultRepository;
-        this.pdfRenderer = pdfRenderer;
-        this.offerLetterPdfRenderer = offerLetterPdfRenderer;
-        this.outboxService = outboxService;
-        this.s3Client = s3Client;
-        this.storageProperties = storageProperties;
-        this.clock = clock;
-    }
+  public OfficialDocumentGenerationWorker(
+      GeneratedDocumentRepository documentRepository,
+      ProgressionDecisionResultProjectionRepository decisionResultRepository,
+      OfficialResultSlipPdfRenderer pdfRenderer,
+      OfficialOfferLetterPdfRenderer offerLetterPdfRenderer,
+      OfficialStudentIdentityCardPdfRenderer identityCardPdfRenderer,
+      RegistrationOperationalReportRenderer registrationReportRenderer,
+      DocumentVerificationOutboxService outboxService,
+      S3Client s3Client,
+      DocumentsStorageProperties storageProperties,
+      Clock clock) {
+    this.documentRepository = documentRepository;
+    this.decisionResultRepository = decisionResultRepository;
+    this.pdfRenderer = pdfRenderer;
+    this.offerLetterPdfRenderer = offerLetterPdfRenderer;
+    this.identityCardPdfRenderer = identityCardPdfRenderer;
+    this.registrationReportRenderer = registrationReportRenderer;
+    this.outboxService = outboxService;
+    this.s3Client = s3Client;
+    this.storageProperties = storageProperties;
+    this.clock = clock;
+  }
 
-    @Scheduled(fixedDelayString = "${emhare.documents.generation-interval-ms:1000}")
-    @Transactional
-    public void generateQueuedDocuments() {
-        Instant now = clock.instant();
-        List<GeneratedDocument> documents = documentRepository.lockNextGenerationBatch(now);
-        for (GeneratedDocument document : documents) {
-            try {
-                document.beginGeneration(clock.instant());
-                var renderedPdf = document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER
-                        ? offerLetterPdfRenderer.render(document, document.getOfferLetter())
-                        : pdfRenderer.render(document, document.getProgressionDecision(), decisionResultRepository
-                                .findAllByProgressionDecisionIdAndDeletedAtIsNullOrderByPublishedResultModuleCodeAsc(
-                                        document.getProgressionDecision().getId()).stream()
-                                .map(item -> item.getPublishedResult()).toList());
-                String checksum = sha256(renderedPdf.content());
-                ensureBucketExists();
-                String storageKey = document.storageKey();
-                var response = s3Client.putObject(
-                        PutObjectRequest.builder()
-                                .bucket(storageProperties.bucket())
-                                .key(storageKey)
-                                .contentType("application/pdf")
-                                .contentLength((long) renderedPdf.content().length)
-                                .metadata(java.util.Map.of(
-                                        "sha256", checksum,
-                                        "document-number", document.getDocumentNumber()))
-                                .build(),
-                        RequestBody.fromBytes(renderedPdf.content()));
-                document.markStored(
-                        storageProperties.bucket(),
-                        storageKey,
-                        response.versionId(),
-                        checksum,
-                        renderedPdf.content().length,
-                        renderedPdf.pageCount(),
-                        clock.instant());
-                documentRepository.saveAndFlush(document);
-                if (document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
-                    outboxService.enqueueOfferLetterStored(document);
-                }
-            } catch (RuntimeException exception) {
-                // The stored reason holds only the top-level message; keep the cause diagnosable.
-                LOGGER.warn("Official document {} generation attempt failed",
-                        document.getDocumentNumber(), exception);
-                document.markFailed(exception, clock.instant());
-                if (!document.canRetry()
-                        && document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
-                    outboxService.enqueueOfferLetterGenerationFailed(document);
-                }
-            }
+  @Scheduled(fixedDelayString = "${emhare.documents.generation-interval-ms:1000}")
+  @Transactional
+  public void generateQueuedDocuments() {
+    Instant now = clock.instant();
+    List<GeneratedDocument> documents = documentRepository.lockNextGenerationBatch(now);
+    for (GeneratedDocument document : documents) {
+      try {
+        document.beginGeneration(clock.instant());
+        RenderedDocument renderedDocument = render(document);
+        String checksum = sha256(renderedDocument.content());
+        ensureBucketExists();
+        String storageKey = document.storageKey();
+        var response =
+            s3Client.putObject(
+                PutObjectRequest.builder()
+                    .bucket(storageProperties.bucket())
+                    .key(storageKey)
+                    .contentType(renderedDocument.contentType())
+                    .contentLength((long) renderedDocument.content().length)
+                    .metadata(
+                        java.util.Map.of(
+                            "sha256", checksum, "document-number", document.getDocumentNumber()))
+                    .build(),
+                RequestBody.fromBytes(renderedDocument.content()));
+        document.markStored(
+            storageProperties.bucket(),
+            storageKey,
+            response.versionId(),
+            renderedDocument.contentType(),
+            checksum,
+            renderedDocument.content().length,
+            renderedDocument.pageCount(),
+            clock.instant());
+        documentRepository.saveAndFlush(document);
+        if (document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
+          outboxService.enqueueOfferLetterStored(document);
+        } else if (document.getDocumentType() == GeneratedDocument.DocumentType.STUDENT_ID_CARD) {
+          outboxService.enqueueStudentIdentityCardStored(document);
+        } else if (document.getDocumentType()
+            == GeneratedDocument.DocumentType.REGISTRATION_REPORT) {
+          outboxService.enqueueRegistrationReportStored(document, true, null);
         }
-    }
-
-    private void ensureBucketExists() {
-        try {
-            s3Client.headBucket(HeadBucketRequest.builder().bucket(storageProperties.bucket()).build());
-        } catch (S3Exception exception) {
-            if (exception.statusCode() != 404) {
-                throw exception;
-            }
-            s3Client.createBucket(CreateBucketRequest.builder().bucket(storageProperties.bucket()).build());
+      } catch (RuntimeException exception) {
+        // The stored reason holds only the top-level message; keep the cause diagnosable.
+        LOGGER.warn(
+            "Official document {} generation attempt failed",
+            document.getDocumentNumber(),
+            exception);
+        document.markFailed(exception, clock.instant());
+        documentRepository.saveAndFlush(document);
+        if (document.getDocumentType() == GeneratedDocument.DocumentType.REGISTRATION_REPORT
+            && !document.canRetry()) {
+          outboxService.enqueueRegistrationReportStored(
+              document, false, document.getLastFailureReason());
+        } else if (!document.canRetry()
+            && document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
+          outboxService.enqueueOfferLetterGenerationFailed(document);
         }
+      }
     }
+  }
 
-    private String sha256(byte[] content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable for official document verification.", exception);
-        }
+  private RenderedDocument render(GeneratedDocument document) {
+    return switch (document.getDocumentType()) {
+      case OFFER_LETTER -> pdf(offerLetterPdfRenderer.render(document, document.getOfferLetter()));
+      case STUDENT_ID_CARD -> pdf(identityCardPdfRenderer.render(document));
+      case REGISTRATION_REPORT -> {
+        var rendered = registrationReportRenderer.render(document);
+        yield new RenderedDocument(
+            rendered.content(), rendered.contentType(), rendered.pageCount());
+      }
+      case RESULT_SLIP ->
+          pdf(
+              pdfRenderer.render(
+                  document,
+                  document.getProgressionDecision(),
+                  decisionResultRepository
+                      .findAllByProgressionDecisionIdAndDeletedAtIsNullOrderByPublishedResultModuleCodeAsc(
+                          document.getProgressionDecision().getId())
+                      .stream()
+                      .map(item -> item.getPublishedResult())
+                      .toList()));
+    };
+  }
+
+  private RenderedDocument pdf(OfficialResultSlipPdfRenderer.RenderedPdf renderedPdf) {
+    return new RenderedDocument(renderedPdf.content(), "application/pdf", renderedPdf.pageCount());
+  }
+
+  private void ensureBucketExists() {
+    try {
+      s3Client.headBucket(HeadBucketRequest.builder().bucket(storageProperties.bucket()).build());
+    } catch (S3Exception exception) {
+      if (exception.statusCode() != 404) {
+        throw exception;
+      }
+      s3Client.createBucket(
+          CreateBucketRequest.builder().bucket(storageProperties.bucket()).build());
     }
+  }
+
+  private String sha256(byte[] content) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+    } catch (NoSuchAlgorithmException exception) {
+      throw new IllegalStateException(
+          "SHA-256 is unavailable for official document verification.", exception);
+    }
+  }
+
+  private record RenderedDocument(byte[] content, String contentType, int pageCount) {}
 }

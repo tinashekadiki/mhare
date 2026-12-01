@@ -100,6 +100,32 @@ The accepted architecture decisions are recorded in [fresh-design/adrs](adrs/REA
 
 **FR-ROLE-005:** The system shall record the acting user for all workflow decisions, financial transactions, academic changes, and document verification actions.
 
+**FR-ROLE-006:** Each service shall publish a versioned catalogue of semantic business capabilities with an owning service, human-readable purpose, risk level, and allowed scope types. Capability definitions shall not be raw HTTP paths, menu entries, or controller names.
+
+**FR-ROLE-007:** System administrators shall be able to compose registered capabilities into reusable role bundles without a service deployment. Administrators shall not be able to invent a capability or bind it to a scope type the owning service has not allowed.
+
+**FR-ROLE-008:** A role definition shall support multiple named scope slots and may combine institution, academic-unit, and self-scoped capabilities in one role.
+
+**FR-ROLE-009:** Role definitions shall be numbered and immutable after submission. A different authorised administrator shall approve or reject a submitted version before it is published, and publishing a new version shall preserve every prior definition and assignment decision.
+
+**FR-ROLE-010:** Role assignments shall support Core users and full Keycloak group paths, required concrete scope bindings, start and end instants, and either a floating policy that follows the published role version or a pinned policy that retains one version.
+
+**FR-ROLE-011:** Creating, approving, rejecting, and revoking a role assignment shall retain the maker, checker, decision time, comment, and request snapshot. The maker shall not approve or reject their own request.
+
+**FR-ROLE-012:** Effective access shall combine current direct-user and asserted-group assignments, resolve the exact capability and business scope, expose segregation-of-duties conflicts, and fail closed for missing or invalid scope evidence.
+
+**FR-ROLE-013:** An authorised administrator shall be able to simulate a proposed user assignment before submitting it and inspect the resulting roles, capabilities, scopes, conflicts, and permission epoch without activating access.
+
+**FR-ROLE-014:** Core Identity's audited authorization records shall be the runtime policy authority. Keycloak roles alone shall not authorize a governed business action.
+
+**FR-ROLE-015:** Published roles and approved user or group assignments shall synchronize to a dedicated Keycloak client through an idempotent durable outbox with retry and drift detection. A Keycloak outage or stale projection shall not widen application access.
+
+**FR-ROLE-016:** Role publication, assignment activation, and revocation shall advance the affected user or group permission epoch so cached authorization can be invalidated independently of token expiry.
+
+**FR-ROLE-017:** The system-administration UI shall provide paginated role, assignment, approval, effective-access, capability-catalogue, and Keycloak synchronization views, including clear recovery actions for failed or drifted projections.
+
+**FR-ROLE-018:** The existing Keycloak `system-admin` realm role shall be restricted to bootstrap and recovery. Normal governed access shall use approved application-owned assignments, and bootstrap use shall remain auditable.
+
 ## 7. System Modules
 
 The new eMhare shall be organised into these product modules:
@@ -312,7 +338,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ADM-020:** Finance shall own effective-dated application-fee structures. At application draft creation, the system shall resolve exactly one active fee using the configured application route, the route's programme level, the applicant category, and the effective instant. A category-specific fee shall take precedence over a category-neutral fee for the same programme level. A missing or equally applicable fee shall fail closed and prevent the draft from being priced; Admissions shall not bypass scope or effectivity checks by reading a linked fee-structure ID directly.
 
-**FR-ADM-021:** Per ADR-0014, the system may retain admission quotas by intake, programme, quota type, capacity, and reserved capacity for institutional planning and reporting only. Quotas shall not gate eligibility evaluation, academic recommendation, or admission decisions.
+**FR-ADM-021:** Per ADR-0014 and ADR-0020, the system shall retain admission quotas by intake, programme, quota type, capacity, and reserved capacity. Quotas remain planning and reporting data except that an explicit `GENERAL` quota shall govern capacity-aware routing after an approved programme-choice rejection. Quotas shall not change eligibility outcomes, academic recommendations, or the merits of admission decisions.
 
 **FR-ADM-022:** Where retained, quotas shall support local categories such as disability, sport, staff dependent, international, or institution-defined categories, for reporting purposes only.
 
@@ -350,7 +376,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-APP-010:** The system shall capture applicant personal details including title, first name, middle names, last name, date of birth, gender, marital status, national ID, passport number, place of birth, nationality, disability status, sponsor type, email, phone number, postal address, and residential address.
 
-The applicant's first and last name shall be sourced from the authenticated account registration, prefilled in Applicant Details, and not editable through the applicant application workflow.
+The applicant's first and last name shall initially be prefilled from the authenticated account registration. While the application is a draft, the applicant may use document details and amend the application names before saving. The login identity remains unchanged; each application retains its own name snapshot (ADR-0018).
 
 **FR-APP-011:** The system shall capture next of kin details including full name, relationship, phone number, email, and address.
 
@@ -370,7 +396,7 @@ The applicant's first and last name shall be sourced from the authenticated acco
 
 **FR-APP-024:** The system shall use the applicant's national ID number as a natural key to detect duplicate applications.
 
-**FR-APP-025:** The system shall prevent more than one application per intake for the same national ID.
+**FR-APP-025:** The system shall prevent more than one application per intake for the same national ID. For the current rollout, an applicant account is additionally limited to one non-deleted application across all intakes and application types. Existing applications remain available; the restriction prevents additional creation and does not remove historical records.
 
 **FR-APP-026:** Authorised admissions staff shall be able to return a submitted or under-review application to draft, with a recorded correction reason, before an eligibility evaluation is recorded. The applicant shall then be able to edit and resubmit the application.
 
@@ -390,7 +416,7 @@ The applicant's first and last name shall be sourced from the authenticated acco
 
 **FR-APP-036:** OCR output shall be presented only as editable proposals. The system shall not persist extracted personal or qualification values into Admissions until the applicant explicitly saves the corresponding form.
 
-**FR-APP-037:** When identity-document first or last names differ from the authenticated registration identity, the system shall keep the registered names unchanged and show a persistent side-by-side mismatch panel. The applicant shall be able to replace pending evidence while the application is a draft, correct the OCR reading, or submit an evidence-backed official-name correction request without being prevented from completing the draft.
+**FR-APP-037:** When identity-document first or last names differ from the authenticated registration identity, the system shall keep the registered names unchanged and show a persistent side-by-side mismatch panel. The applicant shall be able to replace pending evidence while the application is a draft, correct the document reading, or explicitly copy document names into editable application fields. Saving updates the current application name snapshot and Admissions applicant profile without requesting staff approval or changing the login identity (ADR-0018).
 
 **FR-APP-038:** Authorised Admissions staff shall be able to approve or reject an official-name correction with a reason. Approval shall idempotently synchronize the application official-name snapshot, applicant profile, Core account profile, and Keycloak name; both the original and approved values, source application, source document, applicant request, and staff decision shall remain auditable.
 
@@ -520,7 +546,7 @@ The applicant's first and last name shall be sourced from the authenticated acco
 
 **FR-SEL-030:** Admissions shall approve admission or reject each programme choice directly against its academic recommendation, recording a mandatory reason for a rejection or for any override of the recommendation. Only this admission decision creates the record that can generate an offer.
 
-**FR-SEL-031:** Programme choices shall be processed sequentially by applicant preference rank. An open academic review or an admitted decision on a choice shall block lower-ranked choices; an approved rejection on a choice shall automatically open the next eligible choice for academic review.
+**FR-SEL-031:** Programme choices shall be processed sequentially by applicant preference rank. An open academic review or an admitted decision on a choice shall block lower-ranked choices. After Admissions approves a rejection, the system shall open the next lower-ranked eligible choice with available `GENERAL` capacity. If none exists, it shall search automatically eligible intake programmes with capacity by academic proximity, then descending minimum-points requirement and programme code. If no candidate exists, the application shall be rejected.
 
 **FR-SEL-032:** Spreadsheet export shall be an audited reporting option and shall not serve as a workflow handoff or application status.
 
@@ -529,6 +555,12 @@ The applicant's first and last name shall be sourced from the authenticated acco
 **FR-SEL-034:** The consolidated applicant profile shall show a vertical six-stage workflow tracker for Verification, Eligibility, Academic review, Admission decision, Offer, and Response. Each stage shall derive its completed, current, pending, or not-applicable state from the persisted workflow records and show the relevant programme, academic unit, outcome, and event timestamp where available.
 
 **FR-SEL-035:** The admin portal shall present a single compact Admissions table with columns for Applicant, Application, Intake/type, Programme, Points, Payment, Stage, Updated, and Open, supporting server-side search, pagination, and filters for stage, intake, application type, programme, and outcome. Separate pages for verification, evaluation, selection, academic release, recommendations, decisions, and offers are retired; their routes redirect to this table filtered to the equivalent stage.
+
+**FR-SEL-036:** An institution-wide alternative shall be appended as an `ADMISSIONS_REASSIGNMENT` choice without rewriting submitted applicant preferences or consuming the configured applicant-choice maximum. The system shall snapshot its catalogue and eligibility evidence before opening academic review.
+
+**FR-SEL-037:** Reassignment capacity shall be reserved while a choice is in academic review and remain occupied while it is admitted, offered, or converted. The system shall lock the intake's `GENERAL` programme quotas while selecting a candidate so concurrent decisions cannot allocate the same last place. A missing `GENERAL` quota shall make a programme unavailable for automatic reassignment.
+
+**FR-SEL-038:** Every approved rejection shall persist an audited reassignment event containing the rejected choice, selected choice where present, routing outcome, actor, timestamp, and machine-readable eligibility, capacity, academic-proximity, ordering, and exhaustion evidence.
 
 ## 15. Application Payment Requirements
 
@@ -638,7 +670,7 @@ The applicant's first and last name shall be sourced from the authenticated acco
 
 ## 18. Student Records Requirements
 
-These requirements are in scope for the product architecture and future phases. They do not need to be fully implemented before the first admissions release unless conversion requires them.
+These requirements preserve the Functional Requirements 4.2 baseline and define the complete Student Records operator and student journeys. Delivery may be incremental, but no requirement is removed unless an accepted ADR names the superseded outcome.
 
 **FR-STU-001:** The system shall maintain student profiles with student number, identity link, source applicant, demographic details, contact details, disability status, sponsor information, and status.
 
@@ -650,6 +682,22 @@ These requirements are in scope for the product architecture and future phases. 
 
 **FR-STU-005:** The system shall preserve historical student programme assignments.
 
+**FR-STU-006:** The system shall maintain governed student types including regular, part-time, block-release, distance, occasional, winter-school, and exchange classifications.
+
+**FR-STU-007:** The student status lifecycle shall support provisioning, active, suspended, deferred, withdrawn, graduated, deceased, expelled, and inactive states with effective dates and an append-only status history.
+
+**FR-STU-008:** Students shall be able to maintain their permitted phone, postal and residential addresses, emergency contact, next-of-kin, and relevant medical/wellbeing information without being able to edit their official identity, student number, status, or student type.
+
+**FR-STU-009:** Authorised staff shall have a paginated student register showing profile, status, student type, contact, and lifecycle history. Access shall use Student Records semantic capabilities and shall not depend on a fixed Keycloak realm-role name.
+
+**FR-STU-010:** Student status and student-type changes shall record a reason and requester and require a decision by a different authorised staff member. Approval shall atomically update the profile and append the corresponding lifecycle evidence; rejection shall leave the profile unchanged.
+
+**FR-STU-011:** Programme transfer and change requests shall preserve the source enrolment, approved target programme/version, source and target hierarchy snapshots, credit or equivalence evidence, decisions, and effective date. The ordered route shall contain current department, target department, current faculty, target faculty, Registry credit-evaluation, and Registry final-approval stages, skipping only a redundant target unit or faculty stage. Rejection at any stage shall leave the source unchanged; only Registry final approval shall close it as transferred and create a new enrolment rather than rewriting history.
+
+**FR-STU-012:** Student identity cards shall be versioned official generated documents with photo, programme and academic-unit snapshots, barcode payload, issue and expiry dates, and append-only issue, replacement, lost/stolen, expiry, and cancellation events.
+
+**FR-STU-013:** Student Records staff actions shall be divided into service-owned semantic capabilities for profile read, lifecycle request, lifecycle approval, conversion, registration management, academic compatibility review, curriculum-usage read, and reporting. Core Identity shall compose and assign those capabilities under ADR-0021 and project approved roles to Keycloak.
+
 ## 19. Registration Requirements
 
 **FR-REG-001:** The system shall support student registration sessions by academic period.
@@ -660,11 +708,33 @@ These requirements are in scope for the product architecture and future phases. 
 
 **FR-REG-004:** The system shall support elective selection, carry modules, repeat modules, late registration, and registration amendments.
 
-**FR-REG-005:** Registration shall support approval workflow by academic unit and registry where configured.
+**FR-REG-005:** Per ADR-0019, successful final registration completion shall automatically confirm registration without separate academic-unit or Registry approval. Completion shall require the student's declaration, ownership, active student/enrolment, and current approved curriculum validation. Authorised Registry-assisted completion shall use the same validation. Historical pending sessions may be completed explicitly; rejected and cancelled sessions shall not be automatically approved. The transition, audit history, and downstream outbox events shall be atomic and safe to retry.
 
 **FR-REG-006:** Confirmed registration shall be available to finance for billing and to assessment/exams for operational planning.
 
 **FR-REG-007:** The permanent student number shall also be the registration number. Registration sessions shall reuse it and shall not generate a separate `REG-` identifier. The system shall prevent duplicate registration records for the same student, academic period, and programme version.
+
+**FR-REG-008:** Academic periods shall expose governed normal, late, add/drop, and amendment registration windows. Applicability may be narrowed by programme level, programme, academic unit, student type, or study stage, and overlapping equally specific active windows shall fail closed.
+
+**FR-REG-009:** Completion shall validate prerequisites, corequisites, timetable compatibility, Module capacity, progression and prior-stage completion, financial clearance where configured, and minimum/maximum Module and credit limits against authoritative service projections.
+
+**FR-REG-010:** Compulsory, required carry, and required repeat Modules shall be included automatically. The system shall distinguish normal, elective, carry, and repeat selection sources and publish repeat/late billing facts without calculating Finance-owned charges.
+
+**FR-REG-011:** Every bypassed completion rule shall require a reasoned, scoped, time-bound override requested and approved by different authorised staff members. An expired, wrong-scope, already-consumed, or unapproved override shall fail closed.
+
+**FR-REG-012:** A confirmed registration shall be immutable. Add/drop and other corrections shall create a versioned amendment containing before/after Module snapshots, reason, requester, decision where required, application evidence, and downstream outbox facts.
+
+**FR-REG-013:** Normal-window amendments that satisfy all rules may apply automatically. A closed-window amendment or rule bypass shall require an approved override or independent amendment approval according to the configured policy.
+
+**FR-REG-014:** Module-capacity reservation and final registration confirmation shall be concurrency safe and shall not oversubscribe a governed capacity under simultaneous requests.
+
+**FR-REG-015:** Student Records shall expose scoped operational registers and export requests for enrolment, class lists, registration progress, lifecycle changes, late registrations, amendments, capacity exceptions, and override usage.
+
+**FR-REG-016:** When the applicable registration policy requires Finance clearance, Student Records shall request it through an idempotent versioned event and shall fail closed until a current Finance-owned USD-base evaluation is projected. The student or authorised staff may request a fresh evaluation; neither may capture or override the Finance result directly.
+
+**FR-REG-017:** Academic Setup shall remain authoritative for prerequisite, corequisite, capacity, timetable, and offering-policy versions. Assessment and Results shall remain authoritative for published Module results and progression decisions. Superseded source evidence shall not remain eligible for registration.
+
+**FR-REG-018:** Registration exports shall snapshot the selected type, scope, columns, rows, requester, and output format before asynchronous generation. Documents and Reporting shall store PDF, UTF-8 CSV, and XLSX outputs as official documents, return completion or terminal failure through an idempotent event, and authorize downloads to the requesting user.
 
 ## 20. Finance Requirements
 
@@ -844,6 +914,14 @@ These requirements are in scope for the product architecture and future phases. 
 
 **NFR-SEC-004:** Uploaded files shall be validated for allowed type and size.
 
+**NFR-SEC-005:** Authorization shall be evaluated at the point of the business action against a semantic capability and concrete scope. Route visibility and client-side controls shall not be treated as enforcement.
+
+**NFR-SEC-006:** Invalid, retired, unknown, or unscoped capability grants shall fail closed and shall never broaden access through a default institution scope.
+
+**NFR-SEC-007:** Critical authorization publication, assignment, and revocation changes shall enforce maker-checker separation on the server and retain an immutable decision snapshot.
+
+**NFR-SEC-008:** Keycloak synchronization credentials shall be limited to the dedicated authorization client and required user/group mapping operations; they shall not be exposed to the browser.
+
 ### 31.2 Data Integrity
 
 **NFR-DATA-001:** The system shall enforce database constraints for natural uniqueness rules such as application number, student number, programme choice rank, provider transaction reference, and one application per intake per national ID.
@@ -898,7 +976,7 @@ Release 1 should include:
 
 - Institution profile setup.
 - Split service boundaries for Core/Identity, Academic Setup, Admissions, Finance, Student Records/Registration, Assessment/Results, Exams/Timetabling, Accommodation, Dining, Documents/Reporting, and Notifications.
-- Identity and roles.
+- Governed dynamic roles, scoped user/group assignments, effective-access simulation, and Keycloak projection.
 - Academic-unit setup.
 - Academic calendar and intakes.
 - Programme and Module setup.
@@ -956,7 +1034,7 @@ Release 4 should include:
 Release 1 shall be accepted only when:
 
 1. The eMhare institution profile can be configured with academic units, periods, intakes, programmes, and modules.
-2. A system administrator can manage users, roles, permissions, scoped role assignments, reference data, workflows, login events, audit events, and the Core operational report from the Core workspace.
+2. A system administrator can manage users, governed capability-based role versions, scoped user/group assignments, independent authorization approvals, effective-access simulation, Keycloak projection status, reference data, workflows, login events, audit events, and the Core operational report from the administration workspaces.
 3. An intake can be opened as the application window only after its programme targets, route mappings, required sections, documents, references, and fee or fee-free policy are ready.
 4. A Finance officer can configure a draft application fee by programme level and applicant category, with currency and effective dates, and a different authorised Finance operator can activate it only when its price is complete and rated.
 5. Application creation resolves the one applicable active Finance fee by route, programme level, applicant category, and effective instant; a missing, expired, future, category-mismatched, or ambiguous fee prevents pricing and exposes a clear corrective action.
@@ -975,6 +1053,7 @@ Release 1 shall be accepted only when:
 18. The Release 1 scripted browser journeys pass at desktop and 390-pixel mobile widths without unexpected page-level horizontal scrolling, inaccessible primary controls, browser alert/confirm dialogs, unclear next actions, or a form that violates the in-shell workspace rule in NFR-UX-007.
 19. Focused backend, contract, frontend unit, and Playwright suites for changed Release 1 behaviour pass, changed executable code meets the project coverage threshold, and the full repository quality gate has no unresolved Release 1 failure.
 20. Representative-user usability acceptance satisfies NFR-UX-006 and its observations are retained with the release evidence.
+21. A maker can create and submit a mixed-scope role and request a scoped user or group assignment; a different checker can approve it; the application immediately enforces the resolved capability and exact scope; Keycloak projection status is visible and retryable; revocation removes application access and advances the permission epoch.
 
 ## 34. Open Questions
 

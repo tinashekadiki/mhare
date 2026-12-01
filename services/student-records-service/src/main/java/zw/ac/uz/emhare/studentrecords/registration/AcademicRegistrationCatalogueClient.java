@@ -55,6 +55,63 @@ public class AcademicRegistrationCatalogueClient {
     }
   }
 
+  public ProgrammeTransferRoute getProgrammeTransferRoute(
+      UUID sourceProgrammeId, UUID targetProgrammeId, UUID targetProgrammeVersionId) {
+    try {
+      String authorization = bearerAuthorization();
+      ProgrammeHierarchy source =
+          academicSetupRegistrationHttpService.getProgrammeHierarchy(
+              authorization, sourceProgrammeId);
+      ProgrammeHierarchy target =
+          academicSetupRegistrationHttpService.getProgrammeHierarchy(
+              authorization, targetProgrammeId);
+      ProgrammeVersion targetVersion =
+          academicSetupRegistrationHttpService
+              .getProgrammeVersions(authorization, targetProgrammeId)
+              .stream()
+              .filter(version -> version.id().equals(targetProgrammeVersionId))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new IllegalArgumentException(
+                          "Target programme version does not belong to the target programme."));
+      if (!"APPROVED".equals(targetVersion.status())) {
+        throw new IllegalStateException("Target programme version must be approved.");
+      }
+      AcademicUnit sourceFaculty = faculty(source);
+      AcademicUnit targetFaculty = faculty(target);
+      return new ProgrammeTransferRoute(
+          source.programmeId(),
+          source.owningAcademicUnit(),
+          sourceFaculty,
+          target.programmeId(),
+          target.programmeCode(),
+          target.programmeName(),
+          targetVersion.id(),
+          targetVersion.versionCode(),
+          target.owningAcademicUnit(),
+          targetFaculty,
+          sourceFaculty.id().equals(targetFaculty.id()));
+    } catch (IllegalArgumentException | IllegalStateException exception) {
+      throw exception;
+    } catch (RestClientResponseException exception) {
+      String detail = rejectionDetail(exception);
+      if (exception.getStatusCode().is4xxClientError()) {
+        throw new IllegalArgumentException(detail, exception);
+      }
+      throw unavailable(exception);
+    } catch (RestClientException exception) {
+      throw unavailable(exception);
+    }
+  }
+
+  private AcademicUnit faculty(ProgrammeHierarchy hierarchy) {
+    return hierarchy.ancestorPath().stream()
+        .filter(unit -> "FACULTY".equalsIgnoreCase(unit.academicUnitTypeCode()))
+        .findFirst()
+        .orElse(hierarchy.highestAcademicUnit());
+  }
+
   private String bearerAuthorization() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthenticationToken)) {
@@ -111,5 +168,87 @@ public class AcademicRegistrationCatalogueClient {
       String moduleType,
       BigDecimal creditValue,
       BigDecimal minimumMarkRequired,
-      int sortOrder) {}
+      int sortOrder,
+      List<RegistrationModuleRequirement> requirements,
+      Integer capacityLimit,
+      String timetableSlotsJson,
+      Long offeringPolicyVersion) {
+    public RegistrationModuleOption(
+        UUID curriculumModuleId,
+        UUID moduleId,
+        String moduleCode,
+        String moduleName,
+        String moduleType,
+        BigDecimal creditValue,
+        BigDecimal minimumMarkRequired,
+        int sortOrder) {
+      this(
+          curriculumModuleId,
+          moduleId,
+          moduleCode,
+          moduleName,
+          moduleType,
+          creditValue,
+          minimumMarkRequired,
+          sortOrder,
+          List.of(),
+          null,
+          "[]",
+          null);
+    }
+  }
+
+  public record RegistrationModuleRequirement(
+      UUID requiredCurriculumModuleId,
+      UUID requiredModuleId,
+      String requiredModuleCode,
+      String requirementType,
+      BigDecimal minimumMark) {}
+
+  public record AcademicUnit(
+      UUID id,
+      UUID academicUnitTypeId,
+      String academicUnitTypeCode,
+      UUID parentId,
+      String code,
+      String name,
+      String status,
+      String legacyFacultyCode,
+      String legacyDepartmentCode,
+      long version) {}
+
+  public record ProgrammeHierarchy(
+      UUID programmeId,
+      String programmeCode,
+      String programmeName,
+      AcademicUnit owningAcademicUnit,
+      AcademicUnit highestAcademicUnit,
+      List<AcademicUnit> ancestorPath) {}
+
+  public record ProgrammeVersion(
+      UUID id,
+      UUID programmeId,
+      String programmeCode,
+      String versionCode,
+      LocalDate effectiveFrom,
+      LocalDate effectiveTo,
+      String status,
+      UUID approvedByUserId,
+      java.time.Instant approvedAt,
+      long version,
+      long curriculumModuleCount,
+      BigDecimal totalCredits) {}
+
+  public record ProgrammeTransferRoute(
+      UUID sourceProgrammeId,
+      AcademicUnit sourceAcademicUnit,
+      AcademicUnit sourceFaculty,
+      UUID targetProgrammeId,
+      String targetProgrammeCode,
+      String targetProgrammeName,
+      UUID targetProgrammeVersionId,
+      String targetProgrammeVersionCode,
+      AcademicUnit targetAcademicUnit,
+      AcademicUnit targetFaculty,
+      boolean sameFaculty) {}
 }

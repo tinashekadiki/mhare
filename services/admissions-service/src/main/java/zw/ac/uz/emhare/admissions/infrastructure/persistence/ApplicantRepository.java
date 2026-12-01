@@ -1,29 +1,33 @@
 package zw.ac.uz.emhare.admissions.infrastructure.persistence;
 
-import zw.ac.uz.emhare.admissions.domain.model.Applicant;
-import zw.ac.uz.emhare.admissions.domain.model.Application;
-
-import zw.ac.uz.emhare.admissions.application.*;
-import zw.ac.uz.emhare.admissions.domain.model.*;
-import zw.ac.uz.emhare.admissions.infrastructure.messaging.model.*;
-
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import zw.ac.uz.emhare.admissions.domain.model.Applicant;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 
 public interface ApplicantRepository extends JpaRepository<Applicant, UUID> {
-    Optional<Applicant> findByUserId(UUID userId);
-    Optional<Applicant> findByNationalIdNumberIgnoreCaseAndDeletedAtIsNull(String nationalIdNumber);
-    Optional<Applicant> findByPassportNumberIgnoreCaseAndDeletedAtIsNull(String passportNumber);
+  Optional<Applicant> findByUserId(UUID userId);
 
-    Optional<Applicant> findByIdAndDeletedAtIsNull(UUID applicantId);
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select applicant from Applicant applicant where applicant.userId = :userId")
+  Optional<Applicant> findByUserIdForApplicationCreation(@Param("userId") UUID userId);
 
-    @Query(
-            value = """
+  Optional<Applicant> findByNationalIdNumberIgnoreCaseAndDeletedAtIsNull(String nationalIdNumber);
+
+  Optional<Applicant> findByPassportNumberIgnoreCaseAndDeletedAtIsNull(String passportNumber);
+
+  Optional<Applicant> findByIdAndDeletedAtIsNull(UUID applicantId);
+
+  @Query(
+      value =
+          """
                     SELECT applicant
                     FROM Applicant applicant
                     WHERE applicant.deletedAt IS NULL
@@ -50,7 +54,8 @@ public interface ApplicantRepository extends JpaRepository<Applicant, UUID> {
                             AND applicationForStatus.deletedAt IS NULL
                             AND applicationForStatus.status = :applicationStatus))
                     """,
-            countQuery = """
+      countQuery =
+          """
                     SELECT COUNT(applicant.id)
                     FROM Applicant applicant
                     WHERE applicant.deletedAt IS NULL
@@ -77,9 +82,9 @@ public interface ApplicantRepository extends JpaRepository<Applicant, UUID> {
                             AND applicationForStatus.deletedAt IS NULL
                             AND applicationForStatus.status = :applicationStatus))
                     """)
-    Page<Applicant> findRegisterPage(
-            @Param("searchText") String searchText,
-            @Param("applicantCategoryCode") String applicantCategoryCode,
-            @Param("applicationStatus") ApplicationStatus applicationStatus,
-            Pageable pageable);
+  Page<Applicant> findRegisterPage(
+      @Param("searchText") String searchText,
+      @Param("applicantCategoryCode") String applicantCategoryCode,
+      @Param("applicationStatus") ApplicationStatus applicationStatus,
+      Pageable pageable);
 }

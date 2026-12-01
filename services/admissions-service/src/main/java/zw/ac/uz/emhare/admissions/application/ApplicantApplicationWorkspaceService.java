@@ -228,6 +228,8 @@ public class ApplicantApplicationWorkspaceService {
     }
     assertIdentityAvailable(applicant, command.nationalIdNumber(), command.passportNumber());
     applicant.correctProfile(command.toProfileCorrection());
+    application.synchronizeOfficialName(
+        applicant.getFirstName(), applicant.getMiddleNames(), applicant.getLastName());
     applicantRepository.saveAndFlush(applicant);
     invalidateDeclaration(application);
     return workspace(application);
@@ -621,6 +623,9 @@ public class ApplicantApplicationWorkspaceService {
     if (command.documentId() == null) {
       throw new IllegalArgumentException("Qualification evidence is required.");
     }
+    if (schoolQualification) {
+      requireSchoolQualificationMetadata(command);
+    }
     validateQualificationEvidence(
         application, level, command.awardTypeCode(), command.documentId());
 
@@ -697,6 +702,18 @@ public class ApplicantApplicationWorkspaceService {
           "Exam body is required for O Level and A Level qualifications.");
     }
     return examBody;
+  }
+
+  private void requireSchoolQualificationMetadata(SaveQualificationAggregateCommand command) {
+    if (command.institutionName() == null || command.institutionName().isBlank()) {
+      throw new IllegalArgumentException("School or institution is required.");
+    }
+    if (command.centreNumber() == null || command.centreNumber().isBlank()) {
+      throw new IllegalArgumentException("Centre number is required.");
+    }
+    if (command.candidateNumber() == null || command.candidateNumber().isBlank()) {
+      throw new IllegalArgumentException("Candidate number is required.");
+    }
   }
 
   private List<ApplicantQualificationResult> createQualificationResults(
@@ -1153,7 +1170,7 @@ public class ApplicantApplicationWorkspaceService {
     List<String> missing = missingRequirements(sections);
     return new ApplicationWorkspace(
         summary,
-        ApplicantProfileAssembler.profile(applicant),
+        ApplicantProfileAssembler.profile(application),
         sections.stream().map(ApplicationSectionSummary::from).toList(),
         nextOfKinRepository
             .findAllByApplicantIdAndDeletedAtIsNullOrderByPrimaryDescFullNameAsc(applicant.getId())
@@ -1494,6 +1511,20 @@ public class ApplicantApplicationWorkspaceService {
       throw new IllegalArgumentException(
           "This intake allows a maximum of "
               + application.getMaximumProgrammeChoices()
+              + " programme choices.");
+    }
+    int minimumProgrammeChoices =
+        sectionRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAsc(application.getId())
+            .stream()
+            .filter(section -> "PROGRAMME_CHOICES".equals(section.getSectionCode()))
+            .mapToInt(ApplicationSection::getMinimumRecords)
+            .findFirst()
+            .orElse(1);
+    if (requestedChoices.size() < Math.max(1, minimumProgrammeChoices)) {
+      throw new IllegalArgumentException(
+          "This application route requires at least "
+              + Math.max(1, minimumProgrammeChoices)
               + " programme choices.");
     }
     List<UUID> programmeIds =

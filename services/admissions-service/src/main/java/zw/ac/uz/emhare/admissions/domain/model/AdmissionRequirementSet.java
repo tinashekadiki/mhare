@@ -220,9 +220,17 @@ public class AdmissionRequirementSet extends AuditableEntity {
     if (status != RequirementSetStatus.DRAFT) {
       throw new IllegalStateException("Only a draft admission requirement set can be approved.");
     }
+    requireIndependentApprover(actorUserId);
     status = RequirementSetStatus.APPROVED;
     approvedByUserId = actorUserId;
     approvedAt = now;
+  }
+
+  public void requireIndependentApprover(UUID actorUserId) {
+    if (actorUserId == null || actorUserId.equals(getCreatedByUserId())) {
+      throw new IllegalStateException(
+          "The admission requirement-set creator cannot approve the same version.");
+    }
   }
 
   public void retire() {

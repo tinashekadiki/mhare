@@ -124,6 +124,7 @@ public class AdmissionsApplicationService {
   @Transactional
   public ApplicationSummary startApplication(
       CreateApplicationCommand command, String authorization) {
+    assertNoExistingApplication(command.applicantUserId());
     String applicantCategoryCode =
         ApplicantCategoryCode.from(command.applicantCategoryCode()).name();
     AdmissionsIntakeProjectionService.ResolvedAdmissionsIntake resolvedIntake =
@@ -151,7 +152,7 @@ public class AdmissionsApplicationService {
 
     Applicant applicant =
         applicantRepository
-            .findByUserId(command.applicantUserId())
+            .findByUserIdForApplicationCreation(command.applicantUserId())
             .orElseGet(
                 () ->
                     applicantRepository.save(
@@ -162,6 +163,8 @@ public class AdmissionsApplicationService {
                             command.firstName(),
                             command.lastName(),
                             command.primaryEmail())));
+    // Recheck after locking the applicant so concurrent starts cannot both create a draft.
+    assertNoExistingApplication(command.applicantUserId());
     applicant.synchronizeRegisteredName(command.firstName(), command.lastName());
     applicantRepository.saveAndFlush(applicant);
     if (command.nationalIdNumber() != null && !command.nationalIdNumber().isBlank()) {
@@ -226,6 +229,14 @@ public class AdmissionsApplicationService {
     applicantApplicationWorkspaceService.initializeSections(savedApplication);
 
     return ApplicationSummary.from(savedApplication, null, programmeChoices);
+  }
+
+  private void assertNoExistingApplication(UUID applicantUserId) {
+    if (applicationRepository.findByApplicantUserId(applicantUserId).stream()
+        .anyMatch(application -> !application.isDeleted())) {
+      throw new IllegalStateException(
+          "Only one application is allowed at the moment. Continue with your existing application.");
+    }
   }
 
   @Transactional

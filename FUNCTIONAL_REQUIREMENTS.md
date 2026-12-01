@@ -431,8 +431,8 @@ A comprehensive university management platform that handles:
 
 **User Roles:** Registration Officers (override with justification), Faculty Deans (authorize overrides), System Administrator (full override capability), Internal Audit (review override usage)
 
-#### 4.2.4 Course Registration
-**FR-REG-020:** The system shall allow students to register for courses based on:
+#### 4.2.4 Module Registration
+**FR-REG-020:** The system shall allow students to register for modules based on:
 - Programme curriculum requirements
 - Year/level appropriate courses
 - Prerequisites completion

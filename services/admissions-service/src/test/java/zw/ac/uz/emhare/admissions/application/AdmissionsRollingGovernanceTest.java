@@ -61,6 +61,7 @@ class AdmissionsRollingGovernanceTest {
   @Mock private ApplicationClearanceRepository clearances;
   @Mock private AdmissionsIntegrationOutboxService outbox;
   @Mock private ApplicationDuplicateCheckService duplicates;
+  @Mock private ProgrammeReassignmentService reassignments;
   private AdmissionsRollingWorkflowService service;
   private final UUID actor = UUID.randomUUID();
   private final UUID unit = UUID.randomUUID();
@@ -92,7 +93,8 @@ class AdmissionsRollingGovernanceTest {
             qualifications,
             clearances,
             outbox,
-            duplicates);
+            duplicates,
+            reassignments);
     type = identified(new ApplicationType("UNDERGRAD", "Undergraduate", false, false));
     application = newApplication(false);
     programmeChoices = new ArrayList<>();
@@ -109,6 +111,11 @@ class AdmissionsRollingGovernanceTest {
     lenient()
         .when(offers.saveAndFlush(any()))
         .thenAnswer(invocation -> identified(invocation.getArgument(0)));
+    lenient()
+        .when(reassignments.routeAfterRejection(any(), any(), any()))
+        .thenReturn(
+            new ProgrammeReassignmentService.RouteResult(
+                Optional.empty(), ProgrammeReassignmentOutcome.APPLICATION_REJECTED));
   }
 
   @Test
@@ -410,6 +417,10 @@ class AdmissionsRollingGovernanceTest {
   @ValueSource(strings = {"OPEN", "RETURNED", "CLAIMED"})
   void recommendationClaimsOpenOrReturnedReviewAndSequencesAdvisoryEvidence(String status) {
     ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    choice.enterAcademicReview();
     AcademicReview review = review(choice);
     if (!status.equals("OPEN")) review.claim(actor, NOW, 0);
     if (status.equals("RETURNED")) {
@@ -433,6 +444,56 @@ class AdmissionsRollingGovernanceTest {
     assertThat(capture.getValue().getReviewStatus())
         .isEqualTo(AcademicRecommendationReviewStatus.PENDING);
     verifyNoInteractions(decisions, offers);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"RECOMMENDED", "COMPLETED", "CANCELLED", "CLAIMED_BY_OTHER"})
+  void closedOrOtherClaimedReviewRejectsFurtherRecommendationsBeforeWritingEvidence(String status) {
+    ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    choice.enterAcademicReview();
+    AcademicReview review = review(choice);
+    review.claim(status.equals("CLAIMED_BY_OTHER") ? UUID.randomUUID() : actor, NOW, 0);
+    if (status.equals("RECOMMENDED") || status.equals("COMPLETED"))
+      review.markRecommended(actor, 0);
+    if (status.equals("COMPLETED")) review.complete(NOW);
+    if (status.equals("CANCELLED")) review.cancel(NOW);
+    lookupReview(choice, review);
+    assertThatThrownBy(
+            () ->
+                service.recommend(
+                    application.getId(),
+                    choice.getId(),
+                    "RECOMMEND_REJECT",
+                    REASON,
+                    profile(actor, unit, "ACTIVE", "ACADEMIC_UNIT_STAFF")))
+        .isInstanceOf(IllegalStateException.class);
+    verifyNoInteractions(recommendations, decisions, offers);
+    verify(reviews, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void staleReviewCannotRecommendForAnInactiveApplicationOrChoice() {
+    ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
+    AcademicReview review = review(choice);
+    lookupReview(choice, review);
+    var profile = profile(actor, unit, "ACTIVE", "ACADEMIC_UNIT_STAFF");
+    assertThatThrownBy(
+            () ->
+                service.recommend(
+                    application.getId(), choice.getId(), "RECOMMEND_ADMIT", REASON, profile))
+        .isInstanceOf(IllegalStateException.class);
+    underReview();
+    application.applyEvaluationOutcome(true, true, REASON);
+    application.enterAcademicReview(REASON);
+    assertThatThrownBy(
+            () ->
+                service.recommend(
+                    application.getId(), choice.getId(), "RECOMMEND_ADMIT", REASON, profile))
+        .isInstanceOf(IllegalStateException.class);
+    verifyNoInteractions(recommendations);
   }
 
   @Test
@@ -505,6 +566,10 @@ class AdmissionsRollingGovernanceTest {
     ApplicationProgrammeChoice second = choice(EvaluationStatus.CONDITIONALLY_ELIGIBLE);
     pendingRecommendation(recommendedReview(first), RecommendationOutcome.RECOMMEND_REJECT);
     hierarchy(second);
+    when(reassignments.routeAfterRejection(application, first, actor))
+        .thenReturn(
+            new ProgrammeReassignmentService.RouteResult(
+                Optional.of(second), ProgrammeReassignmentOutcome.LOWER_PREFERENCE));
     assertThat(service.decide(application.getId(), first.getId(), "REJECT", REASON, actor))
         .isNull();
     assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);

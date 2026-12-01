@@ -27,3 +27,9 @@ _failed_clone_artifacts/
 tmp/
 .claude/settings.local.json
 .gstack/
+.mcp.json
+.agentsroom/handoff-transcript-*.txt
+.agentsroom/handoff-summary-*.md
+.agents/mcp_config.json
+.agentsroom/fork-context-*.txt
+.agentsroom/transfer-context-*.txt

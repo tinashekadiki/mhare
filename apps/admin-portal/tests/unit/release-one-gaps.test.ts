@@ -834,7 +834,8 @@ describe("Release 1 Core and Admissions operator usability", () => {
     };
     admissionsViewModel.workspace.qualifications[0]!.verificationStatus = "VERIFIED";
     await nextTick();
-    expect(wrapper.text()).toContain("Review starts automatically");
+    expect(wrapper.text()).toContain("Automatic progression pending");
+    expect(wrapper.text()).toContain("Recheck progression");
     admissionsViewModel.workspace.workflowProgress.currentStageCode = "ELIGIBILITY";
     admissionsViewModel.workItem.availableActions = [
       "RECALCULATE_ELIGIBILITY",

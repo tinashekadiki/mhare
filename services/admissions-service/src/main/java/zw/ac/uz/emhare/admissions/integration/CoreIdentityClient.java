@@ -84,12 +84,62 @@ public class CoreIdentityClient {
       List<CoreRoleAssignmentSummary> roleAssignments,
       List<String> realmRoles,
       List<String> effectivePermissionCodes,
-      boolean operationalAccess) {
+      boolean operationalAccess,
+      AuthorizationAccessSummary authorizationAccess) {
+    public CoreCurrentUserProfile(
+        CoreUserSummary user,
+        List<CoreRoleAssignmentSummary> roleAssignments,
+        List<String> realmRoles,
+        List<String> effectivePermissionCodes,
+        boolean operationalAccess) {
+      this(user, roleAssignments, realmRoles, effectivePermissionCodes, operationalAccess, null);
+    }
+
     public CoreCurrentUserProfile(
         CoreUserSummary user, List<CoreRoleAssignmentSummary> roleAssignments) {
-      this(user, roleAssignments, List.of(), List.of(), false);
+      this(user, roleAssignments, List.of(), List.of(), false, null);
+    }
+
+    public boolean hasCapability(String capabilityCode) {
+      return (effectivePermissionCodes != null && effectivePermissionCodes.contains(capabilityCode))
+          || (authorizationAccess != null
+              && authorizationAccess.grants() != null
+              && authorizationAccess.grants().stream()
+                  .anyMatch(grant -> capabilityCode.equals(grant.capabilityCode())));
+    }
+
+    public List<UUID> academicUnitScopes(String capabilityCode) {
+      java.util.LinkedHashSet<UUID> unitIds = new java.util.LinkedHashSet<>();
+      if (authorizationAccess != null && authorizationAccess.grants() != null) {
+        authorizationAccess.grants().stream()
+            .filter(grant -> capabilityCode.equals(grant.capabilityCode()))
+            .filter(grant -> "ACADEMIC_UNIT".equals(grant.scopeType()))
+            .map(AuthorizationGrantSummary::scopeId)
+            .filter(java.util.Objects::nonNull)
+            .forEach(unitIds::add);
+      }
+      if (roleAssignments != null && "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND".equals(capabilityCode)) {
+        roleAssignments.stream()
+            .filter(role -> "ACADEMIC_UNIT_STAFF".equals(role.roleCode()))
+            .map(CoreRoleAssignmentSummary::academicUnitId)
+            .filter(java.util.Objects::nonNull)
+            .forEach(unitIds::add);
+      }
+      return List.copyOf(unitIds);
     }
   }
+
+  public record AuthorizationAccessSummary(
+      UUID userId,
+      List<AuthorizationGrantSummary> grants,
+      List<AuthorizationConflictSummary> conflicts,
+      long permissionEpoch) {}
+
+  public record AuthorizationGrantSummary(
+      UUID assignmentId, String roleCode, String capabilityCode, String scopeType, UUID scopeId) {}
+
+  public record AuthorizationConflictSummary(
+      String severity, String capabilityACode, String capabilityBCode, String message) {}
 
   public record CoreUserSummary(
       UUID id,

@@ -121,6 +121,10 @@ DELETE FROM integration_outbox WHERE payload ->> 'documentId' = :'uploaded_docum
 DELETE FROM integration_inbox WHERE payload ->> 'documentId' = :'uploaded_document_id';
 DELETE FROM integration_outbox WHERE payload ->> 'documentId' = :'qualification_document_id';
 DELETE FROM integration_inbox WHERE payload ->> 'documentId' = :'qualification_document_id';
+DELETE FROM document_ocr_extractions_aud
+WHERE uploaded_document_id IN (:'uploaded_document_id'::uuid, :'qualification_document_id'::uuid);
+DELETE FROM document_ocr_extractions
+WHERE uploaded_document_id IN (:'uploaded_document_id'::uuid, :'qualification_document_id'::uuid);
 DELETE FROM uploaded_documents_aud WHERE id = :'uploaded_document_id'::uuid;
 DELETE FROM uploaded_documents WHERE id = :'uploaded_document_id'::uuid;
 DELETE FROM uploaded_documents_aud WHERE id = :'qualification_document_id'::uuid;

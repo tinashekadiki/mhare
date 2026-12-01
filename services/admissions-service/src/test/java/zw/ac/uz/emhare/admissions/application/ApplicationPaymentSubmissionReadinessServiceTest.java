@@ -32,7 +32,7 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
   @InjectMocks private ApplicationPaymentSubmissionReadinessService service;
 
   @Test
-  void allowsSubmissionWhenProofOfPaymentHasBeenUploadedButNotYetVerified() {
+  void blocksSubmissionWhenProofOfPaymentHasBeenUploadedButNotYetVerified() {
     UUID applicationId = UUID.randomUUID();
     UUID financePaymentReferenceId = UUID.randomUUID();
     Application application = pendingPaymentApplication(applicationId);
@@ -45,8 +45,9 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
 
     var readiness = service.evaluate(application);
 
-    assertTrue(readiness.readyForSubmission());
+    assertFalse(readiness.readyForSubmission());
     assertFalse(readiness.clearedForReview());
+    assertTrue(readiness.summary().contains("pending"));
   }
 
   @Test

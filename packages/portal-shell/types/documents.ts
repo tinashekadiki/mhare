@@ -3,7 +3,7 @@ export type GeneratedDocumentStatus = "REQUESTED" | "GENERATING" | "STORED" | "F
 export interface OfficialDocumentSummary {
   id: string;
   documentNumber: string;
-  documentType: "RESULT_SLIP";
+  documentType: "RESULT_SLIP" | "OFFER_LETTER" | "STUDENT_ID_CARD" | "REGISTRATION_REPORT";
   studentNumber: string;
   academicPeriodCode: string;
   decisionCode: string;
@@ -32,7 +32,13 @@ export interface OfficialDocumentDownload {
 }
 
 export type UploadedDocumentOwnerType =
-  "APPLICANT" | "APPLICATION" | "STUDENT" | "STAFF" | "FINANCE_RECORD" | "ACADEMIC_WORKFLOW";
+  | "APPLICANT"
+  | "APPLICATION"
+  | "STUDENT"
+  | "STAFF"
+  | "FINANCE_RECORD"
+  | "ACADEMIC_WORKFLOW"
+  | "INSTITUTION";
 export type UploadedDocumentVerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
 
 export interface UploadedDocumentSummary {

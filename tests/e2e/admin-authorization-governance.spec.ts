@@ -1,0 +1,398 @@
+// Author: Tinashe K
+// Real Core, Admissions, Keycloak, maker-checker, application-policy, and projection journey.
+import { expect, request, test, type APIRequestContext, type Browser } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+const keycloakUrl = process.env.KEYCLOAK_URL ?? "http://localhost:8099";
+const gatewayUrl = process.env.GATEWAY_BASE_URL ?? "http://localhost:8080";
+const adminPortalUrl = process.env.ADMIN_PORTAL_URL ?? "http://localhost:3100";
+const realm = process.env.KEYCLOAK_REALM ?? "emhare";
+const password = "Governed-Access-Test-42!";
+const runId = randomUUID();
+const runToken = runId.replaceAll("-", "").slice(0, 12);
+const users: Array<{ keycloakId: string; username: string; coreId?: string }> = [];
+let keycloakAdmin: APIRequestContext;
+let directGrantClientUuid = "";
+const directGrantClientId = `authorization-e2e-${runId}`;
+
+async function keycloakAdministrationContext() {
+  const tokenContext = await request.newContext();
+  const tokenResponse = await tokenContext.post(
+    `${keycloakUrl}/realms/master/protocol/openid-connect/token`,
+    {
+      form: {
+        client_id: "admin-cli",
+        username: process.env.KEYCLOAK_ADMIN_USERNAME ?? "admin",
+        password: process.env.KEYCLOAK_ADMIN_PASSWORD ?? "admin",
+        grant_type: "password",
+      },
+    },
+  );
+  expect(tokenResponse.ok()).toBeTruthy();
+  const { access_token } = await tokenResponse.json();
+  await tokenContext.dispose();
+  return request.newContext({
+    extraHTTPHeaders: { Authorization: `Bearer ${access_token}` },
+  });
+}
+
+async function createUser(label: string, systemAdministrator: boolean) {
+  const username = `authorization-${label}-${runToken}@example.test`;
+  const response = await keycloakAdmin.post(`${keycloakUrl}/admin/realms/${realm}/users`, {
+    data: {
+      username,
+      email: username,
+      firstName: "Authorization",
+      lastName: label,
+      enabled: true,
+      emailVerified: true,
+      credentials: [{ type: "password", value: password, temporary: false }],
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const user = {
+    keycloakId: response.headers().location!.split("/").at(-1)!,
+    username,
+    coreId: undefined as string | undefined,
+  };
+  users.push(user);
+  if (systemAdministrator) {
+    const role = await keycloakAdmin.get(`${keycloakUrl}/admin/realms/${realm}/roles/system-admin`);
+    expect(role.ok()).toBeTruthy();
+    const mapping = await keycloakAdmin.post(
+      `${keycloakUrl}/admin/realms/${realm}/users/${user.keycloakId}/role-mappings/realm`,
+      { data: [await role.json()] },
+    );
+    expect(mapping.ok()).toBeTruthy();
+  }
+  return user;
+}
+
+async function login(browser: Browser, user: { username: string; coreId?: string }) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${adminPortalUrl}/operations/authorization`);
+  await page.getByLabel(/email|username/i).fill(user.username);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await page.getByRole("button", { name: /sign in|log in/i }).click();
+  await expect(page).toHaveURL(/\/operations\/(authorization)?$/, { timeout: 20_000 });
+  const accessToken = await page.evaluate(() => {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith("oidc.user:")) continue;
+      const stored = localStorage.getItem(key);
+      if (!stored) continue;
+      const token = (JSON.parse(stored) as { access_token?: string }).access_token;
+      if (token) return token;
+    }
+    return null;
+  });
+  expect(accessToken).toBeTruthy();
+  const api = await request.newContext({
+    baseURL: gatewayUrl,
+    extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
+  });
+  const profile = await api.get("/api/core/me");
+  expect(profile.ok(), await profile.text()).toBeTruthy();
+  user.coreId = (await profile.json()).user.id;
+  return { context, page, api };
+}
+
+async function passwordGrantApi(user: { username: string; coreId?: string }) {
+  const tokenContext = await request.newContext();
+  const tokenResponse = await tokenContext.post(
+    `${keycloakUrl}/realms/${realm}/protocol/openid-connect/token`,
+    {
+      form: {
+        client_id: directGrantClientId,
+        username: user.username,
+        password,
+        grant_type: "password",
+      },
+    },
+  );
+  expect(tokenResponse.ok(), await tokenResponse.text()).toBeTruthy();
+  const { access_token } = await tokenResponse.json();
+  await tokenContext.dispose();
+  return request.newContext({
+    baseURL: gatewayUrl,
+    extraHTTPHeaders: { Authorization: `Bearer ${access_token}` },
+  });
+}
+
+async function waitForProjection(api: APIRequestContext, aggregateId: string) {
+  await expect
+    .poll(
+      async () => {
+        const response = await api.get("/api/core/authorization/keycloak-sync");
+        expect(response.ok(), await response.text()).toBeTruthy();
+        const events = (await response.json()) as Array<{
+          aggregateId: string;
+          status: string;
+        }>;
+        return events.find((event) => event.aggregateId === aggregateId)?.status;
+      },
+      { timeout: 20_000, intervals: [250, 500, 1_000] },
+    )
+    .toBe("SYNCED");
+}
+
+test.beforeAll(async () => {
+  keycloakAdmin = await keycloakAdministrationContext();
+  const client = await keycloakAdmin.post(`${keycloakUrl}/admin/realms/${realm}/clients`, {
+    data: {
+      clientId: directGrantClientId,
+      publicClient: true,
+      directAccessGrantsEnabled: true,
+      standardFlowEnabled: false,
+      protocol: "openid-connect",
+    },
+  });
+  expect(client.status()).toBe(201);
+  directGrantClientUuid = client.headers().location!.split("/").at(-1)!;
+  await createUser("maker", true);
+  await createUser("checker", true);
+  await createUser("faculty-officer", false);
+});
+
+test.afterAll(async () => {
+  for (const user of [...users].reverse()) {
+    await keycloakAdmin?.delete(`${keycloakUrl}/admin/realms/${realm}/users/${user.keycloakId}`);
+  }
+  if (directGrantClientUuid) {
+    await keycloakAdmin?.delete(
+      `${keycloakUrl}/admin/realms/${realm}/clients/${directGrantClientUuid}`,
+    );
+  }
+  await keycloakAdmin?.dispose();
+});
+
+test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name.includes("mobile"),
+    "The mobile layout is covered by the UI journey; governance side effects run once.",
+  );
+  test.setTimeout(120_000);
+  const makerUser = users[0]!;
+  const checkerUser = users[1]!;
+  const facultyUser = users[2]!;
+  const maker = await login(browser, makerUser);
+  const checker = await login(browser, checkerUser);
+
+  const facultyApi = await passwordGrantApi(facultyUser);
+  const facultyProfile = await facultyApi.get("/api/core/me");
+  expect(facultyProfile.ok(), await facultyProfile.text()).toBeTruthy();
+  facultyUser.coreId = (await facultyProfile.json()).user.id;
+
+  const overviewResponse = await maker.api.get("/api/academic/overview");
+  expect(overviewResponse.ok(), await overviewResponse.text()).toBeTruthy();
+  const overview = await overviewResponse.json();
+  const academicUnit = overview.academicUnits.find(
+    (unit: { id: string; status: string }) => unit.status === "ACTIVE",
+  );
+  expect(academicUnit).toBeTruthy();
+
+  for (const manifestPath of [
+    "/api/admissions/authorization/capability-manifest",
+    "/api/academic/authorization/capability-manifest",
+    "/api/finance/authorization/capability-manifest",
+    "/api/student-records/authorization/capability-manifest",
+    "/api/documents/authorization/capability-manifest",
+  ]) {
+    const manifestResponse = await maker.api.get(manifestPath);
+    expect(manifestResponse.ok(), await manifestResponse.text()).toBeTruthy();
+    const synchronizationResponse = await maker.api.post(
+      "/api/core/authorization/capability-manifests",
+      { data: await manifestResponse.json() },
+    );
+    expect(synchronizationResponse.ok(), await synchronizationResponse.text()).toBeTruthy();
+  }
+
+  const roleCode = `FACULTY_ADMISSIONS_${runId.replaceAll("-", "_").toUpperCase()}`;
+  const createRole = await maker.api.post("/api/core/authorization/roles", {
+    data: {
+      code: roleCode,
+      name: `Faculty admissions ${runId.slice(0, 8)}`,
+      description:
+        "Admissions review, academic registration rules, Finance clearance, Student Records, and scoped recommendation authority.",
+      changeSummary: "E2E governed mixed-scope role",
+      scopeSlots: [
+        {
+          slotKey: "institution",
+          scopeType: "INSTITUTION",
+          required: true,
+          description: "Institution admissions review",
+        },
+        {
+          slotKey: "faculty",
+          scopeType: "ACADEMIC_UNIT",
+          required: true,
+          description: "Bound faculty recommendation",
+        },
+      ],
+      grants: [
+        {
+          capabilityCode: "ADMISSIONS_APPLICATION_REVIEW",
+          scopeSlotKey: "institution",
+        },
+        {
+          capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+          scopeSlotKey: "faculty",
+        },
+        {
+          capabilityCode: "STUDENT_RECORDS_PROFILE_READ",
+          scopeSlotKey: "institution",
+        },
+        {
+          capabilityCode: "ACADEMIC_REGISTRATION_RULE_READ",
+          scopeSlotKey: "institution",
+        },
+        {
+          capabilityCode: "FINANCE_CLEARANCE_POLICY_READ",
+          scopeSlotKey: "institution",
+        },
+      ],
+    },
+  });
+  expect(createRole.status(), await createRole.text()).toBe(201);
+  const role = await createRole.json();
+  const version = role.versions[0];
+
+  const submit = await maker.api.post(`/api/core/authorization/role-versions/${version.id}/submit`);
+  expect(submit.ok(), await submit.text()).toBeTruthy();
+  const publicationApproval = await submit.json();
+  const approvePublication = await checker.api.post(
+    `/api/core/authorization/approvals/${publicationApproval.id}/decision`,
+    { data: { approved: true, comment: "Independent E2E publication approval" } },
+  );
+  expect(approvePublication.ok(), await approvePublication.text()).toBeTruthy();
+  await waitForProjection(checker.api, role.id);
+
+  const assignmentResponse = await maker.api.post("/api/core/authorization/assignments", {
+    data: {
+      principalType: "USER",
+      principalReference: facultyUser.coreId,
+      roleBundleId: role.id,
+      roleVersionId: null,
+      versionPolicy: "FLOATING",
+      scopeBindings: {
+        institution: "INSTITUTION",
+        faculty: academicUnit.id,
+      },
+      startsAt: null,
+      endsAt: null,
+    },
+  });
+  expect(assignmentResponse.status(), await assignmentResponse.text()).toBe(201);
+  const assignment = await assignmentResponse.json();
+  const pendingApprovalsResponse = await checker.api.get("/api/core/authorization/approvals");
+  expect(pendingApprovalsResponse.ok(), await pendingApprovalsResponse.text()).toBeTruthy();
+  const assignmentApproval = (await pendingApprovalsResponse.json()).find(
+    (approval: { targetType: string; targetId: string }) =>
+      approval.targetType === "ASSIGNMENT" && approval.targetId === assignment.id,
+  );
+  expect(assignmentApproval).toBeTruthy();
+  const approveAssignment = await checker.api.post(
+    `/api/core/authorization/approvals/${assignmentApproval.id}/decision`,
+    { data: { approved: true, comment: "Independent E2E assignment approval" } },
+  );
+  expect(approveAssignment.ok(), await approveAssignment.text()).toBeTruthy();
+
+  const effectiveResponse = await facultyApi.get("/api/core/authorization/effective-access/me");
+  expect(effectiveResponse.ok(), await effectiveResponse.text()).toBeTruthy();
+  const effectiveAccess = await effectiveResponse.json();
+  expect(effectiveAccess.grants).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        roleCode,
+        capabilityCode: "ADMISSIONS_APPLICATION_REVIEW",
+        scopeType: "INSTITUTION",
+      }),
+      expect.objectContaining({
+        roleCode,
+        capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+        scopeType: "ACADEMIC_UNIT",
+        scopeId: academicUnit.id,
+      }),
+      expect.objectContaining({
+        roleCode,
+        capabilityCode: "STUDENT_RECORDS_PROFILE_READ",
+        scopeType: "INSTITUTION",
+      }),
+      expect.objectContaining({
+        roleCode,
+        capabilityCode: "ACADEMIC_REGISTRATION_RULE_READ",
+        scopeType: "INSTITUTION",
+      }),
+      expect.objectContaining({
+        roleCode,
+        capabilityCode: "FINANCE_CLEARANCE_POLICY_READ",
+        scopeType: "INSTITUTION",
+      }),
+    ]),
+  );
+  expect(effectiveAccess.permissionEpoch).toBeGreaterThan(0);
+
+  const workflowTasks = await facultyApi.get("/api/admissions/workflow-tasks?page=0&size=10");
+  expect(workflowTasks.ok(), await workflowTasks.text()).toBeTruthy();
+  const studentRegister = await facultyApi.get("/api/student-records/students?page=0&size=10");
+  expect(studentRegister.ok(), await studentRegister.text()).toBeTruthy();
+  let programmeVersion: { id: string; status: string } | undefined;
+  for (const programme of overview.programmes.filter(
+    (item: { id: string; status: string }) => item.status === "ACTIVE",
+  )) {
+    const programmeVersionsResponse = await maker.api.get(
+      `/api/academic/programmes/${programme.id}/versions`,
+    );
+    expect(programmeVersionsResponse.ok(), await programmeVersionsResponse.text()).toBeTruthy();
+    programmeVersion = (await programmeVersionsResponse.json()).find(
+      (item: { id: string; status: string }) => item.status === "APPROVED",
+    );
+    if (programmeVersion) break;
+  }
+  expect(programmeVersion).toBeTruthy();
+  const academicRules = await facultyApi.get(
+    `/api/academic/registration-rules/requirements?programmeVersionId=${programmeVersion.id}`,
+  );
+  expect(academicRules.ok(), await academicRules.text()).toBeTruthy();
+  const financePolicies = await facultyApi.get("/api/finance/registration-clearance-policies");
+  expect(financePolicies.ok(), await financePolicies.text()).toBeTruthy();
+  await waitForProjection(checker.api, assignment.id);
+
+  const projectionClients = await keycloakAdmin.get(
+    `${keycloakUrl}/admin/realms/${realm}/clients?clientId=emhare-authorization`,
+  );
+  expect(projectionClients.ok()).toBeTruthy();
+  const projectionClient = (await projectionClients.json())[0];
+  expect(projectionClient).toBeTruthy();
+  const mappings = await keycloakAdmin.get(
+    `${keycloakUrl}/admin/realms/${realm}/users/${facultyUser.keycloakId}/role-mappings/clients/${projectionClient.id}`,
+  );
+  expect(mappings.ok()).toBeTruthy();
+  expect((await mappings.json()).map((mapping: { name: string }) => mapping.name)).toContain(
+    `emhare-role-${roleCode.toLowerCase().replaceAll("_", "-")}`,
+  );
+
+  await maker.page.reload();
+  await expect(
+    maker.page.getByRole("heading", { name: "Roles and access governance" }),
+  ).toBeVisible();
+  const roleCollection = maker.page.locator("[data-emhare-paginated-collection]").first();
+  const recordsPerPage = roleCollection.getByRole("combobox", { name: "Records per page" });
+  await recordsPerPage.selectOption("100");
+  await expect(recordsPerPage).toHaveValue("100");
+  const createdRoleRecord = roleCollection.locator("article").filter({ hasText: roleCode });
+  await expect(createdRoleRecord).toBeVisible();
+  await expect(createdRoleRecord.getByText("Published", { exact: true }).first()).toBeVisible();
+
+  for (const user of [facultyUser, checkerUser, makerUser]) {
+    if (user.coreId) await maker.api.delete(`/api/core/users/${user.coreId}`);
+  }
+  await facultyApi.dispose();
+  await maker.api.dispose();
+  await checker.api.dispose();
+  await maker.context.close();
+  await checker.context.close();
+});

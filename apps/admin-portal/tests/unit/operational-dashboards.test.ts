@@ -145,7 +145,9 @@ describe("Operational dashboards", () => {
     expect(snapshot.metrics.find((metric) => metric.label === "Registration records")?.value).toBe(
       1,
     );
-    expect(snapshot.actions.find((action) => action.label === "Academic approval")?.value).toBe(1);
+    expect(
+      snapshot.actions.find((action) => action.label === "Legacy registrations pending")?.value,
+    ).toBe(1);
     expect(snapshot.distribution).toEqual([{ label: "Submitted", value: 1 }]);
     expect(snapshot.trend).toEqual([{ label: "Aug", value: 1 }]);
   });

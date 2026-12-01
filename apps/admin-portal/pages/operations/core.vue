@@ -13,6 +13,8 @@ definePageMeta({
     "CORE_AUDIT_READ",
     "CORE_WORKFLOW_MANAGE",
     "CORE_WORKFLOW_TASK",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
   ],
 });
 
@@ -309,10 +311,10 @@ const coreWorkspaceTabs = [
     label: "Workflow Tasks",
     icon: "i-lucide-list-todo",
     requiredPermissions: [
-      "CORE_USER_MANAGE",
-      "CORE_ROLE_MANAGE",
       "CORE_WORKFLOW_MANAGE",
       "CORE_WORKFLOW_TASK",
+      "ADMISSIONS_APPLICATION_REVIEW",
+      "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
     ],
   },
   {
@@ -329,7 +331,25 @@ const coreWorkspaceTabs = [
   },
 ];
 const tabs = computed(() =>
-  coreWorkspaceTabs.filter((tab) => tab.requiredPermissions.every(auth.hasPermission)),
+  coreWorkspaceTabs.filter((tab) =>
+    tab.id === "workflow"
+      ? tab.requiredPermissions.some(auth.hasPermission)
+      : tab.requiredPermissions.every(auth.hasPermission),
+  ),
+);
+
+const canReadCoreTasks = computed(
+  () => auth.hasPermission("CORE_WORKFLOW_MANAGE") || auth.hasPermission("CORE_WORKFLOW_TASK"),
+);
+const canReadAdmissionsTasks = computed(
+  () =>
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
+    auth.hasPermission("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"),
+);
+const workflowTaskEndpoint = computed(() =>
+  auth.hasPermission("CORE_WORKFLOW_MANAGE")
+    ? "/api/core/workflows/tasks"
+    : "/api/core/workflows/tasks/mine",
 );
 
 const activeTab = ref(tabs.value[0]?.id ?? "profile");
@@ -1353,10 +1373,10 @@ async function loadCoreData() {
       }
       case "workflow": {
         const [userResult, roleResult, workflowTaskResult] = await Promise.all([
-          api.request<CoreUser[]>("/api/core/users"),
-          api.request<CoreRole[]>("/api/core/roles"),
-          api.request<WorkflowTask[]>("/api/core/workflows/tasks"),
-          academicSetup.ensureOverview(),
+          auth.hasPermission("CORE_USER_MANAGE") ? api.request<CoreUser[]>("/api/core/users") : [],
+          auth.hasPermission("CORE_ROLE_MANAGE") ? api.request<CoreRole[]>("/api/core/roles") : [],
+          canReadCoreTasks.value ? api.request<WorkflowTask[]>(workflowTaskEndpoint.value) : [],
+          auth.hasPermission("CORE_WORKFLOW_MANAGE") ? academicSetup.ensureOverview() : undefined,
         ]);
         users.value = userResult;
         roles.value = roleResult;
@@ -2325,7 +2345,7 @@ async function progressWorkflowTask() {
       `${task.taskReference} has immutable decision evidence.`,
     );
   }
-  workflowTasks.value = await api.request<WorkflowTask[]>("/api/core/workflows/tasks");
+  workflowTasks.value = await api.request<WorkflowTask[]>(workflowTaskEndpoint.value);
 }
 
 function editLookupValue(row: Record<string, unknown>) {
@@ -3333,90 +3353,99 @@ function rowAction(
         </section>
 
         <section v-if="activeTab === 'workflow'" class="space-y-4">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-shield-check"
-            title="Governed operational queue"
-            description="Tasks are assigned by user or role, constrained to institution or academic-unit scope, claimed by one operator, and completed with immutable decision evidence."
-          />
-          <div class="grid gap-3 sm:grid-cols-3">
-            <EmhareKpiCard
-              label="Open"
-              :value="workflowTasks.filter((task) => task.status === 'OPEN').length"
-              icon="i-lucide-inbox"
+          <EmhareAdmissionsWorkflowTasks v-if="canReadAdmissionsTasks" />
+          <template v-if="canReadCoreTasks">
+            <UAlert
+              color="primary"
+              variant="soft"
+              icon="i-lucide-shield-check"
+              title="Governed operational queue"
+              description="Tasks are assigned by user or role, constrained to institution or academic-unit scope, claimed by one operator, and completed with immutable decision evidence."
             />
-            <EmhareKpiCard
-              label="Claimed"
-              :value="workflowTasks.filter((task) => task.status === 'CLAIMED').length"
-              icon="i-lucide-user-check"
-              tone="warning"
-            />
-            <EmhareKpiCard
-              label="Completed"
-              :value="workflowTasks.filter((task) => task.status === 'COMPLETED').length"
-              icon="i-lucide-circle-check"
-              tone="success"
-            />
-          </div>
-          <EmhareRegisterPanel
-            title="Workflow tasks"
-            description="One register for pending, claimed, and completed cross-service work. Open a row to claim it or record the decision."
-            :record-count="workflowTasks.length"
-          >
-            <EmhareDataTable
-              :columns="workflowColumns"
-              :rows="
-                tableRows(workflowRows as unknown as Record<string, unknown>[], workflowTableState)
-              "
-              :total="
-                tableTotal(workflowRows as unknown as Record<string, unknown>[], workflowTableState)
-              "
-              :state="workflowTableState"
-              :loading="loading"
-              :row-actions="[
-                {
-                  id: 'open',
-                  label: 'Open task',
-                  icon: 'i-lucide-panel-right-open',
-                },
-              ]"
-              @update:state="workflowTableState = $event"
-              @row-action="rowAction($event, { open: openWorkflowTask })"
+            <div class="grid gap-3 sm:grid-cols-3">
+              <EmhareKpiCard
+                label="Open"
+                :value="workflowTasks.filter((task) => task.status === 'OPEN').length"
+                icon="i-lucide-inbox"
+              />
+              <EmhareKpiCard
+                label="Claimed"
+                :value="workflowTasks.filter((task) => task.status === 'CLAIMED').length"
+                icon="i-lucide-user-check"
+                tone="warning"
+              />
+              <EmhareKpiCard
+                label="Completed"
+                :value="workflowTasks.filter((task) => task.status === 'COMPLETED').length"
+                icon="i-lucide-circle-check"
+                tone="success"
+              />
+            </div>
+            <EmhareRegisterPanel
+              title="Workflow tasks"
+              description="One register for pending, claimed, and completed cross-service work. Open a row to claim it or record the decision."
+              :record-count="workflowTasks.length"
             >
-              <template #taskReference-cell="{ value, row }">
-                <div>
-                  <p class="font-mono text-xs font-medium">{{ value }}</p>
-                  <p class="text-xs text-muted">{{ row.workflowCode }}</p>
-                </div>
-              </template>
-              <template #dueAt-cell="{ value }">
-                <span
-                  :class="
-                    value && new Date(String(value)).getTime() < Date.now()
-                      ? 'font-medium text-error'
-                      : ''
-                  "
-                >
-                  {{ value ? new Date(String(value)).toLocaleString() : "No fixed due date" }}
-                </span>
-              </template>
-              <template #status-cell="{ value }">
-                <EmhareStatusPill
-                  :label="String(value)"
-                  :tone="
-                    value === 'COMPLETED'
-                      ? 'success'
-                      : value === 'CLAIMED'
-                        ? 'warning'
-                        : value === 'CANCELLED'
-                          ? 'error'
-                          : 'primary'
-                  "
-                />
-              </template>
-            </EmhareDataTable>
-          </EmhareRegisterPanel>
+              <EmhareDataTable
+                :columns="workflowColumns"
+                :rows="
+                  tableRows(
+                    workflowRows as unknown as Record<string, unknown>[],
+                    workflowTableState,
+                  )
+                "
+                :total="
+                  tableTotal(
+                    workflowRows as unknown as Record<string, unknown>[],
+                    workflowTableState,
+                  )
+                "
+                :state="workflowTableState"
+                :loading="loading"
+                :row-actions="[
+                  {
+                    id: 'open',
+                    label: 'Open task',
+                    icon: 'i-lucide-panel-right-open',
+                  },
+                ]"
+                @update:state="workflowTableState = $event"
+                @row-action="rowAction($event, { open: openWorkflowTask })"
+              >
+                <template #taskReference-cell="{ value, row }">
+                  <div>
+                    <p class="font-mono text-xs font-medium">{{ value }}</p>
+                    <p class="text-xs text-muted">{{ row.workflowCode }}</p>
+                  </div>
+                </template>
+                <template #dueAt-cell="{ value }">
+                  <span
+                    :class="
+                      value && new Date(String(value)).getTime() < Date.now()
+                        ? 'font-medium text-error'
+                        : ''
+                    "
+                  >
+                    {{ value ? new Date(String(value)).toLocaleString() : "No fixed due date" }}
+                  </span>
+                </template>
+                <template #status-cell="{ value }">
+                  <EmhareStatusPill
+                    :label="String(value)"
+                    :tone="
+                      value === 'COMPLETED'
+                        ? 'success'
+                        : value === 'CLAIMED'
+                          ? 'warning'
+                          : value === 'CANCELLED'
+                            ? 'error'
+                            : 'primary'
+                    "
+                  />
+                </template>
+              </EmhareDataTable>
+            </EmhareRegisterPanel>
+          </template>
         </section>
 
         <section v-if="activeTab === 'audit'">

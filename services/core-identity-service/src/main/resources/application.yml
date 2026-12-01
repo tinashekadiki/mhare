@@ -12,6 +12,11 @@ spring:
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
 
 emhare:
+  authorization:
+    keycloak:
+      projection-client-id: ${AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID:emhare-authorization}
+      dispatch-interval-ms: ${AUTHORIZATION_KEYCLOAK_DISPATCH_INTERVAL_MS:2000}
+      reconcile-interval-ms: ${AUTHORIZATION_KEYCLOAK_RECONCILE_INTERVAL_MS:300000}
   identity-provisioning:
     keycloak:
       server-url: ${KEYCLOAK_BASE_URL:http://localhost:8099}

@@ -402,6 +402,10 @@ class ApplicantApplicationWorkspaceServiceTest {
     var sitting = sittings.getFirst();
     assertEquals(OTHER, sitting.getDocumentId());
     assertEquals(level, sitting.getLevel().name());
+    assertEquals("School", sitting.getInstitutionName());
+    assertEquals("100", sitting.getCentreNumber());
+    assertEquals("200", sitting.getCandidateNumber());
+    assertEquals(2025, sitting.getYearWritten());
     if (level.endsWith("_LEVEL")) {
       assertNull(sitting.getAwardType());
       assertEquals("A", results.getFirst().getGrade());
@@ -427,6 +431,33 @@ class ApplicantApplicationWorkspaceServiceTest {
     service.deleteQualificationSitting(APPLICATION, USER, sitting.getId(), 0);
     assertTrue(sitting.isDeleted());
     assertTrue(results.stream().allMatch(AuditableEntity::isDeleted));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"institution", "centre", "candidate"})
+  void schoolQualificationRequiresCompleteSittingMetadata(String missingField) {
+    qualificationReference("O_LEVEL");
+    SaveQualificationAggregateCommand valid = qualificationCommand("O_LEVEL");
+    SaveQualificationAggregateCommand incomplete =
+        new SaveQualificationAggregateCommand(
+            valid.level(),
+            valid.awardTypeCode(),
+            valid.qualificationName(),
+            valid.examBodyId(),
+            missingField.equals("institution") ? null : valid.institutionName(),
+            missingField.equals("centre") ? null : valid.centreNumber(),
+            missingField.equals("candidate") ? null : valid.candidateNumber(),
+            valid.yearWritten(),
+            valid.durationMonths(),
+            valid.countryId(),
+            valid.documentId(),
+            valid.results(),
+            valid.expectedVersion());
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveQualificationAggregate(APPLICATION, USER, null, incomplete));
+    verify(qualificationSittingRepository, never()).saveAndFlush(any());
   }
 
   @ParameterizedTest
@@ -1057,6 +1088,27 @@ class ApplicantApplicationWorkspaceServiceTest {
     assertFalse(choices.getLast().isDeleted());
   }
 
+  @Test
+  void programmeReplacementHonoursTheSnapshottedSectionMinimum() {
+    sections.add(
+        new ApplicationSection(
+            application,
+            new ApplicationTypeSection(
+                type, "PROGRAMME_CHOICES", "Programme choices", true, true, 2, 60)));
+    programmeOption("[]", 0, 0);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.replaceStructuredProgrammeChoices(
+                APPLICATION,
+                USER,
+                List.of(new ProgrammeChoiceSelection(PROGRAMME, List.of())),
+                false,
+                null));
+    verify(programmeChoiceRepository, never()).saveAllAndFlush(any());
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -1179,6 +1231,9 @@ class ApplicantApplicationWorkspaceServiceTest {
     var corrected =
         service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", "63-100001A01", "P1234"));
     assertEquals("Updated", corrected.profile().firstName());
+    assertEquals("Updated", application.getOfficialFirstName());
+    applicant.synchronizeRegisteredName("Account", "Name");
+    assertEquals("Updated", service.applicantWorkspace(APPLICATION, USER).profile().firstName());
     verify(applicantRepository).saveAndFlush(applicant);
   }
 

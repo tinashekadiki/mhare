@@ -120,11 +120,11 @@ export function sanitizePortalReturnPath(
 function withStudentPath(url: string, kind: EmharePortalKind) {
   if (kind !== "student") return url;
   try {
-    const parsed = new URL(url);
-    if (parsed.pathname === "" || parsed.pathname === "/") {
-      return `${parsed.origin}${portalPrefix("student")}`;
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.pathname === "/") {
+      parsed.pathname = portalPrefix("student");
     }
-    return url;
+    return parsed.href.replace(/\/$/, "");
   } catch {
     return url;
   }

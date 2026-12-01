@@ -134,6 +134,35 @@ class AdmissionsApplicationServiceTest {
   }
 
   @Test
+  void rejectsASecondApplicationBeforeResolvingAnotherIntakeOrFee() {
+    UUID userId = UUID.randomUUID();
+    var existing = org.mockito.Mockito.mock(Application.class);
+    when(applicationRepository.findByApplicantUserId(userId)).thenReturn(List.of(existing));
+    var command =
+        new CreateApplicationCommand(
+            userId,
+            UUID.randomUUID(),
+            "LOCAL",
+            "Nyasha",
+            "Moyo",
+            null,
+            "nyasha@example.test",
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            List.of());
+    var exception =
+        assertThrows(
+            IllegalStateException.class,
+            () -> admissionsApplicationService.startApplication(command, AUTHORIZATION));
+    assertEquals(
+        "Only one application is allowed at the moment. Continue with your existing application.",
+        exception.getMessage());
+    org.mockito.Mockito.verifyNoInteractions(
+        admissionsIntakeProjectionService, financeCatalogueClient);
+    verify(applicationRepository, org.mockito.Mockito.never()).saveAndFlush(any());
+  }
+
+  @Test
   void startApplication_shouldResolveAndSnapshotFinanceOwnedApplicationFee() {
     UUID userId = UUID.randomUUID();
     UUID intakeId = UUID.randomUUID();
@@ -165,7 +194,8 @@ class AdmissionsApplicationServiceTest {
             intakeId,
             applicationTypeId,
             List.of(programmeId));
-    when(applicantRepository.findByUserId(userId)).thenReturn(Optional.empty());
+    when(applicantRepository.findByUserIdForApplicationCreation(userId))
+        .thenReturn(Optional.empty());
     when(applicantRepository.save(any(Applicant.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
@@ -212,6 +242,9 @@ class AdmissionsApplicationServiceTest {
             });
     when(programmeChoiceRepository.saveAllAndFlush(any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    var deletedHistory = org.mockito.Mockito.mock(Application.class);
+    when(deletedHistory.isDeleted()).thenReturn(true);
+    when(applicationRepository.findByApplicantUserId(userId)).thenReturn(List.of(deletedHistory));
     ApplicationSummary summary =
         admissionsApplicationService.startApplication(command, AUTHORIZATION);
 
@@ -285,7 +318,8 @@ class AdmissionsApplicationServiceTest {
             applicationTypeId,
             List.of());
 
-    when(applicantRepository.findByUserId(userId)).thenReturn(Optional.empty());
+    when(applicantRepository.findByUserIdForApplicationCreation(userId))
+        .thenReturn(Optional.empty());
     when(applicantRepository.save(any(Applicant.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
@@ -389,7 +423,8 @@ class AdmissionsApplicationServiceTest {
     when(applicationTypeRepository.findById(applicationTypeId))
         .thenReturn(Optional.of(applicationType));
     allowProgrammeForRoute(applicationTypeId, applicationType, programmeId);
-    when(applicantRepository.findByUserId(userId)).thenReturn(Optional.of(existingApplicant));
+    when(applicantRepository.findByUserIdForApplicationCreation(userId))
+        .thenReturn(Optional.of(existingApplicant));
     when(applicationRepository.findByIntakeIdAndApplicantNationalIdNumber(intakeId, "63-123456A78"))
         .thenReturn(
             List.of(
@@ -490,6 +525,59 @@ class AdmissionsApplicationServiceTest {
 
     assertTrue(exception.getMessage().contains("application route and intake"));
     verify(applicationRepository, org.mockito.Mockito.never()).saveAndFlush(any(Application.class));
+  }
+
+  @Test
+  void rechecksTheApplicationLimitAfterAcquiringTheApplicantLock() {
+    UUID userId = UUID.randomUUID();
+    UUID intakeId = UUID.randomUUID();
+    UUID typeId = UUID.randomUUID();
+    UUID programmeId = UUID.randomUUID();
+    var cycle =
+        new AdmissionCycle(
+            UUID.randomUUID(),
+            intakeId,
+            "2027-AUG",
+            "August",
+            currentInstant.minusSeconds(3600),
+            currentInstant.plusSeconds(86400));
+    cycle.open(currentInstant);
+    var type = new ApplicationType("UNDERGRAD", "Undergraduate", false, false);
+    type.recordFeeFreeDecision(
+        UUID.randomUUID(), "Council-approved application-fee waiver.", currentInstant);
+    var applicant =
+        new Applicant(userId, "APP-0001", "LOCAL", "Nyasha", "Moyo", "nyasha@example.test");
+    var concurrentApplication = new Application(cycle, applicant, type, "EMH-CONCURRENT", false);
+    when(applicationRepository.findByApplicantUserId(userId))
+        .thenReturn(List.of())
+        .thenReturn(List.of(concurrentApplication));
+    when(applicantRepository.findByUserIdForApplicationCreation(userId))
+        .thenReturn(Optional.of(applicant));
+    when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
+        .thenReturn(resolvedIntake(cycle, List.of(programmeId)));
+    when(applicationTypeRepository.findById(typeId)).thenReturn(Optional.of(type));
+    allowProgrammeForRoute(typeId, type, programmeId);
+    var command =
+        new CreateApplicationCommand(
+            userId,
+            UUID.randomUUID(),
+            "LOCAL",
+            "Nyasha",
+            "Moyo",
+            null,
+            "nyasha@example.test",
+            intakeId,
+            typeId,
+            List.of());
+    assertThrows(
+        IllegalStateException.class,
+        () -> admissionsApplicationService.startApplication(command, AUTHORIZATION));
+    var order = org.mockito.Mockito.inOrder(applicationRepository, applicantRepository);
+    order.verify(applicationRepository).findByApplicantUserId(userId);
+    order.verify(applicantRepository).findByUserIdForApplicationCreation(userId);
+    order.verify(applicationRepository).findByApplicantUserId(userId);
+    verify(applicationRepository, org.mockito.Mockito.never()).saveAndFlush(any());
+    verify(applicantRepository, org.mockito.Mockito.never()).saveAndFlush(any());
   }
 
   private void allowProgrammeForRoute(

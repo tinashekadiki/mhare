@@ -118,6 +118,14 @@ describe("path-scoped portal routing", () => {
     ).toBe("https://portal.example.test/students");
   });
 
+  it("preserves an explicit student workspace path", () => {
+    expect(
+      portalDestinationUrl("student", {
+        VITE_EMHARE_STUDENT_PORTAL_URL: "https://students.uz.ac.zw/workspace",
+      }),
+    ).toBe("https://students.uz.ac.zw/workspace");
+  });
+
   it("generates local destination URLs from the active browser origin", () => {
     vi.stubGlobal("window", {
       location: { hostname: "localhost", protocol: "http:" },

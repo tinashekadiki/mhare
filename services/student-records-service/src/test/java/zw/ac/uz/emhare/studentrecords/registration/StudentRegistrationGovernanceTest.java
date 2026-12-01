@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -20,8 +21,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentSelfServiceService;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
@@ -29,7 +32,17 @@ import zw.ac.uz.emhare.studentrecords.registration.AcademicRegistrationCatalogue
 import zw.ac.uz.emhare.studentrecords.registration.AcademicRegistrationCatalogueClient.RegistrationModuleOption;
 import zw.ac.uz.emhare.studentrecords.registration.api.model.RegistrationRequests.CreateOwnRegistration;
 import zw.ac.uz.emhare.studentrecords.registration.api.model.RegistrationRequests.CreateRegistration;
+import zw.ac.uz.emhare.studentrecords.registration.attempt.ModuleAttemptRequirementService;
+import zw.ac.uz.emhare.studentrecords.registration.capacity.ModuleCapacityService;
 import zw.ac.uz.emhare.studentrecords.registration.domain.model.*;
+import zw.ac.uz.emhare.studentrecords.registration.eligibility.RegistrationEligibilityService;
+import zw.ac.uz.emhare.studentrecords.registration.eligibility.RegistrationEligibilityService.EligibilityValidation;
+import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
+import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowPolicyService;
+import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowPolicyService.ResolvedRegistrationWindow;
+import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationOverride;
+import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindow;
+import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindowType;
 import zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence.*;
 
 /**
@@ -45,6 +58,8 @@ class StudentRegistrationGovernanceTest {
   private RegistrationStatusEventRepository events;
   private AcademicRegistrationCatalogueClient academic;
   private StudentRecordsIntegrationOutboxService outbox;
+  private RegistrationWindowPolicyService windowPolicy;
+  private RegistrationOverrideService overrides;
   private StudentRegistrationService service;
   private StudentProfile student;
   private StudentProgrammeEnrolment enrolment;
@@ -61,6 +76,17 @@ class StudentRegistrationGovernanceTest {
     events = mock(RegistrationStatusEventRepository.class);
     academic = mock(AcademicRegistrationCatalogueClient.class);
     outbox = mock(StudentRecordsIntegrationOutboxService.class);
+    windowPolicy = mock(RegistrationWindowPolicyService.class);
+    overrides = mock(RegistrationOverrideService.class);
+    RegistrationWindow activeWindow = mock(RegistrationWindow.class);
+    when(activeWindow.getId()).thenReturn(UUID.randomUUID());
+    when(activeWindow.getCode()).thenReturn("2026-NORMAL");
+    when(activeWindow.getWindowType()).thenReturn(RegistrationWindowType.NORMAL);
+    when(activeWindow.getOpensAt()).thenReturn(NOW.minusSeconds(3600));
+    when(activeWindow.getClosesAt()).thenReturn(NOW.plusSeconds(3600));
+    ResolvedRegistrationWindow resolvedWindow = new ResolvedRegistrationWindow(activeWindow, false);
+    when(windowPolicy.resolve(any(), any())).thenReturn(Optional.of(resolvedWindow));
+    when(windowPolicy.resolveExact(any(), any())).thenReturn(Optional.of(resolvedWindow));
     service =
         new StudentRegistrationService(
             students,
@@ -70,6 +96,8 @@ class StudentRegistrationGovernanceTest {
             events,
             academic,
             outbox,
+            windowPolicy,
+            overrides,
             Clock.fixed(NOW, ZoneOffset.UTC));
     AcceptedOfferReadyForConversionEvent offer = offer(actor);
     student = new StudentProfile("R260001", offer);
@@ -142,6 +170,139 @@ class StudentRegistrationGovernanceTest {
         ModuleSelectionSource.AUTO_COMPULSORY, result.modules().getFirst().selectionSource());
     verify(students).findByUserIdAndDeletedAtIsNull(actor);
     verify(students, never()).findByIdAndDeletedAtIsNull(any());
+  }
+
+  @Test
+  void registrationFailsClosedWithoutAnOpenWindowOrApprovedOverride() {
+    when(windowPolicy.resolve(any(), any())).thenReturn(Optional.empty());
+    when(overrides.findUsable(any(), any(), any(), any(), isNull())).thenReturn(Optional.empty());
+
+    IllegalStateException exception =
+        assertThrows(IllegalStateException.class, () -> service.create(command(Set.of()), actor));
+
+    assertTrue(exception.getMessage().contains("No applicable registration window is open"));
+    verify(registrations, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void lateRegistrationIncludesRequiredAttemptsAndRequestsPolicyDrivenFinancialClearance() {
+    RegistrationWindow lateWindow = mock(RegistrationWindow.class);
+    when(lateWindow.getId()).thenReturn(UUID.randomUUID());
+    when(lateWindow.getWindowType()).thenReturn(RegistrationWindowType.LATE);
+    when(windowPolicy.resolve(any(), any()))
+        .thenReturn(Optional.of(new ResolvedRegistrationWindow(lateWindow, true)));
+    ModuleAttemptRequirementService attempts = mock(ModuleAttemptRequirementService.class);
+    RegistrationEligibilityService eligibility = mock(RegistrationEligibilityService.class);
+    service.setModuleAttemptRequirementService(attempts);
+    service.setRegistrationEligibilityService(eligibility);
+
+    when(attempts.requiredSources(student.getId(), enrolment.getId(), periodId))
+        .thenReturn(Map.of(UUID.randomUUID(), ModuleSelectionSource.REPEAT));
+    assertThrows(IllegalStateException.class, () -> service.create(command(Set.of()), actor));
+
+    when(attempts.requiredSources(student.getId(), enrolment.getId(), periodId))
+        .thenReturn(Map.of(elective.curriculumModuleId(), ModuleSelectionSource.CARRY));
+    when(eligibility.requiresFinancialClearance(lateWindow)).thenReturn(true);
+    RegistrationSummary result = service.create(command(Set.of()), actor);
+
+    assertEquals(RegistrationType.LATE, result.registrationType());
+    assertEquals(2, result.modules().size());
+    assertEquals(ModuleSelectionSource.CARRY, result.modules().get(1).selectionSource());
+    assertEquals(1, result.financialClearanceRequestSequence());
+    verify(outbox).enqueueFinancialClearanceRequested(any());
+  }
+
+  @Test
+  void financialClearanceRefreshAndRegistrationAccessExposeEveryGovernedOutcome() {
+    assertThrows(
+        IllegalStateException.class, () -> service.refreshFinancialClearance(registration.getId()));
+    registration.requestFinancialClearance(NOW.minusSeconds(60));
+    RegistrationSummary refreshed = service.refreshFinancialClearance(registration.getId());
+    assertEquals(2, refreshed.financialClearanceRequestSequence());
+
+    RegistrationAccessSummary normal =
+        service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor);
+    assertTrue(normal.allowed());
+    assertEquals(RegistrationType.NORMAL, normal.registrationType());
+
+    RegistrationWindow lateWindow = mock(RegistrationWindow.class);
+    when(lateWindow.getId()).thenReturn(UUID.randomUUID());
+    when(lateWindow.getCode()).thenReturn("2026-LATE");
+    when(lateWindow.getClosesAt()).thenReturn(NOW.plusSeconds(300));
+    when(windowPolicy.resolve(any(), any()))
+        .thenReturn(Optional.of(new ResolvedRegistrationWindow(lateWindow, true)));
+    RegistrationAccessSummary late =
+        service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor);
+    assertEquals(RegistrationType.LATE, late.registrationType());
+    assertTrue(late.explanation().contains("classified as late"));
+
+    RegistrationOverride override = mock(RegistrationOverride.class);
+    when(override.getId()).thenReturn(UUID.randomUUID());
+    when(override.getValidUntil()).thenReturn(NOW.plusSeconds(600));
+    when(windowPolicy.resolve(any(), any())).thenReturn(Optional.empty());
+    when(overrides.findUsable(any(), any(), any(), any(), isNull()))
+        .thenReturn(Optional.of(override));
+    RegistrationAccessSummary exceptional =
+        service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor);
+    assertTrue(exceptional.allowed());
+    assertEquals(override.getId(), exceptional.overrideId());
+
+    when(overrides.findUsable(any(), any(), any(), any(), isNull())).thenReturn(Optional.empty());
+    assertFalse(service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor).allowed());
+
+    when(windowPolicy.resolve(any(), any()))
+        .thenThrow(new IllegalStateException("Ambiguous registration windows."));
+    RegistrationAccessSummary ambiguous =
+        service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor);
+    assertFalse(ambiguous.allowed());
+    assertEquals("Ambiguous registration windows.", ambiguous.explanation());
+  }
+
+  @Test
+  void completionCoordinatesEligibilityAttemptAndCapacityPolicies() {
+    RegistrationModuleOption capacityCompulsory =
+        optionWithPolicy(compulsory, 25, null, BigDecimal.valueOf(50));
+    RegistrationModuleOption unrestrictedElective =
+        optionWithPolicy(elective, null, 7L, BigDecimal.valueOf(50));
+    catalogue =
+        catalogueWith(
+            periodId,
+            1,
+            registration.getOwningAcademicUnitId(),
+            registration.getProgrammeLevelId(),
+            List.of(capacityCompulsory, unrestrictedElective));
+    RegistrationModule compulsoryModule =
+        new RegistrationModule(
+            registration, capacityCompulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+    RegistrationModule electiveModule =
+        new RegistrationModule(
+            registration, unrestrictedElective, ModuleSelectionSource.STAFF_ELECTIVE);
+    when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+        .thenReturn(List.of(compulsoryModule, electiveModule));
+    ModuleCapacityService capacity = mock(ModuleCapacityService.class);
+    ModuleAttemptRequirementService attempts = mock(ModuleAttemptRequirementService.class);
+    RegistrationEligibilityService eligibility = mock(RegistrationEligibilityService.class);
+    when(eligibility.validate(any(), any(), any(), any(), any()))
+        .thenReturn(new EligibilityValidation("{\"eligible\":true}", NOW));
+    service.setModuleCapacityService(capacity);
+    service.setModuleAttemptRequirementService(attempts);
+    service.setRegistrationEligibilityService(eligibility);
+
+    RegistrationSummary result =
+        service.complete(registration.getId(), 0, "All governed checks passed.", actor);
+
+    assertTrue(result.eligibilityEvidenceJson().contains("eligible"));
+    verify(capacity)
+        .project(
+            periodId,
+            capacityCompulsory.curriculumModuleId(),
+            capacityCompulsory.moduleId(),
+            25,
+            "ACADEMIC_SETUP",
+            0);
+    verify(capacity).reserve(eq(registration), any(), eq(actor));
+    verify(capacity).confirm(registration);
+    verify(attempts).fulfill(eq(registration), any());
   }
 
   @ParameterizedTest
@@ -220,7 +381,8 @@ class StudentRegistrationGovernanceTest {
 
   @Test
   void completionAutomaticallyConfirmsAndPublishesTheDownstreamAcademicRoster() {
-    RegistrationSummary confirmed = service.complete(registration.getId(), 0, actor);
+    RegistrationSummary confirmed =
+        service.complete(registration.getId(), 0, "Staff-assisted completion", actor);
     assertEquals(RegistrationStatus.CONFIRMED, confirmed.status());
     assertEquals(NOW, confirmed.submittedAt());
     assertNull(confirmed.academicApprovedAt());
@@ -235,9 +397,223 @@ class StudentRegistrationGovernanceTest {
                             .getCurriculumModuleId()
                             .equals(compulsory.curriculumModuleId())));
     verify(events).save(any(RegistrationStatusEvent.class));
-    verify(outbox).enqueueRegistrationActionNotification(
-        registration,
-        "Registration for Semester one is complete and was confirmed automatically. No staff approval is required.");
+    verify(outbox)
+        .enqueueRegistrationActionNotification(
+            registration,
+            "Registration for Semester one is complete and was confirmed automatically. No staff approval is required.");
+  }
+
+  @Test
+  void completionConsumesAnApprovedDeadlineOverrideWhenTheWindowIsClosed() {
+    RegistrationOverride approvedOverride = mock(RegistrationOverride.class);
+    UUID overrideId = UUID.randomUUID();
+    when(approvedOverride.getId()).thenReturn(overrideId);
+    when(windowPolicy.resolveExact(any(), any())).thenReturn(Optional.empty());
+    when(overrides.findUsable(
+            student.getId(),
+            enrolment.getId(),
+            periodId,
+            RegistrationOverrideService.REGISTRATION_WINDOW_RULE,
+            null))
+        .thenReturn(Optional.of(approvedOverride));
+    when(overrides.consume(
+            overrideId, RegistrationOverrideService.REGISTRATION_WINDOW_RULE, null, actor))
+        .thenReturn(approvedOverride);
+
+    RegistrationSummary confirmed = service.completeForUser(registration.getId(), 0, actor);
+
+    assertEquals(overrideId, confirmed.windowOverrideId());
+    assertEquals(NOW, confirmed.completionPolicyCheckedAt());
+    verify(overrides)
+        .consume(overrideId, RegistrationOverrideService.REGISTRATION_WINDOW_RULE, null, actor);
+  }
+
+  @Test
+  void studentCompletionIsAutomaticallyConfirmedAndRetriesDoNotRepublish() {
+    RegistrationSummary first = service.completeForUser(registration.getId(), 0, actor);
+    // A retried browser request still carries the version before the successful write.
+    ReflectionTestUtils.setField(registration, "version", 1L);
+    RegistrationSummary retry = service.completeForUser(registration.getId(), 0, actor);
+    assertEquals(RegistrationStatus.CONFIRMED, first.status());
+    assertTrue(first.automaticallyConfirmed());
+    assertTrue(retry.automaticallyConfirmed());
+    assertEquals(actor, registration.getConfirmedByUserId());
+    assertNull(registration.getAcademicApprovedByUserId());
+    verify(outbox, times(1)).enqueueRegistrationConfirmed(any(), any());
+    verify(events, times(1)).save(any());
+    verify(registrations, times(1)).saveAndFlush(any());
+    verify(academic, times(1)).getRegistrationCatalogue(any(), any(), anyInt());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SUBMITTED", "ACADEMIC_APPROVED"})
+  void legacyPendingSessionsCompleteWithoutLosingHistoricalAcademicEvidence(String status) {
+    Instant submittedAt = NOW.minusSeconds(600);
+    ReflectionTestUtils.setField(registration, "status", RegistrationStatus.valueOf(status));
+    ReflectionTestUtils.setField(registration, "submittedAt", submittedAt);
+    if (status.equals("ACADEMIC_APPROVED")) {
+      ReflectionTestUtils.setField(registration, "academicApprovedAt", NOW.minusSeconds(300));
+      ReflectionTestUtils.setField(registration, "academicApprovedByUserId", actor);
+    }
+    Instant academicApprovedAt = registration.getAcademicApprovedAt();
+    RegistrationSummary result = service.completeForUser(registration.getId(), 0, actor);
+    assertEquals(RegistrationStatus.CONFIRMED, result.status());
+    assertEquals(submittedAt, result.submittedAt());
+    assertEquals(academicApprovedAt, result.academicApprovedAt());
+    assertTrue(result.automaticallyConfirmed());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"REJECTED", "CANCELLED", "CONFIRMED"})
+  void terminalOrHistoricallyConfirmedSessionsCannotBeCompletedAgain(String status) {
+    ReflectionTestUtils.setField(registration, "status", RegistrationStatus.valueOf(status));
+    assertThrows(
+        IllegalStateException.class, () -> service.completeForUser(registration.getId(), 0, actor));
+    verifyNoInteractions(events, outbox);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "inactive-student",
+        "inactive-enrolment",
+        "wrong-enrolment-student",
+        "unavailable-catalogue",
+        "changed-version",
+        "changed-period",
+        "changed-period-number",
+        "changed-owning-unit",
+        "changed-programme-level",
+        "missing-compulsory",
+        "foreign-module",
+        "duplicate-module",
+        "changed-module-id",
+        "changed-module-type",
+        "changed-credits",
+        "changed-mark",
+        "registered-null-mark",
+        "current-null-mark"
+      })
+  void completionRevalidatesEligibilityAndCurriculumBeforeWriting(String failure) {
+    switch (failure) {
+      case "inactive-student" ->
+          ReflectionTestUtils.setField(student, "status", StudentStatus.SUSPENDED);
+      case "inactive-enrolment" ->
+          ReflectionTestUtils.setField(enrolment, "status", ProgrammeEnrolmentStatus.WITHDRAWN);
+      case "wrong-enrolment-student" -> {
+        StudentProfile other = new StudentProfile("R260099", offer(UUID.randomUUID()));
+        persisted(other);
+        other.activate(NOW);
+        ReflectionTestUtils.setField(enrolment, "student", other);
+      }
+      case "unavailable-catalogue" ->
+          when(academic.getRegistrationCatalogue(any(), any(), anyInt()))
+              .thenThrow(new IllegalStateException("Academic Setup unavailable"));
+      case "changed-version" ->
+          ReflectionTestUtils.setField(enrolment, "programmeVersionId", UUID.randomUUID());
+      case "changed-period" ->
+          catalogue =
+              catalogueWith(
+                  UUID.randomUUID(),
+                  1,
+                  registration.getOwningAcademicUnitId(),
+                  registration.getProgrammeLevelId(),
+                  List.of(compulsory, elective));
+      case "changed-period-number" ->
+          catalogue =
+              catalogueWith(
+                  periodId,
+                  2,
+                  registration.getOwningAcademicUnitId(),
+                  registration.getProgrammeLevelId(),
+                  List.of(compulsory, elective));
+      case "changed-owning-unit" ->
+          catalogue =
+              catalogueWith(
+                  periodId,
+                  1,
+                  UUID.randomUUID(),
+                  registration.getProgrammeLevelId(),
+                  List.of(compulsory, elective));
+      case "changed-programme-level" ->
+          catalogue =
+              catalogueWith(
+                  periodId,
+                  1,
+                  registration.getOwningAcademicUnitId(),
+                  UUID.randomUUID(),
+                  List.of(compulsory, elective));
+      case "missing-compulsory" ->
+          when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+              .thenReturn(
+                  List.of(
+                      new RegistrationModule(
+                          registration, elective, ModuleSelectionSource.STUDENT_ELECTIVE)));
+      case "foreign-module" ->
+          when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+              .thenReturn(
+                  List.of(
+                      new RegistrationModule(
+                          registration,
+                          module("OTHER", "ELECTIVE", 1, BigDecimal.TEN),
+                          ModuleSelectionSource.STUDENT_ELECTIVE)));
+      case "duplicate-module" -> {
+        RegistrationModule selected =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(selected, selected));
+      }
+      case "changed-module-id" -> {
+        RegistrationModule changed =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        ReflectionTestUtils.setField(changed, "moduleId", UUID.randomUUID());
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(changed));
+      }
+      case "changed-module-type" -> {
+        RegistrationModule changed =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        ReflectionTestUtils.setField(changed, "curriculumModuleType", "ELECTIVE");
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(changed));
+      }
+      case "changed-credits" -> {
+        RegistrationModule changed =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        ReflectionTestUtils.setField(changed, "creditValue", BigDecimal.ONE);
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(changed));
+      }
+      case "changed-mark" -> {
+        RegistrationModule changed =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        ReflectionTestUtils.setField(changed, "minimumMarkRequired", BigDecimal.ONE);
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(changed));
+      }
+      case "registered-null-mark" -> {
+        RegistrationModule changed =
+            new RegistrationModule(registration, compulsory, ModuleSelectionSource.AUTO_COMPULSORY);
+        ReflectionTestUtils.setField(changed, "minimumMarkRequired", null);
+        when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
+            .thenReturn(List.of(changed));
+      }
+      case "current-null-mark" ->
+          catalogue =
+              catalogueWith(
+                  periodId,
+                  1,
+                  registration.getOwningAcademicUnitId(),
+                  registration.getProgrammeLevelId(),
+                  List.of(optionWithPolicy(compulsory, null, null, null), elective));
+      default -> throw new AssertionError(failure);
+    }
+    assertThrows(
+        IllegalStateException.class, () -> service.completeForUser(registration.getId(), 0, actor));
+    assertEquals(RegistrationStatus.DRAFT, registration.getStatus());
+    assertNull(registration.getConfirmedAt());
+    verifyNoInteractions(events, outbox);
+    verify(registrations, never()).saveAndFlush(any());
   }
 
   @Test
@@ -245,8 +621,7 @@ class StudentRegistrationGovernanceTest {
     when(modules.findAllByRegistrationSessionIdOrderBySortOrderAsc(registration.getId()))
         .thenReturn(List.of());
     assertThrows(
-        IllegalStateException.class,
-        () -> service.completeForUser(registration.getId(), 0, actor));
+        IllegalStateException.class, () -> service.completeForUser(registration.getId(), 0, actor));
     assertEquals(RegistrationStatus.DRAFT, registration.getStatus());
     verify(outbox, never()).enqueueRegistrationConfirmed(any(), any());
     verifyNoInteractions(events);
@@ -259,7 +634,7 @@ class StudentRegistrationGovernanceTest {
     IllegalStateException error =
         assertThrows(
             IllegalStateException.class,
-            () -> service.complete(registration.getId(), 99, actor));
+            () -> service.complete(registration.getId(), 99, "Staff-assisted completion", actor));
     assertEquals(
         "Registration was changed by another user. Refresh before retrying.", error.getMessage());
     assertEquals(previousStatus, registration.getStatus());
@@ -280,7 +655,7 @@ class StudentRegistrationGovernanceTest {
     assertThrows(IllegalArgumentException.class, () -> service.listForUser(actor));
     assertThrows(
         IllegalArgumentException.class,
-        () -> service.complete(UUID.randomUUID(), 0, actor));
+        () -> service.complete(UUID.randomUUID(), 0, "Staff-assisted completion", actor));
     verifyNoInteractions(outbox, events);
   }
 
@@ -313,7 +688,12 @@ class StudentRegistrationGovernanceTest {
     when(enrolments.findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(
             student.getId()))
         .thenReturn(List.of(enrolment));
-    var workspace = new StudentSelfServiceService(students, enrolments).workspaceForUser(actor);
+    var workspace =
+        new StudentSelfServiceService(
+                students,
+                enrolments,
+                mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
+            .workspaceForUser(actor);
     assertEquals(student.getStudentNumber(), workspace.studentNumber());
     assertEquals(1, workspace.programmeEnrolments().size());
     assertEquals(
@@ -322,7 +702,12 @@ class StudentRegistrationGovernanceTest {
     when(students.findByUserIdAndDeletedAtIsNull(actor)).thenReturn(Optional.empty());
     assertThrows(
         IllegalArgumentException.class,
-        () -> new StudentSelfServiceService(students, enrolments).workspaceForUser(actor));
+        () ->
+            new StudentSelfServiceService(
+                    students,
+                    enrolments,
+                    mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
+                .workspaceForUser(actor));
   }
 
   private CreateRegistration command(Set<UUID> selected) {
@@ -351,6 +736,53 @@ class StudentRegistrationGovernanceTest {
         "Undergraduate",
         1,
         options);
+  }
+
+  private RegistrationCatalogue catalogueWith(
+      UUID academicPeriodId,
+      int periodNumber,
+      UUID owningAcademicUnitId,
+      UUID programmeLevelId,
+      List<RegistrationModuleOption> options) {
+    return new RegistrationCatalogue(
+        academicPeriodId,
+        "2026-S1",
+        "Semester one",
+        LocalDate.of(2026, 8, 1),
+        LocalDate.of(2026, 12, 31),
+        enrolment.getProgrammeVersionId(),
+        enrolment.getProgrammeId(),
+        "BSC",
+        "Computing",
+        "2026.1",
+        owningAcademicUnitId,
+        "SCI",
+        "Science",
+        programmeLevelId,
+        "UG",
+        "Undergraduate",
+        periodNumber,
+        options);
+  }
+
+  private RegistrationModuleOption optionWithPolicy(
+      RegistrationModuleOption source,
+      Integer capacityLimit,
+      Long policyVersion,
+      BigDecimal minimumMark) {
+    return new RegistrationModuleOption(
+        source.curriculumModuleId(),
+        source.moduleId(),
+        source.moduleCode(),
+        source.moduleName(),
+        source.moduleType(),
+        source.creditValue(),
+        minimumMark,
+        source.sortOrder(),
+        List.of(),
+        capacityLimit,
+        "[]",
+        policyVersion);
   }
 
   private RegistrationModuleOption module(String code, String type, int order, BigDecimal credits) {

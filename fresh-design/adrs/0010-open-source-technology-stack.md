@@ -26,7 +26,7 @@ The new eMhare shall use this default technology stack:
 | Internal async integration | RabbitMQ with transactional outbox/inbox tables |
 | API gateway | Spring Cloud Gateway |
 | Identity provider | Keycloak using OpenID Connect and OAuth 2.0 |
-| Service authorization | Spring Security OAuth2 Resource Server with local RBAC and workflow permissions |
+| Service authorization | Spring Security OAuth2 Resource Server with application-owned semantic capabilities, scoped role assignments, and workflow permissions; Keycloak is a downstream projection per ADR-0021 |
 | Primary database | PostgreSQL 18 |
 | Persistence | Spring Data JPA, Hibernate ORM, Hibernate Envers |
 | Database migrations | Flyway Community, with service-owned migration history |
@@ -68,6 +68,7 @@ Exact dependency versions shall be selected during implementation using current 
 - Use PostgreSQL full-text search first. Add OpenSearch or another search engine only if PostgreSQL search no longer satisfies a measured requirement.
 - Keep object storage behind an application-level storage interface so the deployment target can change without changing domain code.
 - Use generated documents for official records, in line with ADR-0009.
+- Apply ADR-0021 to governed authorization: services publish semantic capability manifests, Core Identity resolves effective access, and Keycloak client roles remain a synchronized projection rather than the runtime policy authority.
 
 ## Alternatives Considered
 

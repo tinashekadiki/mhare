@@ -53,11 +53,6 @@ describe("applicant navigation components", () => {
     expect(scrollTo.mock.calls.length).toBe(calls + 1);
   });
   it("can hide pagination for short applicant lists without changing the records", async () => {
-    const select = {
-      props: ["modelValue", "items"],
-      emits: ["update:modelValue"],
-      template: "<span />",
-    };
     const pagination = {
       props: ["page", "itemsPerPage", "total"],
       emits: ["update:page"],
@@ -66,7 +61,7 @@ describe("applicant navigation components", () => {
     wrapper = mount(Collection, {
       props: { items: [1, 2, 3, 4, 5, 6], initialPageSize: 5, showPagination: false },
       slots: { default: ({ items }) => h("p", items.join(",")) },
-      global: { stubs: { USelect: select, UPagination: pagination } },
+      global: { stubs: { UPagination: pagination } },
     });
     expect(wrapper.get("p").text()).toBe("1,2,3,4,5");
     expect(wrapper.find("[data-emhare-pagination]").exists()).toBe(false);
@@ -74,7 +69,7 @@ describe("applicant navigation components", () => {
     wrapper.findComponent(pagination).vm.$emit("update:page", 2);
     await flushPromises();
     expect(wrapper.get("p").text()).toBe("6");
-    wrapper.findComponent(select).vm.$emit("update:modelValue", 10);
+    await wrapper.get('select[aria-label="Records per page"]').setValue("10");
     await flushPromises();
     expect(wrapper.get("p").text()).toBe("1,2,3,4,5,6");
     await wrapper.setProps({ items: [] });

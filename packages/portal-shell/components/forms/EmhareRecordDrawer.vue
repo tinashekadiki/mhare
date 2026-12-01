@@ -13,6 +13,7 @@ const props = withDefaults(
     backLabel?: string;
     width?: "md" | "lg" | "xl" | "wide";
     presentation?: "sidepanel" | "page";
+    pageWidth?: "contained" | "full";
   }>(),
   {
     description: undefined,
@@ -25,6 +26,7 @@ const props = withDefaults(
     backLabel: "Back",
     width: "lg",
     presentation: "sidepanel",
+    pageWidth: "contained",
   },
 );
 
@@ -48,6 +50,9 @@ const drawerUi = computed(() => ({
 }));
 
 const workspaceTitleId = useId();
+const workspaceWidthClass = computed(() =>
+  props.pageWidth === "full" ? "max-w-none" : "max-w-6xl",
+);
 const workspaceDescriptionId = useId();
 const workspaceElement = ref<HTMLElement | null>(null);
 let elementFocusedBeforeWorkspace: HTMLElement | null = null;
@@ -173,7 +178,10 @@ function updateOpen(open: boolean) {
       :aria-describedby="description ? workspaceDescriptionId : undefined"
     >
       <header class="shrink-0 border-b border-muted bg-elevated/60">
-        <UContainer class="flex w-full max-w-6xl items-start gap-4 py-4 sm:items-center sm:py-5">
+        <UContainer
+          :class="workspaceWidthClass"
+          class="flex w-full items-start gap-4 py-4 sm:items-center sm:py-5"
+        >
           <UButton
             :label="showBack ? backLabel : 'Back'"
             icon="i-lucide-arrow-left"
@@ -205,7 +213,7 @@ function updateOpen(open: boolean) {
       </header>
 
       <main class="min-h-0 flex-1 overflow-y-auto">
-        <UContainer class="w-full max-w-6xl py-6 sm:py-8">
+        <UContainer :class="workspaceWidthClass" class="w-full py-6 sm:py-8">
           <div class="min-w-0 space-y-6">
             <slot name="body">
               <slot />
@@ -215,7 +223,7 @@ function updateOpen(open: boolean) {
       </main>
 
       <footer class="shrink-0 border-t border-muted bg-default">
-        <UContainer class="w-full max-w-6xl py-4">
+        <UContainer :class="workspaceWidthClass" class="w-full py-4">
           <slot name="footer">
             <div
               class="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
