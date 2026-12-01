@@ -704,6 +704,7 @@ describe("Applicant workspace public actions", () => {
       await clickButton(wrapper, "Upload Qualification evidence");
       await setField(wrapper, "Qualification title", "Advanced qualification");
       await setField(wrapper, "School or institution", "University");
+      await setField(wrapper, "Year written", "2024");
       await setField(wrapper, "Qualification duration (months)", "24");
       await clickButton(wrapper, "Save");
       expect(context.request).toHaveBeenCalledWith(
@@ -713,6 +714,7 @@ describe("Applicant workspace public actions", () => {
           body: expect.objectContaining({
             level: kind === "CERTIFICATE" ? "OTHER" : kind === "MASTERS" ? "DEGREE" : kind,
             awardTypeCode: kind,
+            yearWritten: 2024,
             documentId: "document",
             durationMonths: 24,
             results: [],
@@ -733,6 +735,7 @@ describe("Applicant workspace public actions", () => {
         await wrapper.find('[aria-label^="Remove subject"]').trigger("click");
       await setField(wrapper, "Exam body", "zimsec");
       await setField(wrapper, "School or institution", "Example School");
+      await setField(wrapper, "Year written", "2024");
       await setField(wrapper, "Centre number", "C100");
       await setField(wrapper, "Candidate number", "A001");
       await setField(wrapper, "Subject", level === "O_LEVEL" ? "maths" : "physics");
@@ -747,6 +750,7 @@ describe("Applicant workspace public actions", () => {
             level,
             documentId: "document",
             examBodyId: "zimsec",
+            yearWritten: 2024,
             results: [
               {
                 subjectId: level === "O_LEVEL" ? "maths" : "physics",
