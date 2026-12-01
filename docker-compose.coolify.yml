@@ -42,6 +42,7 @@ services:
       api-gateway: {condition: service_healthy}
       communications-service: {condition: service_healthy}
     expose: ["80"]
+    ports: ["127.0.0.1:18081:80"]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/mhare/healthz"]
