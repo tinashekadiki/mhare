@@ -7,6 +7,15 @@
   "resetPasswordAllowed": true,
   "verifyEmail": true,
   "loginWithEmailAllowed": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@emhare.localhost",
+    "fromDisplayName": "University of Zimbabwe",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "clients": [
     {
       "clientId": "emhare-web",

@@ -179,11 +179,18 @@ public class ApplicationType extends AuditableEntity {
         java.util.Objects.requireNonNull(decidedAt, "Fee decision time is required.");
   }
 
-  public void setActive(boolean active, long expectedVersion) {
+  /**
+   * Rejects a stale edit. Call before changing the route: a flush during the same change raises
+   * the persisted version, so comparing afterwards rejects the caller's own edit.
+   */
+  public void requireVersion(long expectedVersion) {
     if (getVersion() != expectedVersion) {
       throw new IllegalStateException(
           "Application type was changed by another user. Refresh before retrying.");
     }
+  }
+
+  public void setActive(boolean active) {
     this.active = active;
   }
 

@@ -54,6 +54,20 @@ class CoreIdentityControllerTest {
     }
 
     @Test
+    void institutionProfile_readersMayReadButOnlyManagersMayChangeIt() throws Exception {
+        String read = java.util.Arrays.stream(CoreIdentityController.class.getMethods())
+                .filter(method -> method.getName().equals("institutionProfile"))
+                .findFirst().orElseThrow()
+                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value();
+        String change = java.util.Arrays.stream(CoreIdentityController.class.getMethods())
+                .filter(method -> method.getName().equals("upsertInstitutionProfile"))
+                .findFirst().orElseThrow()
+                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value();
+        assertThat(read).contains("'CORE_INSTITUTION_READ'").contains("'CORE_INSTITUTION_MANAGE'");
+        assertThat(change).contains("'CORE_INSTITUTION_MANAGE'").doesNotContain("CORE_INSTITUTION_READ");
+    }
+
+    @Test
     void auditReadsAndSessionSync_shouldDelegateToReleaseOneServices() {
         when(coreIdentityService.coreStatistics()).thenReturn(Map.of("userCount", 3L));
         CoreOperationalReport report = new CoreOperationalReport(Instant.now(), Map.of("userCount", 3L), 2, 4);

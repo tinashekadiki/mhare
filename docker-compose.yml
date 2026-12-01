@@ -116,6 +116,10 @@ services:
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_dev_password}
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME_STRICT: "false"
+      # Tokens always carry the browser-facing issuer, including service tokens that
+      # containers request from http://keycloak:8080 over the back channel.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8099}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "8099:8080"
     volumes:

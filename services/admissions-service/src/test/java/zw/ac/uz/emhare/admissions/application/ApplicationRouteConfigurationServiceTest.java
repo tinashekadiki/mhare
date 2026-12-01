@@ -115,6 +115,40 @@ class ApplicationRouteConfigurationServiceTest {
   }
 
   @Test
+  void activatesWhenTheChangeItselfFlushesANewVersionBeforeActivation() {
+    // Readiness queries auto-flush the fee-free decision, raising the persisted version.
+    when(documentRepository
+            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscRequirementCodeAsc(
+                mbaId))
+        .thenAnswer(
+            invocation -> {
+              ReflectionTestUtils.setField(mba, "version", 1L);
+              return List.of(document);
+            });
+
+    var result = service.configure(mbaId, UUID.randomUUID(), request(sections, true));
+
+    assertTrue(result.active());
+  }
+
+  @Test
+  void refusesAStaleRouteConfigurationBeforeChangingTheRoute() {
+    // The stale version is rejected before any mapping, section, or document is read.
+    org.mockito.Mockito.reset(mappingRepository, sectionRepository, documentRepository);
+    ReflectionTestUtils.setField(mba, "version", 3L);
+
+    var error =
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.configure(mbaId, UUID.randomUUID(), request(sections, true)));
+
+    assertEquals(
+        "Application type was changed by another user. Refresh before retrying.",
+        error.getMessage());
+    assertEquals("UNCONFIGURED", mba.getFeePolicyStatus());
+  }
+
+  @Test
   void refusesMbaActivationWhenOnlyTwoReferencesAreConfigured() {
     sections = mbaSections(2);
     when(sectionRepository.findAllByApplicationTypeIdAndDeletedAtIsNull(mbaId))

@@ -100,6 +100,23 @@ public class AdmissionsMessagingConfiguration {
     }
 
     @Bean
+    Declarables admissionsOfferLetterGenerationFailedMessagingTopology() {
+        TopicExchange eventsExchange = new TopicExchange(EmhareMessagingTopology.EVENTS_EXCHANGE, true, false);
+        DirectExchange deadLetterExchange = new DirectExchange(
+                EmhareMessagingTopology.DEAD_LETTER_EXCHANGE, true, false);
+        String queueName = EmhareMessagingTopology.OFFER_LETTER_GENERATION_FAILED_ADMISSIONS_QUEUE;
+        Queue queue = QueueBuilder.durable(queueName)
+                .deadLetterExchange(EmhareMessagingTopology.DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey(EmhareMessagingTopology.deadLetterRoutingKey(queueName)).build();
+        Queue deadLetterQueue = QueueBuilder.durable(EmhareMessagingTopology.deadLetterQueue(queueName)).build();
+        return new Declarables(eventsExchange, deadLetterExchange, queue, deadLetterQueue,
+                BindingBuilder.bind(queue).to(eventsExchange)
+                        .with(EmhareMessagingTopology.OFFER_LETTER_GENERATION_FAILED_EVENT),
+                BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange)
+                        .with(EmhareMessagingTopology.deadLetterRoutingKey(queueName)));
+    }
+
+    @Bean
     Declarables admissionsNotificationDeliveryMessagingTopology() {
         TopicExchange eventsExchange = new TopicExchange(EmhareMessagingTopology.EVENTS_EXCHANGE, true, false);
         DirectExchange deadLetterExchange = new DirectExchange(EmhareMessagingTopology.DEAD_LETTER_EXCHANGE, true, false);

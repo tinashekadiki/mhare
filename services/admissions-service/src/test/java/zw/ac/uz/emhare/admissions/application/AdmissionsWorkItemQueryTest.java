@@ -136,13 +136,19 @@ class AdmissionsWorkItemQueryTest {
   @Test
   void calendarAndRouteFiltersBindExactIdentifiers() {
     UUID year = UUID.randomUUID(), intake = UUID.randomUUID(), route = UUID.randomUUID();
+    Join<Application, ?> cycle = mock(Join.class);
+    doReturn(cycle).when(root).join("admissionCycle", JoinType.LEFT);
+    when(cycle.get("academicYearId")).thenReturn(path);
+    when(builder.or(any(Expression.class), any(Expression.class))).thenReturn(predicate);
     service.list(null, null, year, intake, route, null, null, 0, 10, global());
-    verify(root, times(2)).get("admissionCycle");
-    verify(path).get("academicYearId");
+    // The academic year matches the intake's recorded year or, for cycle-based applications, the cycle's.
+    verify(root).get("intakeAcademicYearId");
+    verify(cycle).get("academicYearId");
+    verify(root).get("admissionCycle");
     verify(path).get("intakeId");
     verify(root).get("applicationType");
     verify(path).get("id");
-    verify(builder).equal(path, year);
+    verify(builder, times(2)).equal(path, year);
     verify(builder).equal(path, intake);
     verify(builder).equal(path, route);
   }

@@ -176,7 +176,10 @@ public class AdmissionsApplicationWorkflowProgressService {
         return choice.getChoiceStatus() == ProgrammeChoiceStatus.ELIGIBLE
                 || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONDITIONALLY_ELIGIBLE
                 || choice.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW
-                || choice.getChoiceStatus() == ProgrammeChoiceStatus.ADMITTED;
+                || choice.getChoiceStatus() == ProgrammeChoiceStatus.ADMITTED
+                // Later stages only follow an eligible choice.
+                || choice.getChoiceStatus() == ProgrammeChoiceStatus.OFFERED
+                || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONVERTED;
     }
 
     private WorkflowStage stage(int sequence, String code, String label, String state,

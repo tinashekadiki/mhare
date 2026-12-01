@@ -81,6 +81,13 @@ resilience4j:
         failure-rate-threshold: ${EMHARE_CIRCUIT_BREAKER_FAILURE_RATE:50}
         permitted-number-of-calls-in-half-open-state: ${EMHARE_CIRCUIT_BREAKER_HALF_OPEN_CALLS:3}
         wait-duration-in-open-state: ${EMHARE_CIRCUIT_BREAKER_OPEN_DURATION:30s}
+  # The Resilience4j default of 1s rejects legitimate first calls to a cold
+  # dependency (JIT warm-up, connection setup), reporting a healthy service as
+  # unavailable.
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: ${EMHARE_SERVICE_CALL_TIMEOUT:5s}
 
 management:
   endpoints:

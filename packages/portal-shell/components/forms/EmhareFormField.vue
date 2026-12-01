@@ -51,9 +51,12 @@ const props = withDefaults(
     min?: number;
     max?: number;
     step?: number;
+    /** Thousands separators for number fields; turn off for years and codes. */
+    grouping?: boolean;
   }>(),
   {
     type: "text",
+    grouping: true,
     options: () => [],
     name: undefined,
     placeholder: undefined,
@@ -142,6 +145,7 @@ function update(value: unknown) {
       :min="min"
       :max="max"
       :step="step"
+      :format-options="grouping === false ? { useGrouping: false } : undefined"
       :disabled="disabled"
       :readonly="readonly"
       class="w-full"

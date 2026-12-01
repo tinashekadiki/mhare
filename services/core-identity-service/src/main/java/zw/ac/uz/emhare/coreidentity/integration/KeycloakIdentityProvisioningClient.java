@@ -38,6 +38,8 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
   private static final String PASSWORD_ALPHABET =
       PASSWORD_UPPERCASE + PASSWORD_LOWERCASE + PASSWORD_DIGITS + PASSWORD_SYMBOLS;
   private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+  private static final ParameterizedTypeReference<List<KeycloakRoleRepresentation>> ROLE_LIST =
+      new ParameterizedTypeReference<>() {};
 
   private final RestClient restClient;
   private final String realm;
@@ -172,6 +174,64 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
           .toBodilessEntity();
     } catch (RestClientException exception) {
       throw unavailable("Keycloak could not synchronize the approved official name.", exception);
+    }
+  }
+
+  @Override
+  public void synchronizeRealmRoles(
+      UUID keycloakUserId,
+      java.util.Set<String> grantedRealmRoles,
+      java.util.Set<String> managedRealmRoles) {
+    if (keycloakUserId == null) return;
+    String bearer = bearer(accessToken());
+    try {
+      List<KeycloakRoleRepresentation> realmRoles =
+          restClient
+              .get()
+              .uri("/admin/realms/{realm}/roles", realm)
+              .header(HttpHeaders.AUTHORIZATION, bearer)
+              .retrieve()
+              .body(ROLE_LIST);
+      List<KeycloakRoleRepresentation> current =
+          restClient
+              .get()
+              .uri("/admin/realms/{realm}/users/{userId}/role-mappings/realm", realm, keycloakUserId)
+              .header(HttpHeaders.AUTHORIZATION, bearer)
+              .retrieve()
+              .body(ROLE_LIST);
+      java.util.Set<String> currentNames = new java.util.HashSet<>();
+      if (current != null) current.forEach(role -> currentNames.add(role.name()));
+      List<KeycloakRoleRepresentation> toAdd = new ArrayList<>();
+      List<KeycloakRoleRepresentation> toRemove = new ArrayList<>();
+      for (KeycloakRoleRepresentation role : realmRoles == null ? List.<KeycloakRoleRepresentation>of() : realmRoles) {
+        if (!managedRealmRoles.contains(role.name())) continue;
+        boolean granted = grantedRealmRoles.contains(role.name());
+        boolean present = currentNames.contains(role.name());
+        if (granted && !present) toAdd.add(role);
+        if (!granted && present) toRemove.add(role);
+      }
+      if (!toAdd.isEmpty()) {
+        restClient
+            .post()
+            .uri("/admin/realms/{realm}/users/{userId}/role-mappings/realm", realm, keycloakUserId)
+            .header(HttpHeaders.AUTHORIZATION, bearer)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(toAdd)
+            .retrieve()
+            .toBodilessEntity();
+      }
+      if (!toRemove.isEmpty()) {
+        restClient
+            .method(org.springframework.http.HttpMethod.DELETE)
+            .uri("/admin/realms/{realm}/users/{userId}/role-mappings/realm", realm, keycloakUserId)
+            .header(HttpHeaders.AUTHORIZATION, bearer)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(toRemove)
+            .retrieve()
+            .toBodilessEntity();
+      }
+    } catch (RestClientException exception) {
+      throw unavailable("Keycloak could not synchronize the user's realm roles.", exception);
     }
   }
 
@@ -323,4 +383,8 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
       @com.fasterxml.jackson.annotation.JsonProperty("access_token") String accessToken) {}
 
   private record KeycloakUserRepresentation(UUID id, String username, String email) {}
+
+  @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+  private record KeycloakRoleRepresentation(
+      String id, String name, Boolean composite, Boolean clientRole, String containerId) {}
 }

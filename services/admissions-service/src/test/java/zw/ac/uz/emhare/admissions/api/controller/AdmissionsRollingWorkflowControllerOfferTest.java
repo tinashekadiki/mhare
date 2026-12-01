@@ -54,7 +54,8 @@ class AdmissionsRollingWorkflowControllerOfferTest {
     private AdmissionsRollingWorkflowController controller(CoreIdentityClient core,
             DirectAdmissionOfferService offers) {
         return new AdmissionsRollingWorkflowController(mock(AdmissionsWorkItemService.class),
-                mock(AdmissionsRollingWorkflowService.class), core, offers);
+                mock(AdmissionsRollingWorkflowService.class), core, offers,
+                mock(zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill.class));
     }
 
     private JwtAuthenticationToken jwtAuthentication(String tokenValue) {

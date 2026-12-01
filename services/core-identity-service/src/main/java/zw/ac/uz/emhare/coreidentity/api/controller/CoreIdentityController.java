@@ -85,7 +85,8 @@ public class CoreIdentityController {
     }
 
     @GetMapping("/institution-profile")
-    @PreAuthorize("@coreRbac.has(authentication, 'CORE_INSTITUTION_MANAGE')")
+    @PreAuthorize("@coreRbac.has(authentication, 'CORE_INSTITUTION_MANAGE')"
+            + " or @coreRbac.has(authentication, 'CORE_INSTITUTION_READ')")
     public InstitutionProfileSummary institutionProfile() {
         return coreIdentityService.institutionProfile();
     }

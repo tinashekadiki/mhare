@@ -73,7 +73,9 @@ function httpStatus(error: unknown) {
 
 function publicEnv(name: string, fallback: string) {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.[name] ?? fallback;
+  // Vite exposes only VITE_-prefixed variables to the browser, so NUXT_PUBLIC_X is also read as VITE_EMHARE_X.
+  const viteName = name.replace(/^NUXT_PUBLIC_/, "VITE_EMHARE_");
+  return env?.[name] ?? env?.[viteName] ?? fallback;
 }
 
 function browserOrigin() {

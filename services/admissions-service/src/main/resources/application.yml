@@ -10,6 +10,8 @@ spring:
     serviceclient:
       academic-setup:
         base-url: lb://academic-setup-service
+      academic-setup-background:
+        base-url: lb://academic-setup-service
       core-identity:
         base-url: lb://core-identity-service
       documents-reporting:
@@ -22,6 +24,20 @@ spring:
     url: ${ADMISSIONS_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_admissions}
     username: ${EMHARE_SERVICE_DB_USER:emhare_service}
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
+  # Service identity for background client groups (ADR 0015); used only when
+  # EMHARE_CLIENT_CREDENTIALS_ENABLED is true.
+  security:
+    oauth2:
+      client:
+        registration:
+          emhare-service:
+            provider: emhare-keycloak
+            client-id: ${ADMISSIONS_SERVICE_CLIENT_ID:emhare-admissions-service}
+            client-secret: ${ADMISSIONS_SERVICE_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+        provider:
+          emhare-keycloak:
+            token-uri: ${EMHARE_SERVICE_TOKEN_URI:http://localhost:8099/realms/emhare/protocol/openid-connect/token}
 
 emhare:
   messaging:

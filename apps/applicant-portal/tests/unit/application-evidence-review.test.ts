@@ -152,6 +152,7 @@ function fixture() {
     },
     profile: {
       applicantCategoryCode: "LOCAL",
+      titleCode: "Ms",
       firstName: "Ada",
       lastName: "Example",
       primaryEmail: "ada@example.test",

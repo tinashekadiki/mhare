@@ -373,12 +373,14 @@ public class AdmissionsRollingWorkflowService {
     private AdmissionRequirementSet applicableRequirementSet(
             Application application, ApplicationProgrammeChoice choice) {
         LocalDate date = LocalDate.now(clock);
-        return requirementSetRepository.findApprovedForRouteForUpdate(
+        // An intake-specific version takes precedence over one that applies to all intakes.
+        return requirementSetRepository.findApprovedApplicableForUpdate(
                         choice.getProgrammeId(), application.getApplicationType().getId(), application.getIntakeId())
                 .stream()
                 .filter(set -> set.isApprovedAndEffectiveFor(choice.getProgrammeId(),
                         application.getApplicationType().getId(), application.getIntakeId(), date))
-                .max(Comparator.comparing(AdmissionRequirementSet::getEffectiveFrom))
+                .max(Comparator.comparing((AdmissionRequirementSet set) -> set.getIntakeId() != null)
+                        .thenComparing(AdmissionRequirementSet::getEffectiveFrom))
                 .orElse(null);
     }
 

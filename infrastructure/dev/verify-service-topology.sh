@@ -14,6 +14,14 @@ health_probe_attempts="${EMHARE_HEALTH_PROBE_ATTEMPTS:-3}"
 registry_probe_attempts="${EMHARE_REGISTRY_PROBE_ATTEMPTS:-45}"
 failed_service_count=0
 
+# The containerised runtime can publish Documents and Reporting on another host
+# port (docker-compose.services.yml). Compose reads it from .env, so do the same.
+project_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [[ -z "${DOCUMENTS_REPORTING_HOST_PORT:-}" && -f "${project_directory}/.env" ]]; then
+  DOCUMENTS_REPORTING_HOST_PORT="$(sed -n 's/^DOCUMENTS_REPORTING_HOST_PORT=//p' "${project_directory}/.env" | tail -n 1)"
+fi
+documents_reporting_port="${DOCUMENTS_REPORTING_HOST_PORT:-8090}"
+
 services=(
   "Eureka Discovery|8761"
   "API Gateway|8080"
@@ -26,7 +34,7 @@ services=(
   "Exams and Timetabling|8087"
   "Accommodation|8088"
   "Dining|8089"
-  "Documents and Reporting|8090"
+  "Documents and Reporting|${documents_reporting_port}"
   "Notifications|8091"
   "Communications|8092"
 )

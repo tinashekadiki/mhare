@@ -71,6 +71,7 @@ public class ApplicationRouteConfigurationService {
         applicationTypeRepository
             .findById(applicationTypeId)
             .orElseThrow(() -> new IllegalArgumentException("Application type was not found."));
+    applicationType.requireVersion(request.expectedVersion());
     requireDistinct(
         request.programmes().stream()
             .map(ConfigureApplicationRouteRequest.ProgrammeMappingInput::programmeId)
@@ -104,7 +105,7 @@ public class ApplicationRouteConfigurationService {
         throw new IllegalStateException(
             "Application route is not ready for activation: " + String.join("; ", blockers));
       }
-      applicationType.setActive(request.activate(), request.expectedVersion());
+      applicationType.setActive(request.activate());
       applicationTypeRepository.saveAndFlush(applicationType);
       return summary(applicationType, blockers);
     } finally {

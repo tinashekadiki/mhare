@@ -89,6 +89,10 @@ public final class EmhareMessagingTopology {
             "documents-reporting.offer-letter-stored.v1";
     public static final String OFFER_LETTER_STORED_ADMISSIONS_QUEUE =
             "admissions.offer-letter-stored.v1";
+    public static final String OFFER_LETTER_GENERATION_FAILED_EVENT =
+            "documents-reporting.offer-letter-generation-failed.v1";
+    public static final String OFFER_LETTER_GENERATION_FAILED_ADMISSIONS_QUEUE =
+            "admissions.offer-letter-generation-failed.v1";
     public static final String OFFER_PUBLICATION_EVENT = "admissions.offer-publication.v1";
     public static final String OFFER_PUBLICATION_DOCUMENTS_QUEUE = "documents-reporting.offer-publication.v1";
     public static final String NOTIFICATION_DELIVERY_EVENT = "notifications.delivery.v1";

@@ -3,6 +3,13 @@ SHELL := /bin/bash
 
 ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PROCESS_MANAGER := $(ROOT_DIR)/infrastructure/dev/manage-local-process.sh
+COMPOSE_DOCKER_RUNTIME := docker compose -f docker-compose.yml -f docker-compose.services.yml --profile service-runtime
+INFRASTRUCTURE_CONTAINERS := postgres rabbitmq valkey rustfs keycloak mailpit clamav docling-serve
+# Containers use SMTP_HOST from .env, except that localhost (the host's Mailpit)
+# becomes the mailpit service name inside the Docker network.
+DOTENV_SMTP_HOST := $(strip $(shell sed -n 's/^SMTP_HOST=//p' $(ROOT_DIR)/.env 2>/dev/null | tail -n 1 | tr -d '"'))
+EMHARE_CONTAINER_SMTP_HOST ?= $(if $(filter-out localhost 127.0.0.1,$(DOTENV_SMTP_HOST)),$(DOTENV_SMTP_HOST),mailpit)
+export EMHARE_CONTAINER_SMTP_HOST
 
 BACKEND_SERVICES := core-identity-service academic-setup-service admissions-service \
 	finance-service student-records-service assessment-results-service \
@@ -34,7 +41,8 @@ export EMHARE_STARTUP_TIMEOUT_SECONDS
 	frontends-up frontends-down frontends-restart frontends-status frontend-health \
 	admin-dev applicant-dev student-dev \
 	start up backend-up resume stop down restart status health \
-	logs logs-once force-stop
+	logs logs-once force-stop \
+	up-docker down-docker status-docker logs-docker gateway-topology-wait rebuild-docker db-migrate-docker
 
 help: ## Show the local development commands
 	@printf '\neMhare local development\n\n'
@@ -47,6 +55,11 @@ help: ## Show the local development commands
 	@printf '  make restart                    Restart all local application processes\n'
 	@printf '  make stop                       Stop application processes; keep infrastructure running\n'
 	@printf '  make down                       Stop applications and Docker infrastructure\n\n'
+	@printf 'Containerised runtime (everything in Docker)\n\n'
+	@printf '  make up-docker                  Stop host processes, then build and run every service and portal in Docker\n'
+	@printf '  make status-docker              Show container status\n'
+	@printf '  make logs-docker SERVICE=<name> Follow container logs (all containers when SERVICE is omitted)\n'
+	@printf '  make down-docker                Stop every container; preserve volumes\n\n'
 	@printf 'Focused commands\n\n'
 	@printf '  make services-up SERVICE=core-identity-service\n'
 	@printf '  make services-restart SERVICE=core-identity-service\n'
@@ -134,8 +147,10 @@ infra-wait: ## Wait until every infrastructure dependency is ready
 	done; \
 	echo 'Infrastructure is ready.'
 
-keycloak-provisioner-config: ## Reconcile the Core Identity Keycloak service account and user-management roles
+keycloak-provisioner-config: ## Reconcile Keycloak service accounts (Core Identity provisioner, background service clients) and realm email
 	@bash infrastructure/keycloak/configure-core-identity-provisioner.sh
+	@bash infrastructure/keycloak/configure-service-clients.sh
+	@bash infrastructure/keycloak/configure-realm-email.sh
 
 infra-down: ## Stop Docker infrastructure without deleting volumes
 	docker compose down
@@ -209,6 +224,26 @@ db-migrate: ## Inspect then migrate all service databases or SERVICE=<name>
 	done
 
 migrate: db-migrate
+
+# Same Flyway migration as db-migrate, run with the Flyway image (the version
+# bundled in the services) so only Docker is needed. Migration folders are mounted
+# read-only; the container shares the PostgreSQL container's network namespace, so
+# the database is localhost:5432.
+FLYWAY_IMAGE ?= flyway/flyway:12.4.0
+db-migrate-docker: ## Migrate all service databases, or SERVICE=<name>, without a host JDK
+	@set -euo pipefail; \
+	services='$(if $(SERVICE),$(SERVICE),$(BACKEND_SERVICES))'; \
+	for service_name in $$services; do \
+		case ' $(BACKEND_SERVICES) ' in *" $$service_name "*) ;; *) continue ;; esac; \
+		database_name="emhare_$$(echo "$$service_name" | sed 's/-service$$//; s/-/_/g')"; \
+		echo "== Flyway migrate: $$service_name ($$database_name) =="; \
+		docker run --rm --network container:emhare-postgres \
+			-v "$(ROOT_DIR)/services/$$service_name/src/main/resources/db/migration:/flyway/sql:ro" \
+			$(FLYWAY_IMAGE) -q \
+			-url="jdbc:postgresql://localhost:5432/$$database_name" \
+			-user='$(DB_USER)' -password='$(DB_PASSWORD)' \
+			-locations=filesystem:/flyway/sql migrate; \
+	done
 
 # Backend processes
 
@@ -327,6 +362,47 @@ up: ## Perform a safe full startup of the complete local platform
 	@$(MAKE) health
 
 start: up
+
+# Containerised runtime: infrastructure, every backend, and every portal in Docker.
+# Uses the same host ports as `make up`, so run one workflow at a time.
+
+up-docker: ## Stop host processes, then build and run infrastructure, backends, and portals in Docker
+	@docker info >/dev/null 2>&1 || { echo 'Docker is installed but the daemon is not running.' >&2; exit 1; }
+	@$(MAKE) stop
+	docker compose up -d $(INFRASTRUCTURE_CONTAINERS)
+	@$(MAKE) infra-wait
+	@$(MAKE) keycloak-provisioner-config
+	@$(MAKE) db-migrate-docker SERVICE=
+	$(COMPOSE_DOCKER_RUNTIME) up -d --build --wait --wait-timeout 900
+	@$(MAKE) gateway-topology-wait
+	@$(MAKE) backend-health
+	@$(MAKE) frontend-health
+
+# Services turn healthy before the gateway's discovery cache (refreshed every
+# 30 seconds) lists them, so the gateway reports DOWN briefly after startup.
+gateway-topology-wait: ## Wait until the gateway sees every expected service in Eureka
+	@set -euo pipefail; deadline=$$((SECONDS + 180)); \
+	until curl -fsS --max-time 3 http://localhost:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; do \
+		(( SECONDS < deadline )) || { echo 'The gateway did not report every service within 180 seconds.' >&2; exit 1; }; sleep 3; \
+	done; \
+	echo 'Gateway sees every expected service.'
+
+# --no-deps keeps the rebuild from recreating discovery-server, which shares the
+# backend image and would drop every registration for about 30 seconds.
+rebuild-docker: ## Rebuild and restart one container after a code change: SERVICE=<name>
+	@test -n "$(SERVICE)" || { echo 'Set SERVICE, for example make rebuild-docker SERVICE=admissions-service.' >&2; exit 1; }
+	@$(MAKE) db-migrate-docker SERVICE="$(SERVICE)"
+	$(COMPOSE_DOCKER_RUNTIME) up -d --build --no-deps --wait --wait-timeout 600 $(SERVICE)
+	@$(MAKE) gateway-topology-wait
+
+down-docker: ## Stop every eMhare container, including infrastructure; preserve volumes
+	$(COMPOSE_DOCKER_RUNTIME) down
+
+status-docker: ## Show containerised runtime status
+	@$(COMPOSE_DOCKER_RUNTIME) ps -a --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+
+logs-docker: ## Follow container logs for SERVICE=<name>, or every container
+	$(COMPOSE_DOCKER_RUNTIME) logs -f --tail 100 $(SERVICE)
 
 backend-up: ## Start infrastructure, migrate databases, and start all backends
 	@$(MAKE) infra-up

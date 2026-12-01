@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.coreidentity.rbac.domain.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -17,6 +18,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.*;
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "user_role_assignments")
+@EntityListeners(UserRoleAssignmentChangeListener.class)
 public class UserRoleAssignment extends AuditableEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)

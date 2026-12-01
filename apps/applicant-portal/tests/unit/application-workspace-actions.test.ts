@@ -85,6 +85,7 @@ function fixture() {
     },
     profile: {
       applicantCategoryCode: "LOCAL",
+      titleCode: "Ms",
       firstName: "Test",
       lastName: "Applicant",
       primaryEmail: "applicant@example.test",
@@ -817,6 +818,33 @@ describe("Applicant workspace public actions", () => {
     await clickButton(wrapper, "Return to applications");
     expect(push).toHaveBeenCalledWith("/");
   });
+  it("lets a submitted applicant replace only rejected evidence", async () => {
+    workspace.application.status = "SUBMITTED";
+    workspace.documents.requirements = [
+      ["NATIONAL_ID", "National ID", "PERSONAL_DETAILS", "VERIFIED"],
+      ["BIRTH_CERTIFICATE", "Birth Certificate", "PERSONAL_DETAILS", "REJECTED"],
+      ["TRANSCRIPT", "Transcript", "SUPPORTING_DOCUMENTS", "PENDING"],
+      ["MEDICAL_REPORT", "Medical report", "SUPPORTING_DOCUMENTS", "REJECTED"],
+    ].map(([requirementCode, requirementName, captureSectionCode, state]) => ({
+      requirementCode,
+      requirementName,
+      captureSectionCode,
+      state,
+      required: true,
+      documentId: `${requirementCode}-document`,
+      rejectionReason: state === "REJECTED" ? "Upload a certified copy" : null,
+    }));
+    await render();
+    const uploadEnabled = () =>
+      Object.fromEntries(
+        wrapper
+          .findAllComponents(EvidenceUploader)
+          .map((uploader) => [uploader.props("label"), !uploader.props("disabled")]),
+      );
+    expect(uploadEnabled()).toEqual({ "National ID": false, "Birth Certificate": true });
+    await section("Supporting documents");
+    expect(uploadEnabled()).toEqual({ Transcript: false, "Medical report": true });
+  });
   it("recovers workspace load failures via Retry and hides unconfigured fee/document steps", async () => {
     context.request.mockRejectedValueOnce(new Error("Service unavailable"));
     await render();
@@ -1126,6 +1154,11 @@ describe("Applicant payment and profile readiness", () => {
       "Storage unavailable",
     );
     expect(field.props("modelValue")).toBeInstanceOf(File);
+    expect(
+      context.request.mock.calls.filter(
+        ([path, options]) => path === "/api/documents/uploads" && options?.method === "POST",
+      ),
+    ).toHaveLength(1);
   });
   it("saves profile changes before continuing and carries the current version", async () => {
     await render();

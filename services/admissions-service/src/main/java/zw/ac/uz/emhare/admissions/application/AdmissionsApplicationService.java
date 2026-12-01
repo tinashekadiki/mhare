@@ -188,6 +188,7 @@ public class AdmissionsApplicationService {
             applicationType,
             admissionsIdentifierGenerator.nextApplicationNumber(intake.code()),
             feePolicySnapshot);
+    application.recordIntakeAcademicYear(intake.academicYearId());
     Application savedApplication = applicationRepository.saveAndFlush(application);
     programmeOptionSnapshotRepository.saveAllAndFlush(
         eligibleProgrammes.stream()

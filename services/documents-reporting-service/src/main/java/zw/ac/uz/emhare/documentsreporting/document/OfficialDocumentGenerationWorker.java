@@ -24,6 +24,8 @@ import zw.ac.uz.emhare.documentsreporting.integration.DocumentVerificationOutbox
 /** @author Tinashe K */
 @Component
 public class OfficialDocumentGenerationWorker {
+    private static final org.slf4j.Logger LOGGER =
+            org.slf4j.LoggerFactory.getLogger(OfficialDocumentGenerationWorker.class);
 
     private final GeneratedDocumentRepository documentRepository;
     private final ProgressionDecisionResultProjectionRepository decisionResultRepository;
@@ -94,7 +96,14 @@ public class OfficialDocumentGenerationWorker {
                     outboxService.enqueueOfferLetterStored(document);
                 }
             } catch (RuntimeException exception) {
+                // The stored reason holds only the top-level message; keep the cause diagnosable.
+                LOGGER.warn("Official document {} generation attempt failed",
+                        document.getDocumentNumber(), exception);
                 document.markFailed(exception, clock.instant());
+                if (!document.canRetry()
+                        && document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
+                    outboxService.enqueueOfferLetterGenerationFailed(document);
+                }
             }
         }
     }

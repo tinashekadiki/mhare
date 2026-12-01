@@ -195,7 +195,7 @@ class AdmissionsRollingGovernanceTest {
     ApplicationProgrammeChoice choice = choice(null);
     AdmissionRequirementSet requirement =
         requirement(choice, advancedRules, LocalDate.of(2026, 1, 1));
-    when(requirements.findApprovedForRouteForUpdate(
+    when(requirements.findApprovedApplicableForUpdate(
             choice.getProgrammeId(), type.getId(), application.getIntakeId()))
         .thenReturn(List.of(requirement));
     when(eligibility.evaluateRequirements(application, requirement))
@@ -231,7 +231,7 @@ class AdmissionsRollingGovernanceTest {
     AdmissionRequirementSet old = requirement(choice, false, LocalDate.of(2025, 1, 1));
     AdmissionRequirementSet latest = requirement(choice, false, LocalDate.of(2026, 1, 1));
     AdmissionRequirementSet future = requirement(choice, false, LocalDate.of(2027, 1, 1));
-    when(requirements.findApprovedForRouteForUpdate(
+    when(requirements.findApprovedApplicableForUpdate(
             choice.getProgrammeId(), type.getId(), application.getIntakeId()))
         .thenReturn(List.of(old, future, latest));
     when(eligibility.evaluateRequirements(application, latest))
@@ -245,6 +245,29 @@ class AdmissionsRollingGovernanceTest {
     verify(eligibility).evaluateRequirements(application, latest);
     verify(evaluations, never()).save(any());
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"true", "false"})
+  void advanceAppliesAllIntakeRequirementsButPrefersAnIntakeBoundVersion(boolean intakeBoundExists) {
+    underReview();
+    ApplicationProgrammeChoice choice = choice(null);
+    AdmissionRequirementSet allIntakes =
+        requirement(choice, false, LocalDate.of(2026, 1, 1), null);
+    AdmissionRequirementSet intakeBound =
+        requirement(choice, false, LocalDate.of(2025, 1, 1), application.getIntakeId());
+    when(requirements.findApprovedApplicableForUpdate(
+            choice.getProgrammeId(), type.getId(), application.getIntakeId()))
+        .thenReturn(intakeBoundExists ? List.of(allIntakes, intakeBound) : List.of(allIntakes));
+    AdmissionRequirementSet expected = intakeBoundExists ? intakeBound : allIntakes;
+    when(eligibility.evaluateRequirements(application, expected))
+        .thenReturn(
+            new QualificationEligibilityService.RequirementEvaluation(
+                BigDecimal.ZERO, List.of("POINTS"), List.of(), Map.of()));
+    service.advance(application.getId(), actor);
+    verify(eligibility).evaluateRequirements(application, expected);
+    assertThat(choice.getEvaluationSummary())
+        .doesNotContain("No approved requirement set applies");
   }
 
   @Test
@@ -663,12 +686,17 @@ class AdmissionsRollingGovernanceTest {
 
   private AdmissionRequirementSet requirement(
       ApplicationProgrammeChoice choice, boolean advanced, LocalDate effectiveFrom) {
+    return requirement(choice, advanced, effectiveFrom, application.getIntakeId());
+  }
+
+  private AdmissionRequirementSet requirement(
+      ApplicationProgrammeChoice choice, boolean advanced, LocalDate effectiveFrom, UUID intakeId) {
     AdmissionRequirementSet set =
         identified(
             new AdmissionRequirementSet(
                 choice.getProgrammeId(),
                 type,
-                application.getIntakeId(),
+                intakeId,
                 effectiveFrom.toString(),
                 effectiveFrom,
                 null,

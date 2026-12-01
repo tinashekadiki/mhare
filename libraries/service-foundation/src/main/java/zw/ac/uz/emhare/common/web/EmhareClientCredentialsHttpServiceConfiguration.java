@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.common.web;
 
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -11,7 +12,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
 import org.springframework.web.service.registry.HttpServiceGroupConfigurer;
@@ -23,6 +28,27 @@ public class EmhareClientCredentialsHttpServiceConfiguration {
 
     private static final Authentication SERVICE_PRINCIPAL = UsernamePasswordAuthenticationToken.authenticated(
             "emhare-service", "N/A", List.of(new SimpleGrantedAuthority("ROLE_SYSTEM")));
+
+    /**
+     * Background groups are called from message listeners and schedulers, where no servlet request
+     * exists, so tokens are obtained and cached through the authorized client service rather than
+     * the request-bound default manager.
+     */
+    @Bean
+    @ConditionalOnMissingBean(OAuth2AuthorizedClientManager.class)
+    @ConditionalOnProperty(
+            prefix = "emhare.http-service-client.client-credentials",
+            name = "enabled",
+            havingValue = "true")
+    OAuth2AuthorizedClientManager emhareServiceAuthorizedClientManager(
+            ClientRegistrationRepository clientRegistrations,
+            OAuth2AuthorizedClientService authorizedClients) {
+        AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
+                new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrations, authorizedClients);
+        manager.setAuthorizedClientProvider(
+                OAuth2AuthorizedClientProviderBuilder.builder().clientCredentials().build());
+        return manager;
+    }
 
     @Bean
     @ConditionalOnProperty(

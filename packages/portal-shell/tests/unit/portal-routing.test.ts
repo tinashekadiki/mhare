@@ -107,7 +107,15 @@ describe("path-scoped portal routing", () => {
 
     expect(portalDestinationUrl("staff", environment)).toBe("http://localhost:3100");
     expect(portalDestinationUrl("applicant", environment)).toBe("http://localhost:3101");
-    expect(portalDestinationUrl("student", environment)).toBe("http://localhost:3102");
+    expect(portalDestinationUrl("student", environment)).toBe("http://localhost:3102/student");
+  });
+
+  it("keeps an explicit student portal path from configuration", () => {
+    expect(
+      portalDestinationUrl("student", {
+        VITE_EMHARE_STUDENT_PORTAL_URL: "https://portal.example.test/students",
+      }),
+    ).toBe("https://portal.example.test/students");
   });
 
   it("generates local destination URLs from the active browser origin", () => {

@@ -223,6 +223,43 @@ Then verify the browser flow:
 3. Confirm that the Operations workspace loads without a 401 or 403 error.
 4. Open **Core Identity** and confirm the synchronized operator appears under **Users**.
 
+## Run everything in Docker
+
+As an alternative to host processes, run the infrastructure, every backend service, and all three portals as containers:
+
+```bash
+make up-docker
+```
+
+This stops any Make-managed host processes, starts the infrastructure, applies database migrations, builds the images defined in `docker-compose.services.yml`, waits for every container to become healthy and for the gateway to see every service in Eureka (up to 30 seconds after the last service starts), and runs `make backend-health` and `make frontend-health`. It uses the same host ports as `make up` (admin portal on `3100`), so run one workflow at a time. Only Docker is required on the host; JDK and Node.js are not.
+
+| Command | Purpose |
+| --- | --- |
+| `make up-docker` | Build and start the complete platform in Docker |
+| `make rebuild-docker SERVICE=admissions-service` | Rebuild and restart one container after a code change, without restarting its dependencies |
+| `make db-migrate-docker SERVICE=admissions-service` | Apply Flyway migrations with the Flyway image (no host JDK); omit `SERVICE` for all |
+| `make status-docker` | Show container status |
+| `make logs-docker SERVICE=core-identity-service` | Follow one container's logs; omit `SERVICE` for all |
+| `make down-docker` | Stop every container and preserve volumes |
+
+Allocate at least 12 GB of memory to Docker Desktop (**Settings > Resources**). The platform runs fourteen JVMs plus Keycloak, ClamAV, and Docling; with 8 GB the Docker VM runs out of memory and kills containers, especially while images rebuild. Each JVM is capped at a 256 MB heap; override this with `EMHARE_DOCKER_JAVA_OPTIONS`.
+
+Containers reach each other by Compose service name, while browser-facing URLs stay on `localhost`. Services accept tokens issued at `http://localhost:8099` but fetch signing keys from `http://keycloak:8080`. RustFS is also reachable as `rustfs.localhost` so presigned download URLs open in the browser.
+
+If another local project already uses port `8090`, set `DOCUMENTS_REPORTING_HOST_PORT` in `.env` to publish Documents and Reporting on a different host port. The gateway is unaffected, and `make backend-health` checks the configured port.
+
+ClamAV is supervised in this runtime: if the kernel kills `clamd` under memory pressure, the container exits and Docker restarts it, usually within about a minute. Uploads fail with "The malware scanner is unavailable" until then.
+
+### Keycloak email
+
+Keycloak (registration, email verification, password reset) and the Notifications service both send mail with the `SMTP_*` settings in `.env`, and Notifications delivers email when `NOTIFICATIONS_DELIVERY_PROVIDER=smtp`. The defaults deliver to Mailpit; read messages at http://localhost:8025. Containers cannot reach the host as `localhost`, so a `localhost` `SMTP_HOST` is rewritten to the `mailpit` service for Keycloak and, under `make up-docker`, for every backend container; any other host, such as `smtp.gmail.com`, is used as written. `make up` and `make up-docker` apply the settings to the realm; after changing them, run `make keycloak-provisioner-config`, then `make rebuild-docker SERVICE=notifications-service` when running in Docker. Set `KEYCLOAK_SMTP_*` (for example `KEYCLOAK_SMTP_FROM`) only to give Keycloak different values.
+
+### Background service credentials
+
+Calls made without a signed-in user, such as the Admissions workflow advance triggered when the last document is verified, authenticate with Keycloak client credentials (ADR 0015). `make keycloak-provisioner-config` creates the `emhare-admissions-service` client from `ADMISSIONS_SERVICE_CLIENT_SECRET` in `.env`, and `make up-docker` enables it for the `academic-setup-background` client group. Keycloak pins its frontend hostname to `http://localhost:8099` (`KEYCLOAK_PUBLIC_URL`), so tokens that containers request from `http://keycloak:8080` carry the same issuer as browser tokens. To use it under `make up`, set `EMHARE_CLIENT_CREDENTIALS_ENABLED=true` and `EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES=academic-setup-background` for the Admissions service only. Without it, fully verified applications stay at "Review starts automatically".
+
+The admissions user manual and test record is in [docs/admissions/ADMISSIONS-USER-MANUAL.md](docs/admissions/ADMISSIONS-USER-MANUAL.md).
+
 ## Service reference
 
 ### Backend services

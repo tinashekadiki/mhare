@@ -85,7 +85,7 @@ public class AdmissionsWorkItemService {
     Specification<Application> specification =
         Specification.where(notDeleted())
             .and(search(search))
-            .and(equalsId("admissionCycle", "academicYearId", academicYearId))
+            .and(academicYear(academicYearId))
             .and(equalsId("admissionCycle", "intakeId", intakeId))
             .and(equalsId("applicationType", "id", applicationTypeId))
             .and(programme(programmeId))
@@ -423,6 +423,17 @@ public class AdmissionsWorkItemService {
           builder.like(builder.lower(applicant.get("applicantNumber")), pattern),
           builder.like(builder.lower(displayName), pattern),
           builder.like(builder.lower(applicant.get("primaryEmail")), pattern));
+    };
+  }
+
+  /** Intake-based applications carry their own academic year; cycle-based ones use the cycle's. */
+  private Specification<Application> academicYear(UUID academicYearId) {
+    if (academicYearId == null) return unrestricted();
+    return (root, query, builder) -> {
+      var cycle = root.join("admissionCycle", jakarta.persistence.criteria.JoinType.LEFT);
+      return builder.or(
+          builder.equal(root.get("intakeAcademicYearId"), academicYearId),
+          builder.equal(cycle.get("academicYearId"), academicYearId));
     };
   }
 

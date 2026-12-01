@@ -59,4 +59,21 @@ class AdmissionsApplicationWorkflowProgressServiceTest {
         assertThat(progress.stages()).extracting(AdmissionsApplicationWorkflowProgress.WorkflowStage::state)
                 .containsExactly("COMPLETED","COMPLETED","COMPLETED","COMPLETED","CURRENT","PENDING");
     }
+
+    @Test
+    void offeredChoiceStillShowsEligibilityAsEligible(){
+        UUID applicationId=UUID.randomUUID();
+        Application application=mock(Application.class);ApplicationClearance clearance=mock(ApplicationClearance.class);
+        ApplicationProgrammeChoice choice=mock(ApplicationProgrammeChoice.class);
+        when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+        when(clearanceRepository.findByApplicationIdAndOutcomeAndDeletedAtIsNull(applicationId,ApplicationClearanceOutcome.CONFIRMED)).thenReturn(Optional.of(clearance));
+        when(choice.getChoiceStatus()).thenReturn(ProgrammeChoiceStatus.OFFERED);
+        when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId)).thenReturn(List.of(choice));
+
+        AdmissionsApplicationWorkflowProgress progress=service.progress(applicationId);
+
+        assertThat(progress.stages()).filteredOn(stage -> "ELIGIBILITY".equals(stage.code()))
+                .extracting(AdmissionsApplicationWorkflowProgress.WorkflowStage::statusLabel)
+                .containsExactly("Eligible choice found");
+    }
 }

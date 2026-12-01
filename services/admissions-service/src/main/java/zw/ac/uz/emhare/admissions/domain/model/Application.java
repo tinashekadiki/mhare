@@ -49,6 +49,9 @@ public class Application extends AuditableEntity {
   @Column(name = "intake_ends_on", nullable = false)
   private LocalDate intakeEndsOn;
 
+  @Column(name = "intake_academic_year_id")
+  private UUID intakeAcademicYearId;
+
   @Column(name = "maximum_programme_choices", nullable = false)
   private int maximumProgrammeChoices;
 
@@ -136,6 +139,7 @@ public class Application extends AuditableEntity {
       boolean paymentRequired) {
     this.admissionCycle = admissionCycle;
     this.intakeId = admissionCycle.getIntakeId();
+    this.intakeAcademicYearId = admissionCycle.getAcademicYearId();
     this.intakeCode = admissionCycle.getCode();
     this.intakeName = admissionCycle.getName();
     this.intakeStartsOn =
@@ -469,6 +473,15 @@ public class Application extends AuditableEntity {
 
   public AdmissionCycle getAdmissionCycle() {
     return admissionCycle;
+  }
+
+  public UUID getIntakeAcademicYearId() {
+    return intakeAcademicYearId;
+  }
+
+  /** Records the academic year of the Academic Setup intake this application belongs to. */
+  public void recordIntakeAcademicYear(UUID academicYearId) {
+    this.intakeAcademicYearId = academicYearId;
   }
 
   public UUID getIntakeId() {

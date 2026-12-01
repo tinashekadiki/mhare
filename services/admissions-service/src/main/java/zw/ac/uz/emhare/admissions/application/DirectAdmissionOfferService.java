@@ -131,6 +131,18 @@ public class DirectAdmissionOfferService {
         offerRepository.saveAndFlush(offer);
     }
 
+    /** Records that Documents and Reporting gave up generating a requested offer-letter version. */
+    @Transactional
+    public void markDocumentGenerationFailed(UUID offerId, int documentVersion, String failureReason) {
+        OfferDocumentVersion document = documentRepository
+                .findByOfferIdAndDocumentVersionAndDeletedAtIsNull(offerId, documentVersion)
+                .orElseThrow(() -> new IllegalArgumentException("Requested offer document version was not found."));
+        if (document.getStatus() != OfferDocumentVersionStatus.REQUESTED) return;
+        document.fail(failureReason == null || failureReason.isBlank()
+                ? "Offer-letter PDF generation failed." : failureReason);
+        documentRepository.save(document);
+    }
+
     @Transactional
     public PublicationResult publishAndSend(UUID offerId, UUID actorUserId) {
         AdmissionOffer offer = offer(offerId);

@@ -112,6 +112,24 @@ export function sanitizePortalReturnPath(
   }
 }
 
+/**
+ * The student portal host serves the public site at its root and the student
+ * workspace under /student, so a bare student origin gets that path. Explicit
+ * paths in configuration are kept.
+ */
+function withStudentPath(url: string, kind: EmharePortalKind) {
+  if (kind !== "student") return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname === "" || parsed.pathname === "/") {
+      return `${parsed.origin}${portalPrefix("student")}`;
+    }
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 export function portalDestinationUrl(
   kind: EmharePortalKind,
   environment = (import.meta as unknown as { env?: PortalEnvironment }).env,
@@ -121,7 +139,7 @@ export function portalDestinationUrl(
   }
   const override = configuredPortalOrigin(environment, kind);
   if (override) {
-    return override;
+    return withStudentPath(override, kind);
   }
   const { hostname, protocol } = window.location;
   if (hostname === "localhost" || hostname === "127.0.0.1") {

@@ -1,5 +1,7 @@
 package zw.ac.uz.emhare.admissions.api.controller;
 
+import zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill;
+
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,16 +25,19 @@ public class AdmissionsRollingWorkflowController {
   private final AdmissionsRollingWorkflowService workflowService;
   private final CoreIdentityClient coreIdentityClient;
   private final DirectAdmissionOfferService offerService;
+  private final ApplicationIntakeAcademicYearBackfill intakeAcademicYearBackfill;
 
   public AdmissionsRollingWorkflowController(
       AdmissionsWorkItemService workItemService,
       AdmissionsRollingWorkflowService workflowService,
       CoreIdentityClient coreIdentityClient,
-      DirectAdmissionOfferService offerService) {
+      DirectAdmissionOfferService offerService,
+      ApplicationIntakeAcademicYearBackfill intakeAcademicYearBackfill) {
     this.workItemService = workItemService;
     this.workflowService = workflowService;
     this.coreIdentityClient = coreIdentityClient;
     this.offerService = offerService;
+    this.intakeAcademicYearBackfill = intakeAcademicYearBackfill;
   }
 
   @GetMapping("/work-items")
@@ -49,6 +54,13 @@ public class AdmissionsRollingWorkflowController {
       @RequestParam(value = "outcome", required = false) String outcome,
       @RequestParam(value = "page", defaultValue = "0") int page,
       @RequestParam(value = "size", defaultValue = "25") int size) {
+    if (academicYearId != null) {
+      try {
+        intakeAcademicYearBackfill.backfill();
+      } catch (RuntimeException exception) {
+        // Best effort: the list still returns every application already scoped.
+      }
+    }
     return workItemService.list(
         search,
         stage,

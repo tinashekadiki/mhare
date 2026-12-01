@@ -226,9 +226,20 @@ start_process() {
     mv -f "${temporary_runtime_service_jar}" "${runtime_service_jar}"
     jvm_arguments_text="${EMHARE_SERVICE_JVM_ARGUMENTS:--Xms32m -Xmx256m -XX:MaxMetaspaceSize=192m -XX:+UseSerialGC}"
     read -r -a jvm_arguments <<< "${jvm_arguments_text}"
+    # Background client-credentials groups are per service (ADR 0015), matching
+    # docker-compose.services.yml; enabling them globally breaks services without groups.
+    local client_credentials_enabled="false" client_credentials_group_names=""
+    case "${process_name}" in
+      admissions-service)
+        client_credentials_enabled="${ADMISSIONS_CLIENT_CREDENTIALS_ENABLED:-true}"
+        client_credentials_group_names="academic-setup-background"
+        ;;
+    esac
     screen -dmS "${screen_session_name}" bash -c \
       'working_directory="$1"; log_path="$2"; shift 2; cd "${working_directory}"; exec "$@" >"${log_path}" 2>&1' \
       _ "${project_root}/services/${process_name}" "${log_file}" env \
+      EMHARE_CLIENT_CREDENTIALS_ENABLED="${client_credentials_enabled}" \
+      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES="${client_credentials_group_names}" \
       EUREKA_INSTANCE_IP_ADDRESS="${EUREKA_INSTANCE_IP_ADDRESS:-127.0.0.1}" \
       EUREKA_PREFER_IP_ADDRESS="${EUREKA_PREFER_IP_ADDRESS:-true}" \
       NOTIFICATIONS_DELIVERY_PROVIDER="${NOTIFICATIONS_DELIVERY_PROVIDER:-local-log}" \
@@ -248,6 +259,8 @@ start_process() {
       VITE_EMHARE_STAFF_PORTAL_URL="${EMHARE_ADMIN_PORTAL_URL:-http://localhost:3100}" \
       VITE_EMHARE_APPLICANT_PORTAL_URL="${EMHARE_APPLICANT_PORTAL_URL:-http://localhost:3001}" \
       VITE_EMHARE_STUDENT_PORTAL_URL="${EMHARE_STUDENT_PORTAL_URL:-http://localhost:3002}" \
+      VITE_EMHARE_OIDC_ISSUER="${NUXT_PUBLIC_OIDC_ISSUER:-${OIDC_ISSUER_URI:-http://localhost:8099/realms/emhare}}" \
+      VITE_EMHARE_OIDC_CLIENT_ID="${NUXT_PUBLIC_OIDC_CLIENT_ID:-emhare-web}" \
       NUXT_PUBLIC_STAFF_PORTAL_URL="${EMHARE_ADMIN_PORTAL_URL:-http://localhost:3100}" \
       NUXT_PUBLIC_APPLICANT_PORTAL_URL="${EMHARE_APPLICANT_PORTAL_URL:-http://localhost:3001}" \
       NUXT_PUBLIC_STUDENT_PORTAL_URL="${EMHARE_STUDENT_PORTAL_URL:-http://localhost:3002}" \

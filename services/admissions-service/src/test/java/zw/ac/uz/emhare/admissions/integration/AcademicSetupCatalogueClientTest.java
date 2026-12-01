@@ -23,6 +23,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupBackgroundHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
 
@@ -122,6 +123,39 @@ class AcademicSetupCatalogueClientTest {
         assertEquals(rootUnitId, hierarchy.highestAcademicUnit().id());
         assertEquals(leafUnitId, hierarchy.owningAcademicUnit().id());
         assertEquals(2, hierarchy.ancestorPath().size());
+    }
+
+    @Test
+    void getProgrammeHierarchyUsesTheBackgroundClientWhenNoUserIsSignedIn() {
+        SecurityContextHolder.clearContext();
+        UUID programmeId = UUID.randomUUID();
+        UUID unitId = UUID.randomUUID();
+        String unit = "{\"id\":\"" + unitId + "\",\"academicUnitTypeId\":\"" + UUID.randomUUID()
+                + "\",\"academicUnitTypeCode\":\"FACULTY\",\"parentId\":null,\"code\":\"SCI\","
+                + "\"name\":\"Faculty of Science\",\"status\":\"ACTIVE\",\"version\":0}";
+        RestClient.Builder backgroundBuilder = RestClient.builder();
+        MockRestServiceServer backgroundServer = MockRestServiceServer.bindTo(backgroundBuilder).build();
+        backgroundServer.expect(requestTo(
+                        "http://academic-setup.test/api/academic/programmes/" + programmeId + "/hierarchy"))
+                .andRespond(withSuccess("{\"programmeId\":\"" + programmeId
+                        + "\",\"programmeCode\":\"BSCCS\",\"programmeName\":\"Computer Science\","
+                        + "\"owningAcademicUnit\":" + unit + ",\"highestAcademicUnit\":" + unit
+                        + ",\"ancestorPath\":[" + unit + "]}", MediaType.APPLICATION_JSON));
+        AcademicSetupBackgroundHttpService background = HttpServiceProxyFactory
+                .builderFor(RestClientAdapter.create(
+                        backgroundBuilder.baseUrl("http://academic-setup.test").build()))
+                .build()
+                .createClient(AcademicSetupBackgroundHttpService.class);
+        AcademicSetupCatalogueClient eventClient = new AcademicSetupCatalogueClient(
+                HttpServiceProxyFactory.builderFor(RestClientAdapter.create(RestClient.create()))
+                        .build()
+                        .createClient(AcademicSetupHttpService.class),
+                background);
+
+        var hierarchy = eventClient.getProgrammeHierarchy(programmeId);
+
+        assertEquals(unitId, hierarchy.highestAcademicUnit().id());
+        backgroundServer.verify();
     }
 
     private void expectCatalogueRequest(HttpStatus status, String detail) {

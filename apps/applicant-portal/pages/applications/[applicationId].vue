@@ -193,6 +193,13 @@ const oLevelGradeItems = ["A", "B", "C"];
 const aLevelGradeItems = ["A", "B", "C", "D", "E"];
 
 const isDraft = computed(() => workspace.value?.application.status === "DRAFT");
+// Admissions accepts a replacement for rejected evidence while a submitted application awaits review.
+function canUploadEvidence(requirement: ApplicationDocumentRequirementState) {
+  return (
+    isDraft.value ||
+    (workspace.value?.application.status === "SUBMITTED" && requirement.state === "REJECTED")
+  );
+}
 const allDocumentRequirements = computed(() => workspace.value?.documents.requirements ?? []);
 const personalEvidenceRequirements = computed(() =>
   allDocumentRequirements.value.filter(
@@ -239,6 +246,7 @@ const nextWorkspaceSection = computed(() => {
 const profileReadyForAutosave = computed(() =>
   Boolean(
     nullableString(profileForm.applicantCategoryCode) &&
+    nullableString(profileForm.titleCode) &&
     nullableString(profileForm.firstName) &&
     nullableString(profileForm.lastName) &&
     localDate(profileForm.dateOfBirth) &&
@@ -460,11 +468,14 @@ watch(
   },
 );
 
+// A proof chosen while another action is running uploads as soon as the page is idle. A file
+// whose upload failed stays selected for the applicant but is not retried automatically.
+let failedPaymentProof: File | null = null;
 watch(
-  () => paymentProofForm.file,
-  (value) => {
+  () => [paymentProofForm.file, working.value] as const,
+  ([value, busy]) => {
     const file = Array.isArray(value) ? value[0] : value;
-    if (file && !working.value) void uploadPaymentProof();
+    if (file && !busy && file !== failedPaymentProof) void uploadPaymentProof();
   },
 );
 
@@ -576,6 +587,7 @@ async function uploadPaymentProof() {
       "Finance will independently verify the evidence and reconcile the payment.",
     );
   } catch (error) {
+    failedPaymentProof = file;
     await showError("Proof of payment could not be uploaded", api.errorMessage(error));
   } finally {
     working.value = false;
@@ -1133,6 +1145,7 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
       if (!profileReadyForAutosave.value) {
         validateRequiredFields({
           "Applicant category": profileForm.applicantCategoryCode,
+          Title: profileForm.titleCode,
           "First name": profileForm.firstName,
           "Last name": profileForm.lastName,
           "Date of birth": localDate(profileForm.dateOfBirth),
@@ -1591,6 +1604,7 @@ function handlePersonalEvidenceUploaded(
     identityNameMismatch.value = null;
   }
   requirement.state = "PENDING";
+  requirement.rejectionReason = null;
   requirement.documentId = document.id;
   requirement.fileName = document.originalFileName;
   requirement.mimeType = document.mimeType;
@@ -2289,10 +2303,11 @@ function formatStatus(value: string) {
                       :document-type-code="requirement.requirementCode"
                       :label="requirement.requirementName"
                       :required="requirement.required"
+                      :description="requirement.rejectionReason ?? undefined"
                       :existing-document-id="requirement.documentId"
                       :existing-state="requirement.state"
                       link-to-requirement
-                      :disabled="!isDraft"
+                      :disabled="!canUploadEvidence(requirement)"
                       @uploaded="
                         (document) => handlePersonalEvidenceUploaded(requirement, document)
                       "
@@ -2347,6 +2362,7 @@ function formatStatus(value: string) {
                     type="select"
                     label="Title"
                     :items="['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof']"
+                    required
                     :disabled="!isDraft"
                     :error="fieldErrors['Title']"
                   />
@@ -3084,6 +3100,7 @@ function formatStatus(value: string) {
                       v-model="qualificationForm.yearWritten"
                       type="number"
                       label="Year written"
+                      :grouping="false"
                       :min="1900"
                       :max="2200"
                       required
@@ -3348,7 +3365,7 @@ function formatStatus(value: string) {
                     :existing-document-id="requirement.documentId"
                     :existing-state="requirement.state"
                     link-to-requirement
-                    :disabled="!isDraft"
+                    :disabled="!canUploadEvidence(requirement)"
                     @uploaded="(document) => handlePersonalEvidenceUploaded(requirement, document)"
                   />
                 </div>

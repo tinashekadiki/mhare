@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupBackgroundHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 
 /** @author Tinashe K */
@@ -17,9 +21,18 @@ import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 public class AcademicSetupCatalogueClient {
 
     private final AcademicSetupHttpService academicSetupHttpService;
+    private final AcademicSetupBackgroundHttpService academicSetupBackgroundHttpService;
 
     public AcademicSetupCatalogueClient(AcademicSetupHttpService academicSetupHttpService) {
+        this(academicSetupHttpService, null);
+    }
+
+    @Autowired
+    public AcademicSetupCatalogueClient(
+            AcademicSetupHttpService academicSetupHttpService,
+            AcademicSetupBackgroundHttpService academicSetupBackgroundHttpService) {
         this.academicSetupHttpService = academicSetupHttpService;
+        this.academicSetupBackgroundHttpService = academicSetupBackgroundHttpService;
     }
 
     public AcademicAdmissionsCatalogue getAdmissionsCatalogue(UUID academicYearId, UUID intakeId) {
@@ -87,9 +100,15 @@ public class AcademicSetupCatalogueClient {
 
     public ProgrammeHierarchyResolution getProgrammeHierarchy(UUID programmeId, String authorization) {
         try {
-            ProgrammeHierarchyResolution hierarchy = authorization == null
-                    ? academicSetupHttpService.getProgrammeHierarchy(programmeId)
-                    : academicSetupHttpService.getProgrammeHierarchy(authorization, programmeId);
+            ProgrammeHierarchyResolution hierarchy;
+            if (authorization != null) {
+                hierarchy = academicSetupHttpService.getProgrammeHierarchy(authorization, programmeId);
+            } else if (academicSetupBackgroundHttpService != null && !signedInUserPresent()) {
+                // Event-driven workflow advances have no user token to relay.
+                hierarchy = academicSetupBackgroundHttpService.getProgrammeHierarchy(programmeId);
+            } else {
+                hierarchy = academicSetupHttpService.getProgrammeHierarchy(programmeId);
+            }
             if (hierarchy == null || hierarchy.highestAcademicUnit() == null || hierarchy.ancestorPath() == null
                     || hierarchy.ancestorPath().isEmpty()) {
                 throw new ServiceDependencyUnavailableException(
@@ -109,6 +128,10 @@ public class AcademicSetupCatalogueClient {
         } catch (RuntimeException exception) {
             throw unavailable(exception);
         }
+    }
+
+    private static boolean signedInUserPresent() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken;
     }
 
     private ServiceDependencyUnavailableException unavailable(Throwable exception) {

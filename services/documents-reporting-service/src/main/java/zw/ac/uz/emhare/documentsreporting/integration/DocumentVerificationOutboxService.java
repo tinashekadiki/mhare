@@ -74,6 +74,23 @@ public class DocumentVerificationOutboxService {
                 EmhareMessagingTopology.OFFER_LETTER_STORED_EVENT, serializeObject(event), occurredAt));
     }
 
+    public void enqueueOfferLetterGenerationFailed(GeneratedDocument document) {
+        var offer = document.getOfferLetter();
+        String identity = "offer-letter-generation-failed:v"
+                + zw.ac.uz.emhare.common.messaging.OfferLetterGenerationFailedEvent.CURRENT_SCHEMA_VERSION
+                + ":" + document.getId();
+        UUID eventId = UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (repository.existsById(eventId)) return;
+        Instant occurredAt = clock.instant();
+        var event = new zw.ac.uz.emhare.common.messaging.OfferLetterGenerationFailedEvent(eventId,
+                zw.ac.uz.emhare.common.messaging.OfferLetterGenerationFailedEvent.CURRENT_SCHEMA_VERSION,
+                occurredAt, offer.getOfferId(), offer.getOfferVersion(), offer.getDocumentVersion(),
+                document.getId(), document.getDocumentNumber(), document.getLastFailureReason(), occurredAt);
+        repository.save(new DocumentsOutboxEvent(eventId,
+                EmhareMessagingTopology.OFFER_LETTER_GENERATION_FAILED_EVENT,
+                EmhareMessagingTopology.OFFER_LETTER_GENERATION_FAILED_EVENT, serializeObject(event), occurredAt));
+    }
+
     private String serialize(DocumentVerificationChangedEvent event) {
         return serializeObject(event);
     }

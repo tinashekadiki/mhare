@@ -111,7 +111,8 @@ if [[ -z "${service_account_user_id}" || -z "${realm_management_client_uuid}" ]]
 fi
 
 role_mappings='[]'
-for role_name in manage-users query-users view-users; do
+# view-realm lets Core Identity read realm roles so it can mirror local role assignments.
+for role_name in manage-users query-users view-users view-realm; do
   role_representation="$(curl --fail --silent --show-error \
     --header "${authorization_header}" \
     "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients/${realm_management_client_uuid}/roles/${role_name}")"

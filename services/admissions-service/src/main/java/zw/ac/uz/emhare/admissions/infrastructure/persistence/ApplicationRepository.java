@@ -18,6 +18,7 @@ import java.util.List;
 public interface ApplicationRepository extends JpaRepository<Application, UUID>, JpaSpecificationExecutor<Application> {
     List<Application> findByApplicantUserId(UUID userId);
     List<Application> findByIntakeId(UUID intakeId);
+    List<Application> findTop200ByIntakeAcademicYearIdIsNullAndAdmissionCycleIsNull();
 
     @EntityGraph(attributePaths = {"applicationType"})
     List<Application> findAllByApplicantIdInAndDeletedAtIsNullOrderByCreatedAtDesc(List<UUID> applicantIds);
