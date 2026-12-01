@@ -20,6 +20,25 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_a_backend_image_only_compiles_its_service_and_required_libraries(self):
+        recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
+        self.assertIn("services/*/pom.xml", recipe)
+        self.assertIn("COPY services/${SERVICE}/src/main/", recipe)
+        self.assertNotIn("COPY services/ services/", recipe)
+        self.assertIn("-pl services/${SERVICE} -am", recipe)
+
+    def test_a_portal_edit_preserves_dependency_and_sibling_build_caches(self):
+        recipe = (ROOT / "infrastructure/coolify/edge.Dockerfile").read_text()
+        install, builds = recipe.split("npm ci", 1)
+        self.assertNotIn("COPY apps/ apps/", install)
+        for manifest in (*ROOT.glob("apps/*/package.json"), *ROOT.glob("packages/*/package.json")):
+            self.assertIn(str(manifest.relative_to(ROOT)), install)
+        for portal in ("admin", "applicant", "student"):
+            stage = builds.split(f"FROM portal-dependencies AS {portal}-portal\n", 1)[1].split("\nFROM ", 1)[0]
+            self.assertEqual(re.findall(r"^COPY apps/(\S+)/ ", stage, re.M), [f"{portal}-portal"])
+            self.assertIn(f"--workspace @emhare/{portal}-portal", stage)
+            self.assertIn("sharing=locked", stage)
+
     def test_independent_resources(self):
         database, foundation, backend, edge = map(render, ("database", "foundation", "backend", "edge"))
         self.assertEqual(set(database["services"]), {"postgres"})
