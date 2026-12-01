@@ -182,7 +182,7 @@ describe("authentication redirect page", () => {
     mount(RedirectPage, { global: { stubs: commonStubs } });
     await flushPromises();
     expect(syncCoreUser).toHaveBeenCalled();
-    expect(navigateTo).toHaveBeenCalledWith("/student/records", { replace: true });
+    expect(navigateTo).toHaveBeenCalledWith("/student/records", { replace: true, external: false });
   });
 
   it("starts login when there is no reusable session", async () => {

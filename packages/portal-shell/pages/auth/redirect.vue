@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicMountPath } from "@emhare/portal-shell/utils/public-path";
 definePageMeta({ public: true });
 
 const route = useRoute();
@@ -18,7 +19,7 @@ onMounted(async () => {
   const user = await auth.loadUser();
   if (user) {
     await auth.syncCoreUser();
-    await navigateTo(returnTo, { replace: true });
+    await navigateTo(returnTo, { replace: true, external: Boolean(publicMountPath()) });
     return;
   }
   await auth.login(returnTo);

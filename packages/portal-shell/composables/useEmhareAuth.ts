@@ -1,3 +1,4 @@
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type { User, UserManager, UserManagerSettings } from "oidc-client-ts";
 import {
   inferPortalKind,
@@ -127,7 +128,7 @@ async function userManager() {
     authority: publicEnv("NUXT_PUBLIC_OIDC_ISSUER", "http://localhost:8099/realms/emhare"),
     client_id: publicEnv("NUXT_PUBLIC_OIDC_CLIENT_ID", "emhare-web"),
     redirect_uri: `${origin}${portalCallbackPath(portalKind, window.location)}`,
-    post_logout_redirect_uri: `${origin}/`,
+    post_logout_redirect_uri: origin + mountedPublicPath("/"),
     response_type: "code",
     scope: "openid profile email",
     automaticSilentRenew: true,

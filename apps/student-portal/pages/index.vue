@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type { PublicCommunicationItem } from "@emhare/portal-shell/types/communications";
 
 definePageMeta({ public: true });
@@ -34,9 +35,9 @@ const portalCards = computed(() => [
 
 const publishedNews = computed(() => home.value?.latestNews ?? []);
 const gatewayImages = {
-  studentCommunity: "/images/gateway/student-community.webp",
-  researchInnovation: "/images/gateway/research-innovation.webp",
-  libraryLearning: "/images/gateway/library-learning.webp",
+  studentCommunity: mountedPublicPath("/images/gateway/student-community.webp"),
+  researchInnovation: mountedPublicPath("/images/gateway/research-innovation.webp"),
+  libraryLearning: mountedPublicPath("/images/gateway/library-learning.webp"),
 } as const;
 
 function editorialFallbackImage(item: PublicCommunicationItem, index: number) {
@@ -61,7 +62,9 @@ const gatewaySlides = computed(() => {
   const campaign = home.value?.featuredCampaign;
   if (campaign) {
     slides.push({
-      image: campaign.mediaUrl ?? gatewayImages.studentCommunity,
+      image: campaign.mediaUrl
+        ? mountedPublicPath(campaign.mediaUrl)
+        : gatewayImages.studentCommunity,
       alternativeText: campaign.mediaUrl
         ? campaign.title
         : "University students walking together on campus",
@@ -94,10 +97,10 @@ const gatewaySlides = computed(() => {
 
 function communicationHref(item: PublicCommunicationItem) {
   if (item.kind === "LINK" && item.externalUrl) return item.externalUrl;
-  if (item.kind === "NEWS") return `/news/${item.slug}`;
-  if (item.kind === "EVENT") return `/events/${item.slug}`;
-  if (item.kind === "CAMPAIGN") return `/campaigns/${item.slug}`;
-  return `/notices/${item.slug}`;
+  if (item.kind === "NEWS") return mountedPublicPath(`/news/${item.slug}`);
+  if (item.kind === "EVENT") return mountedPublicPath(`/events/${item.slug}`);
+  if (item.kind === "CAMPAIGN") return mountedPublicPath(`/campaigns/${item.slug}`);
+  return mountedPublicPath(`/notices/${item.slug}`);
 }
 </script>
 

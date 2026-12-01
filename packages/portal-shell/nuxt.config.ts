@@ -6,7 +6,7 @@ export default defineNuxtConfig({
         {
           rel: "icon",
           type: "image/png",
-          href: "/images/brand/emhare-emblem-blue.png",
+          href: `${process.env.VITE_EMHARE_MOUNT_PATH ?? ""}/images/brand/emhare-emblem-blue.png`,
         },
       ],
     },

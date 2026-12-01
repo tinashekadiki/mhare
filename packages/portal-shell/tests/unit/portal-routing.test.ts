@@ -1,6 +1,7 @@
 // Author: Tinashe K
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mountedPublicPath } from "../../utils/public-path";
 import {
   inferPortalKind,
   portalCallbackPath,
@@ -147,5 +148,37 @@ describe("path-scoped portal routing", () => {
     });
     expect(portalDestinationUrl("student")).toBe("/student");
     expect(portalDestinationUrl("staff")).toBe("/staff");
+  });
+});
+
+describe("deployment under an existing host path", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("mounts site-root assets and preserves external and relative media URLs", () => {
+    vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare/");
+    expect(mountedPublicPath("/api/media/42")).toBe("/mhare/api/media/42");
+    expect(mountedPublicPath("https://media.example.org/a.png")).toBe(
+      "https://media.example.org/a.png",
+    );
+    expect(mountedPublicPath("//media.example.org/a.png")).toBe("//media.example.org/a.png");
+    expect(mountedPublicPath("portrait.png")).toBe("portrait.png");
+  });
+
+  it("keeps portal callbacks, deep links and destinations inside the mount", () => {
+    vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+    const origin = "https://events.uz.ac.zw";
+    const location = {
+      origin,
+      hostname: "events.uz.ac.zw",
+      port: "",
+      pathname: "/mhare/staff/operations",
+    };
+    vi.stubGlobal("window", { location });
+    expect(inferPortalKind(location)).toBe("staff");
+    expect(portalCallbackPath("student")).toBe("/mhare/auth/callback");
+    expect(portalCallbackPath("applicant")).toBe("/mhare/applicant/auth/callback");
+    expect(portalDestinationUrl("student", {})).toBe("/mhare/student");
+    expect(sanitizePortalReturnPath(location.pathname, origin, "staff")).toBe(location.pathname);
+    expect(sanitizePortalReturnPath("/staff/operations", origin, "staff")).toBe("/mhare/staff");
   });
 });

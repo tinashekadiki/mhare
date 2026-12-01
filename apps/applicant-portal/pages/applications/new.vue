@@ -60,7 +60,7 @@ const navigationSteps = computed(() =>
           icon="i-lucide-log-in"
           color="primary"
           size="lg"
-          @click="auth.login('/applications/new')"
+          @click="auth.login($router.resolve('/applications/new').href)"
         />
       </section>
 

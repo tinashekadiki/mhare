@@ -5,7 +5,7 @@ import type {
 
 function communicationsApiBase() {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.NUXT_PUBLIC_API_BASE ?? "http://localhost:8080";
+  return env?.NUXT_PUBLIC_API_BASE ?? env?.VITE_EMHARE_API_BASE ?? "http://localhost:8080";
 }
 
 export function usePublicCommunications() {

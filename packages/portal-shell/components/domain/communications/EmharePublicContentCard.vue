@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type { PublicCommunicationItem } from "@emhare/portal-shell/types/communications";
 
 const props = defineProps<{
@@ -10,14 +11,16 @@ const props = defineProps<{
 
 const route = computed(() => {
   if (props.item.kind === "LINK" && props.item.externalUrl) return props.item.externalUrl;
-  if (props.item.kind === "NEWS") return `/news/${props.item.slug}`;
-  if (props.item.kind === "EVENT") return `/events/${props.item.slug}`;
-  if (props.item.kind === "CAMPAIGN") return `/campaigns/${props.item.slug}`;
-  return `/notices/${props.item.slug}`;
+  if (props.item.kind === "NEWS") return mountedPublicPath(`/news/${props.item.slug}`);
+  if (props.item.kind === "EVENT") return mountedPublicPath(`/events/${props.item.slug}`);
+  if (props.item.kind === "CAMPAIGN") return mountedPublicPath(`/campaigns/${props.item.slug}`);
+  return mountedPublicPath(`/notices/${props.item.slug}`);
 });
 
 const label = computed(() => props.item.kind.replace("_", " ").toLowerCase());
-const imageSource = computed(() => props.item.mediaUrl ?? props.fallbackImage);
+const imageSource = computed(() =>
+  props.item.mediaUrl ? mountedPublicPath(props.item.mediaUrl) : props.fallbackImage,
+);
 const imageAlternativeText = computed(() =>
   props.item.mediaUrl ? props.item.title : (props.fallbackImageAlternativeText ?? ""),
 );

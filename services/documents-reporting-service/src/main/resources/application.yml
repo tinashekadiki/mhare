@@ -37,6 +37,7 @@ emhare:
       connect-timeout-millis: ${DOCUMENT_MALWARE_SCAN_CONNECT_TIMEOUT_MILLIS:3000}
       read-timeout-millis: ${DOCUMENT_MALWARE_SCAN_READ_TIMEOUT_MILLIS:15000}
     storage:
+      public-download-base-url: ${DOCUMENT_PUBLIC_DOWNLOAD_BASE_URL:}
       endpoint: ${DOCUMENT_STORAGE_ENDPOINT:http://localhost:9000}
       region: ${DOCUMENT_STORAGE_REGION:us-east-1}
       access-key: ${DOCUMENT_STORAGE_ACCESS_KEY:emhare-dev-access}

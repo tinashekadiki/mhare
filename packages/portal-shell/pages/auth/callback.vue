@@ -1,9 +1,10 @@
 <script setup lang="ts">
-definePageMeta({ public: true })
+import { publicMountPath } from "@emhare/portal-shell/utils/public-path";
+definePageMeta({ public: true });
 
-const auth = useEmhareAuth()
-const targetPath = await auth.handleCallback()
-await navigateTo(targetPath, { replace: true })
+const auth = useEmhareAuth();
+const targetPath = await auth.handleCallback();
+await navigateTo(targetPath, { replace: true, external: Boolean(publicMountPath()) });
 </script>
 
 <template>
