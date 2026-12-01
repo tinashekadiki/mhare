@@ -35,7 +35,8 @@
     "frontend:typecheck": "nx run-many -t typecheck -p admin-portal applicant-portal student-portal ui-workbench",
     "format:check": "node scripts/check-formatting.mjs",
     "format:changed": "node scripts/check-formatting.mjs --write",
-    "quality": "mvn verify && npm run format:check && npm run test:unit:coverage && npm run frontend:typecheck && npm run frontend:build && npm run coverage:changed && npm run coverage:overall && npm run e2e"
+    "test:coolify": "python3 infrastructure/coolify/test-release-boundaries.py",
+    "quality": "npm run test:coolify && mvn verify && npm run format:check && npm run test:unit:coverage && npm run frontend:typecheck && npm run frontend:build && npm run coverage:changed && npm run coverage:overall && npm run e2e"
   },
   "devDependencies": {
     "@nx/nuxt": "^23.1.1",

@@ -225,6 +225,34 @@ Then verify the browser flow:
 
 ## Coolify test deployment at /mhare/
 
+### Independent resources for normal releases
+
+Register these as **four separate Coolify Git applications** on the Events test server. Use branch `deploy-test`, base directory `/`, Raw Compose and the location shown. Assign a different resource UUID to each. Create the private bridge once with `docker network create emhare-test-runtime`. The host NGINX continues to own the public route.
+
+| Compose location | What it owns | Release trigger |
+| --- | --- | --- |
+| `/docker-compose.coolify.database.yml` | PostgreSQL 18 and the existing twelve databases | Deploy once. Auto Deploy off. Manual database maintenance only. |
+| `/docker-compose.coolify.foundation.yml` | ClamAV, Docling and eMhare Eureka | Auto Deploy off. Manual scanner, OCR or discovery maintenance. |
+| `/docker-compose.coolify.backend.yml` | Gateway and twelve business services | Backend source, shared Java libraries, parent POM, backend Dockerfile or this manifest. |
+| `/docker-compose.coolify.edge.yml` | Edge and the three static portals | Portal source, portal packages, npm manifests, edge Dockerfile, NGINX template or this manifest. |
+
+For automatic application releases, enter one **Watch Path per line**. Backend paths are `services/**`, `libraries/**`, `pom.xml`, `.dockerignore`, `infrastructure/coolify/backend.Dockerfile` and `docker-compose.coolify.backend.yml`. Exclude `!services/discovery-server/**` and `!**/src/test/**` after the includes. Edge paths are `apps/**`, `packages/**`, `package*.json`, `.dockerignore`, `infrastructure/coolify/edge.Dockerfile`, `infrastructure/coolify/nginx.conf` and `docker-compose.coolify.edge.yml`. Keep infrastructure webhooks and preview deployments disabled. Configure each resource's Custom Build Command using its own UUID as shown below. The build-only env file supplies interpolation values. Enter the real secrets as runtime-only Coolify variables and keep the default start command.
+
+**Service connections.** Use UniAdmin's persistent Keycloak at the existing realm issuer. Point `EMHARE_RABBITMQ_HOST` and `EMHARE_RABBITMQ_PORT` at the Coolify host's encrypted private link. Use `EMHARE_RABBITMQ_USER`, `RABBITMQ_PASSWORD` and `EMHARE_RABBITMQ_VHOST` (default `emhare`) for a user restricted to that vhost. Set the same `EMHARE_S3_AUTHORITY` (private DNS name or IPv4 address and port, e.g. `storage.internal:9000`, without a scheme or path) on backend and edge. Both use HTTP inside the encrypted link so the proxy preserves the exact signed host and object key. Set `EMHARE_S3_ACCESS_KEY` and `EMHARE_S3_SECRET_KEY` on the backend for the `emhare-official-documents` and `emhare-communications` buckets. Retain the existing application credentials, issuer, Eureka password, DB password and SMTP settings where referenced. The platform currently has no Redis client to reconnect, so the split runs without an eMhare Valkey container.
+
+**First handover.** Disable automatic deployment of the old combined resource first. Confirm both hosts can communicate over the approved private link. From a container on the Events bridge verify AMQP login to the dedicated vhost and S3 object access with the scoped key. On the Events host inspect the live mounts and copy the exact Docker volume names to `EMHARE_POSTGRES_VOLUME` and `EMHARE_CLAMAV_VOLUME`. Keep the original PostgreSQL 18 and scanner images for the handover. Set the recorded official PostgreSQL 18 base-image digest in `EMHARE_POSTGRES_BASE_IMAGE` and scanner digest in `EMHARE_CLAMAV_IMAGE` before deployment. Make the PostgreSQL base-image reference available at build time. For a genuinely empty install, create both named volumes explicitly.
+
+1. Take recoverable database and object backups, record broker queues including dead letters, verify restore and compare Flyway histories. Pre-copy both eMhare buckets to shared RustFS, preserving object keys and metadata.
+2. In the switch window quiesce writers, scheduled publishers and consumers in order, drain or explicitly transfer pending messages, run a final object sync and compare key counts and checksums. Stop the old resource while retaining its volumes. Wait for its PostgreSQL process to exit before giving the existing volume to the database resource.
+3. Start database, foundation, backend, then edge. Verify the twelve existing databases and migration histories, Eureka registrations, the public API, all three portal sign-ins, a signed download, upload scan/OCR and a broker event. The edge binds to loopback port 18081. Set `EMHARE_EDGE_PORT` for a rehearsal on an alternate loopback port. Run the browser verification below.
+4. Record the database and foundation container IDs and start times. Redeploy the edge, then check the same IDs, start times and health. This tests process continuity as well as persistence.
+
+For rollback, quiesce both ends and stop the split resources before starting the recorded combined revision with its original mounts and secrets. Reconcile messages, objects and database writes accepted after the switch first. Keep a compatible database restore point for migrations that the previous release cannot read. Retain the old object and broker volumes until acceptance.
+
+### Original combined resource and build settings
+
+The combined resource below is the pre-cutover configuration. Use the split resources above for independent releases.
+
 On the **eMhare Test** server, create a Git-backed Docker Compose application for branch `deploy-test`. Set **Base Directory** to `/` and **Docker Compose Location** to `/docker-compose.coolify.yml`. This resource has its own persistent volumes. PostgreSQL initializes the twelve service databases when its volume is empty.
 
 Set the eight service credentials to **Available at Runtime** and clear **Available at Buildtime**. In **Custom Build Command**, enter the following with the application's Coolify UUID in place of `RESOURCE_UUID`. Compose reads harmless values while parsing the build. The default start command reads the real credentials from Coolify.

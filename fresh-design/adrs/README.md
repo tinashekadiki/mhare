@@ -30,6 +30,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0020](0020-capacity-aware-programme-reassignment.md) | Capacity-aware programme reassignment after rejection | Accepted |
 | [ADR-0021](0021-governed-dynamic-capability-authorization.md) | Governed dynamic capability authorization and Keycloak projection | Accepted |
 | [ADR-0022](0022-complete-student-records-and-registration-governance.md) | Complete student records and registration governance | Accepted |
+| [ADR-0023](0023-independent-coolify-release-resources.md) | Independent Coolify release resources | Accepted |
 
 ## Rules
 

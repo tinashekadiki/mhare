@@ -1,0 +1,30 @@
+# Author: Tinashe K
+services:
+  postgres:
+    build:
+      context: .
+      dockerfile: infrastructure/coolify/postgres.Dockerfile
+      args:
+        POSTGRES_BASE_IMAGE: ${EMHARE_POSTGRES_BASE_IMAGE:-postgres:18}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: emhare_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
+      EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "emhare_admin", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+networks:
+  default:
+    external: true
+    name: emhare-test-runtime
+
+volumes:
+  postgres-data:
+    external: true
+    name: ${EMHARE_POSTGRES_VOLUME:?}

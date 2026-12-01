@@ -1,0 +1,24 @@
+# Author: Tinashe K
+services:
+  edge:
+    build:
+      context: .
+      dockerfile: infrastructure/coolify/edge.Dockerfile
+      args:
+        EMHARE_OIDC_ISSUER: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}
+        EMHARE_WEB_CLIENT_ID: ${EMHARE_WEB_CLIENT_ID:-emhare-web}
+    environment:
+      EMHARE_S3_AUTHORITY: ${EMHARE_S3_AUTHORITY:?}
+    expose: ["80"]
+    ports: ["127.0.0.1:${EMHARE_EDGE_PORT:-18081}:80"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/mhare/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  default:
+    external: true
+    name: emhare-test-runtime

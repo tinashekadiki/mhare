@@ -19,7 +19,8 @@ RUN test -n "$EMHARE_OIDC_ISSUER" && \
     NUXT_APP_BASE_URL=/mhare/staff/ npm exec --workspace @emhare/admin-portal -- nuxt generate
 
 FROM nginx:stable-alpine
-COPY infrastructure/coolify/nginx.conf /etc/nginx/conf.d/default.conf
+ENV EMHARE_S3_AUTHORITY=rustfs:9000 NGINX_ENVSUBST_FILTER=^EMHARE_S3_AUTHORITY$
+COPY infrastructure/coolify/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=portals /workspace/apps/student-portal/.output/public/ /usr/share/nginx/html/mhare/
 COPY --from=portals /workspace/apps/applicant-portal/.output/public/ /usr/share/nginx/html/mhare/applicant/
 COPY --from=portals /workspace/apps/admin-portal/.output/public/ /usr/share/nginx/html/mhare/staff/
