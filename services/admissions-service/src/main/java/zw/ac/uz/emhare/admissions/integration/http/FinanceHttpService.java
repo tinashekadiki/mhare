@@ -3,8 +3,10 @@ package zw.ac.uz.emhare.admissions.integration.http;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
+import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ApplicationFeeStructureOptions;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolveAcademicFeeStructureRequest;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolveApplicationFeeStructureRequest;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolvedAcademicFeeStructure;
@@ -23,4 +25,8 @@ public interface FinanceHttpService {
   ResolvedApplicationFeeStructure resolveApplicationFeeStructure(
       @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
       @RequestBody ResolveApplicationFeeStructureRequest request);
+
+  @GetExchange("/api/finance/fee-structures/application-options")
+  ApplicationFeeStructureOptions applicationFeeStructureOptions(
+      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization);
 }

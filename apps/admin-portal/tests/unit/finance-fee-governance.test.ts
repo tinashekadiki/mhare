@@ -178,6 +178,15 @@ beforeEach(() => {
   failPath = undefined;
   failWrites = false;
   vi.stubGlobal("useAcademicSetup", () => ({ overview, ensureOverview: vi.fn() }));
+  signedInAs({
+    permissions: [
+      "FINANCE_FEE_STRUCTURE_READ",
+      "FINANCE_FEE_STRUCTURE_CREATE",
+      "FINANCE_FEE_STRUCTURE_APPROVE",
+      "FINANCE_FEE_CATALOGUE_READ",
+      "FINANCE_STUDENT_DISCOUNT_READ",
+    ],
+  });
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Approved schedule  " });
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (path === failPath || (options?.method && failWrites)) throw new Error("Unavailable");
@@ -190,6 +199,13 @@ beforeEach(() => {
     throw new Error(`Unexpected ${path}`);
   });
 });
+function signedInAs({ roles = [], permissions = [] }: { roles?: string[]; permissions?: string[] }) {
+  vi.stubGlobal("useEmhareAuth", () => ({
+    isSystemAdministrator: ref(false),
+    hasRole: (code: string) => roles.includes(code),
+    hasPermission: (code: string) => permissions.includes(code),
+  }));
+}
 afterEach(() => {
   wrapper?.unmount();
   vi.restoreAllMocks();

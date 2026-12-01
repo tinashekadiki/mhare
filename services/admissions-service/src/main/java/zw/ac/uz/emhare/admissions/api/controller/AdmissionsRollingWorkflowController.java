@@ -1,7 +1,5 @@
 package zw.ac.uz.emhare.admissions.api.controller;
 
-import zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill;
-
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,9 +11,14 @@ import zw.ac.uz.emhare.admissions.application.AdmissionOfferSummary;
 import zw.ac.uz.emhare.admissions.application.AdmissionsRollingWorkflowService;
 import zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemService;
 import zw.ac.uz.emhare.admissions.application.AdmissionsWorkItemViews.*;
+import zw.ac.uz.emhare.admissions.application.ApplicationIntakeAcademicYearBackfill;
 import zw.ac.uz.emhare.admissions.application.DirectAdmissionOfferService;
 import zw.ac.uz.emhare.admissions.application.DirectAdmissionOfferService.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Public rolling Admissions work-item and transition API. @author Tinashe K */
 @RestController
@@ -40,9 +43,10 @@ public class AdmissionsRollingWorkflowController {
     this.intakeAcademicYearBackfill = intakeAcademicYearBackfill;
   }
 
-  @GetMapping("/work-items")
   @PreAuthorize(
-      "@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW') or @admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+  @GetMapping("/work-items")
   public WorkItemPage list(
       Authentication authentication,
       @RequestParam(value = "search", required = false) String search,
@@ -74,17 +78,19 @@ public class AdmissionsRollingWorkflowController {
         coreIdentityClient.syncCurrentUser(authentication));
   }
 
-  @GetMapping("/work-items/{applicationId}")
   @PreAuthorize(
-      "@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW') or @admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+  @GetMapping("/work-items/{applicationId}")
   public WorkItemCase get(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
     return workItemService.get(applicationId, coreIdentityClient.syncCurrentUser(authentication));
   }
 
-  @GetMapping("/workflow-tasks")
   @PreAuthorize(
-      "@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW') or @admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+  @GetMapping("/workflow-tasks")
   public WorkItemPage myTasks(
       Authentication authentication,
       @RequestParam(value = "search", required = false) String search,
@@ -94,8 +100,8 @@ public class AdmissionsRollingWorkflowController {
         search, page, size, coreIdentityClient.syncCurrentUser(authentication));
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/applications/{applicationId}/verification/recheck")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public WorkItemCase recheckVerification(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
@@ -105,8 +111,10 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, profile);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_ELIGIBILITY_REVIEW",
+      name = "Resolve admissions eligibility")
   @PostMapping("/applications/{applicationId}/eligibility/recalculate")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_ELIGIBILITY_REVIEW')")
   public WorkItemCase recalculate(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
@@ -114,8 +122,10 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, profile);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_ELIGIBILITY_REVIEW",
+      name = "Resolve admissions eligibility")
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/eligibility-resolution")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_ELIGIBILITY_REVIEW')")
   public WorkItemCase resolve(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -127,8 +137,11 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, profile);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+      name = "Record academic unit recommendations",
+      scopes = {"ACADEMIC_UNIT"})
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/academic-recommendation")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
   public WorkItemCase recommend(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -140,8 +153,11 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, profile);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_DECISION_MAKE",
+      name = "Make admission decisions",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/academic-recommendation/return")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_DECISION_MAKE')")
   public WorkItemCase returnRecommendation(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -153,8 +169,11 @@ public class AdmissionsRollingWorkflowController {
     return workItemService.get(applicationId, profile);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_DECISION_MAKE",
+      name = "Make admission decisions",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/applications/{applicationId}/choices/{choiceId}/decision")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_DECISION_MAKE')")
   public AdmissionOfferSummary decide(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -165,8 +184,11 @@ public class AdmissionsRollingWorkflowController {
         applicationId, choiceId, request.decision(), request.reason(), profile.user().id());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/offers/{offerId}")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public AdmissionOfferSummary updateOffer(
       Authentication authentication,
       @PathVariable("offerId") UUID offerId,
@@ -175,16 +197,22 @@ public class AdmissionsRollingWorkflowController {
         offerId, request.offerType(), request.conditionsText(), authorization(authentication));
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/offers/{offerId}/document-generation")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public DocumentGenerationResult generateDocument(
       Authentication authentication, @PathVariable("offerId") UUID offerId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     return offerService.generate(offerId, profile.user().id(), authorization(authentication));
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/offers/{offerId}/publish-and-send")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public PublicationResult publishAndSend(
       Authentication authentication, @PathVariable("offerId") UUID offerId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
@@ -199,8 +227,11 @@ public class AdmissionsRollingWorkflowController {
         "JWT authentication is required for governed offer-letter pricing.");
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/offers/{offerId}/email-retry")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public PublicationResult retryEmail(
       Authentication authentication,
       @PathVariable("offerId") UUID offerId,
@@ -209,6 +240,7 @@ public class AdmissionsRollingWorkflowController {
     return offerService.retryEmail(offerId, request.reason(), profile.user().id());
   }
 
+  @SelfServiceEndpoint
   @GetMapping("/applicant/offers/{offerId}/published-document")
   public PublishedDocumentAccess applicantPublishedDocument(
       Authentication authentication, @PathVariable("offerId") UUID offerId) {

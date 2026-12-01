@@ -4,8 +4,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.attempt.ModuleAttemptRequirementService;
 import zw.ac.uz.emhare.studentrecords.registration.attempt.domain.model.ModuleAttemptRequirement;
 
@@ -19,8 +20,11 @@ public class ModuleAttemptProjectionController {
     this.service = service;
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
   @PutMapping("/projection")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
   public ProjectionSummary project(@Valid @RequestBody Projection request) {
     var r =
         service.project(

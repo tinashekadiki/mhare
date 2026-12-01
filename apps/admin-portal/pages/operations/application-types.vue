@@ -2,8 +2,8 @@
 import type { TableColumn } from "@nuxt/ui";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
 import type {
-  FinanceFeeStructureRegister,
-  FinanceFeeStructureSummary,
+  ApplicationFeeStructureOption,
+  ApplicationFeeStructureOptions,
 } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
@@ -54,7 +54,8 @@ const { showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 
 const applicationTypes = ref<AdmissionsApplicationTypeSummary[]>([]);
-const feeStructures = ref<FinanceFeeStructureSummary[]>([]);
+const feeStructures = ref<ApplicationFeeStructureOption[]>([]);
+const feeStructuresError = ref("");
 const loading = ref(false);
 const loadError = ref("");
 const saving = ref(false);
@@ -110,7 +111,7 @@ const feeStructureItems = computed(() =>
   feeStructures.value
     .filter((structure) => structure.feeContext === "APPLICATION" && structure.status !== "RETIRED")
     .map((structure) => ({
-      label: `${structure.code} · ${structure.name}`,
+      label: `${structure.code} · ${structure.name} · ${feeAmount(structure)}`,
       value: structure.id,
     })),
 );
@@ -193,18 +194,39 @@ onMounted(loadApplicationTypes);
 async function loadApplicationTypes() {
   loading.value = true;
   loadError.value = "";
+  // Fee options come from Finance through Admissions; if they fail, still show the application types.
+  await Promise.all([loadApplicationTypeRegister(), loadFeeStructureOptions()]);
+  loading.value = false;
+}
+
+async function loadApplicationTypeRegister() {
   try {
-    const [applicationTypeResult, feeStructureResult] = await Promise.all([
-      api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
-      api.request<FinanceFeeStructureRegister>("/api/finance/fee-structures"),
-    ]);
-    applicationTypes.value = applicationTypeResult;
-    feeStructures.value = feeStructureResult.structures;
+    applicationTypes.value = await api.request<AdmissionsApplicationTypeSummary[]>(
+      "/api/admissions/application-types",
+    );
   } catch (error) {
     loadError.value = api.errorMessage(error, "Application types could not be loaded.");
-  } finally {
-    loading.value = false;
   }
+}
+
+async function loadFeeStructureOptions() {
+  feeStructuresError.value = "";
+  try {
+    const options = await api.request<ApplicationFeeStructureOptions>(
+      "/api/admissions/application-fee-structures",
+    );
+    feeStructures.value = options.structures;
+  } catch (error) {
+    feeStructures.value = [];
+    feeStructuresError.value = api.errorMessage(
+      error,
+      "Application fee structures could not be loaded from Finance.",
+    );
+  }
+}
+
+function feeAmount(structure: ApplicationFeeStructureOption) {
+  return `${structure.transactionCurrencyCode} ${Number(structure.totalTransactionAmount ?? 0).toFixed(2)}`;
 }
 
 function openCreateDrawer() {
@@ -455,7 +477,8 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
       : "Applications using this route are treated as fee-free until Finance is linked.";
   }
   const category = structure.applicantCategoryCode ? ` · ${structure.applicantCategoryCode}` : "";
-  return `${structure.programmeLevelCode} · ${structure.status}${category}`;
+  const level = structure.programmeLevelCode ? `${structure.programmeLevelCode} · ` : "";
+  return `${feeAmount(structure)} · ${level}${structure.status}${category}`;
 }
 </script>
 
@@ -665,11 +688,7 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
       />
       <form id="application-type-form" class="space-y-5" @submit.prevent="saveApplicationType">
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField
-            label="Code"
-            description="Letters, numbers, hyphens, or underscores."
-            required
-          >
+          <UFormField label="Code" help="Letters, numbers, hyphens, or underscores." required>
             <UInput
               v-model="applicationTypeForm.code"
               :disabled="editingApplicationType"
@@ -710,7 +729,15 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
             />
           </UFormField>
           <UAlert
-            v-if="!feeStructureItems.length"
+            v-if="feeStructuresError"
+            color="error"
+            variant="soft"
+            icon="i-lucide-circle-alert"
+            title="Fee structures could not be loaded"
+            :description="feeStructuresError"
+          />
+          <UAlert
+            v-else-if="!feeStructureItems.length"
             color="warning"
             variant="soft"
             icon="i-lucide-badge-dollar-sign"

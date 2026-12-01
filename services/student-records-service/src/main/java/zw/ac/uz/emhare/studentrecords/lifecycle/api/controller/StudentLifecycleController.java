@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 import zw.ac.uz.emhare.studentrecords.lifecycle.StudentLifecycleRequestSummary;
@@ -40,28 +41,31 @@ public class StudentLifecycleController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")
   @GetMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_PROFILE_READ')")
   public Page<StudentProfileSummary> students(
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
     return lifecycleService.listStudents(PageRequest.of(nonNegative(page), pageSize(size)));
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")
   @GetMapping("/{studentId}")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_PROFILE_READ')")
   public StudentProfileSummary student(@PathVariable UUID studentId) {
     return lifecycleService.student(studentId);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_LIFECYCLE_APPROVE",
+      name = "Student records lifecycle approve",
+      risk = PermissionRisk.CRITICAL)
   @GetMapping("/lifecycle-requests/pending")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_LIFECYCLE_APPROVE')")
   public Page<StudentLifecycleRequestSummary> pendingRequests(
       @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
     return lifecycleService.pendingRequests(PageRequest.of(nonNegative(page), pageSize(size)));
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")
   @GetMapping("/{studentId}/lifecycle-requests")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_PROFILE_READ')")
   public Page<StudentLifecycleRequestSummary> studentRequests(
       @PathVariable UUID studentId,
       @RequestParam(defaultValue = "0") int page,
@@ -70,8 +74,11 @@ public class StudentLifecycleController {
         studentId, PageRequest.of(nonNegative(page), pageSize(size)));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_LIFECYCLE_REQUEST",
+      name = "Student records lifecycle request",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{studentId}/lifecycle-requests/status")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_LIFECYCLE_REQUEST')")
   public StudentLifecycleRequestSummary requestStatusChange(
       Authentication authentication,
       @PathVariable UUID studentId,
@@ -85,8 +92,11 @@ public class StudentLifecycleController {
         actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_LIFECYCLE_REQUEST",
+      name = "Student records lifecycle request",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{studentId}/lifecycle-requests/type")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_LIFECYCLE_REQUEST')")
   public StudentLifecycleRequestSummary requestStudentTypeChange(
       Authentication authentication,
       @PathVariable UUID studentId,
@@ -95,8 +105,11 @@ public class StudentLifecycleController {
         studentId, request.requestedStudentType(), request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_LIFECYCLE_APPROVE",
+      name = "Student records lifecycle approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/lifecycle-requests/{requestId}/approve")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_LIFECYCLE_APPROVE')")
   public StudentLifecycleRequestSummary approve(
       Authentication authentication,
       @PathVariable UUID requestId,
@@ -105,8 +118,11 @@ public class StudentLifecycleController {
         requestId, request.reason(), request.expectedVersion(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_LIFECYCLE_APPROVE",
+      name = "Student records lifecycle approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/lifecycle-requests/{requestId}/reject")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_LIFECYCLE_APPROVE')")
   public StudentLifecycleRequestSummary reject(
       Authentication authentication,
       @PathVariable UUID requestId,

@@ -94,6 +94,8 @@ export type OperationalDashboardSnapshot = OperationalDashboardModule & {
   distribution: OperationalDashboardDistribution[];
   links: OperationalDashboardLink[];
   errorMessage?: string;
+  /** True when the signed-in user is not allowed to read this module (HTTP 403). */
+  forbidden?: boolean;
 };
 
 export type OperationalDashboardApi = {
@@ -282,6 +284,7 @@ export async function loadOperationsOverview(
       distribution: [],
       links: workspaceLinks(definition),
       errorMessage: errorMessage(result.reason),
+      forbidden: isForbidden(result.reason),
     };
   });
 }
@@ -1584,6 +1587,12 @@ function title(value: string) {
 
 function now() {
   return new Date().toISOString();
+}
+
+function isForbidden(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const failure = error as { statusCode?: number; status?: number; response?: { status?: number } };
+  return (failure.statusCode ?? failure.status ?? failure.response?.status) === 403;
 }
 
 function errorMessage(error: unknown) {

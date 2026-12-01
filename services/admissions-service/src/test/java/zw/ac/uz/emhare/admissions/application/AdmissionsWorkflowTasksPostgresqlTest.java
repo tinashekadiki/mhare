@@ -109,7 +109,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     http.perform(
             get("/api/admissions/workflow-tasks")
                 .with(
-                    jwt()
+                    staffJwt()
                         .jwt(
                             token ->
                                 token
@@ -139,7 +139,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     String payload = "{\"recommendation\":\"RECOMMEND_ADMIT\",\"reason\":\"" + REASON + "\"}";
     http.perform(
             post(recommendationPath)
-                .with(jwt().jwt(token -> token.subject(actor.toString())))
+                .with(staffJwt().jwt(token -> token.subject(actor.toString())))
                 .contentType("application/json")
                 .content(payload))
         .andExpect(status().isOk())
@@ -147,12 +147,12 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .andExpect(jsonPath("$.availableActions").isEmpty());
     http.perform(
             get("/api/admissions/workflow-tasks")
-                .with(jwt().jwt(token -> token.subject(actor.toString()))))
+                .with(staffJwt().jwt(token -> token.subject(actor.toString()))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(0));
     http.perform(
             post(recommendationPath)
-                .with(jwt().jwt(token -> token.subject(actor.toString())))
+                .with(staffJwt().jwt(token -> token.subject(actor.toString())))
                 .contentType("application/json")
                 .content(payload))
         .andExpect(status().isConflict());
@@ -246,8 +246,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                     + fixture.rejectedChoice().getId()
                     + "/decision")
                 .with(
-                    jwt()
-                        .authorities(new SimpleGrantedAuthority("ROLE_admissions-officer"))
+                    staffJwt()
                         .jwt(
                             token ->
                                 token
@@ -676,4 +675,20 @@ class AdmissionsWorkflowTasksPostgresqlTest {
       Application application,
       ApplicationProgrammeChoice rejectedChoice,
       ApplicationProgrammeChoice lowerChoice) {}
+
+  /**
+   * ADR-0023: MockMvc's jwt() bypasses the token converter, so the caller's permissions are set
+   * here as the converter would from Core.
+   */
+  private static org.springframework.security.test.web.servlet.request
+          .SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor
+      staffJwt() {
+    return jwt()
+        .authorities(
+            new SimpleGrantedAuthority("ROLE_admissions-officer"),
+            new SimpleGrantedAuthority("PERM_ADMISSIONS_APPLICATION_REVIEW"),
+            new SimpleGrantedAuthority("PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"),
+            new SimpleGrantedAuthority("PERM_ADMISSIONS_DECISION_MAKE"),
+            new SimpleGrantedAuthority("PERM_ADMISSIONS_ELIGIBILITY_REVIEW"));
+  }
 }

@@ -80,6 +80,50 @@ class AuthorizationKeycloakSyncDispatcherTest {
   }
 
   @Test
+  void projectsPermissionRolesAndRoleCompositesForAdr0023() {
+    AuthorizationKeycloakSyncEventRepository events =
+        mock(AuthorizationKeycloakSyncEventRepository.class);
+    AuthorizationKeycloakProjectionPort projection =
+        mock(AuthorizationKeycloakProjectionPort.class);
+    AuthorizationKeycloakSyncEvent permission =
+        new AuthorizationKeycloakSyncEvent(
+            "PERMISSION",
+            UUID.randomUUID(),
+            "UPSERT_PERMISSION_ROLE",
+            Map.of(
+                "permissionCode", "FINANCE_FEE_STRUCTURE_READ",
+                "name", "View fee structures",
+                "description", "View fee structures"),
+            "checksum-1",
+            NOW);
+    AuthorizationKeycloakSyncEvent composites =
+        new AuthorizationKeycloakSyncEvent(
+            "ROLE_BUNDLE",
+            UUID.randomUUID(),
+            "SET_ROLE_PERMISSIONS",
+            Map.of(
+                "roleCode",
+                "APPLICATION_FEE_SETUP",
+                "permissionCodes",
+                List.of("FINANCE_FEE_STRUCTURE_READ", "FINANCE_FEE_STRUCTURE_CREATE")),
+            "checksum-2",
+            NOW);
+    when(events.lockPending(eq(NOW), any())).thenReturn(List.of(permission, composites));
+
+    dispatcher(events, projection).dispatchPending();
+
+    verify(projection)
+        .upsertPermissionRole(
+            "FINANCE_FEE_STRUCTURE_READ", "View fee structures", "View fee structures");
+    verify(projection)
+        .setRolePermissions(
+            "APPLICATION_FEE_SETUP",
+            java.util.Set.of("FINANCE_FEE_STRUCTURE_READ", "FINANCE_FEE_STRUCTURE_CREATE"));
+    assertThat(permission.getStatus()).isEqualTo("SYNCED");
+    assertThat(composites.getStatus()).isEqualTo("SYNCED");
+  }
+
+  @Test
   void schedulesBoundedRetryWithoutChangingApplicationAuthorization() {
     AuthorizationKeycloakSyncEventRepository events =
         mock(AuthorizationKeycloakSyncEventRepository.class);

@@ -513,6 +513,53 @@ class GovernedFinanceFeeStructureServiceTest {
                 BigDecimal.ONE)));
   }
 
+  @Test
+  void applicationOptionsListOnlyApplicationStructuresThatAreNotRetired() {
+    var linkable = service.create(applicationCommand("APP-UG-LOCAL"), PREPARER);
+    var retired = service.create(applicationCommand("APP-UG-OLD"), PREPARER);
+    service.move(retired.id(), "activate", decision(0), APPROVER);
+    service.move(
+        retired.id(),
+        "retire",
+        decision(
+            storedStructures.stream()
+                .filter(value -> value.getId().equals(retired.id()))
+                .findFirst()
+                .orElseThrow()
+                .getVersion()),
+        APPROVER);
+    service.create(command("USD", List.of(line("TUIT", "Tuition", null))), PREPARER);
+
+    var options = service.applicationOptions().structures();
+
+    assertEquals(List.of(linkable.id()), options.stream().map(option -> option.id()).toList());
+  }
+
+  private CreateStructure applicationCommand(String code) {
+    return new CreateStructure(
+        code,
+        "Undergraduate application fee",
+        null,
+        FinanceFeeStructure.FeeContext.APPLICATION,
+        FinanceFeeStructure.ScopeType.PROGRAMME_LEVEL,
+        LEVEL,
+        "UG",
+        "Undergraduate",
+        LEVEL,
+        "UG",
+        "Undergraduate",
+        null,
+        null,
+        null,
+        null,
+        "LOCAL",
+        "USD",
+        NOW,
+        null,
+        List.of(line("APP", "Application fee", null)),
+        null);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"ACADEMIC_UNIT", "PROGRAMME", "APPLICATION", "ACCOMMODATION"})
   void persistsContextSpecificScopeAndResolvesIt(String scenario) {

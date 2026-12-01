@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowAdministrationService;
 import zw.ac.uz.emhare.studentrecords.registration.governance.api.model.RegistrationGovernanceRequests.CreateWindow;
@@ -50,21 +53,24 @@ public class RegistrationGovernanceController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @GetMapping("/windows")
   @PreAuthorize(
-      WINDOW_MANAGE
-          + " or "
-          + WINDOW_APPROVE
-          + " or "
-          + OVERRIDE_REQUEST
-          + " or "
-          + OVERRIDE_APPROVE)
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
+  @DeclaresPermissions({
+    "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+    "STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE",
+    "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
+    "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE"
+  })
+  @GetMapping("/windows")
   public Page<RegistrationWindowSummary> windows(@PageableDefault(size = 20) Pageable pageable) {
     return windowService.list(pageable);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+      name = "Student records registration window manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/windows")
-  @PreAuthorize(WINDOW_MANAGE)
   public ResponseEntity<RegistrationWindowSummary> createWindow(
       Authentication authentication, @Valid @RequestBody CreateWindow request) {
     RegistrationWindowSummary created = windowService.create(request, actor(authentication));
@@ -73,8 +79,11 @@ public class RegistrationGovernanceController {
         .body(created);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE",
+      name = "Student records registration window approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/windows/{windowId}/activate")
-  @PreAuthorize(WINDOW_APPROVE)
   public RegistrationWindowSummary activateWindow(
       Authentication authentication,
       @PathVariable UUID windowId,
@@ -83,8 +92,11 @@ public class RegistrationGovernanceController {
         windowId, request.expectedVersion(), request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+      name = "Student records registration window manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/windows/{windowId}/retire")
-  @PreAuthorize(WINDOW_MANAGE)
   public RegistrationWindowSummary retireWindow(
       Authentication authentication,
       @PathVariable UUID windowId,
@@ -93,15 +105,23 @@ public class RegistrationGovernanceController {
         windowId, request.expectedVersion(), request.reason(), actor(authentication));
   }
 
+  @PreAuthorize(
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
+  @DeclaresPermissions({
+    "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
+    "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE"
+  })
   @GetMapping("/overrides")
-  @PreAuthorize(OVERRIDE_REQUEST + " or " + OVERRIDE_APPROVE)
   public Page<RegistrationOverrideSummary> overrides(
       @PageableDefault(size = 20) Pageable pageable) {
     return overrideService.list(pageable);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
+      name = "Student records registration override request",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/overrides")
-  @PreAuthorize(OVERRIDE_REQUEST)
   public ResponseEntity<RegistrationOverrideSummary> requestOverride(
       Authentication authentication, @Valid @RequestBody RequestOverride request) {
     RegistrationOverrideSummary created = overrideService.request(request, actor(authentication));
@@ -110,8 +130,11 @@ public class RegistrationGovernanceController {
         .body(created);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE",
+      name = "Student records registration override approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/overrides/{overrideId}/approve")
-  @PreAuthorize(OVERRIDE_APPROVE)
   public RegistrationOverrideSummary approveOverride(
       Authentication authentication,
       @PathVariable UUID overrideId,
@@ -120,8 +143,11 @@ public class RegistrationGovernanceController {
         overrideId, request.expectedVersion(), request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE",
+      name = "Student records registration override approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/overrides/{overrideId}/reject")
-  @PreAuthorize(OVERRIDE_APPROVE)
   public RegistrationOverrideSummary rejectOverride(
       Authentication authentication,
       @PathVariable UUID overrideId,

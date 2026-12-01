@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 import zw.ac.uz.emhare.studentrecords.conversion.*;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentSelfServiceService;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentWorkspaceSummary;
@@ -20,7 +21,6 @@ import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
  */
 @RestController
 @RequestMapping("/api/student-records/me")
-@PreAuthorize("hasAuthority('ROLE_student')")
 public class StudentSelfServiceController {
 
   private final StudentSelfServiceService studentSelfService;
@@ -32,17 +32,23 @@ public class StudentSelfServiceController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @GetMapping
   public StudentWorkspaceSummary workspace(Authentication authentication) {
     return studentSelfService.workspaceForUser(actor(authentication));
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @PutMapping("/profile")
   public StudentWorkspaceSummary updateProfile(
       Authentication authentication, @Valid @RequestBody StudentContactUpdateRequest request) {
     return studentSelfService.updateContactAndWellbeing(actor(authentication), request);
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @PutMapping("/photo")
   public StudentWorkspaceSummary linkPhoto(
       Authentication authentication, @Valid @RequestBody StudentPhotoLinkRequest request) {

@@ -194,21 +194,11 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   );
   expect(academicUnit).toBeTruthy();
 
-  for (const manifestPath of [
-    "/api/admissions/authorization/capability-manifest",
-    "/api/academic/authorization/capability-manifest",
-    "/api/finance/authorization/capability-manifest",
-    "/api/student-records/authorization/capability-manifest",
-    "/api/documents/authorization/capability-manifest",
-  ]) {
-    const manifestResponse = await maker.api.get(manifestPath);
-    expect(manifestResponse.ok(), await manifestResponse.text()).toBeTruthy();
-    const synchronizationResponse = await maker.api.post(
-      "/api/core/authorization/capability-manifests",
-      { data: await manifestResponse.json() },
-    );
-    expect(synchronizationResponse.ok(), await synchronizationResponse.text()).toBeTruthy();
-  }
+  // ADR-0023: every service publishes its permissions; Core collects them.
+  const collectResponse = await maker.api.post(
+    "/api/core/authorization/capability-manifests/collect",
+  );
+  expect(collectResponse.ok(), await collectResponse.text()).toBeTruthy();
 
   const roleCode = `FACULTY_ADMISSIONS_${runId.replaceAll("-", "_").toUpperCase()}`;
   const createRole = await maker.api.post("/api/core/authorization/roles", {

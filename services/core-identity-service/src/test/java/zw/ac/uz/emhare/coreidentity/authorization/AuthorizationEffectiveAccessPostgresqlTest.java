@@ -43,7 +43,9 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationVers
       "spring.rabbitmq.listener.simple.auto-startup=false",
       "spring.task.scheduling.enabled=false",
       "emhare.messaging.integration-enabled=false",
-      "emhare.identity-provisioning.keycloak.client-secret=isolated-test-secret"
+      "emhare.identity-provisioning.keycloak.client-secret=isolated-test-secret",
+      // These scenarios prove strict maker-checker; self-approval is covered separately.
+      "emhare.authorization.allow-self-approval=false"
     })
 class AuthorizationEffectiveAccessPostgresqlTest {
 
@@ -182,7 +184,13 @@ class AuthorizationEffectiveAccessPostgresqlTest {
                 role.id().equals(event.aggregateId())
                     || userAssignment.id().equals(event.aggregateId())
                     || groupAssignment.id().equals(event.aggregateId()))
-        .hasSize(3);
+        .extracting(event -> event.actionCode())
+        // ADR-0023: publishing also projects the role's permissions as Keycloak composites.
+        .containsExactlyInAnyOrder(
+            "UPSERT_CLIENT_ROLE",
+            "SET_ROLE_PERMISSIONS",
+            "ASSIGN_CLIENT_ROLE",
+            "ASSIGN_CLIENT_ROLE");
   }
 
   @Test

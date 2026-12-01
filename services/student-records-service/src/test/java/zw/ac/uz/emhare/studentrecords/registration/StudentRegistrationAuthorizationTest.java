@@ -41,6 +41,14 @@ class StudentRegistrationAuthorizationTest {
   @Configuration
   @EnableMethodSecurity
   static class SecurityConfiguration {
+    /** ADR-0023: lets @RequiresPermission's {value} resolve in this test context. */
+    @Bean
+    static org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults
+        templateDefaults() {
+      return new org.springframework.security.core.annotation
+          .AnnotationTemplateExpressionDefaults();
+    }
+
     @Bean
     StudentRegistrationService registrationService() {
       return mock(StudentRegistrationService.class);
@@ -230,12 +238,20 @@ class StudentRegistrationAuthorizationTest {
             .subject(UUID.randomUUID().toString())
             .claim("emhare_user_id", localUser.toString())
             .build();
-    authentication =
-        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_MANAGE")))
-        .thenReturn(role.equals("system-admin") || role.equals("registry-officer"));
-    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW")))
-        .thenReturn(role.equals("system-admin") || role.equals("academic-admin"));
+    boolean manages = role.equals("system-admin") || role.equals("registry-officer");
+    boolean reviews = role.equals("system-admin") || role.equals("academic-admin");
+    List<SimpleGrantedAuthority> authorities =
+        new java.util.ArrayList<>(List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    if (manages) {
+      authorities.add(new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_REGISTRATION_MANAGE"));
+    }
+    if (reviews) {
+      authorities.add(
+          new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"));
+    }
+    authentication = new JwtAuthenticationToken(jwt, authorities);
+    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_MANAGE"))).thenReturn(manages);
+    when(rbac.has(any(), eq("STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"))).thenReturn(reviews);
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }
 }

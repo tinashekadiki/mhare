@@ -35,6 +35,14 @@ class OfficialDocumentAuthorizationTest {
   @Configuration
   @EnableMethodSecurity
   static class SecurityConfiguration {
+    /** ADR-0023: lets @RequiresPermission's {value} resolve in this test context. */
+    @Bean
+    static org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults
+        templateDefaults() {
+      return new org.springframework.security.core.annotation
+          .AnnotationTemplateExpressionDefaults();
+    }
+
     @Bean
     OfficialDocumentService documentService() {
       return mock(OfficialDocumentService.class);
@@ -90,6 +98,11 @@ class OfficialDocumentAuthorizationTest {
   @Test
   void customRoleWithReadCapabilityCanListOfficialDocuments() {
     when(rbac.has(any(), eq("DOCUMENTS_OFFICIAL_READ"))).thenReturn(true);
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(
+                authentication.getToken(),
+                List.of(new SimpleGrantedAuthority("PERM_DOCUMENTS_OFFICIAL_READ"))));
     when(service.documents()).thenReturn(List.of());
 
     controller.documents();

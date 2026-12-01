@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService.ReportRequestSummary;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest.OutputFormat;
@@ -25,7 +25,6 @@ import zw.ac.uz.emhare.studentrecords.reporting.registration.infrastructure.pers
 /** Paginated operational registers and governed exports. @author Tinashe K */
 @RestController
 @RequestMapping("/api/student-records/registration-reports")
-@PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_REPORT_READ')")
 public class RegistrationReportingController {
   private final RegistrationReportingService service;
   private final EmhareCurrentUserResolver currentUsers;
@@ -36,6 +35,7 @@ public class RegistrationReportingController {
     this.currentUsers = currentUsers;
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping("/register")
   public ReportPage report(
       @RequestParam RegistrationReportType reportType,
@@ -52,6 +52,7 @@ public class RegistrationReportingController {
         size);
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping("/requests")
   public Page<ReportRequestSummary> requests(
       @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -59,6 +60,7 @@ public class RegistrationReportingController {
     return service.requests(page, size);
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @PostMapping("/requests")
   public ReportRequestSummary requestExport(
       Authentication authentication, @Valid @RequestBody ExportRequest body) {

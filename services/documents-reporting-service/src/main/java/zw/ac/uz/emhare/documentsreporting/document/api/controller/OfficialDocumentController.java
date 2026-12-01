@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.documentsreporting.document.*;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.*;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.DocumentDownload;
@@ -40,22 +43,23 @@ public class OfficialDocumentController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")
   @GetMapping
-  @PreAuthorize("@documentsRbac.has(authentication, 'DOCUMENTS_OFFICIAL_READ')")
   public List<DocumentSummary> documents() {
     return documentService.documents();
   }
 
+  @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")
   @GetMapping("/{documentId}/download")
-  @PreAuthorize("@documentsRbac.has(authentication, 'DOCUMENTS_OFFICIAL_READ')")
   public DocumentDownload download(
       @PathVariable("documentId") UUID documentId,
       @RequestParam(value = "disposition", defaultValue = "inline") String disposition) {
     return documentService.download(documentId, disposition);
   }
 
-  @GetMapping("/{documentId}/applicant-download")
   @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @GetMapping("/{documentId}/applicant-download")
   public DocumentDownload applicantDownload(
       Authentication authentication,
       @PathVariable("documentId") UUID documentId,
@@ -64,8 +68,9 @@ public class OfficialDocumentController {
     return documentService.applicantOfferDownload(documentId, applicantUserId, disposition);
   }
 
-  @GetMapping("/{documentId}/student-download")
   @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @GetMapping("/{documentId}/student-download")
   public DocumentDownload studentDownload(
       Authentication authentication,
       @PathVariable("documentId") UUID documentId,
@@ -74,8 +79,9 @@ public class OfficialDocumentController {
     return documentService.studentIdentityCardDownload(documentId, studentUserId, disposition);
   }
 
-  @GetMapping("/{documentId}/registration-report-download")
   @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @GetMapping("/{documentId}/registration-report-download")
   public DocumentDownload registrationReportDownload(
       Authentication authentication,
       @PathVariable("documentId") UUID documentId,
@@ -88,8 +94,11 @@ public class OfficialDocumentController {
     return documentService.registrationReportDownload(documentId, requestingUserId, disposition);
   }
 
+  @RequiresPermission(
+      value = "DOCUMENTS_OFFICIAL_MANAGE",
+      name = "Documents official manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{documentId}/retry")
-  @PreAuthorize("@documentsRbac.has(authentication, 'DOCUMENTS_OFFICIAL_MANAGE')")
   public DocumentSummary retry(
       @PathVariable("documentId") UUID documentId, @Valid @RequestBody RetryDocument request) {
     return documentService.retry(documentId, request.expectedVersion());

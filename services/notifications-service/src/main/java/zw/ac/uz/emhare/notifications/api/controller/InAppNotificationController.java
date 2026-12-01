@@ -1,8 +1,5 @@
 package zw.ac.uz.emhare.notifications.api.controller;
 
-import zw.ac.uz.emhare.notifications.*;
-import zw.ac.uz.emhare.notifications.api.model.*;
-
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -15,40 +12,47 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.notifications.*;
+import zw.ac.uz.emhare.notifications.api.model.*;
 import zw.ac.uz.emhare.notifications.api.model.NotificationApiModels.InAppSummary;
 import zw.ac.uz.emhare.notifications.api.model.NotificationApiModels.MarkInAppRead;
 
 /** Recipient-owned in-application notification inbox. @author Tinashe K */
 @RestController
 @RequestMapping("/api/notifications/my-inbox")
-@PreAuthorize("isAuthenticated()")
 public class InAppNotificationController {
-    private final NotificationService notificationService;
-    private final EmhareCurrentUserResolver currentUserResolver;
+  private final NotificationService notificationService;
+  private final EmhareCurrentUserResolver currentUserResolver;
 
-    public InAppNotificationController(
-            NotificationService notificationService,
-            EmhareCurrentUserResolver currentUserResolver) {
-        this.notificationService = notificationService;
-        this.currentUserResolver = currentUserResolver;
-    }
+  public InAppNotificationController(
+      NotificationService notificationService, EmhareCurrentUserResolver currentUserResolver) {
+    this.notificationService = notificationService;
+    this.currentUserResolver = currentUserResolver;
+  }
 
-    @GetMapping
-    public List<InAppSummary> list(Authentication authentication) {
-        return notificationService.myInAppNotifications(actor(authentication));
-    }
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @GetMapping
+  public List<InAppSummary> list(Authentication authentication) {
+    return notificationService.myInAppNotifications(actor(authentication));
+  }
 
-    @PatchMapping("/{notificationId}/read")
-    public InAppSummary markRead(
-            Authentication authentication,
-            @PathVariable UUID notificationId,
-            @Valid @RequestBody MarkInAppRead request) {
-        return notificationService.markInAppRead(notificationId, actor(authentication), request.expectedVersion());
-    }
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @PatchMapping("/{notificationId}/read")
+  public InAppSummary markRead(
+      Authentication authentication,
+      @PathVariable UUID notificationId,
+      @Valid @RequestBody MarkInAppRead request) {
+    return notificationService.markInAppRead(
+        notificationId, actor(authentication), request.expectedVersion());
+  }
 
-    private UUID actor(Authentication authentication) {
-        return currentUserResolver.fromAuthentication(authentication)
-                .orElseThrow(() -> new IllegalStateException("Authenticated user is required."))
-                .auditUserId();
-    }
+  private UUID actor(Authentication authentication) {
+    return currentUserResolver
+        .fromAuthentication(authentication)
+        .orElseThrow(() -> new IllegalStateException("Authenticated user is required."))
+        .auditUserId();
+  }
 }

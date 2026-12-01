@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.ScopedPermission;
 import zw.ac.uz.emhare.coreidentity.*;
 import zw.ac.uz.emhare.coreidentity.api.model.*;
 import zw.ac.uz.emhare.coreidentity.audit.CoreAuditService;
@@ -51,9 +54,12 @@ public class WorkflowController {
     this.coreAuditService = coreAuditService;
   }
 
+  @RequiresPermission(
+      value = "CORE_WORKFLOW_MANAGE",
+      name = "Manage workflow instances",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_MANAGE')")
   public WorkflowInstanceSummary createWorkflow(
       Authentication authentication, @Valid @RequestBody CreateWorkflowRequest request) {
     UUID actorUserId = actorUserId(authentication);
@@ -84,9 +90,12 @@ public class WorkflowController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_WORKFLOW_MANAGE",
+      name = "Manage workflow instances",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{workflowInstanceId}/tasks")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_MANAGE')")
   public WorkflowTaskSummary addTask(
       Authentication authentication,
       @PathVariable UUID workflowInstanceId,
@@ -113,26 +122,36 @@ public class WorkflowController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_WORKFLOW_MANAGE",
+      name = "Manage workflow instances",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/{workflowInstanceId}")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_MANAGE')")
   public WorkflowInstanceSummary getWorkflow(@PathVariable UUID workflowInstanceId) {
     return workflowService.getWorkflow(workflowInstanceId);
   }
 
+  @RequiresPermission(
+      value = "CORE_WORKFLOW_MANAGE",
+      name = "Manage workflow instances",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/tasks")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_MANAGE')")
   public List<WorkflowTaskSummary> listAllTasks() {
     return workflowService.listAllTasks();
   }
 
-  @GetMapping("/tasks/mine")
   @PreAuthorize("@coreRbac.hasAcrossScopes(authentication, 'CORE_WORKFLOW_TASK')")
+  @ScopedPermission(
+      value = "CORE_WORKFLOW_TASK",
+      name = "Work assigned workflow tasks",
+      scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
+  @GetMapping("/tasks/mine")
   public List<WorkflowTaskSummary> listMyQueue(Authentication authentication) {
     return workflowService.listMyQueue(actorUserId(authentication));
   }
 
+  @RequiresPermission(value = "CORE_WORKFLOW_TASK", name = "Work assigned workflow tasks")
   @PostMapping("/tasks/{workflowTaskId}/claim")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_TASK')")
   public WorkflowTaskSummary claimTask(
       Authentication authentication,
       @PathVariable UUID workflowTaskId,
@@ -156,8 +175,8 @@ public class WorkflowController {
     return result;
   }
 
+  @RequiresPermission(value = "CORE_WORKFLOW_TASK", name = "Work assigned workflow tasks")
   @PostMapping("/tasks/{workflowTaskId}/decision")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_WORKFLOW_TASK')")
   public WorkflowTaskSummary decideTask(
       Authentication authentication,
       @PathVariable UUID workflowTaskId,

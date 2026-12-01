@@ -442,9 +442,7 @@ class CommunicationHttpWorkflowIntegrationTest {
         .jwt(
             token ->
                 token.subject(AUTHOR_ID.toString()).claim("emhare_user_id", AUTHOR_ID.toString()))
-        .authorities(
-            new SimpleGrantedAuthority("ROLE_communications-author"),
-            new SimpleGrantedAuthority("ROLE_communications-approver"));
+        .authorities(withPermissions("ROLE_communications-author", "ROLE_communications-approver"));
   }
 
   private org.springframework.test.web.servlet.request.RequestPostProcessor reader() {
@@ -455,6 +453,37 @@ class CommunicationHttpWorkflowIntegrationTest {
       UUID userId, String authority) {
     return jwt()
         .jwt(token -> token.subject(userId.toString()).claim("emhare_user_id", userId.toString()))
-        .authorities(new SimpleGrantedAuthority(authority));
+        .authorities(withPermissions(authority));
+  }
+
+  /**
+   * ADR-0023: MockMvc's jwt() bypasses the token converter, so each role's permissions (as granted
+   * to the COMMUNICATIONS_AUTHOR and COMMUNICATIONS_APPROVER roles) are added here.
+   */
+  private static java.util.List<org.springframework.security.core.GrantedAuthority> withPermissions(
+      String... roles) {
+    java.util.Set<String> authorities = new java.util.LinkedHashSet<>(java.util.List.of(roles));
+    for (String role : roles) {
+      if (role.equals("ROLE_communications-author")) {
+        authorities.addAll(
+            java.util.List.of(
+                "PERM_COMMUNICATIONS_READ",
+                "PERM_COMMUNICATIONS_AUTHOR",
+                "PERM_COMMUNICATIONS_MEDIA_MANAGE"));
+      }
+      if (role.equals("ROLE_communications-approver")) {
+        authorities.addAll(
+            java.util.List.of(
+                "PERM_COMMUNICATIONS_READ",
+                "PERM_COMMUNICATIONS_APPROVE",
+                "PERM_COMMUNICATIONS_PUBLISH",
+                "PERM_COMMUNICATIONS_WITHDRAW",
+                "PERM_COMMUNICATIONS_CATEGORY_MANAGE",
+                "PERM_COMMUNICATIONS_MEDIA_MANAGE"));
+      }
+    }
+    return authorities.stream()
+        .<org.springframework.security.core.GrantedAuthority>map(SimpleGrantedAuthority::new)
+        .toList();
   }
 }

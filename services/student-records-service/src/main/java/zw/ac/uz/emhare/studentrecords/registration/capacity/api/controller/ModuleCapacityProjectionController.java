@@ -3,8 +3,9 @@ package zw.ac.uz.emhare.studentrecords.registration.capacity.api.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.capacity.ModuleCapacityService;
 
 /**
@@ -20,8 +21,11 @@ public class ModuleCapacityProjectionController {
     this.service = service;
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
   @PutMapping("/projection")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
   public ProjectionSummary project(@Valid @RequestBody Projection request) {
     var p =
         service.project(

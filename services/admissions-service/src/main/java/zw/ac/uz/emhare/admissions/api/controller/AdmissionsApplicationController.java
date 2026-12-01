@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +28,10 @@ import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver;
 import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver.ApplicantRegistrationIdentity;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 @RestController
 @RequestMapping("/api/admissions/applications")
@@ -67,32 +70,38 @@ public class AdmissionsApplicationController {
         null);
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/start-options")
   public ApplicationStartOptionsSummary applicationStartOptions(
       @RequestParam("applicantCategoryCode") String applicantCategoryCode) {
     return applicantApplicationConfigurationService.getStartOptions(applicantCategoryCode);
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/applicant-categories")
   public List<ApplicantCategoryOption> applicantCategories() {
     return applicantApplicationConfigurationService.getApplicantCategories();
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public List<ApplicationSummary> listApplications() {
     return admissionsApplicationService.listApplications();
   }
 
+  @SelfServiceEndpoint
   @GetMapping("/mine")
   public List<ApplicationSummary> myApplications(Authentication authentication) {
     CoreCurrentUserProfile profile = coreIdentityClient.syncCurrentUser(authentication);
     return admissionsApplicationService.listApplicationsForApplicant(profile.user().id());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_APPLICATION_APPLY",
+      name = "Apply for admission",
+      scopes = {"SELF"})
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_APPLY')")
   public ApplicationSummary startApplication(
       Authentication authentication, @Valid @RequestBody CreateApplicationRequest request) {
     CoreCurrentUserProfile profile = coreIdentityClient.syncCurrentUser(authentication);
@@ -121,6 +130,7 @@ public class AdmissionsApplicationController {
         "JWT authentication is required for governed application-fee pricing.");
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/{applicationId}/submission")
   public ApplicationSummary submitApplication(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
@@ -132,8 +142,11 @@ public class AdmissionsApplicationController {
     return summary;
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_PAYMENT_OVERRIDE",
+      name = "Override application fee gate",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{applicationId}/payment-waiver")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_PAYMENT_OVERRIDE')")
   public ApplicationSummary waivePayment(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -147,8 +160,8 @@ public class AdmissionsApplicationController {
     return summary;
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_CONFIRM", name = "Confirm applications")
   @PostMapping("/{applicationId}/review")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_CONFIRM')")
   public ApplicationSummary moveToReview(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -158,8 +171,8 @@ public class AdmissionsApplicationController {
         applicationId, profile.user().id(), request.reason());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_CONFIRM", name = "Confirm applications")
   @PostMapping("/{applicationId}/return-to-draft")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_CONFIRM')")
   public ApplicationSummary returnToDraft(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,

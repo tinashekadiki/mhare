@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
 
+// ADR-0023: roles are composed, approved, and assigned in Roles and access; the classic
+// Roles and permissions tab stays for reference only.
+const classicRbacEditable = false;
+
 definePageMeta({
   layout: "dashboard",
   requiredAnyPermissions: [
@@ -968,7 +972,6 @@ const drawerSubmitDisabled = computed(() => {
         return !userIdentityStepComplete() || !userAccessStepComplete();
       }
       return (
-        !userForm.username.trim() ||
         !userForm.email.trim() ||
         !userForm.displayName.trim() ||
         !userAccessAssignmentsComplete()
@@ -1536,7 +1539,7 @@ function userProvisioningRoleNeedsScope(assignment: UserAccessDraft) {
 }
 
 function userIdentityStepComplete() {
-  return Boolean(userForm.username.trim() && userForm.email.trim() && userForm.displayName.trim());
+  return Boolean(userForm.email.trim() && userForm.displayName.trim());
 }
 
 function roleProvidesUsableAccess(roleId: string) {
@@ -1899,9 +1902,10 @@ function profilePayload() {
 
 async function saveUser() {
   const editingExistingUser = Boolean(userForm.id);
+  const emailUsername = userForm.email.trim().toLowerCase();
   const body = {
-    username: userForm.username,
-    email: userForm.email,
+    username: emailUsername,
+    email: emailUsername,
     displayName: userForm.displayName,
     phoneNumber: userForm.phoneNumber,
     status: userForm.status,
@@ -1918,8 +1922,8 @@ async function saveUser() {
       {
         method: "POST",
         body: {
-          username: userForm.username,
-          email: userForm.email,
+          username: emailUsername,
+          email: emailUsername,
           displayName: userForm.displayName,
           phoneNumber: userForm.phoneNumber,
           roleAssignments: userAccessDrafts.value.map((assignment) => ({
@@ -2730,6 +2734,13 @@ function rowAction(
         </section>
 
         <section v-if="activeTab === 'rbac'" class="space-y-4">
+          <UAlert
+            color="primary"
+            variant="soft"
+            icon="i-lucide-key-round"
+            title="Roles are managed in Roles and access"
+            description="This view is read-only. Compose roles from permissions, approve them, and assign them under Core and Identity → Roles and access."
+          />
           <UTabs
             v-model="activeRbacDataset"
             :items="rbacDatasets"
@@ -2745,7 +2756,7 @@ function rowAction(
             :record-count="roles.length"
           >
             <template #actions>
-              <UButton
+              <UButton v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Create role"
                 color="primary"
@@ -2758,15 +2769,7 @@ function rowAction(
               :total="tableTotal(roles as unknown as Record<string, unknown>[], roleTableState)"
               :state="roleTableState"
               :loading="loading"
-              :row-actions="[
-                { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
-                {
-                  id: 'delete',
-                  label: 'Delete',
-                  icon: 'i-lucide-x-circle',
-                  tone: 'error',
-                },
-              ]"
+              :row-actions="[]"
               @update:state="roleTableState = $event"
               @row-action="rowAction($event, { edit: editRole, delete: deleteRole })"
             />
@@ -2779,7 +2782,7 @@ function rowAction(
             :record-count="permissions.length"
           >
             <template #actions>
-              <UButton
+              <UButton v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Create permission"
                 color="primary"
@@ -2799,15 +2802,7 @@ function rowAction(
               "
               :state="permissionTableState"
               :loading="loading"
-              :row-actions="[
-                { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
-                {
-                  id: 'delete',
-                  label: 'Delete',
-                  icon: 'i-lucide-x-circle',
-                  tone: 'error',
-                },
-              ]"
+              :row-actions="[]"
               @update:state="permissionTableState = $event"
               @row-action="
                 rowAction($event, {
@@ -2825,7 +2820,7 @@ function rowAction(
             :record-count="rolePermissions.length"
           >
             <template #actions>
-              <EmhareGuidedActionButton
+              <EmhareGuidedActionButton v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Grant permission"
                 color="primary"
@@ -2855,14 +2850,7 @@ function rowAction(
               "
               :state="grantTableState"
               :loading="loading"
-              :row-actions="[
-                {
-                  id: 'revoke',
-                  label: 'Revoke',
-                  icon: 'i-lucide-x-circle',
-                  tone: 'error',
-                },
-              ]"
+              :row-actions="[]"
               @update:state="grantTableState = $event"
               @row-action="rowAction($event, { revoke: revokeGrantRow })"
             />
@@ -2877,7 +2865,7 @@ function rowAction(
             :record-count="assignments.length"
           >
             <template #actions>
-              <EmhareGuidedActionButton
+              <EmhareGuidedActionButton v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Assign role"
                 color="primary"
@@ -2913,14 +2901,7 @@ function rowAction(
               "
               :state="assignmentTableState"
               :loading="loading"
-              :row-actions="[
-                {
-                  id: 'expire',
-                  label: 'Expire assignment',
-                  icon: 'i-lucide-x-circle',
-                  tone: 'error',
-                },
-              ]"
+              :row-actions="[]"
               @update:state="assignmentTableState = $event"
               @row-action="rowAction($event, { expire: expireAssignmentRow })"
             >
@@ -3927,15 +3908,9 @@ function rowAction(
                 />
                 <EmhareFormSection
                   title="User identity"
-                  description="Existing Keycloak users are linked by exact username and email. Otherwise, a new identity is created."
+                  description="The email is the username the person signs in with. Existing Keycloak users are linked by email; otherwise a new identity is created."
                   icon="i-lucide-user-round"
                 >
-                  <EmhareFormField
-                    v-model="userForm.username"
-                    name="username"
-                    label="Username"
-                    required
-                  />
                   <EmhareFormField
                     v-model="userForm.email"
                     type="email"
@@ -4070,7 +4045,7 @@ function rowAction(
                     {{ userForm.displayName }}
                   </p>
                   <p class="mt-1 text-sm text-muted">
-                    {{ userForm.username }} · {{ userForm.email }}
+                    {{ userForm.email }}
                   </p>
                   <p v-if="userForm.phoneNumber" class="mt-1 text-sm text-muted">
                     {{ userForm.phoneNumber }}
@@ -4117,13 +4092,6 @@ function rowAction(
                 description="Update the local profile while Keycloak continues to govern sign-in credentials."
                 icon="i-lucide-user-round"
               >
-                <EmhareFormField
-                  v-model="userForm.username"
-                  name="username"
-                  label="Username"
-                  required
-                  readonly
-                />
                 <EmhareFormField
                   v-model="userForm.email"
                   type="email"

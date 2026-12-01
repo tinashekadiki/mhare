@@ -83,9 +83,9 @@ class AdmissionsRollingWorkflowControllerOfferTest {
     var security =
         AdmissionsRollingWorkflowController.class
             .getMethod("recheckVerification", Authentication.class, UUID.class)
-            .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
-    org.junit.jupiter.api.Assertions.assertTrue(
-        security.value().contains("ADMISSIONS_APPLICATION_REVIEW"));
+            .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class);
+    org.junit.jupiter.api.Assertions.assertEquals(
+        "ADMISSIONS_APPLICATION_REVIEW", security.value());
   }
 
   private AdmissionsRollingWorkflowController controller(

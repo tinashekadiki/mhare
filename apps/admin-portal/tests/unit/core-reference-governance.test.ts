@@ -284,8 +284,11 @@ const datasets = [
   },
 ];
 
+// ADR-0023: classic roles and permissions are read-only; they are managed in Roles and access.
+const editableDatasets = datasets.filter((scenario) => scenario.tab !== "RBAC");
+
 describe("Core reference and access governance", () => {
-  it.each(datasets)(
+  it.each(editableDatasets)(
     "creates $dataset through its public form and correct service boundary",
     async (scenario) => {
       await render();
@@ -303,7 +306,7 @@ describe("Core reference and access governance", () => {
       expect(showSuccess).toHaveBeenCalled();
     },
   );
-  it.each(datasets)("edits $dataset without changing its identity", async (scenario) => {
+  it.each(editableDatasets)("edits $dataset without changing its identity", async (scenario) => {
     await render();
     await navigate(scenario.tab, scenario.dataset);
     await clickButton(wrapper, "Edit");
@@ -315,7 +318,7 @@ describe("Core reference and access governance", () => {
       expect.objectContaining({ method: legacyUpsert ? "POST" : "PUT" }),
     );
   });
-  it.each(datasets)(
+  it.each(editableDatasets)(
     "confirms soft deletion of $dataset and preserves qualification versions",
     async (scenario) => {
       await render();
@@ -336,7 +339,7 @@ describe("Core reference and access governance", () => {
       });
     },
   );
-  it.each(datasets)("resets $dataset forms when cancelled", async (scenario) => {
+  it.each(editableDatasets)("resets $dataset forms when cancelled", async (scenario) => {
     await render();
     await navigate(scenario.tab, scenario.dataset);
     await clickButton(wrapper, "Edit");
@@ -372,44 +375,14 @@ describe("Core reference and access governance", () => {
       method: "DELETE",
     });
   });
-  it("grants and revokes a permission for the selected role", async () => {
+  it("shows classic roles and permissions read-only, pointing to Roles and access", async () => {
     await render();
+    await navigate("RBAC", "Roles");
+    expect(wrapper.text()).toContain("Roles are managed in Roles and access");
+    expect(wrapper.text()).not.toContain("Create role");
+    expect(wrapper.text()).not.toContain("Edit");
     await navigate("RBAC", "Role grants");
-    await clickButton(wrapper, "Grant permission");
-    await setField(wrapper, "Permission", "permission");
-    await clickButton(wrapper, "Grant permission", 1);
-    expect(context.request).toHaveBeenCalledWith("/api/core/roles/role/permissions", {
-      method: "POST",
-      body: { permissionId: "permission" },
-    });
-    confirmAction.mockResolvedValueOnce(false);
-    await clickButton(wrapper, "Revoke");
-    await clickButton(wrapper, "Revoke");
-    expect(context.request).toHaveBeenCalledWith("/api/core/roles/role/permissions/permission", {
-      method: "DELETE",
-    });
-  });
-  it("requires scope for academic assignments and removes it when switching to a system role", async () => {
-    await render();
-    await navigate("RBAC", "User assignments");
-    await clickButton(wrapper, "Assign role");
-    await setField(wrapper, "Role", "academic");
-    expect(wrapper.get('[role="dialog"] button').attributes("disabled")).toBeDefined();
-    await setField(wrapper, "Academic unit", "unit");
-    await setField(wrapper, "Role", "role");
-    await setField(wrapper, "Starts at", "2026-09-01");
-    await clickButton(wrapper, "Assign role", 1);
-    expect(context.request).toHaveBeenCalledWith("/api/core/users/user/role-assignments", {
-      method: "POST",
-      body: { roleId: "role", academicUnitId: undefined, startsAt: "2026-09-01" },
-    });
-    confirmAction.mockResolvedValueOnce(false);
-    await clickButton(wrapper, "Expire assignment");
-    await clickButton(wrapper, "Expire assignment");
-    expect(context.request).toHaveBeenCalledWith(
-      "/api/core/users/user/role-assignments/assignment",
-      { method: "DELETE" },
-    );
+    expect(wrapper.text()).not.toContain("Grant permission");
   });
   it("filters and sorts displayed records while retaining the matching total", async () => {
     await render();
@@ -424,7 +397,7 @@ describe("Core reference and access governance", () => {
   });
   it("keeps a failed save open and reports backend errors", async () => {
     await render();
-    await navigate("RBAC", "Roles");
+    await navigate(editableDatasets[0]!.tab, editableDatasets[0]!.dataset);
     await clickButton(wrapper, "Edit");
     context.request.mockRejectedValueOnce(new Error("Version conflict"));
     await clickButton(wrapper, "Save record");

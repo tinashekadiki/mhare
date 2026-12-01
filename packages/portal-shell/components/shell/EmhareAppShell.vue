@@ -23,6 +23,8 @@ const props = withDefaults(
     notifications?: EmhareNotification[];
     userName?: string;
     userEmail?: string;
+    /** When set, the user menu links to the signed-in user's own profile page. */
+    profileTo?: string;
     requireAuthentication?: boolean;
   }>(),
   {
@@ -39,6 +41,7 @@ const props = withDefaults(
     notifications: () => [],
     userName: "Operator",
     userEmail: "",
+    profileTo: undefined,
     requireAuthentication: true,
   },
 );
@@ -246,6 +249,9 @@ const periodItems = computed(() => {
 
 const userMenuItems = computed(() => [
   [{ label: props.userName, description: props.userEmail || "Signed in", disabled: true }],
+  ...(props.profileTo
+    ? [[{ label: "My profile", icon: "i-lucide-circle-user-round", to: props.profileTo }]]
+    : []),
   [{ label: "Sign out", icon: "i-lucide-log-out", onSelect: () => emit("logout") }],
 ]);
 

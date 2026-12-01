@@ -137,6 +137,8 @@ beforeEach(() => {
       status: "ACTIVE",
       programmeLevelCode: "UG",
       applicantCategoryCode: "LOCAL",
+      transactionCurrencyCode: "USD",
+      totalTransactionAmount: 25,
     },
     { id: "retired", code: "OLD", name: "Old fee", feeContext: "APPLICATION", status: "RETIRED" },
     { id: "tuition", code: "TUITION", name: "Tuition", feeContext: "TUITION", status: "ACTIVE" },
@@ -149,7 +151,7 @@ beforeEach(() => {
         : records[0];
     if (path.endsWith("route-configuration")) return configuration;
     if (path === "/api/admissions/application-types") return records;
-    if (path === "/api/finance/fee-structures") return { structures: fees };
+    if (path === "/api/admissions/application-fee-structures") return { structures: fees };
     throw new Error(`Unexpected request ${path}`);
   });
 });
@@ -183,6 +185,20 @@ async function routeReason() {
 }
 
 describe("application-type governance through public form controls", () => {
+  it("still lists application types when Finance fee options cannot be loaded", async () => {
+    const listTypes = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path === "/api/admissions/application-fee-structures") {
+        throw new Error("Finance unavailable");
+      }
+      return listTypes(path, options);
+    });
+    await render();
+    expect(wrapper.text()).toContain("Application types: 2");
+    expect(wrapper.text()).not.toContain("Application types unavailable");
+    expect(context.request).not.toHaveBeenCalledWith("/api/finance/fee-structures");
+  });
+
   it("renders counts, fee snapshots, requirements and combined status/search filters", async () => {
     records.push(
       typeFixture({

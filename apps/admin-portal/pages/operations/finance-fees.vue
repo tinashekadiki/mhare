@@ -24,6 +24,15 @@ const { overview: academicOverview, ensureOverview } = useAcademicSetup()
 const { studyPeriodLabel } = useProgrammeStudyPeriod()
 const toast = useToast()
 const { showError } = useEmhareConfirm()
+const auth = useEmhareAuth()
+// ADR-0023: each section and action follows the permission behind it, so an administrator can
+// grant, for example, fee-structure preparation without the rest of the catalogue.
+const can = (permission: string) => auth.isSystemAdministrator.value || auth.hasPermission(permission)
+const canReadStructures = computed(() => can('FINANCE_FEE_STRUCTURE_READ'))
+const canApproveStructures = computed(() => can('FINANCE_FEE_STRUCTURE_APPROVE'))
+const canReadCatalogue = computed(() => can('FINANCE_FEE_CATALOGUE_READ'))
+const canReadDiscounts = computed(() => can('FINANCE_STUDENT_DISCOUNT_READ'))
+const canPrepareStructures = computed(() => can('FINANCE_FEE_STRUCTURE_CREATE'))
 const register = ref<FinanceFeeCatalogueRegister>({ catalogues: [] })
 const structureRegister = ref<FinanceFeeStructureRegister>({ structures: [] })
 const discountRegister = ref<FinanceStudentDiscountRegister>({ discounts: [] })
@@ -94,8 +103,12 @@ const discountCounts = computed(() => ({
 const registerTabs = computed(() => [
   { label: 'Application fees', value: 'application-fees', icon: 'i-lucide-file-check-2', badge: applicationFeeCounts.value.total },
   { label: 'Student fee structures', value: 'structures', icon: 'i-lucide-layers-3', badge: structureCounts.value.total },
-  { label: 'Line-item catalogue', value: 'line-items', icon: 'i-lucide-list-tree', badge: counts.value.total },
-  { label: 'Student discounts', value: 'discounts', icon: 'i-lucide-badge-percent', badge: discountCounts.value.total }
+  ...(canReadCatalogue.value
+    ? [{ label: 'Line-item catalogue', value: 'line-items', icon: 'i-lucide-list-tree', badge: counts.value.total }]
+    : []),
+  ...(canReadDiscounts.value
+    ? [{ label: 'Student discounts', value: 'discounts', icon: 'i-lucide-badge-percent', badge: discountCounts.value.total }]
+    : [])
 ])
 const visibleCatalogues = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -150,16 +163,17 @@ onMounted(load)
 async function load() {
   loading.value = true
   try {
-    const [catalogueResult, structureResult, discountResult, applicantCategoryResult] = await Promise.all([
-      api.request<FinanceFeeCatalogueRegister>('/api/finance/fee-catalogues'),
-      api.request<FinanceFeeStructureRegister>('/api/finance/fee-structures'),
-      api.request<FinanceStudentDiscountRegister>('/api/finance/student-discounts'),
-      api.request<ApplicantCategoryOption[]>('/api/admissions/applications/applicant-categories'),
-      ensureOverview()
+    // Each register loads only for those who may read it; a failure in one must not hide the others.
+    const [structureResult, catalogueResult, discountResult, applicantCategoryResult] = await Promise.all([
+      canReadStructures.value ? api.request<FinanceFeeStructureRegister>('/api/finance/fee-structures') : { structures: [] },
+      canReadCatalogue.value ? api.request<FinanceFeeCatalogueRegister>('/api/finance/fee-catalogues').catch(() => null) : null,
+      canReadDiscounts.value ? api.request<FinanceStudentDiscountRegister>('/api/finance/student-discounts').catch(() => null) : null,
+      api.request<ApplicantCategoryOption[]>('/api/admissions/applications/applicant-categories').catch(() => []),
+      Promise.resolve(ensureOverview()).catch(() => undefined)
     ])
-    register.value = catalogueResult
     structureRegister.value = structureResult
-    discountRegister.value = discountResult
+    if (catalogueResult) register.value = catalogueResult
+    if (discountResult) discountRegister.value = discountResult
     applicantCategories.value = applicantCategoryResult
   } catch (error) {
     await showError('Fee catalogue register could not be loaded', api.errorMessage(error))
@@ -447,10 +461,10 @@ function toggleStructureDetails(structureId: string, open: boolean) {
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" aria-label="Refresh" :loading="loading" @click="load"><span class="hidden sm:inline">Refresh</span></UButton>
-          <UButton v-if="activeRegisterTab === 'application-fees'" icon="i-lucide-file-plus-2" aria-label="Configure application fee" @click="openStructureDrawer('APPLICATION')"><span class="hidden sm:inline">Configure application fee</span></UButton>
+          <UButton v-if="activeRegisterTab === 'application-fees' && canPrepareStructures" icon="i-lucide-file-plus-2" aria-label="Configure application fee" @click="openStructureDrawer('APPLICATION')"><span class="hidden sm:inline">Configure application fee</span></UButton>
           <UButton v-else-if="activeRegisterTab === 'line-items'" icon="i-lucide-list-plus" aria-label="New line definition" @click="openCatalogueModal"><span class="hidden sm:inline">New line definition</span></UButton>
           <UButton v-else-if="activeRegisterTab === 'discounts'" icon="i-lucide-badge-percent" aria-label="New student discount" @click="openDiscountDrawer"><span class="hidden sm:inline">New student discount</span></UButton>
-          <UButton v-else icon="i-lucide-plus" aria-label="New student fee structure" @click="openStructureDrawer('ACADEMIC')"><span class="hidden sm:inline">New student fee structure</span></UButton>
+          <UButton v-else-if="activeRegisterTab === 'structures' && canPrepareStructures" icon="i-lucide-plus" aria-label="New student fee structure" @click="openStructureDrawer('ACADEMIC')"><span class="hidden sm:inline">New student fee structure</span></UButton>
         </template>
       </UDashboardNavbar>
       <UDashboardToolbar>
@@ -520,9 +534,9 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                     <div><p class="text-xs uppercase text-muted">Posting</p><p class="mt-1 font-medium">{{ structure.lines[0]?.receivableAccountCode }} → {{ structure.lines[0]?.revenueAccountCode }}</p></div>
                   </div>
                   <div class="mt-4 flex flex-wrap justify-end gap-2">
-                    <UButton v-if="structure.status === 'DRAFT'" label="Verify and activate" icon="i-lucide-stamp" :loading="operatingId === structure.id" :disabled="structureHasUnratedLines(structure)" @click="moveStructure(structure, 'activate')" />
+                    <UButton v-if="canApproveStructures && structure.status === 'DRAFT'" label="Verify and activate" icon="i-lucide-stamp" :loading="operatingId === structure.id" :disabled="structureHasUnratedLines(structure)" @click="moveStructure(structure, 'activate')" />
                     <UButton v-else-if="structure.status === 'ACTIVE'" label="Link to application types" icon="i-lucide-arrow-right" color="neutral" variant="outline" to="/operations/application-types" />
-                    <UButton v-if="structure.status === 'ACTIVE'" label="Retire" color="neutral" variant="ghost" :loading="operatingId === structure.id" @click="moveStructure(structure, 'retire')" />
+                    <UButton v-if="canApproveStructures && structure.status === 'ACTIVE'" label="Retire" color="neutral" variant="ghost" :loading="operatingId === structure.id" @click="moveStructure(structure, 'retire')" />
                   </div>
                 </UCard>
                 <EmhareFeedbackState v-if="!loading && !applicationFeeStructures.length" state="empty" title="No application fees configured" description="Configure the first fee by programme level. Add category-specific fees only when the amount differs." />
@@ -567,8 +581,8 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                   </div>
                 </div>
                 <div class="flex flex-wrap items-start justify-end gap-2">
-                  <UButton v-if="structure.status === 'DRAFT'" label="Verify and activate" icon="i-lucide-stamp" size="sm" :loading="operatingId === structure.id" :disabled="structureHasUnratedLines(structure)" @click="moveStructure(structure, 'activate')" />
-                  <UButton v-if="structure.status === 'ACTIVE'" label="Retire" color="neutral" variant="outline" size="sm" :loading="operatingId === structure.id" @click="moveStructure(structure, 'retire')" />
+                  <UButton v-if="canApproveStructures && structure.status === 'DRAFT'" label="Verify and activate" icon="i-lucide-stamp" size="sm" :loading="operatingId === structure.id" :disabled="structureHasUnratedLines(structure)" @click="moveStructure(structure, 'activate')" />
+                  <UButton v-if="canApproveStructures && structure.status === 'ACTIVE'" label="Retire" color="neutral" variant="outline" size="sm" :loading="operatingId === structure.id" @click="moveStructure(structure, 'retire')" />
                 </div>
               </div>
               <UCollapsible

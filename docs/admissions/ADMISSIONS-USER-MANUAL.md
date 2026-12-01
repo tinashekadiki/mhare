@@ -4,7 +4,7 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Version: 1.1 (11 November 2026), tested against the local Docker runtime (`make up-docker`)
+Version: 1.2 (1 December 2026), tested against the local Docker runtime (`make up-docker`)
 
 ## Revision history
 
@@ -12,6 +12,7 @@ Every change to this manual, or to the system behaviour it describes, gets a row
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.2 | 1 Dec 2026 | Tinashe D | A.3 updated for ADR-0023:<br/>• staff sign in with their **email**, which is also their username (the wizard no longer asks for a username);<br/>• roles are composed from permissions, approved and assigned in **Roles and access**; the classic RBAC tab is read-only;<br/>• the admin menu and Operations dashboard only show what the signed-in user can open.<br/>Added the companion [test script](../testing/ADMISSIONS-TEST-SCRIPT.md). |
 | 1.1 | 11 Nov 2026 | Tinashe D | Rewrote Part A as a from-scratch installation and configuration guide (A.0–A.13):<br/>• reset of the local databases;<br/>• first administrator in Keycloak;<br/>• table of what a fresh install seeds and what it doesn't;<br/>• one section per setup screen with exact values: institution profile, staff, academic structure, calendar, programme levels and types, modules, programmes and curricula, application fee, application route, requirement sets, intake wizard;<br/>• a final checklist.<br/>Added 21 setup screenshots (S05–S08, S10–S13, S20–S24, S30–S35, S40–S41). |
 | 1.0 | 11 Nov 2026 | Tinashe D | First edition. End-to-end admissions test from application to acceptance:<br/>• scenarios S-1 (accepted offer, student R260001E) and S-2 (ineligible choice, declined offer);<br/>• user manual Parts B–G with screenshots;<br/>• defects F-1 to F-7 fixed with tests (section 11);<br/>• open issues O-1 to O-18 (section 12);<br/>• README background service credentials section. |
 
@@ -182,11 +183,11 @@ Select **Save record**.
 
 ### A.3 Staff accounts and roles (System admin)
 
-The seeded roles are listed under **Core Identity → RBAC → Roles**. You don't need to create roles for admissions.
+The seeded roles (System Admin, Admissions Officer, Finance Officer, Academic Unit Staff …) are ready to use; you don't need to create roles for admissions. To give someone an extra duty — for example letting Admissions officers prepare application fee structures — compose a role from permissions in **Core and Identity → Roles and access**, approve it and assign it (ADR-0023). The **Core Identity → RBAC** tab is read-only.
 
 ![Roles](images/S08-rbac-roles.jpg)
 
-Create the staff accounts with **Core Identity → Users → Create user** (*Provision user access* wizard):
+Create the staff accounts with **Core Identity → Users → Create user** (*Provision user access* wizard). Enter the person's **email** — it is also the username they sign in with:
 
 ![Provision user – identity](images/A04-core-provision-user-identity.jpg)
 ![Provision user – role](images/A05-core-provision-user-role.jpg)

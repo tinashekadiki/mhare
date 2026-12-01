@@ -105,6 +105,19 @@ public class AuthorizationKeycloakSyncDispatcher {
             subject.keycloakUserId(),
             stringValue(payload, "roleCode"));
       }
+      case "UPSERT_PERMISSION_ROLE" ->
+          projectionPort.upsertPermissionRole(
+              stringValue(payload, "permissionCode"),
+              stringValue(payload, "name"),
+              stringValue(payload, "description"));
+      case "SET_ROLE_PERMISSIONS" -> {
+        Object codes = payload.get("permissionCodes");
+        java.util.Set<String> permissionCodes = new java.util.LinkedHashSet<>();
+        if (codes instanceof java.util.Collection<?> values) {
+          values.forEach(value -> permissionCodes.add(String.valueOf(value)));
+        }
+        projectionPort.setRolePermissions(stringValue(payload, "roleCode"), permissionCodes);
+      }
       default -> throw new IllegalStateException("Unknown Keycloak projection action.");
     }
   }

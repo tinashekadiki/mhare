@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +25,9 @@ import zw.ac.uz.emhare.admissions.application.SelectionRoundSummary;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /**
  * @author Tinashe K
@@ -43,14 +45,20 @@ public class AdmissionsSelectionOfferController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/application-types")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public List<ApplicationTypeSummary> applicationTypes() {
     return workflowService.listApplicationTypes();
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/application-types")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationTypeSummary createApplicationType(
       @Valid @RequestBody CreateApplicationTypeRequest request) {
@@ -65,8 +73,11 @@ public class AdmissionsSelectionOfferController {
         request.active());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/application-types/{applicationTypeId}")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public ApplicationTypeSummary updateApplicationType(
       @PathVariable("applicationTypeId") UUID applicationTypeId,
       @Valid @RequestBody UpdateApplicationTypeRequest request) {
@@ -83,14 +94,17 @@ public class AdmissionsSelectionOfferController {
         request.expectedVersion());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/requirement-sets")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public List<AdmissionRequirementSetSummary> requirementSets() {
     return workflowService.listRequirementSets();
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/requirement-sets")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   @ResponseStatus(HttpStatus.CREATED)
   public AdmissionRequirementSetSummary createRequirementSet(
       @Valid @RequestBody CreateAdmissionRequirementSetRequest request) {
@@ -150,46 +164,58 @@ public class AdmissionsSelectionOfferController {
                 .toList());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/requirement-sets/{requirementSetId}/approve")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public AdmissionRequirementSetSummary approveRequirementSet(
       Authentication authentication, @PathVariable("requirementSetId") UUID requirementSetId) {
     return workflowService.approveRequirementSet(
         requirementSetId, currentUser(authentication).user().id());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_ACADEMIC_REVIEW_RELEASE",
+      name = "Release academic reviews")
   @GetMapping("/selection-rounds")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_ACADEMIC_REVIEW_RELEASE')")
   public List<SelectionRoundSummary> selectionRounds() {
     return workflowService.listSelectionRounds();
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/selection-rounds/{selectionRoundId}/decisions")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public List<SelectionDecisionSummary> selectionDecisions(
       @PathVariable("selectionRoundId") UUID selectionRoundId) {
     return workflowService.listSelectionDecisions(selectionRoundId);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/offer-batches")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public List<OfferBatchSummary> offerBatches() {
     return workflowService.listOfferBatches();
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_MANAGE",
+      name = "Manage admission offers",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/offers")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_OFFER_MANAGE')")
   public List<AdmissionOfferSummary> offers() {
     return workflowService.listOffers();
   }
 
+  @SelfServiceEndpoint
   @GetMapping("/offers/mine")
   public List<AdmissionOfferSummary> myOffers(Authentication authentication) {
     return workflowService.listApplicantOffers(currentUser(authentication).user().id());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/offers/{offerId}/conditions/{conditionId}/resolve")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public AdmissionOfferSummary resolveOfferCondition(
       Authentication authentication,
       @PathVariable UUID offerId,
@@ -203,8 +229,8 @@ public class AdmissionsSelectionOfferController {
         currentUser(authentication).user().id());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/offers/{offerId}/withdraw")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public AdmissionOfferSummary withdrawOffer(
       Authentication authentication,
       @PathVariable UUID offerId,
@@ -213,13 +239,14 @@ public class AdmissionsSelectionOfferController {
         offerId, request.reason(), currentUser(authentication).user().id());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/offers/{offerId}/expire")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public AdmissionOfferSummary expireOffer(
       Authentication authentication, @PathVariable UUID offerId) {
     return workflowService.expireOffer(offerId, currentUser(authentication).user().id());
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/offers/{offerId}/response")
   public AdmissionOfferSummary respondToOffer(
       Authentication authentication,

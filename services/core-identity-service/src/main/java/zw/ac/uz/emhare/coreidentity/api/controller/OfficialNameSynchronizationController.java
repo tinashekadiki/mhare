@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.coreidentity.api.model.SynchronizeOfficialNameRequest;
 import zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService;
 import zw.ac.uz.emhare.coreidentity.rbac.OfficialNameSynchronizationService;
@@ -34,10 +35,10 @@ public class OfficialNameSynchronizationController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @PutMapping("/{userId}/official-name")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW') or "
-          + "@coreRbac.has(authentication, 'CORE_USER_MANAGE')")
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_CORE_USER_MANAGE')")
+  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "CORE_USER_MANAGE"})
+  @PutMapping("/{userId}/official-name")
   public OfficialNameSynchronizationSummary synchronizeOfficialName(
       Authentication authentication,
       @PathVariable("userId") UUID userId,

@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.academicsetup.api.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,11 +18,12 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicRegistrationRuleModels.Mo
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicRegistrationRuleModels.VersionedApproval;
 import zw.ac.uz.emhare.academicsetup.application.AcademicRegistrationRuleAdministrationService;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Operator API for governed registration requirements and offerings. @author Tinashe K */
 @RestController
 @RequestMapping("/api/academic/registration-rules")
-@PreAuthorize("@academicSetupRbac.has(authentication, 'ACADEMIC_REGISTRATION_RULE_READ')")
 public class AcademicRegistrationRuleController {
   private final AcademicRegistrationRuleAdministrationService service;
   private final EmhareCurrentUserResolver currentUserResolver;
@@ -35,20 +35,29 @@ public class AcademicRegistrationRuleController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_READ",
+      name = "Academic registration rule read")
   @GetMapping("/requirements")
   public List<ModuleRequirementSummary> requirements(@RequestParam UUID programmeVersionId) {
     return service.requirements(programmeVersionId);
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_MANAGE",
+      name = "Academic registration rule manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/requirements")
-  @PreAuthorize("@academicSetupRbac.has(authentication, 'ACADEMIC_REGISTRATION_RULE_MANAGE')")
   public ModuleRequirementSummary createRequirement(
       @Valid @RequestBody CreateModuleRequirement command) {
     return service.createRequirement(command);
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_APPROVE",
+      name = "Academic registration rule approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/requirements/{requirementId}/activate")
-  @PreAuthorize("@academicSetupRbac.has(authentication, 'ACADEMIC_REGISTRATION_RULE_APPROVE')")
   public ModuleRequirementSummary activateRequirement(
       @PathVariable UUID requirementId,
       @Valid @RequestBody VersionedApproval command,
@@ -57,21 +66,30 @@ public class AcademicRegistrationRuleController {
         requirementId, command.expectedVersion(), actorUserId(authentication));
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_READ",
+      name = "Academic registration rule read")
   @GetMapping("/offerings")
   public List<ModuleOfferingPolicySummary> offerings(
       @RequestParam UUID academicPeriodId, @RequestParam UUID programmeVersionId) {
     return service.offerings(academicPeriodId, programmeVersionId);
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_MANAGE",
+      name = "Academic registration rule manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/offerings")
-  @PreAuthorize("@academicSetupRbac.has(authentication, 'ACADEMIC_REGISTRATION_RULE_MANAGE')")
   public ModuleOfferingPolicySummary createOffering(
       @Valid @RequestBody CreateModuleOfferingPolicy command) {
     return service.createOffering(command);
   }
 
+  @RequiresPermission(
+      value = "ACADEMIC_REGISTRATION_RULE_APPROVE",
+      name = "Academic registration rule approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/offerings/{offeringId}/activate")
-  @PreAuthorize("@academicSetupRbac.has(authentication, 'ACADEMIC_REGISTRATION_RULE_APPROVE')")
   public ModuleOfferingPolicySummary activateOffering(
       @PathVariable UUID offeringId,
       @Valid @RequestBody VersionedApproval command,

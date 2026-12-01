@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +17,8 @@ import zw.ac.uz.emhare.admissions.application.ApplicantIdentityNameCorrectionSer
 import zw.ac.uz.emhare.admissions.application.IdentityNameCorrectionSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.OfficialNameSynchronizationRequest;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Applicant review and staff decision endpoints for identity-name mismatches. @author Tinashe K */
 @RestController
@@ -34,6 +35,7 @@ public class ApplicantIdentityNameCorrectionController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/identity-name-correction/ocr-reading")
   public IdentityNameCorrectionSummary reviewOcrReading(
       Authentication authentication,
@@ -49,6 +51,7 @@ public class ApplicantIdentityNameCorrectionController {
         request.lastName());
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/identity-name-correction/request")
   public IdentityNameCorrectionSummary requestOfficialNameCorrection(
       Authentication authentication,
@@ -65,8 +68,8 @@ public class ApplicantIdentityNameCorrectionController {
         request.reason());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/identity-name-corrections/{correctionId}/approve")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public IdentityNameCorrectionSummary approve(
       Authentication authentication,
       @PathVariable("correctionId") UUID correctionId,
@@ -88,8 +91,8 @@ public class ApplicantIdentityNameCorrectionController {
         correctionId, staffProfile.user().id(), request.reason());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/identity-name-corrections/{correctionId}/reject")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public IdentityNameCorrectionSummary reject(
       Authentication authentication,
       @PathVariable("correctionId") UUID correctionId,

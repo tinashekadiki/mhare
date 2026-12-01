@@ -12,9 +12,19 @@ spring:
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
 
 emhare:
+  permissions:
+    # Core's own permissions keep the existing CORE capability codes.
+    service-code: CORE
+    # ADR-0023: every controller method declares its permission, so Core may register the
+    # whole manifest (a partial one would retire capabilities that are not yet annotated).
+    manifest-complete: true
   authorization:
+    # ADR-0023: one system administrator may approve their own role and assignment changes.
+    allow-self-approval: ${AUTHORIZATION_ALLOW_SELF_APPROVAL:true}
     keycloak:
       projection-client-id: ${AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID:emhare-authorization}
+      # ADR-0023: permission roles live on their own client so they never reach tokens.
+      permission-client-id: ${AUTHORIZATION_KEYCLOAK_PERMISSION_CLIENT_ID:emhare-permissions}
       dispatch-interval-ms: ${AUTHORIZATION_KEYCLOAK_DISPATCH_INTERVAL_MS:2000}
       reconcile-interval-ms: ${AUTHORIZATION_KEYCLOAK_RECONCILE_INTERVAL_MS:300000}
   identity-provisioning:
