@@ -1,14 +1,14 @@
+import { gatewayFetch } from "@emhare/portal-shell/utils/gateway";
+
 export function useEmhareApi() {
   const auth = useEmhareAuth();
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  const apiBase = env?.NUXT_PUBLIC_API_BASE ?? env?.VITE_EMHARE_API_BASE ?? "http://localhost:8080";
 
   async function request<T>(path: string, options: Parameters<typeof $fetch<T>>[1] = {}) {
     if (!auth.accessToken.value) {
       await auth.requireUser();
     }
     try {
-      return await $fetch<T>(`${apiBase}${path}`, {
+      return await gatewayFetch<T>(path, {
         ...options,
         headers: {
           ...(options?.headers as Record<string, string> | undefined),

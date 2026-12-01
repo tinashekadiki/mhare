@@ -54,7 +54,58 @@ try {
     await page.waitForURL(metadata.authorization_endpoint + "**");
   }
   assert.deepEqual([...escapedPaths], []);
-  console.log("Public home, API, portal links and three PKCE callback requests passed.");
+  const staff = await browser.newPage({ serviceWorkers: "block" });
+  const clientId = process.env.EMHARE_WEB_CLIENT_ID ?? "emhare-web";
+  await staff.addInitScript(
+    ({ issuer, clientId }) => {
+      localStorage.setItem(
+        `oidc.user:${issuer}:${clientId}`,
+        JSON.stringify({
+          access_token: "portal-routing-fixture",
+          token_type: "Bearer",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          profile: { sub: "portal-routing-fixture" },
+        }),
+      );
+    },
+    { issuer, clientId },
+  );
+  const authenticatedPaths = new Set();
+  await staff.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.headers().authorization !== "Bearer portal-routing-fixture")
+      return route.continue();
+    const url = new URL(request.url());
+    authenticatedPaths.add(url.origin + url.pathname);
+    if (url.pathname.endsWith("/api/core/me")) {
+      return route.fulfill({
+        json: {
+          user: { displayName: "Portal test operator" },
+          roleAssignments: [],
+          operationalAccess: true,
+          effectivePermissionCodes: [],
+          realmRoles: [],
+        },
+      });
+    }
+    return route.fulfill({ status: 403, json: { detail: "No fixture permissions" } });
+  });
+  const profileRequest = staff.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith("/api/core/me"),
+  );
+  const [requestedProfile] = await Promise.all([
+    profileRequest,
+    staff.goto(new URL("staff/", mount).href, { waitUntil: "domcontentloaded" }),
+  ]);
+  assert.equal(requestedProfile.url(), new URL("api/core/me", mount).href);
+  await staff
+    .getByRole("heading", { name: "Operations", exact: true })
+    .first()
+    .waitFor({ state: "attached" });
+  for (const url of authenticatedPaths) assert.ok(url.startsWith(new URL("api/", mount).href), url);
+  console.log(
+    "Public home, API, portal links, three PKCE callbacks and mounted staff API requests passed.",
+  );
 } finally {
   await browser.close();
 }

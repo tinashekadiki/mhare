@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gatewayFetch } from "@emhare/portal-shell/utils/gateway";
 definePageMeta({ public: true, layout: false });
 
 type ReferenceRequest = {
@@ -14,9 +15,6 @@ type ReferenceRequest = {
 
 const route = useRoute();
 const api = useEmhareApi();
-const environment = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-const publicApiBaseUrl =
-  environment?.NUXT_PUBLIC_API_BASE ?? environment?.VITE_EMHARE_API_BASE ?? "http://localhost:8080";
 const { showError } = useEmhareConfirm();
 const loading = ref(true);
 const submitting = ref(false);
@@ -51,8 +49,8 @@ async function loadReferenceRequest() {
   loading.value = true;
   loadError.value = "";
   try {
-    referenceRequest.value = await $fetch<ReferenceRequest>(
-      `${publicApiBaseUrl}/api/admissions/referee-references/${encodeURIComponent(token.value)}`,
+    referenceRequest.value = await gatewayFetch<ReferenceRequest>(
+      `/api/admissions/referee-references/${encodeURIComponent(token.value)}`,
     );
   } catch (error) {
     loadError.value = api.errorMessage(error, "This reference request could not be opened.");
@@ -65,8 +63,8 @@ async function submitReference() {
   if (!formComplete.value) return;
   submitting.value = true;
   try {
-    referenceRequest.value = await $fetch<ReferenceRequest>(
-      `${publicApiBaseUrl}/api/admissions/referee-references/${encodeURIComponent(token.value)}`,
+    referenceRequest.value = await gatewayFetch<ReferenceRequest>(
+      `/api/admissions/referee-references/${encodeURIComponent(token.value)}`,
       { method: "POST", body: form },
     );
   } catch (error) {

@@ -1,4 +1,5 @@
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
+import { gatewayFetch } from "@emhare/portal-shell/utils/gateway";
 import type { User, UserManager, UserManagerSettings } from "oidc-client-ts";
 import {
   inferPortalKind,
@@ -359,14 +360,13 @@ export function useEmhareAuth() {
       return null;
     }
     try {
-      currentUserProfile.value = await $fetch<CoreCurrentUserProfile>(
-        `${publicEnv("NUXT_PUBLIC_API_BASE", "http://localhost:8080")}/api/core/me`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken.value}`,
-          },
-        },
-      );
+      const profile = await gatewayFetch<CoreCurrentUserProfile>("/api/core/me", {
+        headers: { Authorization: `Bearer ${accessToken.value}` },
+      });
+      if (!profile?.user || !Array.isArray(profile.roleAssignments)) {
+        throw new Error("The profile service returned an invalid user profile.");
+      }
+      currentUserProfile.value = profile;
       return currentUserProfile.value;
     } catch (error) {
       if (httpStatus(error) === 401) {
