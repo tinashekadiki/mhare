@@ -227,6 +227,12 @@ Then verify the browser flow:
 
 On the **eMhare Test** server, create a Git-backed Docker Compose application for branch `deploy-test`. Set **Base Directory** to `/` and **Docker Compose Location** to `/docker-compose.coolify.yml`. This resource has its own persistent volumes. PostgreSQL initializes the twelve service databases when its volume is empty.
 
+Set the eight service credentials to **Available at Runtime** and clear **Available at Buildtime**. In **Custom Build Command**, enter the following with the application's Coolify UUID in place of `RESOURCE_UUID`. Compose reads harmless values while parsing the build. The default start command reads the real credentials from Coolify.
+
+```sh
+docker compose --env-file infrastructure/coolify/compose-build.env --env-file /artifacts/build-time.env --project-name RESOURCE_UUID build --pull
+```
+
 Assign the domain **only to the `edge` service**. The Events host runs Nginx on ports 80 and 443. In the existing HTTPS server for `events.uz.ac.zw`, redirect the exact path `/mhare` to `/mhare/` and proxy `/mhare/` to `http://127.0.0.1:18081`. Preserve the full request URI by omitting the trailing slash on `proxy_pass`. The Compose file binds the edge port to loopback so only the host can reach it directly. The existing `/` location serves the UZ Events landing page.
 
 The existing Keycloak realm issuer is `https://egate.uz.ac.zw/realms/emhare`. The public client defaults to `emhare-web`. Register the exact HTTPS sign-in redirects under `https://events.uz.ac.zw` for `/mhare/auth/callback`, `/mhare/applicant/auth/callback` and `/mhare/staff/auth/callback`. The web origin is `https://events.uz.ac.zw` and the post-logout redirect is `https://events.uz.ac.zw/mhare/`. The Compose resource uses the external realm. It starts no Keycloak instance and imports no realm data.
