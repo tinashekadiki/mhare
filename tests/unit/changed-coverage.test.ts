@@ -26,6 +26,23 @@ afterEach(() => {
 });
 
 describe("changed coverage input collection", () => {
+  it("counts staged production source that does not exist in the base commit", () => {
+    const repositoryRoot = mkdtempSync(join(tmpdir(), "emhare-added-source-"));
+    temporaryDirectories.push(repositoryRoot);
+    const sourcePath = "packages/example/new-path.ts";
+    mkdirSync(join(repositoryRoot, "packages/example"), { recursive: true });
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=Coverage Test", "-c", "user.email=coverage@example.test", ...args],
+        { cwd: repositoryRoot },
+      );
+    git("init", "--quiet");
+    git("commit", "--quiet", "--allow-empty", "-m", "baseline");
+    writeFileSync(join(repositoryRoot, sourcePath), "export const mounted = true;\n");
+    git("add", sourcePath);
+    expect(collectChangedLines(repositoryRoot, "HEAD").get(sourcePath)).toEqual(new Set([1]));
+  });
   it("collects added lines and ignores deleted-only hunks", () => {
     const changedLines =
       parseUnifiedDiff(`diff --git a/services/example/src/main/java/example/Rule.java b/services/example/src/main/java/example/Rule.java

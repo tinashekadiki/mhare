@@ -366,7 +366,15 @@ function collectFormattedBackendLines(repositoryRoot, baseReference, filePath) {
 }
 
 export function collectChangedLines(repositoryRoot, baseReference) {
-  runGit(repositoryRoot, ["rev-parse", "--verify", `${baseReference}^{commit}`]);
+  const baseFiles = new Set(
+    runGit(repositoryRoot, [
+      "ls-tree",
+      "-r",
+      "-z",
+      "--name-only",
+      `${baseReference}^{commit}`,
+    ]).split("\0"),
+  );
   const diffText = runGit(repositoryRoot, [
     "-c",
     "core.quotePath=false",
@@ -381,7 +389,7 @@ export function collectChangedLines(repositoryRoot, baseReference) {
   const changedLinesByFile = parseWordDiff(diffText);
   for (const filePath of [...changedLinesByFile.keys()]) {
     const absoluteFile = resolve(repositoryRoot, filePath);
-    if (!existsSync(absoluteFile)) continue;
+    if (!existsSync(absoluteFile) || !baseFiles.has(filePath)) continue;
     const semanticChangedLines = isFrontendProductionSource(filePath)
       ? collectFormattedFrontendLines(repositoryRoot, baseReference, filePath)
       : isBackendProductionSource(filePath)

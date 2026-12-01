@@ -2,7 +2,7 @@
 
 import { flushPromises, mount, shallowMount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const recordAuthenticatedRead = vi.fn();
 const home = vi.fn();
@@ -132,6 +132,40 @@ describe("public content pages", () => {
     expect(recordAuthenticatedRead).toHaveBeenCalledWith("publication-1");
   });
 
+  it("keeps important links and featured media inside a mounted public portal", async () => {
+    vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+    try {
+      const kinds = ["NEWS", "EVENT", "CAMPAIGN", "NOTICE", "LINK"];
+      const importantLinks = kinds.map((kind) => ({
+        ...publicItem,
+        kind,
+        slug: kind.toLowerCase(),
+        publicationId: kind,
+        externalUrl: kind === "LINK" ? "https://library.example.org/" : null,
+      }));
+      home.mockResolvedValue({
+        urgentNotices: [],
+        latestNews: [],
+        upcomingEvents: [],
+        importantLinks,
+        featuredCampaign: { ...publicItem, mediaUrl: "/api/communications/public/media/photo" },
+      });
+      const PublicHome = (await import("../../../../apps/student-portal/pages/index.vue")).default;
+      const wrapper = await mountAsync(PublicHome);
+      for (const href of [
+        "/mhare/news/news",
+        "/mhare/events/event",
+        "/mhare/campaigns/campaign",
+        "/mhare/notices/notice",
+        "https://library.example.org/",
+      ]) {
+        expect(wrapper.find(`a[href="${href}"]`).exists()).toBe(true);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("wires each canonical slug page to its public detail component", async () => {
     for (const path of [
       "../../../../apps/student-portal/pages/news/[slug].vue",
@@ -193,4 +227,49 @@ describe("authentication redirect page", () => {
     await flushPromises();
     expect(login).toHaveBeenCalledWith("/");
   });
+});
+
+describe("mounted sign-in returns", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each(["student", "applicant"])(
+    "returns the %s callback to its validated public path",
+    async (portal) => {
+      vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+      const target = "/mhare/" + portal + "/records";
+      const handleCallback = vi.fn().mockResolvedValue(target);
+      vi.stubGlobal("useEmhareAuth", () => ({ handleCallback }));
+      try {
+        const page =
+          portal === "applicant"
+            ? (await import("../../../../apps/applicant-portal/pages/auth/callback.vue")).default
+            : (await import("../../pages/auth/callback.vue")).default;
+        await mountAsync(page);
+        expect(handleCallback).toHaveBeenCalledOnce();
+        expect(navigateTo).toHaveBeenCalledWith(target, { replace: true, external: true });
+      } finally {
+        vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login }));
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "resumes an applicant sign-in with existing session %s",
+    async (existing) => {
+      vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+      vi.clearAllMocks();
+      const target = "/mhare/applicant/applications/42";
+      const query = existing ? {} : { returnTo: target };
+      vi.stubGlobal("useRoute", () => ({ query }));
+      localStorage.setItem("emhare:returnTo", target);
+      loadUser.mockResolvedValue(existing ? {} : null);
+      const page = (await import("../../../../apps/applicant-portal/pages/auth/redirect.vue"))
+        .default;
+      const wrapper = mount(page, { global: { stubs: commonStubs } });
+      await flushPromises();
+      if (existing)
+        expect(navigateTo).toHaveBeenCalledWith(target, { replace: true, external: true });
+      else expect(login).toHaveBeenCalledWith(target);
+      wrapper.unmount();
+    },
+  );
 });
