@@ -132,10 +132,13 @@ def ingress(port, token):
         raise
 
 
-def selected_services(paths, services):
+def selected_services(paths, services, compose_changes=None):
     all_backends = set(services) - {"edge"}
     selected = set()
     for path in paths:
+        if compose_changes is not None and path in compose_changes:
+            selected.update(compose_changes[path])
+            continue
         if path == "pom.xml" or path.startswith("libraries/") or path in {
             "docker-compose.coolify.backend.yml", "infrastructure/coolify/backend.Dockerfile"
         }:
@@ -156,6 +159,7 @@ class Release:
     def __init__(self, revision, state):
         self.revision, self.state = revision, state
         self.monitor = Monitor()
+        self.candidate_monitor = Monitor()
         self.failure = None
         self.stop = threading.Event()
         self.journal = None
@@ -163,7 +167,7 @@ class Release:
         self.token = (STATE / "canary-header").read_text().strip()
         self.gateway = previous_container(state, "api-gateway")
         self.edge = previous_container(state, "edge")
-        self.registry_url = env_of(self.gateway)["EUREKA_DEFAULT_ZONE"]
+        self.registry_url = self.runtime("api-gateway")["EUREKA_DEFAULT_ZONE"]
         self.registry = urlsplit(self.registry_url)
         self.evidence = STATE / (revision + ".jsonl")
 
@@ -228,6 +232,7 @@ class Release:
                             edge_old=self.edge, gateway_old=self.gateway, revision=self.revision)
         self.save_journal()
         image = self.build(service)
+        self.check_live()
         if service == "edge":
             self.make_edge(name, image, self.gateway, self.journal["new_port"])
             return
@@ -249,12 +254,14 @@ class Release:
     def save_journal(self):
         atom(STATE / "pending.json", json.dumps(self.journal))
 
-    def compose(self, service, *args):
+    def compose(self, service, *args, manifest=None):
         resource = "edge" if service == "edge" else "backend"
         project = EDGE if service == "edge" else BACKEND
         return command("docker", "compose", "--parallel", "1", "-p", "emhare-release-build",
                        "--env-file", f"/data/coolify/applications/{project}/.env",
-                       "-f", str(ROOT / f"docker-compose.coolify.{resource}.yml"), *args)
+                       "--project-directory", str(ROOT), "-f", "-" if manifest is not None else
+                       str(ROOT / f"docker-compose.coolify.{resource}.yml"), *args,
+                       data=manifest, env={**os.environ, "EMHARE_GATED_RELEASE": "host-controller"})
 
     def build(self, service):
         if Path("/proc/meminfo").exists():
@@ -312,7 +319,13 @@ class Release:
         remove_helper(PROBE_GATEWAY)
         name, service = j["name"], j["service"]
         if service == "edge":
-            self.make_edge(ROUTER, inspect(name)["Image"], self.gateway, PROBE_PORT)
+            folder = STATE / ROUTER
+            folder.mkdir(mode=0o755, exist_ok=True)
+            atom(folder / "edge-probe.conf", "events {} http { server { listen 80; location / { "
+                 + f"proxy_pass http://{name}:80; proxy_set_header Host $http_host; }} }} }}", 0o644)
+            run_container(ROUTER, inspect(name)["Image"], {},
+                          ["-p", f"127.0.0.1:{PROBE_PORT}:80", "-v", f"{folder}:/etc/emhare:ro,z",
+                           "--entrypoint", "nginx"], ["-c", "/etc/emhare/edge-probe.conf", "-g", "daemon off;"])
         elif service == "api-gateway":
             self.make_edge(ROUTER, inspect(self.edge)["Image"], name, PROBE_PORT)
         else:
@@ -341,12 +354,11 @@ class Release:
         headers = {"X-Emhare-Rollout": self.token}
         def candidate_answers():
             try:
-                with self.monitor_lock:
-                    if service not in {"edge", "api-gateway"}:
-                        health = get_json(BASE + ADMISSIONS, {**headers, **self.monitor.bearer(), "X-Emhare-Readiness": "check"})
-                        if health.get("status") != "UP":
-                            return False
-                    self.monitor.verify(BASE, headers)
+                if service not in {"edge", "api-gateway"}:
+                    health = get_json(BASE + ADMISSIONS, {**headers, **self.candidate_monitor.bearer(), "X-Emhare-Readiness": "check"})
+                    if health.get("status") != "UP":
+                        return False
+                self.candidate_monitor.verify(BASE, headers)
                 return True
             except (OSError, ValueError, KeyError):
                 return False
@@ -362,8 +374,7 @@ class Release:
             if j["service"] == "api-gateway":
                 self.wait_serving()
             # Prove the exact final edge/gateway pairing before the public handoff.
-            with self.monitor_lock:
-                self.monitor.verify("http://127.0.0.1:" + str(j["new_port"]) + "/mhare")
+            self.candidate_monitor.verify("http://127.0.0.1:" + str(j["new_port"]) + "/mhare")
             ingress(j["new_port"], self.token)
 
     def wait_serving(self):
@@ -377,6 +388,8 @@ class Release:
 
     def drain_previous(self):
         if "old_id" in self.journal:
+            self.journal["previous_draining"] = True
+            self.save_journal()
             self.set_status(self.journal["old_id"], "OUT_OF_SERVICE")
 
     def observe(self):
@@ -394,8 +407,16 @@ class Release:
         # Reverse traffic first. Preserve both instances when restoration cannot be confirmed.
         if j["service"] in {"edge", "api-gateway"} and active_port() != j["old_port"]:
             ingress(j["old_port"], self.token)
-        if "old_id" in j:
-            self.set_status(j["old_id"], "UP")
+        if j.get("previous_draining"):
+            path = "apps/" + quote(j["service"].upper()) + "/" + quote(j["old_id"], safe="") + "/status?value=UP"
+            self.registry_request(path, method="DELETE")
+            if not self.local_ready(j["old"], j["port"]):
+                raise RuntimeError("Previous process is not ready; retaining both instances")
+            deadline = time.monotonic() + 90
+            while self.status(j["old_id"]) != "UP":
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Previous instance has not reappeared in discovery; retaining both instances")
+                time.sleep(2)
         if j["service"] != "edge" and started(j["registrar"]) and self.status(j["name"]) is not None:
             self.set_status(j["name"], "OUT_OF_SERVICE")
             self.set_registrar(False)
@@ -414,21 +435,26 @@ class Release:
             self.state["containers"]["edge"] = j["name"] + "-edge"
         self.state["completed"][j["service"]] = self.revision
         atom(STATE / "state.json", json.dumps(self.state))
-        (STATE / "pending.json").unlink(missing_ok=True)
+        self.retire_previous()
+        self.gateway = previous_container(self.state, "api-gateway")
+        self.edge = previous_container(self.state, "edge")
+        self.journal = None
+
+    def retire_previous(self):
+        j = self.journal
         for name in (ROUTER, PROBE_GATEWAY):
             remove_helper(name)
         docker("stop", j["old"])
         if j["service"] == "api-gateway":
             docker("stop", j["edge_old"])
-        self.gateway = previous_container(self.state, "api-gateway")
-        self.edge = previous_container(self.state, "edge")
-        self.journal = None
+        (STATE / "pending.json").unlink(missing_ok=True)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bootstrap-base", help="Verified deployed commit on initial ownership transfer")
     parser.add_argument("--service", action="append", default=[], help="Also rehearse this service")
+    parser.add_argument("--recover-only", action="store_true", help="Restore a pending batch without continuing deployment")
     args = parser.parse_args()
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:
@@ -447,22 +473,35 @@ def main():
         if not key_path.exists():
             atom(key_path, secrets.token_hex(32))
         release = Release(revision, state)
+        pending = STATE / "pending.json"
+        if pending.exists():
+            release.journal = json.loads(pending.read_text())
+            if state["containers"].get(release.journal["service"]) == release.journal["name"]:
+                release.retire_previous()
+                release.journal = None
+            else:
+                release.restore()
+        release.check_live()
+        if args.recover_only:
+            return
         service_names = json.loads(release.compose("api-gateway", "config", "--format", "json"))["services"]
         paths = command("git", "-C", str(ROOT), "diff", "--name-only", state["base"], revision).splitlines()
-        services = selected_services(paths, service_names)
+        compose_changes = {}
+        for kind, exemplar in (("backend", "api-gateway"), ("edge", "edge")):
+            filename = f"docker-compose.coolify.{kind}.yml"
+            if filename in paths:
+                baseline = command("git", "-C", str(ROOT), "show", state["base"] + ":" + filename)
+                before = json.loads(release.compose(exemplar, "config", "--format", "json", manifest=baseline))["services"]
+                after = json.loads(release.compose(exemplar, "config", "--format", "json"))["services"]
+                if before.keys() != after.keys():
+                    raise RuntimeError("Reconcile added or removed Test services before transferring traffic")
+                compose_changes[filename] = {service for service in after if before[service] != after[service]}
+        services = selected_services(paths, service_names, compose_changes)
         for service in args.service:
             if service not in {*service_names, "edge"}:
                 raise ValueError("Unknown service " + service)
             if service not in services:
                 services.append(service)
-        release.check_live()
-        pending = STATE / "pending.json"
-        if pending.exists():
-            release.journal = json.loads(pending.read_text())
-            if state["containers"].get(release.journal["service"]) == release.journal["name"]:
-                pending.unlink()
-            else:
-                release.restore()
         todo = [service for service in services if state["completed"].get(service) != revision]
         thread = threading.Thread(target=release.watch, daemon=True)
         thread.start()
@@ -487,6 +526,7 @@ def main():
             release.check_live()
             state["base"] = revision
             atom(state_path, json.dumps(state))
+            remove_helper(STANDBY)
         finally:
             release.stop.set()
             thread.join()

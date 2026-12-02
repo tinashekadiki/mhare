@@ -1,4 +1,5 @@
 # Author: Tinashe K
+x-emhare-release-owner: ${EMHARE_GATED_RELEASE:?Start the gated Test rollout on Events}
 services:
   edge:
     build:

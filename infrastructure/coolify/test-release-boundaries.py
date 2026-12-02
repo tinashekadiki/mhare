@@ -43,6 +43,18 @@ class ReleaseBoundaries(unittest.TestCase):
             self.assertIn(f"--workspace @emhare/{portal}-portal", stage)
             self.assertIn("sharing=locked", stage)
 
+    def test_legacy_compose_deploy_cannot_reach_the_stop_step(self):
+        for kind in ("backend", "edge"):
+            path = ROOT / f"docker-compose.coolify.{kind}.yml"
+            env = dict.fromkeys(re.findall(r"\$\{(\w+):\?", path.read_text()), "fixture")
+            env.pop("EMHARE_GATED_RELEASE", None)
+            runtime = {**os.environ, **env}
+            runtime.pop("EMHARE_GATED_RELEASE", None)
+            result = subprocess.run(["docker", "compose", "--env-file", "/dev/null", "-f",
+                                     str(path), "config", "-q"], env=runtime, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("gated Test rollout", result.stderr)
+
     def test_independent_resources(self):
         database, foundation, backend, edge = map(render, ("database", "foundation", "backend", "edge"))
         self.assertEqual(set(database["services"]), {"postgres"})
@@ -95,6 +107,9 @@ class ReleaseSelectionTest(unittest.TestCase):
         services = {"core-identity-service", "api-gateway"}
         self.assertEqual(selected_services(["services/core-identity-service/src/main/Application.java"],services), ["core-identity-service"])
         self.assertEqual(selected_services(["services/api-gateway/src/test/Test.java"],services), [])
+        manifest = "docker-compose.coolify.backend.yml"
+        self.assertEqual(selected_services([manifest], services, {manifest: set()}), [])
+        self.assertEqual(selected_services([manifest], services, {manifest: {"api-gateway"}}), ["api-gateway"])
         self.assertEqual(selected_services(["libraries/example/src/main/Library.java","apps/admin-portal/pages/index.vue"],services), ["core-identity-service","api-gateway","edge"])
 
     @patch("rollout_probe.get_json")
