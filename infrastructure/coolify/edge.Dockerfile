@@ -20,20 +20,24 @@ ENV VITE_EMHARE_MOUNT_PATH=/mhare \
 RUN test -n "$EMHARE_OIDC_ISSUER"
 
 # Share the build cache and limit generation to one Node process group on Events.
+# Coolify's checkout can be owner-only, and nginx workers then answer 403 for copied public files.
 FROM portal-dependencies AS student-portal
 COPY apps/student-portal/ apps/student-portal/
 RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
-    NUXT_APP_BASE_URL=/mhare/ npm exec --workspace @emhare/student-portal -- nuxt generate
+    NUXT_APP_BASE_URL=/mhare/ npm exec --workspace @emhare/student-portal -- nuxt generate \
+    && chmod -R a+rX apps/student-portal/.output/public
 
 FROM portal-dependencies AS applicant-portal
 COPY apps/applicant-portal/ apps/applicant-portal/
 RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
-    NUXT_APP_BASE_URL=/mhare/applicant/ npm exec --workspace @emhare/applicant-portal -- nuxt generate
+    NUXT_APP_BASE_URL=/mhare/applicant/ npm exec --workspace @emhare/applicant-portal -- nuxt generate \
+    && chmod -R a+rX apps/applicant-portal/.output/public
 
 FROM portal-dependencies AS admin-portal
 COPY apps/admin-portal/ apps/admin-portal/
 RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
-    NUXT_APP_BASE_URL=/mhare/staff/ npm exec --workspace @emhare/admin-portal -- nuxt generate
+    NUXT_APP_BASE_URL=/mhare/staff/ npm exec --workspace @emhare/admin-portal -- nuxt generate \
+    && chmod -R a+rX apps/admin-portal/.output/public
 
 FROM nginx:stable-alpine
 ENV EMHARE_S3_AUTHORITY=rustfs:9000 NGINX_ENVSUBST_FILTER=^EMHARE_S3_AUTHORITY$
