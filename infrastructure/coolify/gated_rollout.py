@@ -117,7 +117,7 @@ def ingress(port, token):
             raise RuntimeError("Expected a single eMhare reverse proxy location")
         config = config.replace("proxy_pass http://emhare_release_edge;", "proxy_pass http://$emhare_release_target;")
         config = (marker + "map $http_x_emhare_rollout $emhare_release_target {\n"
-                  + f"    default emhare_release_edge;\n    {token} 127.0.0.1:{PROBE_PORT};\n}}\n" + config)
+                  + f"    default emhare_release_edge;\n    ~^{token}$ 127.0.0.1:{PROBE_PORT};\n}}\n" + config)
     if config == old:
         return
     mode = INGRESS.stat().st_mode & 0o777
