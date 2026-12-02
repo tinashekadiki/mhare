@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from gated_rollout import replace_one, selected_services
+from gated_rollout import previous_container, replace_one, selected_services
 from rollout_probe import Monitor
 from pathlib import Path
 
@@ -83,6 +83,11 @@ class ReleaseBoundaries(unittest.TestCase):
 
 
 class GatedRolloutTest(unittest.TestCase):
+    @patch("gated_rollout.docker")
+    def test_helpers_with_inherited_compose_labels_do_not_mask_the_live_container(self, docker):
+        docker.return_value = "emhare-release-probe-gateway\nemhare-roll-core-registry\noriginal-gateway"
+        self.assertEqual(previous_container({"containers": {}}, "api-gateway"), "original-gateway")
+
     def test_keeps_previous_service_during_registration_canary_and_drain(self):
         host = Mock()
         replace_one(host, "core-identity-service")

@@ -73,11 +73,13 @@ def previous_container(state, service):
     if service in state["containers"]:
         return state["containers"][service]
     project = EDGE if service == "edge" else BACKEND
-    ids = docker("ps", "-q", "--filter", "label=com.docker.compose.project=" + project,
-                 "--filter", "label=com.docker.compose.service=" + service).splitlines()
-    if len(ids) != 1:
+    names = docker("ps", "--format", "{{.Names}}", "--filter", "label=com.docker.compose.project=" + project,
+                   "--filter", "label=com.docker.compose.service=" + service).splitlines()
+    # Probe containers inherit the original image's Compose labels on Coolify.
+    originals = [name for name in names if not name.startswith(("emhare-release-", "emhare-roll-"))]
+    if len(originals) != 1:
         raise RuntimeError("Expected exactly one active instance of " + service)
-    return inspect(ids[0])["Name"].lstrip("/")
+    return originals[0]
 
 
 def replace_one(host, service):
