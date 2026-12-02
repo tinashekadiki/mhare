@@ -1,0 +1,497 @@
+"""Serial start-first Test releases on Events. Author: Tinashe K."""
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import re
+import secrets
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit, quote
+
+from rollout_probe import ADMISSIONS, BASE, Monitor, get_json
+
+ROOT = Path(os.environ.get("EMHARE_RELEASE_CHECKOUT", Path(__file__).resolve().parents[2]))
+STATE = Path("/var/lib/emhare-rollout")
+NETWORK = "emhare-test-runtime"
+BACKEND = "yubtiokasp9n23gfmjf48lrp"
+EDGE = "y3ecssehg0f7ihh5j5xovzxi"
+INGRESS = Path("/etc/nginx/conf.d/usis.conf")
+PROBE_PORT = 18084
+ACTIVE_PORTS = (18083, 18085)
+ROUTER = "emhare-release-probe-edge"
+PROBE_GATEWAY = "emhare-release-probe-gateway"
+STANDBY = "emhare-release-discovery"
+
+
+def command(*args, data=None, env=None):
+    # Never print environment values, bearer tokens, or rendered Compose files.
+    return subprocess.run(args, input=data, env=env, text=True, stdout=subprocess.PIPE, check=True).stdout.strip()
+
+
+def docker(*args, **options):
+    return command("docker", *args, **options)
+
+
+def atom(path, contents, mode=0o600):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
+        output.write(contents)
+        output.flush()
+        os.fsync(output.fileno())
+        os.chmod(output.name, mode)
+    os.replace(output.name, path)
+
+
+def inspect(name):
+    return json.loads(docker("inspect", name))[0]
+
+
+def env_of(container):
+    return dict(value.split("=", 1) for value in inspect(container)["Config"]["Env"] if "=" in value)
+
+
+def started(name):
+    return bool(docker("ps", "-aq", "--filter", "name=^/" + name + "$"))
+
+
+def remove_helper(name):
+    if started(name):
+        docker("rm", "-f", name)
+
+
+def run_container(name, image, environment, options=(), args=()):
+    docker("run", "-d", "--name", name, "--network", NETWORK, *options,
+           *(flag for key in environment for flag in ("--env", key)), image, *args,
+           env={**os.environ, **environment})
+
+
+def previous_container(state, service):
+    if service in state["containers"]:
+        return state["containers"][service]
+    project = EDGE if service == "edge" else BACKEND
+    ids = docker("ps", "-q", "--filter", "label=com.docker.compose.project=" + project,
+                 "--filter", "label=com.docker.compose.service=" + service).splitlines()
+    if len(ids) != 1:
+        raise RuntimeError("Expected exactly one active instance of " + service)
+    return inspect(ids[0])["Name"].lstrip("/")
+
+
+def replace_one(host, service):
+    host.check_live()
+    try:
+        host.stage(service)
+        host.wait_standby()
+        host.verify_candidate()
+        host.check_live()
+        host.promote()
+        host.wait_serving()
+        host.check_live()
+        host.drain_previous()
+        host.observe()
+        host.check_live()
+    except BaseException:
+        host.restore()
+        raise
+    host.finish()
+
+
+def active_port():
+    matches = re.findall(r"upstream emhare_release_edge\s*\{\s*server 127\.0\.0\.1:(\d+)", INGRESS.read_text())
+    if len(matches) != 1 or int(matches[0]) not in ACTIVE_PORTS:
+        raise RuntimeError("Unknown eMhare Test ingress configuration")
+    return int(matches[0])
+
+
+def ingress(port, token):
+    old = INGRESS.read_text()
+    # Only the existing eMhare location is changed. nginx reload drains its old workers.
+    marker = "# eMhare gated rollout\n"
+    config = re.sub(r"upstream emhare_release_edge\s*\{\s*server 127\.0\.0\.1:\d+",
+                    f"upstream emhare_release_edge {{ server 127.0.0.1:{port}", old, count=1)
+    if marker not in config:
+        if config.count("proxy_pass http://emhare_release_edge;") != 1:
+            raise RuntimeError("Expected a single eMhare reverse proxy location")
+        config = config.replace("proxy_pass http://emhare_release_edge;", "proxy_pass http://$emhare_release_target;")
+        config = (marker + "map $http_x_emhare_rollout $emhare_release_target {\n"
+                  + f"    default emhare_release_edge;\n    {token} 127.0.0.1:{PROBE_PORT};\n}}\n" + config)
+    if config == old:
+        return
+    mode = INGRESS.stat().st_mode & 0o777
+    atom(INGRESS, config, mode)
+    try:
+        command("nginx", "-t")
+        command("systemctl", "reload", "nginx")
+    except BaseException:
+        atom(INGRESS, old, mode)
+        command("nginx", "-t")
+        command("systemctl", "reload", "nginx")
+        raise
+
+
+def selected_services(paths, services):
+    all_backends = set(services) - {"edge"}
+    selected = set()
+    for path in paths:
+        if path == "pom.xml" or path.startswith("libraries/") or path in {
+            "docker-compose.coolify.backend.yml", "infrastructure/coolify/backend.Dockerfile"
+        }:
+            selected.update(all_backends)
+        if path.startswith("services/") and ("/src/main/" in path or path.endswith("/pom.xml")):
+            service = path.split("/")[1]
+            if service in all_backends:
+                selected.add(service)
+        if path.startswith(("apps/", "packages/")) or path in {
+            "package.json", "package-lock.json", "docker-compose.coolify.edge.yml",
+            "infrastructure/coolify/nginx.conf", "infrastructure/coolify/edge.Dockerfile",
+        }:
+            selected.add("edge")
+    return sorted(selected, key=lambda s: (s == "edge", s == "api-gateway", s))
+
+
+class Release:
+    def __init__(self, revision, state):
+        self.revision, self.state = revision, state
+        self.monitor = Monitor()
+        self.failure = None
+        self.stop = threading.Event()
+        self.journal = None
+        self.monitor_lock = threading.Lock()
+        self.token = (STATE / "canary-header").read_text().strip()
+        self.gateway = previous_container(state, "api-gateway")
+        self.edge = previous_container(state, "edge")
+        self.registry_url = env_of(self.gateway)["EUREKA_DEFAULT_ZONE"]
+        self.registry = urlsplit(self.registry_url)
+        self.evidence = STATE / (revision + ".jsonl")
+
+    def sample(self):
+        with self.monitor_lock:
+            try:
+                result = self.monitor.verify()
+            except Exception as error:
+                self.failure = type(error).__name__ + ": " + str(error)
+                result = {"error": self.failure}
+            result["time"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            with self.evidence.open("a") as output:
+                output.write(json.dumps(result) + "\n")
+
+    def watch(self):
+        while not self.stop.is_set():
+            self.sample()
+            self.stop.wait(3)
+
+    def check_live(self):
+        self.sample()
+        if self.failure:
+            raise RuntimeError("Live acceptance check failed: " + self.failure)
+
+    def wait(self, description, condition, timeout=480):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.failure:
+                raise RuntimeError(self.failure)
+            if condition():
+                return
+            time.sleep(3)
+        raise TimeoutError(description)
+
+    def registry_request(self, path, registry=None, method="GET"):
+        # Credentials already belong to the gateway. Expand them only in that container.
+        remote = registry or self.registry.hostname
+        script = '''base=${EUREKA_DEFAULT_ZONE%/}; auth=${base#*://}; auth=${auth%@*};
+          curl -fsS --max-time 8 -H 'Accept: application/json' -X "$1" "http://$auth@$2:8761/eureka/$3"'''
+        return docker("exec", self.gateway, "sh", "-c", script, "registry", method, remote, path)
+
+    def registered(self, name, registry=None):
+        raw = json.loads(self.registry_request("apps", registry))["applications"].get("application", [])
+        app = next((app for app in raw if app["name"].lower() == name), {})
+        return app.get("instance", [])
+
+    def status(self, name, registry=None):
+        return next((r["status"] for r in self.registered(self.journal["service"], registry)
+                     if r["instanceId"] == name), None)
+
+    def local_ready(self, name, port):
+        return subprocess.run(["docker", "exec", name, "curl", "-fsS", "--max-time", "4",
+                               f"http://127.0.0.1:{port}/actuator/health/readiness"],
+                              capture_output=True).stdout.strip().startswith(b'{"status":"UP"')
+
+    def stage(self, service):
+        old = previous_container(self.state, service)
+        name = f"emhare-roll-{service}-{self.revision[:12]}"
+        old_port = active_port()
+        self.journal = dict(service=service, old=old, name=name, registrar=name + "-registry",
+                            old_port=old_port, new_port=next(p for p in ACTIVE_PORTS if p != old_port),
+                            edge_old=self.edge, gateway_old=self.gateway, revision=self.revision)
+        self.save_journal()
+        image = self.build(service)
+        if service == "edge":
+            self.make_edge(name, image, self.gateway, self.journal["new_port"])
+            return
+        environment = self.runtime(service)
+        port = environment["SERVER_PORT"]
+        old_ip = inspect(old)["NetworkSettings"]["Networks"][NETWORK]["IPAddress"]
+        old_records = [r for r in self.registered(service) if r["ipAddr"] == old_ip and r["status"] == "UP"]
+        if len(old_records) != 1:
+            raise RuntimeError("Previous service registration is ambiguous: " + service)
+        self.journal.update(port=port, old_id=old_records[0]["instanceId"])
+        self.save_journal()
+        self.set_registrar(False, initial=True)
+        authority = self.registry.netloc.rsplit("@", 1)[0]
+        environment.update(EUREKA_DEFAULT_ZONE=urlunsplit(("http", authority + "@" + self.journal["registrar"] + ":8761",
+                                                           "/eureka/", "", "")), EUREKA_INSTANCE_INSTANCE_ID=name)
+        run_container(name, image, environment, ["--restart", "unless-stopped"],
+                      ["--eureka.instance.instance-id=" + name])
+
+    def save_journal(self):
+        atom(STATE / "pending.json", json.dumps(self.journal))
+
+    def compose(self, service, *args):
+        resource = "edge" if service == "edge" else "backend"
+        project = EDGE if service == "edge" else BACKEND
+        return command("docker", "compose", "--parallel", "1", "-p", "emhare-release-build",
+                       "--env-file", f"/data/coolify/applications/{project}/.env",
+                       "-f", str(ROOT / f"docker-compose.coolify.{resource}.yml"), *args)
+
+    def build(self, service):
+        if Path("/proc/meminfo").exists():
+            memory = Path("/proc/meminfo").read_text()
+            available = int(re.search(r"^MemAvailable:\s+(\d+)", memory, re.M).group(1))
+            if available < 1500 * 1024:
+                raise RuntimeError("Insufficient headroom for a replacement and its probe gateway")
+        self.compose(service, "build", service)
+        return docker("image", "inspect", "-f", "{{.Id}}", "emhare-release-build-" + service)
+
+    def runtime(self, service):
+        return json.loads(self.compose(service, "config", "--format", "json"))["services"][service]["environment"]
+
+    def set_registrar(self, active, initial=False):
+        j = self.journal
+        folder = STATE / j["registrar"]
+        folder.mkdir(mode=0o755, exist_ok=True)
+        write_host = self.registry.hostname if active else STANDBY
+        config = ('events {}\nhttp { resolver 127.0.0.11 valid=5s ipv6=off; access_log off; '
+                  + 'map $request_method $target { GET ' + self.registry.hostname + '; default ' + write_host
+                  + '; } server { listen 8761; location / { proxy_pass http://$target:8761; } } }\n')
+        atom(folder / "nginx.conf", config, 0o644)
+        if initial:
+            run_container(j["registrar"], inspect(self.edge)["Image"], {},
+                          ["--restart", "unless-stopped", "-v", f"{folder}:/etc/emhare:ro,z", "--entrypoint", "nginx"],
+                          ["-c", "/etc/emhare/nginx.conf", "-g", "daemon off;"])
+        else:
+            docker("exec", j["registrar"], "nginx", "-c", "/etc/emhare/nginx.conf", "-s", "reload")
+
+    def make_edge(self, name, image, gateway, host_port):
+        # Use the template from the selected image, preserving that release's assets and proxy rules.
+        template = docker("run", "--rm", "--entrypoint", "cat", image, "/etc/nginx/templates/default.conf.template")
+        if template.count("set $gateway api-gateway:8080;") != 1:
+            raise RuntimeError("Expected the mounted gateway in the edge template")
+        folder = STATE / name
+        folder.mkdir(mode=0o755, exist_ok=True)
+        atom(folder / "default.conf.template", template.replace("set $gateway api-gateway:8080;",
+             f"set $gateway {gateway}:8080;"), 0o644)
+        environment = self.runtime("edge")
+        run_container(name, image, environment, ["--restart", "unless-stopped", "-p", f"127.0.0.1:{host_port}:80",
+                      "-v", f"{folder}/default.conf.template:/etc/nginx/templates/default.conf.template:ro,z"])
+
+    def wait_standby(self):
+        j = self.journal
+        if j["service"] == "edge":
+            return
+        self.wait("Candidate readiness", lambda: self.local_ready(j["name"], j["port"]))
+        self.wait("Exact standby Eureka registration", lambda: self.status(j["name"], STANDBY) == "UP")
+        if self.status(j["name"]) is not None:
+            raise RuntimeError("Candidate appeared in live discovery before acceptance")
+
+    def verify_candidate(self):
+        j = self.journal
+        remove_helper(ROUTER)
+        remove_helper(PROBE_GATEWAY)
+        name, service = j["name"], j["service"]
+        if service == "edge":
+            self.make_edge(ROUTER, inspect(name)["Image"], self.gateway, PROBE_PORT)
+        elif service == "api-gateway":
+            self.make_edge(ROUTER, inspect(self.edge)["Image"], name, PROBE_PORT)
+        else:
+            # The probe gateway uses the real route definitions and current discovery for siblings.
+            # The exact candidate gets both a routed readiness request and its ordinary API traffic.
+            config = (ROOT / "services/api-gateway/src/main/resources/application.yml").read_text()
+            uri = "uri: lb://" + service + "\n"
+            if config.count(uri) != 1:
+                raise RuntimeError("Missing gateway service route: " + service)
+            upstream = f"http://{name}:{j['port']}"
+            config = config.replace(uri, "uri: " + upstream + "\n")
+            config = config.replace("          routes:\n", "          routes:\n"
+                + "            - id: release-candidate-readiness\n              uri: " + upstream
+                + "\n              predicates:\n                - Path=/api/admissions/applications/start-options\n"
+                + "                - Header=X-Emhare-Readiness, check\n              filters:\n"
+                + "                - SetPath=/actuator/health/readiness\n", 1)
+            path = STATE / "probe-gateway.yml"
+            atom(path, config, 0o644)
+            environment = self.runtime("api-gateway")
+            environment.update(EUREKA_CLIENT_REGISTER_WITH_EUREKA="false",
+                               SPRING_CONFIG_ADDITIONAL_LOCATION="file:/app/probe.yml")
+            run_container(PROBE_GATEWAY, inspect(self.gateway)["Image"], environment,
+                          ["-v", f"{path}:/app/probe.yml:ro,z"], ["--eureka.client.register-with-eureka=false"])
+            self.wait("Probe gateway readiness", lambda: self.local_ready(PROBE_GATEWAY, "8080"))
+            self.make_edge(ROUTER, inspect(self.edge)["Image"], PROBE_GATEWAY, PROBE_PORT)
+        headers = {"X-Emhare-Rollout": self.token}
+        def candidate_answers():
+            try:
+                with self.monitor_lock:
+                    if service not in {"edge", "api-gateway"}:
+                        health = get_json(BASE + ADMISSIONS, {**headers, **self.monitor.bearer(), "X-Emhare-Readiness": "check"})
+                        if health.get("status") != "UP":
+                            return False
+                    self.monitor.verify(BASE, headers)
+                return True
+            except (OSError, ValueError, KeyError):
+                return False
+        self.wait("Public candidate gateway and signed-in Admissions", candidate_answers, 180)
+
+    def promote(self):
+        j = self.journal
+        if j["service"] != "edge":
+            self.set_registrar(True)
+        if j["service"] == "api-gateway":
+            self.make_edge(j["name"] + "-edge", inspect(self.edge)["Image"], j["name"], j["new_port"])
+        if j["service"] in {"edge", "api-gateway"}:
+            if j["service"] == "api-gateway":
+                self.wait_serving()
+            # Prove the exact final edge/gateway pairing before the public handoff.
+            with self.monitor_lock:
+                self.monitor.verify("http://127.0.0.1:" + str(j["new_port"]) + "/mhare")
+            ingress(j["new_port"], self.token)
+
+    def wait_serving(self):
+        j = self.journal
+        if j["service"] != "edge":
+            self.wait("Candidate UP in live Eureka", lambda: self.status(j["name"]) == "UP")
+
+    def set_status(self, instance, status):
+        path = "apps/" + quote(self.journal["service"].upper()) + "/" + quote(instance, safe="") + "/status?value=" + status
+        self.registry_request(path, method="PUT")
+
+    def drain_previous(self):
+        if "old_id" in self.journal:
+            self.set_status(self.journal["old_id"], "OUT_OF_SERVICE")
+
+    def observe(self):
+        # Eureka server response caching, client refresh and gateway load-balancer caching overlap.
+        deadline = time.monotonic() + 125
+        while time.monotonic() < deadline:
+            if self.failure:
+                raise RuntimeError(self.failure)
+            time.sleep(1)
+
+    def restore(self):
+        j = self.journal
+        if not j:
+            return
+        # Reverse traffic first. Preserve both instances when restoration cannot be confirmed.
+        if j["service"] in {"edge", "api-gateway"} and active_port() != j["old_port"]:
+            ingress(j["old_port"], self.token)
+        if "old_id" in j:
+            self.set_status(j["old_id"], "UP")
+        if j["service"] != "edge" and started(j["registrar"]) and self.status(j["name"]) is not None:
+            self.set_status(j["name"], "OUT_OF_SERVICE")
+            self.set_registrar(False)
+            time.sleep(125)
+        with self.monitor_lock:
+            self.monitor.verify()
+        for name in (ROUTER, PROBE_GATEWAY, j["name"] + "-edge", j["name"], j["registrar"]):
+            remove_helper(name)
+        (STATE / "pending.json").unlink(missing_ok=True)
+        self.journal = None
+
+    def finish(self):
+        j = self.journal
+        self.state["containers"][j["service"]] = j["name"]
+        if j["service"] == "api-gateway":
+            self.state["containers"]["edge"] = j["name"] + "-edge"
+        self.state["completed"][j["service"]] = self.revision
+        atom(STATE / "state.json", json.dumps(self.state))
+        (STATE / "pending.json").unlink(missing_ok=True)
+        for name in (ROUTER, PROBE_GATEWAY):
+            remove_helper(name)
+        docker("stop", j["old"])
+        if j["service"] == "api-gateway":
+            docker("stop", j["edge_old"])
+        self.gateway = previous_container(self.state, "api-gateway")
+        self.edge = previous_container(self.state, "edge")
+        self.journal = None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bootstrap-base", help="Verified deployed commit on initial ownership transfer")
+    parser.add_argument("--service", action="append", default=[], help="Also rehearse this service")
+    args = parser.parse_args()
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    with (STATE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        revision = command("git", "-C", str(ROOT), "rev-parse", "HEAD")
+        remote = command("git", "-C", str(ROOT), "ls-remote", "origin", "refs/heads/deploy-test").split()[0]
+        if remote != revision or command("git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"):
+            raise RuntimeError("A clean checkout of the current deploy-test revision is required")
+        state_path = STATE / "state.json"
+        state = json.loads(state_path.read_text()) if state_path.exists() else {
+            "base": args.bootstrap_base, "containers": {}, "completed": {}}
+        if not state["base"] or not re.fullmatch("[a-f0-9]{40}", state["base"]):
+            raise RuntimeError("Supply the verified 40-character deployed base")
+        command("git", "-C", str(ROOT), "merge-base", "--is-ancestor", state["base"], revision)
+        key_path = STATE / "canary-header"
+        if not key_path.exists():
+            atom(key_path, secrets.token_hex(32))
+        release = Release(revision, state)
+        service_names = json.loads(release.compose("api-gateway", "config", "--format", "json"))["services"]
+        paths = command("git", "-C", str(ROOT), "diff", "--name-only", state["base"], revision).splitlines()
+        services = selected_services(paths, service_names)
+        for service in args.service:
+            if service not in {*service_names, "edge"}:
+                raise ValueError("Unknown service " + service)
+            if service not in services:
+                services.append(service)
+        release.check_live()
+        pending = STATE / "pending.json"
+        if pending.exists():
+            release.journal = json.loads(pending.read_text())
+            if state["containers"].get(release.journal["service"]) == release.journal["name"]:
+                pending.unlink()
+            else:
+                release.restore()
+        todo = [service for service in services if state["completed"].get(service) != revision]
+        thread = threading.Thread(target=release.watch, daemon=True)
+        thread.start()
+        try:
+            if todo:
+                ingress(active_port(), release.token)
+                discovery = docker("ps", "-q", "--filter", "network=" + NETWORK, "--filter", "name=discovery-server").splitlines()
+                if len(discovery) != 1:
+                    raise RuntimeError("Expected one foundation registry")
+                if not started(STANDBY):
+                    live = inspect(discovery[0])
+                    environment = env_of(discovery[0])
+                    environment.update(EUREKA_REGISTER_WITH_SERVER="false", EUREKA_FETCH_REGISTRY="false",
+                                       EUREKA_PEER_DEFAULT_ZONE="http://localhost:8761/eureka/")
+                    run_container(STANDBY, live["Image"], {k:v for k,v in environment.items() if k.startswith(("EUREKA_", "JAVA_TOOL_OPTIONS", "SERVER_PORT"))},
+                                  ["--restart", "unless-stopped"])
+                release.wait("Private registry readiness", lambda: release.local_ready(STANDBY, "8761"))
+            for service in todo:
+                print("Staging " + service, flush=True)
+                replace_one(release, service)
+                print("Verified " + service, flush=True)
+            release.check_live()
+            state["base"] = revision
+            atom(state_path, json.dumps(state))
+        finally:
+            release.stop.set()
+            thread.join()
+        print("Verified release " + revision, flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check deploy-test for a new eMhare revision
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+Unit=emhare-deploy-test.service
+
+[Install]
+WantedBy=timers.target

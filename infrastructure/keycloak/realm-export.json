@@ -166,9 +166,7 @@
           "manage-users",
           "query-users",
           "view-users",
-          "manage-clients",
-          "query-clients",
-          "view-clients"
+          "query-clients"
         ]
       }
     }

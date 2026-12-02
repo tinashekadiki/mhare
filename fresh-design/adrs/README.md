@@ -32,6 +32,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0022](0022-complete-student-records-and-registration-governance.md) | Complete student records and registration governance | Accepted |
 | [ADR-0023](0023-method-level-permissions-and-role-token.md) | Method-level assignable permissions and role-only tokens | Accepted |
 | [ADR-0024](0024-independent-coolify-release-resources.md) | Independent Coolify release resources | Accepted |
+| [ADR-0025](0025-gated-test-rollouts.md) | Gated Test rollouts | Accepted |
 
 ## Rules
 

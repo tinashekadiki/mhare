@@ -121,7 +121,11 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
           restClient
               .get()
               .uri(
-                  compositesPath + "/clients/{clientUuid}", realm, clientUuid, roleName, clientUuid)
+                  compositesPath + "/clients/{permissionClientUuid}",
+                  realm,
+                  clientUuid,
+                  roleName,
+                  permissionClientUuid)
               .header(HttpHeaders.AUTHORIZATION, bearer(token))
               .retrieve()
               .body(ROLES);
@@ -143,9 +147,11 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
       for (String permissionRole : wanted) {
         if (!present.contains(permissionRole)) {
           KeycloakRoleRepresentation role = clientRole(token, permissionClientUuid, permissionRole);
-          if (role != null) {
-            missing.add(role);
+          if (role == null) {
+            throw new ServiceDependencyUnavailableException(
+                "Keycloak permission role is pending: " + permissionRole + ".", null);
           }
+          missing.add(role);
         }
       }
       if (!missing.isEmpty()) {
@@ -376,8 +382,17 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
                   () ->
                       new IllegalStateException(
                           "Keycloak projection client not found: " + clientId + "."));
+    } catch (RestClientResponseException exception) {
+      throw unavailable(
+          "Keycloak projection client lookup failed for "
+              + clientId
+              + " (HTTP "
+              + exception.getStatusCode().value()
+              + ").",
+          exception);
     } catch (RestClientException exception) {
-      throw unavailable("Keycloak projection client lookup failed.", exception);
+      throw unavailable(
+          "Keycloak projection client lookup failed for " + clientId + ".", exception);
     }
   }
 

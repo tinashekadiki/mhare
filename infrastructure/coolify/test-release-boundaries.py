@@ -4,6 +4,10 @@ import os
 import re
 import subprocess
 import unittest
+from unittest.mock import Mock, patch
+
+from gated_rollout import replace_one, selected_services
+from rollout_probe import Monitor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +68,45 @@ class ReleaseBoundaries(unittest.TestCase):
             key = "DOCUMENT_STORAGE_ENDPOINT" if service == "documents-reporting-service" else "DOCUMENTS_STORAGE_ENDPOINT"
             self.assertEqual(env[key], "http://fixture")
         self.assertEqual(edge["services"]["edge"]["environment"]["EMHARE_S3_AUTHORITY"], "fixture")
+
+
+class GatedRolloutTest(unittest.TestCase):
+    def test_keeps_previous_service_during_registration_canary_and_drain(self):
+        host = Mock()
+        replace_one(host, "core-identity-service")
+        self.assertEqual([call[0] for call in host.method_calls], [
+            "check_live", "stage", "wait_standby", "verify_candidate", "check_live",
+            "promote", "wait_serving", "check_live", "drain_previous", "observe",
+            "check_live", "finish",
+        ])
+
+    def test_staging_or_public_failure_preserves_the_previous_instance(self):
+        for step in ("wait_standby", "verify_candidate", "promote", "wait_serving", "drain_previous", "observe"):
+            with self.subTest(step=step):
+                host = Mock()
+                getattr(host, step).side_effect = RuntimeError(step)
+                with self.assertRaises(RuntimeError):
+                    replace_one(host, "admissions-service")
+                host.restore.assert_called_once()
+                host.finish.assert_not_called()
+
+class ReleaseSelectionTest(unittest.TestCase):
+    def test_only_changed_runtimes_and_shared_dependencies_roll(self):
+        services = {"core-identity-service", "api-gateway"}
+        self.assertEqual(selected_services(["services/core-identity-service/src/main/Application.java"],services), ["core-identity-service"])
+        self.assertEqual(selected_services(["services/api-gateway/src/test/Test.java"],services), [])
+        self.assertEqual(selected_services(["libraries/example/src/main/Library.java","apps/admin-portal/pages/index.vue"],services), ["core-identity-service","api-gateway","edge"])
+
+    @patch("rollout_probe.get_json")
+    def test_rejects_an_html_or_error_response_masquerading_as_success(self, request):
+        monitor=Monitor()
+        monitor.bearer=Mock(return_value={"Authorization":"Bearer fixture"})
+        request.side_effect=[{"latestNews":[],"importantLinks":[]},{"status":200}]
+        with self.assertRaises(ValueError):
+            monitor.verify()
+        request.side_effect=[{"latestNews":[],"importantLinks":[]},{"applicantCategoryCode":"LOCAL","applicationTypes":[]}]
+        self.assertEqual(monitor.verify()["admissions"],200)
+        self.assertEqual(request.call_args.args[1]["Authorization"], "Bearer fixture")
 
 
 if __name__ == "__main__":

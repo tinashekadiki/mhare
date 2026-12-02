@@ -376,6 +376,86 @@ class KeycloakAuthorizationProjectionClientTest {
         .hasMessageContaining("projection client lookup");
   }
 
+  @Test
+  void reconcilesOnlyPermissionClientCompositesAndRemovesRevokedAccess() {
+    expectCompositeLookup("[{\"id\":\"obsolete\",\"name\":\"emhare-perm-old\"}]");
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients/projection-client-id/roles/emhare-role-reader/composites"))
+        .andExpect(method(HttpMethod.DELETE))
+        .andRespond(withNoContent());
+    client.setRolePermissions("READER", java.util.Set.of());
+    keycloak.verify();
+  }
+
+  @Test
+  void addsOnlyNewPermissionsAndKeepsExistingComposites() {
+    expectCompositeLookup(
+        "[{\"id\":\"kept\",\"name\":\"emhare-perm-keep\"},{\"id\":\"other\",\"name\":\"unmanaged\"}]");
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients/permission-client-id/roles/emhare-perm-read"))
+        .andRespond(
+            withSuccess(
+                "{\"id\":\"read\",\"name\":\"emhare-perm-read\"}", MediaType.APPLICATION_JSON));
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients/projection-client-id/roles/emhare-role-reader/composites"))
+        .andExpect(method(HttpMethod.POST))
+        .andRespond(withNoContent());
+    client.setRolePermissions("READER", java.util.Set.of("KEEP", "READ"));
+    keycloak.verify();
+  }
+
+  @Test
+  void retriesCompositeProjectionUntilThePermissionRoleExists() {
+    expectCompositeLookup("[]");
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients/permission-client-id/roles/emhare-perm-read"))
+        .andRespond(withStatus(HttpStatus.NOT_FOUND));
+    assertThatThrownBy(() -> client.setRolePermissions("READER", java.util.Set.of("READ")))
+        .isInstanceOf(ServiceDependencyUnavailableException.class)
+        .hasMessageContaining("emhare-perm-read");
+    keycloak.verify();
+  }
+
+  @Test
+  void identifiesTheDeniedClientAndStatusWithoutIncludingCredentialsOrResponseBody() {
+    expectToken();
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients?clientId=emhare-permissions"))
+        .andRespond(withStatus(HttpStatus.FORBIDDEN).body("private upstream detail"));
+    assertThatThrownBy(() -> client.upsertPermissionRole("READ", "Read", "Read records"))
+        .hasMessageContaining("emhare-permissions")
+        .hasMessageContaining("403")
+        .hasMessageNotContaining("private upstream detail");
+  }
+
+  private void expectCompositeLookup(String response) {
+    expectToken();
+    expectProjectionClient();
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients?clientId=emhare-permissions"))
+        .andRespond(
+            withSuccess(
+                "[{\"id\":\"permission-client-id\",\"clientId\":\"emhare-permissions\"}]",
+                MediaType.APPLICATION_JSON));
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients/projection-client-id/roles/emhare-role-reader/composites/clients/permission-client-id"))
+        .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+  }
+
   private void expectToken() {
     keycloak
         .expect(

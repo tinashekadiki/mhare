@@ -163,7 +163,7 @@ fi
 
 role_mappings='[]'
 # view-realm lets Core Identity read realm roles so it can mirror local role assignments.
-for role_name in manage-users query-users view-users view-realm manage-clients query-clients view-clients; do
+for role_name in manage-users query-users view-users view-realm query-clients; do
   role_representation="$(curl --fail --silent --show-error \
     --header "${authorization_header}" \
     "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients/${realm_management_client_uuid}/roles/${role_name}")"
@@ -177,53 +177,10 @@ curl --fail --silent --show-error \
   --data "${role_mappings}" \
   "${keycloak_base_url}/admin/realms/${keycloak_realm}/users/${service_account_user_id}/role-mappings/clients/${realm_management_client_uuid}" >/dev/null
 
-web_client_uuid="$(curl --fail --silent --show-error \
-  --header "${authorization_header}" \
-  --get \
-  --data-urlencode 'clientId=emhare-web' \
-  "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients" \
-  | jq --raw-output '.[0].id // empty')"
-
-if [[ -z "${web_client_uuid}" ]]; then
-  echo "The Keycloak web client 'emhare-web' could not be resolved." >&2
-  exit 1
-fi
-
-groups_mapper_payload='{
-  "name": "groups",
-  "protocol": "openid-connect",
-  "protocolMapper": "oidc-group-membership-mapper",
-  "consentRequired": false,
-  "config": {
-    "full.path": "true",
-    "id.token.claim": "true",
-    "access.token.claim": "true",
-    "claim.name": "groups",
-    "userinfo.token.claim": "true"
-  }
-}'
-groups_mapper_id="$(curl --fail --silent --show-error \
-  --header "${authorization_header}" \
-  "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients/${web_client_uuid}/protocol-mappers/models" \
-  | jq --raw-output '.[] | select(.name == "groups") | .id' \
-  | head -n 1)"
-
-if [[ -z "${groups_mapper_id}" ]]; then
-  curl --fail --silent --show-error \
-    --request POST \
-    --header "${authorization_header}" \
-    --header 'Content-Type: application/json' \
-    --data "${groups_mapper_payload}" \
-    "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients/${web_client_uuid}/protocol-mappers/models" >/dev/null
-else
-  groups_mapper_payload="$(jq --arg id "${groups_mapper_id}" '. + {id: $id}' <<<"${groups_mapper_payload}")"
-  curl --fail --silent --show-error \
-    --request PUT \
-    --header "${authorization_header}" \
-    --header 'Content-Type: application/json' \
-    --data "${groups_mapper_payload}" \
-    "${keycloak_base_url}/admin/realms/${keycloak_realm}/clients/${web_client_uuid}/protocol-mappers/models/${groups_mapper_id}" >/dev/null
-fi
+KEYCLOAK_REALM_ADMIN_URL="${keycloak_base_url}/admin/realms/${keycloak_realm}" \
+KEYCLOAK_ADMIN_BEARER="${admin_access_token}" PROVISIONER_USER_ID="${service_account_user_id}" \
+AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID="${authorization_projection_client_id}" \
+  bash "${script_directory}/configure-projection-permissions.sh"
 
 provisioning_access_token="$(curl --fail --silent --show-error \
   --request POST \

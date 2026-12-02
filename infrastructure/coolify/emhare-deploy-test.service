@@ -1,0 +1,9 @@
+[Unit]
+Description=Gated eMhare Test rollout
+After=network-online.target docker.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/emhare-rollout/check-deploy-test.sh
+TimeoutStartSec=infinity
+UMask=0077
