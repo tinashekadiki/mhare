@@ -104,7 +104,7 @@ class ReleaseSelectionTest(unittest.TestCase):
         request.side_effect=[{"latestNews":[],"importantLinks":[]},{"status":200}]
         with self.assertRaises(ValueError):
             monitor.verify()
-        request.side_effect=[{"latestNews":[],"importantLinks":[]},{"applicantCategoryCode":"LOCAL","applicationTypes":[]}]
+        request.side_effect=[{"latestNews":[],"importantLinks":[]},{"applicantCategoryCode":"LOCAL","applicationTypes":[],"applicantCategories":[{"code":"LOCAL"}]}]
         self.assertEqual(monitor.verify()["admissions"],200)
         self.assertEqual(request.call_args.args[1]["Authorization"], "Bearer fixture")
 

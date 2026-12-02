@@ -61,7 +61,9 @@ class Monitor:
         if not isinstance(home.get("latestNews"), list) or not isinstance(home.get("importantLinks"), list):
             raise ValueError("Public home response failed its content contract")
         options = get_json(base + ADMISSIONS, {**headers, **self.bearer()})
-        if options.get("applicantCategoryCode") != "LOCAL" or not isinstance(options.get("applicationTypes"), list):
+        categories = {entry.get("code") for entry in options.get("applicantCategories", [])}
+        if ("LOCAL" not in categories or options.get("applicantCategoryCode") != "LOCAL"
+                or not isinstance(options.get("applicationTypes"), list)):
             raise ValueError("Authenticated Admissions response failed its content contract")
         return {"public": 200, "admissions": 200, "applicationTypes": len(options["applicationTypes"])}
 
