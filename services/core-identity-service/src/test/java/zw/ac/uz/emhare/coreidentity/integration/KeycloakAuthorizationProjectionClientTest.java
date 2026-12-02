@@ -438,6 +438,22 @@ class KeycloakAuthorizationProjectionClientTest {
         .hasMessageNotContaining("private upstream detail");
   }
 
+  @Test
+  void reportsTransportFailureWithTheTargetClient() {
+    expectToken();
+    keycloak
+        .expect(
+            requestTo(
+                "http://keycloak.test/admin/realms/emhare/clients?clientId=emhare-permissions"))
+        .andRespond(
+            request -> {
+              throw new java.io.IOException("connection failed");
+            });
+    assertThatThrownBy(() -> client.upsertPermissionRole("READ", "Read", "Read records"))
+        .isInstanceOf(ServiceDependencyUnavailableException.class)
+        .hasMessageContaining("emhare-permissions");
+  }
+
   private void expectCompositeLookup(String response) {
     expectToken();
     expectProjectionClient();
