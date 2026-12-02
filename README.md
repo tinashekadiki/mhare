@@ -227,6 +227,16 @@ Then verify the browser flow:
 
 ### Independent resources for normal releases
 
+GitHub sends signed push events for this repository to the College controller at
+`https://cool.dots.co.zw/webhooks/source/github/events/manual`. The two release
+resources follow `deploy-test` and match their own build inputs. A delivery for
+portal changes queues the edge at the pushed commit. A delivery for Java changes
+queues the backend. The retained infrastructure resource has Auto Deploy disabled.
+
+College also collects CPU and memory readings from the Events Sentinel agent.
+Its push endpoint is `https://cool.dots.co.zw`. Host NGINX owns ports 80 and 443
+on Events, so Coolify's managed proxy type there is `None`.
+
 On the Events test server, release portal changes through `emhare-edge` and Java changes through `emhare-backend`. Host NGINX routes `/mhare/` to the edge on loopback port 18083. Both applications use the `emhare-test-runtime` bridge. The backend builds one service at a time on this single-CPU host. A portal-only release can proceed while all backend services stay up.
 
 The December 2026 cutover kept the running PostgreSQL 18, ClamAV, Docling and Eureka containers under `emhare-retained-infrastructure` with Auto Deploy off. Their original volumes remain attached. The local RabbitMQ, RustFS and Valkey containers are stopped and their volumes are retained. College now serves eMhare messaging and object storage over the restricted private connection.
