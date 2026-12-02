@@ -1,3 +1,5 @@
+import { mountedPublicPath, publicMountPath } from "./public-path";
+
 export type EmharePortalKind = "student" | "applicant" | "staff";
 
 type PortalLocation = Pick<Location, "port"> &
@@ -35,10 +37,16 @@ export function inferPortalKind(
   location: PortalLocation,
   environment?: PortalEnvironment,
 ): EmharePortalKind {
-  if (location.pathname === "/applicant" || location.pathname?.startsWith("/applicant/")) {
+  if (
+    location.pathname === portalPrefix("applicant") ||
+    location.pathname?.startsWith(portalPrefix("applicant") + "/")
+  ) {
     return "applicant";
   }
-  if (location.pathname === "/staff" || location.pathname?.startsWith("/staff/")) {
+  if (
+    location.pathname === portalPrefix("staff") ||
+    location.pathname?.startsWith(portalPrefix("staff") + "/")
+  ) {
     return "staff";
   }
   if (location.port === "3001") {
@@ -55,7 +63,7 @@ export function inferPortalKind(
 }
 
 export function portalPrefix(kind: EmharePortalKind) {
-  return kind === "student" ? "/student" : `/${kind}`;
+  return mountedPublicPath(`/${kind}`);
 }
 
 function localPortDevelopment(
@@ -71,10 +79,10 @@ export function portalCallbackPath(
   kind: EmharePortalKind,
   location?: Pick<Location, "hostname" | "port">,
 ) {
-  if (location && localPortDevelopment(location)) {
+  if (!publicMountPath() && location && localPortDevelopment(location)) {
     return "/auth/callback";
   }
-  return kind === "student" ? "/auth/callback" : `/${kind}/auth/callback`;
+  return mountedPublicPath(kind === "student" ? "/auth/callback" : `/${kind}/auth/callback`);
 }
 
 export function sanitizePortalReturnPath(
@@ -83,7 +91,9 @@ export function sanitizePortalReturnPath(
   kind: EmharePortalKind,
   location?: Pick<Location, "hostname" | "port">,
 ) {
-  const localDevelopment = Boolean(location && localPortDevelopment(location));
+  const localDevelopment = Boolean(
+    !publicMountPath() && location && localPortDevelopment(location),
+  );
   const fallback =
     localDevelopment && kind !== "student"
       ? kind === "staff"
@@ -142,7 +152,7 @@ export function portalDestinationUrl(
     return withStudentPath(override, kind);
   }
   const { hostname, protocol } = window.location;
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
+  if (!publicMountPath() && (hostname === "localhost" || hostname === "127.0.0.1")) {
     const port = kind === "staff" ? "3000" : kind === "applicant" ? "3001" : "3002";
     const localPath = kind === "student" ? "/student" : "/";
     return `${protocol}//${hostname}:${port}${localPath}`;

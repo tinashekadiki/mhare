@@ -83,6 +83,18 @@ describe("useEmhareAuth path-scoped sessions", () => {
     fetch.mockResolvedValue(profile());
   });
 
+  it.each([null, "<html>Staff portal</html>", { user: {} }])(
+    "rejects an invalid profile without caching it",
+    async (invalidProfile) => {
+      const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+      const auth = useEmhareAuth();
+      auth.oidcUser.value = user();
+      fetch.mockResolvedValueOnce(invalidProfile);
+      await expect(auth.syncCoreUser()).rejects.toThrow("invalid user profile");
+      expect(auth.currentUserProfile.value).toBeNull();
+    },
+  );
+
   it("logs in to a safe student return path and synchronizes access", async () => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();

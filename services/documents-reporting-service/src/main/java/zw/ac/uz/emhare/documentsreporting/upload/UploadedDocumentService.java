@@ -263,21 +263,20 @@ public class UploadedDocumentService {
             .responseContentDisposition(
                 disposition + "; filename=\"" + document.getOriginalFileName() + "\"")
             .build();
-    String downloadUrl =
+    var signedUrl =
         s3Presigner
             .presignGetObject(
                 GetObjectPresignRequest.builder()
                     .signatureDuration(Duration.ofSeconds(validitySeconds))
                     .getObjectRequest(request)
                     .build())
-            .url()
-            .toString();
+            .url();
     return new UploadedDocumentDownload(
         document.getId(),
         document.getOriginalFileName(),
         document.getMimeType(),
         document.getChecksumSha256(),
-        downloadUrl,
+        storageProperties.downloadUrl(signedUrl),
         expiresAt);
   }
 

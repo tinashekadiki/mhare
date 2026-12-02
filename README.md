@@ -223,6 +223,84 @@ Then verify the browser flow:
 3. Confirm that the Operations workspace loads without a 401 or 403 error.
 4. Open **Core Identity** and confirm the synchronized operator appears under **Users**.
 
+## Coolify test deployment at /mhare/
+
+### Independent resources for normal releases
+
+GitHub sends signed push events for this repository to the College controller at
+`https://cool.dots.co.zw/webhooks/source/github/events/manual`. The two release
+resources follow `deploy-test` and match their own build inputs. A delivery for
+portal changes queues the edge at the pushed commit. A delivery for Java changes
+queues the backend. The retained infrastructure resource has Auto Deploy disabled.
+
+College also collects CPU and memory readings from the Events Sentinel agent.
+Its push endpoint is `https://cool.dots.co.zw`. Host NGINX owns ports 80 and 443
+on Events, so Coolify's managed proxy type there is `None`.
+
+On the Events test server, release portal changes through `emhare-edge` and Java changes through `emhare-backend`. Host NGINX routes `/mhare/` to the edge on loopback port 18083. Both applications use the `emhare-test-runtime` bridge. The backend builds one service at a time on this single-CPU host. A portal-only release can proceed while all backend services stay up.
+
+The December 2026 cutover kept the running PostgreSQL 18, ClamAV, Docling and Eureka containers under `emhare-retained-infrastructure` with Auto Deploy off. Their original volumes remain attached. The local RabbitMQ, RustFS and Valkey containers are stopped and their volumes are retained. College now serves eMhare messaging and object storage over the restricted private connection.
+
+For a **new installation**, register four separate Coolify Git applications using branch `deploy-test`, base directory `/`, Raw Compose and the locations below. Assign each a different resource UUID and create the bridge once with `docker network create emhare-test-runtime`. On the existing server, introducing the database or foundation manifest requires a planned transfer from the current owner. PostgreSQL must have exclusive access to its data volume.
+
+| Compose location | What it owns | Release trigger |
+| --- | --- | --- |
+| `/docker-compose.coolify.database.yml` | PostgreSQL 18 and the existing twelve databases | Deploy once. Auto Deploy off. Manual database maintenance only. |
+| `/docker-compose.coolify.foundation.yml` | ClamAV, Docling and eMhare Eureka | Auto Deploy off. Manual scanner, OCR or discovery maintenance. |
+| `/docker-compose.coolify.backend.yml` | Gateway and twelve business services | Backend source, shared Java libraries, parent POM, backend Dockerfile or this manifest. |
+| `/docker-compose.coolify.edge.yml` | Edge and the three static portals | Portal source, portal packages, npm manifests, edge Dockerfile, NGINX template or this manifest. |
+
+For automatic application releases, enter one **Watch Path per line**. Backend paths are `services/**`, `libraries/**`, `pom.xml`, `.dockerignore`, `infrastructure/coolify/backend.Dockerfile` and `docker-compose.coolify.backend.yml`. Exclude `!services/discovery-server/**` and `!**/src/test/**` after the includes. Edge paths are `apps/admin-portal/**`, `apps/applicant-portal/**`, `apps/student-portal/**`, `apps/ui-workbench/package.json`, `packages/portal-shell/**`, `package*.json`, `.dockerignore`, `infrastructure/coolify/edge.Dockerfile`, `infrastructure/coolify/nginx.conf` and `docker-compose.coolify.edge.yml`. Include `infrastructure/coolify/compose-build.env` for each resource that uses it. Keep infrastructure webhooks and preview deployments disabled. Configure each resource's Custom Build Command using its own UUID as shown below. The build-only env file supplies interpolation values. Enter the real secrets as runtime-only Coolify variables and keep the default start command.
+
+**Service connections.** Use UniAdmin's persistent Keycloak at the existing realm issuer. Point `EMHARE_RABBITMQ_HOST` and `EMHARE_RABBITMQ_PORT` at the Coolify host's encrypted private link. Use `EMHARE_RABBITMQ_USER`, `RABBITMQ_PASSWORD` and `EMHARE_RABBITMQ_VHOST` (default `emhare`) for a user restricted to that vhost. Set the same `EMHARE_S3_AUTHORITY` (private DNS name or IPv4 address and port, e.g. `storage.internal:9000`, without a scheme or path) on backend and edge. Both use HTTP inside the encrypted link so the proxy preserves the exact signed host and object key. Set `EMHARE_S3_ACCESS_KEY` and `EMHARE_S3_SECRET_KEY` on the backend for the `emhare-official-documents` and `emhare-communications` buckets. Retain the existing application credentials, issuer, Eureka password, DB password and SMTP settings where referenced. The platform currently has no Redis client to reconnect, so the split runs without an eMhare Valkey container.
+
+**First handover.** Disable automatic deployment of the old combined resource first. Confirm both hosts can communicate over the approved private link. From a container on the Events bridge verify AMQP login to the dedicated vhost and S3 object access with the scoped key. On the Events host inspect the live mounts and copy the exact Docker volume names to `EMHARE_POSTGRES_VOLUME` and `EMHARE_CLAMAV_VOLUME`. Keep the original PostgreSQL 18 and scanner images for the handover. Set the recorded official PostgreSQL 18 base-image digest in `EMHARE_POSTGRES_BASE_IMAGE` and scanner digest in `EMHARE_CLAMAV_IMAGE` before deployment. Make the PostgreSQL base-image reference available at build time. For a genuinely empty install, create both named volumes explicitly.
+
+1. Take recoverable database and object backups, record broker queues including dead letters, verify restore and compare Flyway histories. Pre-copy both eMhare buckets to shared RustFS, preserving object keys and metadata.
+2. In the switch window quiesce writers, scheduled publishers and consumers in order, drain or explicitly transfer pending messages, run a final object sync and compare key counts and checksums. Stop the old resource while retaining its volumes. Wait for its PostgreSQL process to exit before giving the existing volume to the database resource.
+3. Start database, foundation, backend, then edge. Verify the twelve existing databases and migration histories, Eureka registrations, the public API, all three portal sign-ins, a signed download, upload scan/OCR and a broker event. The edge binds to loopback port 18081. Set `EMHARE_EDGE_PORT` for a rehearsal on an alternate loopback port. Run the browser verification below.
+4. Record the database and foundation container IDs and start times. Redeploy the edge, then check the same IDs, start times and health. This tests process continuity as well as persistence.
+
+For rollback, quiesce both ends and stop the split resources before starting the recorded combined revision with its original mounts and secrets. Reconcile messages, objects and database writes accepted after the switch first. Keep a compatible database restore point for migrations that the previous release cannot read. Retain the old object and broker volumes until acceptance.
+
+### Original combined resource and build settings
+
+The combined resource below is the pre-cutover configuration. Use the split resources above for independent releases.
+
+On the **eMhare Test** server, create a Git-backed Docker Compose application for branch `deploy-test`. Set **Base Directory** to `/` and **Docker Compose Location** to `/docker-compose.coolify.yml`. This resource has its own persistent volumes. PostgreSQL initializes the twelve service databases when its volume is empty.
+
+Set the eight service credentials to **Available at Runtime** and clear **Available at Buildtime**. In **Custom Build Command**, enter the following with the application's Coolify UUID in place of `RESOURCE_UUID`. Compose reads harmless values while parsing the build. The default start command reads the real credentials from Coolify.
+
+```sh
+docker compose --env-file infrastructure/coolify/compose-build.env --env-file /artifacts/build-time.env --project-name RESOURCE_UUID build --pull
+```
+
+Assign the domain **only to the `edge` service**. The Events host runs Nginx on ports 80 and 443. In the existing HTTPS server for `events.uz.ac.zw`, redirect the exact path `/mhare` to `/mhare/` and proxy `/mhare/` to `http://127.0.0.1:18081`. Preserve the full request URI by omitting the trailing slash on `proxy_pass`. The Compose file binds the edge port to loopback so only the host can reach it directly. The existing `/` location serves the UZ Events landing page.
+
+The existing Keycloak realm issuer is `https://egate.uz.ac.zw/realms/emhare`. The public client defaults to `emhare-web`. Register the exact HTTPS sign-in redirects under `https://events.uz.ac.zw` for `/mhare/auth/callback`, `/mhare/applicant/auth/callback` and `/mhare/staff/auth/callback`. The web origin is `https://events.uz.ac.zw` and the post-logout redirect is `https://events.uz.ac.zw/mhare/`. The Compose resource uses the external realm. It starts no Keycloak instance and imports no realm data.
+
+Set the following runtime values in Coolify's environment settings before deploying. Keep secrets out of Git.
+
+| Variables | Purpose |
+| --- | --- |
+| `POSTGRES_ADMIN_PASSWORD`, `EMHARE_SERVICE_DB_PASSWORD` | Separate PostgreSQL administrator and application credentials for this resource. |
+| `RABBITMQ_PASSWORD`, `EUREKA_PASSWORD` | Internal messaging and discovery. Use a URL-safe random value for Eureka. |
+| `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | Private object storage. Signed document downloads use the scoped HTTP proxy under `/mhare/storage/`. |
+| `CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET`, `ADMISSIONS_SERVICE_CLIENT_SECRET` | Existing confidential-client secrets. Defaults for the corresponding IDs are `emhare-core-identity-provisioner` and `emhare-admissions-service`. Override their IDs in Compose environment settings if the realm uses different names. |
+| `SMTP_*`, `NOTIFICATIONS_DELIVERY_PROVIDER` | Optional outbound notifications. Set the provider to `smtp` and supply the approved test mail server to deliver mail. Keycloak manages its own email settings. |
+
+The three static portals are compiled for the same origin. If overriding `EMHARE_OIDC_ISSUER` or `EMHARE_WEB_CLIENT_ID`, make the public values available at build time and rebuild the edge image. Allow capacity for fourteen JVMs, the database, ClamAV, and Docling, as well as the initial image builds.
+
+**Database compatibility.** The fresh test history applies Admissions' intake-year migration at V11 and Core Identity's institution-profile read permission at V12. The earlier conflicting SQL files are retained byte-for-byte under each service's `src/main/flyway-history/`. Before attaching any pre-existing volumes, compare their Flyway descriptions and checksums with this branch. Do not run Flyway repair or reset an existing application volume to force a match.
+
+After deployment, verify the existing landing page at `/`, then check `/mhare/healthz` (edge) and `/mhare/api/communications/public/home` (gateway and Communications). Run the browser check from a checkout with dependencies and Chromium installed:
+
+```sh
+node infrastructure/coolify/verify-portals.mjs https://events.uz.ac.zw/mhare/
+```
+
+It checks the public home, API, and the PKCE requests generated by all three portals. Complete one sign-in with a test account to verify token exchange and the return to the original portal. For rollback, redeploy a known compatible commit of this resource and retain its volumes. Schema rollback requires a compatible database backup.
+
 ## Run everything in Docker
 
 As an alternative to host processes, run the infrastructure, every backend service, and all three portals as containers:

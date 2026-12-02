@@ -73,7 +73,13 @@ beforeEach(() => {
   vi.stubGlobal("useApplicationStartJourney", () => journey);
 });
 
-const render = () => mount(ApplicationStartPage, { global: { stubs } });
+const render = (portalBase = "") =>
+  mount(ApplicationStartPage, {
+    global: {
+      stubs,
+      mocks: { $router: { resolve: (path: string) => ({ href: portalBase + path }) } },
+    },
+  });
 
 describe("compact application start form", () => {
   it("uses three labelled selects without promotional or explanatory panels", async () => {
@@ -126,15 +132,18 @@ describe("compact application start form", () => {
     page.unmount();
   });
 
-  it("requires sign-in before showing the form", async () => {
-    journey.auth.authenticated.value = false;
-    const page = render();
-    expect(page.find("form").exists()).toBe(false);
-    await page
-      .findAll("button")
-      .find((button) => button.text() === "Sign in")!
-      .trigger("click");
-    expect(journey.auth.login).toHaveBeenCalledWith("/applications/new");
-    page.unmount();
-  });
+  it.each(["", "/mhare/applicant"])(
+    "returns to the application form under '%s' after sign-in",
+    async (portalBase) => {
+      journey.auth.authenticated.value = false;
+      const page = render(portalBase);
+      expect(page.find("form").exists()).toBe(false);
+      await page
+        .findAll("button")
+        .find((button) => button.text() === "Sign in")!
+        .trigger("click");
+      expect(journey.auth.login).toHaveBeenCalledWith(portalBase + "/applications/new");
+      page.unmount();
+    },
+  );
 });

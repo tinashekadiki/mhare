@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Author: Tinashe K
+FROM node:24-bookworm-slim AS portal-dependencies
+WORKDIR /workspace
+COPY package.json package-lock.json ./
+COPY apps/admin-portal/package.json apps/admin-portal/
+COPY apps/applicant-portal/package.json apps/applicant-portal/
+COPY apps/student-portal/package.json apps/student-portal/
+COPY apps/ui-workbench/package.json apps/ui-workbench/
+COPY packages/portal-shell/package.json packages/portal-shell/
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY packages/portal-shell/ packages/portal-shell/
+ARG EMHARE_OIDC_ISSUER
+ARG EMHARE_WEB_CLIENT_ID=emhare-web
+ENV VITE_EMHARE_MOUNT_PATH=/mhare \
+    VITE_EMHARE_API_BASE=/mhare \
+    VITE_EMHARE_OIDC_ISSUER=${EMHARE_OIDC_ISSUER} \
+    VITE_EMHARE_OIDC_CLIENT_ID=${EMHARE_WEB_CLIENT_ID} \
+    NUXT_TELEMETRY_DISABLED=1
+RUN test -n "$EMHARE_OIDC_ISSUER"
+
+# Share the build cache and limit generation to one Node process group on Events.
+FROM portal-dependencies AS student-portal
+COPY apps/student-portal/ apps/student-portal/
+RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
+    NUXT_APP_BASE_URL=/mhare/ npm exec --workspace @emhare/student-portal -- nuxt generate
+
+FROM portal-dependencies AS applicant-portal
+COPY apps/applicant-portal/ apps/applicant-portal/
+RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
+    NUXT_APP_BASE_URL=/mhare/applicant/ npm exec --workspace @emhare/applicant-portal -- nuxt generate
+
+FROM portal-dependencies AS admin-portal
+COPY apps/admin-portal/ apps/admin-portal/
+RUN --mount=type=cache,id=emhare-nuxt,target=/root/.cache,sharing=locked \
+    NUXT_APP_BASE_URL=/mhare/staff/ npm exec --workspace @emhare/admin-portal -- nuxt generate
+
+FROM nginx:stable-alpine
+ENV EMHARE_S3_AUTHORITY=rustfs:9000 NGINX_ENVSUBST_FILTER=^EMHARE_S3_AUTHORITY$
+COPY infrastructure/coolify/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=student-portal /workspace/apps/student-portal/.output/public/ /usr/share/nginx/html/mhare/
+COPY --from=applicant-portal /workspace/apps/applicant-portal/.output/public/ /usr/share/nginx/html/mhare/applicant/
+COPY --from=admin-portal /workspace/apps/admin-portal/.output/public/ /usr/share/nginx/html/mhare/staff/
+EXPOSE 80

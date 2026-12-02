@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 // Author: Tinashe K
 withDefaults(
   defineProps<{
@@ -15,7 +16,9 @@ withDefaults(
   },
 );
 const menuOpen = ref(false);
-const officialUniversityLogoPath = "/images/brand/university-of-zimbabwe-logo.png";
+const officialUniversityLogoPath = mountedPublicPath(
+  "/images/brand/university-of-zimbabwe-logo.png",
+);
 </script>
 
 <template>

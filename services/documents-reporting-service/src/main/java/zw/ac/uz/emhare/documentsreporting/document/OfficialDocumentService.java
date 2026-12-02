@@ -76,21 +76,20 @@ public class OfficialDocumentService {
                     + documentExtension(document)
                     + "\"")
             .build();
-    String downloadUrl =
+    var signedUrl =
         s3Presigner
             .presignGetObject(
                 GetObjectPresignRequest.builder()
                     .signatureDuration(Duration.ofSeconds(validitySeconds))
                     .getObjectRequest(request)
                     .build())
-            .url()
-            .toString();
+            .url();
     return new DocumentDownload(
         document.getId(),
         document.getDocumentNumber(),
         document.getContentType(),
         document.getChecksumSha256(),
-        downloadUrl,
+        storageProperties.downloadUrl(signedUrl),
         expiresAt);
   }
 

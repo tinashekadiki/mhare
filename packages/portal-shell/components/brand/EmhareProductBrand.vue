@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import { computed } from "vue";
 
 type ProductBrandAppearance = "compact" | "wordmark";
@@ -24,14 +25,14 @@ const props = withDefaults(
 );
 
 const wordmarkSourceByTone: Record<ProductBrandTone, string> = {
-  blue: "/images/brand/emhare-wordmark-blue.png",
-  "blue-gold": "/images/brand/emhare-wordmark-blue-gold.png",
-  light: "/images/brand/emhare-wordmark-light.png",
+  blue: mountedPublicPath("/images/brand/emhare-wordmark-blue.png"),
+  "blue-gold": mountedPublicPath("/images/brand/emhare-wordmark-blue-gold.png"),
+  light: mountedPublicPath("/images/brand/emhare-wordmark-light.png"),
 };
 
 const logoSource = computed(() =>
   props.appearance === "compact"
-    ? "/images/brand/emhare-emblem-blue.png"
+    ? mountedPublicPath("/images/brand/emhare-emblem-blue.png")
     : wordmarkSourceByTone[props.tone],
 );
 </script>

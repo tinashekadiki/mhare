@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type {
   AdmissionsWorkItemPage,
   AdmissionsWorkItemRow,
@@ -123,7 +124,11 @@ async function exportLetters(format: "MERGED_PDF" | "ZIP") {
     programmeId: printProgrammeId.value,
     format,
   });
-  window.open(`/api/documents/offer-letters/export?${query}`, "_blank", "noopener");
+  window.open(
+    mountedPublicPath(`/api/documents/offer-letters/export?${query}`),
+    "_blank",
+    "noopener",
+  );
 }
 function format(value: string | null | undefined) {
   return value

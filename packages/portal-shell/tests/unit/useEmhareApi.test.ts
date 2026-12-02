@@ -27,7 +27,8 @@ describe("authenticated service requests", () => {
         headers: { "X-Request-Id": "trace", Authorization: "untrusted" },
       }),
     ).resolves.toEqual({ id: "record" });
-    expect(fetchRequest).toHaveBeenCalledWith("http://localhost:8080/api/core/me", {
+    expect(fetchRequest).toHaveBeenCalledWith("/api/core/me", {
+      baseURL: "http://localhost:8080",
       method: "POST",
       body: { name: "value" },
       headers: { "X-Request-Id": "trace", Authorization: "Bearer current-token" },

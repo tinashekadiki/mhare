@@ -1,0 +1,47 @@
+# Author: Tinashe K
+x-java-build: &java-build
+  context: .
+  dockerfile: infrastructure/coolify/backend.Dockerfile
+
+services:
+  clamav:
+    image: ${EMHARE_CLAMAV_IMAGE:-clamav/clamav-debian:stable}
+    restart: unless-stopped
+    volumes: [clamav-data:/var/lib/clamav]
+
+  docling-serve:
+    image: ghcr.io/docling-project/docling-serve-cpu:v1.29.0
+    restart: unless-stopped
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "false"
+      DOCLING_SERVE_ENG_KIND: local
+      DOCLING_SERVE_LOAD_MODELS_AT_BOOT: "true"
+      DOCLING_DEVICE: cpu
+
+  discovery-server:
+    build:
+      <<: *java-build
+      args: {SERVICE: discovery-server}
+    restart: unless-stopped
+    environment:
+      EUREKA_USERNAME: emhare-discovery
+      EUREKA_PASSWORD: ${EUREKA_PASSWORD:?}
+      EUREKA_INSTANCE_HOSTNAME: discovery-server
+      JAVA_TOOL_OPTIONS: ${EMHARE_JAVA_OPTIONS:--Xms32m -Xmx256m -XX:+UseSerialGC}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
+      interval: 30s
+      timeout: 15s
+      retries: 12
+      start_period: 10m
+      start_interval: 30s
+
+networks:
+  default:
+    external: true
+    name: emhare-test-runtime
+
+volumes:
+  clamav-data:
+    external: true
+    name: ${EMHARE_CLAMAV_VOLUME:?}

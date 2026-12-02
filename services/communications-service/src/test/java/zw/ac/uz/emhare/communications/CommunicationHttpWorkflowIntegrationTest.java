@@ -13,9 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,15 +61,13 @@ class CommunicationHttpWorkflowIntegrationTest {
 
   @DynamicPropertySource
   static void databaseProperties(DynamicPropertyRegistry registry) {
-    Flyway.configure()
-        .dataSource(POSTGRESQL.getJdbcUrl(), POSTGRESQL.getUsername(), POSTGRESQL.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
     registry.add("spring.datasource.url", POSTGRESQL::getJdbcUrl);
     registry.add("spring.datasource.username", POSTGRESQL::getUsername);
     registry.add("spring.datasource.password", POSTGRESQL::getPassword);
   }
+
+  private final Instant eventStart = Instant.now().plus(Duration.ofDays(1));
+  private final Instant eventEnd = eventStart.plus(Duration.ofHours(6));
 
   @Autowired private MockMvc mockMvc;
   @Autowired private ObjectMapper objectMapper;
@@ -393,16 +391,16 @@ class CommunicationHttpWorkflowIntegrationTest {
 
   private String eventDraft(String slug) {
     return """
-        {"kind":"EVENT","slug":"%s","title":"University Open Day","summary":"Meet the university community.","structuredContent":[{"type":"PARAGRAPH","text":"Applicants and families are welcome."}],"event":{"startsAt":"2026-09-12T07:00:00Z","endsAt":"2026-09-12T13:00:00Z","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null}}
+        {"kind":"EVENT","slug":"%s","title":"University Open Day","summary":"Meet the university community.","structuredContent":[{"type":"PARAGRAPH","text":"Applicants and families are welcome."}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null}}
         """
-        .formatted(slug);
+        .formatted(slug, eventStart, eventEnd);
   }
 
   private String editEvent(long expectedVersion) {
     return """
-        {"title":"University Open Day 2026","summary":"Meet academic teams and student services.","structuredContent":[{"type":"HEADING","text":"Plan your visit","level":2},{"type":"CALLOUT","text":"Admission is free.","tone":"INFO"}],"event":{"startsAt":"2026-09-12T07:00:00Z","endsAt":"2026-09-12T13:00:00Z","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null},"expectedVersion":%d}
+        {"title":"University Open Day 2026","summary":"Meet academic teams and student services.","structuredContent":[{"type":"HEADING","text":"Plan your visit","level":2},{"type":"CALLOUT","text":"Admission is free.","tone":"INFO"}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null},"expectedVersion":%d}
         """
-        .formatted(expectedVersion);
+        .formatted(eventStart, eventEnd, expectedVersion);
   }
 
   private String simpleDraft(String kind, String slug, String externalUrl) {

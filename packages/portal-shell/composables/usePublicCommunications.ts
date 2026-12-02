@@ -1,24 +1,20 @@
+import { gatewayBaseUrl, gatewayFetch } from "@emhare/portal-shell/utils/gateway";
 import type {
   PublicCommunicationHome,
   PublicCommunicationItem,
 } from "@emhare/portal-shell/types/communications";
 
-function communicationsApiBase() {
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return env?.NUXT_PUBLIC_API_BASE ?? "http://localhost:8080";
-}
-
 export function usePublicCommunications() {
   const auth = useEmhareAuth();
-  const apiBase = communicationsApiBase();
+  const apiBase = gatewayBaseUrl();
 
   function home() {
-    return $fetch<PublicCommunicationHome>(`${apiBase}/api/communications/public/home`);
+    return gatewayFetch<PublicCommunicationHome>("/api/communications/public/home");
   }
 
   function item(slug: string) {
-    return $fetch<PublicCommunicationItem>(
-      `${apiBase}/api/communications/public/items/${encodeURIComponent(slug)}`,
+    return gatewayFetch<PublicCommunicationItem>(
+      `/api/communications/public/items/${encodeURIComponent(slug)}`,
     );
   }
 
@@ -35,7 +31,7 @@ export function usePublicCommunications() {
     if (!auth.accessToken.value) {
       return;
     }
-    await $fetch(`${apiBase}/api/communications/publications/${publicationId}/read`, {
+    await gatewayFetch(`/api/communications/publications/${publicationId}/read`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${auth.accessToken.value}` },
     });
