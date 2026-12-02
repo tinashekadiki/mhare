@@ -112,6 +112,32 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   "/operations/finance-corrections": { permissions: ["FINANCE_COLLECTIONS_READ"] },
   "/operations/finance-accounts": { permissions: ["FINANCE_STUDENT_ACCOUNT_READ"] },
   "/operations/finance-clearance-policies": { permissions: ["FINANCE_CLEARANCE_POLICY_READ"] },
+  // Student Records pages: bundled roles from other areas hold only student profile reads, so
+  // each page needs the permissions behind its own data.
+  "/operations/dashboard/student-records": {
+    permissions: ["STUDENT_RECORDS_CONVERSION_MANAGE", "STUDENT_RECORDS_REGISTRATION_MANAGE"],
+  },
+  "/operations/student-conversions": { permissions: ["STUDENT_RECORDS_CONVERSION_MANAGE"] },
+  "/operations/students": { permissions: ["STUDENT_RECORDS_PROFILE_READ"] },
+  "/operations/student-registrations": {
+    permissions: [
+      "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW",
+      "STUDENT_RECORDS_AMENDMENT_REQUEST",
+    ],
+  },
+  "/operations/registration-governance": {
+    permissions: [
+      "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+      "STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE",
+      "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
+      "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE",
+    ],
+  },
+  "/operations/registration-changes": {
+    permissions: ["STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"],
+  },
+  "/operations/registration-reports": { permissions: ["STUDENT_RECORDS_REPORT_READ"] },
 };
 
 /** Sidebar group label for each Operations dashboard module. */
