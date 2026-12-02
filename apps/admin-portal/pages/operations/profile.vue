@@ -130,8 +130,12 @@ function roleScope(assignment: ProfileRoleAssignment) {
 }
 
 function roleDates(assignment: ProfileRoleAssignment) {
-  const from = assignment.startsAt ? `From ${new Date(assignment.startsAt).toLocaleDateString()}` : "";
-  const until = assignment.endsAt ? `until ${new Date(assignment.endsAt).toLocaleDateString()}` : "";
+  const from = assignment.startsAt
+    ? `From ${new Date(assignment.startsAt).toLocaleDateString()}`
+    : "";
+  const until = assignment.endsAt
+    ? `until ${new Date(assignment.endsAt).toLocaleDateString()}`
+    : "";
   return [from, until].filter(Boolean).join(" ");
 }
 </script>

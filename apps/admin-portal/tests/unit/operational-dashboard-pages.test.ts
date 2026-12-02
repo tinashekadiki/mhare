@@ -455,7 +455,13 @@ describe("Main Operations dashboard access filtering", () => {
     dashboardLoaderMocks.loadOperationsOverview.mockImplementation(
       async (_api: unknown, keys: string[]) => [
         keys[0] === "core"
-          ? { ...financeSnapshot, key: "core", available: false, forbidden: true, errorMessage: "403" }
+          ? {
+              ...financeSnapshot,
+              key: "core",
+              available: false,
+              forbidden: true,
+              errorMessage: "403",
+            }
           : { ...financeSnapshot, key: keys[0] },
       ],
     );

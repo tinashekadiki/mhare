@@ -163,7 +163,10 @@ export function useOperationsAccess() {
   }
 
   /** The group's items the user may open; an empty list means the whole group is hidden. */
-  function visibleItems<Item extends { to?: string }>(groupLabel: string | undefined, items: Item[]) {
+  function visibleItems<Item extends { to?: string }>(
+    groupLabel: string | undefined,
+    items: Item[],
+  ) {
     return canAccessNavigationGroup(groupLabel)
       ? items.filter((item) => canAccessNavigationItem(item.to))
       : [];
