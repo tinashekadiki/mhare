@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.clearance.StudentFinancialClearanceService;
 import zw.ac.uz.emhare.finance.clearance.StudentFinancialClearanceService.PolicySummary;
 
@@ -34,14 +35,17 @@ public class StudentFinancialClearanceController {
     this.currentUsers = currentUsers;
   }
 
+  @RequiresPermission(value = "FINANCE_CLEARANCE_POLICY_READ", name = "Read clearance policies")
   @GetMapping
-  @PreAuthorize("@financeRbac.has(authentication, 'FINANCE_CLEARANCE_POLICY_READ')")
   public List<PolicySummary> policies() {
     return service.policies();
   }
 
+  @RequiresPermission(
+      value = "FINANCE_CLEARANCE_POLICY_MANAGE",
+      name = "Manage clearance policies",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping
-  @PreAuthorize("@financeRbac.has(authentication, 'FINANCE_CLEARANCE_POLICY_MANAGE')")
   public PolicySummary create(
       Authentication authentication, @Valid @RequestBody CreatePolicy body) {
     return service.create(
@@ -55,8 +59,11 @@ public class StudentFinancialClearanceController {
         actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "FINANCE_CLEARANCE_POLICY_APPROVE",
+      name = "Approve clearance policies",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{id}/{action:activate|retire}")
-  @PreAuthorize("@financeRbac.has(authentication, 'FINANCE_CLEARANCE_POLICY_APPROVE')")
   public PolicySummary decide(
       Authentication authentication,
       @PathVariable UUID id,

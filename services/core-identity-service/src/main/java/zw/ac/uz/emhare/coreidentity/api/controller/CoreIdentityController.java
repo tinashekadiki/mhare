@@ -19,6 +19,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.coreidentity.*;
 import zw.ac.uz.emhare.coreidentity.api.model.*;
 import zw.ac.uz.emhare.coreidentity.audit.AuditEventSummary;
@@ -78,6 +82,17 @@ public class CoreIdentityController {
     this.authorizationCurrentUserProfileService = authorizationCurrentUserProfileService;
   }
 
+  private zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService
+      governanceService;
+
+  /** ADR-0023: provisioned roles also become governed assignments managed in Roles and access. */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setGovernanceService(
+      zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService governanceService) {
+    this.governanceService = governanceService;
+  }
+
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/me")
   public CurrentUserProfile me(Authentication authentication) {
     EmhareCurrentUser currentUser =
@@ -90,34 +105,40 @@ public class CoreIdentityController {
     return authorizationCurrentUserProfileService.enrich(profile, authentication);
   }
 
-  @GetMapping("/institution-profile")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_INSTITUTION_MANAGE')"
-          + " or @coreRbac.has(authentication, 'CORE_INSTITUTION_READ')")
+      "hasAuthority('PERM_CORE_INSTITUTION_MANAGE') or hasAuthority('PERM_CORE_INSTITUTION_READ')")
+  @DeclaresPermissions({"CORE_INSTITUTION_MANAGE", "CORE_INSTITUTION_READ"})
+  @GetMapping("/institution-profile")
   public InstitutionProfileSummary institutionProfile() {
     return coreIdentityService.institutionProfile();
   }
 
+  @RequiresPermission(
+      value = "CORE_INSTITUTION_MANAGE",
+      name = "Manage institution profile",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/statistics")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_INSTITUTION_MANAGE')")
   public Map<String, Long> coreStatistics() {
     return coreIdentityService.coreStatistics();
   }
 
+  @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")
   @GetMapping("/audit-events")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUDIT_READ')")
   public java.util.List<AuditEventSummary> auditEvents() {
     return coreAuditService.recentEvents();
   }
 
+  @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")
   @GetMapping("/reports/overview")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUDIT_READ')")
   public CoreOperationalReport operationalReport() {
     return coreAuditService.operationalReport(coreIdentityService.coreStatistics());
   }
 
+  @RequiresPermission(
+      value = "CORE_INSTITUTION_MANAGE",
+      name = "Manage institution profile",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/institution-profile")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_INSTITUTION_MANAGE')")
   public InstitutionProfileSummary upsertInstitutionProfile(
       Authentication authentication, @Valid @RequestBody UpsertInstitutionProfileRequest request) {
     InstitutionProfileSummary before = coreIdentityService.institutionProfile();
@@ -146,15 +167,21 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_USER_MANAGE",
+      name = "Manage users",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/users")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_USER_MANAGE')")
   public java.util.List<CoreUserSummary> listUsers() {
     return coreIdentityService.listUsers();
   }
 
+  @RequiresPermission(
+      value = "CORE_USER_MANAGE",
+      name = "Manage users",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/users")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_USER_MANAGE')")
   public CoreUserSummary registerUser(
       Authentication authentication, @Valid @RequestBody RegisterUserRequest request) {
     CoreUserSummary result =
@@ -175,11 +202,10 @@ public class CoreIdentityController {
     return result;
   }
 
+  @PreAuthorize("hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_ROLE_ASSIGN')")
+  @DeclaresPermissions({"CORE_USER_MANAGE", "CORE_ROLE_ASSIGN"})
   @PostMapping("/users/provisioned-access")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_USER_MANAGE') and @coreRbac.has(authentication,"
-          + " 'CORE_ROLE_ASSIGN')")
   public ProvisionedUserAccessSummary provisionUserAccess(
       Authentication authentication, @Valid @RequestBody ProvisionUserAccessRequest request) {
     ProvisionedUserAccessSummary result =
@@ -198,6 +224,23 @@ public class CoreIdentityController {
                                 assignment.academicUnitId(),
                                 assignment.startsAt()))
                     .toList()));
+    if (governanceService != null) {
+      UUID administratorId =
+          currentUserResolver
+              .fromAuthentication(authentication)
+              .orElseThrow(() -> new IllegalStateException("Authenticated user is required."))
+              .auditUserId();
+      result
+          .roleAssignments()
+          .forEach(
+              assignment ->
+                  governanceService.assignDuringProvisioning(
+                      result.user().id(),
+                      assignment.roleId(),
+                      assignment.academicUnitId(),
+                      assignment.startsAt(),
+                      administratorId));
+    }
     recordAudit(
         authentication,
         "CORE_USER_ACCESS_PROVISIONED",
@@ -212,8 +255,11 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_USER_MANAGE",
+      name = "Manage users",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/users/{userId}")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_USER_MANAGE')")
   public CoreUserSummary updateUser(
       Authentication authentication,
       @PathVariable("userId") UUID userId,
@@ -238,9 +284,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_USER_MANAGE",
+      name = "Manage users",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/users/{userId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_USER_MANAGE')")
   public void deleteUser(Authentication authentication, @PathVariable("userId") UUID userId) {
     CoreUserSummary before =
         coreIdentityService.listUsers().stream()
@@ -258,17 +307,19 @@ public class CoreIdentityController {
         null);
   }
 
+  @PreAuthorize("hasAuthority('PERM_CORE_ROLE_MANAGE') or hasAuthority('PERM_CORE_ROLE_ASSIGN')")
+  @DeclaresPermissions({"CORE_ROLE_MANAGE", "CORE_ROLE_ASSIGN"})
   @GetMapping("/roles")
-  @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_ROLE_MANAGE') or @coreRbac.has(authentication,"
-          + " 'CORE_ROLE_ASSIGN')")
   public java.util.List<RoleSummary> listRoles() {
     return coreIdentityService.listRoles();
   }
 
+  @RequiresPermission(
+      value = "CORE_ROLE_MANAGE",
+      name = "Manage roles",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/roles")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_MANAGE')")
   public RoleSummary createRole(
       Authentication authentication, @Valid @RequestBody CreateRoleRequest request) {
     RoleSummary result =
@@ -286,8 +337,11 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_ROLE_MANAGE",
+      name = "Manage roles",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/roles/{roleId}")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_MANAGE')")
   public RoleSummary updateRole(
       Authentication authentication,
       @PathVariable("roleId") UUID roleId,
@@ -312,9 +366,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_ROLE_MANAGE",
+      name = "Manage roles",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/roles/{roleId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_MANAGE')")
   public void deleteRole(Authentication authentication, @PathVariable("roleId") UUID roleId) {
     RoleSummary before =
         coreIdentityService.listRoles().stream()
@@ -325,15 +382,21 @@ public class CoreIdentityController {
     recordAudit(authentication, "CORE_ROLE_DELETED", "ROLE", roleId, "Deleted role.", before, null);
   }
 
+  @RequiresPermission(
+      value = "CORE_PERMISSION_MANAGE",
+      name = "Manage permissions",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/permissions")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_PERMISSION_MANAGE')")
   public java.util.List<PermissionSummary> listPermissions() {
     return coreIdentityService.listPermissions();
   }
 
+  @RequiresPermission(
+      value = "CORE_PERMISSION_MANAGE",
+      name = "Manage permissions",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/permissions")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_PERMISSION_MANAGE')")
   public PermissionSummary createPermission(
       Authentication authentication, @Valid @RequestBody CreatePermissionRequest request) {
     PermissionSummary result =
@@ -351,8 +414,11 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_PERMISSION_MANAGE",
+      name = "Manage permissions",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/permissions/{permissionId}")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_PERMISSION_MANAGE')")
   public PermissionSummary updatePermission(
       Authentication authentication,
       @PathVariable("permissionId") UUID permissionId,
@@ -377,9 +443,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_PERMISSION_MANAGE",
+      name = "Manage permissions",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/permissions/{permissionId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_PERMISSION_MANAGE')")
   public void deletePermission(
       Authentication authentication, @PathVariable("permissionId") UUID permissionId) {
     PermissionSummary before =
@@ -398,18 +467,20 @@ public class CoreIdentityController {
         null);
   }
 
+  @PreAuthorize("hasAuthority('PERM_CORE_ROLE_MANAGE') or hasAuthority('PERM_CORE_ROLE_ASSIGN')")
+  @DeclaresPermissions({"CORE_ROLE_MANAGE", "CORE_ROLE_ASSIGN"})
   @GetMapping("/roles/{roleId}/permissions")
-  @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_ROLE_MANAGE') or @coreRbac.has(authentication,"
-          + " 'CORE_ROLE_ASSIGN')")
   public java.util.List<RolePermissionSummary> listRolePermissions(
       @PathVariable("roleId") UUID roleId) {
     return coreIdentityService.listRolePermissions(roleId);
   }
 
+  @RequiresPermission(
+      value = "CORE_ROLE_MANAGE",
+      name = "Manage roles",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/roles/{roleId}/permissions")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_MANAGE')")
   public RolePermissionSummary grantPermission(
       Authentication authentication,
       @PathVariable("roleId") UUID roleId,
@@ -427,9 +498,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_ROLE_MANAGE",
+      name = "Manage roles",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/roles/{roleId}/permissions/{permissionId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_MANAGE')")
   public void revokePermission(
       Authentication authentication,
       @PathVariable("roleId") UUID roleId,
@@ -445,16 +519,16 @@ public class CoreIdentityController {
         null);
   }
 
+  @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
   @GetMapping("/users/{userId}/role-assignments")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_ASSIGN')")
   public java.util.List<zw.ac.uz.emhare.coreidentity.rbac.UserRoleAssignmentSummary>
       listUserRoleAssignments(@PathVariable("userId") UUID userId) {
     return coreIdentityService.listUserRoleAssignments(userId);
   }
 
+  @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
   @PostMapping("/users/{userId}/role-assignments")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_ASSIGN')")
   public zw.ac.uz.emhare.coreidentity.rbac.UserRoleAssignmentSummary assignRole(
       Authentication authentication,
       @PathVariable("userId") UUID userId,
@@ -474,9 +548,9 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
   @DeleteMapping("/users/{userId}/role-assignments/{assignmentId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_ASSIGN')")
   public void expireRoleAssignment(
       Authentication authentication,
       @PathVariable("userId") UUID userId,
@@ -492,8 +566,8 @@ public class CoreIdentityController {
         null);
   }
 
+  @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
   @PutMapping("/users/{userId}/role-assignments/{assignmentId}/academic-unit")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_ROLE_ASSIGN')")
   public UserRoleAssignmentSummary updateRoleAssignmentAcademicUnit(
       Authentication authentication,
       @PathVariable("userId") UUID userId,
@@ -513,8 +587,11 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_PERMISSION_MANAGE",
+      name = "Manage permissions",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/users/{userId}/permissions/{permissionCode}")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_PERMISSION_MANAGE')")
   public RbacDecision can(
       @PathVariable("userId") UUID userId,
       @PathVariable("permissionCode") String permissionCode,
@@ -522,20 +599,27 @@ public class CoreIdentityController {
     return coreIdentityService.can(userId, permissionCode, academicUnitId);
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/countries")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public java.util.List<CountrySummary> listCountries() {
     return coreIdentityService.listCountries();
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/reference/countries")
   public java.util.List<CountrySummary> listActiveCountryReferenceData() {
     return coreIdentityService.listCountries();
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/countries")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public CountrySummary upsertCountry(
       Authentication authentication, @Valid @RequestBody UpsertCountryRequest request) {
     CountrySummary result =
@@ -553,9 +637,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/countries/{countryId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public void deleteCountry(
       Authentication authentication, @PathVariable("countryId") UUID countryId) {
     coreIdentityService.softDeleteCountry(countryId, actorUserId(authentication));
@@ -569,15 +656,21 @@ public class CoreIdentityController {
         null);
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/lookup-sets")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public java.util.List<LookupSetSummary> listLookupSets() {
     return coreIdentityService.listLookupSets();
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/lookup-sets")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public LookupSetSummary upsertLookupSet(
       Authentication authentication, @Valid @RequestBody UpsertLookupSetRequest request) {
     LookupSetSummary result =
@@ -594,9 +687,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/lookup-sets/{lookupSetId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public void deleteLookupSet(
       Authentication authentication, @PathVariable("lookupSetId") UUID lookupSetId) {
     coreIdentityService.softDeleteLookupSet(lookupSetId, actorUserId(authentication));
@@ -610,16 +706,22 @@ public class CoreIdentityController {
         null);
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/lookup-sets/{lookupSetId}/values")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public java.util.List<LookupValueSummary> listLookupValues(
       @PathVariable("lookupSetId") UUID lookupSetId) {
     return coreIdentityService.listLookupValues(lookupSetId);
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/lookup-sets/{lookupSetId}/values")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public LookupValueSummary upsertLookupValue(
       Authentication authentication,
       @PathVariable("lookupSetId") UUID lookupSetId,
@@ -640,9 +742,12 @@ public class CoreIdentityController {
     return result;
   }
 
+  @RequiresPermission(
+      value = "CORE_REFERENCE_MANAGE",
+      name = "Manage reference data",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/lookup-values/{lookupValueId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_REFERENCE_MANAGE')")
   public void deleteLookupValue(
       Authentication authentication, @PathVariable("lookupValueId") UUID lookupValueId) {
     coreIdentityService.softDeleteLookupValue(lookupValueId, actorUserId(authentication));
@@ -656,8 +761,8 @@ public class CoreIdentityController {
         null);
   }
 
+  @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")
   @GetMapping("/login-events")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUDIT_READ')")
   public java.util.List<LoginEventSummary> listRecentLoginEvents() {
     return coreIdentityService.listRecentLoginEvents();
   }

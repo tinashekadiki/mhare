@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.studentrecords.registration.*;
 import zw.ac.uz.emhare.studentrecords.registration.RegistrationSummary;
@@ -53,24 +57,28 @@ public class StudentRegistrationController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @GetMapping
   @PreAuthorize(
-      REGISTRATION_MANAGE
-          + " or "
-          + REGISTRATION_ACADEMIC_REVIEW
-          + " or @studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_AMENDMENT_REQUEST')")
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW') or hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST')")
+  @DeclaresPermissions({
+    "STUDENT_RECORDS_REGISTRATION_MANAGE",
+    "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW",
+    "STUDENT_RECORDS_AMENDMENT_REQUEST"
+  })
+  @GetMapping
   public List<RegistrationSummary> list() {
     return registrationService.list();
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @GetMapping("/mine")
-  @PreAuthorize(STUDENT)
   public List<RegistrationSummary> listMine(Authentication authentication) {
     return registrationService.listForUser(studentActor(authentication));
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @GetMapping("/mine/access")
-  @PreAuthorize(STUDENT)
   public RegistrationAccessSummary registrationAccessMine(
       Authentication authentication,
       @RequestParam UUID programmeEnrolmentId,
@@ -83,8 +91,9 @@ public class StudentRegistrationController {
         studentActor(authentication));
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @PostMapping("/mine")
-  @PreAuthorize(STUDENT)
   public ResponseEntity<RegistrationSummary> createMine(
       Authentication authentication, @Valid @RequestBody CreateOwnRegistration request) {
     RegistrationSummary created =
@@ -93,8 +102,9 @@ public class StudentRegistrationController {
         .body(created);
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @PostMapping({"/mine/{registrationId}/complete", "/mine/{registrationId}/submit"})
-  @PreAuthorize(STUDENT)
   public RegistrationSummary completeMine(
       Authentication authentication,
       @PathVariable UUID registrationId,
@@ -103,16 +113,20 @@ public class StudentRegistrationController {
         registrationId, request.expectedVersion(), studentActor(authentication));
   }
 
+  @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
   @PostMapping("/mine/{registrationId}/refresh-financial-clearance")
-  @PreAuthorize(STUDENT)
   public RegistrationSummary refreshFinancialClearanceMine(
       Authentication authentication, @PathVariable UUID registrationId) {
     return registrationService.refreshFinancialClearanceForUser(
         registrationId, studentActor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      name = "Student records registration manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping
-  @PreAuthorize(REGISTRATION_MANAGE)
   public ResponseEntity<RegistrationSummary> create(
       Authentication authentication, @Valid @RequestBody CreateRegistration request) {
     RegistrationSummary created = registrationService.create(request, actor(authentication));
@@ -120,8 +134,11 @@ public class StudentRegistrationController {
         .body(created);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      name = "Student records registration manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping({"/{registrationId}/complete", "/{registrationId}/submit"})
-  @PreAuthorize(REGISTRATION_MANAGE)
   public RegistrationSummary complete(
       Authentication authentication,
       @PathVariable UUID registrationId,
@@ -130,14 +147,20 @@ public class StudentRegistrationController {
         registrationId, request.expectedVersion(), request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      name = "Student records registration manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{registrationId}/refresh-financial-clearance")
-  @PreAuthorize(REGISTRATION_MANAGE)
   public RegistrationSummary refreshFinancialClearance(@PathVariable UUID registrationId) {
     return registrationService.refreshFinancialClearance(registrationId);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW",
+      name = "Student records registration academic review",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{registrationId}/academic-approve")
-  @PreAuthorize(REGISTRATION_ACADEMIC_REVIEW)
   public RegistrationSummary approveAcademically(
       Authentication authentication,
       @PathVariable UUID registrationId,
@@ -147,8 +170,11 @@ public class StudentRegistrationController {
         "Separate academic approval is retired. Complete registration to validate and confirm it automatically.");
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      name = "Student records registration manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{registrationId}/confirm")
-  @PreAuthorize(REGISTRATION_MANAGE)
   public RegistrationSummary confirm(
       Authentication authentication,
       @PathVariable UUID registrationId,
@@ -158,8 +184,13 @@ public class StudentRegistrationController {
         "Separate Registry confirmation is retired. Use the registration completion action.");
   }
 
+  @PreAuthorize(
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW')")
+  @DeclaresPermissions({
+    "STUDENT_RECORDS_REGISTRATION_MANAGE",
+    "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"
+  })
   @PostMapping("/{registrationId}/reject")
-  @PreAuthorize(REGISTRATION_MANAGE + " or " + REGISTRATION_ACADEMIC_REVIEW)
   public RegistrationSummary reject(
       Authentication authentication,
       @PathVariable UUID registrationId,

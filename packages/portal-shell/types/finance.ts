@@ -128,6 +128,37 @@ export interface FinanceFeeStructureSummary {
   selectedAttachment?: FinanceFeeStructureAttachmentSummary | null;
 }
 
+/** An application fee structure as Admissions returns it for linking to an application type. */
+export interface ApplicationFeeStructureOption {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  feeContext: FinanceFeeContext;
+  scopeType?: FinanceFeeStructureScopeType | null;
+  programmeLevelId?: string | null;
+  programmeLevelCode?: string | null;
+  programmeLevelName?: string | null;
+  applicantCategoryCode?: string | null;
+  transactionCurrencyCode: string;
+  effectiveFrom?: string | null;
+  effectiveUntil?: string | null;
+  status: FinanceFeeStructureStatus;
+  version: number;
+  totalTransactionAmount: number;
+  lines: Array<{
+    lineNumber: number;
+    feeCode: string;
+    feeName: string;
+    transactionAmount: number;
+    transactionCurrencyCode: string;
+  }>;
+}
+
+export interface ApplicationFeeStructureOptions {
+  structures: ApplicationFeeStructureOption[];
+}
+
 export interface FinanceFeeStructureRegister {
   structures: FinanceFeeStructureSummary[];
 }

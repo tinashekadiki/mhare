@@ -638,22 +638,8 @@ async function inspectEffectiveAccess() {
 async function synchronizeServiceManifests() {
   operatingId.value = "manifest";
   try {
-    const manifestEndpoints = [
-      "/api/admissions/authorization/capability-manifest",
-      "/api/academic/authorization/capability-manifest",
-      "/api/finance/authorization/capability-manifest",
-      "/api/student-records/authorization/capability-manifest",
-      "/api/documents/authorization/capability-manifest",
-    ];
-    const manifests = await Promise.all(
-      manifestEndpoints.map((endpoint) => api.request<CapabilityManifest>(endpoint)),
-    );
-    for (const manifest of manifests) {
-      await api.request("/api/core/authorization/capability-manifests", {
-        method: "POST",
-        body: manifest,
-      });
-    }
+    // ADR-0023: every service publishes its permissions; Core collects them all.
+    await api.request("/api/core/authorization/capability-manifests/collect", { method: "POST" });
     await showSuccess("Service capability catalogues synchronized");
     await loadWorkspace();
   } catch (error) {

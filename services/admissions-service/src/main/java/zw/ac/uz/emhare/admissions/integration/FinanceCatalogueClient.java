@@ -64,6 +64,22 @@ public class FinanceCatalogueClient {
     }
   }
 
+  /**
+   * Application fee structures Admissions may link to an application type, read from Finance on the
+   * caller's behalf so the admin portal never needs Finance permissions for this.
+   */
+  public List<ApplicationFeeStructureOption> applicationFeeStructureOptions(String authorization) {
+    try {
+      ApplicationFeeStructureOptions options =
+          financeHttpService.applicationFeeStructureOptions(authorization);
+      return options == null || options.structures() == null
+          ? List.of()
+          : options.structures().stream().map(ApplicationFeeStructureOption::withTotal).toList();
+    } catch (RuntimeException exception) {
+      throw unavailable(exception);
+    }
+  }
+
   public static boolean isMissingAcademicFeeStructure(IllegalStateException exception) {
     return NO_ACTIVE_FEE_STRUCTURE_DETAIL.equals(exception.getMessage());
   }
@@ -233,4 +249,63 @@ public class FinanceCatalogueClient {
       String transactionCurrencyCode,
       String ratingStatus,
       String status) {}
+
+  /** Finance's register of application fee structures, as Admissions reads it. */
+  public record ApplicationFeeStructureOptions(List<ApplicationFeeStructureOption> structures) {}
+
+  /** A Finance application fee structure with the details Admissions shows when linking it. */
+  public record ApplicationFeeStructureOption(
+      UUID id,
+      String code,
+      String name,
+      String description,
+      String feeContext,
+      String scopeType,
+      UUID programmeLevelId,
+      String programmeLevelCode,
+      String programmeLevelName,
+      String applicantCategoryCode,
+      String transactionCurrencyCode,
+      Instant effectiveFrom,
+      Instant effectiveUntil,
+      String status,
+      long version,
+      BigDecimal totalTransactionAmount,
+      List<ApplicationFeeStructureLine> lines) {
+
+    ApplicationFeeStructureOption withTotal() {
+      List<ApplicationFeeStructureLine> safeLines = lines == null ? List.of() : lines;
+      BigDecimal total =
+          safeLines.stream()
+              .map(ApplicationFeeStructureLine::transactionAmount)
+              .filter(java.util.Objects::nonNull)
+              .reduce(BigDecimal.ZERO, BigDecimal::add);
+      return new ApplicationFeeStructureOption(
+          id,
+          code,
+          name,
+          description,
+          feeContext,
+          scopeType,
+          programmeLevelId,
+          programmeLevelCode,
+          programmeLevelName,
+          applicantCategoryCode,
+          transactionCurrencyCode,
+          effectiveFrom,
+          effectiveUntil,
+          status,
+          version,
+          total,
+          safeLines);
+    }
+  }
+
+  /** One charge on an application fee structure. */
+  public record ApplicationFeeStructureLine(
+      int lineNumber,
+      String feeCode,
+      String feeName,
+      BigDecimal transactionAmount,
+      String transactionCurrencyCode) {}
 }

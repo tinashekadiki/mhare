@@ -80,12 +80,10 @@ class CoreIdentityControllerTest {
             .filter(method -> method.getName().equals("upsertInstitutionProfile"))
             .findFirst()
             .orElseThrow()
-            .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class)
+            .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class)
             .value();
-    assertThat(read).contains("'CORE_INSTITUTION_READ'").contains("'CORE_INSTITUTION_MANAGE'");
-    assertThat(change)
-        .contains("'CORE_INSTITUTION_MANAGE'")
-        .doesNotContain("CORE_INSTITUTION_READ");
+    assertThat(read).contains("PERM_CORE_INSTITUTION_READ").contains("PERM_CORE_INSTITUTION_MANAGE");
+    assertThat(change).isEqualTo("CORE_INSTITUTION_MANAGE");
   }
 
   @Test

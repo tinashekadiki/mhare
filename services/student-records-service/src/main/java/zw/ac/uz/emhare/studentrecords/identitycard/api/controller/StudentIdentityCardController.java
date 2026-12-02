@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 import zw.ac.uz.emhare.studentrecords.identitycard.StudentIdentityCardService;
 import zw.ac.uz.emhare.studentrecords.identitycard.StudentIdentityCardSummary;
 import zw.ac.uz.emhare.studentrecords.identitycard.domain.model.StudentIdentityCardStatus;
@@ -38,22 +41,25 @@ public class StudentIdentityCardController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @GetMapping("/mine")
   @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
+  @GetMapping("/mine")
   public List<StudentIdentityCardSummary> mine(Authentication authentication) {
     return cardService.listForUser(coreIdentityClient.syncCurrentUserId(authentication));
   }
 
-  @PostMapping("/mine")
   @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
+  @PostMapping("/mine")
   public StudentIdentityCardSummary requestMine(
       Authentication authentication, @Valid @RequestBody IdentityCardRequest request) {
     return cardService.requestForUser(
         coreIdentityClient.syncCurrentUserId(authentication), request.reason());
   }
 
-  @PostMapping("/mine/{cardId}/unavailable")
   @PreAuthorize("hasAuthority('ROLE_student')")
+  @SelfServiceEndpoint
+  @PostMapping("/mine/{cardId}/unavailable")
   public StudentIdentityCardSummary reportMineUnavailable(
       Authentication authentication,
       @PathVariable UUID cardId,
@@ -65,14 +71,20 @@ public class StudentIdentityCardController {
         request.reason());
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_ID_CARD_MANAGE",
+      name = "Student records id card manage",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_ID_CARD_MANAGE')")
   public List<StudentIdentityCardSummary> all() {
     return cardService.listAll();
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_ID_CARD_MANAGE",
+      name = "Student records id card manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/students/{studentId}")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_ID_CARD_MANAGE')")
   public StudentIdentityCardSummary requestForStudent(
       Authentication authentication,
       @PathVariable UUID studentId,
@@ -80,8 +92,11 @@ public class StudentIdentityCardController {
     return cardService.requestForStudent(studentId, request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_ID_CARD_MANAGE",
+      name = "Student records id card manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{cardId}/cancel")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_ID_CARD_MANAGE')")
   public StudentIdentityCardSummary cancel(
       Authentication authentication,
       @PathVariable UUID cardId,
@@ -89,8 +104,11 @@ public class StudentIdentityCardController {
     return cardService.cancel(cardId, request.reason(), actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_ID_CARD_MANAGE",
+      name = "Student records id card manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{cardId}/reprint")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_ID_CARD_MANAGE')")
   public StudentIdentityCardSummary reprint(
       Authentication authentication,
       @PathVariable UUID cardId,

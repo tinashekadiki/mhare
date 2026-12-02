@@ -1472,6 +1472,12 @@ describe("Release 1 Core and Admissions operator usability", () => {
 describe("Release 1 Finance application-fee usability", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The Fee catalogue page gates each section by permission (ADR-0023).
+    vi.stubGlobal("useEmhareAuth", () => ({
+      isSystemAdministrator: ref(true),
+      hasPermission: vi.fn(() => true),
+      hasRole: vi.fn(() => true),
+    }));
     vi.stubGlobal("useToast", () => ({ add: vi.fn() }));
     vi.stubGlobal("useProgrammeStudyPeriod", () => ({
       studyPeriodLabel: vi.fn((value: number) => `Period ${value}`),

@@ -84,10 +84,16 @@ public class AuthorizationApprovalRequest extends AuditableEntity {
   }
 
   public void decide(UUID checkerId, boolean approved, String comment, Instant now) {
+    decide(checkerId, approved, comment, now, false);
+  }
+
+  /** ADR-0023: with {@code selfApprovalAllowed}, the requester may decide their own request. */
+  public void decide(
+      UUID checkerId, boolean approved, String comment, Instant now, boolean selfApprovalAllowed) {
     if (status != Status.PENDING) {
       throw new IllegalStateException("Approval request has already been decided.");
     }
-    if (checkerId == null || checkerId.equals(requestedByUserId)) {
+    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
       throw new IllegalStateException(
           "A different administrator must decide the approval request.");
     }

@@ -116,10 +116,15 @@ public class AuthorizationRoleVersion extends AuditableEntity {
   }
 
   public void approve(UUID checkerId, Instant now) {
+    approve(checkerId, now, false);
+  }
+
+  /** ADR-0023: with {@code selfApprovalAllowed}, the submitter may approve their own version. */
+  public void approve(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     if (status != AuthorizationRoleVersionStatus.PENDING_APPROVAL) {
       throw new IllegalStateException("Only a pending role version can be approved.");
     }
-    if (checkerId == null || checkerId.equals(submittedByUserId)) {
+    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(submittedByUserId))) {
       throw new IllegalStateException(
           "A different administrator must approve the submitted role version.");
     }
@@ -129,10 +134,14 @@ public class AuthorizationRoleVersion extends AuditableEntity {
   }
 
   public void reject(UUID checkerId, Instant now) {
+    reject(checkerId, now, false);
+  }
+
+  public void reject(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     if (status != AuthorizationRoleVersionStatus.PENDING_APPROVAL) {
       throw new IllegalStateException("Only a pending role version can be rejected.");
     }
-    if (checkerId == null || checkerId.equals(submittedByUserId)) {
+    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(submittedByUserId))) {
       throw new IllegalStateException(
           "A different administrator must decide the submitted role version.");
     }

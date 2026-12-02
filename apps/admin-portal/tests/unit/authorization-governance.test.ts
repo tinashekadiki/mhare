@@ -245,25 +245,6 @@ beforeEach(() => {
         permissionEpoch: 4,
       };
     }
-    if (path === "/api/admissions/authorization/capability-manifest") {
-      return { serviceCode: "ADMISSIONS", manifestVersion: "2026.09.01", capabilities: [] };
-    }
-    if (path === "/api/academic/authorization/capability-manifest") {
-      return { serviceCode: "ACADEMIC_SETUP", manifestVersion: "2026.09.02", capabilities: [] };
-    }
-    if (path === "/api/finance/authorization/capability-manifest") {
-      return { serviceCode: "FINANCE", manifestVersion: "2026.09.02", capabilities: [] };
-    }
-    if (path === "/api/student-records/authorization/capability-manifest") {
-      return { serviceCode: "STUDENT_RECORDS", manifestVersion: "2026.09.02", capabilities: [] };
-    }
-    if (path === "/api/documents/authorization/capability-manifest") {
-      return {
-        serviceCode: "DOCUMENTS_REPORTING",
-        manifestVersion: "2026.09.02",
-        capabilities: [],
-      };
-    }
     throw new Error(`Unexpected request: ${path}`);
   });
 });
@@ -489,34 +470,10 @@ describe("Authorization governance workspace", () => {
     await clickButton(wrapper, "Capability catalogue");
     expect(wrapper.text()).toContain("Retired");
     await clickButton(wrapper, "Sync service manifests");
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/capability-manifests",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({ serviceCode: "ACADEMIC_SETUP" }),
-      }),
-    );
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/capability-manifests",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({ serviceCode: "FINANCE" }),
-      }),
-    );
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/capability-manifests",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({ serviceCode: "STUDENT_RECORDS" }),
-      }),
-    );
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/capability-manifests",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({ serviceCode: "DOCUMENTS_REPORTING" }),
-      }),
-    );
+    // ADR-0023: services publish their permissions; Core collects every manifest.
+    expect(request).toHaveBeenCalledWith("/api/core/authorization/capability-manifests/collect", {
+      method: "POST",
+    });
   });
 
   it("surfaces load and action failures without leaving busy state behind", async () => {

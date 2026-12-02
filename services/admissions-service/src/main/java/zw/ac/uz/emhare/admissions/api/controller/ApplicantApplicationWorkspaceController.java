@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.admissions.api.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,6 +41,8 @@ import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultC
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Applicant workspace and staff verification endpoints. @author Tinashe K */
 @RestController
@@ -64,6 +65,7 @@ public class ApplicantApplicationWorkspaceController {
     this.documentPrefillService = documentPrefillService;
   }
 
+  @SelfServiceEndpoint
   @GetMapping("/applications/{applicationId}/workspace")
   public ApplicationWorkspace workspace(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
@@ -71,6 +73,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id());
   }
 
+  @SelfServiceEndpoint
   @GetMapping("/applications/{applicationId}/documents/{documentId}/prefill")
   public ApplicantDocumentPrefill documentPrefill(
       Authentication authentication,
@@ -81,12 +84,13 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), documentId, qualificationLevel);
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/applications/{applicationId}/workspace/staff")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public ApplicationWorkspace staffWorkspace(@PathVariable("applicationId") UUID applicationId) {
     return workspaceService.staffWorkspace(applicationId);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/profile")
   public ApplicationWorkspace saveProfile(
       Authentication authentication,
@@ -120,6 +124,7 @@ public class ApplicantApplicationWorkspaceController {
             request.expectedVersion()));
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/next-of-kin")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addNextOfKin(
@@ -129,6 +134,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveNextOfKin(authentication, applicationId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/next-of-kin/{nextOfKinId}")
   public ApplicationWorkspace updateNextOfKin(
       Authentication authentication,
@@ -138,6 +144,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveNextOfKin(authentication, applicationId, nextOfKinId, request);
   }
 
+  @SelfServiceEndpoint
   @DeleteMapping("/applications/{applicationId}/next-of-kin/{nextOfKinId}")
   public ApplicationWorkspace deleteNextOfKin(
       Authentication authentication,
@@ -148,6 +155,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), nextOfKinId, expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/employment-history")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addEmployment(
@@ -157,6 +165,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveEmployment(authentication, applicationId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/employment-history/{employmentId}")
   public ApplicationWorkspace updateEmployment(
       Authentication authentication,
@@ -166,6 +175,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveEmployment(authentication, applicationId, employmentId, request);
   }
 
+  @SelfServiceEndpoint
   @DeleteMapping("/applications/{applicationId}/employment-history/{employmentId}")
   public ApplicationWorkspace deleteEmployment(
       Authentication authentication,
@@ -176,6 +186,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), employmentId, expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/referees")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addReferee(
@@ -185,6 +196,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveReferee(authentication, applicationId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/referees/{refereeId}")
   public ApplicationWorkspace updateReferee(
       Authentication authentication,
@@ -194,6 +206,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveReferee(authentication, applicationId, refereeId, request);
   }
 
+  @SelfServiceEndpoint
   @DeleteMapping("/applications/{applicationId}/referees/{refereeId}")
   public ApplicationWorkspace deleteReferee(
       Authentication authentication,
@@ -204,6 +217,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), refereeId, expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/referees/{refereeId}/invitation")
   public ApplicationWorkspace resendRefereeInvitation(
       Authentication authentication,
@@ -214,6 +228,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), refereeId, expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/prior-uz-declaration")
   public ApplicationWorkspace savePriorUzDeclaration(
       Authentication authentication,
@@ -230,6 +245,7 @@ public class ApplicantApplicationWorkspaceController {
         request.previouslyTookUpPlace());
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/professional-achievements")
   public ApplicationWorkspace replaceProfessionalAchievements(
       Authentication authentication,
@@ -251,6 +267,7 @@ public class ApplicantApplicationWorkspaceController {
             .toList());
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/qualifications")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addQualification(
@@ -260,6 +277,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualification(authentication, applicationId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/qualifications/{sittingId}")
   public ApplicationWorkspace updateQualification(
       Authentication authentication,
@@ -269,6 +287,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualification(authentication, applicationId, sittingId, request);
   }
 
+  @SelfServiceEndpoint
   @DeleteMapping("/applications/{applicationId}/qualifications/{sittingId}")
   public ApplicationWorkspace deleteQualification(
       Authentication authentication,
@@ -279,6 +298,7 @@ public class ApplicantApplicationWorkspaceController {
         applicationId, currentUser(authentication).user().id(), sittingId, expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/qualification-aggregates")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addQualificationAggregate(
@@ -288,6 +308,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualificationAggregate(authentication, applicationId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/qualification-aggregates/{sittingId}")
   public ApplicationWorkspace updateQualificationAggregate(
       Authentication authentication,
@@ -297,6 +318,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualificationAggregate(authentication, applicationId, sittingId, request);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/qualifications/{sittingId}/results")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addQualificationResult(
@@ -307,6 +329,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualificationResult(authentication, applicationId, sittingId, null, request);
   }
 
+  @SelfServiceEndpoint
   @PostMapping("/applications/{applicationId}/qualifications/{sittingId}/results/batch")
   @ResponseStatus(HttpStatus.CREATED)
   public ApplicationWorkspace addQualificationResults(
@@ -326,6 +349,7 @@ public class ApplicantApplicationWorkspaceController {
             .toList());
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/qualifications/{sittingId}/results/{resultId}")
   public ApplicationWorkspace updateQualificationResult(
       Authentication authentication,
@@ -336,6 +360,7 @@ public class ApplicantApplicationWorkspaceController {
     return saveQualificationResult(authentication, applicationId, sittingId, resultId, request);
   }
 
+  @SelfServiceEndpoint
   @DeleteMapping("/applications/{applicationId}/qualifications/{sittingId}/results/{resultId}")
   public ApplicationWorkspace deleteQualificationResult(
       Authentication authentication,
@@ -351,6 +376,7 @@ public class ApplicantApplicationWorkspaceController {
         expectedVersion);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/programme-choices")
   public ApplicationWorkspace replaceProgrammeChoices(
       Authentication authentication,
@@ -364,6 +390,7 @@ public class ApplicantApplicationWorkspaceController {
         null);
   }
 
+  @SelfServiceEndpoint
   @PutMapping("/applications/{applicationId}/declaration")
   public ApplicationWorkspace acceptDeclaration(
       Authentication authentication,
@@ -376,14 +403,14 @@ public class ApplicantApplicationWorkspaceController {
         request.declarationVersion());
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/verification-queue")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public VerificationQueue verificationQueue() {
     return workspaceService.verificationQueue();
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PostMapping("/applications/{applicationId}/qualifications/{sittingId}/decision")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public QualificationSittingSummary recordQualificationDecision(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
@@ -402,8 +429,8 @@ public class ApplicantApplicationWorkspaceController {
     return result;
   }
 
+  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @PutMapping("/applications/{applicationId}/programme-choices/staff-amendment")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_APPLICATION_REVIEW')")
   public ApplicationWorkspace amendProgrammeChoices(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,

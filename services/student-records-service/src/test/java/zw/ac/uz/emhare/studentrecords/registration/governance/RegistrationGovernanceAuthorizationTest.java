@@ -42,6 +42,14 @@ class RegistrationGovernanceAuthorizationTest {
   @Configuration
   @EnableMethodSecurity
   static class SecurityConfiguration {
+    /** ADR-0023: lets @RequiresPermission's {value} resolve in this test context. */
+    @Bean
+    static org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults
+        templateDefaults() {
+      return new org.springframework.security.core.annotation
+          .AnnotationTemplateExpressionDefaults();
+    }
+
     @Bean
     RegistrationWindowAdministrationService windowService() {
       return mock(RegistrationWindowAdministrationService.class);
@@ -191,8 +199,12 @@ class RegistrationGovernanceAuthorizationTest {
             .subject(UUID.randomUUID().toString())
             .claim("emhare_user_id", actorUserId.toString())
             .build();
-    authentication =
-        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    List<SimpleGrantedAuthority> authorities =
+        new java.util.ArrayList<>(List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+    for (String capability : capabilities) {
+      authorities.add(new SimpleGrantedAuthority("PERM_" + capability));
+    }
+    authentication = new JwtAuthenticationToken(jwt, authorities);
     for (String capability : capabilities) {
       when(rbac.has(any(), eq(capability))).thenReturn(true);
     }

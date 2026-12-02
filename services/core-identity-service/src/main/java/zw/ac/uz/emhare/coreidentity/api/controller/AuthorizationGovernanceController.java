@@ -22,6 +22,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationApprovalSummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationCapabilitySummary;
@@ -70,17 +74,23 @@ public class AuthorizationGovernanceController {
     this.currentUserProfileService = currentUserProfileService;
   }
 
-  @GetMapping("/capabilities")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN') or hasAuthority('PERM_CORE_AUTHORIZATION_SYNC')")
+  @DeclaresPermissions({
+    "CORE_AUTHORIZATION_ROLE_MANAGE",
+    "CORE_AUTHORIZATION_ASSIGN",
+    "CORE_AUTHORIZATION_SYNC"
+  })
+  @GetMapping("/capabilities")
   public List<AuthorizationCapabilitySummary> capabilities() {
     return governanceService.listCapabilities();
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/capability-manifests")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
   public List<AuthorizationCapabilitySummary> registerCapabilityManifest(
       @Valid @RequestBody CapabilityManifestRequest request) {
     return governanceService.registerCapabilityManifest(
@@ -99,31 +109,37 @@ public class AuthorizationGovernanceController {
                 .toList()));
   }
 
-  @GetMapping("/roles")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @GetMapping("/roles")
   public List<AuthorizationRoleBundleSummary> roles() {
     return governanceService.listRoleBundles();
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ASSIGN",
+      name = "Assign governed roles",
+      risk = PermissionRisk.CRITICAL)
   @GetMapping("/principals/users")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
   public List<CoreUserSummary> userPrincipals() {
     return coreIdentityService.listUsers();
   }
 
-  @GetMapping("/roles/{roleBundleId}")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @GetMapping("/roles/{roleBundleId}")
   public AuthorizationRoleBundleSummary role(@PathVariable("roleBundleId") UUID roleBundleId) {
     return governanceService.getRoleBundle(roleBundleId);
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ROLE_MANAGE",
+      name = "Manage governed roles",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/roles")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE')")
   public AuthorizationRoleBundleSummary createRole(@Valid @RequestBody CreateRoleRequest request) {
     return governanceService.createRoleBundle(
         new CreateRoleBundleCommand(
@@ -136,9 +152,12 @@ public class AuthorizationGovernanceController {
             grants(request.grants())));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ROLE_MANAGE",
+      name = "Manage governed roles",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/roles/{roleBundleId}/versions")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE')")
   public AuthorizationRoleVersionSummary createRoleVersion(
       @PathVariable("roleBundleId") UUID roleBundleId,
       @Valid @RequestBody CreateRoleVersionRequest request) {
@@ -148,24 +167,33 @@ public class AuthorizationGovernanceController {
             request.changeSummary(), scopeSlots(request.scopeSlots()), grants(request.grants())));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ROLE_MANAGE",
+      name = "Manage governed roles",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/role-versions/{roleVersionId}/submit")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE')")
   public AuthorizationApprovalSummary submitRoleVersion(
       Authentication authentication, @PathVariable("roleVersionId") UUID roleVersionId) {
     return governanceService.submitRoleVersion(roleVersionId, actorId(authentication));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ASSIGN",
+      name = "Assign governed roles",
+      risk = PermissionRisk.CRITICAL)
   @GetMapping("/assignments")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
   public List<AuthorizationAssignmentSummary> assignments(
       @RequestParam(name = "principalType") AuthorizationPrincipalType principalType,
       @RequestParam(name = "principalReference") String principalReference) {
     return governanceService.listAssignments(principalType, principalReference);
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ASSIGN",
+      name = "Assign governed roles",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/assignments")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
   public AuthorizationAssignmentSummary requestAssignment(
       Authentication authentication, @Valid @RequestBody CreateAssignmentRequest request) {
     return governanceService.requestAssignment(
@@ -181,21 +209,30 @@ public class AuthorizationGovernanceController {
         actorId(authentication));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_ASSIGN",
+      name = "Assign governed roles",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/assignments/{assignmentId}/revocation")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
   public AuthorizationApprovalSummary requestRevocation(
       Authentication authentication, @PathVariable("assignmentId") UUID assignmentId) {
     return governanceService.requestRevocation(assignmentId, actorId(authentication));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_APPROVE",
+      name = "Approve authorization changes",
+      risk = PermissionRisk.CRITICAL)
   @GetMapping("/approvals")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_APPROVE')")
   public List<AuthorizationApprovalSummary> approvals() {
     return governanceService.listPendingApprovals();
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_APPROVE",
+      name = "Approve authorization changes",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/approvals/{approvalRequestId}/decision")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_APPROVE')")
   public AuthorizationApprovalSummary decideApproval(
       Authentication authentication,
       @PathVariable("approvalRequestId") UUID approvalRequestId,
@@ -204,25 +241,26 @@ public class AuthorizationGovernanceController {
         approvalRequestId, actorId(authentication), request.approved(), request.comment());
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/effective-access/me")
   public EffectiveAccessSummary myEffectiveAccess(Authentication authentication) {
     return currentUserProfileService.effectiveAccess(currentUser(authentication), authentication);
   }
 
-  @GetMapping("/effective-access/{userId}")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @GetMapping("/effective-access/{userId}")
   public EffectiveAccessSummary effectiveAccess(
       @PathVariable("userId") UUID userId,
       @RequestParam(name = "group", required = false) Set<String> groups) {
     return policyService.effectiveAccess(userId, groups == null ? Set.of() : groups);
   }
 
-  @PostMapping("/effective-access/simulations")
   @PreAuthorize(
-      "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ROLE_MANAGE') or "
-          + "@coreRbac.has(authentication, 'CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @PostMapping("/effective-access/simulations")
   public EffectiveAccessSummary simulateEffectiveAccess(
       @Valid @RequestBody EffectiveAccessSimulationRequest request) {
     Set<String> groups = request.groups() == null ? Set.of() : request.groups();
@@ -233,14 +271,20 @@ public class AuthorizationGovernanceController {
             request.roleBundleId(), request.roleVersionId(), request.scopeBindings()));
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
   @GetMapping("/keycloak-sync")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
   public List<AuthorizationSyncSummary> keycloakSync() {
     return governanceService.listSyncEvents();
   }
 
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/keycloak-sync/{syncEventId}/retry")
-  @PreAuthorize("@coreRbac.has(authentication, 'CORE_AUTHORIZATION_SYNC')")
   public AuthorizationSyncSummary retryKeycloakSync(@PathVariable("syncEventId") UUID syncEventId) {
     return governanceService.retrySync(syncEventId);
   }

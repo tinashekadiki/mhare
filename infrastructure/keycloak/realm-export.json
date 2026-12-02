@@ -55,7 +55,45 @@
             "claim.name": "groups",
             "userinfo.token.claim": "true"
           }
+        },
+        {
+          "name": "emhare realm roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "multivalued": "true",
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "emhare role codes",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "emhare-authorization",
+            "multivalued": "true",
+            "claim.name": "resource_access.emhare-authorization.roles",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
         }
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "basic",
+        "profile",
+        "email"
       ]
     },
     {
@@ -105,6 +143,17 @@
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
       "protocol": "openid-connect"
+    },
+    {
+      "clientId": "emhare-permissions",
+      "name": "eMhare permissions",
+      "description": "ADR-0023: one client role per assignable permission. eMhare roles on emhare-authorization are composites of these. Never mapped into tokens.",
+      "enabled": true,
+      "bearerOnly": true,
+      "publicClient": false,
+      "fullScopeAllowed": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
     }
   ],
   "users": [
@@ -164,5 +213,7 @@
       }
     ]
   },
-  "defaultRoles": ["applicant"]
+  "defaultRoles": [
+    "applicant"
+  ]
 }

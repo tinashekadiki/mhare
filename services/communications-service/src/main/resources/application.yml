@@ -16,6 +16,10 @@ spring:
       max-request-size: ${COMMUNICATIONS_MEDIA_MAXIMUM_FILE_SIZE:10MB}
 
 emhare:
+  permissions:
+    # ADR-0023: every controller method declares its permission, so Core may register the
+    # whole manifest (a partial one would retire capabilities that are not yet annotated).
+    manifest-complete: true
   communications:
     public-gateway-base-url: ${EMHARE_PUBLIC_GATEWAY_URL:http://localhost:3002}
     media:

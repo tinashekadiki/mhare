@@ -135,8 +135,13 @@ public class AuthorizationAssignment extends AuditableEntity {
   }
 
   public void approve(UUID checkerId, Instant now) {
+    approve(checkerId, now, false);
+  }
+
+  /** ADR-0023: with {@code selfApprovalAllowed}, the requester may approve their own request. */
+  public void approve(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     requirePending();
-    if (checkerId == null || checkerId.equals(requestedByUserId)) {
+    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
       throw new IllegalStateException(
           "A different administrator must approve the role assignment.");
     }
@@ -146,8 +151,12 @@ public class AuthorizationAssignment extends AuditableEntity {
   }
 
   public void reject(UUID checkerId, Instant now) {
+    reject(checkerId, now, false);
+  }
+
+  public void reject(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     requirePending();
-    if (checkerId == null || checkerId.equals(requestedByUserId)) {
+    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
       throw new IllegalStateException("A different administrator must decide the role assignment.");
     }
     approvedByUserId = checkerId;

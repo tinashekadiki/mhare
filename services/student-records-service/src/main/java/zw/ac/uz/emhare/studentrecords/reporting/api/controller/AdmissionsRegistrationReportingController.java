@@ -1,10 +1,10 @@
 package zw.ac.uz.emhare.studentrecords.reporting.api.controller;
 
 import java.util.List;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.reporting.AdmissionsRegistrationOutcome;
 import zw.ac.uz.emhare.studentrecords.reporting.AdmissionsRegistrationReportingService;
 
@@ -19,8 +19,8 @@ public class AdmissionsRegistrationReportingController {
     this.service = service;
   }
 
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_REPORT_READ')")
   public List<AdmissionsRegistrationOutcome> outcomes() {
     return service.outcomes();
   }

@@ -14,6 +14,10 @@ spring:
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
 
 emhare:
+  permissions:
+    # ADR-0023: every controller method declares its permission, so Core may register the
+    # whole manifest (a partial one would retire capabilities that are not yet annotated).
+    manifest-complete: true
   notifications:
     provider: ${NOTIFICATIONS_DELIVERY_PROVIDER:disabled}
     smtp:

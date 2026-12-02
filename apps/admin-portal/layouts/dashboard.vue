@@ -12,72 +12,7 @@ const academicSetup = useAcademicSetup();
 const academicPeriodContext = useAcademicPeriodContext();
 const route = useRoute();
 const inAppNotifications = ref<InAppNotificationSummary[]>([]);
-const coreIdentityPermissions = [
-  "CORE_INSTITUTION_MANAGE",
-  "CORE_USER_MANAGE",
-  "CORE_ROLE_MANAGE",
-  "CORE_PERMISSION_MANAGE",
-  "CORE_ROLE_ASSIGN",
-  "CORE_REFERENCE_MANAGE",
-  "CORE_AUDIT_READ",
-  "CORE_WORKFLOW_MANAGE",
-  "CORE_WORKFLOW_TASK",
-  "CORE_AUTHORIZATION_ROLE_MANAGE",
-  "CORE_AUTHORIZATION_ASSIGN",
-  "CORE_AUTHORIZATION_APPROVE",
-  "CORE_AUTHORIZATION_SYNC",
-  "ADMISSIONS_APPLICATION_REVIEW",
-  "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
-];
-const navigationAccessByGroupLabel: Record<
-  string,
-  { roleCodes: string[]; permissionPrefixes: string[] }
-> = {
-  "Academic Setup": {
-    roleCodes: ["ACADEMIC_ADMIN"],
-    permissionPrefixes: ["ACADEMIC_SETUP_"],
-  },
-  Admissions: {
-    roleCodes: ["ADMISSIONS_OFFICER"],
-    permissionPrefixes: ["ADMISSIONS_"],
-  },
-  Finance: {
-    roleCodes: ["FINANCE_OFFICER"],
-    permissionPrefixes: ["FINANCE_"],
-  },
-  "Student Records and Registration": {
-    roleCodes: ["REGISTRY_OFFICER"],
-    permissionPrefixes: ["STUDENT_RECORDS_"],
-  },
-  "Teaching and Assessment": {
-    roleCodes: ["ACADEMIC_ADMIN", "ASSESSMENT_OFFICER"],
-    permissionPrefixes: ["ASSESSMENT_RESULTS_"],
-  },
-  "Exams and Timetabling": {
-    roleCodes: ["EXAMS_OFFICER", "EXAM_INVIGILATOR"],
-    permissionPrefixes: ["EXAMS_"],
-  },
-  Accommodation: {
-    roleCodes: ["ACCOMMODATION_OFFICER"],
-    permissionPrefixes: ["ACCOMMODATION_"],
-  },
-  Dining: {
-    roleCodes: ["DINING_OFFICER"],
-    permissionPrefixes: ["DINING_"],
-  },
-  "Documents and Reporting": {
-    roleCodes: ["DOCUMENTS_OFFICER", "REPORTING_OFFICER"],
-    permissionPrefixes: ["DOCUMENTS_"],
-  },
-  Notifications: {
-    roleCodes: ["NOTIFICATIONS_OFFICER"],
-    permissionPrefixes: ["NOTIFICATIONS_"],
-  },
-  Communications: {
-    roleCodes: ["COMMUNICATIONS_AUTHOR", "COMMUNICATIONS_APPROVER"],
-    permissionPrefixes: ["COMMUNICATIONS_"],
-  },
-};
+const { canAccessNavigationGroup, canAccessNavigationItem, visibleItems } = useOperationsAccess();
 
 const navigationGroups = [
   {
@@ -558,25 +493,10 @@ const quickActions = [
   },
 ];
 
-function canAccessNavigationGroup(groupLabel?: string) {
-  if (!groupLabel || groupLabel === "Operations" || auth.isSystemAdministrator.value) {
-    return true;
-  }
-  if (groupLabel === "Core and Identity") {
-    return coreIdentityPermissions.some(auth.hasPermission);
-  }
-  const accessRule = navigationAccessByGroupLabel[groupLabel];
-  if (!accessRule) {
-    return false;
-  }
-  return (
-    accessRule.roleCodes.some(auth.hasRole) ||
-    accessRule.permissionPrefixes.some(auth.hasPermissionPrefix)
-  );
-}
-
 const visibleNavigationGroups = computed(() =>
-  navigationGroups.filter((group) => canAccessNavigationGroup(group.label)),
+  navigationGroups
+    .map((group) => ({ ...group, items: visibleItems(group.label, group.items) }))
+    .filter((group) => group.items.length > 0),
 );
 const visibleQuickActions = computed(() =>
   quickActions.filter((action) => {
@@ -586,7 +506,10 @@ const visibleQuickActions = computed(() =>
     const matchingNavigationGroup = navigationGroups.find((group) =>
       group.items.some((item) => item.to === action.to),
     );
-    return !matchingNavigationGroup || canAccessNavigationGroup(matchingNavigationGroup.label);
+    return (
+      canAccessNavigationItem(action.to) &&
+      (!matchingNavigationGroup || canAccessNavigationGroup(matchingNavigationGroup.label))
+    );
   }),
 );
 
@@ -733,6 +656,7 @@ onMounted(() => {
     :notifications="notifications"
     :user-name="auth.displayName.value"
     :user-email="auth.currentUserProfile.value?.user.email"
+    profile-to="/operations/profile"
     @period-change="academicPeriodContext.selectAcademicPeriod($event.id)"
     @notification-select="handleNotificationSelection"
     @logout="auth.logout"

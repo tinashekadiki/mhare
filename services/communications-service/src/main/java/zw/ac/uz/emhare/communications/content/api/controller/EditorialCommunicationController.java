@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.CategoryRequest;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.CategoryResponse;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.CreateDraftRequest;
@@ -45,8 +46,6 @@ import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.C
 @Validated
 @RestController
 @RequestMapping("/api/communications/editorial")
-@PreAuthorize(
-    "hasAnyAuthority('ROLE_system-admin','ROLE_communications-author','ROLE_communications-approver')")
 public class EditorialCommunicationController {
 
   private static final String AUTHOR =
@@ -63,6 +62,7 @@ public class EditorialCommunicationController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")
   @GetMapping("/items")
   public EditorialPageResponse queue(
       @RequestParam(name = "query", required = false) String query,
@@ -72,13 +72,14 @@ public class EditorialCommunicationController {
     return EditorialPageResponse.from(service.editorialQueue(query, kind, page, size));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")
   @GetMapping("/items/{itemId}")
   public EditorialDetailResponse detail(@PathVariable("itemId") UUID itemId) {
     return EditorialDetailResponse.from(service.editorialDetail(itemId));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")
   @PostMapping("/items")
-  @PreAuthorize(AUTHOR)
   public EditorialItemResponse createDraft(
       Authentication authentication, @Valid @RequestBody CreateDraftRequest request) {
     CreateDraftCommand command =
@@ -95,8 +96,8 @@ public class EditorialCommunicationController {
     return EditorialItemResponse.from(service.createDraft(command, actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")
   @PutMapping("/versions/{versionId}")
-  @PreAuthorize(AUTHOR)
   public EditorialItemResponse editVersion(
       Authentication authentication,
       @PathVariable("versionId") UUID versionId,
@@ -114,15 +115,15 @@ public class EditorialCommunicationController {
         service.editVersion(versionId, command, actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")
   @PostMapping("/items/{itemId}/corrections")
-  @PreAuthorize(AUTHOR)
   public EditorialItemResponse createCorrection(
       Authentication authentication, @PathVariable("itemId") UUID itemId) {
     return EditorialItemResponse.from(service.createCorrection(itemId, actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")
   @PostMapping("/versions/{versionId}/submit")
-  @PreAuthorize(AUTHOR)
   public EditorialItemResponse submit(
       Authentication authentication,
       @PathVariable("versionId") UUID versionId,
@@ -131,8 +132,11 @@ public class EditorialCommunicationController {
         service.submit(versionId, request.expectedVersion(), actor(authentication)));
   }
 
+  @RequiresPermission(
+      value = "COMMUNICATIONS_APPROVE",
+      name = "Approve public content",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/versions/{versionId}/approve")
-  @PreAuthorize(APPROVER)
   public EditorialItemResponse approve(
       Authentication authentication,
       @PathVariable("versionId") UUID versionId,
@@ -141,8 +145,11 @@ public class EditorialCommunicationController {
         service.approve(versionId, request.expectedVersion(), actor(authentication)));
   }
 
+  @RequiresPermission(
+      value = "COMMUNICATIONS_APPROVE",
+      name = "Approve public content",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/versions/{versionId}/reject")
-  @PreAuthorize(APPROVER)
   public EditorialItemResponse reject(
       Authentication authentication,
       @PathVariable("versionId") UUID versionId,
@@ -152,8 +159,8 @@ public class EditorialCommunicationController {
             versionId, request.expectedVersion(), request.reason(), actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_PUBLISH", name = "Schedule public content")
   @PostMapping("/versions/{versionId}/publications")
-  @PreAuthorize(APPROVER)
   public EditorialItemResponse schedule(
       Authentication authentication,
       @PathVariable("versionId") UUID versionId,
@@ -168,8 +175,8 @@ public class EditorialCommunicationController {
     return EditorialItemResponse.from(service.schedule(versionId, command, actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_WITHDRAW", name = "Withdraw public content")
   @PostMapping("/publications/{publicationId}/withdraw")
-  @PreAuthorize(APPROVER)
   public EditorialItemResponse withdraw(
       Authentication authentication,
       @PathVariable("publicationId") UUID publicationId,
@@ -179,25 +186,36 @@ public class EditorialCommunicationController {
             publicationId, request.expectedVersion(), request.reason(), actor(authentication)));
   }
 
+  @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")
   @GetMapping("/categories")
   public List<CategoryResponse> categories() {
     return service.categories().stream().map(CategoryResponse::from).toList();
   }
 
+  @RequiresPermission(
+      value = "COMMUNICATIONS_CATEGORY_MANAGE",
+      name = "Manage Communications categories",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/categories")
-  @PreAuthorize(APPROVER)
   public CategoryResponse createCategory(@Valid @RequestBody CategoryRequest request) {
     return CategoryResponse.from(service.createCategory(categoryCommand(request)));
   }
 
+  @RequiresPermission(
+      value = "COMMUNICATIONS_CATEGORY_MANAGE",
+      name = "Manage Communications categories",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/categories/{categoryId}")
-  @PreAuthorize(APPROVER)
   public CategoryResponse updateCategory(
       @PathVariable("categoryId") UUID categoryId, @Valid @RequestBody CategoryRequest request) {
     return CategoryResponse.from(
         service.updateCategory(categoryId, categoryCommand(request), request.expectedVersion()));
   }
 
+  @RequiresPermission(
+      value = "COMMUNICATIONS_MEDIA_MANAGE",
+      name = "Manage Communications media",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public MediaResponse uploadMedia(
       Authentication authentication,

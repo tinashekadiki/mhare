@@ -8,13 +8,13 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.ReadReceiptResponse;
 import zw.ac.uz.emhare.communications.content.application.CommunicationApplicationService;
 
 /** Records idempotent reads only for authenticated users. @author Tinashe K */
 @RestController
 @RequestMapping("/api/communications/publications")
-@PreAuthorize("isAuthenticated()")
 public class CommunicationReadController {
 
   private final CommunicationApplicationService service;
@@ -26,6 +26,8 @@ public class CommunicationReadController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @PutMapping("/{publicationId}/read")
   public ReadReceiptResponse read(
       @PathVariable("publicationId") UUID publicationId, Authentication authentication) {

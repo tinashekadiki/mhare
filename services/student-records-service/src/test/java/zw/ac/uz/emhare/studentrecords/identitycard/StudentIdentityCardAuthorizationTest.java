@@ -35,6 +35,14 @@ class StudentIdentityCardAuthorizationTest {
   @Configuration
   @EnableMethodSecurity
   static class SecurityConfiguration {
+    /** ADR-0023: lets @RequiresPermission's {value} resolve in this test context. */
+    @Bean
+    static org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults
+        templateDefaults() {
+      return new org.springframework.security.core.annotation
+          .AnnotationTemplateExpressionDefaults();
+    }
+
     @Bean
     StudentIdentityCardService cardService() {
       return mock(StudentIdentityCardService.class);
@@ -120,7 +128,13 @@ class StudentIdentityCardAuthorizationTest {
             .claim("emhare_user_id", localUserId.toString())
             .build();
     authentication =
-        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+        new JwtAuthenticationToken(
+            jwt,
+            managesCards
+                ? List.of(
+                    new SimpleGrantedAuthority("ROLE_" + role),
+                    new SimpleGrantedAuthority("PERM_STUDENT_RECORDS_ID_CARD_MANAGE"))
+                : List.of(new SimpleGrantedAuthority("ROLE_" + role)));
     when(rbac.has(any(), eq("STUDENT_RECORDS_ID_CARD_MANAGE"))).thenReturn(managesCards);
     SecurityContextHolder.getContext().setAuthentication(authentication);
   }

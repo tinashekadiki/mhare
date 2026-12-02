@@ -2,6 +2,15 @@
 
 Author: Tinashe K
 
+Editors: Tinashe D
+
+## Revision history
+
+| Version | Date | Changed by | Changes |
+|---|---|---|---|
+| 1.1 | 1 Dec 2026 | Tinashe D | ADR-0023: every endpoint has its own permission; **Sync service manifests** collects all services automatically; one administrator may approve their own change (`allow-self-approval`); changes apply within 30 seconds; provisioning a user creates governed assignments; the classic RBAC tab is read-only. |
+| 1.0 | — | Tinashe K | First edition (ADR-0021). |
+
 ## Purpose
 
 Use the Roles and access workspace to compose institution roles from service-owned business capabilities, assign them to users or Keycloak groups, and independently approve every access change. The application database is authoritative; Keycloak receives a synchronized client-role projection.
@@ -24,9 +33,9 @@ Do not create a role from endpoint paths. Select capabilities by the business wo
 
 1. Sign in with the monitored Keycloak `system-admin` bootstrap account.
 2. Open **Core and Identity → Roles and access**.
-3. Open **Capability catalogue** and synchronize the Admissions, Academic Setup, Finance, Student Records, and Documents and Reporting manifests.
+3. Open **Capability catalogue** and select **Sync service manifests**. Core collects every running service's permissions (it also does this on startup and every five minutes).
 4. Confirm that the capabilities show their owning service, risk, allowed scope, and manifest version.
-5. Establish at least two named authorization administrators: one with role/assignment maker capabilities and another with approval capability.
+5. Establish at least two named authorization administrators: one with role/assignment maker capabilities and another with approval capability. Until then, `emhare.authorization.allow-self-approval` (on by default, ADR-0023) lets a single administrator approve their own changes; the approval record shows the same person as requester and approver. Turn it off once two administrators exist.
 6. Verify both through **Effective access**, then reserve the bootstrap account for recovery.
 
 The first migration converts existing Release 1 roles and assignments into system-managed role bundles. Keep those available during transition; use new governed bundles for future access design.
@@ -43,7 +52,7 @@ Example goal: allow a Faculty Admissions officer to review institution-wide subm
 6. Add `ADMISSIONS_ACADEMIC_UNIT_RECOMMEND` and bind it to `faculty`.
 7. Create the draft and inspect the displayed scopes and capabilities.
 8. Select **Submit for approval**. Submission freezes that version.
-9. Sign in as a different authorization checker, open **Approvals**, inspect the complete snapshot, and approve or reject it.
+9. Sign in as a different authorization checker (or, with self-approval on, stay signed in), open **Approvals**, inspect the complete snapshot, and approve or reject it.
 
 Approval publishes version 1 and queues the `emhare-role-faculty-admissions` Keycloak client-role projection. To change the role later, select **Create next version**, edit the copied definition, and repeat submission and approval. Existing floating assignments follow the new published version; pinned assignments do not.
 
@@ -63,7 +72,7 @@ For example, a Registry registration role can combine `STUDENT_RECORDS_REGISTRAT
 8. Select **Request assignment**.
 9. A different checker approves the assignment from **Approvals**.
 
-Application access becomes active when Core commits approval. The Keycloak mapping follows asynchronously. The selected user will only see and act on Admissions records allowed by the resolved scopes.
+Application access becomes active when Core commits approval; services pick it up within 30 seconds (their permission cache), without the user signing in again. The Keycloak mapping follows asynchronously. The selected user will only see and act on Admissions records allowed by the resolved scopes.
 
 ## Assign a role to a Keycloak group
 

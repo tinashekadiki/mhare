@@ -26,6 +26,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.application.command.Authorizat
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationApprovalRequest;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignment;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignmentStatus;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationCapability;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationKeycloakSyncEvent;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionEpoch;
@@ -71,6 +72,7 @@ public class AuthorizationGovernanceService {
   private final AuthorizationPermissionEpochRepository permissionEpochRepository;
   private final AuthorizationKeycloakSyncEventRepository syncEventRepository;
   private final Clock clock;
+  private boolean selfApprovalAllowed;
 
   public AuthorizationGovernanceService(
       AuthorizationCapabilityRepository capabilityRepository,
@@ -93,6 +95,18 @@ public class AuthorizationGovernanceService {
     this.permissionEpochRepository = permissionEpochRepository;
     this.syncEventRepository = syncEventRepository;
     this.clock = clock;
+  }
+
+  /**
+   * ADR-0023: when enabled, one administrator may approve their own role and assignment changes.
+   * Off unless configured, so services built without Spring keep strict maker-checker.
+   */
+  @org.springframework.beans.factory.annotation.Autowired
+  void configureSelfApproval(
+      @org.springframework.beans.factory.annotation.Value(
+              "${emhare.authorization.allow-self-approval:false}")
+          boolean allowed) {
+    this.selfApprovalAllowed = allowed;
   }
 
   @Transactional
@@ -137,7 +151,8 @@ public class AuthorizationGovernanceService {
           manifestVersion,
           true,
           now);
-      capabilityRepository.save(capability);
+      AuthorizationCapability saved = capabilityRepository.save(capability);
+      enqueuePermissionProjection(saved, now);
     }
     for (AuthorizationCapability existing :
         capabilityRepository.findByServiceCodeAndDeletedAtIsNull(serviceCode)) {
@@ -281,6 +296,64 @@ public class AuthorizationGovernanceService {
     return AuthorizationAssignmentSummary.from(assignment);
   }
 
+  /**
+   * ADR-0023: a role given while provisioning a user becomes a governed assignment, so every user
+   * is managed in "Roles and access". With self-approval allowed the provisioning administrator's
+   * request is approved at once; otherwise it waits for a second administrator.
+   */
+  @Transactional
+  public void assignDuringProvisioning(
+      UUID userId, UUID roleBundleId, UUID academicUnitId, Instant startsAt, UUID administratorId) {
+    if (roleBundleRepository.findById(roleBundleId).isEmpty()) {
+      return;
+    }
+    boolean alreadyAssigned =
+        assignmentRepository
+            .findByPrincipalTypeAndPrincipalReferenceAndDeletedAtIsNullOrderByStartsAtDesc(
+                AuthorizationPrincipalType.USER, userId.toString())
+            .stream()
+            .anyMatch(
+                existing ->
+                    existing.getRoleBundle().getId().equals(roleBundleId)
+                        && existing.getStatus() != AuthorizationAssignmentStatus.REJECTED
+                        && existing.getStatus() != AuthorizationAssignmentStatus.REVOKED);
+    if (alreadyAssigned) {
+      return;
+    }
+    Map<String, String> scopeBindings =
+        academicUnitId == null
+            ? Map.of("institution", "INSTITUTION")
+            : Map.of("academic_unit", academicUnitId.toString());
+    AuthorizationAssignmentSummary requested =
+        requestAssignment(
+            new CreateAssignmentCommand(
+                AuthorizationPrincipalType.USER,
+                userId.toString(),
+                roleBundleId,
+                null,
+                AuthorizationVersionPolicy.FLOATING,
+                scopeBindings,
+                startsAt,
+                null),
+            administratorId);
+    if (!selfApprovalAllowed) {
+      return;
+    }
+    approvalRequestRepository
+        .findByStatusAndDeletedAtIsNullOrderByRequestedAtAsc(
+            AuthorizationApprovalRequest.Status.PENDING)
+        .stream()
+        .filter(request -> request.getTargetId().equals(requested.id()))
+        .findFirst()
+        .ifPresent(
+            request ->
+                decideApproval(
+                    request.getId(),
+                    administratorId,
+                    true,
+                    "Approved while provisioning the user."));
+  }
+
   @Transactional
   public AuthorizationApprovalSummary requestRevocation(UUID assignmentId, UUID makerId) {
     AuthorizationAssignment assignment = requireAssignment(assignmentId);
@@ -316,7 +389,7 @@ public class AuthorizationGovernanceService {
       case REVOCATION_TARGET -> decideRevocation(request, checkerId, approved, now);
       default -> throw new IllegalStateException("Unsupported authorization approval target.");
     }
-    request.decide(checkerId, approved, comment, now);
+    request.decide(checkerId, approved, comment, now, selfApprovalAllowed);
     return AuthorizationApprovalSummary.from(request);
   }
 
@@ -494,10 +567,10 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationRoleVersion version = requireVersion(request.getTargetId());
     if (!approved) {
-      version.reject(checkerId, now);
+      version.reject(checkerId, now, selfApprovalAllowed);
       return;
     }
-    version.approve(checkerId, now);
+    version.approve(checkerId, now, selfApprovalAllowed);
     AuthorizationRoleBundle bundle = requireLockedBundle(version.getRoleBundle().getId());
     UUID previousVersionId = bundle.getCurrentPublishedVersionId();
     if (previousVersionId != null && !previousVersionId.equals(version.getId())) {
@@ -510,6 +583,7 @@ public class AuthorizationGovernanceService {
     version.publish(now, checksum);
     bundle.publish(version.getId());
     enqueueRoleProjection(bundle, version, checksum, now);
+    enqueueRolePermissionsProjection(bundle, version, checksum, now);
     assignmentRepository.findByRoleBundleIdAndDeletedAtIsNull(bundle.getId()).stream()
         .filter(assignment -> assignment.getStatus().name().equals("ACTIVE"))
         .forEach(
@@ -523,11 +597,11 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
     if (approved) {
-      assignment.approve(checkerId, now);
+      assignment.approve(checkerId, now, selfApprovalAllowed);
       incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
       enqueueAssignmentProjection(assignment, "ASSIGN_CLIENT_ROLE", now);
     } else {
-      assignment.reject(checkerId, now);
+      assignment.reject(checkerId, now, selfApprovalAllowed);
     }
   }
 
@@ -535,7 +609,7 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
     if (approved) {
-      if (checkerId.equals(request.getRequestedByUserId())) {
+      if (!selfApprovalAllowed && checkerId.equals(request.getRequestedByUserId())) {
         throw new IllegalStateException(
             "A different administrator must approve the role revocation.");
       }
@@ -572,6 +646,47 @@ public class AuthorizationGovernanceService {
       epoch.increment();
     }
     permissionEpochRepository.save(epoch);
+  }
+
+  /** ADR-0023: each assignable permission is mirrored as a Keycloak client role. */
+  private void enqueuePermissionProjection(AuthorizationCapability capability, Instant now) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("permissionCode", capability.getCode());
+    payload.put("name", capability.getName());
+    payload.put("description", capability.getDescription());
+    saveSyncEvent(
+        new AuthorizationKeycloakSyncEvent(
+            "PERMISSION",
+            capability.getId(),
+            "UPSERT_PERMISSION_ROLE",
+            payload,
+            sha256(
+                capability.getCode()
+                    + "|"
+                    + capability.getName()
+                    + "|"
+                    + capability.getDescription()),
+            now));
+  }
+
+  /** ADR-0023: a published role becomes a Keycloak composite of exactly its permissions. */
+  private void enqueueRolePermissionsProjection(
+      AuthorizationRoleBundle bundle,
+      AuthorizationRoleVersion version,
+      String checksum,
+      Instant now) {
+    List<String> permissionCodes =
+        grantRepository.findByRoleVersionIdAndDeletedAtIsNull(version.getId()).stream()
+            .map(grant -> grant.getCapability().getCode())
+            .distinct()
+            .sorted()
+            .toList();
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("roleCode", bundle.getCode());
+    payload.put("permissionCodes", permissionCodes);
+    saveSyncEvent(
+        new AuthorizationKeycloakSyncEvent(
+            "ROLE_BUNDLE", bundle.getId(), "SET_ROLE_PERMISSIONS", payload, checksum, now));
   }
 
   private void enqueueRoleProjection(

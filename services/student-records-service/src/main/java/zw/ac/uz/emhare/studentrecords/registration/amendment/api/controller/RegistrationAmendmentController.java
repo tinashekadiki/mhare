@@ -9,6 +9,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.amendment.*;
 
 /**
@@ -26,17 +29,21 @@ public class RegistrationAmendmentController {
     this.resolver = resolver;
   }
 
-  @GetMapping
   @PreAuthorize(
-      "@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_AMENDMENT_REQUEST') or @studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_AMENDMENT_APPROVE')")
+      "hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_APPROVE')")
+  @DeclaresPermissions({"STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"})
+  @GetMapping
   public Page<RegistrationAmendmentSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     return service.list(page, size);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_AMENDMENT_REQUEST",
+      name = "Student records amendment request",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_AMENDMENT_REQUEST')")
   public RegistrationAmendmentSummary request(
       Authentication authentication, @Valid @RequestBody Request request) {
     return service.request(
@@ -46,8 +53,11 @@ public class RegistrationAmendmentController {
         actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_AMENDMENT_APPROVE",
+      name = "Student records amendment approve",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{id}/decision")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_AMENDMENT_APPROVE')")
   public RegistrationAmendmentSummary decide(
       Authentication authentication, @PathVariable UUID id, @Valid @RequestBody Decision request) {
     return service.decide(id, request.approve(), request.reason(), actor(authentication));

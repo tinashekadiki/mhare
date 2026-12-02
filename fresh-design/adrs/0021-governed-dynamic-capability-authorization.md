@@ -2,9 +2,11 @@
 
 Author: Tinashe K
 
+Editors: Tinashe D
+
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-0023](0023-method-level-permissions-and-role-token.md): permissions are declared per controller method and published automatically, tokens carry role codes only, and self-approval can be enabled.
 
 ## Context
 
@@ -109,3 +111,10 @@ flowchart LR
 ## Supersedes and clarifies
 
 This ADR supersedes the fixed-role interpretation of FR-ROLE-001 through FR-ROLE-004 while preserving their scope and multiple-assignment outcomes. It clarifies ADR-0010's “local RBAC” as application-owned semantic-capability policy with Keycloak projection, and extends ADR-0015's service contract standard to code-owned capability manifests and point-of-use authorization.
+
+## Revision history
+
+| Version | Date | Changed by | Changes |
+| --- | --- | --- | --- |
+| 1.1 | 2026-12-01 | Tinashe D | Marked as amended by ADR-0023. |
+| 1.0 | — | Tinashe K | Accepted. |

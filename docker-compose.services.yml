@@ -1,0 +1,335 @@
+# Author: Tinashe K
+#
+# Containerised runtime for every eMhare backend service and portal.
+# Layer it over docker-compose.yml (which owns the infrastructure):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.services.yml \
+#     --profile service-runtime up -d --build
+#
+# `make up-docker` wraps this. Host ports match the host-process workflow
+# (`make up`), so browser URLs, Keycloak redirect URIs, and
+# `make backend-health` work unchanged. Run one workflow at a time.
+#
+# Browser-facing URLs stay on localhost. Container-to-container traffic uses
+# Compose service names. Two values need both views:
+#   - Tokens are issued by Keycloak at http://localhost:8099 (the browser's
+#     view), so services keep that issuer but fetch signing keys from
+#     http://keycloak:8080 via the JWK set URI.
+#   - Presigned object-storage URLs must open in the browser, so RustFS is
+#     also reachable as rustfs.localhost: Docker DNS resolves the alias inside
+#     the network, and browsers resolve *.localhost to the loopback address
+#     where port 9000 is published.
+
+x-backend-service: &backend-service
+  profiles: ["service-runtime"]
+  build: &backend-build
+    context: .
+    dockerfile: infrastructure/docker/backend-service.Dockerfile
+  env_file:
+    - path: .env
+      required: false
+  restart: on-failure
+  depends_on: &backend-dependencies
+    discovery-server:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_started
+    keycloak:
+      condition: service_started
+  healthcheck: &backend-healthcheck
+    test: ["CMD-SHELL", "curl -fsS http://localhost:$${SERVER_PORT}/actuator/health/readiness | grep -q UP"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 60s
+
+x-backend-environment: &backend-environment
+  EMHARE_SERVICE_DB_USER: ${EMHARE_SERVICE_DB_USER:-emhare_service}
+  EMHARE_SERVICE_DB_PASSWORD: ${EMHARE_SERVICE_DB_PASSWORD:-emhare_dev_password}
+  RABBITMQ_HOST: rabbitmq
+  OIDC_ISSUER_URI: http://localhost:8099/realms/emhare
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/emhare/protocol/openid-connect/certs
+  EUREKA_DEFAULT_ZONE: http://${EUREKA_USERNAME:-emhare-discovery}:${EUREKA_PASSWORD:-emhare-discovery-dev}@discovery-server:8761/eureka/
+  EUREKA_PREFER_IP_ADDRESS: "true"
+  KEYCLOAK_BASE_URL: http://keycloak:8080
+  # The remaining SMTP_* values come from .env. A localhost SMTP_HOST there means
+  # the host's Mailpit, which containers reach as mailpit; the Makefile derives
+  # EMHARE_CONTAINER_SMTP_HOST accordingly and passes any real server through.
+  SMTP_HOST: ${EMHARE_CONTAINER_SMTP_HOST:-mailpit}
+  DOCUMENT_MALWARE_SCAN_HOST: clamav
+  DOCLING_SERVE_URL: http://docling-serve:5001
+  DOCUMENT_STORAGE_ENDPOINT: http://rustfs.localhost:9000
+  DOCUMENTS_STORAGE_ENDPOINT: http://rustfs.localhost:9000
+  OTEL_SDK_DISABLED: "true"
+  MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+  JAVA_TOOL_OPTIONS: ${EMHARE_DOCKER_JAVA_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k}
+
+x-portal: &portal
+  profiles: ["service-runtime"]
+  restart: on-failure
+  # Production builds of the admin and applicant portals default to the
+  # /staff/ and /applicant/ prefixes used behind the single-origin edge proxy
+  # (ADR 0016). This runtime serves each portal on its own port, like
+  # `make up`, so the base URL is reset to the root.
+
+services:
+  discovery-server:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend-service.Dockerfile
+      args:
+        SERVICE: discovery-server
+    image: emhare/discovery-server:local
+    restart: on-failure
+    environment:
+      SERVER_PORT: "8761"
+      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: ${EMHARE_DOCKER_JAVA_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k}
+    healthcheck:
+      <<: *backend-healthcheck
+      start_period: 30s
+
+  # Infrastructure is defined in docker-compose.yml. With every service in the
+  # same Docker VM, memory pressure can kill any container, so restart them.
+  postgres: { restart: unless-stopped }
+  rabbitmq: { restart: unless-stopped }
+  valkey: { restart: unless-stopped }
+  # The image's /init starts clamd in the background and then idles on
+  # `tail -f /dev/null`, so a clamd killed by the kernel leaves a running
+  # container that rejects every upload. Supervise clamd instead and exit when
+  # it stops answering, so the restart policy brings it back.
+  clamav:
+    restart: unless-stopped
+    environment:
+      # Reload signatures in place rather than holding two copies in memory.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap 'exit 0' TERM INT
+        /init &
+        until clamdscan --ping 1 >/dev/null 2>&1; do sleep 5; done
+        failures=0
+        while sleep 10; do
+          if clamdscan --ping 1 >/dev/null 2>&1; then failures=0; else failures=$$((failures + 1)); fi
+          if [ "$$failures" -ge 6 ]; then
+            echo 'clamd stopped responding; exiting so Docker restarts the container.' >&2
+            exit 1
+          fi
+        done
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      # Covers the first signature download on an empty volume.
+      start_period: 300s
+  docling-serve: { restart: unless-stopped }
+  keycloak: { restart: unless-stopped }
+  mailpit: { restart: unless-stopped }
+
+  rustfs:
+    restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - rustfs.localhost
+
+  api-gateway:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: api-gateway } }
+    image: emhare/api-gateway:local
+    container_name: emhare-api-gateway
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8080"
+    ports: ["8080:8080"]
+
+  core-identity-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: core-identity-service } }
+    image: emhare/core-identity-service:local
+    container_name: emhare-core-identity-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8081"
+      CORE_IDENTITY_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_core_identity
+    ports: ["8081:8081"]
+
+  academic-setup-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: academic-setup-service } }
+    image: emhare/academic-setup-service:local
+    container_name: emhare-academic-setup-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8082"
+      ACADEMIC_SETUP_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_academic_setup
+    ports: ["8082:8082"]
+
+  admissions-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: admissions-service } }
+    image: emhare/admissions-service:local
+    container_name: emhare-admissions-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8083"
+      ADMISSIONS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_admissions
+      # Event-driven workflow advances read Academic Setup as the service (ADR 0015).
+      EMHARE_CLIENT_CREDENTIALS_ENABLED: "true"
+      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background
+      EMHARE_SERVICE_TOKEN_URI: http://keycloak:8080/realms/emhare/protocol/openid-connect/token
+    ports: ["8083:8083"]
+
+  finance-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: finance-service } }
+    image: emhare/finance-service:local
+    container_name: emhare-finance-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8084"
+      FINANCE_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_finance
+    ports: ["8084:8084"]
+
+  student-records-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: student-records-service } }
+    image: emhare/student-records-service:local
+    container_name: emhare-student-records-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8085"
+      STUDENT_RECORDS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_student_records
+    ports: ["8085:8085"]
+
+  assessment-results-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: assessment-results-service } }
+    image: emhare/assessment-results-service:local
+    container_name: emhare-assessment-results-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8086"
+      ASSESSMENT_RESULTS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_assessment_results
+    ports: ["8086:8086"]
+
+  exams-timetabling-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: exams-timetabling-service } }
+    image: emhare/exams-timetabling-service:local
+    container_name: emhare-exams-timetabling-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8087"
+      EXAMS_TIMETABLING_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_exams_timetabling
+    ports: ["8087:8087"]
+
+  accommodation-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: accommodation-service } }
+    image: emhare/accommodation-service:local
+    container_name: emhare-accommodation-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8088"
+      ACCOMMODATION_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_accommodation
+    ports: ["8088:8088"]
+
+  dining-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: dining-service } }
+    image: emhare/dining-service:local
+    container_name: emhare-dining-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8089"
+      DINING_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_dining
+    ports: ["8089:8089"]
+
+  documents-reporting-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: documents-reporting-service } }
+    image: emhare/documents-reporting-service:local
+    container_name: emhare-documents-reporting-service
+    depends_on:
+      <<: *backend-dependencies
+      rustfs:
+        condition: service_started
+      clamav:
+        condition: service_healthy
+      docling-serve:
+        condition: service_healthy
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8090"
+      DOCUMENTS_REPORTING_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_documents_reporting
+    # Host port is configurable in case 8090 is taken by another local project.
+    ports: ["${DOCUMENTS_REPORTING_HOST_PORT:-8090}:8090"]
+
+  notifications-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: notifications-service } }
+    image: emhare/notifications-service:local
+    container_name: emhare-notifications-service
+    depends_on:
+      <<: *backend-dependencies
+      mailpit:
+        condition: service_started
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8091"
+      NOTIFICATIONS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_notifications
+    ports: ["8091:8091"]
+
+  communications-service:
+    <<: *backend-service
+    build: { <<: *backend-build, args: { SERVICE: communications-service } }
+    image: emhare/communications-service:local
+    container_name: emhare-communications-service
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8092"
+      COMMUNICATIONS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_communications
+    ports: ["8092:8092"]
+
+  admin-portal:
+    <<: *portal
+    build:
+      context: .
+      dockerfile: infrastructure/docker/portal.Dockerfile
+      args: { APP: admin-portal, PORTAL_KIND: staff }
+    image: emhare/admin-portal:local
+    container_name: emhare-admin-portal
+    environment: { PORT: "3100", NUXT_APP_BASE_URL: / }
+    ports: ["3100:3100"]
+
+  applicant-portal:
+    <<: *portal
+    build:
+      context: .
+      dockerfile: infrastructure/docker/portal.Dockerfile
+      args: { APP: applicant-portal, PORTAL_KIND: applicant }
+    image: emhare/applicant-portal:local
+    container_name: emhare-applicant-portal
+    environment: { PORT: "3001", NUXT_APP_BASE_URL: / }
+    ports: ["3001:3001"]
+
+  student-portal:
+    <<: *portal
+    build:
+      context: .
+      dockerfile: infrastructure/docker/portal.Dockerfile
+      args: { APP: student-portal, PORTAL_KIND: student }
+    image: emhare/student-portal:local
+    container_name: emhare-student-portal
+    environment: { PORT: "3002", NUXT_APP_BASE_URL: / }
+    ports: ["3002:3002"]

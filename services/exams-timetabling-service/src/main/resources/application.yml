@@ -10,3 +10,10 @@ spring:
     url: ${EXAMS_TIMETABLING_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_exams_timetabling}
     username: ${EMHARE_SERVICE_DB_USER:emhare_service}
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
+
+emhare:
+  permissions:
+    # ADR-0023: every controller method declares its permission, so Core may register the
+    # whole manifest (a partial one would retire capabilities that are not yet annotated).
+    manifest-complete: true
+    code-prefixes: EXAMS_

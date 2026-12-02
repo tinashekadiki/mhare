@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.admissions.api.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +22,9 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.SubjectReferenceOption;
 import zw.ac.uz.emhare.admissions.application.QualificationReferenceDataService;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Qualification subject and grade reference endpoints. @author Tinashe K */
 @RestController
@@ -39,20 +41,27 @@ public class QualificationReferenceDataController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping
   public QualificationReferenceData activeReferenceData() {
     return referenceDataService.activeReferenceData();
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/manage")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public QualificationReferenceManagementData managementReferenceData() {
     return referenceDataService.managementReferenceData();
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/subjects")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public SubjectReferenceOption createSubject(
       @Valid @RequestBody SaveQualificationSubjectReferenceRequest request) {
     return referenceDataService.createSubject(
@@ -66,8 +75,11 @@ public class QualificationReferenceDataController {
         request.active());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/subjects/{subjectId}")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public SubjectReferenceOption updateSubject(
       @PathVariable("subjectId") UUID subjectId,
       @Valid @RequestBody SaveQualificationSubjectReferenceRequest request) {
@@ -83,9 +95,12 @@ public class QualificationReferenceDataController {
         request.expectedVersion());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/subjects/{subjectId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public void deleteSubject(
       Authentication authentication,
       @PathVariable("subjectId") UUID subjectId,
@@ -93,17 +108,23 @@ public class QualificationReferenceDataController {
     referenceDataService.deleteSubject(subjectId, currentUserId(authentication), expectedVersion);
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/grades")
   @ResponseStatus(HttpStatus.CREATED)
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public GradeReferenceOption createGrade(
       @Valid @RequestBody SaveQualificationGradeReferenceRequest request) {
     return referenceDataService.createGrade(
         request.level(), request.grade(), request.points(), request.pass(), request.sortOrder());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PutMapping("/grades/{gradeId}")
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public GradeReferenceOption updateGrade(
       @PathVariable("gradeId") UUID gradeId,
       @Valid @RequestBody SaveQualificationGradeReferenceRequest request) {
@@ -116,9 +137,12 @@ public class QualificationReferenceDataController {
         request.expectedVersion());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @DeleteMapping("/grades/{gradeId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @PreAuthorize("@admissionsRbac.has(authentication, 'ADMISSIONS_SETUP_MANAGE')")
   public void deleteGrade(
       Authentication authentication,
       @PathVariable("gradeId") UUID gradeId,

@@ -6,10 +6,11 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.transfer.*;
 import zw.ac.uz.emhare.studentrecords.transfer.domain.model.ProgrammeTransferDecision;
 import zw.ac.uz.emhare.studentrecords.transfer.domain.model.ProgrammeTransferRequest;
@@ -29,22 +30,30 @@ public class ProgrammeTransferController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_READ",
+      name = "Student records transfer read")
   @GetMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_READ')")
   public Page<ProgrammeTransferSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
     return service.list(page, size);
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_REQUEST",
+      name = "Student records transfer request",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/eligible-enrolments")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_REQUEST')")
   public java.util.List<ProgrammeTransferService.EligibleEnrolment> eligibleEnrolments() {
     return service.eligibleEnrolments();
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_REQUEST",
+      name = "Student records transfer request",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_REQUEST')")
   public ProgrammeTransferSummary request(
       Authentication authentication, @Valid @RequestBody Request body) {
     return service.request(
@@ -61,9 +70,11 @@ public class ProgrammeTransferController {
         actor(authentication));
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_DEPARTMENT_DECIDE",
+      name = "Student records transfer department decide",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{id}/department-decision")
-  @PreAuthorize(
-      "@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_DEPARTMENT_DECIDE')")
   public ProgrammeTransferSummary decideDepartment(
       Authentication authentication,
       @PathVariable UUID id,
@@ -76,9 +87,11 @@ public class ProgrammeTransferController {
     return decide(authentication, id, body.stage(), body.approve(), body.reason(), body.evidence());
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_FACULTY_DECIDE",
+      name = "Student records transfer faculty decide",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{id}/faculty-decision")
-  @PreAuthorize(
-      "@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_FACULTY_DECIDE')")
   public ProgrammeTransferSummary decideFaculty(
       Authentication authentication,
       @PathVariable UUID id,
@@ -90,9 +103,11 @@ public class ProgrammeTransferController {
     return decide(authentication, id, body.stage(), body.approve(), body.reason(), body.evidence());
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_CREDIT_EVALUATE",
+      name = "Student records transfer credit evaluate",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{id}/credit-evaluation")
-  @PreAuthorize(
-      "@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_CREDIT_EVALUATE')")
   public ProgrammeTransferSummary evaluateCredits(
       Authentication authentication, @PathVariable UUID id, @Valid @RequestBody Decision body) {
     return decide(
@@ -104,8 +119,11 @@ public class ProgrammeTransferController {
         body.evidence());
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_TRANSFER_EXECUTE",
+      name = "Student records transfer execute",
+      risk = PermissionRisk.CRITICAL)
   @PostMapping("/{id}/final-decision")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_TRANSFER_EXECUTE')")
   public ProgrammeTransferSummary decideFinally(
       Authentication authentication, @PathVariable UUID id, @Valid @RequestBody Decision body) {
     return decide(

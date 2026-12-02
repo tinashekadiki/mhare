@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.documentsreporting.upload.*;
 import zw.ac.uz.emhare.documentsreporting.upload.api.model.*;
 import zw.ac.uz.emhare.documentsreporting.upload.api.model.UploadedDocumentResponses.RejectUploadedDocument;
@@ -31,7 +32,6 @@ import zw.ac.uz.emhare.documentsreporting.upload.ocr.DocumentOcrViews.DocumentOc
 @Validated
 @RestController
 @RequestMapping("/api/documents/uploads")
-@PreAuthorize("isAuthenticated()")
 public class UploadedDocumentController {
   private final UploadedDocumentService service;
   private final DocumentOcrService documentOcrService;
@@ -42,6 +42,8 @@ public class UploadedDocumentController {
     this.documentOcrService = documentOcrService;
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public UploadedDocumentSummary upload(
       @RequestParam("ownerType") @NotBlank String ownerType,
@@ -52,6 +54,8 @@ public class UploadedDocumentController {
     return service.upload(ownerType, ownerId, documentTypeCode, replacesDocumentId, file);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @GetMapping
   public List<UploadedDocumentSummary> documents(
       @RequestParam(name = "ownerType", required = false) String ownerType,
@@ -59,6 +63,8 @@ public class UploadedDocumentController {
     return service.documents(ownerType, ownerId);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @GetMapping("/{documentId}/download")
   public UploadedDocumentDownload download(
       @PathVariable("documentId") UUID documentId,
@@ -66,23 +72,31 @@ public class UploadedDocumentController {
     return service.download(documentId, disposition);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @GetMapping("/{documentId}")
   public UploadedDocumentSummary document(@PathVariable("documentId") UUID documentId) {
     return service.document(documentId);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @GetMapping("/{documentId}/ocr-extraction")
   public DocumentOcrExtractionSummary extraction(@PathVariable("documentId") UUID documentId) {
     service.document(documentId);
     return documentOcrService.extraction(documentId);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @PostMapping("/{documentId}/ocr-extraction/retry")
   public DocumentOcrExtractionSummary retryExtraction(@PathVariable("documentId") UUID documentId) {
     service.document(documentId);
     return documentOcrService.retry(documentId);
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @PostMapping("/{documentId}/verify")
   public UploadedDocumentSummary verify(
       @PathVariable("documentId") UUID documentId,
@@ -90,6 +104,8 @@ public class UploadedDocumentController {
     return service.verify(documentId, request.expectedVersion(), request.comment());
   }
 
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
   @PostMapping("/{documentId}/reject")
   public UploadedDocumentSummary reject(
       @PathVariable("documentId") UUID documentId,

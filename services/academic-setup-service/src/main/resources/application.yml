@@ -18,3 +18,10 @@ spring:
     url: ${ACADEMIC_SETUP_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_academic_setup}
     username: ${EMHARE_SERVICE_DB_USER:emhare_service}
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
+
+emhare:
+  permissions:
+    # ADR-0023: every controller method declares its permission, so Core may register the
+    # whole manifest (a partial one would retire capabilities that are not yet annotated).
+    manifest-complete: true
+    code-prefixes: ACADEMIC_

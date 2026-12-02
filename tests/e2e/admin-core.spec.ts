@@ -511,7 +511,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     let configuredRouteRequest: Record<string, unknown> | null = null;
 
     await ensureSystemAdminUser(username);
-    await page.route("**/api/finance/fee-structures", (route) =>
+    await page.route("**/api/admissions/application-fee-structures", (route) =>
       route.fulfill({ json: { structures: [] } }),
     );
     await page.route("**/api/admissions/application-types", (route) =>
@@ -855,7 +855,7 @@ test.describe("Core Identity authentication and RBAC", () => {
         version: 0,
       },
     ];
-    await page.route("**/api/finance/fee-structures", (route) =>
+    await page.route("**/api/admissions/application-fee-structures", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -882,9 +882,8 @@ test.describe("Core Identity authentication and RBAC", () => {
               activatedByUserId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
               activatedAt: "2026-08-01T08:00:00Z",
               version: 1,
+              totalTransactionAmount: 25,
               lines: [],
-              attachments: [],
-              selectedAttachment: null,
             },
           ],
         }),

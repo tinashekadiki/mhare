@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.studentrecords.conversion.api.controller;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.conversion.*;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentConversionService;
 import zw.ac.uz.emhare.studentrecords.conversion.StudentConversionSummary;
@@ -32,14 +33,20 @@ public class StudentConversionController {
     this.currentUserResolver = currentUserResolver;
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_CONVERSION_MANAGE",
+      name = "Student records conversion manage",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_CONVERSION_MANAGE')")
   public List<StudentConversionSummary> listConversions() {
     return conversionService.listConversions();
   }
 
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_CONVERSION_MANAGE",
+      name = "Student records conversion manage",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/{conversionRequestId}/retry")
-  @PreAuthorize("@studentRecordsRbac.has(authentication, 'STUDENT_RECORDS_CONVERSION_MANAGE')")
   public StudentConversionSummary retryConversion(
       Authentication authentication,
       @PathVariable UUID conversionRequestId,

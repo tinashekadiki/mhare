@@ -15,6 +15,8 @@ type CoreUserSummary = {
   email: string;
   displayName: string;
   status: string;
+  phoneNumber?: string | null;
+  lastLoginAt?: string | null;
 };
 
 type CoreCurrentUserProfile = {
@@ -25,6 +27,8 @@ type CoreCurrentUserProfile = {
     roleCode: string;
     roleName: string;
     academicUnitId?: string;
+    startsAt?: string | null;
+    endsAt?: string | null;
   }>;
   realmRoles?: string[];
   effectivePermissionCodes?: string[];

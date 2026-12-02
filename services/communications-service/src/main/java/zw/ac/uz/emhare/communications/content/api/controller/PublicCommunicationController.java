@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
+import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.PublicHomeResponse;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.PublicItemResponse;
 import zw.ac.uz.emhare.communications.content.application.CommunicationApplicationService;
@@ -33,16 +34,19 @@ public class PublicCommunicationController {
     this.publicGatewayBaseUrl = publicGatewayBaseUrl;
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/home")
   public PublicHomeResponse home() {
     return PublicHomeResponse.from(service.publicHome());
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/items/{slug}")
   public PublicItemResponse item(@PathVariable("slug") String slug) {
     return PublicItemResponse.from(service.publicItem(slug));
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping(value = "/events/{slug}/calendar.ics", produces = "text/calendar")
   public ResponseEntity<String> calendar(@PathVariable("slug") String slug) {
     String canonicalUrl =
@@ -61,6 +65,7 @@ public class PublicCommunicationController {
         .body(service.eventCalendar(slug, canonicalUrl));
   }
 
+  @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/media/{assetId}")
   public ResponseEntity<byte[]> media(@PathVariable("assetId") UUID assetId) {
     MediaContent media = service.publicMedia(assetId);

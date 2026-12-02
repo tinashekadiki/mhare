@@ -12,12 +12,17 @@ definePageMeta({ layout: "dashboard" });
 
 const route = useRoute();
 const api = useEmhareApi();
+const { canAccessDashboardModule } = useOperationsAccess();
+// Only modules the user can open are loaded and shown, matching the sidebar.
+const accessibleModules = operationalDashboardModules.filter((module) =>
+  canAccessDashboardModule(module.key, module.dashboardPath),
+);
 const academicPeriodContext = useAcademicPeriodContext();
 const loading = ref(true);
 const refreshedAt = ref("");
-const loadingModuleKeys = ref(new Set(operationalDashboardModules.map((module) => module.key)));
+const loadingModuleKeys = ref(new Set(accessibleModules.map((module) => module.key)));
 const modules = ref<OperationalDashboardSnapshot[]>(
-  operationalDashboardModules.map((module) => ({
+  accessibleModules.map((module) => ({
     ...module,
     available: false,
     generatedAt: "",
@@ -32,7 +37,8 @@ const modules = ref<OperationalDashboardSnapshot[]>(
 const accessRestricted = computed(() => route.query.access === "restricted");
 const displayModules = computed(() => {
   const priority = ["documents", "student-records", "academic-setup", "admissions"];
-  return [...modules.value].sort((left, right) => {
+  // A module can still refuse a specific report (HTTP 403); hide it rather than show an error.
+  return [...modules.value.filter((module) => !module.forbidden)].sort((left, right) => {
     const leftPriority = priority.indexOf(left.key);
     const rightPriority = priority.indexOf(right.key);
     if (leftPriority === -1 && rightPriority === -1) return 0;
@@ -42,7 +48,7 @@ const displayModules = computed(() => {
   });
 });
 const availableModuleCount = computed(
-  () => modules.value.filter((module) => module.available).length,
+  () => displayModules.value.filter((module) => module.available).length,
 );
 const attentionQueueCount = computed(() =>
   modules.value
@@ -51,7 +57,9 @@ const attentionQueueCount = computed(() =>
     .reduce((total, action) => total + action.value, 0),
 );
 const coveragePercentage = computed(() =>
-  Math.round((availableModuleCount.value / modules.value.length) * 100),
+  displayModules.value.length
+    ? Math.round((availableModuleCount.value / displayModules.value.length) * 100)
+    : 0,
 );
 
 onMounted(loadDashboard);
@@ -59,9 +67,9 @@ watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadDashboard()
 
 async function loadDashboard() {
   loading.value = true;
-  loadingModuleKeys.value = new Set(operationalDashboardModules.map((module) => module.key));
+  loadingModuleKeys.value = new Set(accessibleModules.map((module) => module.key));
   await Promise.all(
-    operationalDashboardModules.map(async (module, index) => {
+    accessibleModules.map(async (module, index) => {
       const [loadedModule] = await loadOperationsOverview(api, [module.key], {
         academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
       });
@@ -237,7 +245,7 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
             <span
               class="size-2 rounded-full bg-[#10b981] shadow-[0_0_0_4px_rgba(16,185,129,0.12)]"
             />
-            {{ availableModuleCount }} of {{ modules.length }} services reporting
+            {{ availableModuleCount }} of {{ displayModules.length }} services reporting
           </div>
         </section>
 

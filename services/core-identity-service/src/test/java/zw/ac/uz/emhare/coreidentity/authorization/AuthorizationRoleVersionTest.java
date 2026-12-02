@@ -60,6 +60,32 @@ class AuthorizationRoleVersionTest {
   }
 
   @Test
+  void selfApproval_letsOneAdministratorApproveTheirOwnChangeOnlyWhenAllowed() {
+    UUID administratorId = UUID.randomUUID();
+    AuthorizationRoleVersion version =
+        new AuthorizationRoleVersion(
+            new AuthorizationRoleBundle("FEE_SETUP", "Application fee setup", "Fees", false),
+            1,
+            "Initial bundle");
+    version.replaceDefinition(
+        List.of(
+            new AuthorizationRoleVersion.ScopeSlotDefinition(
+                "institution", AuthorizationScopeType.INSTITUTION, true, "Institution-wide")),
+        List.of(
+            new AuthorizationRoleVersion.CapabilityGrantDefinition(
+                "FINANCE_FEE_STRUCTURE_READ", "institution")));
+    version.submit(administratorId, Instant.parse("2026-12-01T08:00:00Z"));
+
+    assertThatThrownBy(
+            () -> version.approve(administratorId, Instant.parse("2026-12-01T08:01:00Z"), false))
+        .hasMessageContaining("different administrator");
+
+    version.approve(administratorId, Instant.parse("2026-12-01T08:02:00Z"), true);
+
+    assertThat(version.getApprovedByUserId()).isEqualTo(administratorId);
+  }
+
+  @Test
   void assignment_requiresEveryRequiredScopeBinding_andSupportsPinnedOrFloatingVersions() {
     UUID unitId = UUID.randomUUID();
     AuthorizationRoleBundle bundle =

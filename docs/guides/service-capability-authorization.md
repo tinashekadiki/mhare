@@ -2,68 +2,73 @@
 
 Author: Tinashe K
 
+Editors: Tinashe D
+
+## Revision history
+
+| Version | Date | Changed by | Changes |
+|---|---|---|---|
+| 1.1 | 1 Dec 2026 | Tinashe D | ADR-0023: permissions are declared per controller method and published automatically; services read permissions from Core through the shared library instead of per-service guards; sections 1–3 and the checklist rewritten. |
+| 1.0 | — | Tinashe K | First edition (ADR-0021). |
+
 ## Purpose
 
 This guide is for service developers adopting ADR-0021. A service declares stable business capabilities, consumes Core Identity effective access, and enforces the capability plus concrete business scope at the use-case boundary. Keycloak token roles are authentication/projection context, not the authorization decision.
 
-Admissions is the scoped academic-unit reference implementation. Core Identity, Academic Setup, Finance, Student Records, and Documents and Reporting also publish manifests for their governed endpoints. Other services remain on their existing permission checks until their endpoints are explicitly migrated and tested.
+Since [ADR-0023](../../fresh-design/adrs/0023-method-level-permissions-and-role-token.md) every service declares its permissions on its controller methods; there are no hand-written manifests or per-service permission guards for ordinary checks.
 
-## 1. Define a code-owned manifest
+## 1. Declare a permission on every controller method
 
-Publish an internal endpoint protected by the central capability-catalogue synchronization permission under the service authorization context. Bootstrap system administrators retain recovery access through Core's guard. Return a stable service code, manifest version, and complete capability list:
+Each handler method carries exactly one decision (never a class-level `@PreAuthorize`):
 
-```json
-{
-  "serviceCode": "ADMISSIONS",
-  "manifestVersion": "2026.09.01",
-  "capabilities": [
-    {
-      "code": "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
-      "name": "Record academic-unit recommendations",
-      "description": "Claim and recommend applications only for the bound academic unit.",
-      "riskLevel": "ELEVATED",
-      "allowedScopeTypes": ["ACADEMIC_UNIT"]
-    }
-  ]
-}
+```java
+@GetMapping
+@RequiresPermission(value = "FINANCE_FEE_STRUCTURE_READ", name = "View fee structures")
+public StructureRegister register() { ... }
+
+@PostMapping("/{id}/{action:activate|retire}")
+@RequiresPermission(
+    value = "FINANCE_FEE_STRUCTURE_APPROVE",
+    name = "Activate or retire fee structures",
+    risk = PermissionRisk.CRITICAL)
+public StructureSummary move(...) { ... }
 ```
+
+| Annotation | Use it when |
+|---|---|
+| `@RequiresPermission(value, name, risk, scopes)` | Staff need an assignable permission. Enforced as `hasAuthority('PERM_<value>')`. |
+| `@ScopedPermission(...)` + own `@PreAuthorize` | The permission is bound to a scope (one academic unit) that must be checked against the record. |
+| `@PreAuthorize("hasAuthority('PERM_A') or hasAuthority('PERM_B')")` + `@DeclaresPermissions({"A", "B"})` | The rule combines permissions. |
+| `@SelfServiceEndpoint` (+ own rule) | Applicants or students act on their own record. |
+| `@PublicEndpoint("reason")` | No assignable permission is needed (reference data, gateway callbacks, token links). |
 
 Rules:
 
-- use `{SERVICE}_{RESOURCE}_{ACTION}` codes;
-- describe business authority, not a screen or URL;
-- keep existing codes stable across controller refactors;
-- use `INSTITUTION`, `ACADEMIC_UNIT`, or `SELF` only;
-- mark money overrides, final approvals, access administration, and comparable authority `CRITICAL`;
-- publish the full current manifest; omission retires a capability for future role definitions;
-- never accept administrator-authored capabilities from the browser as service definitions.
+- use `{SERVICE}_{RESOURCE}_{ACTION}` codes; keep existing codes stable across refactors;
+- separate read, prepare and approve/execute when they carry different risk;
+- mark money overrides, final approvals and access administration `CRITICAL`;
+- `scopes` only `INSTITUTION`, `ACADEMIC_UNIT` or `SELF`.
 
-Register each manifest through `POST /api/core/authorization/capability-manifests`, or use the administration workspace synchronization action. Add a contract test that asserts every exposed capability, risk, and allowed scope.
+Add the coverage test (`PermissionCoverageInspector.violations("<base package>")` must be empty). It fails the build when a new endpoint has no decision. Once every method is annotated, set `emhare.permissions.manifest-complete: true` (and `code-prefixes` when the codes don't start with the service code). Core registers only complete manifests, because a partial one would retire capabilities that are still in use.
 
-Related endpoints do not require one coarse capability. Separate read, prepare, approve, and execute actions when they carry materially different risk. The Student Records transfer API, for example, has request/read, department-decision, faculty-decision, credit-evaluation, and final-execution capabilities even though all endpoints share one resource path.
+The service serves its manifest at `/internal/authorization/permission-manifest`. Core collects it on startup, every five minutes, and from **Sync service manifests**, so new permissions are assignable without any further step.
 
-## 2. Consume effective access from Core
+## 2. How permissions reach a request
 
-Core `/api/core/me` includes `authorizationAccess`, containing resolved grants, conflicts, and permission epoch. Internal clients may also use `/api/core/authorization/effective-access/{userId}` when authorised for administration.
+The shared `EmhareSecurityConfiguration` turns the caller's token into `PERM_*` authorities:
 
-Preserve user and group context:
+- tokens carry eMhare role codes (`emhare-authorization` client roles); the library expands them with Core's role → permission map;
+- when a token carries no eMhare roles, the library asks Core for the caller's effective permissions;
+- answers are cached for 30 seconds (`emhare.permissions.cache-ttl`); when Core can't answer and nothing usable is cached, the caller gets no permissions (fail closed);
+- the `system-admin` realm role is the bootstrap bypass and receives every permission the service declares.
 
-- link the Keycloak subject to a Core user UUID;
-- relay current-user bearer tokens on synchronous current-user calls;
-- include the Keycloak `groups` claim when Core resolves group assignments;
-- do not convert a missing Core profile, missing grant, unknown scope, or dependency failure into permission.
+Other services receive grants at any scope (they filter records by scope themselves, as before); Core's own checks count institution-wide grants only. Suspended users get no permissions.
 
-Short-lived effective-access caches must key by Core user and permission epoch. Evict immediately when the observed epoch changes.
+## 3. Enforce the record scope where it matters
 
-## 3. Enforce at the business boundary
-
-Check the semantic action in the controller/application guard and check the concrete record scope before mutation. Admissions uses the dynamic guard for institution actions and exact academic-unit ownership:
+A permission lets a caller attempt an action; scoped work still checks the record. For academic-unit work, load the record's owning unit and compare it with the caller's scoped grants before changing anything:
 
 ```java
-if (!admissionsRbacGuard.has(authentication, "ADMISSIONS_APPLICATION_REVIEW")) {
-  throw new AccessDeniedException("Admissions review access is required.");
-}
-
 CoreCurrentUserProfile profile = coreIdentityClient.syncCurrentUser(authentication);
 if (!profile
     .academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")
@@ -72,14 +77,10 @@ if (!profile
 }
 ```
 
-The method names may vary by service, but these rules do not:
-
 - UI visibility is not enforcement;
-- an institution grant may satisfy an institution action but an academic-unit grant only satisfies the matching UUID;
 - never interpret a missing scope as institution-wide;
-- load authoritative record ownership before authorizing a mutation;
-- recheck authorization for approve/reject/dispatch endpoints, not only the page load;
-- background consumers use an explicit service capability or trusted event contract, never a fabricated user role.
+- recheck authorization on approve/reject/dispatch endpoints, not only on page load;
+- background consumers use an explicit service identity or trusted event contract, never a fabricated user role.
 
 ## 4. Keep role names out of service logic
 
@@ -112,13 +113,11 @@ The projection role name is derived from the stable bundle code, for example `em
 
 ## 7. Adoption checklist
 
-- manifest endpoint and contract test added;
-- catalogue synchronized in the Roles and access workspace;
-- legacy action mapped to one or more semantic capabilities;
-- point-of-use guard checks exact business scope;
-- user/group effective access is consumed fail-closed;
-- dynamic role and assignment tested through maker/checker approval;
-- out-of-scope browser journey denied;
-- Keycloak projection and drift state verified;
-- old role-name branch removed or explicitly retained as a time-bounded compatibility control;
+- every controller method annotated; coverage test passes;
+- `manifest-complete: true` set (plus `code-prefixes` if needed);
+- a Core migration publishes new versions of the system roles that previously reached the endpoints, so nobody loses access at cut-over;
+- tests that call controllers set `PERM_*` authorities (MockMvc `jwt()` bypasses the token converter) and register `AnnotationTemplateExpressionDefaults`;
+- permissions appear in **Roles and access → Capability catalogue** after the service starts;
+- a role using them is published, assigned, and the action works for the assignee and fails (403) for others;
+- scoped actions denied outside the bound academic unit;
 - ADR/requirements/API documentation updated for any new security behavior.

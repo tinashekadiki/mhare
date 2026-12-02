@@ -27,6 +27,11 @@ vi.stubGlobal("defineOptions", vi.fn());
 vi.stubGlobal("definePageMeta", vi.fn());
 const selectedAcademicPeriodId = ref<string | null>("period-2026-7s1");
 vi.stubGlobal("useAcademicPeriodContext", () => ({ selectedAcademicPeriodId }));
+const accessibleDashboardModules = ref<string[] | null>(null);
+vi.stubGlobal("useOperationsAccess", () => ({
+  canAccessDashboardModule: (key: string, _dashboardPath?: string) =>
+    accessibleDashboardModules.value === null || accessibleDashboardModules.value.includes(key),
+}));
 
 const financeSnapshot: OperationalDashboardSnapshot = {
   key: "finance",
@@ -414,5 +419,56 @@ describe("Shared operational dashboard presentation", () => {
     });
 
     expect(wrapper.text()).toContain("No governed status records are present yet.");
+  });
+});
+
+describe("Main Operations dashboard access filtering", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("useRoute", () => reactive({ query: {} }));
+    vi.stubGlobal("useEmhareApi", () => ({ errorMessage: vi.fn() }));
+  });
+
+  it("loads and shows only the modules the user can access", async () => {
+    accessibleDashboardModules.value = ["admissions", "academic-setup"];
+    dashboardLoaderMocks.loadOperationsOverview.mockImplementation(
+      async (_api: unknown, keys: string[]) => [{ ...financeSnapshot, key: keys[0] }],
+    );
+    try {
+      const DashboardPage = (await import("../../pages/operations/index.vue")).default;
+      const wrapper = mount(DashboardPage, { global: { stubs: commonStubs } });
+      await flushPromises();
+
+      const requestedKeys = dashboardLoaderMocks.loadOperationsOverview.mock.calls.map(
+        (call) => (call[1] as string[])[0],
+      );
+      expect(requestedKeys.sort()).toEqual(["academic-setup", "admissions"]);
+      expect(wrapper.findAll('[data-testid^="operations-module-"]')).toHaveLength(2);
+      expect(wrapper.find('[data-testid="operations-module-finance"]').exists()).toBe(false);
+    } finally {
+      accessibleDashboardModules.value = null;
+    }
+  });
+
+  it("hides a module that refuses the user's request instead of showing an error", async () => {
+    accessibleDashboardModules.value = ["admissions", "core"];
+    dashboardLoaderMocks.loadOperationsOverview.mockImplementation(
+      async (_api: unknown, keys: string[]) => [
+        keys[0] === "core"
+          ? { ...financeSnapshot, key: "core", available: false, forbidden: true, errorMessage: "403" }
+          : { ...financeSnapshot, key: keys[0] },
+      ],
+    );
+    try {
+      const DashboardPage = (await import("../../pages/operations/index.vue")).default;
+      const wrapper = mount(DashboardPage, { global: { stubs: commonStubs } });
+      await flushPromises();
+
+      expect(wrapper.find('[data-testid="operations-module-core"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="operations-module-admissions"]').exists()).toBe(true);
+      expect(wrapper.text()).not.toContain("Metrics not available");
+    } finally {
+      accessibleDashboardModules.value = null;
+    }
   });
 });
