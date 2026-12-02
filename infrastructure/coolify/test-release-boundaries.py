@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from gated_rollout import previous_container, replace_one, selected_services
+from gated_rollout import health_options, previous_container, replace_one, selected_services
 from rollout_probe import Monitor
 from pathlib import Path
 
@@ -83,6 +83,19 @@ class ReleaseBoundaries(unittest.TestCase):
 
 
 class GatedRolloutTest(unittest.TestCase):
+    def test_replacements_keep_the_manifest_health_checks(self):
+        for kind, service in (("backend", "api-gateway"), ("edge", "edge")):
+            check = render(kind)["services"][service]["healthcheck"]
+            flags = dict(zip(*[iter(health_options(check))] * 2))
+            self.assertEqual(flags["--health-retries"], str(check["retries"]))
+            self.assertEqual(flags["--health-timeout"], check["timeout"])
+            if kind == "backend":
+                self.assertIn('${SERVER_PORT}', flags["--health-cmd"])
+                self.assertNotIn('$$', flags["--health-cmd"])
+                self.assertEqual(flags["--health-start-period"], check["start_period"])
+            else:
+                self.assertEqual(flags["--health-cmd"], "wget -qO /dev/null http://127.0.0.1/mhare/healthz")
+
     @patch("gated_rollout.docker")
     def test_helpers_with_inherited_compose_labels_do_not_mask_the_live_container(self, docker):
         docker.return_value = "emhare-release-probe-gateway\nemhare-roll-core-registry\noriginal-gateway"

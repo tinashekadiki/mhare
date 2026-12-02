@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import subprocess
 import tempfile
 import threading
@@ -67,6 +68,16 @@ def run_container(name, image, environment, options=(), args=()):
     docker("run", "-d", "--name", name, "--network", NETWORK, *options,
            *(flag for key in environment for flag in ("--env", key)), image, *args,
            env={**os.environ, **environment})
+
+
+def health_options(check):
+    kind, *parts = check["test"]
+    cmd = shlex.join(parts) if kind == "CMD" else parts[0].replace("$$", "$")
+    options = ["--health-cmd", cmd]
+    for key in ("interval", "timeout", "retries", "start_period", "start_interval"):
+        if key in check:
+            options.extend(("--health-" + key.replace("_", "-"), str(check[key])))
+    return options
 
 
 def previous_container(state, service):
@@ -238,7 +249,8 @@ class Release:
         if service == "edge":
             self.make_edge(name, image, self.gateway, self.journal["new_port"])
             return
-        environment = self.runtime(service)
+        definition = self.definition(service)
+        environment = definition["environment"]
         port = environment["SERVER_PORT"]
         old_ip = inspect(old)["NetworkSettings"]["Networks"][NETWORK]["IPAddress"]
         old_records = [r for r in self.registered(service) if r["ipAddr"] == old_ip and r["status"] == "UP"]
@@ -250,7 +262,7 @@ class Release:
         authority = self.registry.netloc.rsplit("@", 1)[0]
         environment.update(EUREKA_DEFAULT_ZONE=urlunsplit(("http", authority + "@" + self.journal["registrar"] + ":8761",
                                                            "/eureka/", "", "")), EUREKA_INSTANCE_INSTANCE_ID=name)
-        run_container(name, image, environment, ["--restart", "unless-stopped"],
+        run_container(name, image, environment, ["--restart", "unless-stopped", *health_options(definition["healthcheck"])],
                       ["--eureka.instance.instance-id=" + name])
 
     def save_journal(self):
@@ -274,8 +286,11 @@ class Release:
         self.compose(service, "build", service)
         return docker("image", "inspect", "-f", "{{.Id}}", "emhare-release-build-" + service)
 
+    def definition(self, service):
+        return json.loads(self.compose(service, "config", "--format", "json"))["services"][service]
+
     def runtime(self, service):
-        return json.loads(self.compose(service, "config", "--format", "json"))["services"][service]["environment"]
+        return self.definition(service)["environment"]
 
     def set_registrar(self, active, initial=False):
         j = self.journal
@@ -302,8 +317,9 @@ class Release:
         folder.mkdir(mode=0o755, exist_ok=True)
         atom(folder / "default.conf.template", template.replace("set $gateway api-gateway:8080;",
              f"set $gateway {gateway}:8080;"), 0o644)
-        environment = self.runtime("edge")
-        run_container(name, image, environment, ["--restart", "unless-stopped", "-p", f"127.0.0.1:{host_port}:80",
+        definition = self.definition("edge")
+        run_container(name, image, definition["environment"], ["--restart", "unless-stopped", *health_options(definition["healthcheck"]),
+                      "-p", f"127.0.0.1:{host_port}:80",
                       "-v", f"{folder}/default.conf.template:/etc/nginx/templates/default.conf.template:ro,z"])
 
     def wait_standby(self):
@@ -447,6 +463,8 @@ class Release:
         for name in (ROUTER, PROBE_GATEWAY):
             remove_helper(name)
         docker("stop", j["old"])
+        if j["old"].startswith("emhare-roll-") and started(j["old"] + "-registry"):
+            docker("stop", j["old"] + "-registry")
         if j["service"] == "api-gateway":
             docker("stop", j["edge_old"])
         (STATE / "pending.json").unlink(missing_ok=True)
@@ -499,6 +517,11 @@ def main():
                     raise RuntimeError("Reconcile added or removed Test services before transferring traffic")
                 compose_changes[filename] = {service for service in after if before[service] != after[service]}
         services = selected_services(paths, service_names, compose_changes)
+        missing_health = {service for service, name in state["containers"].items()
+                          if not inspect(name)["Config"].get("Healthcheck")}
+        if "api-gateway" in set(services) | missing_health:
+            missing_health.discard("edge")  # A gateway replacement supplies a new edge too.
+        services = sorted(set(services) | missing_health, key=lambda s: (s == "edge", s == "api-gateway", s))
         for service in args.service:
             if service not in {*service_names, "edge"}:
                 raise ValueError("Unknown service " + service)
