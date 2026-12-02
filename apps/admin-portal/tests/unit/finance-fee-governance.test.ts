@@ -199,7 +199,13 @@ beforeEach(() => {
     throw new Error(`Unexpected ${path}`);
   });
 });
-function signedInAs({ roles = [], permissions = [] }: { roles?: string[]; permissions?: string[] }) {
+function signedInAs({
+  roles = [],
+  permissions = [],
+}: {
+  roles?: string[];
+  permissions?: string[];
+}) {
   vi.stubGlobal("useEmhareAuth", () => ({
     isSystemAdministrator: ref(false),
     hasRole: (code: string) => roles.includes(code),

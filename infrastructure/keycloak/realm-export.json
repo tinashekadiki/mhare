@@ -88,13 +88,7 @@
           }
         }
       ],
-      "defaultClientScopes": [
-        "web-origins",
-        "acr",
-        "basic",
-        "profile",
-        "email"
-      ]
+      "defaultClientScopes": ["web-origins", "acr", "basic", "profile", "email"]
     },
     {
       "clientId": "emhare-api-gateway",
@@ -162,12 +156,7 @@
       "enabled": true,
       "serviceAccountClientId": "emhare-core-identity-provisioner",
       "clientRoles": {
-        "realm-management": [
-          "manage-users",
-          "query-users",
-          "view-users",
-          "query-clients"
-        ]
+        "realm-management": ["manage-users", "query-users", "view-users", "query-clients"]
       }
     }
   ],
@@ -211,7 +200,5 @@
       }
     ]
   },
-  "defaultRoles": [
-    "applicant"
-  ]
+  "defaultRoles": ["applicant"]
 }

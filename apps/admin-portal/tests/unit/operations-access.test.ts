@@ -10,7 +10,8 @@ const isSystemAdministrator = ref(false);
 vi.stubGlobal("useEmhareAuth", () => ({
   isSystemAdministrator,
   hasPermission: (code: string) => permissions.value.includes(code),
-  hasPermissionPrefix: (prefix: string) => permissions.value.some((code) => code.startsWith(prefix)),
+  hasPermissionPrefix: (prefix: string) =>
+    permissions.value.some((code) => code.startsWith(prefix)),
   hasRole: (code: string) => roles.value.includes(code),
 }));
 

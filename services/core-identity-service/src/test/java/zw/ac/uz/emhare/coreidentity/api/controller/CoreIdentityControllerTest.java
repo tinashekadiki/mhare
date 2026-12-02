@@ -82,7 +82,9 @@ class CoreIdentityControllerTest {
             .orElseThrow()
             .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class)
             .value();
-    assertThat(read).contains("PERM_CORE_INSTITUTION_READ").contains("PERM_CORE_INSTITUTION_MANAGE");
+    assertThat(read)
+        .contains("PERM_CORE_INSTITUTION_READ")
+        .contains("PERM_CORE_INSTITUTION_MANAGE");
     assertThat(change).isEqualTo("CORE_INSTITUTION_MANAGE");
   }
 

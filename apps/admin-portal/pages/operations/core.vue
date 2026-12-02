@@ -972,9 +972,7 @@ const drawerSubmitDisabled = computed(() => {
         return !userIdentityStepComplete() || !userAccessStepComplete();
       }
       return (
-        !userForm.email.trim() ||
-        !userForm.displayName.trim() ||
-        !userAccessAssignmentsComplete()
+        !userForm.email.trim() || !userForm.displayName.trim() || !userAccessAssignmentsComplete()
       );
     case "role":
       return !roleForm.code.trim() || !roleForm.name.trim();
@@ -2756,7 +2754,8 @@ function rowAction(
             :record-count="roles.length"
           >
             <template #actions>
-              <UButton v-if="classicRbacEditable"
+              <UButton
+                v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Create role"
                 color="primary"
@@ -2782,7 +2781,8 @@ function rowAction(
             :record-count="permissions.length"
           >
             <template #actions>
-              <UButton v-if="classicRbacEditable"
+              <UButton
+                v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Create permission"
                 color="primary"
@@ -2820,7 +2820,8 @@ function rowAction(
             :record-count="rolePermissions.length"
           >
             <template #actions>
-              <EmhareGuidedActionButton v-if="classicRbacEditable"
+              <EmhareGuidedActionButton
+                v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Grant permission"
                 color="primary"
@@ -2865,7 +2866,8 @@ function rowAction(
             :record-count="assignments.length"
           >
             <template #actions>
-              <EmhareGuidedActionButton v-if="classicRbacEditable"
+              <EmhareGuidedActionButton
+                v-if="classicRbacEditable"
                 icon="i-lucide-plus"
                 label="Assign role"
                 color="primary"
