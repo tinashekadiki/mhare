@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: infrastructure/coolify/edge.Dockerfile
       args:
-        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:?Coolify must supply the deployed commit}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-missing-coolify-commit}
         EMHARE_OIDC_ISSUER: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}
         EMHARE_WEB_CLIENT_ID: ${EMHARE_WEB_CLIENT_ID:-emhare-web}
     environment:

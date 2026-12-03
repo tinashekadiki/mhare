@@ -25,6 +25,21 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_native_start_uses_coolify_images_without_a_runtime_commit_variable(self):
+        revision = "b" * 40
+        for name in ("portals", "college"):
+            with self.subTest(name=name):
+                command = ["docker", "compose", "--env-file", "/dev/null", "-f",
+                           str(ROOT / f"docker-compose.coolify.{name}.yml"), "config", "--format", "json"]
+                environment = dict(os.environ)
+                environment.pop("SOURCE_COMMIT", None)
+                runtime = json.loads(subprocess.check_output(command, env=environment))
+                build = json.loads(subprocess.check_output(command, env={**environment, "SOURCE_COMMIT": revision}))
+                for service, definition in runtime["services"].items():
+                    self.assertNotIn("image", definition)
+                    self.assertEqual("missing-coolify-commit", definition["build"]["args"]["EMHARE_SOURCE_REVISION"])
+                    self.assertEqual(revision, build["services"][service]["build"]["args"]["EMHARE_SOURCE_REVISION"])
+
     def test_events_portals_deploy_independently_and_use_the_private_relays(self):
         manifest = render("portals")
         self.assertEqual({"edge"}, set(manifest["services"]))
