@@ -18,7 +18,7 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 import zw.ac.uz.emhare.admissions.application.*;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 @Audited
 @Entity
@@ -29,7 +29,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
         @UniqueConstraint(
             name = "uk_requirement_set_version",
             columnNames = {"programme_id", "application_type_id", "intake_id", "version_code"}))
-public class AdmissionRequirementSet extends AuditableEntity {
+public class AdmissionRequirementSet extends MakerCheckerEntity {
 
   @Column(name = "programme_id", nullable = false)
   private UUID programmeId;
@@ -220,16 +220,18 @@ public class AdmissionRequirementSet extends AuditableEntity {
     if (status != RequirementSetStatus.DRAFT) {
       throw new IllegalStateException("Only a draft admission requirement set can be approved.");
     }
-    requireIndependentApprover(actorUserId);
+    requireDecisionActor("approval", actorUserId, CREATOR_APPROVAL_MESSAGE, getCreatedByUserId());
     status = RequirementSetStatus.APPROVED;
     approvedByUserId = actorUserId;
     approvedAt = now;
   }
 
+  private static final String CREATOR_APPROVAL_MESSAGE =
+      "The admission requirement-set creator cannot approve the same version.";
+
   public void requireIndependentApprover(UUID actorUserId) {
-    if (actorUserId == null || actorUserId.equals(getCreatedByUserId())) {
-      throw new IllegalStateException(
-          "The admission requirement-set creator cannot approve the same version.");
+    if (!canDecide(actorUserId, getCreatedByUserId())) {
+      throw new IllegalStateException(CREATOR_APPROVAL_MESSAGE);
     }
   }
 

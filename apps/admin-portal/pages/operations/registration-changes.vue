@@ -244,7 +244,7 @@ async function requestTransfer() {
     transferDrawerOpen.value = false;
     toast.add({
       title: "Transfer requested",
-      description: "A different authorised officer must decide it.",
+      description: "The request is ready for a checker decision.",
       color: "success",
     });
     await loadWorkspace();

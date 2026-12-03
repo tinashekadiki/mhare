@@ -33,6 +33,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0023](0023-method-level-permissions-and-role-token.md) | Method-level assignable permissions and role-only tokens | Accepted |
 | [ADR-0024](0024-independent-coolify-release-resources.md) | Independent Coolify release resources | Accepted |
 | [ADR-0025](0025-gated-test-rollouts.md) | Gated Test rollouts | Accepted |
+| [ADR-0026](0026-sysadmin-maker-checker-decisions.md) | Sysadmin decisions on their own workflow records | Accepted |
 
 ## Rules
 

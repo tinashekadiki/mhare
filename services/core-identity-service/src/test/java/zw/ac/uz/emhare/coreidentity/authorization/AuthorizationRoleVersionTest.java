@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.coreidentity.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static zw.ac.uz.emhare.testsupport.security.WorkflowTestAuthentication.asRealmUser;
 
 import java.time.Instant;
 import java.util.List;
@@ -60,7 +61,7 @@ class AuthorizationRoleVersionTest {
   }
 
   @Test
-  void selfApproval_letsOneAdministratorApproveTheirOwnChangeOnlyWhenAllowed() {
+  void selfApprovalRequiresTheAuthenticatedSysadmin() {
     UUID administratorId = UUID.randomUUID();
     AuthorizationRoleVersion version =
         new AuthorizationRoleVersion(
@@ -77,10 +78,14 @@ class AuthorizationRoleVersionTest {
     version.submit(administratorId, Instant.parse("2026-12-01T08:00:00Z"));
 
     assertThatThrownBy(
-            () -> version.approve(administratorId, Instant.parse("2026-12-01T08:01:00Z"), false))
+            () -> version.approve(administratorId, Instant.parse("2026-12-01T08:01:00Z")))
         .hasMessageContaining("different administrator");
 
-    version.approve(administratorId, Instant.parse("2026-12-01T08:02:00Z"), true);
+    asRealmUser(
+        administratorId,
+        "system-admin",
+        () -> version.approve(administratorId, Instant.parse("2026-12-01T08:02:00Z")));
+    assertThat(version.getSysadminDecisions()).containsEntry("decision", administratorId);
 
     assertThat(version.getApprovedByUserId()).isEqualTo(administratorId);
   }

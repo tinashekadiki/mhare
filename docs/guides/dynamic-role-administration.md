@@ -8,6 +8,7 @@ Editors: Tinashe D
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.2 | 3 Dec 2026 | Tinashe K | Sysadmin overrides for maker-checker decisions (ADR-0026). |
 | 1.1 | 1 Dec 2026 | Tinashe D | ADR-0023: every endpoint has its own permission; **Sync service manifests** collects all services automatically; one administrator may approve their own change (`allow-self-approval`); changes apply within 30 seconds; provisioning a user creates governed assignments; the classic RBAC tab is read-only. |
 | 1.0 | — | Tinashe K | First edition (ADR-0021). |
 
@@ -35,7 +36,7 @@ Do not create a role from endpoint paths. Select capabilities by the business wo
 2. Open **Core and Identity → Roles and access**.
 3. Open **Capability catalogue** and select **Sync service manifests**. Core collects every running service's permissions (it also does this on startup and every five minutes).
 4. Confirm that the capabilities show their owning service, risk, allowed scope, and manifest version.
-5. Establish at least two named authorization administrators: one with role/assignment maker capabilities and another with approval capability. Until then, `emhare.authorization.allow-self-approval` (on by default, ADR-0023) lets a single administrator approve their own changes; the approval record shows the same person as requester and approver. Turn it off once two administrators exist.
+5. Establish at least two named authorization administrators: one with role/assignment maker capabilities and another with approval capability. A Sysadmin can approve or reject their own request. The decision records the override and the Sysadmin’s identity. The provisioning setting `emhare.authorization.allow-self-approval` controls automatic approval when a Sysadmin provisions a user.
 6. Verify both through **Effective access**, then reserve the bootstrap account for recovery.
 
 The first migration converts existing Release 1 roles and assignments into system-managed role bundles. Keep those available during transition; use new governed bundles for future access design.
@@ -52,7 +53,7 @@ Example goal: allow a Faculty Admissions officer to review institution-wide subm
 6. Add `ADMISSIONS_ACADEMIC_UNIT_RECOMMEND` and bind it to `faculty`.
 7. Create the draft and inspect the displayed scopes and capabilities.
 8. Select **Submit for approval**. Submission freezes that version.
-9. Sign in as a different authorization checker (or, with self-approval on, stay signed in), open **Approvals**, inspect the complete snapshot, and approve or reject it.
+9. Sign in as an authorised checker (a Sysadmin may stay signed in to decide their own submission), open **Approvals**, inspect the complete snapshot, and approve or reject it.
 
 Creating the role already queues the `emhare-role-faculty-admissions` Keycloak client role, with no permissions. Approval publishes version 1 and queues its permission composites. To change the role later, select **Create next version**, edit the copied definition, and repeat submission and approval. Existing floating assignments follow the new published version; pinned assignments do not.
 
@@ -79,7 +80,7 @@ Application access becomes active when Core commits approval; services pick it u
 1. Open **Assignments** and choose **Keycloak group**.
 2. Enter the full realm group path, for example `/faculties/computer-engineering/admissions`.
 3. Select the role, version policy, dates, and concrete scopes.
-4. Request the assignment and have a different administrator approve it.
+4. Request the assignment and have an authorised checker approve it. A Sysadmin may approve their own assignment request.
 5. Inspect a group member under **Effective access** after their next login supplies the `groups` claim.
 
 Renaming or moving a Keycloak group changes its full path. Treat that as an access change: create the new group assignment, verify it, then revoke the old path.
@@ -97,7 +98,7 @@ Use **Keycloak sync** for projection operations:
 
 Select **Sync to Keycloak** to send every permission, role, published role's permissions and active assignment to Keycloak again, for example after Keycloak was restored or a role was deleted there by hand. Access in eMhare does not change.
 
-To remove access, load the principal's assignments, select **Request revocation**, and have a different administrator approve it. Core ends application access and advances the permission epoch in the approval transaction, then queues removal of the Keycloak client role.
+To remove access, load the principal's assignments, select **Request revocation**, and have an authorised checker approve it. A Sysadmin may decide their own revocation request. Core ends application access and advances the permission epoch in the approval transaction, then queues removal of the Keycloak client role.
 
 ## Operational checks
 

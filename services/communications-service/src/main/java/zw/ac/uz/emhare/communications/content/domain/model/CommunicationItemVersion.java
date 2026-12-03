@@ -11,7 +11,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.WorkflowStatus;
 
 /** Immutable-after-approval structured content version. @author Tinashe K */
@@ -19,7 +19,7 @@ import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.W
 @Entity
 @Table(name = "communication_item_versions")
 @SQLRestriction("deleted_at IS NULL")
-public class CommunicationItemVersion extends AuditableEntity {
+public class CommunicationItemVersion extends MakerCheckerEntity {
 
   @Column(name = "item_id", nullable = false)
   private UUID itemId;
@@ -109,6 +109,7 @@ public class CommunicationItemVersion extends AuditableEntity {
     this.externalUrl = blankToNull(externalUrl);
     if (workflowStatus == WorkflowStatus.REJECTED) {
       workflowStatus = WorkflowStatus.DRAFT;
+      clearDecisionOverride("decision");
       decidedByUserId = null;
       decidedAt = null;
       decisionReason = null;
@@ -130,7 +131,7 @@ public class CommunicationItemVersion extends AuditableEntity {
     if (workflowStatus != WorkflowStatus.IN_REVIEW) {
       throw new IllegalStateException("Only a version in review can be approved.");
     }
-    if (authoredByUserId.equals(actorUserId)) {
+    if (!recordDecisionIfAllowed("decision", actorUserId, authoredByUserId)) {
       throw new IllegalArgumentException("Authors cannot approve their own content version.");
     }
     workflowStatus = WorkflowStatus.APPROVED;
@@ -144,6 +145,11 @@ public class CommunicationItemVersion extends AuditableEntity {
     if (workflowStatus != WorkflowStatus.IN_REVIEW) {
       throw new IllegalStateException("Only a version in review can be rejected.");
     }
+    requireDecisionActor(
+        "decision",
+        actorUserId,
+        "Authors cannot reject their own content version.",
+        authoredByUserId);
     String validatedReason = required(reason, "Rejection reason");
     workflowStatus = WorkflowStatus.REJECTED;
     decidedByUserId = actorUserId;

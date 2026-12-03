@@ -17,14 +17,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /** Time-bound user or Keycloak-group role binding with concrete scope values. @author Tinashe K */
 @Audited
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "authorization_assignments")
-public class AuthorizationAssignment extends AuditableEntity {
+public class AuthorizationAssignment extends MakerCheckerEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "principal_type", nullable = false, length = 20)
@@ -135,13 +135,8 @@ public class AuthorizationAssignment extends AuditableEntity {
   }
 
   public void approve(UUID checkerId, Instant now) {
-    approve(checkerId, now, false);
-  }
-
-  /** ADR-0023: with {@code selfApprovalAllowed}, the requester may approve their own request. */
-  public void approve(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     requirePending();
-    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
+    if (!recordDecisionIfAllowed("decision", checkerId, requestedByUserId)) {
       throw new IllegalStateException(
           "A different administrator must approve the role assignment.");
     }
@@ -151,12 +146,8 @@ public class AuthorizationAssignment extends AuditableEntity {
   }
 
   public void reject(UUID checkerId, Instant now) {
-    reject(checkerId, now, false);
-  }
-
-  public void reject(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     requirePending();
-    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
+    if (!recordDecisionIfAllowed("decision", checkerId, requestedByUserId)) {
       throw new IllegalStateException("A different administrator must decide the role assignment.");
     }
     approvedByUserId = checkerId;

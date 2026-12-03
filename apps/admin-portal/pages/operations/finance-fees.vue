@@ -483,10 +483,10 @@ async function moveDiscount(
   const result = await Swal.fire({
     title: activating ? "Activate student discount?" : "Retire student discount?",
     text: activating
-      ? "An independent Finance operator must confirm the authority, percentage, target, scope, and effective window."
+      ? "Confirm the authority, percentage, target, scope, and effective window."
       : "The discount will no longer apply to new billing events.",
     input: "textarea",
-    inputLabel: activating ? "Independent approval evidence" : "Retirement reason",
+    inputLabel: activating ? "Approval evidence" : "Retirement reason",
     showCancelButton: true,
     confirmButtonText: activating ? "Activate discount" : "Retire discount",
     confirmButtonColor: "#006633",
@@ -509,10 +509,10 @@ async function moveStructure(structure: FinanceFeeStructureSummary, action: "act
   const result = await Swal.fire({
     title: activating ? "Activate complete fee structure?" : "Retire fee structure?",
     text: activating
-      ? "Verify the scope, every line amount, posting account, effective window, and total. Activation makes this complete schedule eligible for billing and requires an independent Finance operator."
+      ? "Verify the scope, every line amount, posting account, effective window, and total. Activation makes this complete schedule eligible for billing."
       : "The structure will stop matching new billing events. Existing invoices remain unchanged.",
     input: "textarea",
-    inputLabel: activating ? "Independent schedule approval evidence" : "Retirement reason",
+    inputLabel: activating ? "Schedule approval evidence" : "Retirement reason",
     inputPlaceholder: "Record the approved fee schedule reference and checks performed.",
     icon: activating ? "question" : "warning",
     showCancelButton: true,
@@ -578,7 +578,7 @@ async function moveCatalogue(catalogue: FinanceFeeCatalogueSummary, action: "act
   const result = await Swal.fire({
     title: activating ? "Activate fee definition?" : "Retire fee definition?",
     text: activating
-      ? "An independent Finance operator must confirm the charge classification and posting accounts before pricing can be approved."
+      ? "Confirm the charge classification and posting accounts before approving pricing."
       : "Retirement prevents new pricing from being approved; historical billings retain this definition.",
     input: "textarea",
     inputLabel: activating ? "Activation control evidence" : "Retirement reason",
@@ -686,7 +686,7 @@ async function moveRule(rule: FinanceFeeRuleSummary, action: "approve" | "retire
       ? "Approval makes this rated amount available to matching billing events. Overlapping approved prices are rejected."
       : "Retirement stops future billing events from selecting this price; posted transactions are unchanged.",
     input: "textarea",
-    inputLabel: approving ? "Independent price approval evidence" : "Retirement reason",
+    inputLabel: approving ? "Price approval evidence" : "Retirement reason",
     inputPlaceholder: "Record the authorised fee schedule and verification performed.",
     icon: approving ? "question" : "warning",
     showCancelButton: true,
@@ -1799,7 +1799,7 @@ function toggleStructureDetails(structureId: string, open: boolean) {
     v-model:open="catalogueModalOpen"
     presentation="page"
     title="Create fee definition"
-    description="Create the institutional charge and posting-account policy. A different Finance operator must activate it."
+    description="Create the institutional charge and posting-account policy. Activation by the preparer requires a Sysadmin override."
   >
     <template #body
       ><div class="space-y-4">

@@ -7,7 +7,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.studentrecords.registration.domain.model.RegistrationSession;
 import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationOverride;
 import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindow;
@@ -19,7 +19,7 @@ import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.Regis
 @Entity
 @Table(name = "registration_amendments")
 @SQLRestriction("deleted_at IS NULL")
-public class RegistrationAmendment extends AuditableEntity {
+public class RegistrationAmendment extends MakerCheckerEntity {
   public enum Status {
     REQUESTED,
     APPROVED,
@@ -141,7 +141,7 @@ public class RegistrationAmendment extends AuditableEntity {
 
   public void decide(boolean approve, UUID actor, String reason, Instant now) {
     requireRequested();
-    if (actor == null || actor.equals(requestedByUserId))
+    if (!recordDecisionIfAllowed("decision", actor, requestedByUserId))
       throw new IllegalStateException("The amendment requester cannot decide the same amendment.");
     decidedByUserId = actor;
     decidedAt = now;

@@ -246,7 +246,7 @@ class UploadedDocumentGovernanceTest {
   @ParameterizedTest
   @ValueSource(strings = {"ownerType", "ownerId", "documentType", "verified"})
   void replacementMustMatchThePriorDocumentScopeAndCannotReplaceVerifiedEvidence(String invalid) {
-    if (invalid.equals("verified")) document.verify(actor, "Verified", 0, NOW);
+    if (invalid.equals("verified")) document.verify(UUID.randomUUID(), "Verified", 0, NOW);
     assertThatThrownBy(
             () ->
                 service.upload(
@@ -261,7 +261,7 @@ class UploadedDocumentGovernanceTest {
 
   @Test
   void rejectedEvidenceCanBeReplacedAndKeepsItsPredecessorIdentifier() {
-    document.reject(actor, "Identity is unreadable", 0, NOW);
+    document.reject(UUID.randomUUID(), "Identity is unreadable", 0, NOW);
     var replacement = service.upload("APPLICATION", owner, "IDENTITY", document.getId(), file());
     assertThat(replacement.replacesDocumentId()).isEqualTo(document.getId());
     assertThat(replacement.verificationStatus())

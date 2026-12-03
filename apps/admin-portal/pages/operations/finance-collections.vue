@@ -29,9 +29,9 @@ const billing = ref<FinanceBillingRegister>({
 const accounts = ref<FinanceStudentAccountSummary[]>([]);
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
-const queueFilter = ref<
-  "ALL" | "UNRATED" | "PENDING" | "SUSPENSE" | "RECONCILED" | "REVERSED"
->("ALL");
+const queueFilter = ref<"ALL" | "UNRATED" | "PENDING" | "SUSPENSE" | "RECONCILED" | "REVERSED">(
+  "ALL",
+);
 const activeDataset = ref<"payments" | "rates" | "allocations">("payments");
 const rateModalOpen = ref(false);
 const paymentModalOpen = ref(false);
@@ -63,14 +63,9 @@ const allocationForm = reactive({
   transactionAmount: 0,
   reason: "",
 });
-const channelItems = [
-  "CASH",
-  "BANK_TRANSFER",
-  "CARD",
-  "MOBILE_MONEY",
-  "ONLINE",
-  "OTHER",
-].map((value) => ({ label: title(value), value }));
+const channelItems = ["CASH", "BANK_TRANSFER", "CARD", "MOBILE_MONEY", "ONLINE", "OTHER"].map(
+  (value) => ({ label: title(value), value }),
+);
 const currencyItems = [
   { label: "USD · base currency", value: "USD" },
   { label: "ZWG · effective rate required", value: "ZWG" },
@@ -114,10 +109,8 @@ const invoiceItems = computed(() =>
     .filter(
       (item) =>
         !selectedPayment.value ||
-        (item.studentFinanceAccountId ===
-          selectedPayment.value.studentFinanceAccountId &&
-          item.transactionCurrencyCode ===
-            selectedPayment.value.transactionCurrencyCode),
+        (item.studentFinanceAccountId === selectedPayment.value.studentFinanceAccountId &&
+          item.transactionCurrencyCode === selectedPayment.value.transactionCurrencyCode),
     )
     .map((item) => ({
       label: `${item.invoiceNumber} · ${item.studentNumber} · ${money(item.grossTransactionAmount, item.transactionCurrencyCode)}`,
@@ -125,12 +118,9 @@ const invoiceItems = computed(() =>
     })),
 );
 const counts = computed(() => ({
-  unrated: register.value.payments.filter(
-    (item) => item.ratingStatus === "UNRATED",
-  ).length,
+  unrated: register.value.payments.filter((item) => item.ratingStatus === "UNRATED").length,
   pending: register.value.payments.filter(
-    (item) =>
-      item.reconciliationStatus === "PENDING" && item.ratingStatus === "RATED",
+    (item) => item.reconciliationStatus === "PENDING" && item.ratingStatus === "RATED",
   ).length,
   suspense: register.value.payments.filter(
     (item) => item.inSuspense && item.reconciliationStatus === "RECONCILED",
@@ -165,15 +155,10 @@ async function load() {
     [register.value, billing.value, accounts.value] = await Promise.all([
       api.request<FinanceCollectionsRegister>("/api/finance/collections"),
       api.request<FinanceBillingRegister>("/api/finance/billing"),
-      api.request<FinanceStudentAccountSummary[]>(
-        "/api/finance/collections/accounts",
-      ),
+      api.request<FinanceStudentAccountSummary[]>("/api/finance/collections/accounts"),
     ]);
   } catch (error) {
-    await showError(
-      "Collections workspace could not be loaded",
-      api.errorMessage(error),
-    );
+    await showError("Collections workspace could not be loaded", api.errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -190,12 +175,7 @@ function openRate() {
   rateModalOpen.value = true;
 }
 async function createRate() {
-  if (
-    rateForm.rateToBase <= 0 ||
-    !rateForm.effectiveFrom ||
-    !rateForm.sourceName.trim()
-  )
-    return;
+  if (rateForm.rateToBase <= 0 || !rateForm.effectiveFrom || !rateForm.sourceName.trim()) return;
   await perform(
     "rate",
     async () => {
@@ -206,9 +186,7 @@ async function createRate() {
           sourceName: rateForm.sourceName.trim(),
           sourceReference: rateForm.sourceReference.trim() || null,
           effectiveFrom: new Date(rateForm.effectiveFrom).toISOString(),
-          effectiveTo: rateForm.effectiveTo
-            ? new Date(rateForm.effectiveTo).toISOString()
-            : null,
+          effectiveTo: rateForm.effectiveTo ? new Date(rateForm.effectiveTo).toISOString() : null,
         },
       });
       rateModalOpen.value = false;
@@ -216,39 +194,28 @@ async function createRate() {
     "Draft exchange rate created",
   );
 }
-async function moveRate(
-  rate: FinanceExchangeRateSummary,
-  action: "approve" | "retire",
-) {
+async function moveRate(rate: FinanceExchangeRateSummary, action: "approve" | "retire") {
   const result = await Swal.fire({
-    title:
-      action === "approve" ? "Approve exchange rate?" : "Retire exchange rate?",
+    title: action === "approve" ? "Approve exchange rate?" : "Retire exchange rate?",
     text:
       action === "approve"
         ? "Confirm the published source, conversion factor, and complete non-overlapping effective window."
         : "The rate remains attached to historical transactions but cannot rate new ones.",
     input: "textarea",
-    inputLabel:
-      action === "approve"
-        ? "Independent treasury approval evidence"
-        : "Retirement reason",
+    inputLabel: action === "approve" ? "Treasury approval evidence" : "Retirement reason",
     showCancelButton: true,
     confirmButtonText: action === "approve" ? "Approve rate" : "Retire rate",
     confirmButtonColor: "#006633",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "A complete reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "A complete reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   await perform(
     rate.id,
     () =>
-      api.request(
-        `/api/finance/collections/exchange-rates/${rate.id}/${action}`,
-        {
-          method: "POST",
-          body: { reason: result.value.trim(), expectedVersion: rate.version },
-        },
-      ),
+      api.request(`/api/finance/collections/exchange-rates/${rate.id}/${action}`, {
+        method: "POST",
+        body: { reason: result.value.trim(), expectedVersion: rate.version },
+      }),
     action === "approve" ? "Exchange rate approved" : "Exchange rate retired",
   );
 }
@@ -323,14 +290,11 @@ async function decidePayment(
       ? "Verify the provider transaction against the bank or settlement statement. A receipt is issued only after a student account is known."
       : "The captured evidence remains immutable and cannot return to the pending queue.",
     input: "textarea",
-    inputLabel: reconciling
-      ? "Independent reconciliation evidence"
-      : "Rejection reason",
+    inputLabel: reconciling ? "Reconciliation evidence" : "Rejection reason",
     showCancelButton: true,
     confirmButtonText: reconciling ? "Reconcile payment" : "Reject payment",
     confirmButtonColor: reconciling ? "#006633" : "#b42318",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "A complete reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "A complete reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   await perform(
@@ -419,13 +383,10 @@ async function reverseAllocation(allocation: FinancePaymentAllocationSummary) {
   await perform(
     allocation.id,
     () =>
-      api.request(
-        `/api/finance/collections/allocations/${allocation.id}/reverse`,
-        {
-          method: "POST",
-          body: { reason, expectedVersion: allocation.version },
-        },
-      ),
+      api.request(`/api/finance/collections/allocations/${allocation.id}/reverse`, {
+        method: "POST",
+        body: { reason, expectedVersion: allocation.version },
+      }),
     "Allocation reversed",
   );
 }
@@ -455,28 +416,18 @@ async function reversalReason(titleText: string, text: string) {
     showCancelButton: true,
     confirmButtonText: "Record reversal",
     confirmButtonColor: "#b42318",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "A complete reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "A complete reason is required."),
   });
-  return result.isConfirmed && result.value?.trim()
-    ? result.value.trim()
-    : null;
+  return result.isConfirmed && result.value?.trim() ? result.value.trim() : null;
 }
-async function perform(
-  id: string,
-  action: () => Promise<unknown>,
-  successTitle: string,
-) {
+async function perform(id: string, action: () => Promise<unknown>, successTitle: string) {
   operatingId.value = id;
   try {
     await action();
     await load();
     toast.add({ title: successTitle, color: "success" });
   } catch (error) {
-    await showError(
-      "Collections operation could not be completed",
-      api.errorMessage(error),
-    );
+    await showError("Collections operation could not be completed", api.errorMessage(error));
   } finally {
     operatingId.value = null;
   }
@@ -484,9 +435,7 @@ async function perform(
 function money(value: number | null | undefined, currency = "USD") {
   return value == null
     ? "Unrated"
-    : new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(
-        value,
-      );
+    : new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(value);
 }
 function date(value: string | null | undefined) {
   return value
@@ -534,7 +483,7 @@ function statusColour(value: string) {
           variant="soft"
           icon="i-lucide-landmark"
           title="Provider evidence first, reconciliation second"
-          description="Capture each provider transaction once. ZWG stays unrated until a valid effective rate exists. A different operator reconciles it; unmatched payments stay in suspense until independently assigned."
+          description="Capture each provider transaction once. ZWG stays unrated until a valid effective rate exists. Reconciliation requires a checker decision; unmatched payments stay in suspense until independently assigned."
         />
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <UCard
@@ -590,312 +539,287 @@ function statusColour(value: string) {
           />
         </div>
         <UCard v-if="activeDataset === 'payments'" :ui="{ body: 'p-0' }"
-          ><div
-            class="flex flex-wrap items-end justify-between gap-3 border-b border-muted p-4"
-          >
+          ><div class="flex flex-wrap items-end justify-between gap-3 border-b border-muted p-4">
             <div>
               <p class="text-xs uppercase text-primary">Operational queue</p>
               <h2 class="mt-1 text-lg font-semibold">Student payments</h2>
             </div>
-            <USelect
-              v-model="queueFilter"
-              :items="filterItems"
-              class="w-full sm:w-60"
-            />
+            <USelect v-model="queueFilter" :items="filterItems" class="w-full sm:w-60" />
           </div>
           <EmharePaginatedCollection :items="visiblePayments" v-slot="{ items: paginatedPayments }">
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[1280px] text-left text-sm">
-              <thead class="bg-muted/40 text-xs uppercase text-muted">
-                <tr>
-                  <th class="px-4 py-3">Payment</th>
-                  <th class="px-4 py-3">Payer and provider</th>
-                  <th class="px-4 py-3">Student account</th>
-                  <th class="px-4 py-3">Transaction</th>
-                  <th class="px-4 py-3">USD base</th>
-                  <th class="px-4 py-3">Control state</th>
-                  <th class="px-4 py-3">Receipt</th>
-                  <th class="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="payment in paginatedPayments"
-                  :key="payment.id"
-                  class="border-t border-muted"
-                >
-                  <td class="px-4 py-3">
-                    <p class="font-mono text-xs text-primary">
-                      {{ payment.paymentNumber }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">
-                      {{ date(payment.paidAt) }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <p class="font-medium">{{ payment.payerName }}</p>
-                    <p class="text-xs text-muted">
-                      {{ payment.providerCode }} ·
-                      {{ payment.providerTransactionReference }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <p
-                      :class="
-                        payment.inSuspense
-                          ? 'font-medium text-warning'
-                          : 'font-medium'
-                      "
-                    >
-                      {{
-                        payment.inSuspense ? "Suspense" : payment.accountNumber
-                      }}
-                    </p>
-                    <p class="text-xs text-muted">
-                      {{ title(payment.paymentChannel) }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3 font-medium">
-                    {{
-                      money(
-                        payment.transactionAmount,
-                        payment.transactionCurrencyCode,
-                      )
-                    }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <p
-                      :class="
-                        payment.ratingStatus === 'RATED'
-                          ? 'font-medium text-success'
-                          : 'font-medium text-error'
-                      "
-                    >
-                      {{ money(payment.baseAmount) }}
-                    </p>
-                    <p class="text-xs text-muted">
-                      {{ title(payment.ratingStatus) }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="flex flex-wrap gap-1">
-                      <UBadge
-                        :label="title(payment.reconciliationStatus)"
-                        :color="statusColour(payment.reconciliationStatus)"
-                        variant="subtle"
-                      /><UBadge
-                        v-if="payment.reversed"
-                        label="Reversed"
-                        color="error"
-                        variant="subtle"
-                      />
-                    </div>
-                  </td>
-                  <td class="px-4 py-3">
-                    <p class="font-mono text-xs">
-                      {{ payment.receiptNumber || "Not issued" }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="flex justify-end gap-2">
-                      <UButton
-                        v-if="
-                          payment.ratingStatus === 'UNRATED' &&
-                          payment.reconciliationStatus === 'PENDING'
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[1280px] text-left text-sm">
+                <thead class="bg-muted/40 text-xs uppercase text-muted">
+                  <tr>
+                    <th class="px-4 py-3">Payment</th>
+                    <th class="px-4 py-3">Payer and provider</th>
+                    <th class="px-4 py-3">Student account</th>
+                    <th class="px-4 py-3">Transaction</th>
+                    <th class="px-4 py-3">USD base</th>
+                    <th class="px-4 py-3">Control state</th>
+                    <th class="px-4 py-3">Receipt</th>
+                    <th class="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="payment in paginatedPayments"
+                    :key="payment.id"
+                    class="border-t border-muted"
+                  >
+                    <td class="px-4 py-3">
+                      <p class="font-mono text-xs text-primary">
+                        {{ payment.paymentNumber }}
+                      </p>
+                      <p class="mt-1 text-xs text-muted">
+                        {{ date(payment.paidAt) }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3">
+                      <p class="font-medium">{{ payment.payerName }}</p>
+                      <p class="text-xs text-muted">
+                        {{ payment.providerCode }} ·
+                        {{ payment.providerTransactionReference }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3">
+                      <p :class="payment.inSuspense ? 'font-medium text-warning' : 'font-medium'">
+                        {{ payment.inSuspense ? "Suspense" : payment.accountNumber }}
+                      </p>
+                      <p class="text-xs text-muted">
+                        {{ title(payment.paymentChannel) }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3 font-medium">
+                      {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
+                    </td>
+                    <td class="px-4 py-3">
+                      <p
+                        :class="
+                          payment.ratingStatus === 'RATED'
+                            ? 'font-medium text-success'
+                            : 'font-medium text-error'
                         "
-                        label="Apply rate"
-                        size="xs"
-                        :loading="operatingId === payment.id"
-                        @click="applyRate(payment)"
-                      /><UDropdownMenu
-                        v-if="!payment.reversed"
-                        :items="[
-                          [
-                            ...(payment.reconciliationStatus === 'PENDING' &&
-                            payment.ratingStatus === 'RATED'
-                              ? [
-                                  {
-                                    label: 'Reconcile payment',
-                                    icon: 'i-lucide-badge-check',
-                                    onSelect: () =>
-                                      decidePayment(payment, 'reconcile'),
-                                  },
-                                  {
-                                    label: 'Reject evidence',
-                                    icon: 'i-lucide-circle-x',
-                                    onSelect: () =>
-                                      decidePayment(payment, 'reject'),
-                                  },
-                                ]
-                              : []),
-                            ...(payment.reconciliationStatus === 'RECONCILED' &&
-                            payment.inSuspense
-                              ? [
-                                  {
-                                    label: 'Resolve suspense',
-                                    icon: 'i-lucide-user-round-search',
-                                    onSelect: () => openSuspense(payment),
-                                  },
-                                ]
-                              : []),
-                            ...(payment.reconciliationStatus === 'RECONCILED' &&
-                            !payment.inSuspense
-                              ? [
-                                  {
-                                    label: 'Allocate to invoice',
-                                    icon: 'i-lucide-link',
-                                    onSelect: () => openAllocation(payment),
-                                  },
-                                  {
-                                    label: 'Reverse payment',
-                                    icon: 'i-lucide-rotate-ccw',
-                                    onSelect: () => reversePayment(payment),
-                                  },
-                                ]
-                              : []),
-                          ],
-                        ]"
-                        ><UButton
-                          icon="i-lucide-ellipsis"
+                      >
+                        {{ money(payment.baseAmount) }}
+                      </p>
+                      <p class="text-xs text-muted">
+                        {{ title(payment.ratingStatus) }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex flex-wrap gap-1">
+                        <UBadge
+                          :label="title(payment.reconciliationStatus)"
+                          :color="statusColour(payment.reconciliationStatus)"
+                          variant="subtle"
+                        /><UBadge
+                          v-if="payment.reversed"
+                          label="Reversed"
+                          color="error"
+                          variant="subtle"
+                        />
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <p class="font-mono text-xs">
+                        {{ payment.receiptNumber || "Not issued" }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex justify-end gap-2">
+                        <UButton
+                          v-if="
+                            payment.ratingStatus === 'UNRATED' &&
+                            payment.reconciliationStatus === 'PENDING'
+                          "
+                          label="Apply rate"
                           size="xs"
-                          color="neutral"
-                          variant="outline"
-                          aria-label="Payment actions"
-                      /></UDropdownMenu>
-                    </div>
-                  </td>
-                </tr>
-                <tr v-if="!visiblePayments.length">
-                  <td colspan="8" class="px-4 py-8 text-center text-muted">
-                    No payments match this work queue.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div></EmharePaginatedCollection></UCard
+                          :loading="operatingId === payment.id"
+                          @click="applyRate(payment)"
+                        /><UDropdownMenu
+                          v-if="!payment.reversed"
+                          :items="[
+                            [
+                              ...(payment.reconciliationStatus === 'PENDING' &&
+                              payment.ratingStatus === 'RATED'
+                                ? [
+                                    {
+                                      label: 'Reconcile payment',
+                                      icon: 'i-lucide-badge-check',
+                                      onSelect: () => decidePayment(payment, 'reconcile'),
+                                    },
+                                    {
+                                      label: 'Reject evidence',
+                                      icon: 'i-lucide-circle-x',
+                                      onSelect: () => decidePayment(payment, 'reject'),
+                                    },
+                                  ]
+                                : []),
+                              ...(payment.reconciliationStatus === 'RECONCILED' &&
+                              payment.inSuspense
+                                ? [
+                                    {
+                                      label: 'Resolve suspense',
+                                      icon: 'i-lucide-user-round-search',
+                                      onSelect: () => openSuspense(payment),
+                                    },
+                                  ]
+                                : []),
+                              ...(payment.reconciliationStatus === 'RECONCILED' &&
+                              !payment.inSuspense
+                                ? [
+                                    {
+                                      label: 'Allocate to invoice',
+                                      icon: 'i-lucide-link',
+                                      onSelect: () => openAllocation(payment),
+                                    },
+                                    {
+                                      label: 'Reverse payment',
+                                      icon: 'i-lucide-rotate-ccw',
+                                      onSelect: () => reversePayment(payment),
+                                    },
+                                  ]
+                                : []),
+                            ],
+                          ]"
+                          ><UButton
+                            icon="i-lucide-ellipsis"
+                            size="xs"
+                            color="neutral"
+                            variant="outline"
+                            aria-label="Payment actions"
+                        /></UDropdownMenu>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="!visiblePayments.length">
+                    <td colspan="8" class="px-4 py-8 text-center text-muted">
+                      No payments match this work queue.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div></EmharePaginatedCollection
+          ></UCard
         >
         <UCard v-else-if="activeDataset === 'rates'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Treasury control</p>
             <h2 class="mt-1 text-lg font-semibold">Exchange-rate register</h2>
           </div>
-          <EmharePaginatedCollection :items="register.exchangeRates" v-slot="{ items: paginatedExchangeRates }">
-          <div class="divide-y divide-muted">
-            <div
-              v-for="rate in paginatedExchangeRates"
-              :key="rate.id"
-              class="flex items-start justify-between gap-4 p-4"
-            >
-              <div>
-                <div class="flex items-center gap-2">
-                  <p class="font-medium">
-                    {{ rate.sourceCurrencyCode }} → USD ·
-                    {{ rate.rateToBase }}
+          <EmharePaginatedCollection
+            :items="register.exchangeRates"
+            v-slot="{ items: paginatedExchangeRates }"
+          >
+            <div class="divide-y divide-muted">
+              <div
+                v-for="rate in paginatedExchangeRates"
+                :key="rate.id"
+                class="flex items-start justify-between gap-4 p-4"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-medium">
+                      {{ rate.sourceCurrencyCode }} → USD ·
+                      {{ rate.rateToBase }}
+                    </p>
+                    <UBadge
+                      :label="rate.status"
+                      :color="statusColour(rate.status)"
+                      variant="subtle"
+                    />
+                  </div>
+                  <p class="mt-1 text-xs text-muted">
+                    {{ rate.sourceName
+                    }}<span v-if="rate.sourceReference"> · {{ rate.sourceReference }}</span>
                   </p>
-                  <UBadge
-                    :label="rate.status"
-                    :color="statusColour(rate.status)"
-                    variant="subtle"
+                  <p class="mt-1 text-xs text-muted">
+                    {{ date(rate.effectiveFrom) }} to
+                    {{ date(rate.effectiveTo) }}
+                  </p>
+                </div>
+                <div class="flex gap-2">
+                  <UButton
+                    v-if="rate.status === 'DRAFT'"
+                    label="Approve"
+                    size="xs"
+                    :loading="operatingId === rate.id"
+                    @click="moveRate(rate, 'approve')"
+                  /><UButton
+                    v-if="rate.status === 'ACTIVE'"
+                    label="Retire"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    @click="moveRate(rate, 'retire')"
                   />
                 </div>
-                <p class="mt-1 text-xs text-muted">
-                  {{ rate.sourceName
-                  }}<span v-if="rate.sourceReference">
-                    · {{ rate.sourceReference }}</span
-                  >
-                </p>
-                <p class="mt-1 text-xs text-muted">
-                  {{ date(rate.effectiveFrom) }} to
-                  {{ date(rate.effectiveTo) }}
-                </p>
               </div>
-              <div class="flex gap-2">
-                <UButton
-                  v-if="rate.status === 'DRAFT'"
-                  label="Approve"
-                  size="xs"
-                  :loading="operatingId === rate.id"
-                  @click="moveRate(rate, 'approve')"
-                /><UButton
-                  v-if="rate.status === 'ACTIVE'"
-                  label="Retire"
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  @click="moveRate(rate, 'retire')"
-                />
-              </div>
-            </div>
-            <p
-              v-if="!register.exchangeRates.length"
-              class="p-6 text-center text-sm text-muted"
-            >
-              No foreign-currency rates captured.
-            </p>
-          </div></EmharePaginatedCollection></UCard
+              <p v-if="!register.exchangeRates.length" class="p-6 text-center text-sm text-muted">
+                No foreign-currency rates captured.
+              </p>
+            </div></EmharePaginatedCollection
+          ></UCard
         >
         <UCard v-else :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Settlement audit</p>
             <h2 class="mt-1 text-lg font-semibold">Payment allocations</h2>
           </div>
-          <EmharePaginatedCollection :items="register.allocations" v-slot="{ items: paginatedAllocations }">
-          <div class="divide-y divide-muted">
-            <div
-              v-for="allocation in paginatedAllocations"
-              :key="allocation.id"
-              class="flex items-start justify-between gap-4 p-4"
-            >
-              <div>
-                <div class="flex items-center gap-2">
-                  <p class="font-mono text-xs text-primary">
-                    {{ allocation.allocationNumber }}
+          <EmharePaginatedCollection
+            :items="register.allocations"
+            v-slot="{ items: paginatedAllocations }"
+          >
+            <div class="divide-y divide-muted">
+              <div
+                v-for="allocation in paginatedAllocations"
+                :key="allocation.id"
+                class="flex items-start justify-between gap-4 p-4"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-mono text-xs text-primary">
+                      {{ allocation.allocationNumber }}
+                    </p>
+                    <UBadge
+                      v-if="allocation.reversed"
+                      label="Reversed"
+                      color="error"
+                      variant="subtle"
+                    />
+                  </div>
+                  <p class="mt-1 font-medium">
+                    {{ allocation.paymentNumber }} →
+                    {{ allocation.invoiceNumber }}
                   </p>
-                  <UBadge
-                    v-if="allocation.reversed"
-                    label="Reversed"
-                    color="error"
-                    variant="subtle"
-                  />
+                  <p class="mt-1 text-xs text-muted">
+                    {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
+                    · payment USD {{ money(allocation.paymentBaseAmount) }} · invoice USD
+                    {{ money(allocation.invoiceBaseAmount) }}
+                  </p>
+                  <p
+                    v-if="allocation.realisedExchangeDifference"
+                    class="mt-1 text-xs font-medium text-warning"
+                  >
+                    Realised FX
+                    {{ money(allocation.realisedExchangeDifference) }}
+                  </p>
                 </div>
-                <p class="mt-1 font-medium">
-                  {{ allocation.paymentNumber }} →
-                  {{ allocation.invoiceNumber }}
-                </p>
-                <p class="mt-1 text-xs text-muted">
-                  {{
-                    money(
-                      allocation.transactionAmount,
-                      allocation.transactionCurrencyCode,
-                    )
-                  }}
-                  · payment USD {{ money(allocation.paymentBaseAmount) }} ·
-                  invoice USD {{ money(allocation.invoiceBaseAmount) }}
-                </p>
-                <p
-                  v-if="allocation.realisedExchangeDifference"
-                  class="mt-1 text-xs font-medium text-warning"
-                >
-                  Realised FX
-                  {{ money(allocation.realisedExchangeDifference) }}
-                </p>
+                <UButton
+                  v-if="!allocation.reversed"
+                  label="Reverse"
+                  size="xs"
+                  color="error"
+                  variant="outline"
+                  @click="reverseAllocation(allocation)"
+                />
               </div>
-              <UButton
-                v-if="!allocation.reversed"
-                label="Reverse"
-                size="xs"
-                color="error"
-                variant="outline"
-                @click="reverseAllocation(allocation)"
-              />
-            </div>
-            <p
-              v-if="!register.allocations.length"
-              class="p-6 text-center text-sm text-muted"
-            >
-              No payment allocations recorded.
-            </p>
-          </div></EmharePaginatedCollection></UCard
+              <p v-if="!register.allocations.length" class="p-6 text-center text-sm text-muted">
+                No payment allocations recorded.
+              </p>
+            </div></EmharePaginatedCollection
+          ></UCard
         >
       </div></template
     ></UDashboardPanel
@@ -904,7 +828,7 @@ function statusColour(value: string) {
   <EmhareRecordDrawer
     v-model:open="rateModalOpen"
     title="Capture exchange rate"
-    description="Create a draft source rate. A different Finance operator must approve it before it can rate transactions."
+    description="Create a draft source rate. Approval makes it available for rating transactions. A Sysadmin may approve their own rate."
     ><template #body
       ><div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
@@ -926,10 +850,7 @@ function statusColour(value: string) {
               type="datetime-local"
               class="w-full" /></UFormField
           ><UFormField label="Effective until"
-            ><UInput
-              v-model="rateForm.effectiveTo"
-              type="datetime-local"
-              class="w-full"
+            ><UInput v-model="rateForm.effectiveTo" type="datetime-local" class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Published source" required
@@ -969,9 +890,7 @@ function statusColour(value: string) {
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Payer name" required
-            ><UInput
-              v-model="paymentForm.payerName"
-              class="w-full" /></UFormField
+            ><UInput v-model="paymentForm.payerName" class="w-full" /></UFormField
           ><UFormField label="Payment channel" required
             ><USelect
               v-model="paymentForm.paymentChannel"
@@ -1004,9 +923,7 @@ function statusColour(value: string) {
               type="datetime-local"
               class="w-full" /></UFormField
           ><UFormField label="Provider event fingerprint" required
-            ><UInput
-              v-model="paymentForm.providerEventFingerprint"
-              class="w-full"
+            ><UInput v-model="paymentForm.providerEventFingerprint" class="w-full"
           /></UFormField>
         </div>
         <UAlert
@@ -1041,10 +958,7 @@ function statusColour(value: string) {
             :items="accountItems"
             class="w-full" /></UFormField
         ><UFormField label="Matching evidence" required
-          ><UTextarea
-            v-model="suspenseForm.reason"
-            :rows="4"
-            class="w-full" /></UFormField
+          ><UTextarea v-model="suspenseForm.reason" :rows="4" class="w-full" /></UFormField
         ><UAlert
           color="primary"
           variant="soft"

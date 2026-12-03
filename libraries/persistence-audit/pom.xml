@@ -13,6 +13,11 @@
     <name>eMhare Persistence Audit</name>
     <dependencies>
         <dependency>
+            <groupId>zw.ac.uz.emhare</groupId>
+            <artifactId>service-foundation</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

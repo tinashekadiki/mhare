@@ -205,7 +205,7 @@ class GovernedExamTimetableWorkflowTest extends ExamTimetableWorkflowFixture {
             generated.id(),
             "reject",
             new WorkflowDecision("Venue evidence needs correction", 0),
-            ACTOR);
+            UUID.randomUUID());
     assertEquals(ExamTimetableGenerationRun.Status.REJECTED, rejected.status());
     assertThrows(
         IllegalStateException.class,

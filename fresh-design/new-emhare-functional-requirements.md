@@ -106,11 +106,11 @@ The accepted architecture decisions are recorded in [fresh-design/adrs](adrs/REA
 
 **FR-ROLE-008:** A role definition shall support multiple named scope slots and may combine institution, academic-unit, and self-scoped capabilities in one role.
 
-**FR-ROLE-009:** Role definitions shall be numbered and immutable after submission. A different authorised administrator shall approve or reject a submitted version before it is published, and publishing a new version shall preserve every prior definition and assignment decision.
+**FR-ROLE-009:** Role definitions shall be numbered and immutable after submission. An authorised checker shall approve or reject a submitted version under the separation rule in FR-ROLE-011 before it is published, and publishing a new version shall preserve every prior definition and assignment decision.
 
 **FR-ROLE-010:** Role assignments shall support Core users and full Keycloak group paths, required concrete scope bindings, start and end instants, and either a floating policy that follows the published role version or a pinned policy that retains one version.
 
-**FR-ROLE-011:** Creating, approving, rejecting, and revoking a role assignment shall retain the maker, checker, decision time, comment, and request snapshot. The maker shall not approve or reject their own request.
+**FR-ROLE-011:** Creating, approving, rejecting, and revoking a role assignment shall retain the maker, checker, decision time, comment, and request snapshot. Across maker-checker workflows, only an authenticated Sysadmin with decision access may approve or reject their own record. Each such decision shall identify the override and its actor.
 
 **FR-ROLE-012:** Effective access shall combine current direct-user and asserted-group assignments, resolve the exact capability and business scope, expose segregation-of-duties conflicts, and fail closed for missing or invalid scope evidence.
 
@@ -918,7 +918,7 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **NFR-SEC-006:** Invalid, retired, unknown, or unscoped capability grants shall fail closed and shall never broaden access through a default institution scope.
 
-**NFR-SEC-007:** Critical authorization publication, assignment, and revocation changes shall enforce maker-checker separation on the server and retain an immutable decision snapshot.
+**NFR-SEC-007:** Critical authorization publication, assignment, and revocation changes shall enforce the maker-checker rule and the Sysadmin exception in ADR-0026 on the server and retain an immutable decision snapshot.
 
 **NFR-SEC-008:** Keycloak synchronization credentials shall be limited to the dedicated authorization client and required user/group mapping operations; they shall not be exposed to the browser.
 

@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityDefinition;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityGrantCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityManifestCommand;
@@ -72,7 +73,7 @@ public class AuthorizationGovernanceService {
   private final AuthorizationPermissionEpochRepository permissionEpochRepository;
   private final AuthorizationKeycloakSyncEventRepository syncEventRepository;
   private final Clock clock;
-  private boolean selfApprovalAllowed;
+  private boolean automaticProvisioningApproval;
 
   public AuthorizationGovernanceService(
       AuthorizationCapabilityRepository capabilityRepository,
@@ -97,16 +98,13 @@ public class AuthorizationGovernanceService {
     this.clock = clock;
   }
 
-  /**
-   * ADR-0023: when enabled, one administrator may approve their own role and assignment changes.
-   * Off unless configured, so services built without Spring keep strict maker-checker.
-   */
+  /** Enables automatic approval during provisioning by an authenticated Sysadmin. */
   @org.springframework.beans.factory.annotation.Autowired
   void configureSelfApproval(
       @org.springframework.beans.factory.annotation.Value(
               "${emhare.authorization.allow-self-approval:false}")
           boolean allowed) {
-    this.selfApprovalAllowed = allowed;
+    this.automaticProvisioningApproval = allowed;
   }
 
   @Transactional
@@ -339,7 +337,8 @@ public class AuthorizationGovernanceService {
                 startsAt,
                 null),
             administratorId);
-    if (!selfApprovalAllowed) {
+    if (!automaticProvisioningApproval
+        || !MakerCheckerEntity.canOverrideMakerChecker(administratorId)) {
       return;
     }
     approvalRequestRepository
@@ -386,13 +385,13 @@ public class AuthorizationGovernanceService {
             .findById(approvalRequestId)
             .orElseThrow(() -> new IllegalArgumentException("Approval request not found."));
     Instant now = clock.instant();
+    request.decide(checkerId, approved, comment, now);
     switch (request.getTargetType()) {
       case ROLE_VERSION_TARGET -> decideRoleVersion(request, checkerId, approved, now);
       case ASSIGNMENT_TARGET -> decideAssignment(request, checkerId, approved, now);
       case REVOCATION_TARGET -> decideRevocation(request, checkerId, approved, now);
       default -> throw new IllegalStateException("Unsupported authorization approval target.");
     }
-    request.decide(checkerId, approved, comment, now, selfApprovalAllowed);
     return AuthorizationApprovalSummary.from(request);
   }
 
@@ -614,10 +613,10 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationRoleVersion version = requireVersion(request.getTargetId());
     if (!approved) {
-      version.reject(checkerId, now, selfApprovalAllowed);
+      version.reject(checkerId, now);
       return;
     }
-    version.approve(checkerId, now, selfApprovalAllowed);
+    version.approve(checkerId, now);
     AuthorizationRoleBundle bundle = requireLockedBundle(version.getRoleBundle().getId());
     UUID previousVersionId = bundle.getCurrentPublishedVersionId();
     if (previousVersionId != null && !previousVersionId.equals(version.getId())) {
@@ -644,11 +643,11 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
     if (approved) {
-      assignment.approve(checkerId, now, selfApprovalAllowed);
+      assignment.approve(checkerId, now);
       incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
       enqueueAssignmentProjection(assignment, "ASSIGN_CLIENT_ROLE", now);
     } else {
-      assignment.reject(checkerId, now, selfApprovalAllowed);
+      assignment.reject(checkerId, now);
     }
   }
 
@@ -656,10 +655,6 @@ public class AuthorizationGovernanceService {
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
     if (approved) {
-      if (!selfApprovalAllowed && checkerId.equals(request.getRequestedByUserId())) {
-        throw new IllegalStateException(
-            "A different administrator must approve the role revocation.");
-      }
       assignment.revoke(checkerId, now);
       incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
       enqueueAssignmentProjection(assignment, "REMOVE_CLIENT_ROLE", now);

@@ -824,7 +824,7 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
         variant="soft"
         icon="i-lucide-shield-check"
         title="Maker-checker controlled"
-        description="A different authorised operator must activate this template."
+        description="The preparer may activate this template with a Sysadmin override."
         class="sm:col-span-2"
       /><UFormField label="Code" required
         ><UInput v-model="templateForm.code" :readonly="!!editingId" class="w-full" /></UFormField

@@ -284,7 +284,7 @@ async function requestOverride() {
     overrideDrawerOpen.value = false;
     toast.add({
       title: "Override requested",
-      description: "A different authorised officer must decide it.",
+      description: "The request is ready for a checker decision.",
       color: "success",
     });
     await loadWorkspace();
@@ -723,7 +723,7 @@ function formatDate(value: string) {
     v-model:open="overrideDrawerOpen"
     presentation="page"
     title="Request registration override"
-    description="Request a scoped exception. Another authorised officer must approve it."
+    description="Request a scoped exception. A Sysadmin may approve their own request."
     size="lg"
   >
     <template #body

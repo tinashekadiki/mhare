@@ -11,14 +11,14 @@ import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /** Finance-owned registration-clearance threshold. @author Tinashe K */
 @Audited
 @Entity
 @Table(name = "student_financial_clearance_policies")
 @SQLRestriction("deleted_at IS NULL")
-public class StudentFinancialClearancePolicy extends AuditableEntity {
+public class StudentFinancialClearancePolicy extends MakerCheckerEntity {
   public enum Status {
     DRAFT,
     ACTIVE,
@@ -103,7 +103,7 @@ public class StudentFinancialClearancePolicy extends AuditableEntity {
   public void activate(UUID approver, String reason, Instant at) {
     if (status != Status.DRAFT)
       throw new IllegalStateException("Only a draft policy can be activated.");
-    if (approver == null || approver.equals(requestedByUserId)) {
+    if (!recordDecisionIfAllowed("approval", approver, requestedByUserId)) {
       throw new IllegalStateException("Another Finance officer must activate the policy.");
     }
     String validatedReason = requireText(reason, "Approval reason");

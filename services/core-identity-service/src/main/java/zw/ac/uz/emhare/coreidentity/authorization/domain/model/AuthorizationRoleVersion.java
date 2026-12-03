@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /** Reviewable, immutable-after-publication role definition. @author Tinashe K */
 @Audited
@@ -28,7 +28,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
         @UniqueConstraint(
             name = "uk_authorization_role_versions_number",
             columnNames = {"role_bundle_id", "version_number"}))
-public class AuthorizationRoleVersion extends AuditableEntity {
+public class AuthorizationRoleVersion extends MakerCheckerEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "role_bundle_id", nullable = false)
@@ -116,15 +116,10 @@ public class AuthorizationRoleVersion extends AuditableEntity {
   }
 
   public void approve(UUID checkerId, Instant now) {
-    approve(checkerId, now, false);
-  }
-
-  /** ADR-0023: with {@code selfApprovalAllowed}, the submitter may approve their own version. */
-  public void approve(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     if (status != AuthorizationRoleVersionStatus.PENDING_APPROVAL) {
       throw new IllegalStateException("Only a pending role version can be approved.");
     }
-    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(submittedByUserId))) {
+    if (!recordDecisionIfAllowed("decision", checkerId, submittedByUserId)) {
       throw new IllegalStateException(
           "A different administrator must approve the submitted role version.");
     }
@@ -134,14 +129,10 @@ public class AuthorizationRoleVersion extends AuditableEntity {
   }
 
   public void reject(UUID checkerId, Instant now) {
-    reject(checkerId, now, false);
-  }
-
-  public void reject(UUID checkerId, Instant now, boolean selfApprovalAllowed) {
     if (status != AuthorizationRoleVersionStatus.PENDING_APPROVAL) {
       throw new IllegalStateException("Only a pending role version can be rejected.");
     }
-    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(submittedByUserId))) {
+    if (!recordDecisionIfAllowed("decision", checkerId, submittedByUserId)) {
       throw new IllegalStateException(
           "A different administrator must decide the submitted role version.");
     }

@@ -106,7 +106,12 @@ beforeEach(() => {
   context = operationalContext();
   installRegisterPeriodContext(context.selectedAcademicPeriodId);
   profile.value = { user: { id: "independent" } };
-  vi.stubGlobal("useEmhareAuth", () => ({ currentUserProfile: profile }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    currentUserProfile: profile,
+    isCurrentActor: (actor?: string | null) => Boolean(actor && actor === profile.value?.user.id),
+    canCheckRecord: (...actors: Array<string | null>) =>
+      Boolean(profile.value && !actors.includes(profile.value.user.id)),
+  }));
   rosters = [roster];
   rules = [rule];
   decisions = [decision];

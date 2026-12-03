@@ -15,7 +15,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 
@@ -24,7 +24,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEn
 @Entity
 @Table(name = "registration_overrides")
 @SQLRestriction("deleted_at IS NULL")
-public class RegistrationOverride extends AuditableEntity {
+public class RegistrationOverride extends MakerCheckerEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "student_id", nullable = false)
@@ -143,7 +143,7 @@ public class RegistrationOverride extends AuditableEntity {
 
   public void approve(UUID actorUserId, String reason, Instant now) {
     requireRequested();
-    if (requestedByUserId.equals(actorUserId)) {
+    if (!recordDecisionIfAllowed("decision", actorUserId, requestedByUserId)) {
       throw new IllegalStateException("The override requester cannot approve the same override.");
     }
     status = RegistrationOverrideStatus.APPROVED;
@@ -154,7 +154,7 @@ public class RegistrationOverride extends AuditableEntity {
 
   public void reject(UUID actorUserId, String reason, Instant now) {
     requireRequested();
-    if (requestedByUserId.equals(actorUserId)) {
+    if (!recordDecisionIfAllowed("decision", actorUserId, requestedByUserId)) {
       throw new IllegalStateException("The override requester cannot reject the same override.");
     }
     status = RegistrationOverrideStatus.REJECTED;

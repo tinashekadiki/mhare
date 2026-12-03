@@ -14,14 +14,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /** One immutable stage in a programme-transfer decision route. @author Tinashe K */
 @Audited
 @Entity
 @Table(name = "programme_transfer_decisions")
 @SQLRestriction("deleted_at IS NULL")
-public class ProgrammeTransferDecision extends AuditableEntity {
+public class ProgrammeTransferDecision extends MakerCheckerEntity {
 
   public enum Stage {
     CURRENT_DEPARTMENT_REVIEW,
@@ -93,7 +93,7 @@ public class ProgrammeTransferDecision extends AuditableEntity {
     if (status != Status.PENDING) {
       throw new IllegalStateException("Only the pending transfer stage can be decided.");
     }
-    if (actor == null || actor.equals(transferRequest.getRequestedByUserId())) {
+    if (!recordDecisionIfAllowed("decision", actor, transferRequest.getRequestedByUserId())) {
       throw new IllegalStateException(
           "A programme-transfer stage must be decided by another authorised user.");
     }

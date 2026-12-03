@@ -83,6 +83,20 @@ describe("useEmhareAuth path-scoped sessions", () => {
     fetch.mockResolvedValue(profile());
   });
 
+  it("reserves self-decisions for Sysadmins under either stored actor identity", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    expect(auth.canCheckRecord("other")).toBe(false);
+    auth.currentUserProfile.value = profile();
+    expect(auth.canCheckRecord("other", null)).toBe(true);
+    expect(auth.canCheckRecord("keycloak-1")).toBe(false);
+    expect(auth.canCheckRecord("other", "user-1")).toBe(false);
+    auth.currentUserProfile.value = profile({ realmRoles: ["system-admin"] });
+    expect(auth.canCheckRecord("user-1")).toBe(true);
+    expect(auth.isCurrentActor("keycloak-1")).toBe(true);
+    expect(auth.isCurrentActor(null)).toBe(false);
+  });
+
   it.each([null, "<html>Staff portal</html>", { user: {} }])(
     "rejects an invalid profile without caching it",
     async (invalidProfile) => {

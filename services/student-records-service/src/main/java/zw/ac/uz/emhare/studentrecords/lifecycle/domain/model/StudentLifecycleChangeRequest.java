@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
@@ -25,7 +25,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "student_lifecycle_change_requests")
-public class StudentLifecycleChangeRequest extends AuditableEntity {
+public class StudentLifecycleChangeRequest extends MakerCheckerEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "student_id", nullable = false)
@@ -151,7 +151,7 @@ public class StudentLifecycleChangeRequest extends AuditableEntity {
     if (decisionUserId == null || decidedAt == null) {
       throw new IllegalArgumentException("Decision maker and decision time are required.");
     }
-    if (decisionUserId.equals(requestedByUserId)) {
+    if (!recordDecisionIfAllowed("decision", decisionUserId, requestedByUserId)) {
       throw new IllegalStateException("The requester cannot decide the same lifecycle change.");
     }
   }

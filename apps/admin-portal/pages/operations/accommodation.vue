@@ -874,7 +874,7 @@ function statusTone(value: string) {
         variant="soft"
         icon="i-lucide-shield-check"
         title="Maker-checker controlled"
-        description="The operator who prepares this period cannot approve its first transition."
+        description="A Sysadmin may approve the first transition for a period they prepared."
         class="sm:col-span-2"
       />
       <UFormField label="Academic period" required class="sm:col-span-2"

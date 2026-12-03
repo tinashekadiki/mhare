@@ -11,14 +11,14 @@ import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.finance.payment.*;
 
 @Audited
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "exchange_rates")
-public class ExchangeRate extends AuditableEntity {
+public class ExchangeRate extends MakerCheckerEntity {
 
   @Column(name = "source_currency_code", nullable = false, length = 3)
   private String sourceCurrencyCode;
@@ -109,7 +109,7 @@ public class ExchangeRate extends AuditableEntity {
       throw new IllegalArgumentException(
           "Exchange-rate approval actor and timestamp are required.");
     }
-    if (actorUserId.equals(preparedByUserId)) {
+    if (!recordDecisionIfAllowed("approval", actorUserId, preparedByUserId)) {
       throw new IllegalStateException(
           "Exchange-rate approval requires a different Finance operator.");
     }

@@ -3,6 +3,7 @@ import {
   request as playwrightRequest,
   test,
   type APIRequestContext,
+  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -1337,10 +1338,22 @@ test.describe("Academic Setup operational UI", () => {
     }
   });
 
-  test("creates a Module, a programme, and its curriculum mapping end-to-end through the operator UI", async ({
+  test("creates a Module, a programme, and its curriculum mapping with an independent checker", async ({
     page,
     browser,
   }) => {
+    await verifyCurriculumApproval(page, browser, "independent checker");
+  });
+
+  test("a Sysadmin can approve the curriculum version they created", async ({ page, browser }) => {
+    await verifyCurriculumApproval(page, browser, "Sysadmin maker");
+  });
+
+  async function verifyCurriculumApproval(
+    page: Page,
+    browser: Browser,
+    approver: "Sysadmin maker" | "independent checker",
+  ) {
     test.setTimeout(90_000);
     let fixture: AcademicCrudFixture | null = null;
     let checkerContext: BrowserContext | null = null;
@@ -1586,36 +1599,12 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page.getByText(moduleName, { exact: true }).first()).toBeVisible();
       await expect(page.getByText("Year 2 · Semester 2", { exact: true })).toBeVisible();
 
-      const makerAccessToken = await page.evaluate(() => {
-        for (let index = 0; index < localStorage.length; index += 1) {
-          const key = localStorage.key(index);
-          if (!key?.startsWith("oidc.user:")) continue;
-          const stored = localStorage.getItem(key);
-          if (!stored) continue;
-          const accessToken = (JSON.parse(stored) as { access_token?: string }).access_token;
-          if (accessToken) return accessToken;
-        }
-        return null;
-      });
-      expect(makerAccessToken).toBeTruthy();
-      const makerApi = await playwrightRequest.newContext({
-        baseURL: "http://localhost:8080",
-        extraHTTPHeaders: { Authorization: `Bearer ${makerAccessToken}` },
-      });
-      const sameMakerApprovalResponse = await makerApi.post(
-        `/api/academic/programme-versions/${created.programmeVersionId}/approve`,
-        { data: { expectedVersion: createdProgrammeVersion.version } },
-      );
-      expect(sameMakerApprovalResponse.ok()).toBeFalsy();
-      expect(await sameMakerApprovalResponse.text()).toContain(
-        "creator cannot approve the same version",
-      );
-      await makerApi.dispose();
-
       checkerContext = await browser.newContext();
       const checkerPage = await checkerContext.newPage();
       await checkerPage.goto(`/operations/curriculum?programmeId=${created.programmeId}`);
-      await checkerPage.locator("#username").fill(fixture.checkerUsername);
+      await checkerPage
+        .locator("#username")
+        .fill(approver === "Sysadmin maker" ? fixture.username : fixture.checkerUsername);
       await checkerPage.locator("#password").fill(testPassword);
       await checkerPage.locator("#kc-login").click();
       await checkerPage.waitForURL(/\/operations\/curriculum.*/, { timeout: 30_000 });
@@ -1631,6 +1620,16 @@ test.describe("Academic Setup operational UI", () => {
         checkerPage.locator("button.swal2-confirm").click(),
       ]);
       expect(approveResponse.ok(), await approveResponse.text()).toBeTruthy();
+      const approvedVersion = await approveResponse.json();
+      const overrideActor = executeSql(
+        "emhare_academic_setup",
+        `SELECT sysadmin_decisions ->> 'approval' FROM programme_versions WHERE id = '${created.programmeVersionId}';`,
+        true,
+      ).trim();
+      expect(approvedVersion.approvedByUserId).toBeTruthy();
+      expect(overrideActor).toBe(
+        approver === "Sysadmin maker" ? approvedVersion.approvedByUserId : "",
+      );
       await expect(
         checkerPage.getByText("Curriculum version approved", { exact: true }),
       ).toBeVisible();
@@ -1687,5 +1686,5 @@ test.describe("Academic Setup operational UI", () => {
       await checkerContext?.close();
       await cleanupCrudFixture(fixture, created);
     }
-  });
+  }
 });

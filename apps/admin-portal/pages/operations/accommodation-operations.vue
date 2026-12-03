@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
-import type { FinanceCollectionsRegister, FinanceFeeCatalogueRegister } from "@emhare/portal-shell/types/finance";
+import type {
+  FinanceCollectionsRegister,
+  FinanceFeeCatalogueRegister,
+} from "@emhare/portal-shell/types/finance";
 import type { RegistrationSummary } from "@emhare/portal-shell/types/student-records";
 import type {
   AccommodationApplicationStatus,
@@ -48,11 +51,20 @@ const setup = ref<AccommodationSetupRegister>({
   applicationPeriods: [],
 });
 const finance = ref<FinanceFeeCatalogueRegister>({ catalogues: [] });
-const financeCollections = ref<FinanceCollectionsRegister>({ exchangeRates: [], payments: [], receipts: [], allocations: [], creditNotes: [] });
+const financeCollections = ref<FinanceCollectionsRegister>({
+  exchangeRates: [],
+  payments: [],
+  receipts: [],
+  allocations: [],
+  creditNotes: [],
+});
 const registrations = ref<RegistrationSummary[]>([]);
 const accommodationYearOfStudyItems = yearOfStudyItems();
-const selectedApplicationRegistration = computed(() =>
-  registrations.value.find((registration) => registration.id === applicationForm.studentRegistrationId) ?? null,
+const selectedApplicationRegistration = computed(
+  () =>
+    registrations.value.find(
+      (registration) => registration.id === applicationForm.studentRegistrationId,
+    ) ?? null,
 );
 const selectedApplicationStudyStage = computed(() =>
   selectedApplicationRegistration.value
@@ -187,9 +199,7 @@ const datasets = computed(() => [
   },
 ]);
 const activeWaitlist = computed(
-  () =>
-    register.value.waitlistEntries.filter((item) => item.status === "ACTIVE")
-      .length,
+  () => register.value.waitlistEntries.filter((item) => item.status === "ACTIVE").length,
 );
 const activeAllocations = computed(
   () =>
@@ -198,14 +208,10 @@ const activeAllocations = computed(
     ).length,
 );
 const occupiedBeds = computed(
-  () =>
-    register.value.allocations.filter((item) => item.status === "CHECKED_IN")
-      .length,
+  () => register.value.allocations.filter((item) => item.status === "CHECKED_IN").length,
 );
 const pendingEvaluation = computed(
-  () =>
-    register.value.applications.filter((item) => item.status === "SUBMITTED")
-      .length,
+  () => register.value.applications.filter((item) => item.status === "SUBMITTED").length,
 );
 const periodItems = computed(() =>
   setup.value.applicationPeriods
@@ -231,9 +237,7 @@ const roomItems = computed(() =>
 );
 const feeItems = computed(() =>
   finance.value.catalogues
-    .filter(
-      (item) => item.status === "ACTIVE" && item.chargeType === "ACCOMMODATION",
-    )
+    .filter((item) => item.status === "ACTIVE" && item.chargeType === "ACCOMMODATION")
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const programmeItems = computed(() =>
@@ -257,7 +261,10 @@ const studentItems = computed(() =>
 );
 const exchangeRateItems = computed(() =>
   financeCollections.value.exchangeRates
-    .filter((item) => item.status === "ACTIVE" && item.sourceCurrencyCode === rateForm.transactionCurrencyCode)
+    .filter(
+      (item) =>
+        item.status === "ACTIVE" && item.sourceCurrencyCode === rateForm.transactionCurrencyCode,
+    )
     .map((item) => ({
       label: `${item.sourceCurrencyCode} 1 = USD ${item.rateToBase} · ${new Date(item.effectiveFrom).toLocaleDateString("en-ZW")} · ${item.sourceName}`,
       value: item.id,
@@ -299,7 +306,9 @@ watch(
   (id) => {
     const registration = studentItems.value.find((item) => item.value === id)?.registration;
     if (!registration) return;
-    const programme = academicSetup.overview.value?.programmes.find((item) => item.code === registration.programmeCode);
+    const programme = academicSetup.overview.value?.programmes.find(
+      (item) => item.code === registration.programmeCode,
+    );
     Object.assign(applicationForm, {
       studentId: registration.studentId,
       studentNumber: registration.studentNumber,
@@ -311,15 +320,12 @@ watch(
     });
   },
 );
-watch(
-  [() => rateForm.exchangeRateId, () => rateForm.indicativeTransactionAmount],
-  () => {
-    const rate = exchangeRateItems.value.find((item) => item.value === rateForm.exchangeRateId);
-    rateForm.indicativeBaseAmount = rate
-      ? Number((rateForm.indicativeTransactionAmount * rate.rateToBase).toFixed(4))
-      : null;
-  },
-);
+watch([() => rateForm.exchangeRateId, () => rateForm.indicativeTransactionAmount], () => {
+  const rate = exchangeRateItems.value.find((item) => item.value === rateForm.exchangeRateId);
+  rateForm.indicativeBaseAmount = rate
+    ? Number((rateForm.indicativeTransactionAmount * rate.rateToBase).toFixed(4))
+    : null;
+});
 watch(
   () => rateForm.transactionCurrencyCode,
   (currencyCode) => {
@@ -343,9 +349,7 @@ watch(
 watch(
   () => allocationForm.applicationId,
   (id) => {
-    const application = register.value.applications.find(
-      (item) => item.id === id,
-    );
+    const application = register.value.applications.find((item) => item.id === id);
     const period = setup.value.applicationPeriods.find(
       (item) => item.id === application?.applicationPeriodId,
     );
@@ -362,47 +366,74 @@ async function load() {
   loadError.value = "";
   loadWarnings.value = [];
   try {
-    const [operationsResult, setupResult, financeResult, collectionsResult, registrationsResult, academicResult] = await Promise.allSettled(
-      [
-        api.request<AccommodationOperationsRegister>(
-          "/api/accommodation/operations",
-        ),
-        api.request<AccommodationSetupRegister>("/api/accommodation/setup"),
-        api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
-        api.request<FinanceCollectionsRegister>("/api/finance/collections"),
-        api.request<RegistrationSummary[]>("/api/student-records/registrations"),
-        academicSetup.ensureOverview(),
-      ],
-    );
+    const [
+      operationsResult,
+      setupResult,
+      financeResult,
+      collectionsResult,
+      registrationsResult,
+      academicResult,
+    ] = await Promise.allSettled([
+      api.request<AccommodationOperationsRegister>("/api/accommodation/operations"),
+      api.request<AccommodationSetupRegister>("/api/accommodation/setup"),
+      api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
+      api.request<FinanceCollectionsRegister>("/api/finance/collections"),
+      api.request<RegistrationSummary[]>("/api/student-records/registrations"),
+      academicSetup.ensureOverview(),
+    ]);
     if (operationsResult.status === "rejected") throw operationsResult.reason;
     if (setupResult.status === "rejected") throw setupResult.reason;
-    const applicationPeriods = setupResult.value.applicationPeriods.filter(period => academicPeriodContext.matchesAcademicPeriod(period));
-    const applicationPeriodIds = new Set(applicationPeriods.map(period => period.id));
-    const applications = operationsResult.value.applications.filter(application => applicationPeriodIds.has(application.applicationPeriodId));
-    const applicationIds = new Set(applications.map(application => application.id));
-    const allocations = operationsResult.value.allocations.filter(allocation => applicationIds.has(allocation.applicationId));
-    const allocationIds = new Set(allocations.map(allocation => allocation.id));
+    const applicationPeriods = setupResult.value.applicationPeriods.filter((period) =>
+      academicPeriodContext.matchesAcademicPeriod(period),
+    );
+    const applicationPeriodIds = new Set(applicationPeriods.map((period) => period.id));
+    const applications = operationsResult.value.applications.filter((application) =>
+      applicationPeriodIds.has(application.applicationPeriodId),
+    );
+    const applicationIds = new Set(applications.map((application) => application.id));
+    const allocations = operationsResult.value.allocations.filter((allocation) =>
+      applicationIds.has(allocation.applicationId),
+    );
+    const allocationIds = new Set(allocations.map((allocation) => allocation.id));
     register.value = {
-      rates: operationsResult.value.rates.filter(rate => applicationPeriodIds.has(rate.applicationPeriodId)),
+      rates: operationsResult.value.rates.filter((rate) =>
+        applicationPeriodIds.has(rate.applicationPeriodId),
+      ),
       applications,
-      waitlistEntries: operationsResult.value.waitlistEntries.filter(entry => applicationPeriodIds.has(entry.applicationPeriodId)),
+      waitlistEntries: operationsResult.value.waitlistEntries.filter((entry) =>
+        applicationPeriodIds.has(entry.applicationPeriodId),
+      ),
       allocations,
-      allocationEvents: operationsResult.value.allocationEvents.filter(event => allocationIds.has(event.allocationId))
+      allocationEvents: operationsResult.value.allocationEvents.filter((event) =>
+        allocationIds.has(event.allocationId),
+      ),
     };
     setup.value = { ...setupResult.value, applicationPeriods };
     if (financeResult.status === "fulfilled") finance.value = financeResult.value;
-    else loadWarnings.value.push("Finance fee catalogues are unavailable; rate preparation is temporarily disabled.");
-    if (collectionsResult.status === "fulfilled") financeCollections.value = collectionsResult.value;
-    else loadWarnings.value.push("Exchange rates are unavailable; non-USD rate preparation is temporarily disabled.");
-    if (registrationsResult.status === "fulfilled") registrations.value = registrationsResult.value.filter(registration => academicPeriodContext.matchesAcademicPeriod(registration));
-    else loadWarnings.value.push("Confirmed registrations are unavailable; new accommodation applications are temporarily disabled.");
+    else
+      loadWarnings.value.push(
+        "Finance fee catalogues are unavailable; rate preparation is temporarily disabled.",
+      );
+    if (collectionsResult.status === "fulfilled")
+      financeCollections.value = collectionsResult.value;
+    else
+      loadWarnings.value.push(
+        "Exchange rates are unavailable; non-USD rate preparation is temporarily disabled.",
+      );
+    if (registrationsResult.status === "fulfilled")
+      registrations.value = registrationsResult.value.filter((registration) =>
+        academicPeriodContext.matchesAcademicPeriod(registration),
+      );
+    else
+      loadWarnings.value.push(
+        "Confirmed registrations are unavailable; new accommodation applications are temporarily disabled.",
+      );
     if (academicResult.status === "rejected")
-      loadWarnings.value.push("Academic programme details are unavailable; programme-linked actions are temporarily disabled.");
+      loadWarnings.value.push(
+        "Academic programme details are unavailable; programme-linked actions are temporarily disabled.",
+      );
   } catch (error) {
-    loadError.value = api.errorMessage(
-      error,
-      "Accommodation operations could not be loaded.",
-    );
+    loadError.value = api.errorMessage(error, "Accommodation operations could not be loaded.");
   } finally {
     loading.value = false;
   }
@@ -428,9 +459,8 @@ function openCreate(mode: Exclude<DrawerMode, "evaluation">) {
       applicationPeriodId:
         periodItems.value.find(
           (item) =>
-            setup.value.applicationPeriods.find(
-              (period) => period.id === item.value,
-            )?.status === "APPLICATION_OPEN",
+            setup.value.applicationPeriods.find((period) => period.id === item.value)?.status ===
+            "APPLICATION_OPEN",
         )?.value ?? "",
       studentRegistrationId: studentItems.value[0]?.value ?? "",
       studentId: "",
@@ -485,9 +515,7 @@ async function submitDrawer() {
           ...rateForm,
           exchangeRateId: rateForm.exchangeRateId || null,
           indicativeBaseAmount:
-            rateForm.transactionCurrencyCode === "USD"
-              ? null
-              : rateForm.indicativeBaseAmount,
+            rateForm.transactionCurrencyCode === "USD" ? null : rateForm.indicativeBaseAmount,
           effectiveFrom: new Date(rateForm.effectiveFrom).toISOString(),
           effectiveUntil: rateForm.effectiveUntil
             ? new Date(rateForm.effectiveUntil).toISOString()
@@ -498,7 +526,9 @@ async function submitDrawer() {
       await api.request("/api/accommodation/operations/applications", {
         method: "POST",
         body: {
-          ...Object.fromEntries(Object.entries(applicationForm).filter(([key]) => key !== "studentRegistrationId")),
+          ...Object.fromEntries(
+            Object.entries(applicationForm).filter(([key]) => key !== "studentRegistrationId"),
+          ),
           preferredRoomTypeId: applicationForm.preferredRoomTypeId || null,
           disabilityCode: applicationForm.disabilityCode || null,
           locationCode: applicationForm.locationCode || null,
@@ -530,23 +560,15 @@ async function submitDrawer() {
       icon: "i-lucide-check-circle-2",
     });
   } catch (error) {
-    await showError(
-      `${title(drawerMode.value)} could not be recorded`,
-      api.errorMessage(error),
-    );
+    await showError(`${title(drawerMode.value)} could not be recorded`, api.errorMessage(error));
   } finally {
     saving.value = false;
   }
 }
 
-async function rateAction(
-  rate: AccommodationRateSummary,
-  targetStatus: "ACTIVE" | "RETIRED",
-) {
+async function rateAction(rate: AccommodationRateSummary, targetStatus: "ACTIVE" | "RETIRED") {
   const reason = await requestEvidence(
-    targetStatus === "ACTIVE"
-      ? "Activate accommodation rate?"
-      : "Retire accommodation rate?",
+    targetStatus === "ACTIVE" ? "Activate accommodation rate?" : "Retire accommodation rate?",
     "Record Finance fee, currency, effective-date, and independent approval checks.",
   );
   if (!reason) return;
@@ -563,17 +585,13 @@ async function allocationAction(
   action: "approve" | "check-in" | "check-out" | "cancel" | "withdraw",
 ) {
   const descriptions = {
-    approve:
-      "Confirm application eligibility, room capacity, rate, and maker-checker evidence.",
+    approve: "Confirm application eligibility, room capacity, rate, and maker-checker evidence.",
     "check-in": "Record identity, keys, and room inventory verification.",
     "check-out": "Record independent room inspection and key return evidence.",
     cancel: "Record why this proposal must be cancelled.",
     withdraw: "Record why this approved or occupied allocation is ending.",
   };
-  const reason = await requestEvidence(
-    `${title(action)} allocation?`,
-    descriptions[action],
-  );
+  const reason = await requestEvidence(`${title(action)} allocation?`, descriptions[action]);
   if (!reason) return;
   await perform(
     allocation.id,
@@ -583,12 +601,7 @@ async function allocationAction(
   );
 }
 
-async function perform(
-  id: string,
-  path: string,
-  body: object,
-  successTitle: string,
-) {
+async function perform(id: string, path: string, body: object, successTitle: string) {
   operatingId.value = id;
   try {
     await api.request(path, { method: "POST", body });
@@ -599,10 +612,7 @@ async function perform(
       icon: "i-lucide-stamp",
     });
   } catch (error) {
-    await showError(
-      "Controlled action could not be completed",
-      api.errorMessage(error),
-    );
+    await showError("Controlled action could not be completed", api.errorMessage(error));
   } finally {
     operatingId.value = null;
   }
@@ -622,9 +632,7 @@ async function requestEvidence(titleText: string, description: string) {
     inputValidator: (value) =>
       value.trim() ? undefined : "Complete control evidence is required.",
   });
-  return result.isConfirmed && result.value?.trim()
-    ? result.value.trim()
-    : null;
+  return result.isConfirmed && result.value?.trim() ? result.value.trim() : null;
 }
 
 function title(value: string) {
@@ -635,41 +643,17 @@ function title(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 function money(amount: number, currency: string) {
-  return new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(
-    amount,
-  );
+  return new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(amount);
 }
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium" }).format(new Date(value));
 }
 function tone(status: string) {
-  if (
-    [
-      "ACTIVE",
-      "RATED",
-      "ELIGIBLE",
-      "ALLOCATED",
-      "CHECKED_IN",
-      "PAID",
-      "WAIVED",
-    ].includes(status)
-  )
+  if (["ACTIVE", "RATED", "ELIGIBLE", "ALLOCATED", "CHECKED_IN", "PAID", "WAIVED"].includes(status))
     return "success";
-  if (
-    [
-      "DRAFT",
-      "SUBMITTED",
-      "WAITLISTED",
-      "PROPOSED",
-      "PART_PAID",
-      "UNRATED",
-    ].includes(status)
-  )
+  if (["DRAFT", "SUBMITTED", "WAITLISTED", "PROPOSED", "PART_PAID", "UNRATED"].includes(status))
     return "warning";
-  if (["REJECTED", "FAILED", "CANCELLED", "UNPAID"].includes(status))
-    return "error";
+  if (["REJECTED", "FAILED", "CANCELLED", "UNPAID"].includes(status)) return "error";
   return "neutral";
 }
 </script>
@@ -758,7 +742,11 @@ function tone(status: string) {
               label="Submit application"
               icon="i-lucide-plus"
               guidance-title="Accommodation application setup required"
-              :guidance-instructions="[...(!periodItems.length ? ['Open an accommodation application period.'] : []), ...(!programmeItems.length ? ['Activate at least one programme.'] : []), ...(!studentItems.length ? ['Convert or activate at least one student.'] : [])]"
+              :guidance-instructions="[
+                ...(!periodItems.length ? ['Open an accommodation application period.'] : []),
+                ...(!programmeItems.length ? ['Activate at least one programme.'] : []),
+                ...(!studentItems.length ? ['Convert or activate at least one student.'] : []),
+              ]"
               @click="openCreate('application')"
           /></template>
           <EmharePaginatedTable
@@ -813,9 +801,7 @@ function tone(status: string) {
                 :label="title(row.original.status)"
                 :tone="tone(row.original.status)"
             /></template>
-            <template #enteredAt-cell="{ row }">{{
-              formatDate(row.original.enteredAt)
-            }}</template>
+            <template #enteredAt-cell="{ row }">{{ formatDate(row.original.enteredAt) }}</template>
           </EmharePaginatedTable>
         </EmhareRegisterPanel>
 
@@ -830,7 +816,13 @@ function tone(status: string) {
               label="Propose allocation"
               icon="i-lucide-plus"
               guidance-title="Room allocation setup required"
-              :guidance-instructions="[...(!eligibleApplicationItems.length ? ['Approve or waitlist an eligible accommodation application.'] : []), ...(!activeRateItems.length ? ['Activate a rated accommodation rate.'] : []), ...(!roomItems.length ? ['Create an allocatable room with capacity.'] : [])]"
+              :guidance-instructions="[
+                ...(!eligibleApplicationItems.length
+                  ? ['Approve or waitlist an eligible accommodation application.']
+                  : []),
+                ...(!activeRateItems.length ? ['Activate a rated accommodation rate.'] : []),
+                ...(!roomItems.length ? ['Create an allocatable room with capacity.'] : []),
+              ]"
               @click="openCreate('allocation')"
           /></template>
           <EmharePaginatedTable
@@ -894,9 +886,7 @@ function tone(status: string) {
                   @click="allocationAction(row.original, 'check-out')"
                 />
                 <UButton
-                  v-if="
-                    ['ALLOCATED', 'CHECKED_IN'].includes(row.original.status)
-                  "
+                  v-if="['ALLOCATED', 'CHECKED_IN'].includes(row.original.status)"
                   label="Withdraw"
                   size="xs"
                   color="error"
@@ -918,14 +908,16 @@ function tone(status: string) {
               label="Prepare rate"
               icon="i-lucide-plus"
               guidance-title="Accommodation rate setup required"
-              :guidance-instructions="[...(!periodItems.length ? ['Open an accommodation application period.'] : []), ...(!roomTypeItems.length ? ['Create an active room type.'] : []), ...(!feeItems.length ? ['Create an active accommodation fee definition in Finance.'] : [])]"
+              :guidance-instructions="[
+                ...(!periodItems.length ? ['Open an accommodation application period.'] : []),
+                ...(!roomTypeItems.length ? ['Create an active room type.'] : []),
+                ...(!feeItems.length
+                  ? ['Create an active accommodation fee definition in Finance.']
+                  : []),
+              ]"
               @click="openCreate('rate')"
           /></template>
-          <EmharePaginatedTable
-            :data="register.rates"
-            :columns="rateColumns"
-            :loading="loading"
-          >
+          <EmharePaginatedTable :data="register.rates" :columns="rateColumns" :loading="loading">
             <template #indicativeTransactionAmount-cell="{ row }"
               ><div>
                 <p>
@@ -963,7 +955,13 @@ function tone(status: string) {
                 label="Activate"
                 size="xs"
                 guidance-title="Accommodation rate cannot be activated"
-                :guidance-instructions="row.original.ratingStatus === 'RATED' ? [] : ['Capture a valid effective exchange rate in Finance so the foreign-currency accommodation rate has a USD base amount.']"
+                :guidance-instructions="
+                  row.original.ratingStatus === 'RATED'
+                    ? []
+                    : [
+                        'Capture a valid effective exchange rate in Finance so the foreign-currency accommodation rate has a USD base amount.',
+                      ]
+                "
                 :loading="operatingId === row.original.id"
                 @click="rateAction(row.original, 'ACTIVE')" /><UButton
                 v-else-if="row.original.status === 'ACTIVE'"
@@ -990,9 +988,7 @@ function tone(status: string) {
                 :label="title(row.original.eventType)"
                 :tone="tone(row.original.eventType)" /></template
             ><template #previousStatus-cell="{ row }">{{
-              row.original.previousStatus
-                ? title(row.original.previousStatus)
-                : "—"
+              row.original.previousStatus ? title(row.original.previousStatus) : "—"
             }}</template
             ><template #newStatus-cell="{ row }">{{
               title(row.original.newStatus)
@@ -1026,17 +1022,11 @@ function tone(status: string) {
               :items="periodItems"
               class="w-full" /></UFormField
           ><UFormField label="Room type" required
-            ><USelect
-              v-model="rateForm.roomTypeId"
-              :items="roomTypeItems"
-              class="w-full"
+            ><USelect v-model="rateForm.roomTypeId" :items="roomTypeItems" class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Finance accommodation fee" required
-          ><USelect
-            v-model="rateForm.financeFeeCatalogueId"
-            :items="feeItems"
-            class="w-full"
+          ><USelect v-model="rateForm.financeFeeCatalogueId" :items="feeItems" class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-3">
           <UFormField label="Version" required
@@ -1069,10 +1059,7 @@ function tone(status: string) {
           title="Foreign-currency rating"
           description="Leave exchange-rate fields blank to save this rate as unrated. It cannot be activated until a valid Finance exchange-rate reference and USD base amount are captured."
         />
-        <div
-          v-if="rateForm.transactionCurrencyCode !== 'USD'"
-          class="grid gap-4 sm:grid-cols-2"
-        >
+        <div v-if="rateForm.transactionCurrencyCode !== 'USD'" class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Effective Finance exchange rate"
             ><USelectMenu
               v-model="rateForm.exchangeRateId"
@@ -1098,10 +1085,7 @@ function tone(status: string) {
               type="datetime-local"
               class="w-full" /></UFormField
           ><UFormField label="Effective until"
-            ><UInput
-              v-model="rateForm.effectiveUntil"
-              type="datetime-local"
-              class="w-full"
+            ><UInput v-model="rateForm.effectiveUntil" type="datetime-local" class="w-full"
           /></UFormField>
         </div>
       </div>
@@ -1123,20 +1107,11 @@ function tone(status: string) {
               placeholder="Search by student number, name, or period"
               class="w-full" /></UFormField
           ><UFormField label="Student number" required
-            ><UInput
-              v-model="applicationForm.studentNumber"
-              readonly
-              class="w-full" /></UFormField
+            ><UInput v-model="applicationForm.studentNumber" readonly class="w-full" /></UFormField
           ><UFormField label="Student name" required
-            ><UInput
-              v-model="applicationForm.studentName"
-              readonly
-              class="w-full" /></UFormField
+            ><UInput v-model="applicationForm.studentName" readonly class="w-full" /></UFormField
           ><UFormField label="Primary email" required
-            ><UInput
-              v-model="applicationForm.primaryEmail"
-              type="email"
-              class="w-full"
+            ><UInput v-model="applicationForm.primaryEmail" type="email" class="w-full"
           /></UFormField>
         </div>
         <div class="grid gap-4 sm:grid-cols-3">
@@ -1155,10 +1130,7 @@ function tone(status: string) {
           /></UFormField>
         </div>
         <UFormField label="Programme" required
-          ><USelect
-            v-model="applicationForm.programmeId"
-            :items="programmeItems"
-            class="w-full"
+          ><USelect v-model="applicationForm.programmeId" :items="programmeItems" class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Year of study" :description="selectedApplicationStudyStage" required
@@ -1183,9 +1155,7 @@ function tone(status: string) {
           /></UFormField>
         </div>
         <UFormField label="Special requirements"
-          ><UTextarea
-            v-model="applicationForm.specialRequirements"
-            class="w-full"
+          ><UTextarea v-model="applicationForm.specialRequirements" class="w-full"
         /></UFormField>
       </div>
       <div v-if="drawerMode === 'evaluation'" class="space-y-4">
@@ -1210,10 +1180,7 @@ function tone(status: string) {
               :items="['ELIGIBLE', 'WAITLISTED', 'REJECTED']"
               class="w-full" /></UFormField
           ><UFormField label="Priority score" required
-            ><UInput
-              v-model.number="evaluationForm.priorityScore"
-              type="number"
-              class="w-full"
+            ><UInput v-model.number="evaluationForm.priorityScore" type="number" class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Evaluation evidence" required
@@ -1229,7 +1196,7 @@ function tone(status: string) {
           color="warning"
           variant="soft"
           title="Maker-checker proposal"
-          description="The proposing operator cannot approve this allocation. PostgreSQL locks the room while validating overlapping capacity."
+          description="Only a Sysadmin may approve their own proposed allocation. PostgreSQL locks the room while validating overlapping capacity."
         /><UFormField label="Eligible or waitlisted application" required
           ><USelect
             v-model="allocationForm.applicationId"
@@ -1253,10 +1220,7 @@ function tone(status: string) {
               type="date"
               class="w-full" /></UFormField
           ><UFormField label="Occupancy ends" required
-            ><UInput
-              v-model="allocationForm.occupancyEndsOn"
-              type="date"
-              class="w-full"
+            ><UInput v-model="allocationForm.occupancyEndsOn" type="date" class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Proposal evidence" required

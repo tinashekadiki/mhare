@@ -171,6 +171,16 @@ export function useEmhareAuth() {
     () => new Set(currentUserProfile.value?.effectivePermissionCodes ?? []),
   );
   const isSystemAdministrator = computed(() => realmRoles.value.has("system-admin"));
+  function isCurrentActor(actorId?: string | null) {
+    const user = currentUserProfile.value?.user;
+    return Boolean(actorId && user && (actorId === user.id || actorId === user.keycloakUserId));
+  }
+  function canCheckRecord(...priorActors: Array<string | null | undefined>) {
+    return (
+      Boolean(currentUserProfile.value) &&
+      (isSystemAdministrator.value || !priorActors.some(isCurrentActor))
+    );
+  }
   const operationalAccess = computed(() => {
     if (currentUserProfile.value?.operationalAccess !== undefined) {
       return currentUserProfile.value.operationalAccess;
@@ -407,6 +417,8 @@ export function useEmhareAuth() {
     localRoleCodes,
     effectivePermissionCodes,
     isSystemAdministrator,
+    isCurrentActor,
+    canCheckRecord,
     operationalAccess,
     loading,
     loadUser,

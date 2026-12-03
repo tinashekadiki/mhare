@@ -167,6 +167,65 @@ test.afterAll(async () => {
   await keycloakAdmin?.dispose();
 });
 
+test("a Sysadmin can approve and reject their own role submissions in the approval queue", async ({
+  browser,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name.includes("mobile"),
+    "The responsive queue is covered in the portal tests.",
+  );
+  test.setTimeout(120_000);
+  const maker = await login(browser, users[0]!);
+  try {
+    for (const approved of [true, false]) {
+      const roleCode = `SELF_TEST_${approved ? "APPROVE" : "REJECT"}_${runToken.toUpperCase()}`;
+      const create = await maker.api.post("/api/core/authorization/roles", {
+        data: {
+          code: roleCode,
+          name: roleCode,
+          description: "Workflow acceptance test",
+          systemManaged: false,
+          changeSummary: "Read the institution profile",
+          scopeSlots: [{ slotKey: "institution", scopeType: "INSTITUTION", required: true }],
+          grants: [{ capabilityCode: "CORE_INSTITUTION_READ", scopeSlotKey: "institution" }],
+        },
+      });
+      expect(create.status(), await create.text()).toBe(201);
+      const role = await create.json();
+      const submission = await maker.api.post(
+        `/api/core/authorization/role-versions/${role.versions[0].id}/submit`,
+      );
+      expect(submission.ok(), await submission.text()).toBeTruthy();
+      const pending = await submission.json();
+      await maker.page.reload();
+      await maker.page.getByRole("tab", { name: /Approvals/ }).click();
+      const row = maker.page.locator("article").filter({ hasText: roleCode });
+      const verb = approved ? "Approve" : "Reject";
+      await row.getByRole("button", { name: verb, exact: true }).click();
+      await expect(maker.page.getByText(/recorded as a Sysadmin override/)).toBeVisible();
+      const decided = maker.page.waitForResponse(
+        (response) =>
+          response.url().endsWith(`/approvals/${pending.id}/decision`) &&
+          response.request().method() === "POST",
+      );
+      await maker.page.getByRole("button", { name: verb + " change", exact: true }).click();
+      const response = await decided;
+      expect(response.ok(), await response.text()).toBeTruthy();
+      expect(await response.json()).toMatchObject({
+        status: approved ? "APPROVED" : "REJECTED",
+        requestedByUserId: pending.requestedByUserId,
+        decidedByUserId: pending.requestedByUserId,
+        decisionComment: "Sysadmin decision on own authorization request.",
+      });
+      await maker.page.getByRole("button", { name: "OK", exact: true }).click();
+      await expect(row).toHaveCount(0);
+    }
+  } finally {
+    await maker.api.dispose();
+    await maker.context.close();
+  }
+});
+
 test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   browser,
 }, testInfo) => {

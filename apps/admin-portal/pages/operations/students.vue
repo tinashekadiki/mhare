@@ -270,7 +270,7 @@ async function submitLifecycleRequest() {
     await Swal.fire({
       icon: "success",
       title: "Lifecycle change requested",
-      text: "A different authorised staff member must approve or reject this request.",
+      text: "A Sysadmin may decide their own request. Other requesters need a different checker.",
       confirmButtonColor: "#005baa",
     });
     await Promise.all([loadWorkspace(), selectStudent(selectedStudent.value)]);
@@ -290,7 +290,7 @@ async function decideRequest(
     title: `${action === "approve" ? "Approve" : "Reject"} ${formatRequestTarget(request)}?`,
     text:
       action === "approve"
-        ? "Approval applies the change immediately and records your independent decision."
+        ? "Approval applies the change immediately and records your decision."
         : "The student record will remain unchanged.",
     input: "textarea",
     inputLabel: "Decision reason",
@@ -417,7 +417,7 @@ function emptyPage<T>(): PageSummary<T> {
             <p class="text-xs font-semibold uppercase tracking-wide text-primary">Maker–checker</p>
             <h2 class="mt-1 text-lg font-semibold text-highlighted">Pending lifecycle decisions</h2>
             <p class="text-sm text-muted">
-              The requester cannot approve their own status or student-type change.
+              Only a Sysadmin may approve their own status or student-type change.
             </p>
           </div>
           <div class="grid gap-3 lg:grid-cols-2">
@@ -708,7 +708,7 @@ function emptyPage<T>(): PageSummary<T> {
     :title="
       requestKind === 'STATUS_CHANGE' ? 'Request status change' : 'Request student-type change'
     "
-    description="A different authorised staff member must approve this change."
+    description="This change requires approval before it takes effect."
   >
     <template #body>
       <form

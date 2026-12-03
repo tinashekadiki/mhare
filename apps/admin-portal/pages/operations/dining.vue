@@ -922,7 +922,7 @@ function dayLabel(day: number) {
         variant="soft"
         icon="i-lucide-shield-check"
         title="Maker-checker controlled"
-        description="Another authorised operator must activate this prepared plan after entitlements are added."
+        description="Add entitlements before submitting the plan for activation. A Sysadmin may activate their own plan."
         class="sm:col-span-2"
       /><UFormField label="Code" required
         ><UInput v-model="planForm.code" class="w-full" /></UFormField

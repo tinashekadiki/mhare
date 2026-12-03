@@ -8,7 +8,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 
@@ -19,7 +19,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEn
 @Entity
 @Table(name = "programme_transfer_requests")
 @SQLRestriction("deleted_at IS NULL")
-public class ProgrammeTransferRequest extends AuditableEntity {
+public class ProgrammeTransferRequest extends MakerCheckerEntity {
   public enum Status {
     REQUESTED,
     IN_REVIEW,
@@ -233,7 +233,7 @@ public class ProgrammeTransferRequest extends AuditableEntity {
   }
 
   private void requireDecisionMaker(UUID actor) {
-    if (actor == null || actor.equals(requestedByUserId)) {
+    if (!recordDecisionIfAllowed("decision", actor, requestedByUserId)) {
       throw new IllegalStateException(
           "A programme transfer must be decided by another authorised user.");
     }

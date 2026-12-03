@@ -13,14 +13,14 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /** Durable maker-checker request for a sensitive authorization change. @author Tinashe K */
 @Audited
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "authorization_approval_requests")
-public class AuthorizationApprovalRequest extends AuditableEntity {
+public class AuthorizationApprovalRequest extends MakerCheckerEntity {
 
   public enum Status {
     PENDING,
@@ -84,16 +84,10 @@ public class AuthorizationApprovalRequest extends AuditableEntity {
   }
 
   public void decide(UUID checkerId, boolean approved, String comment, Instant now) {
-    decide(checkerId, approved, comment, now, false);
-  }
-
-  /** ADR-0023: with {@code selfApprovalAllowed}, the requester may decide their own request. */
-  public void decide(
-      UUID checkerId, boolean approved, String comment, Instant now, boolean selfApprovalAllowed) {
     if (status != Status.PENDING) {
       throw new IllegalStateException("Approval request has already been decided.");
     }
-    if (checkerId == null || (!selfApprovalAllowed && checkerId.equals(requestedByUserId))) {
+    if (!recordDecisionIfAllowed("decision", checkerId, requestedByUserId)) {
       throw new IllegalStateException(
           "A different administrator must decide the approval request.");
     }

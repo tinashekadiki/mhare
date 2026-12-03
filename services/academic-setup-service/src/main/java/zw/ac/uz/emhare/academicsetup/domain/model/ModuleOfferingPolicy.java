@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.hibernate.annotations.*;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /**
  * @author Tinashe K
@@ -15,7 +15,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 @Entity
 @Table(name = "module_offering_policies")
 @SQLRestriction("deleted_at IS NULL")
-public class ModuleOfferingPolicy extends AuditableEntity {
+public class ModuleOfferingPolicy extends MakerCheckerEntity {
   public enum Status {
     DRAFT,
     ACTIVE,
@@ -76,7 +76,7 @@ public class ModuleOfferingPolicy extends AuditableEntity {
           "Module offering policy was changed by another user. Refresh before retrying.");
     if (status != Status.DRAFT)
       throw new IllegalStateException("Only a draft Module offering policy can be activated.");
-    if (actor == null || actor.equals(getCreatedByUserId()))
+    if (!recordDecisionIfAllowed("approval", actor, getCreatedByUserId()))
       throw new IllegalStateException(
           "The Module offering policy creator cannot approve the same policy.");
     approvedByUserId = actor;

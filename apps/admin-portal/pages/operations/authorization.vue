@@ -535,7 +535,7 @@ async function saveRole() {
     roleDrawerOpen.value = false;
     await showSuccess(
       editingRoleBundleId.value ? "Draft role version created" : "Draft role bundle created",
-      "Submit the draft for approval when the definition has been independently reviewed.",
+      "Submit the draft for approval when the definition is ready for review.",
     );
     await loadWorkspace();
   } catch (error) {
@@ -548,7 +548,7 @@ async function saveRole() {
 async function submitVersion(role: RoleBundle, version: RoleVersion) {
   const confirmed = await confirmAction({
     title: `Submit ${role.name} version ${version.versionNumber}?`,
-    text: "The definition becomes immutable and a different administrator must approve publication.",
+    text: "Submission locks the definition. Publication requires approval.",
     confirmButtonText: "Submit for approval",
   });
   if (!confirmed) return;
@@ -563,11 +563,15 @@ async function submitVersion(role: RoleBundle, version: RoleVersion) {
 }
 
 async function decideApproval(approval: Approval, approved: boolean) {
+  if (!canApprove.value || !auth.canCheckRecord(approval.requestedByUserId)) return;
+  const selfDecision = auth.isCurrentActor(approval.requestedByUserId);
   const confirmed = await confirmAction({
     title: approved ? "Approve this authorization change?" : "Reject this authorization change?",
-    text: approved
-      ? "Confirm the scope, capabilities, principal, dates, and segregation-of-duties warnings."
-      : "The maker will need to submit a corrected request.",
+    text: selfDecision
+      ? "You requested this change. Your decision will be recorded as a Sysadmin override."
+      : approved
+        ? "Confirm the scope, capabilities, principal, dates, and segregation-of-duties warnings."
+        : "The maker will need to submit a corrected request.",
     confirmButtonText: approved ? "Approve change" : "Reject change",
     destructive: !approved,
   });
@@ -579,9 +583,9 @@ async function decideApproval(approval: Approval, approved: boolean) {
         method: "POST",
         body: {
           approved,
-          comment: approved
-            ? "Independently reviewed in the authorization governance workspace."
-            : "Rejected after independent authorization review.",
+          comment: selfDecision
+            ? "Sysadmin decision on own authorization request."
+            : "Reviewed in the authorization governance workspace.",
         },
       }),
     approved ? "Authorization change approved" : "Authorization change rejected",
@@ -646,7 +650,7 @@ async function requestAssignment() {
   }
   const confirmed = await confirmAction({
     title: "Request this role assignment?",
-    text: "A different administrator must approve it before application access or the Keycloak projection changes.",
+    text: "Approval is required before application access or the Keycloak projection changes.",
     confirmButtonText: "Request assignment",
   });
   if (!confirmed) return;
@@ -696,7 +700,7 @@ async function loadAssignments() {
 async function requestRevocation(assignment: Assignment) {
   const confirmed = await confirmAction({
     title: `Request revocation of ${assignment.roleName}?`,
-    text: "A different administrator must approve the revocation. Application access changes immediately after that approval.",
+    text: "Application access changes when the revocation is approved.",
     confirmButtonText: "Request revocation",
     destructive: true,
   });
@@ -871,7 +875,7 @@ function statusColour(status: string) {
           variant="soft"
           icon="i-lucide-shield-check"
           title="Applications authorize semantic capabilities; Keycloak receives a downstream projection"
-          description="Build reusable roles from service-owned capabilities, bind each scope when assigning the role, preview effective access, then use a different administrator to approve the change. Endpoint paths never become the role model."
+          description="Build reusable roles from service-owned capabilities, bind each scope when assigning the role, preview effective access, then submit the change for approval. Endpoint paths never become the role model."
         />
 
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -1216,10 +1220,10 @@ function statusColour(status: string) {
         <UCard v-if="activeDataset === 'approvals'" :ui="{ body: 'p-0' }">
           <div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Checker step</p>
-            <h2 class="mt-1 text-lg font-semibold">Independent approval queue</h2>
+            <h2 class="mt-1 text-lg font-semibold">Approval queue</h2>
             <p class="mt-1 text-sm text-muted">
-              The administrator who made a request cannot approve it. The server enforces that
-              separation.
+              A Sysadmin may approve or reject their own request. Other makers need a different
+              authorised checker.
             </p>
           </div>
           <EmharePaginatedCollection v-slot="{ items: paginatedApprovals }" :items="approvals"
@@ -1253,18 +1257,20 @@ function statusColour(status: string) {
                     label="Approve"
                     size="sm"
                     :loading="operatingId === approval.id"
+                    :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
                     @click="decideApproval(approval, true)"
                   /><UButton
                     label="Reject"
                     size="sm"
                     color="error"
                     variant="outline"
+                    :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
                     @click="decideApproval(approval, false)"
                   />
                 </div>
               </article>
               <p v-if="!approvals.length" class="p-8 text-center text-sm text-muted">
-                No authorization changes are awaiting an independent checker.
+                No authorization changes are awaiting a decision.
               </p>
             </div></EmharePaginatedCollection
           >
@@ -1479,7 +1485,7 @@ function statusColour(status: string) {
     v-model:open="roleDrawerOpen"
     presentation="page"
     :title="editingRoleBundleId ? 'Create role version' : 'Create role bundle'"
-    description="Compose semantic capabilities under named scopes. The submitted definition is immutable and requires independent approval."
+    description="Compose semantic capabilities under named scopes. The submitted definition is immutable and requires approval."
   >
     <template #body>
       <form id="authorization-role-form" class="space-y-6" @submit.prevent="saveRole">

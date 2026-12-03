@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.documentsreporting.upload.*;
 
 /**
@@ -19,7 +19,7 @@ import zw.ac.uz.emhare.documentsreporting.upload.*;
 @Entity
 @SQLRestriction("deleted_at IS NULL")
 @Table(name = "uploaded_documents")
-public class UploadedDocument extends AuditableEntity {
+public class UploadedDocument extends MakerCheckerEntity {
 
   public enum OwnerType {
     APPLICANT,
@@ -127,6 +127,7 @@ public class UploadedDocument extends AuditableEntity {
 
   public void verify(UUID actorUserId, String comment, long expectedVersion, Instant decidedAt) {
     requirePending(expectedVersion);
+    requireVerificationChecker(actorUserId);
     verificationStatus = VerificationStatus.VERIFIED;
     verifiedByUserId = actorUserId;
     verifiedAt = decidedAt;
@@ -140,11 +141,20 @@ public class UploadedDocument extends AuditableEntity {
     if (normalizedReason.length() < 10) {
       throw new IllegalArgumentException("Rejection reason must contain at least 10 characters.");
     }
+    requireVerificationChecker(actorUserId);
     verificationStatus = VerificationStatus.REJECTED;
     verifiedByUserId = actorUserId;
     verifiedAt = decidedAt;
     verificationComment = null;
     rejectionReason = normalizedReason;
+  }
+
+  private void requireVerificationChecker(UUID actorUserId) {
+    requireDecisionActor(
+        "decision",
+        actorUserId,
+        "The uploader cannot decide their own document verification.",
+        uploadedByUserId);
   }
 
   private void requirePending(long expectedVersion) {

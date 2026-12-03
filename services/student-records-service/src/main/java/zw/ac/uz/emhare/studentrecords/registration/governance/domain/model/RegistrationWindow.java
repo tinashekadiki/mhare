@@ -12,7 +12,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 
 /** A governed registration timing and limit policy. @author Tinashe K */
@@ -20,7 +20,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentType;
 @Entity
 @Table(name = "registration_windows")
 @SQLRestriction("deleted_at IS NULL")
-public class RegistrationWindow extends AuditableEntity {
+public class RegistrationWindow extends MakerCheckerEntity {
 
   @Column(nullable = false, length = 80)
   private String code;
@@ -158,7 +158,7 @@ public class RegistrationWindow extends AuditableEntity {
     if (status != RegistrationWindowStatus.DRAFT) {
       throw new IllegalStateException("Only a draft registration window can be activated.");
     }
-    if (requestedByUserId.equals(actorUserId)) {
+    if (!recordDecisionIfAllowed("approval", actorUserId, requestedByUserId)) {
       throw new IllegalStateException("The window requester cannot approve the same window.");
     }
     approvedByUserId = java.util.Objects.requireNonNull(actorUserId);

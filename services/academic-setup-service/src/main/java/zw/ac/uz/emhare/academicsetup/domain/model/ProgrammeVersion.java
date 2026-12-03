@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /**
  * @author Tinashe K
@@ -28,7 +28,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 @Entity
 @Table(name = "programme_versions")
 @SQLRestriction("deleted_at IS NULL")
-public class ProgrammeVersion extends AuditableEntity {
+public class ProgrammeVersion extends MakerCheckerEntity {
 
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "programme_id", nullable = false)
@@ -78,7 +78,7 @@ public class ProgrammeVersion extends AuditableEntity {
     if (status != ProgrammeVersionStatus.DRAFT) {
       throw new IllegalStateException("Only a draft programme version can be approved.");
     }
-    if (actorUserId == null || actorUserId.equals(getCreatedByUserId())) {
+    if (!recordDecisionIfAllowed("approval", actorUserId, getCreatedByUserId())) {
       throw new IllegalStateException(
           "The programme-version creator cannot approve the same version.");
     }

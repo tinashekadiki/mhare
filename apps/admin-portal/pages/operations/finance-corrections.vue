@@ -31,9 +31,9 @@ const billing = ref<FinanceBillingRegister>({
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
 const modalOpen = ref(false);
-const activeDataset = ref<
-  "credit-notes" | "allocation-reversals" | "payment-reversals"
->("credit-notes");
+const activeDataset = ref<"credit-notes" | "allocation-reversals" | "payment-reversals">(
+  "credit-notes",
+);
 const form = reactive({
   invoiceId: "",
   creditNoteDate: new Date().toISOString().slice(0, 10),
@@ -47,8 +47,7 @@ const invoiceItems = computed(() =>
   })),
 );
 const selectedInvoice = computed(
-  () =>
-    billing.value.invoices.find((item) => item.id === form.invoiceId) ?? null,
+  () => billing.value.invoices.find((item) => item.id === form.invoiceId) ?? null,
 );
 const invoiceLineItems = computed(
   () =>
@@ -58,32 +57,21 @@ const invoiceLineItems = computed(
     })) ?? [],
 );
 const totals = computed(() => ({
-  transaction: form.lines.reduce(
-    (sum, line) => sum + (line.transactionAmount || 0),
-    0,
-  ),
+  transaction: form.lines.reduce((sum, line) => sum + (line.transactionAmount || 0), 0),
   base: form.lines.reduce((sum, line) => sum + (line.baseAmount || 0), 0),
 }));
 const reversedAllocations = computed(() =>
   collections.value.allocations.filter((item) => item.reversed),
 );
-const reversedPayments = computed(() =>
-  collections.value.payments.filter((item) => item.reversed),
-);
+const reversedPayments = computed(() => collections.value.payments.filter((item) => item.reversed));
 const counts = computed(() => ({
-  draft: collections.value.creditNotes.filter((item) => item.status === "DRAFT")
-    .length,
-  posted: collections.value.creditNotes.filter(
-    (item) => item.status === "POSTED",
-  ).length,
+  draft: collections.value.creditNotes.filter((item) => item.status === "DRAFT").length,
+  posted: collections.value.creditNotes.filter((item) => item.status === "POSTED").length,
   postedBase: collections.value.creditNotes
     .filter((item) => item.status === "POSTED")
     .reduce((sum, item) => sum + item.baseAmount, 0),
-  reversedPayments: collections.value.payments.filter((item) => item.reversed)
-    .length,
-  reversedAllocations: collections.value.allocations.filter(
-    (item) => item.reversed,
-  ).length,
+  reversedPayments: collections.value.payments.filter((item) => item.reversed).length,
+  reversedAllocations: collections.value.allocations.filter((item) => item.reversed).length,
 }));
 const datasetTabs = computed(() => [
   {
@@ -114,10 +102,7 @@ async function load() {
       api.request<FinanceBillingRegister>("/api/finance/billing"),
     ]);
   } catch (error) {
-    await showError(
-      "Correction register could not be loaded",
-      api.errorMessage(error),
-    );
+    await showError("Correction register could not be loaded", api.errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -171,15 +156,11 @@ async function createCredit() {
     await load();
     toast.add({
       title: "Draft credit note submitted",
-      description:
-        "A different Finance operator must verify and post the correction.",
+      description: "Verify the correction before posting it.",
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Credit note could not be created",
-      api.errorMessage(error),
-    );
+    await showError("Credit note could not be created", api.errorMessage(error));
   } finally {
     operatingId.value = null;
   }
@@ -189,13 +170,12 @@ async function postCredit(note: FinanceCreditNoteSummary) {
     title: "Post credit note?",
     text: "Confirm the original invoice line, correction authority, transaction currency amount, and USD base amount. Posting is immutable.",
     input: "textarea",
-    inputLabel: "Independent posting evidence",
+    inputLabel: "Posting evidence",
     icon: "warning",
     showCancelButton: true,
     confirmButtonText: "Post credit note",
     confirmButtonColor: "#006633",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "A complete reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "A complete reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   operatingId.value = note.id;
@@ -216,9 +196,7 @@ function emptyLine(): CreditLineDraft {
   return { invoiceLineId: "", transactionAmount: 0, baseAmount: 0, reason: "" };
 }
 function money(value: number, currency = "USD") {
-  return new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(
-    value,
-  );
+  return new Intl.NumberFormat("en-ZW", { style: "currency", currency }).format(value);
 }
 function date(value: string) {
   return new Intl.DateTimeFormat("en-ZW", {
@@ -303,172 +281,149 @@ function date(value: string) {
         </div>
         <UCard v-if="activeDataset === 'credit-notes'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">
-              Controlled correction register
-            </p>
+            <p class="text-xs uppercase text-primary">Controlled correction register</p>
             <h2 class="mt-1 text-lg font-semibold">Invoice credit notes</h2>
           </div>
-          <EmharePaginatedCollection :items="collections.creditNotes" v-slot="{ items: paginatedCreditNotes }">
-          <div class="overflow-x-auto">
-            <table class="w-full min-w-[1050px] text-left text-sm">
-              <thead class="bg-muted/40 text-xs uppercase text-muted">
-                <tr>
-                  <th class="px-4 py-3">Credit note</th>
-                  <th class="px-4 py-3">Original invoice</th>
-                  <th class="px-4 py-3">Transaction credit</th>
-                  <th class="px-4 py-3">USD credit</th>
-                  <th class="px-4 py-3">Line evidence</th>
-                  <th class="px-4 py-3">Control state</th>
-                  <th class="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="note in paginatedCreditNotes"
-                  :key="note.id"
-                  class="border-t border-muted"
-                >
-                  <td class="px-4 py-3">
-                    <p class="font-mono text-xs text-primary">
-                      {{ note.creditNoteNumber }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">
-                      {{ date(note.creditNoteDate) }}
-                    </p>
-                  </td>
-                  <td class="px-4 py-3 font-medium">
-                    {{ note.invoiceNumber }}
-                  </td>
-                  <td class="px-4 py-3 font-medium">
-                    {{
-                      money(
-                        note.transactionAmount,
-                        note.transactionCurrencyCode,
-                      )
-                    }}
-                  </td>
-                  <td class="px-4 py-3 font-medium text-success">
-                    {{ money(note.baseAmount) }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <p>
-                      {{ note.lines.length }} linked line{{
-                        note.lines.length === 1 ? "" : "s"
-                      }}
-                    </p>
-                    <p class="text-xs text-muted">
-                      No original invoice value changed
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <UBadge
-                      :label="note.status"
-                      :color="note.status === 'POSTED' ? 'success' : 'warning'"
-                      variant="subtle"
-                    />
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <UButton
-                      v-if="note.status === 'DRAFT'"
-                      label="Verify and post"
-                      size="xs"
-                      :loading="operatingId === note.id"
-                      @click="postCredit(note)"
-                    />
-                    <p v-else class="text-xs text-muted">
-                      {{ date(note.postedAt!) }}
-                    </p>
-                  </td>
-                </tr>
-                <tr v-if="!collections.creditNotes.length">
-                  <td colspan="7" class="px-4 py-8 text-center text-muted">
-                    No credit notes have been prepared.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div></EmharePaginatedCollection></UCard
+          <EmharePaginatedCollection
+            :items="collections.creditNotes"
+            v-slot="{ items: paginatedCreditNotes }"
+          >
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[1050px] text-left text-sm">
+                <thead class="bg-muted/40 text-xs uppercase text-muted">
+                  <tr>
+                    <th class="px-4 py-3">Credit note</th>
+                    <th class="px-4 py-3">Original invoice</th>
+                    <th class="px-4 py-3">Transaction credit</th>
+                    <th class="px-4 py-3">USD credit</th>
+                    <th class="px-4 py-3">Line evidence</th>
+                    <th class="px-4 py-3">Control state</th>
+                    <th class="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="note in paginatedCreditNotes"
+                    :key="note.id"
+                    class="border-t border-muted"
+                  >
+                    <td class="px-4 py-3">
+                      <p class="font-mono text-xs text-primary">
+                        {{ note.creditNoteNumber }}
+                      </p>
+                      <p class="mt-1 text-xs text-muted">
+                        {{ date(note.creditNoteDate) }}
+                      </p>
+                    </td>
+                    <td class="px-4 py-3 font-medium">
+                      {{ note.invoiceNumber }}
+                    </td>
+                    <td class="px-4 py-3 font-medium">
+                      {{ money(note.transactionAmount, note.transactionCurrencyCode) }}
+                    </td>
+                    <td class="px-4 py-3 font-medium text-success">
+                      {{ money(note.baseAmount) }}
+                    </td>
+                    <td class="px-4 py-3">
+                      <p>
+                        {{ note.lines.length }} linked line{{ note.lines.length === 1 ? "" : "s" }}
+                      </p>
+                      <p class="text-xs text-muted">No original invoice value changed</p>
+                    </td>
+                    <td class="px-4 py-3">
+                      <UBadge
+                        :label="note.status"
+                        :color="note.status === 'POSTED' ? 'success' : 'warning'"
+                        variant="subtle"
+                      />
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                      <UButton
+                        v-if="note.status === 'DRAFT'"
+                        label="Verify and post"
+                        size="xs"
+                        :loading="operatingId === note.id"
+                        @click="postCredit(note)"
+                      />
+                      <p v-else class="text-xs text-muted">
+                        {{ date(note.postedAt!) }}
+                      </p>
+                    </td>
+                  </tr>
+                  <tr v-if="!collections.creditNotes.length">
+                    <td colspan="7" class="px-4 py-8 text-center text-muted">
+                      No credit notes have been prepared.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div></EmharePaginatedCollection
+          ></UCard
         >
-        <UCard
-          v-else-if="activeDataset === 'allocation-reversals'"
-          :ui="{ body: 'p-0' }"
+        <UCard v-else-if="activeDataset === 'allocation-reversals'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Allocation corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversal evidence</h2>
           </div>
-          <EmharePaginatedCollection :items="reversedAllocations" v-slot="{ items: paginatedReversedAllocations }">
-          <div class="divide-y divide-muted">
-            <div
-              v-for="allocation in paginatedReversedAllocations"
-              :key="allocation.id"
-              class="p-4"
-            >
-              <div class="flex justify-between gap-3">
-                <div>
-                  <p class="font-mono text-xs text-primary">
-                    {{ allocation.reversalNumber }}
-                  </p>
-                  <p class="mt-1 font-medium">
-                    {{ allocation.paymentNumber }} →
-                    {{ allocation.invoiceNumber }}
+          <EmharePaginatedCollection
+            :items="reversedAllocations"
+            v-slot="{ items: paginatedReversedAllocations }"
+          >
+            <div class="divide-y divide-muted">
+              <div
+                v-for="allocation in paginatedReversedAllocations"
+                :key="allocation.id"
+                class="p-4"
+              >
+                <div class="flex justify-between gap-3">
+                  <div>
+                    <p class="font-mono text-xs text-primary">
+                      {{ allocation.reversalNumber }}
+                    </p>
+                    <p class="mt-1 font-medium">
+                      {{ allocation.paymentNumber }} →
+                      {{ allocation.invoiceNumber }}
+                    </p>
+                  </div>
+                  <p class="font-medium">
+                    {{ money(allocation.transactionAmount, allocation.transactionCurrencyCode) }}
                   </p>
                 </div>
-                <p class="font-medium">
-                  {{
-                    money(
-                      allocation.transactionAmount,
-                      allocation.transactionCurrencyCode,
-                    )
-                  }}
-                </p>
               </div>
-            </div>
-            <p
-              v-if="!counts.reversedAllocations"
-              class="p-6 text-center text-sm text-muted"
-            >
-              No allocation reversals.
-            </p>
-          </div></EmharePaginatedCollection></UCard
+              <p v-if="!counts.reversedAllocations" class="p-6 text-center text-sm text-muted">
+                No allocation reversals.
+              </p>
+            </div></EmharePaginatedCollection
+          ></UCard
         ><UCard v-else :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Payment corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversed payments</h2>
           </div>
-          <EmharePaginatedCollection :items="reversedPayments" v-slot="{ items: paginatedReversedPayments }">
-          <div class="divide-y divide-muted">
-            <div
-              v-for="payment in paginatedReversedPayments"
-              :key="payment.id"
-              class="p-4"
-            >
-              <div class="flex justify-between gap-3">
-                <div>
-                  <p class="font-mono text-xs text-primary">
-                    {{ payment.paymentNumber }}
-                  </p>
-                  <p class="mt-1 font-medium">{{ payment.payerName }}</p>
-                  <p class="text-xs text-muted">
-                    Original receipt {{ payment.receiptNumber }}
+          <EmharePaginatedCollection
+            :items="reversedPayments"
+            v-slot="{ items: paginatedReversedPayments }"
+          >
+            <div class="divide-y divide-muted">
+              <div v-for="payment in paginatedReversedPayments" :key="payment.id" class="p-4">
+                <div class="flex justify-between gap-3">
+                  <div>
+                    <p class="font-mono text-xs text-primary">
+                      {{ payment.paymentNumber }}
+                    </p>
+                    <p class="mt-1 font-medium">{{ payment.payerName }}</p>
+                    <p class="text-xs text-muted">Original receipt {{ payment.receiptNumber }}</p>
+                  </div>
+                  <p class="font-medium">
+                    {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
                   </p>
                 </div>
-                <p class="font-medium">
-                  {{
-                    money(
-                      payment.transactionAmount,
-                      payment.transactionCurrencyCode,
-                    )
-                  }}
-                </p>
               </div>
-            </div>
-            <p
-              v-if="!counts.reversedPayments"
-              class="p-6 text-center text-sm text-muted"
-            >
-              No payment reversals.
-            </p>
-          </div></EmharePaginatedCollection></UCard
+              <p v-if="!counts.reversedPayments" class="p-6 text-center text-sm text-muted">
+                No payment reversals.
+              </p>
+            </div></EmharePaginatedCollection
+          ></UCard
         >
       </div></template
     ></UDashboardPanel
@@ -478,7 +433,7 @@ function date(value: string) {
     v-model:open="modalOpen"
     presentation="page"
     title="Prepare credit note"
-    description="Reference exact immutable invoice lines. A different Finance operator must post the completed draft."
+    description="Reference exact immutable invoice lines. The preparer may post the completed draft with a Sysadmin override."
     ><template #body
       ><div class="space-y-5">
         <UFormField label="Posted invoice" required
@@ -490,10 +445,7 @@ function date(value: string) {
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Credit-note date" required
-            ><UInput
-              v-model="form.creditNoteDate"
-              type="date"
-              class="w-full" /></UFormField
+            ><UInput v-model="form.creditNoteDate" type="date" class="w-full" /></UFormField
           ><UFormField label="Preparation authority" required
             ><UInput
               v-model="form.preparationReason"
@@ -502,14 +454,11 @@ function date(value: string) {
           /></UFormField>
         </div>
         <section class="rounded-lg border border-muted">
-          <div
-            class="flex items-center justify-between border-b border-muted p-3"
-          >
+          <div class="flex items-center justify-between border-b border-muted p-3">
             <div>
               <h3 class="font-medium">Correction lines</h3>
               <p class="text-xs text-muted">
-                Transaction and USD amounts must reconcile exactly to the
-                submitted total.
+                Transaction and USD amounts must reconcile exactly to the submitted total.
               </p>
             </div>
             <UButton
@@ -546,15 +495,18 @@ function date(value: string) {
                   type="number"
                   min="0.01"
                   step="0.01" /></UFormField
-              ><UFormField label="Line reason" required
-                ><UInput v-model="line.reason" /></UFormField
+              ><UFormField label="Line reason" required><UInput v-model="line.reason" /></UFormField
               ><EmhareGuidedActionButton
                 icon="i-lucide-trash-2"
                 color="error"
                 variant="ghost"
                 class="self-end"
                 guidance-title="Journal line cannot be removed"
-                :guidance-instructions="form.lines.length === 1 ? ['A correction journal must retain at least one line.'] : []"
+                :guidance-instructions="
+                  form.lines.length === 1
+                    ? ['A correction journal must retain at least one line.']
+                    : []
+                "
                 @click="removeLine(index)"
               />
             </div>
@@ -564,10 +516,7 @@ function date(value: string) {
           <span
             >Transaction total
             <strong>{{
-              money(
-                totals.transaction,
-                selectedInvoice?.transactionCurrencyCode,
-              )
+              money(totals.transaction, selectedInvoice?.transactionCurrencyCode)
             }}</strong></span
           ><span
             >USD total <strong>{{ money(totals.base) }}</strong></span

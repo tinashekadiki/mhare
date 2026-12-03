@@ -389,7 +389,7 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
 async function approveVersion(version: ProgrammeVersionSummary) {
   const confirmed = await confirmAction({
     title: `Approve curriculum ${version.versionCode}?`,
-    text: "A different authorised user must approve this draft. Approval makes the version operational and immutable; create a new version for later changes.",
+    text: "A Sysadmin may approve their own draft. Approval makes the version operational and immutable; create a new version for later changes.",
     confirmButtonText: "Approve curriculum",
     icon: "warning",
   });

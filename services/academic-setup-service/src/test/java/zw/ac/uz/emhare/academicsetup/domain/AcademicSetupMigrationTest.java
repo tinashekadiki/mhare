@@ -305,6 +305,7 @@ class AcademicSetupMigrationTest {
         programmeId,
         creatorId);
 
+    var beforeUnattributedApproval = connection.setSavepoint();
     SQLException exception =
         assertThrows(
             SQLException.class,
@@ -320,6 +321,25 @@ class AcademicSetupMigrationTest {
                     programmeVersionId));
 
     assertEquals("23514", exception.getSQLState());
+    connection.rollback(beforeUnattributedApproval);
+    execute(
+        """
+        UPDATE programme_versions
+        SET status = 'APPROVED', approved_by_user_id = ?, approved_at = now(),
+            sysadmin_decisions = jsonb_build_object('approval', ?::text), version = 1
+        WHERE id = ?
+        """,
+        creatorId,
+        creatorId,
+        programmeVersionId);
+    var rewrittenEvidence =
+        assertThrows(
+            SQLException.class,
+            () ->
+                execute(
+                    "UPDATE programme_versions SET sysadmin_decisions = '{}' WHERE id = ?",
+                    programmeVersionId));
+    assertEquals("23514", rewrittenEvidence.getSQLState());
   }
 
   @Test

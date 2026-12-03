@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
 
 /**
  * @author Tinashe K
@@ -15,7 +15,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 @Entity
 @Table(name = "curriculum_module_requirements")
 @SQLRestriction("deleted_at IS NULL")
-public class CurriculumModuleRequirement extends AuditableEntity {
+public class CurriculumModuleRequirement extends MakerCheckerEntity {
   public enum Type {
     PREREQUISITE,
     COREQUISITE
@@ -85,7 +85,7 @@ public class CurriculumModuleRequirement extends AuditableEntity {
           "Module requirement was changed by another user. Refresh before retrying.");
     if (status != Status.DRAFT)
       throw new IllegalStateException("Only a draft Module requirement can be activated.");
-    if (actor == null || actor.equals(getCreatedByUserId()))
+    if (!recordDecisionIfAllowed("approval", actor, getCreatedByUserId()))
       throw new IllegalStateException(
           "The Module requirement creator cannot approve the same rule.");
     approvedByUserId = actor;

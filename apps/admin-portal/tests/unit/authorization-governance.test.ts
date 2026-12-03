@@ -123,7 +123,11 @@ beforeEach(() => {
     request,
     errorMessage: (error: Error) => error.message,
   }));
-  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: () => true,
+    canCheckRecord: () => true,
+    isCurrentActor: () => false,
+  }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError, showSuccess, confirmAction }));
   vi.stubGlobal("useAcademicSetup", () => ({
     overview: ref({
@@ -479,7 +483,7 @@ describe("Authorization governance workspace", () => {
     await renderPage();
 
     await clickButton(wrapper, "Approvals");
-    expect(wrapper.text()).toContain("Independent approval queue");
+    expect(wrapper.text()).toContain("Approval queue");
     confirmAction.mockResolvedValueOnce(false);
     await clickButton(wrapper, "Approve");
     confirmAction.mockResolvedValueOnce(true);
@@ -545,6 +549,48 @@ describe("Authorization governance workspace", () => {
       "Authorization operation could not be completed",
       "submit failed",
     );
+  });
+
+  it.each([true, false])("records a Sysadmin self-decision with approved=%s", async (approved) => {
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: () => true,
+      canCheckRecord: () => true,
+      isCurrentActor: () => true,
+    }));
+    await renderPage();
+    await clickButton(wrapper, "Approvals");
+    await clickButton(wrapper, approved ? "Approve" : "Reject");
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining("Sysadmin override"),
+      }),
+    );
+    expect(request).toHaveBeenCalledWith("/api/core/authorization/approvals/approval-1/decision", {
+      method: "POST",
+      body: { approved, comment: "Sysadmin decision on own authorization request." },
+    });
+  });
+
+  it("keeps an ordinary maker from opening the self-decision dialog", async () => {
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: () => true,
+      canCheckRecord: () => false,
+      isCurrentActor: () => true,
+    }));
+    await renderPage();
+    await clickButton(wrapper, "Approvals");
+    expect(
+      wrapper
+        .findAll("button")
+        .filter((button) => ["Approve", "Reject"].includes(button.text()))
+        .every((button) => button.element.disabled),
+    ).toBe(true);
+    await (
+      wrapper.vm as unknown as {
+        decideApproval: (request: typeof pendingApproval, approved: boolean) => Promise<void>;
+      }
+    ).decideApproval(pendingApproval, true);
+    expect(confirmAction).not.toHaveBeenCalled();
   });
 
   it("loads only datasets permitted to a restricted administrator", async () => {

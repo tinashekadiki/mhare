@@ -2,7 +2,9 @@ package zw.ac.uz.emhare.coreidentity.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static zw.ac.uz.emhare.testsupport.security.WorkflowTestAuthentication.asRealmUser;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -69,6 +73,7 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
   }
 
+  @Autowired EntityManager entities;
   @Autowired AuthorizationGovernanceService governanceService;
   @Autowired AuthorizationPolicyService policyService;
   @Autowired JdbcTemplate jdbcTemplate;
@@ -383,6 +388,73 @@ class AuthorizationEffectiveAccessPostgresqlTest {
                                 "ADMISSIONS_APPLICATION_REVIEW", "missing")))))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("unknown scope slot");
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void persistsSysadminSelfDecisionsForRolePublication(boolean approve) {
+    UUID maker = UUID.randomUUID();
+    var role = createMixedRole("SELF_DECISION_" + approve);
+    var pending = governanceService.submitRoleVersion(role.versions().getFirst().id(), maker);
+    asRealmUser(
+        maker,
+        "system-admin",
+        () -> {
+          var decision =
+              governanceService.decideApproval(
+                  pending.id(), maker, approve, "Reviewed the grant scopes");
+          assertThat(decision.status()).isEqualTo(approve ? "APPROVED" : "REJECTED");
+          assertThat(decision.decidedByUserId()).isEqualTo(maker);
+          entities.flush();
+          assertThat(
+                  jdbcTemplate.queryForObject(
+                      "SELECT sysadmin_decisions ->> 'decision' FROM authorization_approval_requests WHERE id = ?",
+                      String.class,
+                      pending.id()))
+              .isEqualTo(maker.toString());
+        });
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "true,system-admin,ACTIVE",
+    "true,registrar,PENDING_APPROVAL",
+    "false,system-admin,PENDING_APPROVAL"
+  })
+  void autoApprovalDuringProvisioningNeedsBothConfigurationAndTheSysadminRole(
+      boolean automatic, String realmRole, String expectedStatus) {
+    var administrator = UUID.randomUUID();
+    var principal = UUID.randomUUID();
+    var role =
+        governanceService.createRoleBundle(
+            new CreateRoleBundleCommand(
+                "PROVISIONING_DECISION",
+                "Provisioning decision",
+                "Test scoped role",
+                false,
+                "Initial version",
+                List.of(
+                    new ScopeSlotCommand(
+                        "institution", AuthorizationScopeType.INSTITUTION, true, null)),
+                List.of(new CapabilityGrantCommand("CORE_INSTITUTION_READ", "institution"))));
+    publishRole(role, administrator, UUID.randomUUID());
+    governanceService.configureSelfApproval(automatic);
+    try {
+      asRealmUser(
+          administrator,
+          realmRole,
+          () ->
+              governanceService.assignDuringProvisioning(
+                  principal, role.id(), null, Instant.now(), administrator));
+      assertThat(
+              governanceService.listAssignments(
+                  AuthorizationPrincipalType.USER, principal.toString()))
+          .singleElement()
+          .extracting(AuthorizationAssignmentSummary::status)
+          .isEqualTo(expectedStatus);
+    } finally {
+      governanceService.configureSelfApproval(false);
+    }
   }
 
   @Test

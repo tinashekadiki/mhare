@@ -92,7 +92,7 @@ async function createPolicy() {
     drawerOpen.value = false;
     toast.add({
       title: "Clearance policy created",
-      description: "A different authorised Finance officer must activate it.",
+      description: "Activation by the requester requires a Sysadmin override.",
       color: "success",
     });
     await loadWorkspace();
@@ -115,7 +115,7 @@ async function decide(
         : "New registration-clearance evaluations will stop using this policy.",
     icon: action === "activate" ? "question" : "warning",
     input: "textarea",
-    inputLabel: "Independent decision evidence",
+    inputLabel: "Decision evidence",
     showCancelButton: true,
     confirmButtonText: action === "activate" ? "Activate policy" : "Retire policy",
     confirmButtonColor: action === "activate" ? "#006633" : "#b42318",

@@ -19,7 +19,7 @@ emhare:
     # whole manifest (a partial one would retire capabilities that are not yet annotated).
     manifest-complete: true
   authorization:
-    # ADR-0023: one system administrator may approve their own role and assignment changes.
+    # ADR-0026: automatically decide a new provisioning assignment when the requester is a Sysadmin.
     allow-self-approval: ${AUTHORIZATION_ALLOW_SELF_APPROVAL:true}
     keycloak:
       projection-client-id: ${AUTHORIZATION_KEYCLOAK_PROJECTION_CLIENT_ID:emhare-authorization}
