@@ -32,6 +32,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationCapabilitySummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationCurrentUserProfileService;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService;
+import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationKeycloakResynchronizationSummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationPolicyService;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationRoleBundleSummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationRoleVersionSummary;
@@ -289,6 +290,15 @@ public class AuthorizationGovernanceController {
   @PostMapping("/keycloak-sync/{syncEventId}/retry")
   public AuthorizationSyncSummary retryKeycloakSync(@PathVariable("syncEventId") UUID syncEventId) {
     return governanceService.retrySync(syncEventId);
+  }
+
+  @RequiresPermission(
+      value = "CORE_AUTHORIZATION_SYNC",
+      name = "Manage authorization synchronization",
+      risk = PermissionRisk.CRITICAL)
+  @PostMapping("/keycloak-sync/resynchronize")
+  public AuthorizationKeycloakResynchronizationSummary resynchronizeKeycloak() {
+    return governanceService.resynchronizeKeycloakProjection();
   }
 
   private List<ScopeSlotCommand> scopeSlots(List<ScopeSlotRequest> requests) {

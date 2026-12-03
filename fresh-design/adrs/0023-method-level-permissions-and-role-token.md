@@ -62,7 +62,7 @@ A manifest is registered only when the service declares `emhare.permissions.mani
 
 ### Tokens carry role codes; services expand them
 
-Permissions are synced to Keycloak as client roles on the bearer-only `emhare-permissions` client. Each published eMhare role is a client role on `emhare-authorization` and a composite of its permission roles. The web client's token mappers include realm roles and `emhare-authorization` client roles only, so a token holds a few role codes regardless of how many permissions they contain.
+Permissions are synced to Keycloak as client roles on the bearer-only `emhare-permissions` client. Each published eMhare role is a client role on `emhare-authorization` and a composite of its permission roles. A role becomes a client role on `emhare-authorization` as soon as it is created, so administrators see it in Keycloak straight away. It gains its permission composites only when a version is published, and Core only assigns published roles, so a draft role grants nothing. "Sync to Keycloak" (`POST /api/core/authorization/keycloak-sync/resynchronize`, permission `CORE_AUTHORIZATION_SYNC`) queues the whole projection again: every assignable permission, every role, the composites of published roles and the mappings of active assignments. It sends events that already synchronized again, so it repairs roles deleted or changed by hand in Keycloak. The web client's token mappers include realm roles and `emhare-authorization` client roles only, so a token holds a few role codes regardless of how many permissions they contain.
 
 The shared security library expands the token's role codes into `PERM_*` authorities using Core's role → permission map (`GET /api/core/authorization/role-permission-map`), cached for 30 seconds. If a token carries no eMhare roles (for example while the Keycloak projection is unavailable), the library asks Core for the caller's effective permissions (`GET /api/core/authorization/effective-permissions`), also cached. When Core cannot answer and nothing usable is cached, the caller receives no permissions (fail closed). Role and permission changes therefore take effect within the cache period without signing in again.
 
@@ -112,6 +112,7 @@ Core Identity remains the policy authority (ADR-0021): it computes the map and e
 
 | Version | Date | Changed by | Changes |
 | --- | --- | --- | --- |
+| 1.3 | 2026-12-03 | Tinashe K | Roles are projected to Keycloak on creation, not only on publication; "Sync to Keycloak" re-sends the whole projection. |
 | 1.2 | 2026-12-03 | Tinashe K | Every method tied to a permission; permissions grouped by controller (`@PermissionGroup`, a permission may sit in several groups) and service for assignment; group selection is a snapshot, not a standing grant; V16 starter staff roles and V17 group storage recorded. |
 | 1.1 | 2026-12-01 | Tinashe D | All services converted; V14 cut-over; scope behaviour for Core versus other services; page-level menu rules for Admissions. |
 | 1.0 | 2026-12-01 | Tinashe D | Initial decision; Finance converted as the first service. |

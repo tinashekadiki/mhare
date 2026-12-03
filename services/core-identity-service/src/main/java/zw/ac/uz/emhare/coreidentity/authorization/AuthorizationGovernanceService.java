@@ -190,6 +190,8 @@ public class AuthorizationGovernanceService {
             new AuthorizationRoleBundle(
                 code, command.name(), command.description(), command.systemManaged()));
     createDraftVersion(bundle, 1, command.changeSummary(), command.scopeSlots(), command.grants());
+    // The Keycloak client role exists from creation; it gains permissions only once published.
+    enqueueRoleDefinitionProjection(bundle, clock.instant());
     return roleBundleSummary(bundle);
   }
 
@@ -432,6 +434,50 @@ public class AuthorizationGovernanceService {
     return AuthorizationSyncSummary.from(event);
   }
 
+  /**
+   * Queues the whole Keycloak projection again: permission roles, every role's client role, the
+   * permission composites of published roles and the client-role mappings of active assignments.
+   * Projection actions are idempotent, so this repairs drift or roles missing from Keycloak.
+   */
+  @Transactional
+  public AuthorizationKeycloakResynchronizationSummary resynchronizeKeycloakProjection() {
+    Instant now = clock.instant();
+    int permissionCount = 0;
+    for (AuthorizationCapability capability :
+        capabilityRepository.findByDeletedAtIsNullOrderByServiceCodeAscCodeAsc()) {
+      if (capability.isAssignable()) {
+        requeueSyncEvent(permissionProjectionEvent(capability, now), now);
+        permissionCount++;
+      }
+    }
+    int roleCount = 0;
+    int publishedRoleCount = 0;
+    int assignmentCount = 0;
+    for (AuthorizationRoleBundle bundle :
+        roleBundleRepository.findByDeletedAtIsNullOrderByNameAsc()) {
+      requeueSyncEvent(roleDefinitionProjectionEvent(bundle, now), now);
+      roleCount++;
+      UUID publishedVersionId = bundle.getCurrentPublishedVersionId();
+      if (publishedVersionId == null) {
+        continue;
+      }
+      AuthorizationRoleVersion publishedVersion = requireVersion(publishedVersionId);
+      String checksum = definitionChecksum(publishedVersionId);
+      requeueSyncEvent(
+          rolePermissionsProjectionEvent(bundle, publishedVersion, checksum, now), now);
+      publishedRoleCount++;
+      for (AuthorizationAssignment assignment :
+          assignmentRepository.findByRoleBundleIdAndDeletedAtIsNull(bundle.getId())) {
+        if (assignment.getStatus().name().equals("ACTIVE")) {
+          requeueSyncEvent(assignmentProjectionEvent(assignment, "ASSIGN_CLIENT_ROLE", now), now);
+          assignmentCount++;
+        }
+      }
+    }
+    return new AuthorizationKeycloakResynchronizationSummary(
+        permissionCount, roleCount, publishedRoleCount, assignmentCount);
+  }
+
   @Transactional(readOnly = true)
   public List<EffectiveCapabilityGrant> hypotheticalGrants(
       UUID roleBundleId, UUID roleVersionId, Map<String, String> scopeBindings) {
@@ -651,27 +697,35 @@ public class AuthorizationGovernanceService {
 
   /** ADR-0023: each assignable permission is mirrored as a Keycloak client role. */
   private void enqueuePermissionProjection(AuthorizationCapability capability, Instant now) {
+    saveSyncEvent(permissionProjectionEvent(capability, now));
+  }
+
+  private AuthorizationKeycloakSyncEvent permissionProjectionEvent(
+      AuthorizationCapability capability, Instant now) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("permissionCode", capability.getCode());
     payload.put("name", capability.getName());
     payload.put("description", capability.getDescription());
-    saveSyncEvent(
-        new AuthorizationKeycloakSyncEvent(
-            "PERMISSION",
-            capability.getId(),
-            "UPSERT_PERMISSION_ROLE",
-            payload,
-            sha256(
-                capability.getCode()
-                    + "|"
-                    + capability.getName()
-                    + "|"
-                    + capability.getDescription()),
-            now));
+    return new AuthorizationKeycloakSyncEvent(
+        "PERMISSION",
+        capability.getId(),
+        "UPSERT_PERMISSION_ROLE",
+        payload,
+        sha256(
+            capability.getCode() + "|" + capability.getName() + "|" + capability.getDescription()),
+        now);
   }
 
   /** ADR-0023: a published role becomes a Keycloak composite of exactly its permissions. */
   private void enqueueRolePermissionsProjection(
+      AuthorizationRoleBundle bundle,
+      AuthorizationRoleVersion version,
+      String checksum,
+      Instant now) {
+    saveSyncEvent(rolePermissionsProjectionEvent(bundle, version, checksum, now));
+  }
+
+  private AuthorizationKeycloakSyncEvent rolePermissionsProjectionEvent(
       AuthorizationRoleBundle bundle,
       AuthorizationRoleVersion version,
       String checksum,
@@ -685,9 +739,8 @@ public class AuthorizationGovernanceService {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("roleCode", bundle.getCode());
     payload.put("permissionCodes", permissionCodes);
-    saveSyncEvent(
-        new AuthorizationKeycloakSyncEvent(
-            "ROLE_BUNDLE", bundle.getId(), "SET_ROLE_PERMISSIONS", payload, checksum, now));
+    return new AuthorizationKeycloakSyncEvent(
+        "ROLE_BUNDLE", bundle.getId(), "SET_ROLE_PERMISSIONS", payload, checksum, now);
   }
 
   private void enqueueRoleProjection(
@@ -695,19 +748,49 @@ public class AuthorizationGovernanceService {
       AuthorizationRoleVersion version,
       String checksum,
       Instant now) {
-    Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("roleCode", bundle.getCode());
-    payload.put("roleName", bundle.getName());
-    payload.put(
-        "description",
-        bundle.getDescription() == null ? bundle.getName() : bundle.getDescription());
+    Map<String, Object> payload = roleProjectionPayload(bundle);
     payload.put("versionNumber", version.getVersionNumber());
     saveSyncEvent(
         new AuthorizationKeycloakSyncEvent(
             "ROLE_BUNDLE", bundle.getId(), "UPSERT_CLIENT_ROLE", payload, checksum, now));
   }
 
+  /** A newly created role is mirrored as a Keycloak client role before it is published. */
+  private void enqueueRoleDefinitionProjection(AuthorizationRoleBundle bundle, Instant now) {
+    saveSyncEvent(roleDefinitionProjectionEvent(bundle, now));
+  }
+
+  private AuthorizationKeycloakSyncEvent roleDefinitionProjectionEvent(
+      AuthorizationRoleBundle bundle, Instant now) {
+    Map<String, Object> payload = roleProjectionPayload(bundle);
+    String checksum =
+        sha256(
+            "ROLE_DEFINITION|"
+                + payload.get("roleCode")
+                + "|"
+                + payload.get("roleName")
+                + "|"
+                + payload.get("description"));
+    return new AuthorizationKeycloakSyncEvent(
+        "ROLE_BUNDLE", bundle.getId(), "UPSERT_CLIENT_ROLE", payload, checksum, now);
+  }
+
+  private Map<String, Object> roleProjectionPayload(AuthorizationRoleBundle bundle) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("roleCode", bundle.getCode());
+    payload.put("roleName", bundle.getName());
+    payload.put(
+        "description",
+        bundle.getDescription() == null ? bundle.getName() : bundle.getDescription());
+    return payload;
+  }
+
   private void enqueueAssignmentProjection(
+      AuthorizationAssignment assignment, String actionCode, Instant now) {
+    saveSyncEvent(assignmentProjectionEvent(assignment, actionCode, now));
+  }
+
+  private AuthorizationKeycloakSyncEvent assignmentProjectionEvent(
       AuthorizationAssignment assignment, String actionCode, Instant now) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("principalType", assignment.getPrincipalType().name());
@@ -715,19 +798,29 @@ public class AuthorizationGovernanceService {
     payload.put("roleCode", assignment.getRoleBundle().getCode());
     String checksum =
         sha256(assignment.getId() + ":" + actionCode + ":" + assignment.getStatus().name());
-    saveSyncEvent(
-        new AuthorizationKeycloakSyncEvent(
-            "ASSIGNMENT", assignment.getId(), actionCode, payload, checksum, now));
+    return new AuthorizationKeycloakSyncEvent(
+        "ASSIGNMENT", assignment.getId(), actionCode, payload, checksum, now);
   }
 
   private void saveSyncEvent(AuthorizationKeycloakSyncEvent event) {
-    syncEventRepository
-        .findByAggregateTypeAndAggregateIdAndActionCodeAndExpectedChecksum(
-            event.getAggregateType(),
-            event.getAggregateId(),
-            event.getActionCode(),
-            event.getExpectedChecksum())
-        .orElseGet(() -> syncEventRepository.save(event));
+    findExistingSyncEvent(event).orElseGet(() -> syncEventRepository.save(event));
+  }
+
+  /** Saves the event, or sends an identical earlier event to Keycloak again. */
+  private void requeueSyncEvent(AuthorizationKeycloakSyncEvent event, Instant now) {
+    findExistingSyncEvent(event)
+        .ifPresentOrElse(
+            existing -> existing.requestResynchronization(now),
+            () -> syncEventRepository.save(event));
+  }
+
+  private java.util.Optional<AuthorizationKeycloakSyncEvent> findExistingSyncEvent(
+      AuthorizationKeycloakSyncEvent event) {
+    return syncEventRepository.findByAggregateTypeAndAggregateIdAndActionCodeAndExpectedChecksum(
+        event.getAggregateType(),
+        event.getAggregateId(),
+        event.getActionCode(),
+        event.getExpectedChecksum());
   }
 
   private String definitionChecksum(UUID roleVersionId) {

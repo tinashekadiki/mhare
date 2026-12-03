@@ -186,8 +186,10 @@ class AuthorizationEffectiveAccessPostgresqlTest {
                     || userAssignment.id().equals(event.aggregateId())
                     || groupAssignment.id().equals(event.aggregateId()))
         .extracting(event -> event.actionCode())
-        // ADR-0023: publishing also projects the role's permissions as Keycloak composites.
+        // ADR-0023: creation projects the client role; publishing projects it again with its
+        // permissions as Keycloak composites.
         .containsExactlyInAnyOrder(
+            "UPSERT_CLIENT_ROLE",
             "UPSERT_CLIENT_ROLE",
             "SET_ROLE_PERMISSIONS",
             "ASSIGN_CLIENT_ROLE",

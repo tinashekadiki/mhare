@@ -111,6 +111,16 @@ public class AuthorizationKeycloakSyncEvent extends AuditableEntity {
     lastError = null;
   }
 
+  /** Sends this projection to Keycloak again, including one that already synchronized. */
+  public void requestResynchronization(Instant now) {
+    if ("PROCESSING".equals(status)) {
+      return;
+    }
+    status = "PENDING";
+    nextAttemptAt = java.util.Objects.requireNonNull(now);
+    lastError = null;
+  }
+
   public void scheduleRetry(Throwable throwable, Instant now) {
     attemptCount++;
     status = "FAILED";

@@ -54,7 +54,7 @@ Example goal: allow a Faculty Admissions officer to review institution-wide subm
 8. Select **Submit for approval**. Submission freezes that version.
 9. Sign in as a different authorization checker (or, with self-approval on, stay signed in), open **Approvals**, inspect the complete snapshot, and approve or reject it.
 
-Approval publishes version 1 and queues the `emhare-role-faculty-admissions` Keycloak client-role projection. To change the role later, select **Create next version**, edit the copied definition, and repeat submission and approval. Existing floating assignments follow the new published version; pinned assignments do not.
+Creating the role already queues the `emhare-role-faculty-admissions` Keycloak client role, with no permissions. Approval publishes version 1 and queues its permission composites. To change the role later, select **Create next version**, edit the copied definition, and repeat submission and approval. Existing floating assignments follow the new published version; pinned assignments do not.
 
 For registration operations, keep preparation and approval capabilities visibly separate even when roles are dynamically composed. Typical bundles are window preparer/checker, Finance-clearance policy preparer/checker, override requester/checker, amendment requester/checker, department transfer reviewer, faculty transfer approver, Registry credit evaluator, and Registry transfer executor. The owning service still rejects the original requester at every transfer stage and enforces stage order if an administrator mistakenly assigns both sides to the same person. A student-card officer normally combines `STUDENT_RECORDS_ID_CARD_MANAGE` with `DOCUMENTS_OFFICIAL_READ`, not the broader official-document management capability.
 
@@ -94,6 +94,8 @@ Use **Keycloak sync** for projection operations:
 - `SYNCED`: expected mapping was observed.
 - `FAILED`: inspect the error, repair connectivity/credentials/principal mapping, then select **Retry**.
 - `DRIFTED`: the application record and Keycloak mapping differ; confirm the application assignment is correct, then retry its projection. Do not edit application policy to match an unauthorised Keycloak change.
+
+Select **Sync to Keycloak** to send every permission, role, published role's permissions and active assignment to Keycloak again, for example after Keycloak was restored or a role was deleted there by hand. Access in eMhare does not change.
 
 To remove access, load the principal's assignments, select **Request revocation**, and have a different administrator approve it. Core ends application access and advances the permission epoch in the approval transaction, then queues removal of the Keycloak client role.
 

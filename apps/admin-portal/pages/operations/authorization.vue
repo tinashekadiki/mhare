@@ -739,6 +739,32 @@ async function synchronizeServiceManifests() {
   }
 }
 
+async function resynchronizeKeycloak() {
+  const confirmed = await confirmAction({
+    title: "Sync roles to Keycloak?",
+    text: "Every permission, role, published role's permissions and active assignment is sent to Keycloak again. Access in eMhare does not change.",
+    confirmButtonText: "Sync to Keycloak",
+  });
+  if (!confirmed) return;
+  operatingId.value = "keycloak-resync";
+  try {
+    const summary = await api.request<{
+      permissionRoles: number;
+      clientRoles: number;
+      publishedRoleComposites: number;
+      assignmentMappings: number;
+    }>("/api/core/authorization/keycloak-sync/resynchronize", { method: "POST" });
+    await showSuccess(
+      "Keycloak synchronization queued",
+      `${summary.clientRoles} roles, ${summary.permissionRoles} permissions and ${summary.assignmentMappings} assignments will be sent to Keycloak.`,
+    );
+    await loadWorkspace();
+  } catch (error) {
+    await showError("Keycloak synchronization could not be queued", api.errorMessage(error));
+  } finally {
+    operatingId.value = null;
+  }
+}
 async function retrySync(event: SyncEvent) {
   await perform(
     event.id,
@@ -1315,13 +1341,22 @@ function statusColour(status: string) {
         </div>
 
         <UCard v-if="activeDataset === 'sync'" :ui="{ body: 'p-0' }">
-          <div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Downstream projection</p>
-            <h2 class="mt-1 text-lg font-semibold">Keycloak synchronization and drift</h2>
-            <p class="mt-1 text-sm text-muted">
-              Application access remains authoritative. Durable events retry role and user/group
-              client-role projections without widening access when Keycloak is unavailable.
-            </p>
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
+            <div>
+              <p class="text-xs uppercase text-primary">Downstream projection</p>
+              <h2 class="mt-1 text-lg font-semibold">Keycloak synchronization and drift</h2>
+              <p class="mt-1 text-sm text-muted">
+                Application access remains authoritative. Durable events retry role and user/group
+                client-role projections without widening access when Keycloak is unavailable.
+              </p>
+            </div>
+            <UButton
+              label="Sync to Keycloak"
+              icon="i-lucide-refresh-cw"
+              color="primary"
+              :loading="operatingId === 'keycloak-resync'"
+              @click="resynchronizeKeycloak"
+            />
           </div>
           <EmharePaginatedCollection v-slot="{ items: paginatedSyncEvents }" :items="syncEvents"
             ><div class="divide-y divide-muted">
