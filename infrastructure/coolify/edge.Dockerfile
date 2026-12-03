@@ -45,4 +45,9 @@ COPY infrastructure/coolify/nginx.conf /etc/nginx/templates/default.conf.templat
 COPY --from=student-portal /workspace/apps/student-portal/.output/public/ /usr/share/nginx/html/mhare/
 COPY --from=applicant-portal /workspace/apps/applicant-portal/.output/public/ /usr/share/nginx/html/mhare/applicant/
 COPY --from=admin-portal /workspace/apps/admin-portal/.output/public/ /usr/share/nginx/html/mhare/staff/
+ARG EMHARE_SOURCE_REVISION
+ARG EMHARE_OIDC_ISSUER
+ARG EMHARE_WEB_CLIENT_ID=emhare-web
+LABEL org.opencontainers.image.revision="${EMHARE_SOURCE_REVISION}" zw.ac.uz.emhare.service="edge" \
+      zw.ac.uz.emhare.oidc-issuer="${EMHARE_OIDC_ISSUER}" zw.ac.uz.emhare.web-client-id="${EMHARE_WEB_CLIENT_ID}"
 EXPOSE 80

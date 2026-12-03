@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -24,6 +25,15 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_full_backend_build_shares_one_bounded_reactor(self):
+        recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
+        reactor = recipe.split("FROM workspace AS release-reactor\n", 1)[1].split("\nFROM ", 1)[0]
+        self.assertNotIn("ARG SERVICE", reactor)
+        self.assertIn("mvn -T 2 ", reactor)
+        self.assertIn("services/*/src/main/", reactor)
+        self.assertIn("COPY --from=release-reactor /workspace/services/${SERVICE}/target/", recipe)
+        self.assertEqual(recipe.count("apt-get update"), 1)
+
     def test_a_backend_image_only_compiles_its_service_and_required_libraries(self):
         recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
         self.assertIn("services/*/pom.xml", recipe)
@@ -96,6 +106,84 @@ class ReleaseBoundaries(unittest.TestCase):
 
 
 class GatedRolloutTest(unittest.TestCase):
+    def test_maintenance_response_is_reversible_and_scoped_to_emhare(self):
+        from gated_rollout import ingress
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vhosts.conf"
+            path.write_text("upstream emhare_release_edge { server 127.0.0.1:18083; }\n"
+                            "location /mhare/ { proxy_pass http://emhare_release_edge; }\n"
+                            "location /egate/ { proxy_pass http://other; }\n")
+            with patch("gated_rollout.INGRESS", path), patch("gated_rollout.command"):
+                ingress(18083, "test", maintenance=True)
+                self.assertIn('location /mhare/ { add_header Retry-After 30', path.read_text())
+                self.assertIn('location /egate/ { proxy_pass http://other; }', path.read_text())
+                ingress(18085, "test")
+                self.assertNotIn("return 503", path.read_text())
+                self.assertIn("server 127.0.0.1:18085", path.read_text())
+
+    def test_maintenance_requires_only_new_routable_workers_and_healthy_containers(self):
+        from maintenance_rollout import Maintenance
+        new = {"edge": "edge-new", "api-gateway": "gateway-new", "finance-service": "finance-new"}
+        release = Mock()
+        fleet = Maintenance(release, {"old": {}, "new": new})
+        def registry(finance):
+            return json.dumps({"applications": {"application": [
+                {"name": "API-GATEWAY", "instance": [{"instanceId": "gateway-new", "status": "UP"}]},
+                {"name": "FINANCE-SERVICE", "instance": [{"instanceId": item, "status": "UP"} for item in finance]}]}})
+        with patch("maintenance_rollout.docker", return_value="healthy\nhealthy"):
+            release.registry_request.return_value = registry(["finance-new", "finance-old"])
+            self.assertFalse(fleet.cohort_ready())
+            release.registry_request.return_value = registry(["finance-new"])
+            self.assertTrue(fleet.cohort_ready())
+        with patch("maintenance_rollout.docker", return_value="healthy\nstarting"):
+            self.assertFalse(fleet.cohort_ready())
+
+    def test_maintenance_failure_restores_previous_revision_at_every_phase(self):
+        from maintenance_rollout import run_maintenance
+        steps = ["prepare", "enter", "restart", "verify_candidates", "open", "observe", "commit"]
+        host = Mock()
+        run_maintenance(host)
+        self.assertEqual([call[0] for call in host.method_calls], [*steps, "retire"])
+        for failing in steps:
+            with self.subTest(failing=failing):
+                host = Mock()
+                getattr(host, failing).side_effect = RuntimeError(failing)
+                with self.assertRaises(RuntimeError):
+                    run_maintenance(host)
+                host.recover.assert_called_once()
+                host.retire.assert_not_called()
+
+    def test_prebuilt_release_checks_every_image_before_accepting_the_set(self):
+        revision = "a" * 40
+        release = Release.__new__(Release)
+        release.revision = revision
+        release.images = {}
+        portal_settings = {"EMHARE_OIDC_ISSUER": "https://issuer.test/realm", "EMHARE_WEB_CLIENT_ID": "test-web"}
+        release.definition = Mock(return_value={"build": {"args": portal_settings}})
+        service = "finance-service"
+        def image_metadata(tag):
+            component = tag.removeprefix(f"emhare-test-{revision}-").removesuffix(":latest")
+            return {"Id": "sha256:" + ("1" if component == service else "2") * 64,
+                    "Config": {"Labels": {"org.opencontainers.image.revision": revision,
+                        "zw.ac.uz.emhare.service": component,
+                        "zw.ac.uz.emhare.oidc-issuer": portal_settings["EMHARE_OIDC_ISSUER"],
+                        "zw.ac.uz.emhare.web-client-id": portal_settings["EMHARE_WEB_CLIENT_ID"]}}}
+        with patch("gated_rollout.inspect_image", side_effect=image_metadata):
+            self.assertEqual(release.use_prebuilt([service, "edge"]),
+                             {service: "sha256:" + "1" * 64, "edge": "sha256:" + "2" * 64})
+        for label in ("org.opencontainers.image.revision", "zw.ac.uz.emhare.service",
+                      "zw.ac.uz.emhare.oidc-issuer", "zw.ac.uz.emhare.web-client-id"):
+            with self.subTest(label=label):
+                release.images.clear()
+                def incorrect_edge(tag):
+                    record = image_metadata(tag)
+                    if tag.endswith("-edge:latest"):
+                        record["Config"]["Labels"][label] = "incorrect"
+                    return record
+                with patch("gated_rollout.inspect_image", side_effect=incorrect_edge), self.assertRaises(ValueError):
+                    release.use_prebuilt([service, "edge"])
+                self.assertEqual(release.images, {})
+
     def test_replacements_keep_the_manifest_health_checks(self):
         for kind, service in (("backend", "api-gateway"), ("edge", "edge")):
             check = render(kind)["services"][service]["healthcheck"]

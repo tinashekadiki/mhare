@@ -53,6 +53,10 @@ def inspect(name):
     return json.loads(docker("inspect", name))[0]
 
 
+def inspect_image(tag):
+    return json.loads(docker("image", "inspect", tag))[0]
+
+
 def env_of(container):
     return dict(value.split("=", 1) for value in inspect(container)["Config"]["Env"] if "=" in value)
 
@@ -66,8 +70,9 @@ def remove_helper(name):
         docker("rm", "-f", name)
 
 
-def run_container(name, image, environment, options=(), args=()):
-    docker("run", "-d", "--name", name, "--network", NETWORK, *options,
+def run_container(name, image, environment, options=(), args=(), create_only=False):
+    action = ("create",) if create_only else ("run", "-d")
+    docker(*action, "--name", name, "--network", NETWORK, *options,
            *(flag for key in environment for flag in ("--env", key)), image, *args,
            env={**os.environ, **environment})
 
@@ -121,7 +126,7 @@ def active_port():
     return int(matches[0])
 
 
-def ingress(port, token):
+def ingress(port, token, maintenance=False):
     old = INGRESS.read_text()
     # Only the existing eMhare location is changed. nginx reload drains its old workers.
     marker = "# eMhare gated rollout\n"
@@ -133,6 +138,13 @@ def ingress(port, token):
         config = config.replace("proxy_pass http://emhare_release_edge;", "proxy_pass http://$emhare_release_target;")
         config = (marker + "map $http_x_emhare_rollout $emhare_release_target {\n"
                   + f"    default emhare_release_edge;\n    ~^{token}$ 127.0.0.1:{PROBE_PORT};\n}}\n" + config)
+    proxy = "proxy_pass http://$emhare_release_target;"
+    pause = 'add_header Retry-After 30 always; return 503 "eMhare TEST is updating. Please retry shortly."; # eMhare maintenance\n'
+    config = config.replace(pause, "")
+    if maintenance:
+        if config.count(proxy) != 1:
+            raise RuntimeError("Expected a single eMhare proxy location for maintenance")
+        config = config.replace(proxy, pause + proxy)
     if config == old:
         return
     mode = INGRESS.stat().st_mode & 0o777
@@ -299,6 +311,23 @@ class Release:
             self.compose("edge", "build", "edge")
         images = {service: docker("image", "inspect", "-f", "{{.Id}}", "emhare-release-build-" + service)
                   for service in services}
+        self.images.update(images)
+        return images
+
+    def use_prebuilt(self, services):
+        images = {}
+        for service in services:
+            tag = f"emhare-test-{self.revision}-{service}:latest"
+            image = inspect_image(tag)
+            expected = {"org.opencontainers.image.revision": self.revision, "zw.ac.uz.emhare.service": service}
+            if service == "edge":
+                settings = self.definition(service)["build"]["args"]
+                expected.update({"zw.ac.uz.emhare.oidc-issuer": settings["EMHARE_OIDC_ISSUER"],
+                                 "zw.ac.uz.emhare.web-client-id": settings["EMHARE_WEB_CLIENT_ID"]})
+            labels = image["Config"].get("Labels") or {}
+            if any(labels.get(key) != value for key, value in expected.items()):
+                raise ValueError("Prebuilt image metadata does not match the Test release: " + tag)
+            images[service] = image["Id"]
         self.images.update(images)
         return images
 
@@ -491,6 +520,8 @@ def main():
     parser.add_argument("--bootstrap-base", help="Verified deployed commit on initial ownership transfer")
     parser.add_argument("--service", action="append", default=[], help="Also rehearse this service")
     parser.add_argument("--recover-only", action="store_true", help="Restore a pending batch without continuing deployment")
+    parser.add_argument("--prebuilt", action="store_true", help="Use locally imported College images for this revision")
+    parser.add_argument("--maintenance", action="store_true", help="Coordinated full-fleet TEST restart from prebuilt images")
     args = parser.parse_args()
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:
@@ -517,6 +548,10 @@ def main():
                 release.journal = None
             else:
                 release.restore()
+        maintenance_journal = STATE / "maintenance.json"
+        if maintenance_journal.exists():
+            from maintenance_rollout import Maintenance
+            Maintenance(release, json.loads(maintenance_journal.read_text())).recover()
         release.check_live()
         if args.recover_only:
             return
@@ -544,12 +579,23 @@ def main():
             if service not in services:
                 services.append(service)
         todo = [service for service in services if state["completed"].get(service) != revision]
+        if args.maintenance and todo:
+            from maintenance_rollout import Maintenance, run_maintenance
+            fleet = sorted({*service_names, "edge"})
+            release.use_prebuilt(fleet)
+            run_maintenance(Maintenance.plan(release, fleet))
+            print("Verified release " + revision, flush=True)
+            return
         thread = threading.Thread(target=release.watch, daemon=True)
         thread.start()
         try:
             if todo:
-                print("Building " + ", ".join(todo), flush=True)
-                release.build(todo)
+                if args.prebuilt:
+                    print("Checking prebuilt images for " + ", ".join(todo), flush=True)
+                    release.use_prebuilt(todo)
+                else:
+                    print("Building " + ", ".join(todo), flush=True)
+                    release.build(todo)
                 ingress(active_port(), release.token)
                 discovery = docker("ps", "-q", "--filter", "network=" + NETWORK, "--filter", "name=discovery-server").splitlines()
                 if len(discovery) != 1:

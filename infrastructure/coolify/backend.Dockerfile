@@ -28,10 +28,22 @@ COPY services/${SERVICE}/src/main/ services/${SERVICE}/src/main/
 RUN --mount=type=cache,target=/root/.m2,sharing=shared \
     mvn -Dmaven.repo.local.tail=/opt/emhare-libraries -pl services/${SERVICE} package
 
-FROM eclipse-temurin:21-jre
+FROM workspace AS release-reactor
+COPY --parents libraries/*/src/main/ services/*/src/main/ ./
+ENV MAVEN_OPTS="-Xmx1024m -XX:ActiveProcessorCount=2"
+RUN --mount=type=cache,target=/root/.m2,sharing=shared mvn -T 2 package
+
+FROM eclipse-temurin:21-jre AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ARG SERVICE
 WORKDIR /app
-COPY --from=build /workspace/services/${SERVICE}/target/${SERVICE}-*.jar /app/service.jar
+ARG EMHARE_SOURCE_REVISION
+LABEL org.opencontainers.image.revision="${EMHARE_SOURCE_REVISION}" zw.ac.uz.emhare.service="${SERVICE}"
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/service.jar"]
+
+FROM runtime AS reactor-service
+COPY --from=release-reactor /workspace/services/${SERVICE}/target/${SERVICE}-*.jar /app/service.jar
+
+FROM runtime AS single-service
+COPY --from=build /workspace/services/${SERVICE}/target/${SERVICE}-*.jar /app/service.jar
