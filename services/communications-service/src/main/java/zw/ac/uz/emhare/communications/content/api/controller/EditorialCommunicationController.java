@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.CategoryRequest;
@@ -45,6 +46,7 @@ import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.C
 /** Searchable editorial queue and governed Communications actions. @author Tinashe K */
 @Validated
 @RestController
+@PermissionGroup(code = "COMMUNICATIONS_EDITORIAL", name = "Editorial communications")
 @RequestMapping("/api/communications/editorial")
 public class EditorialCommunicationController {
 

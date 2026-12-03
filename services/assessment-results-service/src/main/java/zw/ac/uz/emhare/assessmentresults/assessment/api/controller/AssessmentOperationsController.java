@@ -13,6 +13,7 @@ import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentRequests
 import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentResponses.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -20,6 +21,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ASSESSMENT_RESULTS_OPERATIONS", name = "Assessment operations")
 @RequestMapping("/api/assessment-results")
 public class AssessmentOperationsController {
   private static final String ACADEMIC_OPERATIONS =

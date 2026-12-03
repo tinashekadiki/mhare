@@ -6,12 +6,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.documentsreporting.document.OfferLetterExportService;
 import zw.ac.uz.emhare.documentsreporting.document.OfferLetterExportService.Preview;
 
 /** Staff preview count and deterministic published offer-letter exports. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "DOCUMENTS_OFFER_LETTERS", name = "Offer letters")
 @RequestMapping("/api/documents/offer-letters")
 public class OfferLetterExportController {
   private final OfferLetterExportService exportService;

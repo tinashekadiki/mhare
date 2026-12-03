@@ -16,6 +16,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -58,9 +59,10 @@ public class PermissionManifestScanner {
     handlerMappings
         .orderedStream()
         .flatMap(mapping -> mapping.getHandlerMethods().values().stream())
-        .map(HandlerMethod::getMethod)
-        .sorted(Comparator.comparing(Method::toGenericString))
-        .forEach(method -> collect(method, permissions));
+        .sorted(
+            Comparator.comparing((HandlerMethod handler) -> handler.getMethod().toGenericString()))
+        .forEach(
+            handler -> collect(handler.getMethod(), group(handler.getBeanType()), permissions));
     // A service publishes only the permissions it owns; Core rejects codes owned by others.
     permissions.keySet().removeIf(code -> codePrefixes.stream().noneMatch(code::startsWith));
     List<PermissionManifest.Permission> sorted = new ArrayList<>(permissions.values());
@@ -68,7 +70,52 @@ public class PermissionManifestScanner {
     return new PermissionManifest(serviceCode, version(sorted), complete, List.copyOf(sorted));
   }
 
+  /** The controller's {@link PermissionGroup}, or null when it has none. */
+  static PermissionManifest.Group group(Class<?> controller) {
+    PermissionGroup group =
+        AnnotatedElementUtils.findMergedAnnotation(
+            ClassUtils.getUserClass(controller), PermissionGroup.class);
+    return group == null ? null : new PermissionManifest.Group(group.code(), group.name());
+  }
+
   static void collect(Method method, Map<String, PermissionManifest.Permission> permissions) {
+    collect(method, null, permissions);
+  }
+
+  /** Adds the method's permissions, each tagged with the controller's group. */
+  static void collect(
+      Method method,
+      PermissionManifest.Group group,
+      Map<String, PermissionManifest.Permission> permissions) {
+    Map<String, PermissionManifest.Permission> declared = new LinkedHashMap<>();
+    declared(method, declared);
+    declared.forEach(
+        (code, permission) -> {
+          PermissionManifest.Permission known = permissions.putIfAbsent(code, permission);
+          PermissionManifest.Permission current = known == null ? permission : known;
+          permissions.put(code, withGroup(current, group));
+        });
+  }
+
+  private static PermissionManifest.Permission withGroup(
+      PermissionManifest.Permission permission, PermissionManifest.Group group) {
+    if (group == null || permission.groups().contains(group)) {
+      return permission;
+    }
+    List<PermissionManifest.Group> groups = new ArrayList<>(permission.groups());
+    groups.add(group);
+    groups.sort(Comparator.comparing(PermissionManifest.Group::code));
+    return new PermissionManifest.Permission(
+        permission.code(),
+        permission.name(),
+        permission.description(),
+        permission.riskLevel(),
+        permission.allowedScopeTypes(),
+        groups);
+  }
+
+  private static void declared(
+      Method method, Map<String, PermissionManifest.Permission> permissions) {
     RequiresPermission required =
         AnnotatedElementUtils.findMergedAnnotation(method, RequiresPermission.class);
     if (required != null) {
@@ -115,8 +162,12 @@ public class PermissionManifestScanner {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       for (PermissionManifest.Permission permission : permissions) {
         digest.update(
-            (permission.code() + "|" + permission.name() + "|" + permission.riskLevel() + "\n")
+            (permission.code() + "|" + permission.name() + "|" + permission.riskLevel())
                 .getBytes(StandardCharsets.UTF_8));
+        for (PermissionManifest.Group group : permission.groups()) {
+          digest.update(("|" + group.code() + "=" + group.name()).getBytes(StandardCharsets.UTF_8));
+        }
+        digest.update("\n".getBytes(StandardCharsets.UTF_8));
       }
       return "scan-" + HexFormat.of().formatHex(digest.digest()).substring(0, 16);
     } catch (NoSuchAlgorithmException exception) {

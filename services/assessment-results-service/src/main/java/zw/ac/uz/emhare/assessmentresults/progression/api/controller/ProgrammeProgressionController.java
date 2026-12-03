@@ -19,6 +19,7 @@ import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionRespon
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionResponses.RosterSummary;
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionResponses.RuleSetSummary;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -26,6 +27,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ASSESSMENT_RESULTS_PROGRESSION", name = "Programme progression")
 @RequestMapping("/api/results/progression")
 public class ProgrammeProgressionController {
 

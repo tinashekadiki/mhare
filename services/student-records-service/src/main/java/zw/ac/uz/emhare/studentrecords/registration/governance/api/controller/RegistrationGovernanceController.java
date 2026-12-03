@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
@@ -29,6 +30,7 @@ import zw.ac.uz.emhare.studentrecords.registration.governance.api.model.Registra
 
 /** Administrative registration policy and override workspace API. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_REGISTRATION_GOVERNANCE", name = "Registration governance")
 @RequestMapping("/api/student-records/registration-governance")
 public class RegistrationGovernanceController {
   private static final String WINDOW_MANAGE =

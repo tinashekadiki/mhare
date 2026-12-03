@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.ScopedPermission;
@@ -35,6 +36,7 @@ import zw.ac.uz.emhare.coreidentity.workflow.application.command.WorkflowDecisio
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "CORE_WORKFLOWS", name = "Workflows")
 @RequestMapping("/api/core/workflows")
 public class WorkflowController {
 

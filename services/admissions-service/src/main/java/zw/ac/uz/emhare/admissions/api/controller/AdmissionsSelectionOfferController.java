@@ -25,6 +25,7 @@ import zw.ac.uz.emhare.admissions.application.SelectionRoundSummary;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
@@ -33,6 +34,7 @@ import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_SELECTION_AND_OFFERS", name = "Selection and offers")
 @RequestMapping("/api/admissions")
 public class AdmissionsSelectionOfferController {
 

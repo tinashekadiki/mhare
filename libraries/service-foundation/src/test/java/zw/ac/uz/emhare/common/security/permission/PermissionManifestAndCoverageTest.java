@@ -3,7 +3,9 @@ package zw.ac.uz.emhare.common.security.permission;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Method;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -61,7 +63,48 @@ class PermissionManifestAndCoverageTest {
                 + " @SelfServiceEndpoint, or @PublicEndpoint.");
   }
 
+  @Test
+  void manifestTagsEachPermissionWithEveryControllerGroupThatUsesIt() throws Exception {
+    Map<String, PermissionManifest.Permission> permissions = new LinkedHashMap<>();
+    for (Class<?> controller : List.of(Annotated.class, SharedReader.class)) {
+      PermissionManifest.Group group = PermissionManifestScanner.group(controller);
+      for (Method method : controller.getDeclaredMethods()) {
+        PermissionManifestScanner.collect(method, group, permissions);
+      }
+    }
+
+    PermissionManifest.Group structures =
+        new PermissionManifest.Group("FINANCE_FEE_STRUCTURES", "Fee structures");
+    PermissionManifest.Group reports =
+        new PermissionManifest.Group("FINANCE_REPORTS", "Finance reports");
+    assertThat(permissions.get("FINANCE_FEE_STRUCTURE_READ").groups())
+        .containsExactly(structures, reports);
+    assertThat(permissions.get("FINANCE_FEE_STRUCTURE_CREATE").groups())
+        .containsExactly(structures);
+    assertThat(permissions.get("FINANCE_FEE_STRUCTURE_READ").name())
+        .isEqualTo("View fee structures");
+  }
+
+  @Test
+  void groupCoverageRequiresAWellFormedGroupOnAssignableControllers() {
+    Map<String, String> names = new HashMap<>();
+    assertThat(PermissionCoverageInspector.groupViolations(Annotated.class, "FINANCE", names))
+        .isEmpty();
+    assertThat(PermissionCoverageInspector.groupViolations(Ungrouped.class, "FINANCE", names))
+        .containsExactly(
+            "Ungrouped: add @PermissionGroup so its permissions can be assigned together.");
+    assertThat(PermissionCoverageInspector.groupViolations(PublicOnly.class, "FINANCE", names))
+        .isEmpty();
+    assertThat(PermissionCoverageInspector.groupViolations(ForeignGroup.class, "FINANCE", names))
+        .containsExactly(
+            "ForeignGroup: @PermissionGroup code ADMISSIONS_THINGS must start with FINANCE_.");
+    assertThat(PermissionCoverageInspector.groupViolations(Renamed.class, "FINANCE", names))
+        .containsExactly(
+            "Renamed: @PermissionGroup FINANCE_FEE_STRUCTURES is named \"Fee structures\" elsewhere.");
+  }
+
   @RestController
+  @PermissionGroup(code = "FINANCE_FEE_STRUCTURES", name = "Fee structures")
   static class Annotated {
     @GetMapping("/structures")
     @RequiresPermission(value = "FINANCE_FEE_STRUCTURE_READ", name = "View fee structures")
@@ -92,6 +135,44 @@ class PermissionManifestAndCoverageTest {
     void published() {}
 
     void notAnEndpoint() {}
+  }
+
+  @RestController
+  @PermissionGroup(code = "FINANCE_REPORTS", name = "Finance reports")
+  static class SharedReader {
+    @GetMapping("/reports/structures")
+    @RequiresPermission(value = "FINANCE_FEE_STRUCTURE_READ", name = "View fee structures")
+    void structures() {}
+  }
+
+  @RestController
+  static class Ungrouped {
+    @GetMapping("/ungrouped")
+    @RequiresPermission(value = "FINANCE_THING_READ", name = "View things")
+    void list() {}
+  }
+
+  @RestController
+  static class PublicOnly {
+    @GetMapping("/open")
+    @PublicEndpoint("Published content")
+    void open() {}
+  }
+
+  @RestController
+  @PermissionGroup(code = "ADMISSIONS_THINGS", name = "Things")
+  static class ForeignGroup {
+    @GetMapping("/foreign")
+    @RequiresPermission(value = "FINANCE_THING_READ", name = "View things")
+    void list() {}
+  }
+
+  @RestController
+  @PermissionGroup(code = "FINANCE_FEE_STRUCTURES", name = "Structures")
+  static class Renamed {
+    @GetMapping("/renamed")
+    @RequiresPermission(value = "FINANCE_FEE_STRUCTURE_READ", name = "View fee structures")
+    void list() {}
   }
 
   @RestController

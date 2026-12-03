@@ -35,6 +35,25 @@ Viewing, preparing, and approving are separate permissions (for example `FINANCE
 
 `PermissionCoverageInspector` runs in each converted service's tests and fails the build when a handler method makes no decision or a class-level `@PreAuthorize` remains.
 
+### Every permission belongs to a controller group and a service
+
+Every handler method is tied to a permission. `@PublicEndpoint` and `@SelfServiceEndpoint` are the only exceptions: no role can grant them, so they have no assignable permission. Every assignable permission has a two-level home that administrators use when assigning it:
+
+| Level | Source | Example |
+| --- | --- | --- |
+| Service | The manifest's service code (`emhare.permissions.service-code`, or the application name) | `FINANCE` |
+| Controller group | A class-level `@PermissionGroup(code, name)` on the controller | `FINANCE_FEE_STRUCTURES`, "Fee structures" |
+
+`@PermissionGroup` is a label, not an authorization decision, so it is allowed at class level. Only a class-level `@PreAuthorize` is forbidden. Group codes start with the service's permission code prefix (for example `FINANCE_`, `ACADEMIC_`, `EXAMS_`). Two controllers may share a group when they serve the same resource, and then use the same name.
+
+A permission belongs to every group whose controller uses it. Permissions are often shared (for example `ADMISSIONS_APPLICATION_REVIEW` guards seven Admissions controllers), so a "one permission, one group" rule would collapse a service into a single group; selecting a group instead gives a role everything that controller needs. A service publishes groups only for the permissions it owns. A controller that reuses another service's permission does not add that permission to its own group.
+
+The manifest publishes each permission with its groups (code and name), and the manifest version changes when groups change. Core stores them on the capability (`permission_groups`, migration V17). "Roles and access" lists each capability's groups, and the role editor adds a whole service or one of its groups under a chosen scope. Permissions that cannot be bound to that scope are left out and reported, and permissions the role already holds are not duplicated.
+
+Selecting a group copies its current permissions into the role version; it is not a standing grant. Permissions added to the group later are not granted until an administrator publishes a new role version, which keeps every grant visible in a published, approved version (ADR-0021). Re-adding the group to a new version picks up only the permissions the role does not hold yet. Flagging roles automatically when a group grows is deferred: many roles hold part of a group on purpose (for example only its reads), so a simple "partly held" check would be noisy.
+
+`PermissionCoverageInspector` also fails the build when a controller with an assignable permission has no `@PermissionGroup`, when a group code is malformed or lacks the service prefix, or when one group code carries two names.
+
 ### Services publish their permissions automatically
 
 At runtime each service builds its manifest from its annotations and serves it at `/internal/authorization/permission-manifest` (not routed by the gateway). Core collects every running service's manifest through service discovery on startup, every five minutes, and on demand from "Sync service manifests". A new annotated method therefore becomes assignable without a deployment step.
@@ -73,6 +92,8 @@ Core Identity remains the policy authority (ADR-0021): it computes the map and e
 - Core answers other services with grants at any scope (their former guards did, and they filter records by scope); Core's own checks count institution-wide grants only. Suspended users receive no permissions.
 - The admin portal shows a menu page only when the user holds the permissions behind its data (Core, Finance and Admissions pages have page-level rules; other modules use their group rule).
 - `ADMISSIONS_OFFER_APPROVE` and `ADMISSIONS_OFFER_DISPATCH` were never enforced by any endpoint and are retired from the catalogue by the Admissions manifest.
+- Core migration V16 publishes starter staff roles built from these permissions. Each role has its own area plus reads of the areas it works with, and Executive Viewer has every read permission. It only adds grants, and assignments move to the new versions. Administrators own the roles from then on. The migration selects permissions by code pattern as the catalogue stood when it ran, so later permissions join a role only through a new role version.
+- Controller groups: `@PermissionGroup` in `libraries/service-foundation`, groups in the manifest and coverage inspector, Core migration V17 adding `permission_groups` to `authorization_capabilities` (and its audit table), all 55 controllers with assignable permissions annotated, and group selection in "Roles and access". Groups appear in Core after the next manifest collection.
 
 ### Keycloak checklist for shared environments
 
@@ -85,10 +106,12 @@ Core Identity remains the policy authority (ADR-0021): it computes the map and e
 - Library tests: templated enforcement, manifest scanning, role expansion and fallback, fail-closed resolution, coverage inspection.
 - Core tests: incomplete manifests are not registered, self-approval only when enabled, permission-role and composite projection, strict maker-checker when disabled.
 - Finance tests: every endpoint declares a permission; fee-structure read, create, and approve are separate.
+- Coverage inspector tests: an assignable controller with no group, a group without the service prefix, and one group code with two names each fail the build. Manifest tests: a shared permission carries every group that uses it. Core tests: groups are stored and returned (PostgreSQL). Admin portal tests: adding a group skips incompatible scopes and existing grants.
 
 ## Revision history
 
 | Version | Date | Changed by | Changes |
 | --- | --- | --- | --- |
+| 1.2 | 2026-12-03 | Tinashe K | Every method tied to a permission; permissions grouped by controller (`@PermissionGroup`, a permission may sit in several groups) and service for assignment; group selection is a snapshot, not a standing grant; V16 starter staff roles and V17 group storage recorded. |
 | 1.1 | 2026-12-01 | Tinashe D | All services converted; V14 cut-over; scope behaviour for Core versus other services; page-level menu rules for Admissions. |
 | 1.0 | 2026-12-01 | Tinashe D | Initial decision; Finance converted as the first service. |

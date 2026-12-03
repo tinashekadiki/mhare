@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -60,6 +61,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.application.command.UpsertLookupSetComm
 import zw.ac.uz.emhare.coreidentity.rbac.application.command.UpsertLookupValueCommand;
 
 @RestController
+@PermissionGroup(code = "CORE_ADMINISTRATION", name = "Core administration")
 @RequestMapping("/api/core")
 public class CoreIdentityController {
 

@@ -7,7 +7,10 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -45,6 +48,10 @@ public class AuthorizationCapability extends AuditableEntity {
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "allowed_scope_types", nullable = false, columnDefinition = "jsonb")
   private Set<String> allowedScopeTypes;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "permission_groups", nullable = false, columnDefinition = "jsonb")
+  private List<AuthorizationPermissionGroup> permissionGroups = new ArrayList<>();
 
   @Column(name = "manifest_version", nullable = false, length = 80)
   private String manifestVersion;
@@ -102,6 +109,18 @@ public class AuthorizationCapability extends AuditableEntity {
     manifestVersion = requireText(newManifestVersion, "Capability manifest version");
     assignable = newAssignable;
     registeredAt = now;
+  }
+
+  /** Replaces the controller groups the capability is assigned from, sorted by code. */
+  public void assignGroups(List<AuthorizationPermissionGroup> groups) {
+    List<AuthorizationPermissionGroup> sorted =
+        new ArrayList<>(new LinkedHashSet<>(groups == null ? List.of() : groups));
+    sorted.sort(Comparator.comparing(AuthorizationPermissionGroup::code));
+    permissionGroups = sorted;
+  }
+
+  public List<AuthorizationPermissionGroup> getPermissionGroups() {
+    return permissionGroups == null ? List.of() : List.copyOf(permissionGroups);
   }
 
   public boolean allows(AuthorizationScopeType scopeType) {

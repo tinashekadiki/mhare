@@ -22,6 +22,7 @@ import zw.ac.uz.emhare.common.security.permission.PermissionManifestController;
 import zw.ac.uz.emhare.common.security.permission.PermissionManifestScanner;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityDefinition;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityManifestCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
 
@@ -136,7 +137,10 @@ public class PermissionManifestCollector {
         permission.name(),
         permission.description(),
         AuthorizationRiskLevel.valueOf(permission.riskLevel()),
-        scopes);
+        scopes,
+        permission.groups().stream()
+            .map(group -> new AuthorizationPermissionGroup(group.code(), group.name()))
+            .toList());
   }
 
   /**

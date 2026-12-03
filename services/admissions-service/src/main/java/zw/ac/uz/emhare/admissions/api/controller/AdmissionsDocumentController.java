@@ -19,6 +19,7 @@ import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.AcademicUn
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRegister;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.DocumentRequirementSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -28,6 +29,7 @@ import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_DOCUMENTS", name = "Admissions documents")
 @RequestMapping("/api/admissions")
 public class AdmissionsDocumentController {
   private final AdmissionsDocumentService documentService;

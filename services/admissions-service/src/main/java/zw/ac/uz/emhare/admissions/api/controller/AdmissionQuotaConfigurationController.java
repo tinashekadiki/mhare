@@ -14,6 +14,7 @@ import zw.ac.uz.emhare.admissions.api.model.ConfigureAdmissionQuotasRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionQuotaConfigurationService;
 import zw.ac.uz.emhare.admissions.application.AdmissionQuotaSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -21,6 +22,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_PROGRAMME_QUOTAS", name = "Programme quotas")
 @RequestMapping("/api/admissions/intakes/{intakeId}/programme-quotas")
 public class AdmissionQuotaConfigurationController {
   private final AdmissionQuotaConfigurationService service;

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.coreidentity.api.model.SynchronizeOfficialNameRequest;
 import zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService;
 import zw.ac.uz.emhare.coreidentity.rbac.OfficialNameSynchronizationService;
@@ -19,6 +20,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.OfficialNameSynchronizationService.Offi
 
 /** Governs evidence-backed name synchronization into Core and Keycloak. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "CORE_USERS", name = "Users")
 @RequestMapping("/api/core/users")
 public class OfficialNameSynchronizationController {
 

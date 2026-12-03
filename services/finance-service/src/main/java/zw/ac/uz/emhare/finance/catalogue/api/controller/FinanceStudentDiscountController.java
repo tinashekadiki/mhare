@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.catalogue.*;
@@ -23,6 +24,7 @@ import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceStudentDiscountApiMode
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "FINANCE_STUDENT_DISCOUNTS", name = "Student discounts")
 @RequestMapping("/api/finance/student-discounts")
 public class FinanceStudentDiscountController {
   private final GovernedFinanceStudentDiscountService service;

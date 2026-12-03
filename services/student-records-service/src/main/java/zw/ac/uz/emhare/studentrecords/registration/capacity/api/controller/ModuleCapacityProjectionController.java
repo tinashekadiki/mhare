@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.capacity.ModuleCapacityService;
@@ -13,6 +14,7 @@ import zw.ac.uz.emhare.studentrecords.registration.capacity.ModuleCapacityServic
  * Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_PROJECTIONS", name = "Registration projections")
 @RequestMapping("/api/student-records/registration-capacities")
 public class ModuleCapacityProjectionController {
   private final ModuleCapacityService service;

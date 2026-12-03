@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.clearance.StudentFinancialClearanceService;
@@ -24,6 +25,7 @@ import zw.ac.uz.emhare.finance.clearance.StudentFinancialClearanceService.Policy
 
 /** Admin API for Finance-owned registration-clearance policies. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "FINANCE_CLEARANCE_POLICIES", name = "Clearance policies")
 @RequestMapping("/api/finance/registration-clearance-policies")
 public class StudentFinancialClearanceController {
   private final StudentFinancialClearanceService service;

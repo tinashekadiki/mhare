@@ -169,6 +169,7 @@ beforeEach(() => {
           description: "Review institution applications.",
           riskLevel: "ELEVATED",
           allowedScopeTypes: ["INSTITUTION"],
+          groups: [{ code: "ADMISSIONS_APPLICATIONS", name: "Applications" }],
           manifestVersion: "2026.09.01",
           assignable: true,
         },
@@ -180,6 +181,10 @@ beforeEach(() => {
           description: "Recommend within the bound academic unit.",
           riskLevel: "ELEVATED",
           allowedScopeTypes: ["ACADEMIC_UNIT"],
+          groups: [
+            { code: "ADMISSIONS_APPLICATIONS", name: "Applications" },
+            { code: "ADMISSIONS_ACADEMIC_REVIEWS", name: "Academic reviews" },
+          ],
           manifestVersion: "2026.09.01",
           assignable: true,
         },
@@ -191,6 +196,7 @@ beforeEach(() => {
           description: "Approve final selection outcomes.",
           riskLevel: "CRITICAL",
           allowedScopeTypes: ["INSTITUTION"],
+          groups: [{ code: "ADMISSIONS_ACADEMIC_REVIEWS", name: "Academic reviews" }],
           manifestVersion: "2026.09.01",
           assignable: true,
         },
@@ -365,6 +371,47 @@ describe("Authorization governance workspace", () => {
     expect(request).toHaveBeenCalledWith("/api/core/authorization/role-versions/version-2/submit", {
       method: "POST",
     });
+  });
+
+  it("adds a whole permission group to a draft role, skipping incompatible scopes", async () => {
+    await renderPage();
+    await clickButton(wrapper, "Capability catalogue");
+    expect(wrapper.text()).toContain("Academic reviews");
+    await clickButton(wrapper, "Create role bundle");
+    await setField(wrapper, "Role code", "applications-reader");
+    await setField(wrapper, "Role name", "Applications reader");
+    await setField(wrapper, "Change summary", "Grant the applications group");
+    await clickButton(wrapper, "Add group permissions");
+    expect(showError).toHaveBeenCalledWith("Choose what to add", expect.any(String));
+
+    await setField(wrapper, "Service", "ADMISSIONS");
+    expect(wrapper.text()).toContain("Applications · 2 permissions");
+    await setField(wrapper, "Permission group", "ADMISSIONS_APPLICATIONS");
+    await setField(wrapper, "Scope for added permissions", "institution");
+    await clickButton(wrapper, "Add group permissions");
+    expect(showSuccess).toHaveBeenCalledWith(
+      "1 permission added",
+      expect.stringContaining("cannot be bound to a institution scope"),
+    );
+
+    await clickButton(wrapper, "Add group permissions");
+    expect(showSuccess).toHaveBeenLastCalledWith(
+      "0 permissions added",
+      expect.stringContaining("1 were already in this role."),
+    );
+    await wrapper.get("#authorization-role-form").trigger("submit");
+    await flushPromises();
+    expect(request).toHaveBeenCalledWith(
+      "/api/core/authorization/roles",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({
+          grants: [
+            { capabilityCode: "ADMISSIONS_APPLICATION_REVIEW", scopeSlotKey: "institution" },
+          ],
+        }),
+      }),
+    );
   });
 
   it("validates incomplete role definitions before calling the API", async () => {

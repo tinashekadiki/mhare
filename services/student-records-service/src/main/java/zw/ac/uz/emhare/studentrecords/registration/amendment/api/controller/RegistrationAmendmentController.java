@@ -10,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.amendment.*;
@@ -18,6 +19,7 @@ import zw.ac.uz.emhare.studentrecords.registration.amendment.*;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_REGISTRATION_AMENDMENTS", name = "Registration amendments")
 @RequestMapping("/api/student-records/registration-amendments")
 public class RegistrationAmendmentController {
   private final RegistrationAmendmentService service;

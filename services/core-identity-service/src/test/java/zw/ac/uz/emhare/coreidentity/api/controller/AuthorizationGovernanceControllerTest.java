@@ -43,6 +43,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.application.command.Authorizat
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateAssignmentCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
@@ -97,6 +98,7 @@ class AuthorizationGovernanceControllerTest {
             "Review assigned applications.",
             "ELEVATED",
             Set.of("ACADEMIC_UNIT"),
+            List.of(new AuthorizationPermissionGroup("ADMISSIONS_APPLICATIONS", "Applications")),
             "2026.09.01",
             true,
             Instant.parse("2026-09-01T08:00:00Z"));

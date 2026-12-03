@@ -20,9 +20,11 @@ type Capability = {
   description: string;
   riskLevel: string;
   allowedScopeTypes: ScopeType[];
+  groups?: PermissionGroup[];
   manifestVersion: string;
   assignable: boolean;
 };
+type PermissionGroup = { code: string; name: string };
 type ScopeSlot = {
   id?: string;
   slotKey: string;
@@ -266,6 +268,45 @@ const capabilityItems = computed(() =>
       value: capability.code,
     })),
 );
+// ADR-0023: permissions are grouped by service and by controller group, so a role can take a
+// whole group at once. Adding a group copies its current permissions into the draft version.
+const ALL_GROUPS = "ALL";
+const groupSelection = reactive({ serviceCode: "", groupCode: ALL_GROUPS, scopeSlotKey: "" });
+const assignableCapabilities = computed(() =>
+  capabilities.value.filter((capability) => capability.assignable),
+);
+const groupServiceItems = computed(() => {
+  const counts = new Map<string, number>();
+  for (const capability of assignableCapabilities.value)
+    counts.set(capability.serviceCode, (counts.get(capability.serviceCode) ?? 0) + 1);
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([serviceCode, count]) => ({
+      label: `${title(serviceCode)} · ${count} permissions`,
+      value: serviceCode,
+    }));
+});
+const permissionGroupItems = computed(() => {
+  const inService = assignableCapabilities.value.filter(
+    (capability) => capability.serviceCode === groupSelection.serviceCode,
+  );
+  const groups = new Map<string, { name: string; count: number }>();
+  for (const capability of inService)
+    for (const group of capability.groups ?? []) {
+      const known = groups.get(group.code) ?? { name: group.name, count: 0 };
+      known.count += 1;
+      groups.set(group.code, known);
+    }
+  return [
+    { label: `Every group · ${inService.length} permissions`, value: ALL_GROUPS },
+    ...[...groups.entries()]
+      .sort(([, a], [, b]) => a.name.localeCompare(b.name))
+      .map(([code, group]) => ({
+        label: `${group.name} · ${group.count} permissions`,
+        value: code,
+      })),
+  ];
+});
 const roleScopeItems = computed(() =>
   roleForm.scopeSlots.map((slot) => ({
     label: `${title(slot.slotKey)} · ${title(slot.scopeType)}`,
@@ -397,6 +438,55 @@ function addCapabilityGrant() {
     capabilityCode: "",
     scopeSlotKey: roleForm.scopeSlots[0]?.slotKey ?? "",
   });
+}
+
+function selectedGroupCapabilities() {
+  return assignableCapabilities.value.filter(
+    (capability) =>
+      capability.serviceCode === groupSelection.serviceCode &&
+      (groupSelection.groupCode === ALL_GROUPS ||
+        (capability.groups ?? []).some((group) => group.code === groupSelection.groupCode)),
+  );
+}
+
+async function addGroupGrants() {
+  const slotKey = groupSelection.scopeSlotKey || roleForm.scopeSlots[0]?.slotKey || "";
+  const slot = roleForm.scopeSlots.find((item) => item.slotKey === slotKey);
+  if (!groupSelection.serviceCode || !slot) {
+    await showError(
+      "Choose what to add",
+      "Select a service, optionally one of its groups, and the scope the permissions are bound to.",
+    );
+    return;
+  }
+  const selected = selectedGroupCapabilities();
+  const compatible = selected.filter((capability) =>
+    capability.allowedScopeTypes.includes(slot.scopeType),
+  );
+  const held = new Set(
+    roleForm.grants.map((grant) => `${grant.capabilityCode}:${grant.scopeSlotKey}`),
+  );
+  const added = compatible.filter((capability) => !held.has(`${capability.code}:${slotKey}`));
+  roleForm.grants = [
+    ...roleForm.grants.filter((grant) => grant.capabilityCode),
+    ...added.map((capability) => ({ capabilityCode: capability.code, scopeSlotKey: slotKey })),
+  ];
+  if (!roleForm.grants.length) roleForm.grants.push({ capabilityCode: "", scopeSlotKey: slotKey });
+  const skipped = selected.length - compatible.length;
+  await showSuccess(
+    `${added.length} permission${added.length === 1 ? "" : "s"} added`,
+    [
+      added.length < compatible.length
+        ? `${compatible.length - added.length} were already in this role.`
+        : "",
+      skipped
+        ? `${skipped} cannot be bound to a ${title(slot.scopeType).toLowerCase()} scope and were left out.`
+        : "",
+      "Permissions added to this group later need a new role version.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 }
 
 function removeCapabilityGrant(index: number) {
@@ -1325,6 +1415,16 @@ function statusColour(status: string) {
                 </div>
                 <h3 class="mt-1 font-medium">{{ capability.name }}</h3>
                 <p class="mt-1 text-sm text-muted">{{ capability.description }}</p>
+                <div v-if="capability.groups?.length" class="mt-2 flex flex-wrap gap-1">
+                  <UBadge
+                    v-for="group in capability.groups"
+                    :key="group.code"
+                    :label="group.name"
+                    color="primary"
+                    variant="subtle"
+                    size="sm"
+                  />
+                </div>
                 <p class="mt-2 text-xs text-muted">
                   Scopes: {{ capability.allowedScopeTypes.map(title).join(", ") }} · manifest
                   {{ capability.manifestVersion }}
@@ -1433,7 +1533,8 @@ function statusColour(status: string) {
             <div>
               <h3 class="font-semibold">Capability grants</h3>
               <p class="text-sm text-muted">
-                Each business action must use a compatible named scope.
+                Add a whole service or permission group, or pick single permissions. Each must use a
+                compatible named scope.
               </p>
             </div>
             <UButton
@@ -1445,6 +1546,40 @@ function statusColour(status: string) {
               variant="outline"
               @click="addCapabilityGrant"
             />
+          </div>
+          <div
+            class="mt-3 grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+          >
+            <UFormField label="Service"
+              ><USelect
+                v-model="groupSelection.serviceCode"
+                :items="groupServiceItems"
+                class="w-full"
+                @update:model-value="groupSelection.groupCode = ALL_GROUPS"
+            /></UFormField>
+            <UFormField label="Permission group"
+              ><USelect
+                v-model="groupSelection.groupCode"
+                :items="permissionGroupItems"
+                :disabled="!groupSelection.serviceCode"
+                class="w-full"
+            /></UFormField>
+            <UFormField label="Scope for added permissions"
+              ><USelect
+                v-model="groupSelection.scopeSlotKey"
+                :items="roleScopeItems"
+                class="w-full"
+            /></UFormField>
+            <div class="flex items-end">
+              <UButton
+                type="button"
+                label="Add group permissions"
+                icon="i-lucide-list-plus"
+                color="primary"
+                variant="soft"
+                @click="addGroupGrants"
+              />
+            </div>
           </div>
           <div class="mt-3 space-y-3">
             <div

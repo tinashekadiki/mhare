@@ -22,12 +22,16 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.SubjectReferenceOption;
 import zw.ac.uz.emhare.admissions.application.QualificationReferenceDataService;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Qualification subject and grade reference endpoints. @author Tinashe K */
 @RestController
+@PermissionGroup(
+    code = "ADMISSIONS_QUALIFICATION_REFERENCE_DATA",
+    name = "Qualification reference data")
 @RequestMapping("/api/admissions/qualification-reference-data")
 public class QualificationReferenceDataController {
 
