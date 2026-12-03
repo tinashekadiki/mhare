@@ -12,6 +12,9 @@ services:
       EMHARE_GATEWAY_AUTHORITY: emhare-college-gateway:8080
       EMHARE_S3_AUTHORITY: emhare-shared-link:9000
     ports: ["127.0.0.1:18085:80"]
+    networks:
+      default:
+        aliases: [emhare-test-portals]
     restart: unless-stopped
     healthcheck:
       test:
@@ -20,6 +23,8 @@ services:
           test -s /usr/share/nginx/html/mhare/index.html &&
           test -s /usr/share/nginx/html/mhare/applicant/index.html &&
           test -s /usr/share/nginx/html/mhare/staff/index.html &&
+          getent hosts emhare-college-gateway >/dev/null &&
+          getent hosts emhare-shared-link >/dev/null &&
           wget -qO /dev/null http://127.0.0.1/mhare/healthz
       interval: 10s
       timeout: 3s

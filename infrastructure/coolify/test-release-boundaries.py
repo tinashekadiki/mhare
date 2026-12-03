@@ -45,6 +45,7 @@ class ReleaseBoundaries(unittest.TestCase):
         self.assertEqual({"edge"}, set(manifest["services"]))
         edge = manifest["services"]["edge"]
         self.assertEqual("emhare-test-runtime", manifest["networks"]["default"]["name"])
+        self.assertIn("emhare-test-portals", edge["networks"]["default"]["aliases"])
         self.assertEqual("infrastructure/coolify/edge.Dockerfile", edge["build"]["dockerfile"])
         self.assertIn("EMHARE_SOURCE_REVISION", edge["build"]["args"])
         self.assertEqual("emhare-college-gateway:8080", edge["environment"]["EMHARE_GATEWAY_AUTHORITY"])
@@ -53,6 +54,8 @@ class ReleaseBoundaries(unittest.TestCase):
             (p["host_ip"], p["published"], p["target"]) for p in edge["ports"]])
         for entry in ("/mhare/index.html", "/mhare/applicant/index.html", "/mhare/staff/index.html"):
             self.assertIn(entry, edge["healthcheck"]["test"][1])
+        for relay in ("emhare-college-gateway", "emhare-shared-link"):
+            self.assertIn("getent hosts " + relay, edge["healthcheck"]["test"][1])
 
     def test_gated_edge_can_route_both_old_and_configurable_images(self):
         from gated_rollout import edge_gateway_template
