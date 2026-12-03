@@ -17,12 +17,12 @@ x-backend: &backend
 services:
   academic-setup-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-academic-setup-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-academic-setup-service
     build:
       <<: *build
       args:
         SERVICE: academic-setup-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8082"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-academic-setup-service
@@ -31,7 +31,7 @@ services:
         aliases: [emhare-managed-academic-setup-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/academic-setup-service.env
+        source: /var/lib/emhare-college/settings/academic-setup-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -39,12 +39,12 @@ services:
 
   accommodation-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-accommodation-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-accommodation-service
     build:
       <<: *build
       args:
         SERVICE: accommodation-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8088"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-accommodation-service
@@ -53,7 +53,7 @@ services:
         aliases: [emhare-managed-accommodation-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/accommodation-service.env
+        source: /var/lib/emhare-college/settings/accommodation-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -61,12 +61,12 @@ services:
 
   admissions-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-admissions-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-admissions-service
     build:
       <<: *build
       args:
         SERVICE: admissions-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8083"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-admissions-service
@@ -75,7 +75,7 @@ services:
         aliases: [emhare-managed-admissions-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/admissions-service.env
+        source: /var/lib/emhare-college/settings/admissions-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -83,12 +83,12 @@ services:
 
   assessment-results-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-assessment-results-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-assessment-results-service
     build:
       <<: *build
       args:
         SERVICE: assessment-results-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8086"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-assessment-results-service
@@ -97,7 +97,7 @@ services:
         aliases: [emhare-managed-assessment-results-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/assessment-results-service.env
+        source: /var/lib/emhare-college/settings/assessment-results-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -105,12 +105,12 @@ services:
 
   communications-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-communications-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-communications-service
     build:
       <<: *build
       args:
         SERVICE: communications-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8092"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-communications-service
@@ -119,7 +119,7 @@ services:
         aliases: [emhare-managed-communications-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/communications-service.env
+        source: /var/lib/emhare-college/settings/communications-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -127,12 +127,12 @@ services:
 
   core-identity-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-core-identity-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-core-identity-service
     build:
       <<: *build
       args:
         SERVICE: core-identity-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8081"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-core-identity-service
@@ -141,7 +141,7 @@ services:
         aliases: [emhare-managed-core-identity-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/core-identity-service.env
+        source: /var/lib/emhare-college/settings/core-identity-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -149,12 +149,12 @@ services:
 
   dining-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-dining-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-dining-service
     build:
       <<: *build
       args:
         SERVICE: dining-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8089"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-dining-service
@@ -163,7 +163,7 @@ services:
         aliases: [emhare-managed-dining-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/dining-service.env
+        source: /var/lib/emhare-college/settings/dining-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -171,12 +171,12 @@ services:
 
   documents-reporting-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-documents-reporting-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-documents-reporting-service
     build:
       <<: *build
       args:
         SERVICE: documents-reporting-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8090"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-documents-reporting-service
@@ -185,7 +185,7 @@ services:
         aliases: [emhare-managed-documents-reporting-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/documents-reporting-service.env
+        source: /var/lib/emhare-college/settings/documents-reporting-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -193,12 +193,12 @@ services:
 
   exams-timetabling-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-exams-timetabling-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-exams-timetabling-service
     build:
       <<: *build
       args:
         SERVICE: exams-timetabling-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8087"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-exams-timetabling-service
@@ -207,7 +207,7 @@ services:
         aliases: [emhare-managed-exams-timetabling-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/exams-timetabling-service.env
+        source: /var/lib/emhare-college/settings/exams-timetabling-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -215,12 +215,12 @@ services:
 
   finance-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-finance-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-finance-service
     build:
       <<: *build
       args:
         SERVICE: finance-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8084"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-finance-service
@@ -229,7 +229,7 @@ services:
         aliases: [emhare-managed-finance-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/finance-service.env
+        source: /var/lib/emhare-college/settings/finance-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -237,12 +237,12 @@ services:
 
   notifications-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-notifications-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-notifications-service
     build:
       <<: *build
       args:
         SERVICE: notifications-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8091"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-notifications-service
@@ -251,7 +251,7 @@ services:
         aliases: [emhare-managed-notifications-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/notifications-service.env
+        source: /var/lib/emhare-college/settings/notifications-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -259,12 +259,12 @@ services:
 
   student-records-service:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-student-records-service
+    image: emhare-test-${SOURCE_COMMIT:-college}-student-records-service
     build:
       <<: *build
       args:
         SERVICE: student-records-service
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8085"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-student-records-service
@@ -273,7 +273,7 @@ services:
         aliases: [emhare-managed-student-records-service]
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/student-records-service.env
+        source: /var/lib/emhare-college/settings/student-records-service.env
         target: /run/emhare/service.env
         read_only: true
         bind:

@@ -17,17 +17,17 @@ x-backend: &backend
 services:
   api-gateway:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-api-gateway
+    image: emhare-test-${SOURCE_COMMIT:-college}-api-gateway
     build:
       <<: *build
       args:
         SERVICE: api-gateway
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8080"
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/api-gateway.env
+        source: /var/lib/emhare-college/settings/api-gateway.env
         target: /run/emhare/service.env
         read_only: true
         bind:
@@ -36,17 +36,17 @@ services:
 
   discovery-server:
     <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-discovery-server
+    image: emhare-test-${SOURCE_COMMIT:-college}-discovery-server
     build:
       <<: *build
       args:
         SERVICE: discovery-server
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-college}
     environment:
       SERVER_PORT: "8761"
     volumes:
       - type: bind
-        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/discovery-server.env
+        source: /var/lib/emhare-college/settings/discovery-server.env
         target: /run/emhare/service.env
         read_only: true
         bind:
