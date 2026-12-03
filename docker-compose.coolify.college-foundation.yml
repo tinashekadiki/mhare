@@ -1,0 +1,64 @@
+# Author: Tinashe K
+x-build: &build
+  context: .
+  dockerfile: infrastructure/coolify/backend.Dockerfile
+  target: reactor-service
+x-backend: &backend
+  restart: unless-stopped
+  entrypoint: ["/usr/local/bin/start-college-service"]
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${SERVER_PORT}/actuator/health/readiness >/dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 16
+    start_period: 5m
+    start_interval: 10s
+
+services:
+  api-gateway:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-api-gateway
+    build:
+      <<: *build
+      args:
+        SERVICE: api-gateway
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    environment:
+      SERVER_PORT: "8080"
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/api-gateway.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
+    ports: ["127.0.0.1:18880:8080"]
+
+  discovery-server:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-discovery-server
+    build:
+      <<: *build
+      args:
+        SERVICE: discovery-server
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    environment:
+      SERVER_PORT: "8761"
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/discovery-server.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 16
+      start_period: 5m
+
+networks:
+  default:
+    external: true
+    name: emhare-college-runtime

@@ -32,12 +32,18 @@ class ReleaseBoundaries(unittest.TestCase):
             for service in services:
                 (Path(settings) / (service + ".env")).touch()
             manifest = ROOT / "docker-compose.coolify.college.yml"
+            foundation = render("college-foundation")
             runtime = json.loads(subprocess.check_output([
                 "docker", "compose", "--env-file", "/dev/null", "-f", str(manifest), "config", "--format", "json",
             ], env={**os.environ, "EMHARE_SETTINGS_DIRECTORY": settings}))
-            self.assertEqual(services, set(runtime["services"]))
+            self.assertEqual(backends - {"api-gateway"}, set(runtime["services"]))
+            self.assertEqual({"discovery-server", "api-gateway"}, set(foundation["services"]))
+            self.assertEqual(services, set(runtime["services"]) | set(foundation["services"]))
             self.assertEqual("emhare-college-runtime", runtime["networks"]["default"]["name"])
-            for service, definition in runtime["services"].items():
+            for service, definition in (runtime["services"] | foundation["services"]).items():
+                mounted = definition["volumes"][0]
+                self.assertTrue(mounted["read_only"])
+                self.assertEqual("/run/emhare/service.env", mounted["target"])
                 self.assertEqual(service, definition["build"]["args"]["SERVICE"])
                 self.assertEqual("reactor-service", definition["build"]["target"])
                 self.assertIn("healthcheck", definition)

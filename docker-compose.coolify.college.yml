@@ -5,6 +5,7 @@ x-build: &build
   target: reactor-service
 x-backend: &backend
   restart: unless-stopped
+  entrypoint: ["/usr/local/bin/start-college-service"]
   healthcheck:
     test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${SERVER_PORT}/actuator/health/readiness >/dev/null"]
     interval: 15s
@@ -22,9 +23,19 @@ services:
       args:
         SERVICE: academic-setup-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/academic-setup-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8082"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-academic-setup-service
+    networks:
+      default:
+        aliases: [emhare-managed-academic-setup-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/academic-setup-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   accommodation-service:
     <<: *backend
@@ -34,9 +45,19 @@ services:
       args:
         SERVICE: accommodation-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/accommodation-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8088"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-accommodation-service
+    networks:
+      default:
+        aliases: [emhare-managed-accommodation-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/accommodation-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   admissions-service:
     <<: *backend
@@ -46,22 +67,19 @@ services:
       args:
         SERVICE: admissions-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/admissions-service.env
-        format: raw
-
-  api-gateway:
-    <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-api-gateway
-    build:
-      <<: *build
-      args:
-        SERVICE: api-gateway
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/api-gateway.env
-        format: raw
-    ports: ["127.0.0.1:18880:8080"]
+    environment:
+      SERVER_PORT: "8083"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-admissions-service
+    networks:
+      default:
+        aliases: [emhare-managed-admissions-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/admissions-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   assessment-results-service:
     <<: *backend
@@ -71,9 +89,19 @@ services:
       args:
         SERVICE: assessment-results-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/assessment-results-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8086"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-assessment-results-service
+    networks:
+      default:
+        aliases: [emhare-managed-assessment-results-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/assessment-results-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   communications-service:
     <<: *backend
@@ -83,9 +111,19 @@ services:
       args:
         SERVICE: communications-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/communications-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8092"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-communications-service
+    networks:
+      default:
+        aliases: [emhare-managed-communications-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/communications-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   core-identity-service:
     <<: *backend
@@ -95,9 +133,19 @@ services:
       args:
         SERVICE: core-identity-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/core-identity-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8081"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-core-identity-service
+    networks:
+      default:
+        aliases: [emhare-managed-core-identity-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/core-identity-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   dining-service:
     <<: *backend
@@ -107,9 +155,19 @@ services:
       args:
         SERVICE: dining-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/dining-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8089"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-dining-service
+    networks:
+      default:
+        aliases: [emhare-managed-dining-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/dining-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   documents-reporting-service:
     <<: *backend
@@ -119,9 +177,19 @@ services:
       args:
         SERVICE: documents-reporting-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/documents-reporting-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8090"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-documents-reporting-service
+    networks:
+      default:
+        aliases: [emhare-managed-documents-reporting-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/documents-reporting-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   exams-timetabling-service:
     <<: *backend
@@ -131,9 +199,19 @@ services:
       args:
         SERVICE: exams-timetabling-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/exams-timetabling-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8087"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-exams-timetabling-service
+    networks:
+      default:
+        aliases: [emhare-managed-exams-timetabling-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/exams-timetabling-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   finance-service:
     <<: *backend
@@ -143,9 +221,19 @@ services:
       args:
         SERVICE: finance-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/finance-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8084"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-finance-service
+    networks:
+      default:
+        aliases: [emhare-managed-finance-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/finance-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   notifications-service:
     <<: *backend
@@ -155,9 +243,19 @@ services:
       args:
         SERVICE: notifications-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/notifications-service.env
-        format: raw
+    environment:
+      SERVER_PORT: "8091"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-notifications-service
+    networks:
+      default:
+        aliases: [emhare-managed-notifications-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/notifications-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
   student-records-service:
     <<: *backend
@@ -167,27 +265,19 @@ services:
       args:
         SERVICE: student-records-service
         EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/student-records-service.env
-        format: raw
-
-  discovery-server:
-    <<: *backend
-    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-discovery-server
-    build:
-      <<: *build
-      args:
-        SERVICE: discovery-server
-        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
-    env_file:
-      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/discovery-server.env
-        format: raw
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 16
-      start_period: 5m
+    environment:
+      SERVER_PORT: "8085"
+      EMHARE_COLLEGE_HOSTNAME: emhare-managed-student-records-service
+    networks:
+      default:
+        aliases: [emhare-managed-student-records-service]
+    volumes:
+      - type: bind
+        source: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/student-records-service.env
+        target: /run/emhare/service.env
+        read_only: true
+        bind:
+          create_host_path: false
 
 networks:
   default:

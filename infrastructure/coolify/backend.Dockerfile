@@ -37,6 +37,7 @@ FROM eclipse-temurin:21-jre AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ARG SERVICE
 WORKDIR /app
+COPY --chmod=0555 infrastructure/coolify/start-college-service.sh /usr/local/bin/start-college-service
 ARG EMHARE_SOURCE_REVISION
 LABEL org.opencontainers.image.revision="${EMHARE_SOURCE_REVISION}" zw.ac.uz.emhare.service="${SERVICE}"
 USER 10001:10001
