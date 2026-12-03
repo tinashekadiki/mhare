@@ -28,4 +28,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (requiredAnyPermissions.length && !requiredAnyPermissions.some(auth.hasPermission)) {
     return navigateTo({ path: "/operations", query: { access: "restricted" } });
   }
+  // The same permission rules as the sidebar, so a hidden page cannot be opened by its address.
+  if (!useOperationsAccess().canAccessNavigationItem(to.path)) {
+    return navigateTo({ path: "/operations", query: { access: "restricted" } });
+  }
 });

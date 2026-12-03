@@ -1,5 +1,7 @@
 // Author: Tinashe K
 
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +17,21 @@ vi.stubGlobal("useEmhareAuth", () => ({
   hasRole: (code: string) => roles.value.includes(code),
 }));
 
-const { useOperationsAccess } = await import("../../composables/useOperationsAccess");
+const { useOperationsAccess, ruledNavigationPaths } =
+  await import("../../composables/useOperationsAccess");
+
+/** The dashboard layout, whether tests run from the repository root or the admin portal. */
+function dashboardLayoutPath() {
+  const fromPortal = resolve("layouts/dashboard.vue");
+  return existsSync(fromPortal) ? fromPortal : resolve("apps/admin-portal/layouts/dashboard.vue");
+}
+
+/** Every page linked from the admin sidebar, read from the dashboard layout. */
+const sidebarPaths = [
+  ...readFileSync(dashboardLayoutPath(), "utf8")
+    .split("const quickActions")[0]!
+    .matchAll(/to: "(\/operations\/[^"]+)"/g),
+].map((match) => match[1] ?? "");
 
 const coreItems = [
   { label: "Core overview", to: "/operations/dashboard/core" },
@@ -148,6 +164,70 @@ describe("useOperationsAccess", () => {
     expect(access.visibleItems("Student Records and Registration", studentRecordsItems)).toEqual(
       studentRecordsItems,
     );
+  });
+
+  it("gives every sidebar page a permission rule", () => {
+    expect(sidebarPaths.length).toBeGreaterThan(40);
+    expect(sidebarPaths.filter((path) => !ruledNavigationPaths.includes(path))).toEqual([]);
+  });
+
+  it("does not open a module for a legacy role code without its permissions", () => {
+    roles.value = ["EXAMS_OFFICER", "ACADEMIC_ADMIN", "DINING_OFFICER"];
+    permissions.value = [];
+    const access = useOperationsAccess();
+
+    expect(access.canAccessNavigationGroup("Exams and Timetabling")).toBe(false);
+    expect(access.canAccessNavigationGroup("Academic Setup")).toBe(false);
+    expect(access.visibleItems("Dining", [{ to: "/operations/dining" }])).toEqual([]);
+  });
+
+  it("shows only the page a single granted permission can load", () => {
+    permissions.value = ["EXAMS_INVIGILATION_READ", "ASSESSMENT_RESULTS_GRADING_READ"];
+    const access = useOperationsAccess();
+
+    expect(
+      access
+        .visibleItems("Exams and Timetabling", [
+          { to: "/operations/dashboard/exams-timetabling" },
+          { to: "/operations/exam-setup" },
+          { to: "/operations/exam-timetables" },
+          { to: "/operations/exam-invigilation" },
+        ])
+        .map((item) => item.to),
+    ).toEqual(["/operations/dashboard/exams-timetabling", "/operations/exam-invigilation"]);
+    expect(
+      access
+        .visibleItems("Teaching and Assessment", [
+          { to: "/operations/assessment-schemes" },
+          { to: "/operations/grading-schemes" },
+          { to: "/operations/result-batches" },
+        ])
+        .map((item) => item.to),
+    ).toEqual(["/operations/grading-schemes"]);
+  });
+
+  it("opens Academic Setup pages from their manage permissions", () => {
+    permissions.value = ["ACADEMIC_SETUP_PROGRAMME_CREATE", "ACADEMIC_REGISTRATION_RULE_READ"];
+    const access = useOperationsAccess();
+
+    expect(
+      access
+        .visibleItems("Academic Setup", [
+          { to: "/operations/academic-structure" },
+          { to: "/operations/programmes" },
+          { to: "/operations/modules" },
+          { to: "/operations/academic-registration-rules" },
+        ])
+        .map((item) => item.to),
+    ).toEqual(["/operations/programmes", "/operations/academic-registration-rules"]);
+  });
+
+  it("applies a page's rule to its sub-pages", () => {
+    permissions.value = ["ADMISSIONS_APPLICATION_REVIEW"];
+    const access = useOperationsAccess();
+
+    expect(access.canAccessNavigationItem("/operations/admissions/case-1")).toBe(true);
+    expect(access.canAccessNavigationItem("/operations/programme-requirements/rule-1")).toBe(false);
   });
 
   it("shows a system administrator everything", () => {

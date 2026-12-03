@@ -19,64 +19,37 @@ const coreIdentityPermissions = [
   "ADMISSIONS_APPLICATION_REVIEW",
   "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
 ];
-const navigationAccessByGroupLabel: Record<
-  string,
-  { roleCodes: string[]; permissionPrefixes: string[] }
-> = {
-  "Academic Setup": {
-    roleCodes: ["ACADEMIC_ADMIN"],
-    permissionPrefixes: ["ACADEMIC_SETUP_"],
-  },
-  Admissions: {
-    roleCodes: ["ADMISSIONS_OFFICER"],
-    permissionPrefixes: ["ADMISSIONS_"],
-  },
-  Finance: {
-    roleCodes: ["FINANCE_OFFICER"],
-    permissionPrefixes: ["FINANCE_"],
-  },
-  "Student Records and Registration": {
-    roleCodes: ["REGISTRY_OFFICER"],
-    permissionPrefixes: ["STUDENT_RECORDS_"],
-  },
-  "Teaching and Assessment": {
-    roleCodes: ["ACADEMIC_ADMIN", "ASSESSMENT_OFFICER"],
-    permissionPrefixes: ["ASSESSMENT_RESULTS_"],
-  },
-  "Exams and Timetabling": {
-    roleCodes: ["EXAMS_OFFICER", "EXAM_INVIGILATOR"],
-    permissionPrefixes: ["EXAMS_"],
-  },
-  Accommodation: {
-    roleCodes: ["ACCOMMODATION_OFFICER"],
-    permissionPrefixes: ["ACCOMMODATION_"],
-  },
-  Dining: {
-    roleCodes: ["DINING_OFFICER"],
-    permissionPrefixes: ["DINING_"],
-  },
-  "Documents and Reporting": {
-    roleCodes: ["DOCUMENTS_OFFICER", "REPORTING_OFFICER"],
-    permissionPrefixes: ["DOCUMENTS_"],
-  },
-  Notifications: {
-    roleCodes: ["NOTIFICATIONS_OFFICER"],
-    permissionPrefixes: ["NOTIFICATIONS_"],
-  },
-  Communications: {
-    roleCodes: ["COMMUNICATIONS_AUTHOR", "COMMUNICATIONS_APPROVER"],
-    permissionPrefixes: ["COMMUNICATIONS_"],
-  },
+/**
+ * Permission prefixes that open each sidebar group. Access follows the permissions of the user's
+ * published roles (ADR-0023), never legacy realm role codes, so the sidebar changes when an
+ * administrator changes a role.
+ */
+const navigationPermissionPrefixesByGroupLabel: Record<string, string[]> = {
+  "Academic Setup": ["ACADEMIC_SETUP_", "ACADEMIC_REGISTRATION_RULE_"],
+  Admissions: ["ADMISSIONS_"],
+  Finance: ["FINANCE_"],
+  "Student Records and Registration": ["STUDENT_RECORDS_"],
+  "Teaching and Assessment": ["ASSESSMENT_RESULTS_"],
+  "Exams and Timetabling": ["EXAMS_"],
+  Accommodation: ["ACCOMMODATION_"],
+  Dining: ["DINING_"],
+  "Documents and Reporting": ["DOCUMENTS_"],
+  Notifications: ["NOTIFICATIONS_"],
+  Communications: ["COMMUNICATIONS_"],
 };
 
 /**
- * Pages that need more than access to their sidebar group. The user needs one of the listed roles
- * or permissions; these mirror the backend @PreAuthorize rules for each page's data.
+ * The permissions behind each sidebar page's data: the user needs one of the listed permissions
+ * or a permission starting with one of the prefixes. Each rule mirrors the @RequiresPermission of
+ * the endpoints the page loads. Academic Setup reads are public, so its pages need the matching
+ * manage permissions. Every sidebar page needs a rule (enforced by operations-access.test.ts).
  */
-type PageAccessRule = { roleCodes?: string[]; permissions?: string[] };
+type PageAccessRule = { permissions?: string[]; permissionPrefixes?: string[] };
 const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   // GET /api/core/reports/overview
   "/operations/dashboard/core": { permissions: ["CORE_AUDIT_READ"] },
+  // Core Identity workspace: users, roles, reference data, audit and workflow tasks.
+  "/operations/core": { permissions: coreIdentityPermissions },
   // GET /api/core/authorization/**
   "/operations/authorization": {
     permissions: [
@@ -138,6 +111,66 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
     permissions: ["STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"],
   },
   "/operations/registration-reports": { permissions: ["STUDENT_RECORDS_REPORT_READ"] },
+  // Academic Setup: catalogue reads are public, so each page needs its manage permissions.
+  "/operations/dashboard/academic-setup": {
+    permissionPrefixes: ["ACADEMIC_SETUP_", "ACADEMIC_REGISTRATION_RULE_"],
+  },
+  "/operations/academic-structure": { permissionPrefixes: ["ACADEMIC_SETUP_UNIT_"] },
+  "/operations/academic-calendar": {
+    permissionPrefixes: [
+      "ACADEMIC_SETUP_YEAR_",
+      "ACADEMIC_SETUP_PERIOD_",
+      "ACADEMIC_SETUP_INTAKE_",
+    ],
+  },
+  "/operations/programmes": { permissionPrefixes: ["ACADEMIC_SETUP_PROGRAMME_"] },
+  "/operations/modules": { permissionPrefixes: ["ACADEMIC_SETUP_MODULE_"] },
+  "/operations/curriculum": { permissionPrefixes: ["ACADEMIC_SETUP_CURRICULUM_MODULE_"] },
+  "/operations/academic-registration-rules": {
+    permissionPrefixes: ["ACADEMIC_REGISTRATION_RULE_"],
+  },
+  // Teaching and Assessment
+  "/operations/dashboard/assessment-results": {
+    permissions: [
+      "ASSESSMENT_RESULTS_OFFERING_READ",
+      "ASSESSMENT_RESULTS_AMENDMENT_READ",
+      "ASSESSMENT_RESULTS_BATCH_READ",
+      "ASSESSMENT_RESULTS_DECISION_READ",
+    ],
+  },
+  "/operations/assessment-schemes": { permissions: ["ASSESSMENT_RESULTS_OFFERING_READ"] },
+  "/operations/assessment-capture": { permissions: ["ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ"] },
+  "/operations/assessment-amendments": { permissions: ["ASSESSMENT_RESULTS_AMENDMENT_READ"] },
+  "/operations/grading-schemes": { permissions: ["ASSESSMENT_RESULTS_GRADING_READ"] },
+  "/operations/result-batches": { permissions: ["ASSESSMENT_RESULTS_BATCH_READ"] },
+  "/operations/result-corrections": { permissions: ["ASSESSMENT_RESULTS_PUBLISHED_RESULT_READ"] },
+  "/operations/progression-rules": { permissions: ["ASSESSMENT_RESULTS_RULE_SET_READ"] },
+  "/operations/progression-decisions": { permissions: ["ASSESSMENT_RESULTS_DECISION_READ"] },
+  // Exams and Timetabling
+  "/operations/dashboard/exams-timetabling": {
+    permissions: ["EXAMS_SETUP_READ", "EXAMS_RUN_READ", "EXAMS_INVIGILATION_READ"],
+  },
+  "/operations/exam-setup": { permissions: ["EXAMS_SETUP_READ"] },
+  "/operations/exam-timetables": { permissions: ["EXAMS_RUN_READ"] },
+  "/operations/exam-invigilation": { permissions: ["EXAMS_INVIGILATION_READ"] },
+  // Accommodation
+  "/operations/dashboard/accommodation": {
+    permissions: ["ACCOMMODATION_SETUP_READ", "ACCOMMODATION_OPERATION_READ"],
+  },
+  "/operations/accommodation": { permissions: ["ACCOMMODATION_SETUP_READ"] },
+  "/operations/accommodation-operations": { permissions: ["ACCOMMODATION_OPERATION_READ"] },
+  // Dining
+  "/operations/dashboard/dining": { permissions: ["DINING_SETUP_READ", "DINING_OPERATION_READ"] },
+  "/operations/dining": { permissions: ["DINING_SETUP_READ"] },
+  "/operations/dining-operations": { permissions: ["DINING_OPERATION_READ"] },
+  // Documents and Reporting
+  "/operations/dashboard/documents": { permissions: ["DOCUMENTS_OFFICIAL_READ"] },
+  "/operations/documents": { permissions: ["DOCUMENTS_OFFICIAL_READ"] },
+  // Communications
+  "/operations/communications": { permissions: ["COMMUNICATIONS_READ"] },
+  // Notifications
+  "/operations/dashboard/notifications": { permissions: ["NOTIFICATIONS_NOTIFICATION_READ"] },
+  "/operations/notifications": { permissions: ["NOTIFICATIONS_NOTIFICATION_READ"] },
 };
 
 /** Sidebar group label for each Operations dashboard module. */
@@ -155,6 +188,24 @@ const groupLabelByDashboardModule: Record<string, string> = {
   notifications: "Notifications",
 };
 
+/** The rule of a sidebar page, also covering its sub-pages such as a case detail page. */
+function pageAccessRule(path: string): PageAccessRule | undefined {
+  const normalizedPath = (path.split(/[?#]/)[0] ?? "").replace(/\/+$/, "");
+  let matchedPath = "";
+  for (const rulePath of Object.keys(pageAccessByNavigationPath)) {
+    if (
+      (normalizedPath === rulePath || normalizedPath.startsWith(`${rulePath}/`)) &&
+      rulePath.length > matchedPath.length
+    ) {
+      matchedPath = rulePath;
+    }
+  }
+  return matchedPath ? pageAccessByNavigationPath[matchedPath] : undefined;
+}
+
+/** Sidebar paths that carry a page rule; used by tests to keep every sidebar page covered. */
+export const ruledNavigationPaths = Object.keys(pageAccessByNavigationPath);
+
 export function useOperationsAccess() {
   const auth = useEmhareAuth();
 
@@ -165,13 +216,8 @@ export function useOperationsAccess() {
     if (groupLabel === "Core and Identity") {
       return coreIdentityPermissions.some(auth.hasPermission);
     }
-    const accessRule = navigationAccessByGroupLabel[groupLabel];
-    if (!accessRule) {
-      return false;
-    }
-    return (
-      accessRule.roleCodes.some(auth.hasRole) ||
-      accessRule.permissionPrefixes.some(auth.hasPermissionPrefix)
+    return (navigationPermissionPrefixesByGroupLabel[groupLabel] ?? []).some(
+      auth.hasPermissionPrefix,
     );
   }
 
@@ -179,12 +225,13 @@ export function useOperationsAccess() {
     if (!path || auth.isSystemAdministrator.value) {
       return true;
     }
-    const rule = pageAccessByNavigationPath[path];
+    const rule = pageAccessRule(path);
     if (!rule) {
       return true;
     }
     return Boolean(
-      rule.roleCodes?.some(auth.hasRole) || rule.permissions?.some(auth.hasPermission),
+      rule.permissions?.some(auth.hasPermission) ||
+      rule.permissionPrefixes?.some(auth.hasPermissionPrefix),
     );
   }
 

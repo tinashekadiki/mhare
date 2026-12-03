@@ -638,9 +638,37 @@ async function handleNotificationSelection(notification: EmhareNotification) {
   if (index >= 0) inAppNotifications.value[index] = updated;
 }
 
+// The sidebar follows the user's current roles: refresh the Core profile when the tab regains focus
+// and periodically, so a role granted or revoked in "Roles and access" shows without signing in.
+const profileRefreshIntervalMs = 120_000;
+const minimumProfileRefreshGapMs = 30_000;
+let lastProfileRefreshAt = Date.now();
+let profileRefreshTimer: ReturnType<typeof setInterval> | undefined;
+async function refreshAccessProfile() {
+  if (Date.now() - lastProfileRefreshAt < minimumProfileRefreshGapMs) return;
+  lastProfileRefreshAt = Date.now();
+  await auth.syncCoreUser().catch(() => undefined);
+  if (!auth.operationalAccess.value) {
+    auth.redirectToAssignedPortal();
+    return;
+  }
+  if (!canAccessNavigationItem(route.path)) {
+    await navigateTo({ path: "/operations", query: { access: "restricted" } });
+  }
+}
+function refreshAccessProfileWhenVisible() {
+  if (document.visibilityState === "visible") void refreshAccessProfile();
+}
+
 onMounted(() => {
   void loadMyNotifications();
   void academicSetup.ensureOverview().catch(() => undefined);
+  document.addEventListener("visibilitychange", refreshAccessProfileWhenVisible);
+  profileRefreshTimer = setInterval(refreshAccessProfileWhenVisible, profileRefreshIntervalMs);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", refreshAccessProfileWhenVisible);
+  if (profileRefreshTimer) clearInterval(profileRefreshTimer);
 });
 </script>
 
