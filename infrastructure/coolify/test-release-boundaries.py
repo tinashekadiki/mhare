@@ -106,6 +106,30 @@ class ReleaseBoundaries(unittest.TestCase):
 
 
 class GatedRolloutTest(unittest.TestCase):
+    def test_public_handoff_waits_for_the_new_nginx_workers_before_observation(self):
+        from maintenance_rollout import Maintenance
+        from urllib.error import HTTPError
+        release = Mock()
+        release.monitor.verify.side_effect = [
+            HTTPError("https://test/mhare", 503, "maintenance", {}, None), {"public": 200, "admissions": 200},
+        ]
+        host = Maintenance(release, {"old": {}, "new": {}, "new_port": 18085})
+        with patch("maintenance_rollout.ingress"), patch.object(host, "record"), patch("maintenance_rollout.time.sleep"):
+            host.open()
+        self.assertEqual(release.monitor.verify.call_count, 2)
+
+    def test_public_handoff_rejects_authentication_failure_and_persistent_maintenance(self):
+        from maintenance_rollout import Maintenance
+        from urllib.error import HTTPError
+        release = Mock()
+        host = Maintenance(release, {"old": {}, "new": {}})
+        release.monitor.verify.side_effect = HTTPError("https://test/mhare", 401, "unauthorized", {}, None)
+        with self.assertRaises(HTTPError):
+            host.wait_public()
+        release.monitor.verify.side_effect = HTTPError("https://test/mhare", 503, "maintenance", {}, None)
+        with patch("maintenance_rollout.time.monotonic", side_effect=[0, 61]), self.assertRaises(TimeoutError):
+            host.wait_public()
+
     def test_maintenance_response_is_reversible_and_scoped_to_emhare(self):
         from gated_rollout import ingress
         with tempfile.TemporaryDirectory() as directory:

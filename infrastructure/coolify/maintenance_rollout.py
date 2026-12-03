@@ -1,7 +1,9 @@
 """Operator-approved full TEST restart on Events. Author: Tinashe K."""
 import json
+import os
+import subprocess
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from gated_rollout import (ACTIVE_PORTS, STATE, active_port, atom, docker, health_options, ingress,
                            previous_container, remove_helper, run_container, started)
@@ -77,8 +79,11 @@ class Maintenance:
         self.release.check_live()
 
     def enter(self):
+        seconds = int(os.environ.get("EMHARE_MAINTENANCE_STARTUP_SECONDS", "300"))
+        if seconds < 0:
+            raise ValueError("Startup timeout must be zero or a positive number of seconds")
+        self.deadline = time.monotonic() + seconds if seconds else float("inf")
         self.record("maintenance")
-        self.deadline = time.monotonic() + 300
         ingress(self.journal["old_port"], self.release.token, maintenance=True)
 
     def restart(self):
@@ -90,7 +95,12 @@ class Maintenance:
         health = docker("inspect", "--format", "{{.State.Health.Status}}", *names).splitlines()
         if len(health) != len(names) or any(status != "healthy" for status in health):
             return False
-        applications = json.loads(self.release.registry_request("apps"))["applications"].get("application", [])
+        try:
+            applications = json.loads(self.release.registry_request("apps"))["applications"].get("application", [])
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 28:  # curl timeout while the registry shares the startup CPU
+                return False
+            raise
         registrations = {app["name"].lower(): {i["instanceId"] for i in app.get("instance", [])
                                                 if i["status"] == "UP"} for app in applications}
         return (self.new["api-gateway"] in registrations.get("api-gateway", set())
@@ -109,8 +119,20 @@ class Maintenance:
 
     def open(self):
         ingress(self.journal["new_port"], self.release.token)
+        self.wait_public()
         self.record("observing")
-        self.release.check_live()
+
+    def wait_public(self):
+        def routes_ready():
+            try:
+                self.release.monitor.verify()
+                return True
+            except HTTPError as error:
+                error.close()
+                if error.code not in (502, 503, 504):
+                    raise
+                return False
+        wait_until(routes_ready, time.monotonic() + 60, "Public ingress handoff")
 
     def observe(self):
         deadline = time.monotonic() + 125
@@ -142,7 +164,8 @@ class Maintenance:
             ingress(self.journal["old_port"], self.release.token, maintenance=True)
             docker("stop", "--time", "10", *(self.new[s] for s in self.backends))
             docker("start", *(self.old[s] for s in self.workers))
-            deadline = time.monotonic() + 360
+            # Keep recovering the serving fleet even when its cold start takes longer than a release.
+            deadline = float("inf")
             def previous_ready():
                 health = docker("inspect", "--format", "{{.State.Health.Status}}",
                                 *(self.old[s] for s in self.backends)).splitlines()
@@ -150,7 +173,7 @@ class Maintenance:
             wait_until(previous_ready, deadline, "Previous TEST fleet readiness")
             wait_until(lambda: self.probe(self.journal["old_port"]), deadline, "Previous TEST gateway acceptance")
             ingress(self.journal["old_port"], self.release.token)
-        self.release.monitor.verify()
+        self.wait_public()
         for name in self.new.values():
             remove_helper(name)
         (STATE / "maintenance.json").unlink(missing_ok=True)
