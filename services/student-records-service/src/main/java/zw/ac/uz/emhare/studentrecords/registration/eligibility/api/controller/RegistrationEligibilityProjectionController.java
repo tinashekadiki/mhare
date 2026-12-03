@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.eligibility.RegistrationEligibilityProjectionService;
@@ -18,6 +19,7 @@ import zw.ac.uz.emhare.studentrecords.registration.eligibility.api.model.Registr
  * Receives versioned eligibility facts from Assessment and Finance integrations. @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_PROJECTIONS", name = "Registration projections")
 @RequestMapping("/api/student-records/registration-eligibility/projections")
 public class RegistrationEligibilityProjectionController {
   private final RegistrationEligibilityProjectionService service;

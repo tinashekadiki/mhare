@@ -28,6 +28,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.application.command.Authorizat
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
@@ -195,7 +196,16 @@ class AuthorizationEffectiveAccessPostgresqlTest {
 
   @Test
   void registersVersionedServiceManifestAndRetiresCapabilitiesMissingFromTheNextManifest() {
-    CapabilityDefinition review = capabilityDefinition("TEST_APPLICATION_REVIEW");
+    CapabilityDefinition review =
+        new CapabilityDefinition(
+            "TEST_APPLICATION_REVIEW",
+            "TEST APPLICATION REVIEW",
+            "Integration-test semantic capability",
+            AuthorizationRiskLevel.ELEVATED,
+            Set.of(AuthorizationScopeType.INSTITUTION),
+            List.of(
+                new AuthorizationPermissionGroup("TEST_SERVICE_REPORTS", "Reports"),
+                new AuthorizationPermissionGroup("TEST_SERVICE_APPLICATIONS", "Applications")));
     CapabilityDefinition recommend = capabilityDefinition("TEST_APPLICATION_RECOMMEND");
 
     List<AuthorizationCapabilitySummary> initial =
@@ -216,6 +226,9 @@ class AuthorizationEffectiveAccessPostgresqlTest {
             capability -> {
               assertThat(capability.assignable()).isTrue();
               assertThat(capability.manifestVersion()).isEqualTo("2");
+              assertThat(capability.groups())
+                  .extracting(AuthorizationPermissionGroup::code)
+                  .containsExactly("TEST_SERVICE_APPLICATIONS", "TEST_SERVICE_REPORTS");
             });
     assertThat(refreshed)
         .filteredOn(capability -> capability.code().equals("TEST_APPLICATION_RECOMMEND"))

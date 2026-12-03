@@ -33,6 +33,16 @@ const financeItems = [
   { to: "/operations/finance-clearance-policies" },
 ];
 
+const studentRecordsItems = [
+  { to: "/operations/dashboard/student-records" },
+  { to: "/operations/student-conversions" },
+  { to: "/operations/students" },
+  { to: "/operations/student-registrations" },
+  { to: "/operations/registration-governance" },
+  { to: "/operations/registration-changes" },
+  { to: "/operations/registration-reports" },
+];
+
 describe("useOperationsAccess", () => {
   beforeEach(() => {
     isSystemAdministrator.value = false;
@@ -110,6 +120,34 @@ describe("useOperationsAccess", () => {
       "/operations/applicants",
       "/operations/admissions-reports",
     ]);
+  });
+
+  it("shows a student-profile reader only the Student register in Student Records", () => {
+    permissions.value = [...permissions.value, "STUDENT_RECORDS_PROFILE_READ"];
+    const access = useOperationsAccess();
+
+    expect(access.visibleItems("Student Records and Registration", studentRecordsItems)).toEqual([
+      { to: "/operations/students" },
+    ]);
+    expect(
+      access.canAccessDashboardModule("student-records", "/operations/dashboard/student-records"),
+    ).toBe(false);
+  });
+
+  it("keeps every Student Records page for a Registry officer's permissions", () => {
+    permissions.value = [
+      "STUDENT_RECORDS_CONVERSION_MANAGE",
+      "STUDENT_RECORDS_PROFILE_READ",
+      "STUDENT_RECORDS_REGISTRATION_MANAGE",
+      "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
+      "STUDENT_RECORDS_AMENDMENT_APPROVE",
+      "STUDENT_RECORDS_REPORT_READ",
+    ];
+    const access = useOperationsAccess();
+
+    expect(access.visibleItems("Student Records and Registration", studentRecordsItems)).toEqual(
+      studentRecordsItems,
+    );
   });
 
   it("shows a system administrator everything", () => {

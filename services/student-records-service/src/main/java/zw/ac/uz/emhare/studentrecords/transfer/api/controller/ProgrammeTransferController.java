@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.transfer.*;
@@ -19,6 +20,7 @@ import zw.ac.uz.emhare.studentrecords.transfer.domain.model.ProgrammeTransferReq
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_PROGRAMME_TRANSFERS", name = "Programme transfers")
 @RequestMapping("/api/student-records/programme-transfers")
 public class ProgrammeTransferController {
   private final ProgrammeTransferService service;

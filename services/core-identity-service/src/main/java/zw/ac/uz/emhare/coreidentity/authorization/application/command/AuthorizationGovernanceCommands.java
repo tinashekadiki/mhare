@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
@@ -23,7 +24,22 @@ public final class AuthorizationGovernanceCommands {
       String name,
       String description,
       AuthorizationRiskLevel riskLevel,
-      Set<AuthorizationScopeType> allowedScopeTypes) {}
+      Set<AuthorizationScopeType> allowedScopeTypes,
+      List<AuthorizationPermissionGroup> groups) {
+
+    public CapabilityDefinition {
+      groups = groups == null ? List.of() : List.copyOf(groups);
+    }
+
+    public CapabilityDefinition(
+        String code,
+        String name,
+        String description,
+        AuthorizationRiskLevel riskLevel,
+        Set<AuthorizationScopeType> allowedScopeTypes) {
+      this(code, name, description, riskLevel, allowedScopeTypes, List.of());
+    }
+  }
 
   public record ScopeSlotCommand(
       String slotKey, AuthorizationScopeType scopeType, boolean required, String description) {}

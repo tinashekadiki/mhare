@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -26,6 +27,7 @@ import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "FINANCE_FEE_STRUCTURES", name = "Fee structures")
 @RequestMapping("/api/finance/fee-structures")
 public class FinanceFeeStructureController {
   private final GovernedFinanceFeeStructureService service;

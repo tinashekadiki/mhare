@@ -16,12 +16,14 @@ import zw.ac.uz.emhare.admissions.application.DirectAdmissionOfferService;
 import zw.ac.uz.emhare.admissions.application.DirectAdmissionOfferService.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Public rolling Admissions work-item and transition API. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_ROLLING_WORKFLOW", name = "Rolling admissions workflow")
 @RequestMapping("/api/admissions")
 public class AdmissionsRollingWorkflowController {
   private final AdmissionsWorkItemService workItemService;

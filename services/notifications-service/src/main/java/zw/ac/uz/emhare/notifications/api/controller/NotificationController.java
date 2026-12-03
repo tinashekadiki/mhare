@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.notifications.*;
@@ -15,6 +16,7 @@ import zw.ac.uz.emhare.notifications.api.model.NotificationApiModels.*;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "NOTIFICATIONS_DELIVERY", name = "Notification delivery")
 @RequestMapping("/api/notifications")
 public class NotificationController {
   private final NotificationService service;

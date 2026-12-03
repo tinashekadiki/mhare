@@ -5,6 +5,7 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.registration.attempt.ModuleAttemptRequirementService;
@@ -12,6 +13,7 @@ import zw.ac.uz.emhare.studentrecords.registration.attempt.domain.model.ModuleAt
 
 /** Receives idempotent carry/repeat facts projected by Assessment and Results. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_PROJECTIONS", name = "Registration projections")
 @RequestMapping("/api/student-records/module-attempt-requirements")
 public class ModuleAttemptProjectionController {
   private final ModuleAttemptRequirementService service;

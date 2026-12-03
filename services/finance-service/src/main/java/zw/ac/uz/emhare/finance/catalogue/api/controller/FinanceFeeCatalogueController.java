@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.catalogue.*;
@@ -15,6 +16,7 @@ import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeCatalogueApiModels.
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "FINANCE_FEE_CATALOGUES", name = "Fee catalogues")
 @RequestMapping("/api/finance/fee-catalogues")
 public class FinanceFeeCatalogueController {
   private final GovernedFinanceFeeCatalogueService service;

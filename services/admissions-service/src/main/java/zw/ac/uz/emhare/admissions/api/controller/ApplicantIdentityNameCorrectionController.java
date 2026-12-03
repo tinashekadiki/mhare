@@ -17,11 +17,13 @@ import zw.ac.uz.emhare.admissions.application.ApplicantIdentityNameCorrectionSer
 import zw.ac.uz.emhare.admissions.application.IdentityNameCorrectionSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.OfficialNameSynchronizationRequest;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Applicant review and staff decision endpoints for identity-name mismatches. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_NAME_CORRECTIONS", name = "Applicant name corrections")
 @RequestMapping("/api/admissions")
 public class ApplicantIdentityNameCorrectionController {
 

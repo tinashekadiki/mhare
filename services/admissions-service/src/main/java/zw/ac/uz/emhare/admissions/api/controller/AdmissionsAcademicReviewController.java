@@ -12,6 +12,7 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceServi
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ApplicationWorkspace;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -24,6 +25,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_ACADEMIC_REVIEWS", name = "Academic reviews")
 @RequestMapping("/api/admissions/academic-reviews")
 public class AdmissionsAcademicReviewController {
   private final AdmissionsAcademicReviewService reviewService;

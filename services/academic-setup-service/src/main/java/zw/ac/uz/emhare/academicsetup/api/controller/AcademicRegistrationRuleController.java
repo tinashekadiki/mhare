@@ -18,11 +18,13 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicRegistrationRuleModels.Mo
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicRegistrationRuleModels.VersionedApproval;
 import zw.ac.uz.emhare.academicsetup.application.AcademicRegistrationRuleAdministrationService;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Operator API for governed registration requirements and offerings. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "ACADEMIC_REGISTRATION_RULES", name = "Registration rules")
 @RequestMapping("/api/academic/registration-rules")
 public class AcademicRegistrationRuleController {
   private final AcademicRegistrationRuleAdministrationService service;

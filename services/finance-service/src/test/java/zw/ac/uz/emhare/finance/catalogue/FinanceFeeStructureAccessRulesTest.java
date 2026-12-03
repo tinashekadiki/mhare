@@ -20,7 +20,8 @@ class FinanceFeeStructureAccessRulesTest {
 
   @Test
   void everyFinanceEndpointDeclaresItsPermission() {
-    assertThat(PermissionCoverageInspector.violations("zw.ac.uz.emhare.finance")).isEmpty();
+    assertThat(PermissionCoverageInspector.violations("zw.ac.uz.emhare.finance", "FINANCE"))
+        .isEmpty();
   }
 
   @Test

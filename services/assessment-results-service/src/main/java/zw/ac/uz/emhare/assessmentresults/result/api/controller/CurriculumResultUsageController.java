@@ -8,12 +8,14 @@ import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.assessmentresults.result.*;
 import zw.ac.uz.emhare.assessmentresults.result.CurriculumResultUsageService.CurriculumResultUsageSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.*;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /**
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ASSESSMENT_RESULTS_CURRICULUM_USAGE", name = "Curriculum result usage")
 @RequestMapping("/api/results/curriculum-module-usage")
 public class CurriculumResultUsageController {
 

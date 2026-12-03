@@ -25,11 +25,13 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReport
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportDefinition;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Admissions operational reporting endpoints. @author Tinashe K */
 @Validated
 @RestController
+@PermissionGroup(code = "ADMISSIONS_REPORTS", name = "Admissions reports")
 @RequestMapping("/api/admissions/reports")
 public class AdmissionsReportController {
 

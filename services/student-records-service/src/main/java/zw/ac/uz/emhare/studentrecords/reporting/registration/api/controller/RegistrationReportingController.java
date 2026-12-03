@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService.ReportRequestSummary;
@@ -24,6 +25,7 @@ import zw.ac.uz.emhare.studentrecords.reporting.registration.infrastructure.pers
 
 /** Paginated operational registers and governed exports. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_REPORTS", name = "Student records reports")
 @RequestMapping("/api/student-records/registration-reports")
 public class RegistrationReportingController {
   private final RegistrationReportingService service;

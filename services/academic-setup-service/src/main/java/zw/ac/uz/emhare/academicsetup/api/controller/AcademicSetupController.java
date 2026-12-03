@@ -63,6 +63,7 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeV
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationCatalogue;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.application.CurriculumModuleAmendmentService;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -71,6 +72,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ACADEMIC_SETUP", name = "Academic setup")
 @RequestMapping("/api/academic")
 public class AcademicSetupController {
 

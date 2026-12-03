@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -52,6 +53,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.CoreUserSummary;
 
 /** System-administration API for dynamic semantic-capability roles. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "CORE_ROLES_AND_ACCESS", name = "Roles and access")
 @RequestMapping("/api/core/authorization")
 public class AuthorizationGovernanceController {
 

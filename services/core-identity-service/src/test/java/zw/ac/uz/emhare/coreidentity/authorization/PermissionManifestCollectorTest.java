@@ -16,6 +16,7 @@ import org.springframework.mock.env.MockEnvironment;
 import zw.ac.uz.emhare.common.security.permission.PermissionManifest;
 import zw.ac.uz.emhare.common.security.permission.PermissionManifestScanner;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CapabilityManifestCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 
 /**
@@ -60,6 +61,9 @@ class PermissionManifestCollectorTest {
     assertThat(command.getValue().serviceCode()).isEqualTo("FINANCE");
     assertThat(command.getValue().capabilities().getFirst().riskLevel())
         .isEqualTo(AuthorizationRiskLevel.ELEVATED);
+    assertThat(command.getValue().capabilities().getFirst().groups())
+        .containsExactly(
+            new AuthorizationPermissionGroup("FINANCE_FEE_STRUCTURES", "Fee structures"));
   }
 
   private static PermissionManifest manifest(boolean complete) {
@@ -73,6 +77,8 @@ class PermissionManifestCollectorTest {
                 "Create fee structures",
                 "Prepare draft fee structures.",
                 "ELEVATED",
-                Set.of("INSTITUTION"))));
+                Set.of("INSTITUTION"),
+                List.of(
+                    new PermissionManifest.Group("FINANCE_FEE_STRUCTURES", "Fee structures")))));
   }
 }

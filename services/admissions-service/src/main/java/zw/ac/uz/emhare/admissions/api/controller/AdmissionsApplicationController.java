@@ -28,12 +28,14 @@ import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver;
 import zw.ac.uz.emhare.admissions.security.ApplicantRegistrationIdentityResolver.ApplicantRegistrationIdentity;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 @RestController
+@PermissionGroup(code = "ADMISSIONS_APPLICATIONS", name = "Applications")
 @RequestMapping("/api/admissions/applications")
 public class AdmissionsApplicationController {
 

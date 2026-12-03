@@ -151,6 +151,7 @@ public class AuthorizationGovernanceService {
           manifestVersion,
           true,
           now);
+      capability.assignGroups(definition.groups());
       AuthorizationCapability saved = capabilityRepository.save(capability);
       enqueuePermissionProjection(saved, now);
     }

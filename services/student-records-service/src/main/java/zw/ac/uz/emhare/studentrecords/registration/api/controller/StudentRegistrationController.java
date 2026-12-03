@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
@@ -35,6 +36,7 @@ import zw.ac.uz.emhare.studentrecords.registration.api.model.RegistrationRequest
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_REGISTRATIONS", name = "Registrations")
 @RequestMapping("/api/student-records/registrations")
 public class StudentRegistrationController {
 

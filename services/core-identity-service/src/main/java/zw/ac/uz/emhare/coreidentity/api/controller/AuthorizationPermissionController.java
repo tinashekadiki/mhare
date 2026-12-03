@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
@@ -23,6 +24,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.PermissionManifestCollector.Co
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "CORE_ROLES_AND_ACCESS", name = "Roles and access")
 @RequestMapping("/api/core/authorization")
 public class AuthorizationPermissionController {
 

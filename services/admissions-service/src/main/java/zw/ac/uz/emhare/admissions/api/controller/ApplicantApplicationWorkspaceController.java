@@ -41,11 +41,13 @@ import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultC
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
 
 /** Applicant workspace and staff verification endpoints. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_APPLICANT_WORKSPACE", name = "Applicant workspace")
 @RequestMapping("/api/admissions")
 public class ApplicantApplicationWorkspaceController {
 

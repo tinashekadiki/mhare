@@ -23,6 +23,7 @@ import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.Gradin
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultPage;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -30,6 +31,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ASSESSMENT_RESULTS_PUBLICATION", name = "Result publication")
 @RequestMapping("/api/results")
 public class ResultPublicationController {
 

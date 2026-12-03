@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
@@ -29,6 +30,7 @@ import zw.ac.uz.emhare.studentrecords.lifecycle.StudentProfileSummary;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_STUDENTS", name = "Students")
 @RequestMapping("/api/student-records/students")
 public class StudentLifecycleController {
   private static final int MAXIMUM_PAGE_SIZE = 100;

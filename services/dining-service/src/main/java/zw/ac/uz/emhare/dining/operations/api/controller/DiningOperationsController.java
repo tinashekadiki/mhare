@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.dining.operations.*;
@@ -15,6 +16,7 @@ import zw.ac.uz.emhare.dining.operations.api.model.DiningOperationsApiModels.*;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "DINING_OPERATIONS", name = "Dining operations")
 @RequestMapping("/api/dining/operations")
 public class DiningOperationsController {
   private final DiningOperationsService service;

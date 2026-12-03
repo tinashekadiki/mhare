@@ -13,6 +13,7 @@ import zw.ac.uz.emhare.admissions.api.model.ConfigureApplicationRouteRequest;
 import zw.ac.uz.emhare.admissions.application.ApplicationRouteConfigurationService;
 import zw.ac.uz.emhare.admissions.application.ApplicationRouteConfigurationSummary;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -20,6 +21,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ADMISSIONS_APPLICATION_ROUTES", name = "Application routes")
 @RequestMapping("/api/admissions/application-types/{applicationTypeId}/route-configuration")
 public class ApplicationRouteConfigurationController {
   private final ApplicationRouteConfigurationService service;

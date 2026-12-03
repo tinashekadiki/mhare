@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.collections.*;
@@ -15,6 +16,7 @@ import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "FINANCE_COLLECTIONS", name = "Collections")
 @RequestMapping("/api/finance/collections")
 public class FinanceCollectionsController {
   private final GovernedFinanceCollectionsService service;

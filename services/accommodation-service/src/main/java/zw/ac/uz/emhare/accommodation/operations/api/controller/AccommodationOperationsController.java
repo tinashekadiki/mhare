@@ -8,6 +8,7 @@ import zw.ac.uz.emhare.accommodation.operations.*;
 import zw.ac.uz.emhare.accommodation.operations.api.model.*;
 import zw.ac.uz.emhare.accommodation.operations.api.model.AccommodationOperationsApiModels.*;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -15,6 +16,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "ACCOMMODATION_OPERATIONS", name = "Accommodation operations")
 @RequestMapping("/api/accommodation/operations")
 public class AccommodationOperationsController {
   private final AccommodationOperationsService service;

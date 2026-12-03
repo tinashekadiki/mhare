@@ -22,6 +22,7 @@ import zw.ac.uz.emhare.admissions.application.ApplicantViews.ApplicantRegisterPa
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /**
@@ -30,6 +31,7 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
  */
 @Validated
 @RestController
+@PermissionGroup(code = "ADMISSIONS_APPLICANTS", name = "Applicants")
 @RequestMapping("/api/admissions/applicants")
 public class AdmissionsApplicantController {
 

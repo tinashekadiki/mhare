@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.studentrecords.conversion.*;
@@ -22,6 +23,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.api.model.*;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_CONVERSIONS", name = "Student conversions")
 @RequestMapping("/api/student-records/conversions")
 public class StudentConversionController {
   private final StudentConversionService conversionService;

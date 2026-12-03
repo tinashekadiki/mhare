@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
@@ -26,6 +27,7 @@ import zw.ac.uz.emhare.studentrecords.integration.CoreIdentityClient;
  * @author Tinashe K
  */
 @RestController
+@PermissionGroup(code = "STUDENT_RECORDS_IDENTITY_CARDS", name = "Student identity cards")
 @RequestMapping("/api/student-records/identity-cards")
 public class StudentIdentityCardController {
   private final StudentIdentityCardService cardService;

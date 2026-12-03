@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
@@ -29,6 +30,7 @@ import zw.ac.uz.emhare.finance.payment.provider.api.model.ApplicationPaymentChec
 import zw.ac.uz.emhare.finance.payment.provider.api.model.StartHostedCheckoutRequest;
 
 @RestController
+@PermissionGroup(code = "FINANCE_APPLICATION_PAYMENTS", name = "Application payments")
 @RequestMapping
 public class FinanceApplicationPaymentController {
 
