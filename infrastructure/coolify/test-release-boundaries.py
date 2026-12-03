@@ -25,6 +25,29 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_college_runtime_owns_the_backends_and_only_publishes_the_loopback_gateway(self):
+        with tempfile.TemporaryDirectory() as settings:
+            backends = set(render("backend")["services"])
+            services = backends | {"discovery-server"}
+            for service in services:
+                (Path(settings) / (service + ".env")).touch()
+            manifest = ROOT / "docker-compose.coolify.college.yml"
+            runtime = json.loads(subprocess.check_output([
+                "docker", "compose", "--env-file", "/dev/null", "-f", str(manifest), "config", "--format", "json",
+            ], env={**os.environ, "EMHARE_SETTINGS_DIRECTORY": settings}))
+            self.assertEqual(services, set(runtime["services"]))
+            self.assertEqual("emhare-college-runtime", runtime["networks"]["default"]["name"])
+            for service, definition in runtime["services"].items():
+                self.assertEqual(service, definition["build"]["args"]["SERVICE"])
+                self.assertEqual("reactor-service", definition["build"]["target"])
+                self.assertIn("healthcheck", definition)
+                ports = definition.get("ports", [])
+                if service == "api-gateway":
+                    self.assertEqual([("127.0.0.1", "18880", 8080)], [
+                        (port["host_ip"], port["published"], port["target"]) for port in ports])
+                else:
+                    self.assertEqual([], ports)
+
     def test_full_backend_build_shares_one_bounded_reactor(self):
         recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
         reactor = recipe.split("FROM workspace AS release-reactor\n", 1)[1].split("\nFROM ", 1)[0]

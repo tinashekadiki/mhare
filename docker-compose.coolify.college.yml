@@ -1,0 +1,195 @@
+# Author: Tinashe K
+x-build: &build
+  context: .
+  dockerfile: infrastructure/coolify/backend.Dockerfile
+  target: reactor-service
+x-backend: &backend
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${SERVER_PORT}/actuator/health/readiness >/dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 16
+    start_period: 5m
+    start_interval: 10s
+
+services:
+  academic-setup-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-academic-setup-service
+    build:
+      <<: *build
+      args:
+        SERVICE: academic-setup-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/academic-setup-service.env
+        format: raw
+
+  accommodation-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-accommodation-service
+    build:
+      <<: *build
+      args:
+        SERVICE: accommodation-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/accommodation-service.env
+        format: raw
+
+  admissions-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-admissions-service
+    build:
+      <<: *build
+      args:
+        SERVICE: admissions-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/admissions-service.env
+        format: raw
+
+  api-gateway:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-api-gateway
+    build:
+      <<: *build
+      args:
+        SERVICE: api-gateway
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/api-gateway.env
+        format: raw
+    ports: ["127.0.0.1:18880:8080"]
+
+  assessment-results-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-assessment-results-service
+    build:
+      <<: *build
+      args:
+        SERVICE: assessment-results-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/assessment-results-service.env
+        format: raw
+
+  communications-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-communications-service
+    build:
+      <<: *build
+      args:
+        SERVICE: communications-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/communications-service.env
+        format: raw
+
+  core-identity-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-core-identity-service
+    build:
+      <<: *build
+      args:
+        SERVICE: core-identity-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/core-identity-service.env
+        format: raw
+
+  dining-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-dining-service
+    build:
+      <<: *build
+      args:
+        SERVICE: dining-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/dining-service.env
+        format: raw
+
+  documents-reporting-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-documents-reporting-service
+    build:
+      <<: *build
+      args:
+        SERVICE: documents-reporting-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/documents-reporting-service.env
+        format: raw
+
+  exams-timetabling-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-exams-timetabling-service
+    build:
+      <<: *build
+      args:
+        SERVICE: exams-timetabling-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/exams-timetabling-service.env
+        format: raw
+
+  finance-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-finance-service
+    build:
+      <<: *build
+      args:
+        SERVICE: finance-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/finance-service.env
+        format: raw
+
+  notifications-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-notifications-service
+    build:
+      <<: *build
+      args:
+        SERVICE: notifications-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/notifications-service.env
+        format: raw
+
+  student-records-service:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-student-records-service
+    build:
+      <<: *build
+      args:
+        SERVICE: student-records-service
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/student-records-service.env
+        format: raw
+
+  discovery-server:
+    <<: *backend
+    image: emhare-test-${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}-discovery-server
+    build:
+      <<: *build
+      args:
+        SERVICE: discovery-server
+        EMHARE_SOURCE_REVISION: ${EMHARE_IMAGE_REVISION:-${SOURCE_COMMIT:-college}}
+    env_file:
+      - path: ${EMHARE_SETTINGS_DIRECTORY:-/var/lib/emhare-college/settings}/discovery-server.env
+        format: raw
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 16
+      start_period: 5m
+
+networks:
+  default:
+    external: true
+    name: emhare-college-runtime
