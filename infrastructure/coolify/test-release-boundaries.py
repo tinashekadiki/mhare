@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from gated_rollout import health_options, previous_container, replace_one, selected_services
+from gated_rollout import Release, health_options, previous_container, replace_one, selected_services
 from rollout_probe import Monitor
 from pathlib import Path
 
@@ -29,7 +29,20 @@ class ReleaseBoundaries(unittest.TestCase):
         self.assertIn("services/*/pom.xml", recipe)
         self.assertIn("COPY services/${SERVICE}/src/main/", recipe)
         self.assertNotIn("COPY services/ services/", recipe)
-        self.assertIn("-pl services/${SERVICE} -am", recipe)
+        self.assertIn("-pl services/${SERVICE} package", recipe)
+        self.assertNotIn("-am", recipe)
+
+    def test_every_service_image_of_a_revision_reuses_one_library_build(self):
+        recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
+        libraries = recipe.split("FROM workspace AS libraries\n", 1)[1].split("\nFROM ", 1)[0]
+        self.assertNotIn("ARG SERVICE", recipe.split("FROM workspace AS build\n", 1)[0])
+        self.assertIn("COPY --parents libraries/*/src/main/", libraries)
+        # The compiled libraries live in the image layer, never in the shared dependency cache.
+        self.assertIn("rm -rf /root/.m2/repository/zw/ac/uz/emhare", libraries)
+        self.assertIn("mv /root/.m2/repository/zw/ac/uz/emhare /opt/emhare-libraries", libraries)
+        self.assertIn("COPY --from=libraries /opt/emhare-libraries", recipe)
+        self.assertIn("-Dmaven.repo.local.tail=/opt/emhare-libraries", recipe)
+        self.assertNotIn("sharing=locked", recipe)
 
     def test_a_portal_edit_preserves_dependency_and_sibling_build_caches(self):
         recipe = (ROOT / "infrastructure/coolify/edge.Dockerfile").read_text()
@@ -119,6 +132,21 @@ class GatedRolloutTest(unittest.TestCase):
                     replace_one(host, "admissions-service")
                 host.restore.assert_called_once()
                 host.finish.assert_not_called()
+
+    @patch("gated_rollout.docker", side_effect=lambda *args: "sha256:" + args[-1])
+    def test_a_release_builds_every_image_together_before_replacing_any(self, docker):
+        release = Release.__new__(Release)
+        release.images = {}
+        release.compose = Mock()
+        with patch.object(Release, "check_headroom"):
+            images = release.build(["core-identity-service", "finance-service", "edge"])
+        self.assertEqual(release.compose.call_args_list[0].args,
+                         ("core-identity-service", "build", "core-identity-service", "finance-service"))
+        self.assertGreater(release.compose.call_args_list[0].kwargs["parallel"], 1)
+        self.assertEqual(release.compose.call_args_list[1].args, ("edge", "build", "edge"))
+        self.assertEqual(images["finance-service"], "sha256:emhare-release-build-finance-service")
+        self.assertEqual(release.images, images)
+
 
 class ReleaseSelectionTest(unittest.TestCase):
     def test_only_changed_runtimes_and_shared_dependencies_roll(self):

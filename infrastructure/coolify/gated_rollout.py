@@ -27,6 +27,8 @@ ACTIVE_PORTS = (18083, 18085)
 ROUTER = "emhare-release-probe-edge"
 PROBE_GATEWAY = "emhare-release-probe-gateway"
 STANDBY = "emhare-release-discovery"
+# Images are built before any traffic moves. Replacements themselves stay one at a time.
+BUILD_PARALLELISM = int(os.environ.get("EMHARE_BUILD_PARALLELISM", "2"))
 
 
 def command(*args, data=None, env=None):
@@ -183,6 +185,7 @@ class Release:
         self.registry_url = self.runtime("api-gateway")["EUREKA_DEFAULT_ZONE"]
         self.registry = urlsplit(self.registry_url)
         self.evidence = STATE / (revision + ".jsonl")
+        self.images = {}
 
     def sample(self):
         with self.monitor_lock:
@@ -244,7 +247,8 @@ class Release:
                             old_port=old_port, new_port=next(p for p in ACTIVE_PORTS if p != old_port),
                             edge_old=self.edge, gateway_old=self.gateway, revision=self.revision)
         self.save_journal()
-        image = self.build(service)
+        self.check_headroom()
+        image = self.images.get(service) or self.build([service])[service]
         self.check_live()
         if service == "edge":
             self.make_edge(name, image, self.gateway, self.journal["new_port"])
@@ -268,23 +272,35 @@ class Release:
     def save_journal(self):
         atom(STATE / "pending.json", json.dumps(self.journal))
 
-    def compose(self, service, *args, manifest=None):
+    def compose(self, service, *args, manifest=None, parallel=1):
         resource = "edge" if service == "edge" else "backend"
         project = EDGE if service == "edge" else BACKEND
-        return command("docker", "compose", "--parallel", "1", "-p", "emhare-release-build",
+        return command("docker", "compose", "--parallel", str(parallel), "-p", "emhare-release-build",
                        "--env-file", f"/data/coolify/applications/{project}/.env",
                        "--project-directory", str(ROOT), "-f", "-" if manifest is not None else
                        str(ROOT / f"docker-compose.coolify.{resource}.yml"), *args,
                        data=manifest, env={**os.environ, "EMHARE_GATED_RELEASE": "host-controller"})
 
-    def build(self, service):
+    @staticmethod
+    def check_headroom():
         if Path("/proc/meminfo").exists():
             memory = Path("/proc/meminfo").read_text()
             available = int(re.search(r"^MemAvailable:\s+(\d+)", memory, re.M).group(1))
             if available < 1500 * 1024:
                 raise RuntimeError("Insufficient headroom for a replacement and its probe gateway")
-        self.compose(service, "build", service)
-        return docker("image", "inspect", "-f", "{{.Id}}", "emhare-release-build-" + service)
+
+    def build(self, services):
+        # Backend images share one compiled copy of the libraries, so they build side by side.
+        self.check_headroom()
+        backends = [service for service in services if service != "edge"]
+        if backends:
+            self.compose(backends[0], "build", *backends, parallel=BUILD_PARALLELISM)
+        if "edge" in services:
+            self.compose("edge", "build", "edge")
+        images = {service: docker("image", "inspect", "-f", "{{.Id}}", "emhare-release-build-" + service)
+                  for service in services}
+        self.images.update(images)
+        return images
 
     def definition(self, service):
         return json.loads(self.compose(service, "config", "--format", "json"))["services"][service]
@@ -532,6 +548,8 @@ def main():
         thread.start()
         try:
             if todo:
+                print("Building " + ", ".join(todo), flush=True)
+                release.build(todo)
                 ingress(active_port(), release.token)
                 discovery = docker("ps", "-q", "--filter", "network=" + NETWORK, "--filter", "name=discovery-server").splitlines()
                 if len(discovery) != 1:
