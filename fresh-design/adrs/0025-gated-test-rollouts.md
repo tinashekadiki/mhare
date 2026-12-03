@@ -26,7 +26,15 @@ Stage PostgreSQL 18 separately from the live eGate database during the move. Mov
 
 The default Coolify Compose replacement stops the running stack before starting the new one. Disable that trigger before handing release ownership to the gated operator. PostgreSQL, the shared broker, the active registry and object storage retain their existing owners. Test deploys use the existing host and allow headroom for one service and the probe gateway.
 
-## Operating Test
+## Operating the split TEST deployment
+
+Open **eMhare Test → eMhare TEST backend on College → Deployment Logs** in Coolify. The signed GitHub push hook targets the College application on `deploy-test`. The twelve business services use the College Compose manifest. The custom Compose start command waits for Docker health checks. The gateway and discovery server have their own College foundation manifest. The Events portal and storage relay have a separate release path.
+
+After a deployment, check the running workers in Coolify, open the public portal, and run the existing signed Admissions probe on Events. The Events release timer is disabled. Both its systemd unit and its command check the College ownership file. The archived Events PostgreSQL volume represents the point of migration. College holds the current data.
+
+## Prior Events-only rollout
+
+The following procedure applies to the former Events-only layout. Restoring that layout requires a coordinated transfer of current College data before the Events workers can resume.
 
 On Events, `emhare-deploy-test.timer` checks the Git branch every minute. Use `systemctl start emhare-deploy-test.service` for an immediate check. The host runs the reviewed controller from `/usr/local/libexec/emhare-rollout`. Install reviewed controller changes there before promoting a branch that depends on them. The two Coolify resource environment files still supply runtime settings. Their Compose manifests require the operator's release marker so the old stop-first deployment fails during Compose validation.
 

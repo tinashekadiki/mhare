@@ -2,6 +2,10 @@
 # Installed by the deployment operator on Events. Author: Tinashe K
 set -euo pipefail
 state=/var/lib/emhare-rollout
+if [[ -f "$state/college-owner.json" ]]; then
+  echo "College owns the TEST backend rollout. See the College deployment in Coolify."
+  exit 0
+fi
 export EMHARE_RELEASE_CHECKOUT="$state/repository" PYTHONDONTWRITEBYTECODE=1
 cd "$EMHARE_RELEASE_CHECKOUT"
 exec 9>"$state/checkout.lock"

@@ -25,6 +25,17 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_events_operator_exits_before_git_when_college_owns_test(self):
+        script = (ROOT / "infrastructure/coolify/check-deploy-test.sh").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "college-owner.json").write_text("{}")
+            command = script.replace("state=/var/lib/emhare-rollout", 'state="' + directory + '"')
+            result = subprocess.run(["bash", "-c", command], capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("College owns", result.stdout)
+        unit = (ROOT / "infrastructure/coolify/emhare-deploy-test.service").read_text()
+        self.assertIn("ConditionPathExists=!/var/lib/emhare-rollout/college-owner.json", unit)
+
     def test_college_runtime_owns_the_backends_and_only_publishes_the_loopback_gateway(self):
         backends = set(render("backend")["services"])
         services = backends | {"discovery-server"}

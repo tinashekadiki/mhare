@@ -1,5 +1,6 @@
 [Unit]
 Description=Gated eMhare Test rollout
+ConditionPathExists=!/var/lib/emhare-rollout/college-owner.json
 After=network-online.target docker.service nginx.service
 
 [Service]
