@@ -25,6 +25,29 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_events_portals_deploy_independently_and_use_the_private_relays(self):
+        manifest = render("portals")
+        self.assertEqual({"edge"}, set(manifest["services"]))
+        edge = manifest["services"]["edge"]
+        self.assertEqual("emhare-test-runtime", manifest["networks"]["default"]["name"])
+        self.assertEqual("infrastructure/coolify/edge.Dockerfile", edge["build"]["dockerfile"])
+        self.assertIn("EMHARE_SOURCE_REVISION", edge["build"]["args"])
+        self.assertEqual("emhare-college-gateway:8080", edge["environment"]["EMHARE_GATEWAY_AUTHORITY"])
+        self.assertEqual("emhare-shared-link:9000", edge["environment"]["EMHARE_S3_AUTHORITY"])
+        self.assertEqual([("127.0.0.1", "18085", 80)], [
+            (p["host_ip"], p["published"], p["target"]) for p in edge["ports"]])
+        for entry in ("/mhare/index.html", "/mhare/applicant/index.html", "/mhare/staff/index.html"):
+            self.assertIn(entry, edge["healthcheck"]["test"][1])
+
+    def test_gated_edge_can_route_both_old_and_configurable_images(self):
+        from gated_rollout import edge_gateway_template
+        for upstream in ("api-gateway:8080", "${EMHARE_GATEWAY_AUTHORITY}"):
+            template = "set $gateway " + upstream + ";\nproxy_pass http://$gateway;"
+            self.assertEqual("set $gateway candidate:8080;\nproxy_pass http://$gateway;",
+                             edge_gateway_template(template, "candidate"))
+        with self.assertRaises(RuntimeError):
+            edge_gateway_template("proxy_pass http://unknown;", "candidate")
+
     def test_events_operator_exits_before_git_when_college_owns_test(self):
         script = (ROOT / "infrastructure/coolify/check-deploy-test.sh").read_text()
         with tempfile.TemporaryDirectory() as directory:

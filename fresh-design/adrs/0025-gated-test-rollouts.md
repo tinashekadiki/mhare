@@ -28,7 +28,9 @@ The default Coolify Compose replacement stops the running stack before starting 
 
 ## Operating the split TEST deployment
 
-Open **eMhare Test → eMhare TEST backend on College → Deployment Logs** in Coolify. The signed GitHub push hook targets the College application on `deploy-test`. The twelve business services use the College Compose manifest. The custom Compose start command waits for Docker health checks. The gateway and discovery server have their own College foundation manifest. The Events portal and storage relay have a separate release path.
+In the **eMhare Test** Coolify project, open **Deployment Logs** on **eMhare TEST portals on Events** or **eMhare TEST backend on College**. A signed GitHub push to `deploy-test` starts both applications for the same commit. Each resource waits for its own health checks. The Events image contains the student, applicant and staff portals. Its NGINX routes API traffic through the private College gateway relay and signed downloads through the existing storage relay. The host ingress sends public portal traffic to the loopback listener on port 18085.
+
+The twelve business services use the College Compose manifest. The gateway and discovery server have their own College foundation manifest. The former Events backend and retained infrastructure stay outside the push deployment. eGate keeps its independent approved `main` release workflow and component watch paths.
 
 After a deployment, check the running workers in Coolify, open the public portal, and run the existing signed Admissions probe on Events. The Events release timer is disabled. Both its systemd unit and its command check the College ownership file. The archived Events PostgreSQL volume represents the point of migration. College holds the current data.
 

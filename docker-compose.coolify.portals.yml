@@ -1,0 +1,31 @@
+# Author: Tinashe K
+services:
+  edge:
+    build:
+      context: .
+      dockerfile: infrastructure/coolify/edge.Dockerfile
+      args:
+        EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:?Coolify must supply the deployed commit}
+        EMHARE_OIDC_ISSUER: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}
+        EMHARE_WEB_CLIENT_ID: ${EMHARE_WEB_CLIENT_ID:-emhare-web}
+    environment:
+      EMHARE_GATEWAY_AUTHORITY: emhare-college-gateway:8080
+      EMHARE_S3_AUTHORITY: emhare-shared-link:9000
+    ports: ["127.0.0.1:18085:80"]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          test -s /usr/share/nginx/html/mhare/index.html &&
+          test -s /usr/share/nginx/html/mhare/applicant/index.html &&
+          test -s /usr/share/nginx/html/mhare/staff/index.html &&
+          wget -qO /dev/null http://127.0.0.1/mhare/healthz
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+networks:
+  default:
+    external: true
+    name: emhare-test-runtime

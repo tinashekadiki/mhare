@@ -182,6 +182,15 @@ def selected_services(paths, services, compose_changes=None):
     return sorted(selected, key=lambda s: (s == "edge", s == "api-gateway", s))
 
 
+def edge_gateway_template(template, gateway):
+    # Existing images have a literal gateway. New images use nginx envsubst.
+    pattern = r"set \$gateway (?:api-gateway:8080|\$\{EMHARE_GATEWAY_AUTHORITY\});"
+    rendered, matches = re.subn(pattern, lambda _: f"set $gateway {gateway}:8080;", template)
+    if matches != 1:
+        raise RuntimeError("Expected the mounted gateway in the edge template")
+    return rendered
+
+
 class Release:
     def __init__(self, revision, state):
         self.revision, self.state = revision, state
@@ -356,12 +365,10 @@ class Release:
     def make_edge(self, name, image, gateway, host_port):
         # Use the template from the selected image, preserving that release's assets and proxy rules.
         template = docker("run", "--rm", "--entrypoint", "cat", image, "/etc/nginx/templates/default.conf.template")
-        if template.count("set $gateway api-gateway:8080;") != 1:
-            raise RuntimeError("Expected the mounted gateway in the edge template")
+        template = edge_gateway_template(template, gateway)
         folder = STATE / name
         folder.mkdir(mode=0o755, exist_ok=True)
-        atom(folder / "default.conf.template", template.replace("set $gateway api-gateway:8080;",
-             f"set $gateway {gateway}:8080;"), 0o644)
+        atom(folder / "default.conf.template", template, 0o644)
         definition = self.definition("edge")
         run_container(name, image, definition["environment"], ["--restart", "unless-stopped", *health_options(definition["healthcheck"]),
                       "-p", f"127.0.0.1:{host_port}:80",
