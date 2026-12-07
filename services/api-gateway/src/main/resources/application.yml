@@ -112,6 +112,9 @@ eureka:
       defaultZone: ${EUREKA_DEFAULT_ZONE:http://emhare-discovery:emhare-discovery-dev@localhost:8761/eureka/}
   instance:
     instance-id: ${spring.application.name}:${SERVER_PORT:${server.port}}:${random.value}
+    metadata-map:
+      # Published by the gateway at /api/release so a deploy shows which commit is running.
+      revision: ${EMHARE_SOURCE_REVISION:unknown}
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:false}
 
 emhare:

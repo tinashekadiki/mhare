@@ -52,6 +52,8 @@ public class GatewaySecurityConfiguration {
                     .permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/communications/public/**")
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/release")
+                    .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/notifications/provider-callbacks/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
@@ -94,7 +96,8 @@ public class GatewaySecurityConfiguration {
 
   @Bean
   FilterRegistrationBean<CorsFilter> gatewayCorsFilter(
-      @Qualifier("gatewayCorsConfigurationSource") CorsConfigurationSource gatewayCorsConfigurationSource) {
+      @Qualifier("gatewayCorsConfigurationSource")
+          CorsConfigurationSource gatewayCorsConfigurationSource) {
     FilterRegistrationBean<CorsFilter> registrationBean =
         new FilterRegistrationBean<>(new CorsFilter(gatewayCorsConfigurationSource));
     registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);

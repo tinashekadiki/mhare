@@ -37,10 +37,22 @@ class RolloutMonitorSecurityChainTest {
     assertEquals(403, status("GET", "/api/core/me"));
   }
 
+  @Test
+  void anyoneCanSeeWhichCommitsAreRunning() throws Exception {
+    assertEquals(200, status("GET", "/api/release", false));
+    assertEquals(401, status("GET", "/api/core/me", false));
+  }
+
   private int status(String method, String path) throws Exception {
+    return status(method, path, true);
+  }
+
+  private int status(String method, String path, boolean signedIn) throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest(method, path);
     request.setServletPath(path);
-    request.addHeader("Authorization", "Bearer fixture");
+    if (signedIn) {
+      request.addHeader("Authorization", "Bearer fixture");
+    }
     MockHttpServletResponse response = new MockHttpServletResponse();
     security.doFilter(request, response, new MockFilterChain());
     return response.getStatus();

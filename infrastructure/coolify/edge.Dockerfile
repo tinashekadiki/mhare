@@ -49,6 +49,10 @@ COPY --from=applicant-portal /workspace/apps/applicant-portal/.output/public/ /u
 COPY --from=admin-portal /workspace/apps/admin-portal/.output/public/ /usr/share/nginx/html/mhare/staff/
 ARG EMHARE_SOURCE_REVISION
 RUN test "$EMHARE_SOURCE_REVISION" != "missing-coolify-commit"
+# The backend's commits are listed by the gateway at /mhare/api/release.
+RUN printf '{"portals":"%s","builtAt":"%s","backend":"/mhare/api/release"}\n' \
+      "$EMHARE_SOURCE_REVISION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /usr/share/nginx/html/mhare/release.json \
+ && chmod 0644 /usr/share/nginx/html/mhare/release.json
 ARG EMHARE_OIDC_ISSUER
 ARG EMHARE_WEB_CLIENT_ID=emhare-web
 LABEL org.opencontainers.image.revision="${EMHARE_SOURCE_REVISION}" zw.ac.uz.emhare.service="edge" \

@@ -55,6 +55,9 @@ eureka:
   instance:
     instance-id: ${spring.application.name}:${SERVER_PORT:${server.port}}:${random.value}
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:false}
+    metadata-map:
+      # Published by the gateway at /api/release so a deploy shows which commit is running.
+      revision: ${EMHARE_SOURCE_REVISION:unknown}
 
 emhare:
   http-service-client:

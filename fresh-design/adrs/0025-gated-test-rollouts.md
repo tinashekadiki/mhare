@@ -32,6 +32,8 @@ In the **eMhare Test** Coolify project, open **Deployment Logs** on **eMhare TES
 
 The twelve business services use the College Compose manifest. The gateway and discovery server have their own College foundation manifest. The former Events backend and retained infrastructure stay outside the push deployment. eGate keeps its independent approved `main` release workflow and component watch paths.
 
+To see what is live without Coolify, open `https://events.uz.ac.zw/mhare/release.json` for the portals' commit and build time, and `https://events.uz.ac.zw/mhare/api/release` for the gateway's commit and the commits each business service registered in discovery. A service listing two commits is part-way through a start-first handoff.
+
 After a deployment, check the running workers in Coolify, open the public portal, and run the existing signed Admissions probe on Events. The Events release timer is disabled. Both its systemd unit and its command check the College ownership file. The archived Events PostgreSQL volume represents the point of migration. College holds the current data.
 
 ## Prior Events-only rollout
