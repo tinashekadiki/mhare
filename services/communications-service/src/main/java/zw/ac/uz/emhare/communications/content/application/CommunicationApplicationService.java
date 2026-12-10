@@ -391,6 +391,7 @@ public class CommunicationApplicationService {
     if (version.getWorkflowStatus() != WorkflowStatus.APPROVED) {
       throw new IllegalStateException("Only an approved version can be scheduled.");
     }
+    CommunicationItem item = lockItemForPublication(version.getItemId());
     if (publicationRepository.findByVersionId(versionId).isPresent()) {
       throw new IllegalStateException("This version already has a publication.");
     }
@@ -404,7 +405,7 @@ public class CommunicationApplicationService {
             command.featured(),
             command.displayOrder(),
             clock.instant()));
-    return editorialView(requiredItem(version.getItemId()), version);
+    return editorialView(item, version);
   }
 
   @Transactional
@@ -418,6 +419,57 @@ public class CommunicationApplicationService {
     publicationRepository.save(publication);
     return editorialView(
         requiredItem(publication.getItemId()), requiredVersion(publication.getVersionId()));
+  }
+
+  @Transactional
+  public EditorialItemView reinstate(
+      UUID publicationId,
+      long expectedVersion,
+      String reason,
+      Instant newPublishUntil,
+      UUID actor) {
+    CommunicationPublication publication =
+        publicationRepository
+            .findById(publicationId)
+            .orElseThrow(() -> new CommunicationNotFoundException("Publication was not found."));
+    CommunicationItem item = lockItemForPublication(publication.getItemId());
+    CommunicationItemVersion version = requiredVersion(publication.getVersionId());
+    if (version.getWorkflowStatus() != WorkflowStatus.APPROVED) {
+      throw new IllegalStateException("Only an approved version can be reinstated.");
+    }
+    Instant now = clock.instant();
+    publication.reinstate(now, newPublishUntil, expectedVersion);
+    Instant restart =
+        publication.getPublishFrom().isAfter(now) ? publication.getPublishFrom() : now;
+    Instant end = publication.getPublishUntil();
+    boolean overlaps =
+        publicationRepository
+            .findAllByItemIdAndIdNotAndStatusNot(
+                item.getId(), publicationId, PublicationStatus.WITHDRAWN)
+            .stream()
+            .anyMatch(
+                other ->
+                    (other.getPublishUntil() == null || other.getPublishUntil().isAfter(restart))
+                        && (end == null || end.isAfter(other.getPublishFrom())));
+    if (overlaps) {
+      throw new IllegalStateException(
+          "Another version of this item is live or scheduled in that publication window.");
+    }
+    publicationRepository.saveAndFlush(publication);
+    recordWorkflow(
+        version,
+        "PUBLICATION_REINSTATED",
+        WorkflowStatus.APPROVED,
+        WorkflowStatus.APPROVED,
+        actor,
+        reason.trim());
+    return editorialView(item, version);
+  }
+
+  private CommunicationItem lockItemForPublication(UUID itemId) {
+    return itemRepository
+        .findByIdForPublication(itemId)
+        .orElseThrow(() -> new CommunicationNotFoundException("Communication item was not found."));
   }
 
   @Transactional
@@ -598,7 +650,8 @@ public class CommunicationApplicationService {
         version.getUpdatedAt(),
         publication.map(value -> value.effectiveStatus(clock.instant())).orElse(null),
         publication.map(CommunicationPublication::getId).orElse(null),
-        publication.map(CommunicationPublication::getVersion).orElse(null));
+        publication.map(CommunicationPublication::getVersion).orElse(null),
+        publication.map(CommunicationPublication::getPublishUntil).orElse(null));
   }
 
   private void recordWorkflow(

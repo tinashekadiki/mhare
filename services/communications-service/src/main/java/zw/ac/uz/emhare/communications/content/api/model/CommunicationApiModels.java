@@ -62,6 +62,11 @@ public final class CommunicationApiModels {
   public record DecisionRequest(
       @Min(0) long expectedVersion, @NotBlank @Size(max = 1000) String reason) {}
 
+  public record ReinstatePublicationRequest(
+      @NotNull @Min(0) Long expectedVersion,
+      @NotBlank @Size(max = 1000) String reason,
+      Instant publishUntil) {}
+
   public record SchedulePublicationRequest(
       @NotNull Instant publishFrom,
       Instant publishUntil,
@@ -174,7 +179,8 @@ public final class CommunicationApiModels {
       Instant updatedAt,
       PublicationStatus publicationStatus,
       UUID publicationId,
-      Long publicationExpectedVersion) {
+      Long publicationExpectedVersion,
+      Instant publicationEndsAt) {
     public static EditorialItemResponse from(EditorialItemView view) {
       return new EditorialItemResponse(
           view.itemId(),
@@ -190,7 +196,8 @@ public final class CommunicationApiModels {
           view.updatedAt(),
           view.publicationStatus(),
           view.publicationId(),
-          view.publicationExpectedVersion());
+          view.publicationExpectedVersion(),
+          view.publicationEndsAt());
     }
   }
 

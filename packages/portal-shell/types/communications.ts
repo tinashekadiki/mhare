@@ -61,6 +61,7 @@ export type EditorialCommunicationItem = {
   publicationStatus?: CommunicationPublicationStatus;
   publicationId?: string;
   publicationExpectedVersion?: number;
+  publicationEndsAt?: string | null;
 };
 
 export type EditorialCommunicationPage = {

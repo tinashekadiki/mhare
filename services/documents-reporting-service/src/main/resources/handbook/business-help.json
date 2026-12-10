@@ -1203,7 +1203,8 @@
         "path": "/operations/communications",
         "steps": [
           "Choose the content type and audience. Draft the public text, effective dates and any required details.",
-          "Preview the item, send it through the available review steps and publish when authorised. Use the publication controls to withdraw outdated information."
+          "Preview the item, send it through the available review steps and publish when authorised. Use the publication controls to withdraw outdated information.",
+          "To reinstate withdrawn content, open the approved version in the Communications editor. Enter the reason, supply a new publication end if the old window has closed and confirm Reinstate publication. Check the status in the register and open the original public URL when the item is live."
         ],
         "outcome": "The item appears in the appropriate public listing during its publication window."
       },

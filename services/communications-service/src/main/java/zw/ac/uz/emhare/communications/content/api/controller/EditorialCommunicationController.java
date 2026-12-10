@@ -34,6 +34,7 @@ import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.E
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.EditorialPageResponse;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.ExpectedVersionRequest;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.MediaResponse;
+import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.ReinstatePublicationRequest;
 import zw.ac.uz.emhare.communications.content.api.model.CommunicationApiModels.SchedulePublicationRequest;
 import zw.ac.uz.emhare.communications.content.application.CommunicationApplicationService;
 import zw.ac.uz.emhare.communications.content.application.command.CommunicationCommands.CategoryCommand;
@@ -186,6 +187,21 @@ public class EditorialCommunicationController {
     return EditorialItemResponse.from(
         service.withdraw(
             publicationId, request.expectedVersion(), request.reason(), actor(authentication)));
+  }
+
+  @RequiresPermission(value = "COMMUNICATIONS_PUBLISH", name = "Schedule public content")
+  @PostMapping("/publications/{publicationId}/reinstate")
+  public EditorialItemResponse reinstate(
+      Authentication authentication,
+      @PathVariable("publicationId") UUID publicationId,
+      @Valid @RequestBody ReinstatePublicationRequest request) {
+    return EditorialItemResponse.from(
+        service.reinstate(
+            publicationId,
+            request.expectedVersion(),
+            request.reason(),
+            request.publishUntil(),
+            actor(authentication)));
   }
 
   @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")

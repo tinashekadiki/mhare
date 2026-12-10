@@ -35,6 +35,7 @@ const creating = ref(false);
 const decisionReason = ref("");
 const publishFrom = ref("");
 const publishUntil = ref("");
+const reinstating = ref(false);
 const heroImageFile = ref<File | null>(null);
 const heroAlternativeText = ref("");
 const uploadingHeroImage = ref(false);
@@ -75,6 +76,16 @@ const parsedBlocks = computed<StructuredContentBlock[]>(() => form.structuredCon
 const canEdit = computed(
   () => creating.value || ["DRAFT", "REJECTED"].includes(selected.value?.item.workflowStatus ?? ""),
 );
+const canReinstate = computed(
+  () =>
+    selected.value?.item.workflowStatus === "APPROVED" &&
+    selected.value.item.publicationStatus === "WITHDRAWN" &&
+    Boolean(selected.value.item.publicationId),
+);
+const needsNewPublicationEnd = computed(() => {
+  const originalEnd = selected.value?.item.publicationEndsAt;
+  return Boolean(originalEnd && new Date(originalEnd).getTime() <= Date.now());
+});
 const supportsHeroImage = computed(() => form.kind !== "LINK");
 const generatedSlug = computed(() => form.slug || communicationSlugPreview(form.title));
 const publicRoutePreview = computed(() => {
@@ -381,6 +392,66 @@ async function withdraw() {
     await openItem(selected.value.item);
   } catch (error) {
     await showError("Publication could not be withdrawn", api.errorMessage(error));
+  }
+}
+
+async function reinstate() {
+  const detail = selected.value;
+  const item = detail?.item;
+  if (
+    !detail ||
+    !canReinstate.value ||
+    !item?.publicationId ||
+    item.publicationExpectedVersion == null ||
+    reinstating.value
+  )
+    return;
+  const reason = decisionReason.value.trim();
+  if (!reason) {
+    await showError(
+      "Reinstatement reason required",
+      "Record why this item should return to the public gateway.",
+    );
+    return;
+  }
+  if (needsNewPublicationEnd.value && !publishUntil.value) {
+    await showError(
+      "New publication end required",
+      "Enter a future date and time for this publication to end.",
+    );
+    return;
+  }
+  const newEnd = publishUntil.value;
+  reinstating.value = true;
+  try {
+    const confirmed = await confirmAction({
+      title: "Reinstate this publication?",
+      text: "The approved version will return to the public gateway during its publication window.",
+      confirmButtonText: "Reinstate publication",
+    });
+    if (!confirmed) return;
+    const updated = await api.request<EditorialCommunicationItem>(
+      `/api/communications/editorial/publications/${item.publicationId}/reinstate`,
+      {
+        method: "POST",
+        body: {
+          expectedVersion: item.publicationExpectedVersion,
+          reason,
+          publishUntil: newEnd ? new Date(newEnd).toISOString() : null,
+        },
+      },
+    );
+    if (selected.value === detail) {
+      selected.value = { ...detail, item: updated };
+      decisionReason.value = "";
+      publishUntil.value = "";
+    }
+    await load();
+    toast.add({ title: "Publication reinstated", color: "success", icon: "i-lucide-check" });
+  } catch (error) {
+    await showError("Publication could not be reinstated", api.errorMessage(error));
+  } finally {
+    reinstating.value = false;
   }
 }
 
@@ -750,9 +821,12 @@ function statusTone(status: string) {
                 v-if="selected && selected.item.workflowStatus !== 'DRAFT'"
                 class="mt-5 rounded-xl bg-elevated p-4"
               >
-                <UFormField label="Decision or withdrawal evidence"
-                  ><UTextarea v-model="decisionReason" :rows="3" class="w-full"
-                /></UFormField>
+                <UFormField
+                  :label="canReinstate ? 'Reinstatement reason' : 'Decision or withdrawal evidence'"
+                  :required="canReinstate"
+                >
+                  <UTextarea v-model="decisionReason" :rows="3" :maxlength="1000" class="w-full" />
+                </UFormField>
                 <div class="mt-3 flex flex-wrap gap-2">
                   <UButton
                     v-if="selected.item.workflowStatus === 'IN_REVIEW'"
@@ -787,6 +861,29 @@ function statusTone(status: string) {
                     icon="i-lucide-calendar-days"
                     class="sm:col-span-2 sm:w-fit"
                     @click="schedule"
+                  />
+                </div>
+                <div v-if="canReinstate" class="mt-4 space-y-3">
+                  <UFormField
+                    label="New publication end"
+                    :required="needsNewPublicationEnd"
+                    :help="
+                      needsNewPublicationEnd
+                        ? 'The original publication window has ended. Enter a future date and time.'
+                        : 'Leave blank to keep the original publication end.'
+                    "
+                  >
+                    <UInput
+                      v-model="publishUntil"
+                      type="datetime-local"
+                      class="w-full sm:max-w-xs"
+                    />
+                  </UFormField>
+                  <UButton
+                    label="Reinstate publication"
+                    icon="i-lucide-rotate-ccw"
+                    :loading="reinstating"
+                    @click="reinstate"
                   />
                 </div>
                 <UButton

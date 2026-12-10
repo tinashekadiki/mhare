@@ -16,6 +16,9 @@ public interface CommunicationPublicationRepository
 
   Optional<CommunicationPublication> findByVersionId(UUID versionId);
 
+  List<CommunicationPublication> findAllByItemIdAndIdNotAndStatusNot(
+      UUID itemId, UUID publicationId, PublicationStatus status);
+
   @Query(
       """
       select publication from CommunicationPublication publication

@@ -1,5 +1,6 @@
 package zw.ac.uz.emhare.communications;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -70,6 +71,12 @@ class CommunicationHttpWorkflowIntegrationTest {
   private final Instant eventEnd = eventStart.plus(Duration.ofHours(6));
 
   @Autowired private MockMvc mockMvc;
+
+  @Autowired
+  private zw.ac.uz.emhare.communications.content.infrastructure.persistence
+          .CommunicationWorkflowEventRepository
+      workflowEvents;
+
   @Autowired private ObjectMapper objectMapper;
 
   @MockitoBean private CommunicationMediaStorage mediaStorage;
@@ -225,6 +232,51 @@ class CommunicationHttpWorkflowIntegrationTest {
     mockMvc
         .perform(get("/api/communications/public/items/open-day-integration"))
         .andExpect(status().isNotFound());
+    String reinstateUrl = "/api/communications/editorial/publications/{publicationId}/reinstate";
+    String restoreRequest =
+        """
+        {"expectedVersion":%d,"reason":"Event confirmed again"}
+        """
+            .formatted(publicationVersion + 1);
+    mockMvc
+        .perform(
+            post(reinstateUrl, publicationId)
+                .with(author())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(restoreRequest))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post(reinstateUrl, publicationId)
+                .with(approver())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(restoreRequest))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.workflowStatus").value("APPROVED"))
+        .andExpect(jsonPath("$.publicationStatus").value("LIVE"))
+        .andExpect(jsonPath("$.publicationId").value(publicationId))
+        .andExpect(jsonPath("$.versionId").value(versionId))
+        .andExpect(jsonPath("$.publicationExpectedVersion").value(publicationVersion + 2));
+    mockMvc
+        .perform(get("/api/communications/public/items/open-day-integration"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.title").value("University Open Day 2026"));
+    assertTrue(
+        workflowEvents.findAll().stream()
+            .anyMatch(
+                event ->
+                    versionId.equals(event.getVersionId().toString())
+                        && "PUBLICATION_REINSTATED".equals(event.getEventType())
+                        && APPROVER_ID.equals(event.getActorUserId())
+                        && "Event confirmed again".equals(event.getReason())));
+
+    mockMvc
+        .perform(
+            post(reinstateUrl, publicationId)
+                .with(approver())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(restoreRequest))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

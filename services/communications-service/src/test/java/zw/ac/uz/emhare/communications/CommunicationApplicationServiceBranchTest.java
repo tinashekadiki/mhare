@@ -23,11 +23,15 @@ import zw.ac.uz.emhare.communications.content.application.EventCalendarService;
 import zw.ac.uz.emhare.communications.content.application.StructuredContentValidator;
 import zw.ac.uz.emhare.communications.content.application.command.CommunicationCommands.CreateDraftCommand;
 import zw.ac.uz.emhare.communications.content.application.command.CommunicationCommands.EventDetailsCommand;
+import zw.ac.uz.emhare.communications.content.domain.model.CommunicationItem;
+import zw.ac.uz.emhare.communications.content.domain.model.CommunicationItemVersion;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationMediaAsset;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationPublication;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationReadReceipt;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.AttendanceMode;
 import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.ContentKind;
+import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.PublicationStatus;
+import zw.ac.uz.emhare.communications.content.domain.model.CommunicationValues.WorkflowStatus;
 import zw.ac.uz.emhare.communications.content.infrastructure.persistence.CommunicationCategoryRepository;
 import zw.ac.uz.emhare.communications.content.infrastructure.persistence.CommunicationItemRepository;
 import zw.ac.uz.emhare.communications.content.infrastructure.persistence.CommunicationItemVersionRepository;
@@ -106,6 +110,51 @@ class CommunicationApplicationServiceBranchTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> service.createDraft(draft(ContentKind.NEWS, null, event), actorUserId));
+  }
+
+  @Test
+  void reinstatementRejectsUnapprovedContentAndOverlappingPublications() {
+    UUID publicationId = UUID.randomUUID();
+    UUID itemId = UUID.randomUUID();
+    UUID versionId = UUID.randomUUID();
+    UUID publisher = UUID.randomUUID();
+    CommunicationItem item = org.mockito.Mockito.mock(CommunicationItem.class);
+    CommunicationItemVersion version = org.mockito.Mockito.mock(CommunicationItemVersion.class);
+    Instant restart = NOW.plusSeconds(60);
+    Instant end = restart.plusSeconds(60);
+    CommunicationPublication withdrawn =
+        new CommunicationPublication(itemId, versionId, restart, end, false, false, 0, NOW);
+    withdrawn.withdraw(publisher, NOW, "Review dates", 0);
+    when(publicationRepository.findById(publicationId)).thenReturn(Optional.of(withdrawn));
+    when(itemRepository.findByIdForPublication(itemId)).thenReturn(Optional.of(item));
+    when(versionRepository.findById(versionId)).thenReturn(Optional.of(version));
+    when(version.getWorkflowStatus()).thenReturn(WorkflowStatus.IN_REVIEW, WorkflowStatus.APPROVED);
+    assertEquals(
+        "Only an approved version can be reinstated.",
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.reinstate(publicationId, 0, "Dates confirmed", null, publisher))
+            .getMessage());
+
+    when(item.getId()).thenReturn(itemId);
+    when(publicationRepository.findAllByItemIdAndIdNotAndStatusNot(
+            itemId, publicationId, PublicationStatus.WITHDRAWN))
+        .thenReturn(
+            List.of(
+                new CommunicationPublication(
+                    itemId, UUID.randomUUID(), NOW.minusSeconds(60), NOW, false, false, 0, NOW),
+                new CommunicationPublication(
+                    itemId, UUID.randomUUID(), end, null, false, false, 0, NOW),
+                new CommunicationPublication(
+                    itemId, UUID.randomUUID(), restart, end, false, false, 0, NOW)));
+    assertEquals(
+        "Another version of this item is live or scheduled in that publication window.",
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.reinstate(publicationId, 0, "Dates confirmed", null, publisher))
+            .getMessage());
+    org.mockito.Mockito.verify(publicationRepository, org.mockito.Mockito.never())
+        .saveAndFlush(any(CommunicationPublication.class));
   }
 
   @Test

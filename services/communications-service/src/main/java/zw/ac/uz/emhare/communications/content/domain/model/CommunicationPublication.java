@@ -111,6 +111,23 @@ public class CommunicationPublication extends AuditableEntity {
     withdrawalReason = reason.trim();
   }
 
+  public void reinstate(Instant now, Instant newPublishUntil, long expectedVersion) {
+    if (getVersion() != expectedVersion) {
+      throw new IllegalArgumentException(
+          "Publication changed since it was opened. Refresh and try again.");
+    }
+    if (status != PublicationStatus.WITHDRAWN) {
+      throw new IllegalStateException("Only a withdrawn publication can be reinstated.");
+    }
+    Instant end = newPublishUntil == null ? publishUntil : newPublishUntil;
+    if (end != null && (!end.isAfter(now) || !end.isAfter(publishFrom))) {
+      throw new IllegalArgumentException(
+          "Enter a publication end after the current time and the original start.");
+    }
+    publishUntil = end;
+    status = publishFrom.isAfter(now) ? PublicationStatus.SCHEDULED : PublicationStatus.LIVE;
+  }
+
   public UUID getItemId() {
     return itemId;
   }

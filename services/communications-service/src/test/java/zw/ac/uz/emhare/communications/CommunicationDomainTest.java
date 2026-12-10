@@ -120,6 +120,33 @@ class CommunicationDomainTest {
   }
 
   @Test
+  void reinstatementRetainsWithdrawalEvidenceAndHonoursThePublicationWindow() {
+    CommunicationPublication openEnded = publication(NOW.minusSeconds(60), null);
+    assertThrows(IllegalStateException.class, () -> openEnded.reinstate(NOW, null, 0));
+    openEnded.withdraw(APPROVER_ID, NOW, "Incorrect date", 0);
+    assertThrows(IllegalArgumentException.class, () -> openEnded.reinstate(NOW, null, 1));
+    openEnded.reinstate(NOW, null, 0);
+    assertEquals(PublicationStatus.LIVE, openEnded.getStatus());
+    assertEquals("Incorrect date", openEnded.getWithdrawalReason());
+    assertEquals(NOW, openEnded.getWithdrawnAt());
+
+    CommunicationPublication scheduled = publication(NOW.plusSeconds(60), NOW.plusSeconds(120));
+    scheduled.withdraw(APPROVER_ID, NOW, "Check venue", 0);
+    assertThrows(
+        IllegalArgumentException.class, () -> scheduled.reinstate(NOW, NOW.plusSeconds(30), 0));
+    scheduled.reinstate(NOW, null, 0);
+    assertEquals(PublicationStatus.SCHEDULED, scheduled.getStatus());
+    assertTrue(scheduled.isPublicAt(NOW.plusSeconds(60)));
+
+    CommunicationPublication expired = publication(NOW.minusSeconds(120), NOW.minusSeconds(60));
+    expired.withdraw(APPROVER_ID, NOW, "Out of date", 0);
+    assertThrows(IllegalArgumentException.class, () -> expired.reinstate(NOW, null, 0));
+    expired.reinstate(NOW, NOW.plusSeconds(60), 0);
+    assertTrue(expired.isPublicAt(NOW));
+    assertFalse(expired.isPublicAt(NOW.plusSeconds(60)));
+  }
+
+  @Test
   void validatesPublicationWindowAndWithdrawalConcurrency() {
     assertThrows(IllegalArgumentException.class, () -> publication(NOW, NOW));
     CommunicationPublication openEnded = publication(NOW.minusSeconds(1), null);

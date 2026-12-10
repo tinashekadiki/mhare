@@ -64,6 +64,132 @@ describe("Communications editor release-gate branches", () => {
     });
   });
 
+  it("offers reinstatement only for approved withdrawn content and restores its publication", async () => {
+    const wrapper = await mountEditor();
+    const editor = wrapper.vm as unknown as Record<string, any>;
+    const item = {
+      itemId: "item-1",
+      publicationId: "publication-1",
+      publicationExpectedVersion: 3,
+      workflowStatus: "APPROVED",
+      publicationStatus: "LIVE",
+      publicationEndsAt: new Date(Date.now() - 86_400_000).toISOString(),
+      kind: "NEWS",
+      slug: "training-news",
+      title: "Training news",
+    };
+    const detail = { item, structuredContent: [] };
+    editor.selected = detail;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).not.toContain("Reinstate publication");
+    await editor.reinstate();
+
+    editor.selected = { ...detail, item: { ...item, publicationStatus: "WITHDRAWN" } };
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Reinstate publication");
+    expect(editor.needsNewPublicationEnd).toBe(true);
+    await editor.reinstate();
+    expect(showError).toHaveBeenLastCalledWith("Reinstatement reason required", expect.any(String));
+    editor.decisionReason = "  The notice is current again. ";
+    await editor.reinstate();
+    expect(showError).toHaveBeenLastCalledWith("New publication end required", expect.any(String));
+
+    editor.publishUntil = "2099-06-01T10:00";
+    confirmAction.mockResolvedValueOnce(false);
+    await editor.reinstate();
+    const endpoint = "/api/communications/editorial/publications/publication-1/reinstate";
+    expect(request).not.toHaveBeenCalledWith(endpoint, expect.anything());
+    request.mockRejectedValueOnce(new Error("Conflict"));
+    await editor.reinstate();
+    expect(showError).toHaveBeenLastCalledWith(
+      "Publication could not be reinstated",
+      "Request failed",
+    );
+
+    request
+      .mockResolvedValueOnce(item)
+      .mockResolvedValueOnce({
+        items: [item],
+        page: 0,
+        size: 10,
+        totalItems: 1,
+        totalPages: 1,
+      })
+      .mockResolvedValueOnce([]);
+    await editor.reinstate();
+    expect(request).toHaveBeenCalledWith(endpoint, {
+      method: "POST",
+      body: {
+        expectedVersion: 3,
+        reason: "The notice is current again.",
+        publishUntil: new Date("2099-06-01T10:00").toISOString(),
+      },
+    });
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Publication reinstated" }),
+    );
+    expect(wrapper.text()).not.toContain("Reinstate publication");
+  });
+
+  it("keeps an open-ended publication window unless a new end is requested", async () => {
+    const wrapper = await mountEditor();
+    const editor = wrapper.vm as unknown as Record<string, any>;
+    const item = {
+      itemId: "item-1",
+      publicationId: "publication-1",
+      publicationExpectedVersion: 0,
+      workflowStatus: "APPROVED",
+      publicationStatus: "WITHDRAWN",
+    };
+    editor.selected = { item, structuredContent: [] };
+    editor.decisionReason = "Current again";
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Reinstate publication");
+    expect(editor.needsNewPublicationEnd).toBe(false);
+    request.mockRejectedValueOnce(new Error("Stop after request"));
+    await editor.reinstate();
+    expect(request).toHaveBeenCalledWith(expect.stringMatching(/\/reinstate$/), {
+      method: "POST",
+      body: { expectedVersion: 0, reason: "Current again", publishUntil: null },
+    });
+  });
+
+  it("keeps the register open when the editor closes during reinstatement", async () => {
+    const wrapper = await mountEditor();
+    const editor = wrapper.vm as unknown as Record<string, any>;
+    const item = {
+      itemId: "item-1",
+      publicationId: "publication-1",
+      publicationExpectedVersion: 3,
+      workflowStatus: "APPROVED",
+      publicationStatus: "WITHDRAWN",
+    };
+    await editor.reinstate();
+    editor.selected = {
+      item: { ...item, publicationExpectedVersion: null },
+      structuredContent: [],
+    };
+    await editor.reinstate();
+    expect(confirmAction).not.toHaveBeenCalled();
+    editor.selected = { item, structuredContent: [] };
+    editor.decisionReason = "Current again";
+    let respond!: (item: unknown) => void;
+    request.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+    const pending = editor.reinstate();
+    await flushPromises();
+    await editor.reinstate();
+    editor.closeEditor();
+    respond({ ...item, publicationStatus: "LIVE" });
+    await pending;
+    expect(confirmAction).toHaveBeenCalledTimes(1);
+    expect(editor.selected).toBeNull();
+    expect(wrapper.text()).toContain("Articles and updates");
+  });
+
   it("normalizes collection blocks and covers every public route and event fallback", async () => {
     const wrapper = await mountEditor();
     const editor = wrapper.vm as unknown as Record<string, any>;

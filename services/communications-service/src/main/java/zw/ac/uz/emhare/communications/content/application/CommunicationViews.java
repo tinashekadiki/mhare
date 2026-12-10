@@ -62,7 +62,8 @@ public final class CommunicationViews {
       Instant updatedAt,
       PublicationStatus publicationStatus,
       UUID publicationId,
-      Long publicationExpectedVersion) {}
+      Long publicationExpectedVersion,
+      Instant publicationEndsAt) {}
 
   public record EditorialDetailView(
       EditorialItemView item,
