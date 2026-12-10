@@ -96,8 +96,7 @@ public class GatewaySecurityConfiguration {
 
   @Bean
   FilterRegistrationBean<CorsFilter> gatewayCorsFilter(
-      @Qualifier("gatewayCorsConfigurationSource")
-          CorsConfigurationSource gatewayCorsConfigurationSource) {
+      @Qualifier("gatewayCorsConfigurationSource") CorsConfigurationSource gatewayCorsConfigurationSource) {
     FilterRegistrationBean<CorsFilter> registrationBean =
         new FilterRegistrationBean<>(new CorsFilter(gatewayCorsConfigurationSource));
     registrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
