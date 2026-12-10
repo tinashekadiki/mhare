@@ -1,0 +1,22 @@
+/* Author: Tinashe K */
+* { box-sizing: border-box; }
+html { color: #183249; background: #f4f6f9; font: 100%/1.6 system-ui, sans-serif; overflow-wrap: anywhere; }
+body { margin: 0; }
+main { max-width: 56rem; margin: 0 auto; background: white; border-top: .4rem solid #b18427; padding: clamp(1rem, 4vw, 3rem); }
+h1,h2,h3 { color: #123555; line-height: 1.22; }
+h1 { font: 600 clamp(2rem,5vw,3rem)/1.1 Georgia,serif; }
+header,.step,section,aside { padding-block: 1rem; }
+section { border-top: 1px solid #c9d4de; }
+.eyebrow { color: #334e68; font-weight: 650; font-size: .88rem; }
+nav#contents,aside,.result { background: #f2f6fa; border-left: .25rem solid #ae822c; padding: .75rem 1.25rem; }
+nav#contents h2 { margin-top: .25rem; }
+a { color: #164e79; text-underline-offset: .18em; }
+a:focus-visible { outline: 3px solid #a67c25; outline-offset: 3px; }
+nav[aria-label$="navigation"] { display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; margin: 1.25rem 0 .25rem; }
+nav a { display: inline-block; padding-block: .3rem; }
+figure { margin: 1.4rem 0; }
+img { display: block; width: auto; max-width: 100%; height: auto; border: 1px solid #bfcdda; }
+figcaption { margin-top: .5rem; font-size: .9rem; color: #334e68; }
+pre,table { display: block; max-width: 100%; overflow-x: auto; }
+pre { padding: 1rem; background: #eef2f7; }
+th,td { padding: .4rem; text-align: left; border-bottom: 1px solid #c9d4de; }

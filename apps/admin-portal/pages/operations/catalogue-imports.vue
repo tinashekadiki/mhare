@@ -93,7 +93,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
           </p>
           <a
             class="font-medium text-primary underline"
-            :href="base + '/college-setup-guide/guide.html'"
+            :href="base + '/help?asset=college-setup-guide/guide.html'"
             >College setup and import guide</a
           >
         </header>

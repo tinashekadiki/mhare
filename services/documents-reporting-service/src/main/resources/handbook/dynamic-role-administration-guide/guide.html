@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Tinashe K"><meta name="source-sha256" content="882503bb348bd04ffc6d8d88cd68ace68aa7301ea561d1a0aaf0ee115516f8e7">
+<title>Dynamic role administration guide · eMhare</title><link rel="stylesheet" href="../styles/guide.css"></head>
+<body><main><header><p class="eyebrow">University of Zimbabwe · eMhare staff handbook</p>
+<h1>Dynamic role administration guide</h1><p>Author: Tinashe K</p>
+<p>Editors: Tinashe D</p>
+</header><nav id="contents" aria-label="Guide contents"><h2>On this page</h2>
+<ol><li><a href="#step-1">Revision history</a></li><li><a href="#step-2">Purpose</a></li><li><a href="#step-3">Concepts administrators need</a></li><li><a href="#step-4">Initial bootstrap</a></li><li><a href="#step-5">Create and publish a mixed role</a></li><li><a href="#step-6">Assign a role to a user</a></li><li><a href="#step-7">Assign a role to a Keycloak group</a></li><li><a href="#step-8">Inspect, troubleshoot, and revoke</a></li><li><a href="#step-9">Operational checks</a></li><li><a href="#step-10">Recovery rule</a></li></ol></nav><section id="step-1" tabindex="-1"><h2>Revision history</h2>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Date</th>
+<th>Changed by</th>
+<th>Changes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.2</td>
+<td>3 Dec 2026</td>
+<td>Tinashe K</td>
+<td>Sysadmin overrides for maker-checker decisions (ADR-0026).</td>
+</tr>
+<tr>
+<td>1.1</td>
+<td>1 Dec 2026</td>
+<td>Tinashe D</td>
+<td>ADR-0023: every endpoint has its own permission; <strong>Sync service manifests</strong> collects all services automatically; one administrator may approve their own change (<code>allow-self-approval</code>); changes apply within 30 seconds; provisioning a user creates governed assignments; the classic RBAC tab is read-only.</td>
+</tr>
+<tr>
+<td>1.0</td>
+<td>—</td>
+<td>Tinashe K</td>
+<td>First edition (ADR-0021).</td>
+</tr>
+</tbody>
+</table>
+<nav aria-label="Section navigation"><a href="#contents">Back to contents</a><a href="#step-2">Next section</a></nav></section><section id="step-2" tabindex="-1"><h2>Purpose</h2>
+<p>Use the Roles and access workspace to compose institution roles from service-owned business capabilities, assign them to users or Keycloak groups, and independently approve every access change. The application database is authoritative; Keycloak receives a synchronized client-role projection.</p>
+<p>Do not create a role from endpoint paths. Select capabilities by the business work they permit and bind the smallest practical scope.</p>
+<nav aria-label="Section navigation"><a href="#step-1">Previous section</a><a href="#contents">Back to contents</a><a href="#step-3">Next section</a></nav></section><section id="step-3" tabindex="-1"><h2>Concepts administrators need</h2>
+<ul>
+<li><strong>Capability:</strong> one service-owned business action, for example <code>ADMISSIONS_APPLICATION_REVIEW</code>.</li>
+<li><strong>Role bundle:</strong> a reusable named collection of capabilities.</li>
+<li><strong>Role version:</strong> an immutable numbered definition submitted by one administrator and approved by another.</li>
+<li><strong>Scope slot:</strong> a reusable placeholder such as <code>institution</code>, <code>faculty</code>, or <code>self</code>.</li>
+<li><strong>Scope binding:</strong> the concrete value supplied during assignment, such as Faculty of Computer Engineering.</li>
+<li><strong>Floating assignment:</strong> follows future approved versions of the role bundle.</li>
+<li><strong>Pinned assignment:</strong> stays on one published version.</li>
+<li><strong>Permission epoch:</strong> changes whenever effective access changes and lets caches invalidate old access.</li>
+<li><strong>Keycloak projection:</strong> a client-role mapping used for identity integration and reconciliation; it is not the application policy source.</li>
+</ul>
+<nav aria-label="Section navigation"><a href="#step-2">Previous section</a><a href="#contents">Back to contents</a><a href="#step-4">Next section</a></nav></section><section id="step-4" tabindex="-1"><h2>Initial bootstrap</h2>
+<ol type="1">
+<li>Sign in with the monitored Keycloak <code>system-admin</code> bootstrap account.</li>
+<li>Open <strong>Core and Identity → Roles and access</strong>.</li>
+<li>Open <strong>Capability catalogue</strong> and select <strong>Sync service manifests</strong>. Core collects every running service's permissions (it also does this on startup and every five minutes).</li>
+<li>Confirm that the capabilities show their owning service, risk, allowed scope, and manifest version.</li>
+<li>Establish at least two named authorization administrators: one with role/assignment maker capabilities and another with approval capability. A Sysadmin can approve or reject their own request. The decision records the override and the Sysadmin’s identity. The provisioning setting <code>emhare.authorization.allow-self-approval</code> controls automatic approval when a Sysadmin provisions a user.</li>
+<li>Verify both through <strong>Effective access</strong>, then reserve the bootstrap account for recovery.</li>
+</ol>
+<p>The first migration converts existing Release 1 roles and assignments into system-managed role bundles. Keep those available during transition; use new governed bundles for future access design.</p>
+<nav aria-label="Section navigation"><a href="#step-3">Previous section</a><a href="#contents">Back to contents</a><a href="#step-5">Next section</a></nav></section><section id="step-5" tabindex="-1"><h2>Create and publish a mixed role</h2>
+<p>Example goal: allow a Faculty Admissions officer to review institution-wide submitted applications and make academic recommendations only for their own faculty.</p>
+<ol type="1">
+<li>Open <strong>Roles</strong> and select <strong>Create role bundle</strong>.</li>
+<li>Enter a stable code such as <code>FACULTY_ADMISSIONS</code>, a plain-language name, purpose, and change summary.</li>
+<li>Keep the <code>institution</code> slot with scope type <strong>Institution</strong>.</li>
+<li>Add a <code>faculty</code> slot with scope type <strong>Academic unit</strong>.</li>
+<li>Add <code>ADMISSIONS_APPLICATION_REVIEW</code> and bind it to <code>institution</code>.</li>
+<li>Add <code>ADMISSIONS_ACADEMIC_UNIT_RECOMMEND</code> and bind it to <code>faculty</code>.</li>
+<li>Create the draft and inspect the displayed scopes and capabilities.</li>
+<li>Select <strong>Submit for approval</strong>. Submission freezes that version.</li>
+<li>Sign in as an authorised checker (a Sysadmin may stay signed in to decide their own submission), open <strong>Approvals</strong>, inspect the complete snapshot, and approve or reject it.</li>
+</ol>
+<p>Creating the role already queues the <code>emhare-role-faculty-admissions</code> Keycloak client role, with no permissions. Approval publishes version 1 and queues its permission composites. To change the role later, select <strong>Create next version</strong>, edit the copied definition, and repeat submission and approval. Existing floating assignments follow the new published version; pinned assignments do not.</p>
+<p>For registration operations, keep preparation and approval capabilities visibly separate even when roles are dynamically composed. Typical bundles are window preparer/checker, Finance-clearance policy preparer/checker, override requester/checker, amendment requester/checker, department transfer reviewer, faculty transfer approver, Registry credit evaluator, and Registry transfer executor. The owning service still rejects the original requester at every transfer stage and enforces stage order if an administrator mistakenly assigns both sides to the same person. A student-card officer normally combines <code>STUDENT_RECORDS_ID_CARD_MANAGE</code> with <code>DOCUMENTS_OFFICIAL_READ</code>, not the broader official-document management capability.</p>
+<p>For example, a Registry registration role can combine <code>STUDENT_RECORDS_REGISTRATION_MANAGE</code>, <code>STUDENT_RECORDS_TRANSFER_READ</code>, <code>STUDENT_RECORDS_TRANSFER_CREDIT_EVALUATE</code>, and <code>STUDENT_RECORDS_REPORT_READ</code> without receiving Finance policy approval or Academic Setup rule-editing authority. Add <code>STUDENT_RECORDS_TRANSFER_EXECUTE</code> only to the smaller final-decision role.</p>
+<nav aria-label="Section navigation"><a href="#step-4">Previous section</a><a href="#contents">Back to contents</a><a href="#step-6">Next section</a></nav></section><section id="step-6" tabindex="-1"><h2>Assign a role to a user</h2>
+<ol type="1">
+<li>Open <strong>Assignments</strong> and choose principal type <strong>User</strong>.</li>
+<li>Select the Core user and published role bundle.</li>
+<li>Prefer <strong>Follow published versions</strong> for normal operational roles. Use a pinned version only when a controlled exception requires a stable definition.</li>
+<li>Supply the concrete value for every academic-unit slot. Institution and self slots resolve automatically.</li>
+<li>Add start and end instants when access is temporary.</li>
+<li>Select <strong>Preview effective access</strong>.</li>
+<li>Review every resulting capability and scope plus any segregation-of-duties warning.</li>
+<li>Select <strong>Request assignment</strong>.</li>
+<li>A different checker approves the assignment from <strong>Approvals</strong>.</li>
+</ol>
+<p>Application access becomes active when Core commits approval; services pick it up within 30 seconds (their permission cache), without the user signing in again. The Keycloak mapping follows asynchronously. The selected user will only see and act on Admissions records allowed by the resolved scopes.</p>
+<nav aria-label="Section navigation"><a href="#step-5">Previous section</a><a href="#contents">Back to contents</a><a href="#step-7">Next section</a></nav></section><section id="step-7" tabindex="-1"><h2>Assign a role to a Keycloak group</h2>
+<ol type="1">
+<li>Open <strong>Assignments</strong> and choose <strong>Keycloak group</strong>.</li>
+<li>Enter the full realm group path, for example <code>/faculties/computer-engineering/admissions</code>.</li>
+<li>Select the role, version policy, dates, and concrete scopes.</li>
+<li>Request the assignment and have an authorised checker approve it. A Sysadmin may approve their own assignment request.</li>
+<li>Inspect a group member under <strong>Effective access</strong> after their next login supplies the <code>groups</code> claim.</li>
+</ol>
+<p>Renaming or moving a Keycloak group changes its full path. Treat that as an access change: create the new group assignment, verify it, then revoke the old path.</p>
+<nav aria-label="Section navigation"><a href="#step-6">Previous section</a><a href="#contents">Back to contents</a><a href="#step-8">Next section</a></nav></section><section id="step-8" tabindex="-1"><h2>Inspect, troubleshoot, and revoke</h2>
+<p>Use <strong>Effective access</strong> to answer “Why can this user do this?” It lists the exact role, capability, scope type, scope identifier, conflict warning, and permission epoch used by the application.</p>
+<p>Use <strong>Keycloak sync</strong> for projection operations:</p>
+<ul>
+<li><code>PENDING</code> or <code>PROCESSING</code>: no action unless the event is stale.</li>
+<li><code>SYNCED</code>: expected mapping was observed.</li>
+<li><code>FAILED</code>: inspect the error, repair connectivity/credentials/principal mapping, then select <strong>Retry</strong>.</li>
+<li><code>DRIFTED</code>: the application record and Keycloak mapping differ; confirm the application assignment is correct, then retry its projection. Do not edit application policy to match an unauthorised Keycloak change.</li>
+</ul>
+<p>Select <strong>Sync to Keycloak</strong> to send every permission, role, published role's permissions and active assignment to Keycloak again, for example after Keycloak was restored or a role was deleted there by hand. Access in eMhare does not change.</p>
+<p>To remove access, load the principal's assignments, select <strong>Request revocation</strong>, and have an authorised checker approve it. A Sysadmin may decide their own revocation request. Core ends application access and advances the permission epoch in the approval transaction, then queues removal of the Keycloak client role.</p>
+<nav aria-label="Section navigation"><a href="#step-7">Previous section</a><a href="#contents">Back to contents</a><a href="#step-9">Next section</a></nav></section><section id="step-9" tabindex="-1"><h2>Operational checks</h2>
+<p>Before closing an access request, retain evidence that:</p>
+<ul>
+<li>the role purpose and change summary are meaningful;</li>
+<li>every capability is required for the person's work;</li>
+<li>academic-unit bindings match the person's actual responsibility;</li>
+<li>start/end dates are appropriate;</li>
+<li>the maker and checker are different users;</li>
+<li>effective-access preview has no unexplained conflict;</li>
+<li>the application action works only inside the bound scope;</li>
+<li>the Keycloak projection reaches <code>SYNCED</code>, or a tracked infrastructure incident explains the delay.</li>
+</ul>
+<nav aria-label="Section navigation"><a href="#step-8">Previous section</a><a href="#contents">Back to contents</a><a href="#step-10">Next section</a></nav></section><section id="step-10" tabindex="-1"><h2>Recovery rule</h2>
+<p>If Core Identity is unavailable, governed authorization fails closed. Do not widen Keycloak roles as a workaround. Restore Core, inspect the audited assignment and synchronization outbox, and retry projection. Use the bootstrap <code>system-admin</code> only for a documented recovery operation.</p>
+<nav aria-label="Section navigation"><a href="#step-9">Previous section</a><a href="#contents">Back to contents</a></nav></section></main></body></html>

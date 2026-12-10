@@ -1,0 +1,660 @@
+[
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "overview",
+    "path": "/operations",
+    "detailRoutes": ["/", "/operations/[section]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "profile",
+    "path": "/operations/profile",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "institution",
+    "path": "/operations/core",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "users",
+    "path": "/operations/core",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "lookups",
+    "path": "/operations/core",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "roles",
+    "path": "/operations/authorization",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "audit",
+    "path": "/operations/core",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "access",
+    "process": "assignment",
+    "path": "/operations/authorization",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "structure",
+    "path": "/operations/academic-structure",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "imports",
+    "path": "/operations/catalogue-imports",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "programmes",
+    "path": "/operations/programmes",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "modules",
+    "path": "/operations/modules",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "curriculum",
+    "path": "/operations/curriculum",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "academic-setup",
+    "process": "academic-rules",
+    "path": "/operations/academic-registration-rules",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
+    "process": "calendar",
+    "path": "/operations/academic-calendar",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
+    "process": "routes",
+    "path": "/operations/application-types",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
+    "process": "intake",
+    "path": "/operations/academic-calendar",
+    "detailRoutes": ["/operations/academic-calendar/intakes/[intakeId]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
+    "process": "open-intake",
+    "path": "/operations/academic-calendar",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
+    "process": "requirements",
+    "path": "/operations/programme-requirements",
+    "detailRoutes": ["/operations/programme-requirements/[requirementSetId]"]
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "account",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "draft",
+    "path": "/applications/new",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "details",
+    "path": "/",
+    "detailRoutes": ["/applications/[applicationId]"]
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "preferences",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "evidence",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "fee",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "submit",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "offer",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "postgraduate",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "previous-study",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "applications",
+    "process": "change-preference",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "references",
+    "process": "nominate",
+    "path": "/",
+    "detailRoutes": []
+  },
+  {
+    "audience": "applicant",
+    "topic": "references",
+    "process": "respond",
+    "path": "",
+    "detailRoutes": ["/references/[token]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "pipeline",
+    "path": "/operations/admissions-dashboard",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "applicant-register",
+    "path": "/operations/applicants",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "case",
+    "path": "/operations/admissions",
+    "detailRoutes": ["/operations/admissions/[applicationId]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "verification",
+    "path": "/operations/admissions-verification",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "documents",
+    "path": "/operations/admissions-documents",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "corrections",
+    "path": "/operations/admission-correction-reviews",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "eligibility",
+    "path": "/operations/admissions-evaluation",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "selection",
+    "path": "/operations/admissions-selection",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "academic-release",
+    "path": "/operations/admissions-academic-release",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "recommendations",
+    "path": "/operations/admissions-recommendations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "decisions",
+    "path": "/operations/admissions-decisions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "offers",
+    "path": "/operations/admissions-offers",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "move-intake",
+    "path": "/operations/admissions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "offer-conditions",
+    "path": "/operations/admissions-offers",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "print-offers",
+    "path": "/operations/admissions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
+    "process": "choice-changes",
+    "path": "/operations/admissions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "fees",
+    "path": "/operations/finance-fees",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "payments",
+    "path": "/operations/application-fee-payments",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "collections",
+    "path": "/operations/finance-collections",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "rates",
+    "path": "/operations/finance-collections",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "billing",
+    "path": "/operations/finance-billing",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "accounts",
+    "path": "/operations/finance-accounts",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "credits",
+    "path": "/operations/finance-corrections",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "clearance",
+    "path": "/operations/finance-clearance-policies",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
+    "process": "fee-waiver",
+    "path": "/operations/application-fee-payments",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "conversion",
+    "path": "/operations/student-conversions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "register",
+    "path": "/operations/student-registrations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "windows",
+    "path": "/operations/registration-governance",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "changes",
+    "path": "/operations/registration-changes",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "records",
+    "path": "/operations/students",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "cards",
+    "path": "/operations/students",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "registration",
+    "process": "returning-student",
+    "path": "/operations/student-conversions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "student",
+    "topic": "student-services",
+    "process": "profile",
+    "path": "/student",
+    "detailRoutes": []
+  },
+  {
+    "audience": "student",
+    "topic": "student-services",
+    "process": "student-card",
+    "path": "/student",
+    "detailRoutes": []
+  },
+  {
+    "audience": "student",
+    "topic": "student-services",
+    "process": "self-registration",
+    "path": "/student",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "schemes",
+    "path": "/operations/assessment-schemes",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "marks",
+    "path": "/operations/assessment-capture",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "amend",
+    "path": "/operations/assessment-amendments",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "grades",
+    "path": "/operations/grading-schemes",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "board",
+    "path": "/operations/result-batches",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "result-correction",
+    "path": "/operations/result-corrections",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "rules",
+    "path": "/operations/progression-rules",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "assessment",
+    "process": "standing",
+    "path": "/operations/progression-decisions",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "exams",
+    "process": "setup",
+    "path": "/operations/exam-setup",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "exams",
+    "process": "timetable",
+    "path": "/operations/exam-timetables",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "exams",
+    "process": "attendance",
+    "path": "/operations/exam-invigilation",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "residence",
+    "process": "inventory",
+    "path": "/operations/accommodation",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "residence",
+    "process": "application",
+    "path": "/operations/accommodation-operations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "residence",
+    "process": "pricing",
+    "path": "/operations/accommodation-operations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "residence",
+    "process": "occupancy",
+    "path": "/operations/accommodation-operations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "dining",
+    "process": "setup",
+    "path": "/operations/dining",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "dining",
+    "process": "assignments",
+    "path": "/operations/dining-operations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "dining",
+    "process": "sessions",
+    "path": "/operations/dining-operations",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "documents",
+    "path": "/operations/documents",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "admissions-reports",
+    "path": "/operations/admissions-reports",
+    "detailRoutes": ["/operations/admissions-reports/[reportCode]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "registration-reports",
+    "path": "/operations/registration-reports",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "dashboard",
+    "path": "/operations",
+    "detailRoutes": ["/operations/dashboard/[module]"]
+  },
+  {
+    "audience": "staff",
+    "topic": "reports",
+    "process": "official",
+    "path": "/operations/documents",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "communications",
+    "process": "publication",
+    "path": "/operations/communications",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "communications",
+    "process": "templates",
+    "path": "/operations/notifications",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "communications",
+    "process": "delivery",
+    "path": "/operations/notifications",
+    "detailRoutes": []
+  },
+  {
+    "audience": "student",
+    "topic": "public-information",
+    "process": "read",
+    "path": "/",
+    "detailRoutes": ["/campaigns/[slug]", "/events/[slug]", "/news/[slug]", "/notices/[slug]"]
+  }
+]

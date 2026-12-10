@@ -565,6 +565,10 @@ test.describe("Academic Setup operational UI", () => {
       const intakeBanner = intakeWorkspace.locator("header").filter({
         has: page.getByRole("heading", { name: "Create and open an intake" }),
       });
+      // Route and fee configuration must finish loading before the banner exists.
+      await expect(
+        intakeWorkspace.getByRole("heading", { name: "Create and open an intake" }),
+      ).toBeVisible({ timeout: 20_000 });
       await expect(intakeBanner).toHaveCSS("background-color", "rgb(0, 22, 79)");
       await expect(intakeWorkspace.getByText("Step 1 of 5", { exact: true })).toBeVisible();
       await expect(intakeWorkspace.getByLabel("Programme Levels")).toHaveCount(0);

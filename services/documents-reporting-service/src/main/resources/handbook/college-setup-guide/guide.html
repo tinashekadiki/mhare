@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="author" content="Tinashe K" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="author" content="Tinashe K">
     <title>College setup and academic catalogue imports · eMhare</title>
-    <link rel="stylesheet" href="guide.css" />
+    <link rel="stylesheet" href="guide.css">
   </head>
   <body>
     <header>
@@ -18,10 +18,8 @@
       <a href="../operations/catalogue-imports/">Open Catalogue imports</a>
     </header>
     <main>
-      <nav aria-label="Contents">
-        <a href="#structure">1. Set up the college</a><a href="#templates">2. Prepare files</a
-        ><a href="#import">3. Import and verify</a
-        ><a href="#activation">4. Activate the programme</a><a href="#help">Troubleshooting</a>
+      <nav aria-label="Contents" id="contents">
+        <a href="#structure">1. Set up the college</a><a href="#templates">2. Prepare files</a><a href="#import">3. Import and verify</a><a href="#activation">4. Activate the programme</a><a href="#help">Troubleshooting</a>
       </nav>
       <section id="structure">
         <small>01 · Before you import</small>
@@ -34,10 +32,7 @@
           hierarchy your institution has approved.
         </p>
         <figure>
-          <img
-            src="images/academic-structure.jpg"
-            alt="Example academic unit tree with parent faculties and child departments"
-          />
+          <img src="images/academic-structure.jpg" alt="Example academic unit tree with parent faculties and child departments">
           <figcaption>
             Training example from the Admissions User Manual. This institution uses faculties and
             departments. Your configuration may use different levels.
@@ -56,7 +51,7 @@
           period types, periods and admissions intakes are configured separately in
           <a href="../operations/academic-calendar/">Academic calendar</a>.
         </p>
-      </section>
+      <nav aria-label="Step navigation"><a href="#contents">Back to contents</a> · <a href="#templates">Next step</a></nav></section>
       <section id="templates">
         <small>02 · Files and dependencies</small>
         <h2>Prepare one file per dataset</h2>
@@ -67,9 +62,7 @@
         </p>
         <ol class="datasets">
           <li>
-            <a href="../academic-import-templates/unit-types.xlsx"
-              >Hierarchy levels · Excel template</a
-            >
+            <a href="../academic-import-templates/unit-types.xlsx">Hierarchy levels · Excel template</a>
             <p>
               Define the hierarchy from the top down. If the institution uses College → Department,
               enter College at level 1 and Department at level 2. Set leafAllowed to true only at
@@ -85,15 +78,11 @@
             </p>
           </li>
           <li>
-            <a href="../academic-import-templates/programme-levels.xlsx"
-              >Programme levels · Excel template</a
-            >
+            <a href="../academic-import-templates/programme-levels.xlsx">Programme levels · Excel template</a>
             <p>Define award levels such as Undergraduate. Choose an unused positive sort order.</p>
           </li>
           <li>
-            <a href="../academic-import-templates/programme-types.xlsx"
-              >Programme types · Excel template</a
-            >
+            <a href="../academic-import-templates/programme-types.xlsx">Programme types · Excel template</a>
             <p>
               Define award types such as Bachelor of Science. A programme refers to both a type and
               a level.
@@ -116,18 +105,14 @@
             </p>
           </li>
           <li>
-            <a href="../academic-import-templates/programme-versions.xlsx"
-              >Curriculum versions · Excel template</a
-            >
+            <a href="../academic-import-templates/programme-versions.xlsx">Curriculum versions · Excel template</a>
             <p>
               Use programmeCode and versionCode together. Supply the effective start date and leave
               the end date blank if it is open-ended.
             </p>
           </li>
           <li>
-            <a href="../academic-import-templates/curriculum-modules.xlsx"
-              >Curriculum Modules · Excel template</a
-            >
+            <a href="../academic-import-templates/curriculum-modules.xlsx">Curriculum Modules · Excel template</a>
             <p>
               Use an existing draft version and an active Module. Choose COMPULSORY, ELECTIVE or
               OPTIONAL. Each Module and sort order must be unique within the version. The minimum
@@ -152,7 +137,7 @@
             </li>
           </ul>
         </aside>
-      </section>
+      <nav aria-label="Step navigation"><a href="#structure">Previous step</a> · <a href="#contents">Back to contents</a> · <a href="#import">Next step</a></nav></section>
       <section id="import">
         <small>03 · Staff workflow</small>
         <h2>Preview, import and verify</h2>
@@ -178,26 +163,20 @@
           </li>
         </ol>
         <figure>
-          <img
-            src="images/preview.png"
-            alt="Programme types preview showing a validated row and the Import records button"
-          />
+          <img src="images/preview.png" alt="Programme types preview showing a validated row and the Import records button">
           <figcaption>
             Isolated acceptance environment · staff preview of a synthetic programme type. The
             browser test independently confirmed the record was absent at this point.
           </figcaption>
         </figure>
         <figure>
-          <img
-            src="images/complete.png"
-            alt="Completed programme type import with a saved row count"
-          />
+          <img src="images/complete.png" alt="Completed programme type import with a saved row count">
           <figcaption>
             Isolated acceptance environment · the saved row was subsequently found in the academic
             catalogue.
           </figcaption>
         </figure>
-      </section>
+      <nav aria-label="Step navigation"><a href="#templates">Previous step</a> · <a href="#contents">Back to contents</a> · <a href="#activation">Next step</a></nav></section>
       <section id="activation">
         <small>04 · After import</small>
         <h2>Activate the programme for use</h2>
@@ -224,15 +203,12 @@
           </li>
         </ol>
         <figure>
-          <img
-            src="images/curriculum.jpg"
-            alt="Example programme curriculum showing its version and Module placement"
-          />
+          <img src="images/curriculum.jpg" alt="Example programme curriculum showing its version and Module placement">
           <figcaption>
             Training example from the Admissions User Manual · reviewing a programme curriculum.
           </figcaption>
         </figure>
-      </section>
+      <nav aria-label="Step navigation"><a href="#import">Previous step</a> · <a href="#contents">Back to contents</a> · <a href="#help">Next step</a></nav></section>
       <section id="help">
         <small>Reference</small>
         <h2>When a file fails</h2>
@@ -282,16 +258,13 @@
           </tbody>
         </table>
         <figure>
-          <img
-            src="images/validation-error.png"
-            alt="Validation message identifying the row and invalid programme type code"
-          />
+          <img src="images/validation-error.png" alt="Validation message identifying the row and invalid programme type code">
           <figcaption>
             Isolated acceptance environment · correct the reported row and preview again. CSV record
             numbering includes the header.
           </figcaption>
         </figure>
-      </section>
+      <nav aria-label="Step navigation"><a href="#activation">Previous step</a> · <a href="#contents">Back to contents</a></nav></section>
     </main>
     <footer>Author: Tinashe K · University of Zimbabwe · Staff operations</footer>
   </body>

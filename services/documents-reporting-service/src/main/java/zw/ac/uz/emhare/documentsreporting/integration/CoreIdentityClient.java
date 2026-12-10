@@ -37,6 +37,10 @@ public class CoreIdentityClient {
     }
   }
 
+  public boolean canUseStaffHelp(Authentication authentication) {
+    return syncCurrentUser(authentication).operationalAccess();
+  }
+
   private String token(Authentication authentication) {
     if (authentication instanceof JwtAuthenticationToken jwtAuthenticationToken) {
       return jwtAuthenticationToken.getToken().getTokenValue();
@@ -52,7 +56,15 @@ public class CoreIdentityClient {
   public record CoreCurrentUserProfile(
       CoreUserSummary user,
       List<String> effectivePermissionCodes,
-      AuthorizationAccessSummary authorizationAccess) {
+      AuthorizationAccessSummary authorizationAccess,
+      boolean operationalAccess) {
+    public CoreCurrentUserProfile(
+        CoreUserSummary user,
+        List<String> effectivePermissionCodes,
+        AuthorizationAccessSummary authorizationAccess) {
+      this(user, effectivePermissionCodes, authorizationAccess, false);
+    }
+
     public boolean hasCapability(String capabilityCode) {
       return (effectivePermissionCodes != null && effectivePermissionCodes.contains(capabilityCode))
           || (authorizationAccess != null

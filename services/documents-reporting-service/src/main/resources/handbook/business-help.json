@@ -1,0 +1,1257 @@
+[
+  {
+    "id": "access",
+    "title": "Access and institution settings",
+    "audience": "staff",
+    "owner": "Access administration",
+    "summary": "Set up the institution, manage accounts and review access.",
+    "troubleshooting": "If a task is missing, ask an access administrator to check the permission and its academic-unit scope.",
+    "processes": [
+      {
+        "id": "overview",
+        "title": "Find your work queue",
+        "path": "/operations",
+        "steps": [
+          "Open Operations with your staff account and choose the business area you work in.",
+          "Check the period and filters, then open a queue or register to see the individual records."
+        ],
+        "outcome": "The register shows the records within your access and selected scope.",
+        "detailRoutes": ["/", "/operations/[section]"]
+      },
+      {
+        "id": "profile",
+        "title": "Update your staff profile",
+        "path": "/operations/profile",
+        "steps": [
+          "Open your profile and check the linked identity and contact information.",
+          "Use the available profile controls. Use Change password through the identity provider when needed."
+        ],
+        "outcome": "Reopen your profile to verify the details."
+      },
+      {
+        "id": "institution",
+        "title": "Set the institution name and branding",
+        "path": "/operations/core",
+        "steps": [
+          "In Core Identity, open Institution profile and check the existing institution record.",
+          "Edit the approved identity and branding details, save and reopen the profile."
+        ],
+        "outcome": "The institution record displays the saved values."
+      },
+      {
+        "id": "users",
+        "title": "Provision a staff account and assign its role",
+        "path": "/operations/core",
+        "steps": [
+          "Search Users for the intended person before creating an account.",
+          "Use the approved identity details. Assign the authorised role and academic scope to that user."
+        ],
+        "outcome": "The user register contains one linked account and the intended assignment."
+      },
+      {
+        "id": "lookups",
+        "title": "Maintain lookup values, subjects and grades",
+        "path": "/operations/core",
+        "steps": [
+          "Select the lookup set or the appropriate O Level or A Level catalogue.",
+          "Check the existing code, add or update the approved entry and set its availability for capture."
+        ],
+        "outcome": "The catalogue shows the expected value and its active status."
+      },
+      {
+        "id": "roles",
+        "title": "Approve role bundles and review access",
+        "path": "/operations/authorization",
+        "steps": [
+          "Open the role and inspect its current version, scope and permissions.",
+          "Prepare changes in a new version, submit it for review and have the authorised approver decide it. Check the user's effective permissions."
+        ],
+        "outcome": "The approved version and effective access match the requested scope.",
+        "illustration": {
+          "file": "access-approvals.jpg",
+          "alt": "Role approval queue with no decisions pending",
+          "caption": "The approvals tab shows role bundles awaiting a decision."
+        }
+      },
+      {
+        "id": "audit",
+        "title": "Review access activity and audit history",
+        "path": "/operations/core",
+        "steps": [
+          "Open the sign-in or activity register in Core Identity.",
+          "Locate the user, time and record. Review the event outcome before changing any access."
+        ],
+        "outcome": "You can identify the event and the affected record for follow-up."
+      },
+      {
+        "id": "assignment",
+        "title": "Review an access assignment",
+        "path": "/operations/authorization",
+        "steps": [
+          "Identify the user or group, approved role bundle, academic scope and requested dates.",
+          "Use Request assignment with the business reason. Review the resulting assignment and preview effective access for that principal."
+        ],
+        "outcome": "The assignment and effective permissions show the intended scope and validity."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Provision staff and check their access",
+        "path": "access-guide/guide.html"
+      },
+      {
+        "title": "Administer roles and assignments",
+        "path": "dynamic-role-administration-guide/guide.html"
+      },
+      {
+        "title": "Technical guide for service maintainers",
+        "path": "service-capability-authorization-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "academic-setup",
+    "title": "College, programmes and Modules",
+    "audience": "staff",
+    "owner": "Academic setup",
+    "summary": "Build the college structure and the curriculum used for admissions and registration.",
+    "troubleshooting": "If an owner is missing, check the parent unit, its active status and whether it may own academic records.",
+    "processes": [
+      {
+        "id": "structure",
+        "title": "Create a college, department or other academic unit",
+        "path": "/operations/academic-structure",
+        "steps": [
+          "Create the required hierarchy levels before creating the named units.",
+          "Add the parent unit, then its children. Check the resulting tree and which units may own Modules or programmes."
+        ],
+        "outcome": "The unit is under the intended parent and is available for its approved purpose."
+      },
+      {
+        "id": "imports",
+        "title": "Import a catalogue from Excel or CSV",
+        "path": "/operations/catalogue-imports",
+        "steps": [
+          "Choose the dataset and download its own template. Create referenced parents or codes first.",
+          "Upload the completed file, preview the rows, resolve every validation error and preview again. Import the validated file once."
+        ],
+        "outcome": "The import result and destination register show the expected codes."
+      },
+      {
+        "id": "programmes",
+        "title": "Set up programme levels, types and programmes",
+        "path": "/operations/programmes",
+        "steps": [
+          "Check that the academic owner, programme level and award type are available.",
+          "Create the programme with its approved code, duration and owner. Prepare its curriculum before activation."
+        ],
+        "outcome": "The programme appears under the correct owner with its current status."
+      },
+      {
+        "id": "modules",
+        "title": "Create and activate a Module",
+        "path": "/operations/modules",
+        "steps": [
+          "Choose an active academic owner that may own Modules.",
+          "Enter the Module code, name, level, credits and description. Review the draft and activate it when ready."
+        ],
+        "outcome": "The Module is active and can be selected for curriculum placement."
+      },
+      {
+        "id": "curriculum",
+        "title": "Build and approve a curriculum version",
+        "path": "/operations/curriculum",
+        "steps": [
+          "Choose the programme and its curriculum version. Check the intended year and semester structure.",
+          "Place the required and elective Modules, review the version and complete its approval and activation steps."
+        ],
+        "outcome": "The approved version contains the expected Modules in the right study periods."
+      },
+      {
+        "id": "academic-rules",
+        "title": "Configure Module requirements and offering policies",
+        "path": "/operations/academic-registration-rules",
+        "steps": [
+          "Select the programme, curriculum version and period where the rule applies.",
+          "Add the Module requirement or offering policy, check its scope and activate the approved configuration."
+        ],
+        "outcome": "The intended rule is active for the chosen curriculum and period."
+      }
+    ],
+    "guides": [
+      {
+        "title": "College setup and catalogue imports",
+        "path": "college-setup-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "intakes",
+    "title": "Intakes and application routes",
+    "audience": "staff",
+    "owner": "Admissions setup",
+    "summary": "Prepare the calendar, decide which programmes to offer and open applications.",
+    "troubleshooting": "When a programme is missing, check its active status, selected level, route mapping and intake dates.",
+    "processes": [
+      {
+        "id": "calendar",
+        "title": "Set up the academic year and periods",
+        "path": "/operations/academic-calendar",
+        "steps": [
+          "Check the date range and the institution's approved period types.",
+          "Create the academic year and periods with their correct dates. Review their status before using them for an intake."
+        ],
+        "outcome": "The calendar lists the year and the expected periods and dates."
+      },
+      {
+        "id": "routes",
+        "title": "Configure an application route and its fee",
+        "path": "/operations/application-types",
+        "steps": [
+          "Open the application type and check its sections, programme mappings and any approved application fee.",
+          "Search by programme code or name, tick the matches, review Show selected only and save. Activate the route when its setup is complete."
+        ],
+        "outcome": "Reopening the route shows the intended programmes, sections, status and fee configuration."
+      },
+      {
+        "id": "intake",
+        "title": "Create an intake and select its programmes",
+        "path": "/operations/academic-calendar",
+        "steps": [
+          "Choose an academic year and start an intake. Enter its code, applicant-facing name and application dates.",
+          "Select the programme levels. For a restricted list, search the full catalogue, select the matches and review Show selected only. Check routes, fees and quotas, then save the draft."
+        ],
+        "outcome": "Reopen the draft and verify the programme count and target audience.",
+        "detailRoutes": ["/operations/academic-calendar/intakes/[intakeId]"]
+      },
+      {
+        "id": "open-intake",
+        "title": "Open an intake for applications",
+        "path": "/operations/academic-calendar",
+        "steps": [
+          "Open the saved draft and check its dates, eligible programmes, active routes, fees and quotas.",
+          "Review the opening checks and open the intake when authorised. Check the register and applicant-facing availability within the application window."
+        ],
+        "outcome": "The register shows the intake as open and eligible applicants can see the intended choices."
+      },
+      {
+        "id": "requirements",
+        "title": "Version programme entry requirements",
+        "path": "/operations/programme-requirements",
+        "steps": [
+          "Choose the programme, route and intake scope. Review the existing approved version before adding a new one.",
+          "Enter the subject and alternative qualification rules, review the version and complete approval."
+        ],
+        "outcome": "The correct approved version applies to applications in the selected scope.",
+        "detailRoutes": ["/operations/programme-requirements/[requirementSetId]"]
+      }
+    ],
+    "guides": [
+      {
+        "title": "Set up an intake and add programmes",
+        "path": "intake-setup-guide/guide.html"
+      },
+      {
+        "title": "Choose from a large catalogue",
+        "path": "intake-setup-guide/guide.html#large-catalogue"
+      },
+      {
+        "title": "Download the illustrated intake guide (PDF)",
+        "path": "intake-setup-guide/guide.pdf"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "applications",
+    "title": "Applying and tracking an application",
+    "audience": "applicant",
+    "owner": "Admissions",
+    "summary": "Create an applicant account, complete an application and respond to the outcome.",
+    "troubleshooting": "If the application cannot move on, open its incomplete sections and check the intake dates and payment or waiver status.",
+    "processes": [
+      {
+        "id": "account",
+        "title": "Register and verify an applicant account",
+        "path": "/",
+        "steps": [
+          "Choose applicant registration, use an email address you control and follow the identity provider's prompts.",
+          "Open the verification message, then sign in with the same applicant account."
+        ],
+        "outcome": "The applicant dashboard opens under your own identity.",
+        "illustration": {
+          "file": "register.png",
+          "alt": "Empty applicant registration form with the Create account button",
+          "caption": "Enter the details for your own applicant account."
+        }
+      },
+      {
+        "id": "draft",
+        "title": "Start an application",
+        "path": "/applications/new",
+        "steps": [
+          "Check the available intakes and application routes after signing in.",
+          "Choose the relevant intake and route. Create the draft and keep its application number."
+        ],
+        "outcome": "The draft appears on your applicant dashboard."
+      },
+      {
+        "id": "details",
+        "title": "Complete personal details and qualifications",
+        "path": "/",
+        "steps": [
+          "Open your draft and complete the personal, contact and next-of-kin sections it requires.",
+          "Capture each qualification and its evidence. For a degree, include the awarding country, completion year and duration. Save each section."
+        ],
+        "outcome": "Reopen the saved sections and resolve any validation message beside a field.",
+        "detailRoutes": ["/applications/[applicationId]"]
+      },
+      {
+        "id": "preferences",
+        "title": "Rank your programme choices",
+        "path": "/",
+        "steps": [
+          "Open programme choices in your draft and check the available options for your route and intake.",
+          "Choose the permitted programmes in preference order, review their ranks and save."
+        ],
+        "outcome": "Reopening the application shows the same programmes in the intended order."
+      },
+      {
+        "id": "evidence",
+        "title": "Upload evidence or replace a rejected document",
+        "path": "/",
+        "steps": [
+          "Open the document requirement in the application. If a file was rejected, read the review reason first.",
+          "Upload the appropriate replacement under the same requirement and save. Check its review status."
+        ],
+        "outcome": "The current file is visible for the requirement and can be reviewed."
+      },
+      {
+        "id": "fee",
+        "title": "Pay or check an application fee",
+        "path": "/",
+        "steps": [
+          "Open the fee section for this application and check the reference, amount and currency.",
+          "Follow the displayed payment instructions. If the outcome is uncertain, check the reference with Finance before paying again."
+        ],
+        "outcome": "The application shows confirmed payment or an authorised waiver where a fee is required."
+      },
+      {
+        "id": "submit",
+        "title": "Review, declare and submit",
+        "path": "/",
+        "steps": [
+          "Check the final review for incomplete sections, missing evidence or an outstanding fee.",
+          "Read the declaration and submit when ready. Retain the application number."
+        ],
+        "outcome": "The dashboard shows the submitted application and its status."
+      },
+      {
+        "id": "offer",
+        "title": "Respond to an offer",
+        "path": "/",
+        "steps": [
+          "Open the published offer for your application and read its terms and deadline.",
+          "Choose the available acceptance or decline action and confirm your decision."
+        ],
+        "outcome": "Reopen the application and check that your response was recorded."
+      },
+      {
+        "id": "postgraduate",
+        "title": "Complete postgraduate experience and supporting sections",
+        "path": "/",
+        "steps": [
+          "Choose the appropriate postgraduate route and open each additional section it requires.",
+          "Capture degree evidence, employment history, work experience and referees where requested. Save each entry before returning to the review."
+        ],
+        "outcome": "The review lists the completed requirements and identifies any remaining evidence."
+      },
+      {
+        "id": "previous-study",
+        "title": "Declare previous study or an earlier offer",
+        "path": "/",
+        "steps": [
+          "Open the previous-study or previous-offer section when the route requires it.",
+          "Enter the prior registration or offer details requested and save them. Registry checks returning-student matches when handling the accepted application."
+        ],
+        "outcome": "The review shows the previous study or offer details you declared."
+      },
+      {
+        "id": "change-preference",
+        "title": "Request a change after confirming preferences",
+        "path": "/",
+        "steps": [
+          "Open the confirmed programme choices and check whether a change request is available.",
+          "Identify the proposed change and supply the required reason for review. Track the request before making another."
+        ],
+        "outcome": "The case shows the request and any subsequent decision."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Apply for a programme and respond to an offer",
+        "path": "applicant-journey-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "references",
+    "title": "Confidential references",
+    "audience": "applicant",
+    "owner": "Admissions",
+    "summary": "Nominate a referee and submit a confidential response using the private invitation.",
+    "troubleshooting": "If an invitation is expired or unavailable, arrange a new one through the applicant or Admissions. Keep the link private.",
+    "processes": [
+      {
+        "id": "nominate",
+        "title": "Nominate a referee and track receipt",
+        "path": "/",
+        "steps": [
+          "Open the referees section in the required application and check the contact details with the referee.",
+          "Enter the requested details, send the invitation and track its status from the application."
+        ],
+        "outcome": "You can see whether a reference was received. The assessment and letter remain confidential."
+      },
+      {
+        "id": "respond",
+        "title": "Complete a confidential referee invitation",
+        "path": "",
+        "steps": [
+          "Open the original private invitation sent to your address. Check the application context and expiry.",
+          "Enter the relationship, recommendation and comments, attach a letter if required, accept the declaration and submit once."
+        ],
+        "outcome": "The invitation confirms submission. The confidential response is locked.",
+        "detailRoutes": ["/references/[token]"],
+        "illustration": {
+          "file": "referee-assessment.png",
+          "alt": "Synthetic referee assessment with the recommendation, comments and declaration fields",
+          "caption": "Training example from isolated QA. Submit the assessment through the private invitation."
+        }
+      }
+    ],
+    "guides": [
+      {
+        "title": "Request and complete a confidential reference",
+        "path": "confidential-references-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "admissions",
+    "title": "Admissions review, selection and offers",
+    "audience": "staff",
+    "owner": "Admissions operations",
+    "summary": "Move an application through evidence review, academic recommendation, decision and publication.",
+    "troubleshooting": "Check the current stage, assignment and fee clearance before trying to move a case forward.",
+    "processes": [
+      {
+        "id": "pipeline",
+        "title": "Monitor admissions queues and workload",
+        "path": "/operations/admissions-dashboard",
+        "steps": [
+          "Set the intake, programme or application route filters for the period you need.",
+          "Compare the queue counts, then open Admissions workflow to inspect the relevant cases."
+        ],
+        "outcome": "The case list matches the stage and scope you selected."
+      },
+      {
+        "id": "applicant-register",
+        "title": "Find an applicant and their applications",
+        "path": "/operations/applicants",
+        "steps": [
+          "Search the applicant register using the details you are authorised to use.",
+          "Open the profile, check the identifying details and select the relevant application number."
+        ],
+        "outcome": "The correct application is open, with its current status and evidence."
+      },
+      {
+        "id": "case",
+        "title": "Track a case or change its assignment",
+        "path": "/operations/admissions",
+        "steps": [
+          "Find the application in its current stage and open its case record.",
+          "Review its owner, history and pending action. Use the available assignment or reassignment action with the required reason."
+        ],
+        "outcome": "Refresh the queue and check the assigned owner and recorded history.",
+        "detailRoutes": ["/operations/admissions/[applicationId]"]
+      },
+      {
+        "id": "verification",
+        "title": "Verify an application and its qualifications",
+        "path": "/operations/admissions-verification",
+        "steps": [
+          "Open the submitted application in verification and check its fee clearance.",
+          "Compare the captured qualification sittings and evidence. Record the verification result or request the required correction."
+        ],
+        "outcome": "The case records the verification decision against the correct evidence."
+      },
+      {
+        "id": "documents",
+        "title": "Decide an admissions document review",
+        "path": "/operations/admissions-documents",
+        "steps": [
+          "Open the current uploaded file against its named requirement.",
+          "Compare it with the requirement. Verify it or record a specific rejection reason for the applicant."
+        ],
+        "outcome": "The document decision and, if needed, the replacement request appear in the case."
+      },
+      {
+        "id": "corrections",
+        "title": "Review an applicant correction",
+        "path": "/operations/admission-correction-reviews",
+        "steps": [
+          "Open the correction request and identify the original field or evidence.",
+          "Compare the submitted change and reason with the application, then record the authorised decision."
+        ],
+        "outcome": "The correction history shows the decision on that request."
+      },
+      {
+        "id": "eligibility",
+        "title": "Evaluate eligibility against programme rules",
+        "path": "/operations/admissions-evaluation",
+        "steps": [
+          "Open the verified case and check the applicable programme, route and requirement version.",
+          "Review the evaluation and any unmet conditions before recording the eligible next action."
+        ],
+        "outcome": "The case records the eligibility outcome against the programme choice."
+      },
+      {
+        "id": "selection",
+        "title": "Review selection for eligible choices",
+        "path": "/operations/admissions-selection",
+        "steps": [
+          "Choose the intake and programme and inspect eligible choices, ranks and available quota.",
+          "Record the permitted selection action for the correct choice and check the updated queue."
+        ],
+        "outcome": "The selection outcome is associated with the intended choice and intake."
+      },
+      {
+        "id": "academic-release",
+        "title": "Release cases for academic review",
+        "path": "/operations/admissions-academic-release",
+        "steps": [
+          "Check that the required verification and evaluation steps are complete.",
+          "Select the appropriate cases and release them to the responsible academic unit."
+        ],
+        "outcome": "The released cases appear in the unit's recommendation queue."
+      },
+      {
+        "id": "recommendations",
+        "title": "Record an academic recommendation and review references",
+        "path": "/operations/admissions-recommendations",
+        "steps": [
+          "Open the assigned application and confirm its programme and academic unit.",
+          "Review verified qualifications and any confidential reference you are authorised to see. Record the recommendation and reasons."
+        ],
+        "outcome": "The case shows the recommendation and can move to the decision stage."
+      },
+      {
+        "id": "decisions",
+        "title": "Record the formal admissions decision",
+        "path": "/operations/admissions-decisions",
+        "steps": [
+          "Open the decision queue and review the recommendation, eligibility and any conditions.",
+          "Record the authorised outcome and check the case history before proceeding to publication."
+        ],
+        "outcome": "The recorded decision identifies the correct application and choice."
+      },
+      {
+        "id": "offers",
+        "title": "Issue and publish an offer",
+        "path": "/operations/admissions-offers",
+        "steps": [
+          "Find the approved decision and check its offer details and conditions.",
+          "Generate the official offer document, review it and use the publication action when authorised."
+        ],
+        "outcome": "The applicant can see the published offer and its stored document."
+      },
+      {
+        "id": "move-intake",
+        "title": "Move applications to another intake",
+        "path": "/operations/admissions",
+        "steps": [
+          "Find the applications in the intake-move workflow and check the target intake and its eligible programmes.",
+          "Review the selected cases and the proposed move, supply the required reason and confirm only the intended cases."
+        ],
+        "outcome": "The case histories and intake filters reflect the recorded move."
+      },
+      {
+        "id": "offer-conditions",
+        "title": "Verify or waive an offer condition",
+        "path": "/operations/admissions-offers",
+        "steps": [
+          "Open the offer conditions for the intended application and check the outstanding requirement.",
+          "Verify the supporting evidence, or record the authority and reason for a permitted waiver. Reopen the condition after saving."
+        ],
+        "outcome": "The condition records its resolution and the evidence or authority used."
+      },
+      {
+        "id": "print-offers",
+        "title": "Retrieve a batch of official offer letters",
+        "path": "/operations/admissions",
+        "steps": [
+          "Check the intake and offer population before selecting Print offer letters.",
+          "Review the requested batch and retrieve the stored output available for those offers. Check the included cases before distributing it."
+        ],
+        "outcome": "The offer letters correspond to the intended applications.",
+        "illustration": {
+          "file": "admissions-print.png",
+          "alt": "Print offer letters dialog with intake, programme and preview count",
+          "caption": "Check the scope and preview count before retrieving letters."
+        }
+      },
+      {
+        "id": "choice-changes",
+        "title": "Decide a requested programme choice change",
+        "path": "/operations/admissions",
+        "steps": [
+          "Open the requested choice change for an undecided case within your review scope.",
+          "Compare the original and requested ranks, entry preferences and reason. Record your approval or rejection."
+        ],
+        "outcome": "An approved change returns the revised choices to eligibility evaluation."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Review an application and release an offer",
+        "path": "admissions-operations-guide/guide.html"
+      },
+      {
+        "title": "Admissions workflow and programme reassignment",
+        "path": "admissions-workflow-and-reassignment-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "finance",
+    "title": "Fees, payments and student accounts",
+    "audience": "staff",
+    "owner": "Finance",
+    "summary": "Approve charges, reconcile payments and investigate account balances.",
+    "troubleshooting": "For an uncertain payment, check its existing reference and provider or statement evidence before taking another payment.",
+    "processes": [
+      {
+        "id": "fees",
+        "title": "Set fees, discounts and fee structures",
+        "path": "/operations/finance-fees",
+        "steps": [
+          "Check the applicable fee type, student scope, currency and dates.",
+          "Prepare the fee, line definition or discount. Have an authorised independent reviewer approve it before use."
+        ],
+        "outcome": "The approved configuration is effective for the intended application or student group."
+      },
+      {
+        "id": "payments",
+        "title": "Confirm an application fee payment",
+        "path": "/operations/application-fee-payments",
+        "steps": [
+          "Find the application's exact fee reference and compare the amount and currency with the payment evidence.",
+          "For a bank payment enter the statement details. For an uncertain EcoCash transaction use the provider status check and reconcile the existing reference."
+        ],
+        "outcome": "The correct application shows its cleared payment and associated evidence.",
+        "illustration": {
+          "file": "fee-search.jpg",
+          "alt": "Application fee payment register with the reference lookup field",
+          "caption": "Locate the existing fee reference before entering payment evidence."
+        }
+      },
+      {
+        "id": "collections",
+        "title": "Capture and reconcile a collection",
+        "path": "/operations/finance-collections",
+        "steps": [
+          "Match the payer, reference, amount and currency to provider or bank evidence.",
+          "Capture the payment once, apply the effective rate when required and perform the available reconciliation and allocation steps."
+        ],
+        "outcome": "The collection register and account reflect the reconciled amount and reference."
+      },
+      {
+        "id": "rates",
+        "title": "Apply an effective exchange rate",
+        "path": "/operations/finance-collections",
+        "steps": [
+          "Check the transaction currency, transaction date and approved effective rate against the USD base.",
+          "Record the effective rate and apply it to the eligible payment. Leave ZWG transactions unrated while the rate is missing."
+        ],
+        "outcome": "The rated amount uses the effective rate and retains the original currency and amount."
+      },
+      {
+        "id": "billing",
+        "title": "Approve charges and post an invoice",
+        "path": "/operations/finance-billing",
+        "steps": [
+          "Check the billing policy, student, period and charges before selecting invoice lines.",
+          "Have the authorised reviewer approve the charge events. Select compatible approved lines, review the total and post the invoice once."
+        ],
+        "outcome": "A posted invoice identifies the selected charges and can be traced in the student's account."
+      },
+      {
+        "id": "accounts",
+        "title": "Investigate a student balance",
+        "path": "/operations/finance-accounts",
+        "steps": [
+          "Locate the student account and confirm the identifying details.",
+          "Read the chronological entries and match invoices, receipts, allocations and corrections using their references."
+        ],
+        "outcome": "The balance is explained by the recorded entries or a specific discrepancy is ready for investigation."
+      },
+      {
+        "id": "credits",
+        "title": "Correct a posted charge with a credit note",
+        "path": "/operations/finance-corrections",
+        "steps": [
+          "Select the posted invoice, affected lines, quantities and correction reason.",
+          "Prepare the credit note and submit it for independent verification and posting."
+        ],
+        "outcome": "The original invoice remains visible and a separate posted credit appears in the account."
+      },
+      {
+        "id": "clearance",
+        "title": "Configure financial clearance for registration",
+        "path": "/operations/finance-clearance-policies",
+        "steps": [
+          "Choose the academic period and check the policy criteria and effective dates.",
+          "Prepare the policy, review its scope and activate it when authorised. Retire it when superseded."
+        ],
+        "outcome": "The correct policy is active for the registration period."
+      },
+      {
+        "id": "fee-waiver",
+        "title": "Track an application fee waiver",
+        "path": "/operations/application-fee-payments",
+        "steps": [
+          "Identify the applicant and fee reference and check whether a waiver has already been authorised.",
+          "Check the application clearance evidence. If a waiver is still pending, refer it to the authorised decision maker and leave it pending."
+        ],
+        "outcome": "The application enters fee-cleared processing only after confirmed payment or an authorised waiver."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Reconcile an application fee and retrieve its receipt",
+        "path": "finance-and-documents-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "registration",
+    "title": "Student records and registration",
+    "audience": "staff",
+    "owner": "Student Records",
+    "summary": "Convert accepted offers, govern registration and maintain the student record.",
+    "troubleshooting": "If registration is blocked, check the enrolment, window, approved curriculum, academic approval and Finance clearance.",
+    "processes": [
+      {
+        "id": "conversion",
+        "title": "Convert an accepted offer to a student record",
+        "path": "/operations/student-conversions",
+        "steps": [
+          "Find the accepted offer and check the conversion status and failed step, if any.",
+          "Review the linked provisioning results. Use Retry provisioning only after resolving the stated cause."
+        ],
+        "outcome": "The conversion shows the linked student and completion of the required provisioning steps."
+      },
+      {
+        "id": "register",
+        "title": "Register a student's Modules for a period",
+        "path": "/operations/student-registrations",
+        "steps": [
+          "Choose the enrolment, open academic period, year and semester. Check the approved curriculum load.",
+          "Review compulsory and elective Modules, complete the required academic approval and refresh Finance clearance before completing registration."
+        ],
+        "outcome": "The period registration is confirmed with the intended Modules and credits."
+      },
+      {
+        "id": "windows",
+        "title": "Set registration windows and approve exceptions",
+        "path": "/operations/registration-governance",
+        "steps": [
+          "Check the academic period, applicable scope and opening and closing dates.",
+          "Create and activate the window. For an exception, submit an override with evidence and obtain the required decision."
+        ],
+        "outcome": "The active window or approved override applies to the intended student and period.",
+        "illustration": {
+          "file": "registration-policy.jpg",
+          "alt": "Registration policy page with Create window and Request override controls",
+          "caption": "Window setup and exception requests have separate actions."
+        }
+      },
+      {
+        "id": "changes",
+        "title": "Approve a registration amendment or transfer",
+        "path": "/operations/registration-changes",
+        "steps": [
+          "Locate the existing registration and check the proposed change against its approved scope.",
+          "Submit the amendment or transfer with its reason. An authorised reviewer checks the evidence and decides it."
+        ],
+        "outcome": "The change request shows its decision and the affected registration reflects approved changes."
+      },
+      {
+        "id": "records",
+        "title": "Review a student record or change lifecycle status",
+        "path": "/operations/students",
+        "steps": [
+          "Find the correct student in the register and check the current status, type and effective dates.",
+          "Submit a status or type change with the dates, reason and evidence. Have the authorised reviewer approve or reject it."
+        ],
+        "outcome": "The decision is recorded and the student's effective details reflect the approved change."
+      },
+      {
+        "id": "cards",
+        "title": "Issue, reprint or cancel a student ID card",
+        "path": "/operations/students",
+        "steps": [
+          "Open the student's card record and check for an existing card and a verified portrait.",
+          "Choose the authorised card action. Record the reason and check the status before issuing a replacement or reprint."
+        ],
+        "outcome": "The card history identifies the current card and what happened to the previous one."
+      },
+      {
+        "id": "returning-student",
+        "title": "Verify returning-student identity at conversion",
+        "path": "/operations/student-conversions",
+        "steps": [
+          "Find the pending returning-student match for the accepted application. Compare the historical identity and check for conflicting current enrolment.",
+          "Enter the permanent registration number and record the evidence reviewed. Leave the match pending if the identities or enrolments conflict."
+        ],
+        "outcome": "A verified match reuses the existing registration number and Finance account for the new enrolment."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Move an accepted applicant into registration",
+        "path": "registration-guide/guide.html"
+      },
+      {
+        "title": "Govern registration windows, exceptions and amendments",
+        "path": "student-registration-governance-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "student-services",
+    "title": "My student record and registration",
+    "audience": "student",
+    "owner": "Student Records",
+    "summary": "Update your contact details and ID card, or register for a teaching period.",
+    "troubleshooting": "If a period, enrolment or Module is missing, contact Student Records with your student number and the intended period.",
+    "processes": [
+      {
+        "id": "profile",
+        "title": "Update my student profile",
+        "path": "/student",
+        "steps": [
+          "Sign in, open your student profile and check the contact details on file.",
+          "Select Update profile, enter the permitted contact and next-of-kin changes and save."
+        ],
+        "outcome": "Reopening the profile shows your updated details."
+      },
+      {
+        "id": "student-card",
+        "title": "Request or replace my ID card",
+        "path": "/student",
+        "steps": [
+          "Open your identity card area. Upload a portrait for verification if you do not have a verified one.",
+          "Link the verified portrait and request your first card. If a card is lost or stolen, report it before requesting a replacement."
+        ],
+        "outcome": "The card area shows the request status and any available official PDF."
+      },
+      {
+        "id": "self-registration",
+        "title": "Register for my Modules",
+        "path": "/student",
+        "steps": [
+          "Choose Start registration and check the enrolment, period, year and semester.",
+          "Review compulsory Modules, choose permitted electives and create the draft. Check academic approval and refresh Finance clearance before completing the registration."
+        ],
+        "outcome": "Registration details show the correct period, Modules, credits and confirmation status."
+      }
+    ],
+    "guides": [
+      {
+        "title": "Complete your student registration",
+        "path": "student-registration-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "assessment",
+    "title": "Assessment, results and progression",
+    "audience": "staff",
+    "owner": "Assessment and Results",
+    "summary": "Set marking rules, capture scores and release results through the approved workflow.",
+    "troubleshooting": "If a decision is unavailable, check the roster, rule version, current stage and whether a different approver is required.",
+    "processes": [
+      {
+        "id": "schemes",
+        "title": "Set up a Module offering and its assessment scheme",
+        "path": "/operations/assessment-schemes",
+        "steps": [
+          "Choose the Module offering, period and confirmed roster.",
+          "Prepare a scheme version with its component weights, maxima and capture windows. Review and approve the draft."
+        ],
+        "outcome": "The offering shows the approved version and expected components."
+      },
+      {
+        "id": "marks",
+        "title": "Capture marks and calculate aggregates",
+        "path": "/operations/assessment-capture",
+        "steps": [
+          "Select the offering and assessment component. Confirm the roster and open capture window.",
+          "Enter scores against the correct students, save captured marks and submit when ready. Run aggregate calculation when the required inputs are complete."
+        ],
+        "outcome": "The submitted scores and resulting calculation are available for review."
+      },
+      {
+        "id": "amend",
+        "title": "Review a mark amendment",
+        "path": "/operations/assessment-amendments",
+        "steps": [
+          "Open the submitted amendment and compare the original mark, proposed revision and evidence.",
+          "An independent reviewer approves the new revision or rejects the request with a reason."
+        ],
+        "outcome": "The amendment has a recorded decision and preserves the original evidence."
+      },
+      {
+        "id": "grades",
+        "title": "Approve a grading scheme",
+        "path": "/operations/grading-schemes",
+        "steps": [
+          "Check the grading scheme code, version and proposed grade bands.",
+          "Create the scheme and review the bands before submitting the approved configuration for use."
+        ],
+        "outcome": "The approved version is available to the result workflow."
+      },
+      {
+        "id": "board",
+        "title": "Approve and release a batch of results",
+        "path": "/operations/result-batches",
+        "steps": [
+          "Choose the completed calculation and approved grading scheme and verify the batch scope.",
+          "Create the batch and follow the board review, approval and publication actions shown for its stage, using separate authorised actors where required."
+        ],
+        "outcome": "The batch shows its release status and retained decision evidence."
+      },
+      {
+        "id": "result-correction",
+        "title": "Correct a published result",
+        "path": "/operations/result-corrections",
+        "steps": [
+          "Find the student's current published result and check its supporting evidence.",
+          "Raise a correction against that result and send it through the independent decision steps."
+        ],
+        "outcome": "An approved correction is traceable to the original published result."
+      },
+      {
+        "id": "rules",
+        "title": "Define progression rules",
+        "path": "/operations/progression-rules",
+        "steps": [
+          "Select the programme and check the applicable academic scope.",
+          "Create a versioned rule set with its outcomes and thresholds, then have the authorised person approve it."
+        ],
+        "outcome": "The approved rule set is available for the intended programme."
+      },
+      {
+        "id": "standing",
+        "title": "Calculate and decide academic progression",
+        "path": "/operations/progression-decisions",
+        "steps": [
+          "Choose the complete published results and the applicable approved rule.",
+          "Calculate the decision, inspect the evidence and obtain the required independent approval or rejection."
+        ],
+        "outcome": "The decision register records the student's standing and supporting rule."
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "exams",
+    "title": "Examinations and invigilation",
+    "audience": "staff",
+    "owner": "Examinations",
+    "summary": "Prepare exam inputs, publish a timetable and reconcile attendance.",
+    "troubleshooting": "If a timetable or register is unavailable, check approval of the session, venues and requirements and publication of the roster.",
+    "processes": [
+      {
+        "id": "setup",
+        "title": "Prepare the exam session, venues and Module requirements",
+        "path": "/operations/exam-setup",
+        "steps": [
+          "Identify the academic period, exam session and approved venue types.",
+          "Enter venues and capacity, then add the Module requirements and complete the required setup approvals."
+        ],
+        "outcome": "Approved inputs are available for a timetable run."
+      },
+      {
+        "id": "timetable",
+        "title": "Generate, review and publish an exam timetable",
+        "path": "/operations/exam-timetables",
+        "steps": [
+          "Confirm the exam session has approved venues and Module requirements.",
+          "Generate a run, review its allocations and conflicts and obtain approval. Publish the approved run when ready."
+        ],
+        "outcome": "The run is published with the intended venue and Module allocations."
+      },
+      {
+        "id": "attendance",
+        "title": "Record exam attendance and resolve incidents",
+        "path": "/operations/exam-invigilation",
+        "steps": [
+          "Choose the published room roster and open the attendance register.",
+          "Mark each candidate present, absent or excused. Record and resolve incidents, then close the reconciled register."
+        ],
+        "outcome": "The closed register retains attendance decisions and incident evidence."
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "residence",
+    "title": "Accommodation and residence",
+    "audience": "staff",
+    "owner": "Accommodation",
+    "summary": "Set up available beds, assess applications and manage room occupancy.",
+    "troubleshooting": "Check the application period, student registration, room availability, effective price and allocation dates.",
+    "processes": [
+      {
+        "id": "inventory",
+        "title": "Set up residence inventory and application periods",
+        "path": "/operations/accommodation",
+        "steps": [
+          "Check the hierarchy of premises, halls, rooms and beds before accepting applications.",
+          "Create the required inventory and application period. Review active status, room types and available capacity."
+        ],
+        "outcome": "The intended rooms and beds are available for the appropriate period."
+      },
+      {
+        "id": "application",
+        "title": "Evaluate a residence application and wait-list priority",
+        "path": "/operations/accommodation-operations",
+        "steps": [
+          "Select the open application period and confirmed student registration.",
+          "Submit the application with its room preference. Evaluate the evidence and record the outcome and priority score."
+        ],
+        "outcome": "The application or prioritised wait-list shows the recorded decision."
+      },
+      {
+        "id": "pricing",
+        "title": "Prepare and activate an accommodation rate",
+        "path": "/operations/accommodation-operations",
+        "steps": [
+          "Identify the room type, Finance fee, currency and effective dates.",
+          "Prepare the rate and check the USD amount. For foreign currency, wait for a valid effective Finance rate before activation."
+        ],
+        "outcome": "The applicable active price is available for an allocation."
+      },
+      {
+        "id": "occupancy",
+        "title": "Allocate a room, check in and check out",
+        "path": "/operations/accommodation-operations",
+        "steps": [
+          "Choose an eligible or wait-listed application, available room, active rate and occupancy dates.",
+          "Propose the allocation with evidence and obtain independent approval. Record the actual check-in and later check-out, or the applicable cancellation."
+        ],
+        "outcome": "Occupancy and allocation history show the correct room, student and dates."
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "dining",
+    "title": "Dining and meal attendance",
+    "audience": "staff",
+    "owner": "Dining",
+    "summary": "Configure dining services, assign students and reconcile meal attendance.",
+    "troubleshooting": "Check the student's registration, active assignment, dietary restrictions, service window and session status.",
+    "processes": [
+      {
+        "id": "setup",
+        "title": "Set up dining halls, meals and routing rules",
+        "path": "/operations/dining",
+        "steps": [
+          "Check the dining hall and the meal or plan the institution will offer.",
+          "Configure the hall, meal options, service times and routing rules for the intended groups."
+        ],
+        "outcome": "The dining setup register shows the available service and its schedule."
+      },
+      {
+        "id": "assignments",
+        "title": "Assign a dining plan and record dietary requirements",
+        "path": "/operations/dining-operations",
+        "steps": [
+          "Choose a confirmed student registration and check the plan, hall and effective dates.",
+          "Prepare and activate the dining assignment. Record applicable dietary requirements and keep their effective state current."
+        ],
+        "outcome": "The active assignment and dietary controls appear against the correct student."
+      },
+      {
+        "id": "sessions",
+        "title": "Plan a meal session and reconcile attendance",
+        "path": "/operations/dining-operations",
+        "steps": [
+          "Select the hall, meal, service date, expected servings and service window.",
+          "Plan and open the session. Capture attendance once, record a reversal for an incorrect entry, then close and reconcile the counted servings."
+        ],
+        "outcome": "The reconciled session shows net attendance and its evidence."
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "reports",
+    "title": "Documents, dashboards and reporting",
+    "audience": "staff",
+    "owner": "Documents and Reporting",
+    "summary": "Verify supporting evidence, retrieve official documents and export scoped reports.",
+    "troubleshooting": "If an export is empty or missing, check the filters, permissions, source records and available formats.",
+    "processes": [
+      {
+        "id": "documents",
+        "title": "Upload evidence, verify it and find an official document",
+        "path": "/operations/documents",
+        "steps": [
+          "Check the expected owner, document type and requirement before uploading evidence.",
+          "Review the current version and record its verification decision. For an official output, locate the generated document and open its stored file."
+        ],
+        "outcome": "The evidence has a recorded status and the official file can be retrieved against its source record."
+      },
+      {
+        "id": "admissions-reports",
+        "title": "Run an admissions report",
+        "path": "/operations/admissions-reports",
+        "steps": [
+          "Open the report catalogue, choose the report family and read its scope.",
+          "Set intake, route, programme and other applicable filters. Apply them, inspect the result and export an available format when needed."
+        ],
+        "outcome": "The report or generated export reflects the filters you selected.",
+        "detailRoutes": ["/operations/admissions-reports/[reportCode]"],
+        "illustration": {
+          "file": "report-catalogue.jpg",
+          "alt": "Admissions report catalogue with families and available formats",
+          "caption": "Open the report that answers the business question."
+        }
+      },
+      {
+        "id": "registration-reports",
+        "title": "Export a registration report",
+        "path": "/operations/registration-reports",
+        "steps": [
+          "Choose the report, academic period and programme, unit or Module filters.",
+          "Apply the filters, check the result and generate the required available export format."
+        ],
+        "outcome": "The generated report matches the period and scope shown on screen."
+      },
+      {
+        "id": "dashboard",
+        "title": "Interpret an operational dashboard",
+        "path": "/operations",
+        "steps": [
+          "Open the business area's overview and check its period and scope note.",
+          "Read the summary and open its linked queue to investigate the underlying records. An unavailable metric needs its source service checked."
+        ],
+        "outcome": "The relevant register explains the dashboard figure for that scope.",
+        "detailRoutes": ["/operations/dashboard/[module]"]
+      },
+      {
+        "id": "official",
+        "title": "Retrieve an official generated document",
+        "path": "/operations/documents",
+        "steps": [
+          "Find the official record by its owner and document type. Check its version and generation state.",
+          "Open the stored document once generation is complete. If generation failed, record the reference for follow-up."
+        ],
+        "outcome": "The retrieved file is the stored official version associated with that record.",
+        "illustration": {
+          "file": "documents-register.jpg",
+          "alt": "Official documents tab with the generation and storage statuses",
+          "caption": "Use the Official documents tab to check the generation state."
+        }
+      }
+    ],
+    "guides": [
+      {
+        "title": "Filter a report and generate an export",
+        "path": "reporting-guide/guide.html"
+      }
+    ],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "communications",
+    "title": "Communications and notifications",
+    "audience": "staff",
+    "owner": "Communications",
+    "summary": "Publish public information and investigate delivery without changing the underlying business decision.",
+    "troubleshooting": "Check the audience, publication window, template and consent. A sent notification alone does not establish the business outcome.",
+    "processes": [
+      {
+        "id": "publication",
+        "title": "Publish a notice, event, campaign or news item",
+        "path": "/operations/communications",
+        "steps": [
+          "Choose the content type and audience. Draft the public text, effective dates and any required details.",
+          "Preview the item, send it through the available review steps and publish when authorised. Use the publication controls to withdraw outdated information."
+        ],
+        "outcome": "The item appears in the appropriate public listing during its publication window."
+      },
+      {
+        "id": "templates",
+        "title": "Prepare notification templates and record consent",
+        "path": "/operations/notifications",
+        "steps": [
+          "Choose the intended event, audience and delivery channel.",
+          "Prepare the template with its supported fields and review its active status. Record consent preferences against the correct recipient and channel."
+        ],
+        "outcome": "The active template and current consent determine eligible delivery."
+      },
+      {
+        "id": "delivery",
+        "title": "Investigate a failed notification",
+        "path": "/operations/notifications",
+        "steps": [
+          "Locate the delivery entry and check its channel, destination status and error.",
+          "Correct the identified cause, check consent and use the available retry action on that entry when appropriate."
+        ],
+        "outcome": "The updated delivery history records the result of the retry."
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  },
+  {
+    "id": "public-information",
+    "title": "Notices, events and university news",
+    "audience": "student",
+    "owner": "Communications",
+    "summary": "Find information the university has published for students and the public.",
+    "troubleshooting": "Check the publication dates and audience. Contact the publishing office if you need an unavailable item.",
+    "processes": [
+      {
+        "id": "read",
+        "title": "Find a published notice, event, campaign or news article",
+        "path": "/",
+        "steps": [
+          "Open the public home page and choose a listing or featured item.",
+          "Open the item, check its dates and read any instructions from the publishing office."
+        ],
+        "outcome": "The detail page shows the selected published item and its current information.",
+        "detailRoutes": ["/campaigns/[slug]", "/events/[slug]", "/news/[slug]", "/notices/[slug]"]
+      }
+    ],
+    "guides": [],
+    "reviewedOn": "2026-12-10"
+  }
+]

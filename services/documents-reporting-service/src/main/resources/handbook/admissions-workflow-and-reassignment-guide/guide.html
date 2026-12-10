@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="Tinashe K"><meta name="source-sha256" content="7b989383b9293853c358494bbcb10130aa0c31650d3f75cbd6887c7702312775">
+<title>Admissions workflow and programme reassignment guide · eMhare</title><link rel="stylesheet" href="../styles/guide.css"></head>
+<body><main><header><p class="eyebrow">University of Zimbabwe · eMhare staff handbook</p>
+<h1>Admissions workflow and programme reassignment guide</h1><p>Author: Tinashe K</p>
+</header><nav id="contents" aria-label="Guide contents"><h2>On this page</h2>
+<ol><li><a href="#step-1">Purpose</a></li><li><a href="#step-2">Before processing applications</a></li><li><a href="#step-3">Academic Unit Staff journey</a></li><li><a href="#step-4">Admissions Staff journey</a></li><li><a href="#step-5">How automatic reassignment is chosen</a></li><li><a href="#step-6">Audit and troubleshooting</a></li></ol></nav><section id="step-1" tabindex="-1"><h2>Purpose</h2>
+<p>This guide covers the operational path from a submitted application to an academic-unit recommendation, an Admissions decision, automatic next-Programme routing, and terminal rejection. It implements ADR-0014 and ADR-0020. Recommendations are advisory; only Admissions changes the applicant's Programme-choice outcome.</p>
+<nav aria-label="Section navigation"><a href="#contents">Back to contents</a><a href="#step-2">Next section</a></nav></section><section id="step-2" tabindex="-1"><h2>Before processing applications</h2>
+<ol type="1">
+<li>In <strong>Academic Setup -&gt; Academic calendar</strong>, open the intake workspace and confirm that its Programmes, routes, eligibility rules, fees, and dates are current.</li>
+<li>In <strong>Programme quotas</strong>, capture a <code>GENERAL</code> capacity for every Programme that may receive an automatically reassigned applicant. A missing quota means that Programme is unavailable for automatic reassignment; it is not treated as unlimited capacity.</li>
+<li>Confirm that each Programme has an owning academic unit and an approved requirement set. Institution-wide matching will not guess eligibility where an advanced rule requires human judgement.</li>
+<li>In <strong>Core and Identity -&gt; Roles and access</strong>, assign the required semantic capabilities. Bind <code>ADMISSIONS_ACADEMIC_UNIT_RECOMMEND</code> to the smallest applicable academic-unit scope and use <code>ADMISSIONS_APPLICATION_REVIEW</code> for institution-wide Admissions processing.</li>
+<li>Have a different authorization administrator approve the assignment and check <strong>Effective access</strong> and <strong>Keycloak sync</strong> before relying on it operationally.</li>
+</ol>
+<p>Programme quotas constrain only automatic reassignment routing and reservation. They do not change an eligibility result, academic recommendation, or Admissions decision.</p>
+<nav aria-label="Section navigation"><a href="#step-1">Previous section</a><a href="#contents">Back to contents</a><a href="#step-3">Next section</a></nav></section><section id="step-3" tabindex="-1"><h2>Academic Unit Staff journey</h2>
+<ol type="1">
+<li>Open <strong>Core and Identity -&gt; Workflow Tasks</strong>.</li>
+<li>Use <strong>My Admissions tasks</strong> to search or page through assigned academic reviews. The queue is server-paginated and contains only work authorized by the user's effective academic-unit scope.</li>
+<li>Open the application number and review the submitted evidence, eligibility outcome, Programme snapshots, and workflow history.</li>
+<li>Record exactly one <strong>Recommend admission</strong> or <strong>Recommend rejection</strong> outcome with a substantive reason.</li>
+<li>After submission, the review leaves the academic queue and the recommendation action is locked. The reviewer cannot act again unless Admissions explicitly selects <strong>Return to reviewer</strong> with a reason.</li>
+</ol>
+<p>An academic recommendation does not admit, reject, offer, or reassign the applicant.</p>
+<nav aria-label="Section navigation"><a href="#step-2">Previous section</a><a href="#contents">Back to contents</a><a href="#step-4">Next section</a></nav></section><section id="step-4" tabindex="-1"><h2>Admissions Staff journey</h2>
+<ol type="1">
+<li>Open <strong>Core and Identity -&gt; Workflow Tasks</strong>.</li>
+<li>Search or page through submitted applications and recommendations awaiting an Admissions action.</li>
+<li>Open the application and inspect the academic recommendation and its evidence.</li>
+<li>Choose one governed action:
+<ul>
+<li><strong>Return to reviewer</strong> reopens the same academic review with an actionable reason.</li>
+<li><strong>Admit</strong> records the final decision and continues the offer workflow.</li>
+<li><strong>Reject and continue to next eligible choice</strong> records the rejection and runs the automatic routing search in the same governed decision path.</li>
+</ul></li>
+<li>Refresh the case history and confirm the persisted decision, reassignment event, resulting Programme choice, and new academic-review assignment where one was found.</li>
+</ol>
+<p>Admissions may differ from the recommendation, but must record the reason. Academic Unit Staff cannot perform the final decision or routing action.</p>
+<nav aria-label="Section navigation"><a href="#step-3">Previous section</a><a href="#contents">Back to contents</a><a href="#step-5">Next section</a></nav></section><section id="step-5" tabindex="-1"><h2>How automatic reassignment is chosen</h2>
+<p>The routing search is deterministic:</p>
+<ol type="1">
+<li>The current choice remains in history and is marked <code>REJECTED</code>.</li>
+<li>Lower applicant choices are checked in ascending preference order. The first choice that is <code>ELIGIBLE</code> or <code>CONDITIONALLY_ELIGIBLE</code> and has available <code>GENERAL</code> capacity becomes the active choice.</li>
+<li>If no recorded lower choice qualifies, the service evaluates other active Programmes in the intake that are not already on the application.</li>
+<li>Institution-wide candidates must have an approved, automatically evaluable requirement set, a qualifying result, and available <code>GENERAL</code> capacity.</li>
+<li>Candidates are ordered by academic proximity: current owning unit, nearest sibling units, then the rest of the institution. Equal-distance candidates are ordered by the higher minimum-points requirement, then Programme code as a stable tie-breaker.</li>
+<li>The selected alternative is appended as an <code>ADMISSIONS_REASSIGNMENT</code> choice. The applicant's original preferences are preserved unchanged.</li>
+<li>Opening the new academic review reserves a place. Occupancy includes choices under academic review, admitted, offered, or converted, and the quota is locked while the final place is checked.</li>
+<li>If every search is exhausted, the application becomes terminally rejected.</li>
+</ol>
+<nav aria-label="Section navigation"><a href="#step-4">Previous section</a><a href="#contents">Back to contents</a><a href="#step-6">Next section</a></nav></section><section id="step-6" tabindex="-1"><h2>Audit and troubleshooting</h2>
+<p>Use the applicant case history to answer why a route was chosen. Every search records the rejected choice, selected alternative where present, capacity and occupancy evidence, eligibility evidence, ordering, actor, time, and exhaustion reason.</p>
+<ul>
+<li><strong>Application is absent from an academic queue:</strong> confirm the review is still open, the user's effective capability contains the exact academic-unit UUID, and the recommendation has not already been recorded.</li>
+<li><strong>Application is absent from Admissions tasks:</strong> confirm it is submitted or awaiting an Admissions-owned step and that the user has <code>ADMISSIONS_APPLICATION_REVIEW</code>.</li>
+<li><strong>Expected lower choice was skipped:</strong> check persisted eligibility and remaining <code>GENERAL</code> capacity for that Programme and intake.</li>
+<li><strong>No institution-wide alternative was found:</strong> check the approved requirement set, advanced-rule status, ownership hierarchy, intake membership, and <code>GENERAL</code> quota.</li>
+<li><strong>The same last place was offered twice:</strong> treat this as an incident. Reassignment locks the quota during occupancy checking; inspect transaction and database logs rather than editing occupancy data.</li>
+<li><strong>Keycloak role is missing:</strong> inspect <strong>Roles and access -&gt; Keycloak sync</strong>. Application policy remains authoritative; do not grant a broad realm role as a shortcut.</li>
+</ul>
+<p>Never delete or rewrite rejected choices or reassignment events. They are the evidence that preserves applicant preference, reviewer accountability, and the reason for the final outcome.</p>
+<nav aria-label="Section navigation"><a href="#step-5">Previous section</a><a href="#contents">Back to contents</a></nav></section></main></body></html>

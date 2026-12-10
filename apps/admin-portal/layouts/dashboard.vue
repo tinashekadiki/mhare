@@ -22,6 +22,7 @@ const navigationGroups = [
         icon: "i-lucide-layout-dashboard",
         to: "/operations",
       },
+      { label: "Business process help", icon: "i-lucide-book-open", to: "/help" },
     ],
   },
   {

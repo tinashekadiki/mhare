@@ -594,3 +594,17 @@ sparse-emhare/           Read-only CakePHP legacy requirements baseline
 - [Functional requirements](fresh-design/new-emhare-functional-requirements.md)
 - [Core and Admissions data model](fresh-design/core-and-admissions-data-model.md)
 - [Legacy requirements and data-model extraction](fresh-design/legacy-requirements-and-data-model.md)
+
+## Maintaining business process help
+
+Sign in before following **Business process help** in any portal. The original college and intake bookmarks open the protected reader. The Documents service authenticates requests for article text, images and printable files. Staff content also requires Core operational access. The private referee invitation remains separate. Staff can browse all topics. Applicants, referees and students see the topics for their portal. A topic can be bookmarked as `/help?topic=intakes`. Add an article anchor such as `#intake` to share a particular task.
+
+Edit the shared catalogue in `services/documents-reporting-service/src/main/resources/handbook/business-help.json`. Each topic names the team responsible for its guidance, the date the instructions were checked against the product, and what to do if the workflow is blocked. Each process has a stable ID, a task title, steps, a completion check and a safe workspace entry point. For private referee invitations and case-specific links, describe how to reach them from the original invitation or register. Never include real invitation tokens, identity data or private documents.
+
+After changing process IDs or workspace routes, run `node scripts/update-business-help-routes.mjs` to refresh the navigation index. It contains route identifiers only. The guides and their media are packaged in Documents outside all public web roots. This protects access through eMhare on TEST. Repository visibility is managed separately.
+
+When a workflow, prerequisite, permission, status or button changes, update its article in the same change. The responsible business team should compare the steps and expected result with a training case and update the review date. Refresh any affected illustrated guide with synthetic or redacted screenshots. A review date records when the guidance was checked and does not imply formal business sign-off. Keep existing topic and process IDs stable so bookmarks continue to work.
+
+The unit suite compares the catalogue with every business page in all three portals and with staff sidebar destinations. Add a help entry for a new workspace, or link a detail route to its existing article. A new step inside an existing screen still needs editorial review. Run `npm run quality` to check the catalogue, search, links and desktop and mobile browser journeys.
+
+Every guide has an HTML reading path. The topic directory lists the step-by-step guides alongside the shorter process articles. Update journey HTML and its approved training screenshots in the relevant handbook folder. Use stable section IDs and keep the contents, previous and next links aligned with their headings. The intake PDF is an optional companion. For the four staff manuals maintained in `docs/guides/*.md`, edit the source and run `python3 scripts/render-business-help-manuals.py` with Pandoc installed. The content test flags a manual whose HTML no longer matches its source revision.

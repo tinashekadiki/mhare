@@ -13,6 +13,13 @@ import {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("path-scoped portal routing", () => {
+  it("preserves student help bookmarks through sign-in", () => {
+    const origin = "https://emhare.uz.ac.zw";
+    for (const path of ["/help", "/help/?topic=student-services#profile"]) {
+      expect(sanitizePortalReturnPath(path, origin, "student")).toBe(path);
+    }
+    expect(sanitizePortalReturnPath("/helpdesk", origin, "student")).toBe("/student");
+  });
   it("uses production path callbacks for applicant, staff, and student portals", () => {
     expect(portalCallbackPath("student")).toBe("/auth/callback");
     expect(portalCallbackPath("applicant")).toBe("/applicant/auth/callback");

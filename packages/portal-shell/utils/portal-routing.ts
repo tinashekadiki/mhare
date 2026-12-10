@@ -112,7 +112,9 @@ export function sanitizePortalReturnPath(
       if (target.pathname.startsWith("/auth/")) return fallback;
     } else {
       const prefix = portalPrefix(kind);
-      if (target.pathname !== prefix && !target.pathname.startsWith(`${prefix}/`)) {
+      const studentHelp =
+        kind === "student" && target.pathname.replace(/\/$/, "") === mountedPublicPath("/help");
+      if (!studentHelp && target.pathname !== prefix && !target.pathname.startsWith(`${prefix}/`)) {
         return fallback;
       }
     }
