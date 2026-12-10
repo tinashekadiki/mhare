@@ -1,0 +1,24 @@
+// Author: Tinashe K
+export const catalogueImportPermissions = [
+  "ACADEMIC_SETUP_UNIT_TYPE_CREATE",
+  "ACADEMIC_SETUP_UNIT_CREATE",
+  "ACADEMIC_SETUP_PROGRAMME_LEVEL_CREATE",
+  "ACADEMIC_SETUP_PROGRAMME_TYPE_CREATE",
+  "ACADEMIC_SETUP_MODULE_CREATE",
+  "ACADEMIC_SETUP_PROGRAMME_CREATE",
+  "ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
+  "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+];
+export interface CatalogueTemplate {
+  path: string;
+  label: string;
+  permission: string;
+  columns: string[];
+  exampleCsv: string;
+}
+export interface CatalogueImportResult {
+  mode: "PREVIEW" | "APPLY";
+  digest: string;
+  rowCount: number;
+  sample: Record<string, string>[];
+}

@@ -317,6 +317,14 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ACAD-043:** Curriculum changes shall not mutate already approved historical programme versions.
 
+### 9.6 Academic catalogue imports
+
+**FR-ACAD-050:** Authorised staff shall be able to create hierarchy levels, academic units, programme levels, programme types, Modules, programmes, programme versions and curriculum Module placements from downloadable UTF-8 CSV and Excel templates. Each dataset shall require the same create permission and enforce the same business rules as its individual entry form.
+
+**FR-ACAD-051:** Staff shall be able to preview a file without saving any records. Validation shall check every row, resolve references by code and identify the failing row when a record is invalid. Staff shall be shown the validated row count and a sample before confirmation.
+
+**FR-ACAD-052:** Confirmation shall be bound to the previewed file and dataset. The system shall revalidate on confirmation and save either every record in that file or none. Existing catalogue records shall not be overwritten. Activation and approval shall remain separate authorised actions.
+
 ## 10. Admissions Setup Requirements
 
 ### 10.1 Admissions Intakes

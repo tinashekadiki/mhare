@@ -1,0 +1,125 @@
+// Author: Tinashe K
+import { mount, flushPromises } from "@vue/test-utils";
+import { computed, ref, onMounted } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import Page from "../../pages/operations/catalogue-imports.vue";
+const request = vi.fn(),
+  confirmAction = vi.fn(),
+  hasPermission = vi.fn();
+const templates = ["units", "modules"].map((path) => ({
+  path,
+  label: path,
+  columns: ["code", "name"],
+  exampleCsv: "code,name\na,b",
+  permission: path,
+}));
+const preview = {
+  mode: "PREVIEW",
+  digest: "123",
+  rowCount: 2,
+  sample: [{ code: "A", name: "Alpha" }],
+};
+function render() {
+  return mount(Page, {
+    global: {
+      stubs: {
+        UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
+        UDashboardNavbar: true,
+        UDashboardSidebarCollapse: true,
+        UButton: {
+          props: ["label", "disabled"],
+          template: "<button :disabled='disabled'>{{label}}</button>",
+        },
+      },
+    },
+  });
+}
+type Wrapper = ReturnType<typeof render>;
+function button(w: Wrapper, label: string) {
+  return w.findAll("button").find((b) => b.text() === label)!;
+}
+async function file(w: Wrapper, present = true) {
+  const field = w.get("input[type=file]");
+  Object.defineProperty(field.element, "files", {
+    configurable: true,
+    value: present ? [new File(["sample"], "units.csv")] : [],
+  });
+  await field.trigger("change");
+}
+describe("Academic catalogue imports", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    hasPermission.mockReturnValue(true);
+    for (const [name, val] of Object.entries({
+      ref,
+      computed,
+      onMounted,
+      definePageMeta: vi.fn(),
+      useRuntimeConfig: () => ({ app: { baseURL: "/mhare/staff/" } }),
+      useEmhareApi: () => ({ request, errorMessage: (e: Error) => e.message }),
+      useEmhareAuth: () => ({ hasPermission }),
+      useEmhareConfirm: () => ({ confirmAction }),
+    }))
+      vi.stubGlobal(name, val);
+  });
+  it("shows only permitted formats, previews a file and confirms the same digest", async () => {
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...preview, mode: "APPLY" });
+    const w = render();
+    await flushPromises();
+    expect(w.get("a[download='units.xlsx']").attributes("href")).toBe(
+      "/mhare/staff/academic-import-templates/units.xlsx",
+    );
+    expect(button(w, "Preview file").attributes("disabled")).toBeDefined();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("No records were saved");
+    expect(w.text()).toContain("Alpha");
+    expect(request.mock.calls[1]?.[1]?.body.get("mode")).toBe("PREVIEW");
+    confirmAction.mockResolvedValueOnce(false);
+    await button(w, "Import records").trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(2);
+    confirmAction.mockResolvedValueOnce(true);
+    await button(w, "Import records").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Import complete");
+    expect(request.mock.calls[2]?.[1]?.body.get("expectedDigest")).toBe("123");
+    expect(w.findAll("button").some((b) => b.text() === "Import records")).toBe(false);
+  });
+  it("clears stale previews after a changed dataset, file or failed validation", async () => {
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce(preview)
+      .mockRejectedValueOnce(new Error("Row 2: unknown owner"));
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    await w.get("select").setValue("modules");
+    expect(w.text()).not.toContain("Preview complete");
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.get("[role=alert]").text()).toContain("unknown owner");
+    await file(w, false);
+    expect(w.find("[role=alert]").exists()).toBe(false);
+  });
+  it("recovers from template lookup failure and explains missing permissions", async () => {
+    request
+      .mockRejectedValueOnce(new Error("Service unavailable"))
+      .mockResolvedValueOnce(templates);
+    hasPermission.mockReturnValue(false);
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("Service unavailable");
+    await button(w, "Reload templates").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("no catalogue creation permissions");
+    expect(w.find("input").exists()).toBe(false);
+  });
+});

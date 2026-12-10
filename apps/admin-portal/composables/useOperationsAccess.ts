@@ -1,3 +1,4 @@
+import { catalogueImportPermissions } from "../utils/academic-catalogue-import";
 // Author: Tinashe K
 // Which operations modules the signed-in staff member may see. Shared by the sidebar and the
 // Operations dashboard so both hide the same modules.
@@ -149,6 +150,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   "/operations/dashboard/academic-setup": {
     permissionPrefixes: ["ACADEMIC_SETUP_", "ACADEMIC_REGISTRATION_RULE_"],
   },
+  "/operations/catalogue-imports": { permissions: catalogueImportPermissions },
   "/operations/academic-structure": { permissionPrefixes: ["ACADEMIC_SETUP_UNIT_"] },
   "/operations/academic-calendar": {
     permissionPrefixes: [

@@ -60,6 +60,11 @@ const navigationGroups = [
         to: "/operations/academic-structure",
       },
       {
+        label: "Catalogue imports",
+        icon: "i-lucide-file-spreadsheet",
+        to: "/operations/catalogue-imports",
+      },
+      {
         label: "Academic calendar",
         icon: "i-lucide-calendar-range",
         to: "/operations/academic-calendar",

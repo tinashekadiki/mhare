@@ -263,6 +263,13 @@ For automatic application releases, enter one **Watch Path per line**. Backend p
 
 For rollback, quiesce both ends and stop the split resources before starting the recorded combined revision with its original mounts and secrets. Reconcile messages, objects and database writes accepted after the switch first. Keep a compatible database restore point for migrations that the previous release cannot read. Retain the old object and broker volumes until acceptance.
 
+### Releasing the academic catalogue importer
+
+1. Use the previously deployed TEST revision for `QUALITY_BASE_REF` and run `npm run quality` against the isolated acceptance stack. The catalogue browser test signs in as synthetic staff, previews an invalid and a valid CSV, confirms the import and looks up the saved code. The Academic Setup database tests exercise all eight published Excel templates, permissions and transaction rollback.
+2. Push the verified commit to `deploy-test`. In Coolify, check both the Events portals deployment and the College business services deployment for that revision. The importer uses the existing Academic Setup schema and requires no separate database change.
+3. Match the Events portal SHA at [the shared TEST release manifest](https://events.uz.ac.zw/mhare/release.json) to the push. Open the [staff guide](https://events.uz.ac.zw/mhare/staff/college-setup-guide/guide.html), check its illustrations and download a workbook. These checks verify portal assets.
+4. Sign in with a staff role that can create the chosen dataset and open **Academic Setup → Catalogue imports**. Preview an unused synthetic code and confirm the page says no records were saved. Check the catalogue independently. Exercising **Import records** creates audited data, so use the isolated acceptance stack for repeatable commit and rollback checks.
+
 ### Original combined resource and build settings
 
 The combined resource below is the pre-cutover configuration. Use the split resources above for independent releases.

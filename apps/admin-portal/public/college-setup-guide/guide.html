@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="author" content="Tinashe K" />
+    <title>College setup and academic catalogue imports · eMhare</title>
+    <link rel="stylesheet" href="guide.css" />
+  </head>
+  <body>
+    <header>
+      <p>UNIVERSITY OF ZIMBABWE · eMhare STAFF HANDBOOK</p>
+      <h1>College setup and academic catalogue imports</h1>
+      <p class="lead">
+        Build the academic unit tree, register Modules and programmes, and assemble a curriculum
+        that can be approved for use.
+      </p>
+      <a href="../operations/catalogue-imports/">Open Catalogue imports</a>
+    </header>
+    <main>
+      <nav aria-label="Contents">
+        <a href="#structure">1. Set up the college</a><a href="#templates">2. Prepare files</a
+        ><a href="#import">3. Import and verify</a
+        ><a href="#activation">4. Activate the programme</a><a href="#help">Troubleshooting</a>
+      </nav>
+      <section id="structure">
+        <small>01 · Before you import</small>
+        <h2>Set up the college</h2>
+        <p>
+          Sign in to the staff portal and expand <strong>Academic Setup</strong>. Use
+          <a href="../operations/academic-structure/">Academic structure</a> for colleges,
+          faculties, schools or departments. <strong>Hierarchy levels</strong> defines the kinds of
+          unit. <strong>Academic units</strong> contains the named units and their parents. Use the
+          hierarchy your institution has approved.
+        </p>
+        <figure>
+          <img
+            src="images/academic-structure.jpg"
+            alt="Example academic unit tree with parent faculties and child departments"
+          />
+          <figcaption>
+            Training example from the Admissions User Manual. This institution uses faculties and
+            departments. Your configuration may use different levels.
+          </figcaption>
+        </figure>
+        <p>
+          To enter records individually, use <strong>Create unit type</strong> and
+          <strong>Create academic unit</strong>. To enter multiple records, use
+          <a href="../operations/catalogue-imports/">Catalogue imports</a>. Each dataset needs the
+          same create permission as its individual form. If a dataset is missing, ask an access
+          administrator to check your role.
+        </p>
+        <p>
+          The legal institution name, crest and registrar are in
+          <a href="../operations/core/">Core Identity → Institution Profile</a>. Academic years,
+          period types, periods and admissions intakes are configured separately in
+          <a href="../operations/academic-calendar/">Academic calendar</a>.
+        </p>
+      </section>
+      <section id="templates">
+        <small>02 · Files and dependencies</small>
+        <h2>Prepare one file per dataset</h2>
+        <p>
+          Choose a dataset in the import screen and download its CSV or Excel template. The links
+          below open the same Excel examples. Replace all sample rows with your own records.
+          Existing reference records may be used by code without importing them again.
+        </p>
+        <ol class="datasets">
+          <li>
+            <a href="../academic-import-templates/unit-types.xlsx"
+              >Hierarchy levels · Excel template</a
+            >
+            <p>
+              Define the hierarchy from the top down. If the institution uses College → Department,
+              enter College at level 1 and Department at level 2. Set leafAllowed to true only at
+              levels that may own programmes and Modules.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/units.xlsx">Academic units · Excel template</a>
+            <p>
+              Add the named college first, followed by its children. Use the parent’s code in
+              parentCode. Only the top level may have a blank parent. Legacy mapping columns may be
+              blank.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/programme-levels.xlsx"
+              >Programme levels · Excel template</a
+            >
+            <p>Define award levels such as Undergraduate. Choose an unused positive sort order.</p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/programme-types.xlsx"
+              >Programme types · Excel template</a
+            >
+            <p>
+              Define award types such as Bachelor of Science. A programme refers to both a type and
+              a level.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/modules.xlsx">Modules · Excel template</a>
+            <p>
+              Use an active owning unit with no children, credits greater than zero, a description
+              and an academic level. Open Modules after import and activate the Modules that are
+              ready for curriculum placement.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/programmes.xlsx">Programmes · Excel template</a>
+            <p>
+              Use existing owner, level and type codes. Programme codes have a maximum of five
+              characters. Durations are counted in academic periods. Programmes are created in
+              draft.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/programme-versions.xlsx"
+              >Curriculum versions · Excel template</a
+            >
+            <p>
+              Use programmeCode and versionCode together. Supply the effective start date and leave
+              the end date blank if it is open-ended.
+            </p>
+          </li>
+          <li>
+            <a href="../academic-import-templates/curriculum-modules.xlsx"
+              >Curriculum Modules · Excel template</a
+            >
+            <p>
+              Use an existing draft version and an active Module. Choose COMPULSORY, ELECTIVE or
+              OPTIONAL. Each Module and sort order must be unique within the version. The minimum
+              mark may be blank.
+            </p>
+          </li>
+        </ol>
+        <aside>
+          <strong>File checklist</strong>
+          <ul>
+            <li>
+              Keep the template header on the first row, with the same spelling and column order.
+              Keep optional columns even when their cells are empty.
+            </li>
+            <li>
+              Use a UTF-8 CSV or a single-sheet XLSX workbook. Paste values for formulas. Store
+              codes with leading zeros as text. Use YYYY-MM-DD for text dates.
+            </li>
+            <li>
+              Each file can contain up to 500 data rows and be up to 512 KiB. Split larger files
+              after a complete row, keeping parents ahead of dependent records.
+            </li>
+          </ul>
+        </aside>
+      </section>
+      <section id="import">
+        <small>03 · Staff workflow</small>
+        <h2>Preview, import and verify</h2>
+        <ol>
+          <li>
+            Open <strong>Academic Setup → Catalogue imports</strong>, select the dataset and choose
+            your file.
+          </li>
+          <li>
+            Select <strong>Preview file</strong>. The service validates every row against existing
+            catalogue data and the other rows in the file. A successful preview shows the total and
+            the first five records. No records are saved.
+          </li>
+          <li>
+            Check the dataset, row count and sample. Select <strong>Import records</strong> and
+            confirm the prompt. The service checks the file again. If any row fails, the whole file
+            rolls back.
+          </li>
+          <li>
+            Wait for <strong>Import complete</strong>, then look up a code in the relevant
+            catalogue. Keep your source file. If a response is interrupted, check the catalogue
+            before attempting the import again.
+          </li>
+        </ol>
+        <figure>
+          <img
+            src="images/preview.png"
+            alt="Programme types preview showing a validated row and the Import records button"
+          />
+          <figcaption>
+            Isolated acceptance environment · staff preview of a synthetic programme type. The
+            browser test independently confirmed the record was absent at this point.
+          </figcaption>
+        </figure>
+        <figure>
+          <img
+            src="images/complete.png"
+            alt="Completed programme type import with a saved row count"
+          />
+          <figcaption>
+            Isolated acceptance environment · the saved row was subsequently found in the academic
+            catalogue.
+          </figcaption>
+        </figure>
+      </section>
+      <section id="activation">
+        <small>04 · After import</small>
+        <h2>Activate the programme for use</h2>
+        <ol>
+          <li>
+            Open <a href="../operations/modules/">Modules</a>, search by code, check the owner and
+            credits, and activate the required Modules.
+          </li>
+          <li>
+            Open <a href="../operations/curriculum/">Curriculum</a>, select the programme and draft
+            version, and check the Module list, periods, credits and pass marks. Correct the draft
+            if needed, then use <strong>Approve curriculum</strong> with the appropriate authority.
+          </li>
+          <li>
+            In <a href="../operations/programmes/">Programmes</a>, check the approved curriculum and
+            use <strong>Activate</strong>. Where required, configure prerequisites, corequisites and
+            capacity under
+            <a href="../operations/academic-registration-rules/">Registration rules</a>.
+          </li>
+          <li>
+            To accept applications, Admissions must also configure the route, entry requirements and
+            intake. Importing the catalogue does not open an intake or register a student.
+          </li>
+        </ol>
+        <figure>
+          <img
+            src="images/curriculum.jpg"
+            alt="Example programme curriculum showing its version and Module placement"
+          />
+          <figcaption>
+            Training example from the Admissions User Manual · reviewing a programme curriculum.
+          </figcaption>
+        </figure>
+      </section>
+      <section id="help">
+        <small>Reference</small>
+        <h2>When a file fails</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Message or symptom</th>
+              <th>What to check</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Wrong header or extra column</td>
+              <td>
+                Start with a fresh template for the selected dataset. Remove extra data columns and
+                worksheets.
+              </td>
+            </tr>
+            <tr>
+              <td>Unknown owner, parent, type or programme</td>
+              <td>
+                Check the referenced code. Import its dataset first. For units in one file, put the
+                parent above the child.
+              </td>
+            </tr>
+            <tr>
+              <td>Code or sort order already exists</td>
+              <td>
+                Look up the existing record. Use the normal edit form for a correction. Remove the
+                duplicate line before previewing new records.
+              </td>
+            </tr>
+            <tr>
+              <td>Inactive Module or no draft version</td>
+              <td>
+                Activate the Module under Modules. Choose the correct draft curriculum version.
+                Approved versions remain protected.
+              </td>
+            </tr>
+            <tr>
+              <td>File changed or a new conflict appeared</td>
+              <td>
+                Run Preview file again using the file you intend to save. Another user may have
+                created a matching record after your first preview.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <figure>
+          <img
+            src="images/validation-error.png"
+            alt="Validation message identifying the row and invalid programme type code"
+          />
+          <figcaption>
+            Isolated acceptance environment · correct the reported row and preview again. CSV record
+            numbering includes the header.
+          </figcaption>
+        </figure>
+      </section>
+    </main>
+    <footer>Author: Tinashe K · University of Zimbabwe · Staff operations</footer>
+  </body>
+</html>
