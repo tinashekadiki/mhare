@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import EmhareProgrammePicker from "../../../../packages/portal-shell/components/forms/EmhareProgrammePicker.vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +30,7 @@ const SelectMenu = defineComponent({
 });
 const stubs = {
   ...campusStubs,
+  EmhareProgrammePicker,
   USelectMenu: SelectMenu,
   EmhareFeedbackState: campusStubs.UAlert,
   EmharePaginatedTable: defineComponent({
@@ -387,7 +389,9 @@ describe("application-type governance through public form controls", () => {
     expect(ensureOverview).toHaveBeenCalledOnce();
     expect(wrapper.text()).toContain("Route configuration is ready");
     expect(wrapper.text()).toContain("Finance fee structure linked");
-    expect(wrapper.get('[aria-label="Programme mappings"]').findAll("option")).toHaveLength(1);
+    expect(
+      wrapper.get('[aria-label="Programme mappings"]').findAll("[data-programme-option]"),
+    ).toHaveLength(1);
     await setField(wrapper, "Minimum records", "2");
     await toggle("Require Referees", true);
     await routeReason();
@@ -499,7 +503,7 @@ describe("application-type governance through public form controls", () => {
     await routeReason();
     await wrapper.get("#application-route-configuration-form").trigger("submit");
     expect(writes()).toHaveLength(0);
-    await wrapper.get('[aria-label="Programme mappings"]').setValue(["programme"]);
+    await wrapper.get('[aria-label="Programme mappings"] input[value="programme"]').setValue(true);
     await wrapper.get('[aria-label="Remove document"]').trigger("click");
     await clickButton(wrapper, "Add document");
     await wrapper.get("#application-route-configuration-form").trigger("submit");

@@ -900,15 +900,10 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
             description="Select every Programme that belongs to this application route."
             required
           >
-            <USelectMenu
+            <EmhareProgrammePicker
               v-model="routeConfigurationForm.programmeIds"
-              aria-label="Programme mappings"
+              label="Programme mappings"
               :items="routeProgrammeItems"
-              value-key="value"
-              multiple
-              searchable
-              class="w-full"
-              placeholder="Select active Programmes"
             />
           </UFormField>
           <UAlert

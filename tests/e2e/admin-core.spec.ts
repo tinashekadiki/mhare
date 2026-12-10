@@ -1,4 +1,8 @@
 import {
+  largeProgrammeCatalogue,
+  selectProgrammeFromLargeCatalogue,
+} from "./support/large-programme-catalogue";
+import {
   expect,
   request as playwrightRequest,
   test,
@@ -538,6 +542,7 @@ test.describe("Core Identity authentication and RBAC", () => {
           programmeLevels: [],
           programmeTypes: [],
           programmes: [
+            ...largeProgrammeCatalogue("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
             {
               id: postgraduateProgrammeId,
               code: "MSCDA",
@@ -643,11 +648,16 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(routeConfigurationDrawer).toContainText(
       "at least one active programme mapping is required",
     );
-    const programmeMappings = routeConfigurationDrawer.getByLabel("Programme mappings");
-    await programmeMappings.click();
-    await page.getByRole("option", { name: /MSCDA · Master of Data Analytics/ }).click();
-    await programmeMappings.click();
-    await expect(page.getByRole("listbox")).not.toBeVisible();
+    const programmeMappings = routeConfigurationDrawer.getByRole("group", {
+      name: "Programme mappings",
+    });
+    await selectProgrammeFromLargeCatalogue(programmeMappings, "MSCDA");
+    await programmeMappings
+      .getByRole("checkbox", { name: "Show selected programmes only" })
+      .uncheck();
+    await programmeMappings.getByRole("searchbox").fill("P01");
+    await programmeMappings.getByRole("button", { name: "Select all matching programmes" }).click();
+    await expect(programmeMappings.getByText("101 selected", { exact: true })).toBeVisible();
     await expect(routeConfigurationDrawer.getByLabel("Document code").first()).toHaveValue(
       "NATIONAL_ID",
     );
@@ -667,6 +677,13 @@ test.describe("Core Identity authentication and RBAC", () => {
             programmeCode: "MSCDA",
             programmeName: "Master of Data Analytics",
           },
+          ...largeProgrammeCatalogue("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+            .filter((programme) => programme.code.startsWith("P01"))
+            .map((programme) => ({
+              programmeId: programme.id,
+              programmeCode: programme.code,
+              programmeName: programme.name,
+            })),
         ],
         activate: true,
         changeReason: "Activate the configured postgraduate admissions route.",

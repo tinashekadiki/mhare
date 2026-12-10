@@ -633,29 +633,26 @@ function formatDate(value: string) {
         />
       </div>
 
-      <div
-        v-else
-        class="min-h-full bg-[radial-gradient(circle_at_top_right,rgba(32,116,58,0.08),transparent_34%)] p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28"
-      >
+      <div v-else class="min-h-full bg-default p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28">
         <div class="mx-auto max-w-[96rem] space-y-6">
           <header
-            class="relative overflow-hidden rounded-2xl bg-[#0b3d24] px-6 py-7 text-white shadow-sm sm:px-8 lg:px-10"
+            class="relative overflow-hidden rounded-2xl bg-uzazure-800 px-6 py-7 text-white shadow-sm sm:px-8 lg:px-10"
           >
             <div
               class="absolute inset-y-0 right-0 hidden w-[34rem] opacity-20 lg:block"
               aria-hidden="true"
             >
               <div
-                class="absolute right-20 top-[-8rem] size-80 rounded-full border border-[#e9bd45]/70"
+                class="absolute right-20 top-[-8rem] size-80 rounded-full border border-uzgold-300/70"
               />
               <div
                 class="absolute right-[-3rem] top-[-3rem] size-64 rounded-full border border-white/30"
               />
-              <div class="absolute bottom-[-7rem] right-52 size-52 rounded-full bg-[#e9bd45]/20" />
+              <div class="absolute bottom-[-7rem] right-52 size-52 rounded-full bg-uzgold-300/20" />
             </div>
             <div class="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-end">
               <div>
-                <p class="text-xs font-bold uppercase tracking-[0.22em] text-[#e9bd45]">
+                <p class="text-xs font-bold uppercase tracking-[0.22em] text-uzgold-300">
                   University admissions opening
                 </p>
                 <h1
@@ -671,13 +668,13 @@ function formatDate(value: string) {
               <div
                 class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/15 bg-white/15"
               >
-                <div class="bg-[#0b3d24]/80 p-4">
+                <div class="bg-uzazure-800/80 p-4">
                   <p class="text-[0.68rem] font-bold uppercase tracking-wider text-white/55">
                     Current stage
                   </p>
                   <p class="mt-1 text-lg font-semibold">{{ setupStep }} of 5</p>
                 </div>
-                <div class="bg-[#0b3d24]/80 p-4">
+                <div class="bg-uzazure-800/80 p-4">
                   <p class="text-[0.68rem] font-bold uppercase tracking-wider text-white/55">
                     Draft state
                   </p>
@@ -720,7 +717,7 @@ function formatDate(value: string) {
                           step.number === setupStep
                             ? 'border-white/30 bg-white/15'
                             : step.complete
-                              ? 'border-success/30 bg-success/10 text-success'
+                              ? 'border-primary/30 bg-primary/10 text-primary'
                               : 'border-muted bg-default'
                         "
                       >
@@ -941,21 +938,16 @@ function formatDate(value: string) {
                       description="Leave empty to include every active Programme in the selected levels."
                       class="mt-4"
                     >
-                      <USelectMenu
+                      <EmhareProgrammePicker
                         v-model="intakeForm.programmeIds"
                         :items="specificProgrammeItems"
-                        value-key="value"
-                        label-key="label"
-                        multiple
-                        aria-label="Specific Programmes"
-                        placeholder="All active Programmes in selected levels"
+                        label="Specific Programmes"
                         :disabled="!intakeForm.programmeLevelIds.length"
-                        class="w-full"
                       />
                     </UFormField>
                   </section>
                   <UAlert
-                    :color="intakeForm.programmeIds.length ? 'warning' : 'success'"
+                    :color="intakeForm.programmeIds.length ? 'warning' : 'primary'"
                     variant="soft"
                     :icon="
                       intakeForm.programmeIds.length ? 'i-lucide-list-filter' : 'i-lucide-layers-3'

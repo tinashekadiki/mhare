@@ -381,7 +381,7 @@ Each dataset requires its existing create permission. Preparing the catalogue do
    ![Application types](images/A11-application-types-register.jpg)
    ![Link fee](images/A12-application-type-link-fee.jpg)
 2. On **UNDERGRAD** select **Configure:**
-   - **Programme mappings:** select BSCCS, BSMAT and BACC.
+   - **Programme mappings:** search by code or name and tick BSCCS, BSMAT and BACC. Clear the search and use **Show selected only** to review them.
    - **Governed application sections:** keep the seeded sections. Applicant details, Next of kin (min 1), Qualifications (min 1), Programme choices (min 1), Supporting documents (min 0), Application fee and Review and declaration are all required.
    - **Supporting documents** (**Add document**). At least one required document is needed before activation:
 
@@ -443,7 +443,7 @@ For a route that requires references, enable **Require a confidential reference 
 | | Registration / Orientation / Commencement date | 10/12/2026 / 11/12/2026 / 14/12/2026 |
 | | Maximum Programme choices | 3 |
 | 2. Programme eligibility | Programme Levels | UG · Undergraduate |
-| | Specific Programmes | empty = all active programmes in the level |
+| | Specific Programmes | Search by code or name across all pages. Select individual programmes, a page, or all matches. An empty selection includes all active programmes in the level. |
 | 3. Routes and fees | UNDERGRAD route | Must show **ACTIVE** with the `UG-APPLICATION-LOCAL` fee (A.10) |
 | 4. Programme quotas | Total / reserved capacity | Enter capacity for programmes that can receive automatic reassignment. Zero leaves the programme available for original applications. |
 | 5. Review and open | Opening reason | e.g. "December 2026 undergraduate intake approved by Senate." |

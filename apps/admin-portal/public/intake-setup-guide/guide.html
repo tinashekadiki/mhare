@@ -20,6 +20,7 @@
         <nav aria-label="Guide sections">
           <a href="#prepare">1. Prepare the route</a><a href="#details">2. Set dates</a
           ><a href="#eligibility">3. Choose programmes</a
+          ><a href="#large-catalogue">Working with large lists</a
           ><a href="#fees">4. Check routes and fees</a><a href="#quotas">5. Set quotas</a
           ><a href="#review">6. Review and open</a><a href="#edit">7. Add to a draft</a>
         </nav>
@@ -49,8 +50,9 @@
           <li>
             In <a href="../operations/application-types/">Admissions → Application Types</a>, choose
             the application route and select <strong>Configure</strong>. Under
-            <strong>Programme mappings</strong>, add the programmes for this route. Keep existing
-            mappings that still apply. A route can serve several intakes.
+            <strong>Programme mappings</strong>, search by programme code or name and tick the
+            matches. Use <strong>Show selected only</strong> to review the mappings. Clear the
+            search to see them all. A route can serve several intakes.
           </li>
           <li>
             Check required sections, documents, entry requirements and the published application
@@ -84,7 +86,9 @@
         <p>
           Go to <strong>Academic Setup → Academic calendar → Intakes → Create intake</strong>.
           Select the academic year, enter a unique intake code and give the intake a name applicants
-          will recognise. The year must be open before you open the intake.
+          will recognise. If no year exists, choose
+          <strong>Open Academic years → Create academic year</strong> first. Open that year before
+          opening the intake.
         </p>
         <p>
           Set the application opening and closing dates inside the academic year. Enter the offer
@@ -117,8 +121,14 @@
           </li>
           <li>
             Use <strong>Specific Programmes</strong> when only some programmes in those levels
-            should be offered. Select each intended programme and check the complete list before
-            continuing.
+            should be offered. Search by code or name. Ticking a result keeps your selections from
+            earlier searches. Use <strong>Show selected only</strong> with an empty search to review
+            the full selection.
+          </li>
+          <li>
+            The list shows ten results per page. <strong>Select this page</strong> adds the visible
+            results. <strong>Select all … matches</strong> includes other pages of the current
+            search. You can select up to 500 explicit programmes. Check the count before saving.
           </li>
           <li>
             Leave <strong>Specific Programmes</strong> empty only when the intake should cover
@@ -139,6 +149,32 @@
             previous step does not add another programme.
           </figcaption>
         </figure>
+      </section>
+      <section class="sheet" id="large-catalogue" aria-labelledby="large-catalogue-title">
+        <p class="kicker">Programme selection · Worked example</p>
+        <h2 id="large-catalogue-title">Choose from a large catalogue</h2>
+        <p>
+          In this example, the search matched 125 programmes across 13 pages. Staff used
+          <strong>Select all 125 matches</strong> once. The selected count shows all 125 even though
+          only ten results appear on the first page.
+        </p>
+        <figure>
+          <a href="images/09-large-catalogue.png" aria-label="Enlarge the 125-programme selection"
+            ><img
+              src="images/09-large-catalogue.png"
+              alt="Specific Programmes with 125 selected, ten results on page one of thirteen and controls to remove the page or all 125 matches"
+          /></a>
+          <figcaption>
+            After selection, the bulk buttons change to <strong>Remove this page</strong> and
+            <strong>Remove all 125 matches</strong>. Both affect only the programmes described by
+            the button.
+          </figcaption>
+        </figure>
+        <p>
+          <strong>Before saving:</strong> clear the search, tick
+          <strong>Show selected only</strong> and check the count. After saving, reopen the draft or
+          route to confirm the same selection. Changing the search preserves your choices.
+        </p>
       </section>
       <section class="sheet" id="fees" aria-labelledby="fees-title">
         <p class="kicker">Wizard · Step 3 of 5</p>
@@ -238,9 +274,9 @@
           </li>
           <li>
             Open <strong>Programme eligibility</strong>. Keep the existing levels and programmes and
-            add the new selection. If the field was empty, it previously included all active
-            programmes in the selected levels. Selecting just one will narrow eligibility to that
-            programme.
+            search for the additional programme by name or code and tick it. If the field was empty,
+            it previously included all active programmes in the selected levels. Selecting just one
+            will narrow eligibility to that programme.
           </li>
           <li>
             Recheck the route, fee and quotas. <strong>Save draft</strong>, reopen it and confirm

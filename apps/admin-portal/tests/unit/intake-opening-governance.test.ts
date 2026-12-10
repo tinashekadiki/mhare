@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import EmhareProgrammePicker from "../../../../packages/portal-shell/components/forms/EmhareProgrammePicker.vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +33,7 @@ const GuidedAction = defineComponent({
 });
 const stubs = {
   ...campusStubs,
+  EmhareProgrammePicker,
   USelectMenu: MultiSelect,
   EmhareGuidedActionButton: GuidedAction,
   UDashboardToolbar: defineComponent({
@@ -366,8 +368,7 @@ describe("intake date and eligibility governance", () => {
     expect(wrapper.text()).toContain("Only the 1 selected Programme will be available.");
     await chooseLevels(["inactive-level"]);
     expect(
-      (wrapper.get('[aria-label="Specific Programmes"]').element as HTMLSelectElement)
-        .selectedOptions,
+      wrapper.get('[aria-label="Specific Programmes"]').findAll("li input:checked"),
     ).toHaveLength(0);
     expect(wrapper.text()).toContain("Programme Level coverage");
   });
@@ -382,12 +383,12 @@ describe("intake date and eligibility governance", () => {
     expect(wrapper.get('[aria-label="Specific Programmes"]').text()).not.toContain(
       "Inactive programme",
     );
-    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science", "arts"]);
+    await wrapper.get('[aria-label="Specific Programmes"] input[value="science"]').setValue(true);
+    await wrapper.get('[aria-label="Specific Programmes"] input[value="arts"]').setValue(true);
     expect(wrapper.text()).toContain("Only the 2 selected Programmes will be available.");
     await chooseLevels([]);
     expect(
-      (wrapper.get('[aria-label="Specific Programmes"]').element as HTMLSelectElement)
-        .selectedOptions,
+      wrapper.get('[aria-label="Specific Programmes"]').findAll("li input:checked"),
     ).toHaveLength(0);
   });
   it("loads optional draft dates safely and keeps setup blocked until required dates are completed", async () => {
@@ -503,7 +504,7 @@ describe("intake route coverage and capacity safeguards", () => {
       (wrapper.get('[aria-label="BA total capacity"]').element as HTMLInputElement).value,
     ).toBe("0");
     await revisitStep("Programme eligibility");
-    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science"]);
+    await wrapper.get('[aria-label="Specific Programmes"] input[value="science"]').setValue(true);
     await clickButton(wrapper, "Continue to routes and fees");
     expect(wrapper.text()).toContain("1 Programme");
     await clickButton(wrapper, "Continue to Programme quotas");

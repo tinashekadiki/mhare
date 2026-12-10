@@ -1,4 +1,8 @@
 import {
+  largeProgrammeCatalogue,
+  selectProgrammeFromLargeCatalogue,
+} from "./support/large-programme-catalogue";
+import {
   expect,
   request as playwrightRequest,
   test,
@@ -540,6 +544,15 @@ test.describe("Academic Setup operational UI", () => {
     try {
       fixture = await createFixture();
       await exposeFixtureProgrammeThroughApplicationTypes(page, fixture);
+      const largeCatalogue = largeProgrammeCatalogue(fixture.programmeLevelId);
+      await page.route("**/api/academic/overview", async (route) => {
+        const response = await route.fetch();
+        const overview = await response.json();
+        await route.fulfill({
+          response,
+          json: { ...overview, programmes: [...largeCatalogue, ...overview.programmes] },
+        });
+      });
       await page.goto("/operations/academic-structure");
       await loginWithKeycloak(page, fixture);
       await page.goto("/operations/academic-calendar");
@@ -549,6 +562,10 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page).toHaveURL(/\/operations\/academic-calendar\/intakes\/new$/);
       await expect(page.getByRole("dialog", { name: "Create and open intake" })).toHaveCount(0);
       const intakeWorkspace = page.getByTestId("intake-setup-workspace");
+      const intakeBanner = intakeWorkspace.locator("header").filter({
+        has: page.getByRole("heading", { name: "Create and open an intake" }),
+      });
+      await expect(intakeBanner).toHaveCSS("background-color", "rgb(0, 22, 79)");
       await expect(intakeWorkspace.getByText("Step 1 of 5", { exact: true })).toBeVisible();
       await expect(intakeWorkspace.getByLabel("Programme Levels")).toHaveCount(0);
       await intakeWorkspace.getByLabel("Academic year").click();
@@ -571,6 +588,12 @@ test.describe("Academic Setup operational UI", () => {
       await intakeWorkspace.getByLabel("Programme Levels").click();
       await page.getByRole("option", { name: new RegExp(`UG_${fixture.codeSuffix}`) }).click();
       await page.keyboard.press("Escape");
+      await expect(page.getByRole("listbox")).toHaveCount(0);
+      await selectProgrammeFromLargeCatalogue(
+        intakeWorkspace.getByRole("group", { name: "Specific Programmes" }),
+        `B${fixture.codeSuffix.slice(0, 4)}`,
+      );
+
       await intakeWorkspace.getByRole("button", { name: "Continue to routes and fees" }).click();
 
       await expect(intakeWorkspace.getByText("Step 3 of 5", { exact: true })).toBeVisible();
@@ -627,12 +650,19 @@ test.describe("Academic Setup operational UI", () => {
             name: "Undergraduate",
           },
         ],
-        specificProgrammes: [],
-        allProgrammesInSelectedLevels: true,
+        specificProgrammes: [
+          {
+            id: fixture!.programmeId,
+            code: `B${fixture!.codeSuffix.slice(0, 4)}`,
+            name: "Fixture programme",
+          },
+        ],
+        allProgrammesInSelectedLevels: false,
         version,
       });
       await page.route("**/api/academic/intakes", async (route) => {
         if (route.request().method() !== "POST") return route.continue();
+        expect(route.request().postDataJSON().programmeIds).toEqual([fixture!.programmeId]);
         openingRequests.push("create intake");
         await route.fulfill({ json: intakeResponse("DRAFT", 0) });
       });
@@ -1074,11 +1104,11 @@ test.describe("Academic Setup operational UI", () => {
       await intakeWorkspace.getByLabel("Programme Levels").click();
       await page.getByRole("option", { name: new RegExp(`UG_${fixture.codeSuffix}`) }).click();
       await page.keyboard.press("Escape");
-      await intakeWorkspace.getByLabel("Specific Programmes").click();
-      await page
-        .getByRole("option", { name: new RegExp(`B${fixture.codeSuffix.slice(0, 4)}`) })
-        .click();
-      await page.keyboard.press("Escape");
+      const programmePicker = intakeWorkspace.getByRole("group", { name: "Specific Programmes" });
+      await programmePicker.getByRole("searchbox").fill(`B${fixture.codeSuffix.slice(0, 4)}`);
+      await programmePicker
+        .getByRole("checkbox", { name: new RegExp(`B${fixture.codeSuffix.slice(0, 4)}`) })
+        .check();
       await expect(
         intakeWorkspace.getByText("Specific Programme whitelist", { exact: true }),
       ).toBeVisible();
