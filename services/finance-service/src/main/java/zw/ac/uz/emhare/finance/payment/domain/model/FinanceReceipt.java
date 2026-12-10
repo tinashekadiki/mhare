@@ -53,4 +53,34 @@ public class FinanceReceipt extends AuditableEntity {
     this.receiptNumber = receiptNumber;
     this.status = FinanceReceiptStatus.PENDING_GENERATION;
   }
+
+  public ApplicationPayment getApplicationPayment() {
+    return applicationPayment;
+  }
+
+  public String getReceiptNumber() {
+    return receiptNumber;
+  }
+
+  public FinanceReceiptStatus getStatus() {
+    return status;
+  }
+
+  public UUID getDocumentId() {
+    return documentId;
+  }
+
+  public void issue(String number, UUID storedDocument, Instant storedAt) {
+    if (!receiptNumber.equals(number)
+        || status == FinanceReceiptStatus.VOIDED
+        || storedDocument == null
+        || storedAt == null
+        || documentId != null && !documentId.equals(storedDocument))
+      throw new IllegalStateException("Stored document does not match the Finance receipt.");
+    if (documentId == null) {
+      documentId = storedDocument;
+      issuedAt = storedAt;
+      status = FinanceReceiptStatus.ISSUED;
+    }
+  }
 }

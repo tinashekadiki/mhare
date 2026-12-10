@@ -73,6 +73,7 @@ beforeEach(() => {
   routeId = "new";
   ensureOverview.mockReset().mockResolvedValue(undefined);
   loadOverview.mockReset().mockResolvedValue(undefined);
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
   vi.stubGlobal("useRoute", () => ({ params: { intakeId: routeId } }));
   vi.stubGlobal("useAcademicSetup", () => ({ overview, ensureOverview, loadOverview }));
   overview.value = {
@@ -115,7 +116,7 @@ beforeEach(() => {
       id: "type",
       code: "UNDERGRAD",
       name: "Undergraduate applications",
-      active: false,
+      active: true,
       requiresEmploymentHistory: false,
       requiresReferees: true,
       financeFeeStructureId: "fee",
@@ -158,7 +159,7 @@ beforeEach(() => {
       applicationTypeId: "type",
       code: "UNDERGRAD",
       name: "Undergraduate applications",
-      active: false,
+      active: true,
       readyForActivation: true,
       readinessBlockers: [],
       programmes: [
@@ -174,6 +175,7 @@ beforeEach(() => {
   quotas = [
     {
       id: "quota",
+      quotaTypeCode: "GENERAL",
       programmeId: "science",
       programmeCode: "BSC",
       programmeName: "Science",
@@ -186,6 +188,7 @@ beforeEach(() => {
     if (options?.method) {
       if (path === "/api/academic/intakes" || path === "/api/academic/intakes/intake")
         return existingIntake({ version: 7, name: options.body.name });
+      if (path.endsWith("/programme-quotas")) return options.body.quotas;
       if (path.endsWith("/open")) return existingIntake({ status: "OPEN", version: 8 });
       if (path.endsWith("/route-configuration"))
         return { ...routeConfigurations[0], version: 14, active: options.body.activate };
@@ -194,11 +197,19 @@ beforeEach(() => {
       return {};
     }
     if (path === "/api/admissions/application-types") return applicationTypes;
-    if (path === "/api/finance/fee-structures") return { structures: feeStructures };
+    if (path === "/api/admissions/application-fee-structures") return { structures: feeStructures };
     if (path.endsWith("/programme-quotas")) return quotas;
     if (path.endsWith("/route-configuration"))
-      return routeConfigurations.find((configuration) =>
-        path.includes(`/${configuration.applicationTypeId}/`),
+      return (
+        routeConfigurations.find((configuration) =>
+          path.includes(`/${configuration.applicationTypeId}/`),
+        ) ?? {
+          ...routeConfigurations[0],
+          applicationTypeId: "ignored",
+          code: "UNSUPPORTED",
+          programmes: [],
+          active: false,
+        }
       );
     throw new Error(`Unexpected request ${path}`);
   });
@@ -400,16 +411,29 @@ describe("intake date and eligibility governance", () => {
 });
 
 describe("intake route coverage and capacity safeguards", () => {
-  it("shows supported route coverage and only active application fees", async () => {
+  it("uses a configured research route and ignores a draft alternative covering the same programme", async () => {
+    applicationTypes[0].code = "RESEARCH";
+    routeConfigurations[0].code = "RESEARCH";
+    routeConfigurations.push({
+      ...routeConfigurations[0],
+      applicationTypeId: "ignored",
+      code: "UNSUPPORTED",
+      active: false,
+    });
+    await quotasStep();
+    expect(wrapper.find('[aria-label="BSC total capacity"]').exists()).toBe(true);
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/application-types/type/route-configuration",
+    );
+    expect(writes()).toEqual([]);
+  });
+
+  it("shows the published fee policy and thresholds without a second route editor", async () => {
     await routesStep();
-    expect(wrapper.text()).toContain("Confirm routes and application fees");
-    expect(wrapper.text()).toContain("2 Programmes");
-    expect(wrapper.text()).toContain("INACTIVE");
-    const feeChoices = wrapper.get('[aria-label="UNDERGRAD application fee"]').text();
-    expect(feeChoices).toContain("New application fee");
-    expect(feeChoices).not.toContain("Retired application fee");
-    expect(feeChoices).not.toContain("Tuition");
-    expect(context.request).not.toHaveBeenCalledWith(
+    expect(wrapper.text()).toContain("Application fee");
+    expect(wrapper.text()).toContain("Required references");
+    expect(wrapper.find('[aria-label="UNDERGRAD fee policy"]').exists()).toBe(false);
+    expect(context.request).toHaveBeenCalledWith(
       "/api/admissions/application-types/ignored/route-configuration",
     );
   });
@@ -437,37 +461,24 @@ describe("intake route coverage and capacity safeguards", () => {
     await clickButton(wrapper, "Continue to Programme quotas");
     expect(wrapper.text()).toContain("Confirm routes and application fees");
   });
-  it("ignores fixable route fee/mapping blockers but stops on missing evidence governance", async () => {
-    routeConfigurations[0].readinessBlockers = [
-      "programme mapping incomplete",
-      "fee structure missing",
-      "fee-free audit needed",
-      "required document threshold missing",
-    ];
+  it("names the owner and missing setup on a route that cannot open", async () => {
+    routeConfigurations[0].readinessBlockers = ["required document threshold missing"];
     await routesStep();
-    expect(wrapper.text()).toContain("Route setup still has requirements");
-    expect(wrapper.text()).toContain("UNDERGRAD: required document threshold missing.");
+    expect(wrapper.text()).toContain(
+      "Admissions must resolve UNDERGRAD in Application Types: required document threshold missing",
+    );
   });
-  it.each(["FEE_FREE", "UNCONFIGURED"])(
-    "handles unlinked route policy %s through explicit fee selection",
-    async (policy) => {
-      applicationTypes[0].financeFeeStructureId = null;
-      routeConfigurations[0].feePolicyStatus = policy;
-      routeConfigurations[0].readinessBlockers = ["fee structure missing", "fee-free audit needed"];
-      await routesStep();
-      if (policy === "UNCONFIGURED") {
-        expect(wrapper.text()).toContain(
-          "Select an application fee or record UNDERGRAD as fee-free.",
-        );
-        await wrapper.get('[aria-label="UNDERGRAD fee policy"]').setValue("FEE_FREE");
-      }
-      expect(wrapper.text()).toContain("Fee-free route");
-      await clickButton(wrapper, "Continue to Programme quotas");
+  it.each(["FEE_FREE", "UNCONFIGURED"])("uses the published fee decision %s", async (policy) => {
+    applicationTypes[0].financeFeeStructureId = null;
+    routeConfigurations[0].feePolicyStatus = policy;
+    await routesStep();
+    await clickButton(wrapper, "Continue to Programme quotas");
+    if (policy === "FEE_FREE")
       expect(wrapper.text()).toContain("Planning and reassignment capacity");
-    },
-  );
+    else expect(wrapper.text()).toContain("UNDERGRAD needs an active Finance fee");
+  });
   it.each([
-    ["BSC total capacity", "0"],
+    ["BSC total capacity", "-1"],
     ["BSC total capacity", "1.5"],
     ["BSC reserved capacity", "-1"],
     ["BSC reserved capacity", "0.5"],
@@ -506,6 +517,19 @@ describe("intake route coverage and capacity safeguards", () => {
 });
 
 describe("audited intake draft and opening persistence", () => {
+  it("opens with a published route and no capacity without changing shared setup", async () => {
+    applicationTypes[0].active = true;
+    routeConfigurations[0].active = true;
+    await quotasStep();
+    await clickButton(wrapper, "Review admissions opening");
+    await setField(wrapper, "Opening reason", "Reuse the published intake route");
+    await clickButton(wrapper, "Create and open intake");
+    expect(writes().map(([path]) => path)).toEqual([
+      "/api/academic/intakes",
+      "/api/academic/intakes/intake/open",
+    ]);
+  });
+
   it.each([false, true])(
     "creates a governed intake with open=%s after route and quota configuration",
     async (open) => {
@@ -530,25 +554,9 @@ describe("audited intake draft and opening persistence", () => {
         },
       ]);
       expect(calls[1]).toEqual([
-        "/api/admissions/application-types/type/route-configuration",
-        {
-          method: "PUT",
-          body: expect.objectContaining({
-            programmes: routeConfigurations[0].programmes,
-            sections: routeConfigurations[0].sections,
-            documents: routeConfigurations[0].documents,
-            feeFree: false,
-            feeFreeReason: null,
-            activate: open,
-            expectedVersion: 6,
-            changeReason: "Approved admissions readiness",
-          }),
-        },
-      ]);
-      expect(calls[2]).toEqual([
         "/api/admissions/intakes/intake/programme-quotas",
         {
-          method: "PUT",
+          method: "PATCH",
           body: {
             quotas: [
               {
@@ -576,7 +584,7 @@ describe("audited intake draft and opening persistence", () => {
       ]);
       expect(calls.some(([path]) => path.endsWith("/open"))).toBe(open);
       if (open)
-        expect(calls[3]).toEqual([
+        expect(calls[2]).toEqual([
           "/api/academic/intakes/intake/open",
           { method: "POST", body: { expectedVersion: 7 } },
         ]);
@@ -589,62 +597,30 @@ describe("audited intake draft and opening persistence", () => {
       );
     },
   );
-  it("carries changed fee versions into route configuration and preserves active routes on draft save", async () => {
+  it("updates only edited general quotas and keeps the programme version", async () => {
     routeId = "intake";
     overview.value.intakes = [existingIntake()];
-    applicationTypes[0].active = true;
-    await routesStep();
-    await wrapper.get('[aria-label="UNDERGRAD application fee"]').setValue("new-fee");
-    await clickButton(wrapper, "Continue to Programme quotas");
-    await wrapper.get('[aria-label="BA total capacity"]').setValue("20");
+    quotas.push({ ...quotas[0], quotaTypeCode: "SPORT", capacity: 8, version: 99 });
+    await quotasStep();
+    await wrapper.get('[aria-label="BSC total capacity"]').setValue("0");
+    await wrapper.get('[aria-label="BSC reserved capacity"]').setValue("0");
     await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "Updated fee approved by Finance");
+    await setField(wrapper, "Opening reason", "Updated general capacity");
     await clickButton(wrapper, "Save draft");
-    const calls = writes();
-    expect(calls[0]![1].body).toMatchObject({
-      expectedVersion: 5,
-      registrationDate: "2026-09-02",
-      orientationDate: "2026-09-03",
-    });
-    expect(calls[1]).toEqual([
-      "/api/admissions/application-types/type",
-      {
-        method: "PUT",
-        body: expect.objectContaining({
-          financeFeeStructureId: "new-fee",
-          financeFeeStructureCode: "NEW",
-          financeFeeStructureName: "New application fee",
-          active: true,
-          expectedVersion: 6,
-        }),
-      },
+    expect(writes()[1]![1].body.quotas).toEqual([
+      expect.objectContaining({
+        quotaTypeCode: "GENERAL",
+        expectedVersion: 9,
+        capacity: 0,
+        reservedCapacity: 0,
+      }),
     ]);
-    expect(calls[2]![1].body).toMatchObject({ expectedVersion: 13, activate: true });
-    expect(calls[3]![1].body.quotas[0]).toMatchObject({
-      expectedVersion: 9,
-      capacity: 50,
-      reservedCapacity: 5,
-    });
-    expect(context.notify).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Intake updated" }),
-    );
   });
-  it("records fee-free reasons across the route and supports opening an existing draft", async () => {
-    routeId = "intake";
-    overview.value.intakes = [existingIntake()];
+  it("requires Admissions to publish the route in Application Types", async () => {
+    routeConfigurations[0].active = false;
     await routesStep();
-    await wrapper.get('[aria-label="UNDERGRAD fee policy"]').setValue("FEE_FREE");
-    await clickButton(wrapper, "Continue to Programme quotas");
-    await wrapper.get('[aria-label="BA total capacity"]').setValue("30");
-    await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "Fee waived for scholarship intake");
-    await clickButton(wrapper, "Save and open intake");
-    expect(writes()[1]![1].body).toMatchObject({
-      feeFree: true,
-      feeFreeReason:
-        "Fee-free decision recorded while opening August 2026 intake. Fee waived for scholarship intake",
-      activate: true,
-    });
+    expect(wrapper.text()).toContain("Admissions must activate UNDERGRAD in Application Types.");
+    expect(writes()).toEqual([]);
   });
   it("requires an open academic year and audited opening reason", async () => {
     await reviewStep();
@@ -692,9 +668,9 @@ describe("audited intake draft and opening persistence", () => {
     const original = context.request.getMockImplementation()!;
     let fail = true;
     context.request.mockImplementation(async (path: string, options?: any) => {
-      if (fail && options?.method && path.endsWith("route-configuration")) {
+      if (fail && options?.method && path.endsWith("programme-quotas")) {
         fail = false;
-        throw new Error("Admissions route conflict");
+        throw new Error("Programme quota conflict");
       }
       return original(path, options);
     });
@@ -709,15 +685,10 @@ describe("audited intake draft and opening persistence", () => {
     expect(update![1].body.expectedVersion).toBe(7);
     expect(context.navigateTo).toHaveBeenCalledWith("/operations/academic-calendar");
   });
-  it("reports a removed fee after saving the intake and does not configure quotas or open", async () => {
-    await reviewStep();
-    feeStructures.splice(0, 1);
-    await clickButton(wrapper, "Create and open intake");
-    expect(context.showError).toHaveBeenCalledWith(
-      "Admissions opening could not be completed",
-      expect.stringContaining("selected UNDERGRAD application fee is no longer active"),
-    );
-    expect(writes()).toHaveLength(1);
-    expect(context.navigateTo).not.toHaveBeenCalled();
+  it("blocks a route with a retired fee before persisting a change", async () => {
+    feeStructures[0].status = "RETIRED";
+    await routesStep();
+    expect(wrapper.text()).toContain("UNDERGRAD needs an active Finance fee");
+    expect(writes()).toEqual([]);
   });
 });

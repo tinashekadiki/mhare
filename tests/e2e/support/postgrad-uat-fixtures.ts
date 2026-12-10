@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { availableProgrammeCode } from "./fixture-programme-codes";
 
 export const applicantPortalUrl = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
 export const gatewayUrl = process.env.GATEWAY_BASE_URL ?? "http://localhost:8080";
@@ -18,7 +19,19 @@ const postgresContainer = process.env.POSTGRES_CONTAINER ?? "emhare-postgres";
 export const uatPassword = "Temporary-Postgrad-UAT-Password-42";
 
 export function executeSql(database: string, sql: string, tuplesOnly = false) {
-  const args = ["exec", "-i", postgresContainer, "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database];
+  const args = [
+    "exec",
+    "-i",
+    postgresContainer,
+    "psql",
+    "-q",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    "postgres",
+    "-d",
+    database,
+  ];
   if (tuplesOnly) args.push("-A", "-t");
   const result = spawnSync("docker", args, { input: sql, encoding: "utf8" });
   if (result.status !== 0) throw new Error(result.stderr || result.stdout);
@@ -27,33 +40,48 @@ export function executeSql(database: string, sql: string, tuplesOnly = false) {
 
 /** True when the Docker/Postgres/gateway stack the UAT specs need is reachable. */
 export async function stackIsAvailable() {
-  const docker = spawnSync("docker", ["ps", "-q", "--filter", `name=${postgresContainer}`], { encoding: "utf8" });
+  const docker = spawnSync("docker", ["ps", "-q", "--filter", `name=${postgresContainer}`], {
+    encoding: "utf8",
+  });
   if (docker.status !== 0 || !docker.stdout.trim()) return false;
+  const context = await playwrightRequest.newContext();
   try {
-    const context = await playwrightRequest.newContext();
-    const response = await context.get(`${gatewayUrl}/actuator/health`, { timeout: 3_000 });
-    await context.dispose();
-    return response.status() < 500;
-  } catch {
+    const deadline = Date.now() + 15_000;
+    do {
+      try {
+        const response = await context.get(`${gatewayUrl}/actuator/health/readiness`, {
+          timeout: 3_000,
+        });
+        if (response.ok() && (await response.json()).status === "UP") return true;
+      } catch {
+        // A busy or starting gateway may time out before the next readiness check.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } while (Date.now() < deadline);
     return false;
+  } finally {
+    await context.dispose();
   }
 }
 
 async function keycloakAdminContext() {
   const tokenContext = await playwrightRequest.newContext();
-  const tokenResponse = await tokenContext.post(`${keycloakUrl}/realms/master/protocol/openid-connect/token`, {
-    form: {
-      client_id: "admin-cli",
-      username: process.env.KEYCLOAK_ADMIN_USERNAME ?? "admin",
-      password: process.env.KEYCLOAK_ADMIN_PASSWORD ?? "admin",
-      grant_type: "password",
+  const tokenResponse = await tokenContext.post(
+    `${keycloakUrl}/realms/master/protocol/openid-connect/token`,
+    {
+      form: {
+        client_id: "admin-cli",
+        username: process.env.KEYCLOAK_ADMIN_USERNAME ?? "admin",
+        password: process.env.KEYCLOAK_ADMIN_PASSWORD ?? "admin",
+        grant_type: "password",
+      },
     },
-  });
+  );
   expect(tokenResponse.ok()).toBeTruthy();
   const token = (await tokenResponse.json()).access_token;
   await tokenContext.dispose();
   return playwrightRequest.newContext({
-    extraHTTPHeaders: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
   });
 }
 
@@ -104,9 +132,14 @@ export class UatIdentityKit {
       },
     });
     expect(created.status()).toBe(201);
-    const identity: UatIdentity = { keycloakId: created.headers().location!.split("/").at(-1)!, username };
+    const identity: UatIdentity = {
+      keycloakId: created.headers().location!.split("/").at(-1)!,
+      username,
+    };
     this.identities.push(identity);
-    const role = await this.admin.get(`${keycloakUrl}/admin/realms/${keycloakRealm}/roles/${realmRole}`);
+    const role = await this.admin.get(
+      `${keycloakUrl}/admin/realms/${keycloakRealm}/roles/${realmRole}`,
+    );
     expect(role.ok(), `Keycloak realm role ${realmRole} must exist`).toBeTruthy();
     const mapped = await this.admin.post(
       `${keycloakUrl}/admin/realms/${keycloakRealm}/users/${identity.keycloakId}/role-mappings/realm`,
@@ -118,9 +151,17 @@ export class UatIdentityKit {
 
   /** Authenticated gateway client for an identity; also links the Core user on first use. */
   async apiFor(identity: UatIdentity) {
-    const tokenResponse = await this.admin.post(`${keycloakUrl}/realms/${keycloakRealm}/protocol/openid-connect/token`, {
-      form: { client_id: this.clientId, grant_type: "password", username: identity.username, password: uatPassword },
-    });
+    const tokenResponse = await this.admin.post(
+      `${keycloakUrl}/realms/${keycloakRealm}/protocol/openid-connect/token`,
+      {
+        form: {
+          client_id: this.clientId,
+          grant_type: "password",
+          username: identity.username,
+          password: uatPassword,
+        },
+      },
+    );
     expect(tokenResponse.ok(), await tokenResponse.text()).toBeTruthy();
     const { access_token } = await tokenResponse.json();
     const context = await playwrightRequest.newContext({
@@ -151,9 +192,14 @@ export class UatIdentityKit {
       }
     }
     for (const identity of this.identities) {
-      await this.admin.delete(`${keycloakUrl}/admin/realms/${keycloakRealm}/users/${identity.keycloakId}`).catch(() => undefined);
+      await this.admin
+        .delete(`${keycloakUrl}/admin/realms/${keycloakRealm}/users/${identity.keycloakId}`)
+        .catch(() => undefined);
     }
-    if (this.clientUuid) await this.admin.delete(`${keycloakUrl}/admin/realms/${keycloakRealm}/clients/${this.clientUuid}`).catch(() => undefined);
+    if (this.clientUuid)
+      await this.admin
+        .delete(`${keycloakUrl}/admin/realms/${keycloakRealm}/clients/${this.clientUuid}`)
+        .catch(() => undefined);
     await operator?.dispose();
     await this.admin?.dispose();
   }
@@ -203,15 +249,24 @@ export type PostgradFixture = {
  * reference threshold from the literal codes POSTGRAD/MBA/EDUCATION, so these rows are written directly
  * and do NOT exercise FR-ADM-014 activation; see postgrad-route-activation.spec.ts.
  */
-export function createPostgradFixture(applicantUsername: string, referenceThreshold = 2): PostgradFixture {
+export function createPostgradFixture(
+  applicantUsername: string,
+  referenceThreshold = 2,
+): PostgradFixture {
   const runId = randomUUID();
   const codeSuffix = runId.replaceAll("-", "").slice(0, 8).toUpperCase();
   const first = (sql: string, database: string) => executeSql(database, sql, true).trim();
   const fixture: PostgradFixture = {
     codeSuffix,
     applicantUsername,
-    academicUnitTypeRootId: first("SELECT id FROM academic_unit_types WHERE code = 'FACULTY' AND deleted_at IS NULL;", "emhare_academic_setup"),
-    academicUnitTypeLeafId: first("SELECT id FROM academic_unit_types WHERE code = 'DEPARTMENT' AND deleted_at IS NULL;", "emhare_academic_setup"),
+    academicUnitTypeRootId: first(
+      "SELECT id FROM academic_unit_types WHERE code = 'FACULTY' AND deleted_at IS NULL;",
+      "emhare_academic_setup",
+    ),
+    academicUnitTypeLeafId: first(
+      "SELECT id FROM academic_unit_types WHERE code = 'DEPARTMENT' AND deleted_at IS NULL;",
+      "emhare_academic_setup",
+    ),
     academicUnitRootId: randomUUID(),
     academicUnitLeafId: randomUUID(),
     academicYearId: first(
@@ -224,12 +279,12 @@ export function createPostgradFixture(applicantUsername: string, referenceThresh
     mastersTypeId: randomUUID(),
     bachelorsTypeId: randomUUID(),
     mastersProgrammeId: randomUUID(),
-    mastersProgrammeCode: `PG${codeSuffix.slice(0, 3)}`,
+    mastersProgrammeCode: "",
     mastersVersionId: randomUUID(),
     secondMastersProgrammeId: randomUUID(),
-    secondMastersProgrammeCode: `PH${codeSuffix.slice(0, 3)}`,
+    secondMastersProgrammeCode: "",
     bachelorsProgrammeId: randomUUID(),
-    bachelorsProgrammeCode: `UG${codeSuffix.slice(0, 3)}`,
+    bachelorsProgrammeCode: "",
     moduleId: randomUUID(),
     curriculumModuleId: randomUUID(),
     applicationTypeId: randomUUID(),
@@ -239,17 +294,27 @@ export function createPostgradFixture(applicantUsername: string, referenceThresh
     feeCatalogueId: randomUUID(),
     feeStructureId: randomUUID(),
     feeRuleId: randomUUID(),
-    countryId: first("SELECT id FROM countries WHERE iso2_code = 'ZW' AND deleted_at IS NULL;", "emhare_core_identity"),
+    countryId: first(
+      "SELECT id FROM countries WHERE iso2_code = 'ZW' AND deleted_at IS NULL;",
+      "emhare_core_identity",
+    ),
     firstRefereeEmail: `pg-referee-one-${codeSuffix.toLowerCase()}@example.test`,
     secondRefereeEmail: `pg-referee-two-${codeSuffix.toLowerCase()}@example.test`,
     referenceThreshold,
   };
-  if (!fixture.academicUnitTypeRootId || !fixture.academicUnitTypeLeafId || !fixture.academicYearId || !fixture.countryId) {
-    throw new Error("Canonical FACULTY/DEPARTMENT types, an OPEN academic year and the ZW country row are required.");
+  if (
+    !fixture.academicUnitTypeRootId ||
+    !fixture.academicUnitTypeLeafId ||
+    !fixture.academicYearId ||
+    !fixture.countryId
+  ) {
+    throw new Error(
+      "Canonical FACULTY/DEPARTMENT types, an OPEN academic year and the ZW country row are required.",
+    );
   }
   const sortOrder = Number.parseInt(codeSuffix.slice(0, 7), 16);
   const f = fixture;
-  executeSql(
+  const programmeCodes = executeSql(
     "emhare_academic_setup",
     `
 BEGIN;
@@ -270,18 +335,26 @@ INSERT INTO intake_programme_level_targets (id, intake_id, programme_level_id, c
 UPDATE intakes SET status = 'OPEN', updated_at = now(), version = 1 WHERE id = '${f.intakeId}';
 INSERT INTO modules (id, owning_academic_unit_id, code, name, description, credit_value, academic_level, status, created_at, updated_at, version)
 VALUES ('${f.moduleId}', '${f.academicUnitLeafId}', 'PGM_${codeSuffix}', 'Research Methods', 'Postgrad UAT Module.', 12.00, 1, 'ACTIVE', now(), now(), 0);
+LOCK TABLE programmes IN SHARE ROW EXCLUSIVE MODE;
 INSERT INTO programmes (id, owning_academic_unit_id, programme_type_id, programme_level_id, code, name, award_name, minimum_duration_periods, maximum_duration_periods, status, created_at, updated_at, version) VALUES
-('${f.mastersProgrammeId}', '${f.academicUnitLeafId}', '${f.mastersTypeId}', '${f.postgradLevelId}', '${f.mastersProgrammeCode}', 'Master of Data Science', 'Master of Data Science', 4, 6, 'ACTIVE', now(), now(), 0),
-('${f.secondMastersProgrammeId}', '${f.academicUnitLeafId}', '${f.mastersTypeId}', '${f.postgradLevelId}', '${f.secondMastersProgrammeCode}', 'Master of Applied Statistics', 'Master of Applied Statistics', 4, 6, 'ACTIVE', now(), now(), 0),
-('${f.bachelorsProgrammeId}', '${f.academicUnitLeafId}', '${f.bachelorsTypeId}', '${f.undergradLevelId}', '${f.bachelorsProgrammeCode}', 'Bachelor of Science Honours', 'Bachelor of Science Honours Degree', 8, 12, 'ACTIVE', now(), now(), 0);
+('${f.mastersProgrammeId}', '${f.academicUnitLeafId}', '${f.mastersTypeId}', '${f.postgradLevelId}', ${availableProgrammeCode("PG", codeSuffix)}, 'Master of Data Science', 'Master of Data Science', 4, 6, 'ACTIVE', now(), now(), 0),
+('${f.secondMastersProgrammeId}', '${f.academicUnitLeafId}', '${f.mastersTypeId}', '${f.postgradLevelId}', ${availableProgrammeCode("PH", codeSuffix)}, 'Master of Applied Statistics', 'Master of Applied Statistics', 4, 6, 'ACTIVE', now(), now(), 0),
+('${f.bachelorsProgrammeId}', '${f.academicUnitLeafId}', '${f.bachelorsTypeId}', '${f.undergradLevelId}', ${availableProgrammeCode("UG", codeSuffix)}, 'Bachelor of Science Honours', 'Bachelor of Science Honours Degree', 8, 12, 'ACTIVE', now(), now(), 0);
 INSERT INTO programme_versions (id, programme_id, version_code, effective_from, status, created_at, updated_at, version)
 VALUES ('${f.mastersVersionId}', '${f.mastersProgrammeId}', '${6000 + (sortOrder % 3000)}.1', CURRENT_DATE - 1, 'DRAFT', now(), now(), 0);
 INSERT INTO curriculum_modules (id, programme_version_id, module_id, period_number, module_type, credit_value, minimum_mark_required, sort_order, created_at, updated_at, version)
 VALUES ('${f.curriculumModuleId}', '${f.mastersVersionId}', '${f.moduleId}', 1, 'COMPULSORY', 12.00, 50.00, 1, now(), now(), 0);
 UPDATE programme_versions SET status = 'APPROVED', approved_by_user_id = gen_random_uuid(), approved_at = now(), version = 1 WHERE id = '${f.mastersVersionId}';
+SELECT json_build_object(
+  'mastersProgrammeCode', (SELECT code FROM programmes WHERE id = '${f.mastersProgrammeId}'),
+  'secondMastersProgrammeCode', (SELECT code FROM programmes WHERE id = '${f.secondMastersProgrammeId}'),
+  'bachelorsProgrammeCode', (SELECT code FROM programmes WHERE id = '${f.bachelorsProgrammeId}')
+);
 COMMIT;
 `,
+    true,
   );
+  Object.assign(f, JSON.parse(programmeCodes));
   executeSql(
     "emhare_finance",
     `
@@ -319,7 +392,10 @@ INSERT INTO application_type_programme_mappings (id, application_type_id, progra
 (gen_random_uuid(), '${f.applicationTypeId}', '${f.secondMastersProgrammeId}', '${f.secondMastersProgrammeCode}', 'Master of Applied Statistics', true, now(), now(), 0);
 INSERT INTO application_type_sections (id, application_type_id, section_code, section_name, is_required, is_repeatable, minimum_records, sort_order, is_active, created_at, updated_at, version) VALUES
 ${sections
-  .map(([code, name, required, repeatable, minimum, order]) => `(gen_random_uuid(), '${f.applicationTypeId}', '${code}', '${name}', ${required}, ${repeatable}, ${minimum}, ${order}, true, now(), now(), 0)`)
+  .map(
+    ([code, name, required, repeatable, minimum, order]) =>
+      `(gen_random_uuid(), '${f.applicationTypeId}', '${code}', '${name}', ${required}, ${repeatable}, ${minimum}, ${order}, true, now(), now(), 0)`,
+  )
   .join(",\n")};
 INSERT INTO application_type_document_requirements (id, application_type_id, requirement_code, requirement_name, is_required, capture_section_code, sort_order, is_active, created_at, updated_at, version) VALUES
 (gen_random_uuid(), '${f.applicationTypeId}', 'NATIONAL_ID', 'National ID', true, 'PERSONAL_DETAILS', 10, true, now(), now(), 0),
@@ -334,17 +410,31 @@ const applicationScope = (userId: string) =>
 
 export async function cleanupPostgradFixture(fixture: PostgradFixture | null) {
   if (!fixture) return;
-  const coreUserId = executeSql("emhare_core_identity", `SELECT id FROM users WHERE email = '${fixture.applicantUsername}';`, true).trim();
+  const coreUserId = executeSql(
+    "emhare_core_identity",
+    `SELECT id FROM users WHERE email = '${fixture.applicantUsername}';`,
+    true,
+  ).trim();
   if (coreUserId) {
     const apps = applicationScope(coreUserId);
     const applicants = `(SELECT id FROM applicants WHERE user_id = '${coreUserId}')`;
     const sittings = `(SELECT id FROM applicant_qualification_sittings WHERE application_id IN ${apps})`;
     const choices = `(SELECT id FROM application_programme_choices WHERE application_id IN ${apps})`;
     const byApplication = [
-      "application_referee_nominations", "applicant_referee_invitations", "application_payment_references", "application_documents",
-      "application_document_requirement_snapshots", "application_programme_option_snapshots", "application_accommodation_requests",
-      "application_exam_arrangements", "application_evaluations", "application_sections", "application_status_events",
-      "application_prior_uz_declarations", "application_professional_achievements", "applicant_qualification_sittings",
+      "applicant_referee_invitations",
+      "application_referee_nominations",
+      "application_payment_references",
+      "application_documents",
+      "application_document_requirement_snapshots",
+      "application_programme_option_snapshots",
+      "application_accommodation_requests",
+      "application_exam_arrangements",
+      "application_evaluations",
+      "application_sections",
+      "application_status_events",
+      "application_prior_uz_declarations",
+      "application_professional_achievements",
+      "applicant_qualification_sittings",
     ];
     const statements = [
       `DELETE FROM applicant_qualification_results_aud WHERE qualification_sitting_id IN ${sittings};`,
@@ -355,10 +445,12 @@ export async function cleanupPostgradFixture(fixture: PostgradFixture | null) {
         `DELETE FROM ${table}_aud WHERE application_id IN ${apps};`,
         `DELETE FROM ${table} WHERE application_id IN ${apps};`,
       ]),
-      ...["applicant_next_of_kin", "applicant_employment_histories", "applicant_referees"].flatMap((table) => [
-        `DELETE FROM ${table}_aud WHERE applicant_id IN ${applicants};`,
-        `DELETE FROM ${table} WHERE applicant_id IN ${applicants};`,
-      ]),
+      ...["applicant_next_of_kin", "applicant_employment_histories", "applicant_referees"].flatMap(
+        (table) => [
+          `DELETE FROM ${table}_aud WHERE applicant_id IN ${applicants};`,
+          `DELETE FROM ${table} WHERE applicant_id IN ${applicants};`,
+        ],
+      ),
       `DELETE FROM application_programme_choices_aud WHERE application_id IN ${apps};`,
       `DELETE FROM application_programme_choices WHERE application_id IN ${apps};`,
       `DELETE FROM applications_aud WHERE id IN ${apps};`,
@@ -441,12 +533,20 @@ export async function createDraftApplication(api: APIRequestContext, fixture: Po
 }
 
 export async function readWorkspace(api: APIRequestContext, applicationId: string, staff = false) {
-  const response = await api.get(`/api/admissions/applications/${applicationId}/workspace${staff ? "/staff" : ""}`);
+  const response = await api.get(
+    `/api/admissions/applications/${applicationId}/workspace${staff ? "/staff" : ""}`,
+  );
   expect(response.ok(), await response.text()).toBeTruthy();
   return (await response.json()) as Record<string, any>;
 }
 
-export async function nominateReferee(api: APIRequestContext, applicationId: string, email: string, name: string) {
+export async function nominateReferee(
+  api: APIRequestContext,
+  applicationId: string,
+  email: string,
+  name: string,
+  phoneNumber: string,
+) {
   const response = await api.post(`/api/admissions/applications/${applicationId}/referees`, {
     data: {
       fullName: name,
@@ -456,7 +556,7 @@ export async function nominateReferee(api: APIRequestContext, applicationId: str
       expertise: "Postgraduate supervision",
       relationshipToApplicant: "Line manager",
       email,
-      phoneNumber: "+263772100003",
+      phoneNumber,
       expectedVersion: 0,
     },
   });
@@ -476,7 +576,9 @@ export async function waitForReferenceInvitation(email: string) {
     if (serialized) {
       const notification = JSON.parse(serialized) as { status: string; body: string };
       if (notification.status === "SENT") {
-        const responseUrl = notification.body.match(/https?:\/\/[^\s<]+\/references\/([A-Za-z0-9_-]+)/);
+        const responseUrl = notification.body.match(
+          /https?:\/\/[^\s<]+\/references\/([A-Za-z0-9_-]+)/,
+        );
         if (!responseUrl) throw new Error(`Reference response URL was not rendered for ${email}.`);
         return { responseUrl: responseUrl[0], token: responseUrl[1]! };
       }
@@ -490,17 +592,17 @@ export const confidentialReferenceBody = {
   relationshipToApplicant: "Line manager",
   yearsKnown: 5,
   recommendation: "STRONGLY_RECOMMEND",
-  comments: "CONFIDENTIAL-MARKER The applicant shows sound judgement and strong academic readiness.",
+  comments:
+    "CONFIDENTIAL-MARKER The applicant shows sound judgement and strong academic readiness.",
   declarationAccepted: true,
 };
 
-export async function submitReferenceViaApi(token: string, body = confidentialReferenceBody) {
-  const anonymous = await playwrightRequest.newContext();
-  try {
-    return await anonymous.post(`${gatewayUrl}/api/admissions/referee-references/${token}`, { data: body });
-  } finally {
-    await anonymous.dispose();
-  }
+export function submitReferenceViaApi(
+  anonymous: APIRequestContext,
+  token: string,
+  body = confidentialReferenceBody,
+) {
+  return anonymous.post(`${gatewayUrl}/api/admissions/referee-references/${token}`, { data: body });
 }
 
 export async function loginThroughKeycloak(page: Page, username: string) {

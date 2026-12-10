@@ -3,6 +3,7 @@ package zw.ac.uz.emhare.admissions.api.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,18 +30,22 @@ import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQuali
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQualificationResultRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveQualificationSittingRequest;
 import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
+import zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionsRollingWorkflowService;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceService;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ApplicationWorkspace;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.QualificationSittingSummary;
+import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.SchoolAttendanceSummary;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.VerificationQueue;
 import zw.ac.uz.emhare.admissions.application.ApplicantDocumentPrefillService;
 import zw.ac.uz.emhare.admissions.application.ApplicantDocumentPrefillService.ApplicantDocumentPrefill;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultCommand;
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSelection;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.common.security.permission.SelfServiceEndpoint;
@@ -65,6 +70,38 @@ public class ApplicantApplicationWorkspaceController {
     this.coreIdentityClient = coreIdentityClient;
     this.rollingWorkflowService = rollingWorkflowService;
     this.documentPrefillService = documentPrefillService;
+  }
+
+  @SelfServiceEndpoint
+  @PostMapping("/applications/{applicationId}/schools")
+  public SchoolAttendanceSummary createSchool(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @Valid @RequestBody SchoolAttendanceRequest request) {
+    return workspaceService.saveSchool(
+        applicationId, currentUser(authentication).user().id(), null, request);
+  }
+
+  @SelfServiceEndpoint
+  @PutMapping("/applications/{applicationId}/schools/{schoolId}")
+  public SchoolAttendanceSummary updateSchool(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @PathVariable UUID schoolId,
+      @Valid @RequestBody SchoolAttendanceRequest request) {
+    return workspaceService.saveSchool(
+        applicationId, currentUser(authentication).user().id(), schoolId, request);
+  }
+
+  @SelfServiceEndpoint
+  @DeleteMapping("/applications/{applicationId}/schools/{schoolId}")
+  public void removeSchool(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @PathVariable UUID schoolId,
+      @RequestParam long expectedVersion) {
+    workspaceService.removeSchool(
+        applicationId, currentUser(authentication).user().id(), schoolId, expectedVersion);
   }
 
   @SelfServiceEndpoint
@@ -101,29 +138,35 @@ public class ApplicantApplicationWorkspaceController {
     return workspaceService.saveOwnProfile(
         applicationId,
         currentUser(authentication).user().id(),
-        new UpdateApplicantProfileCommand(
-            request.applicantCategoryCode(),
-            request.titleCode(),
-            request.firstName(),
-            request.middleNames(),
-            request.lastName(),
-            request.dateOfBirth(),
-            request.genderCode(),
-            request.maritalStatusCode(),
-            request.nationalIdNumber(),
-            request.passportNumber(),
-            request.countryId(),
-            request.nationalityCountryId(),
-            request.placeOfBirth(),
-            request.disabilityStatusCode(),
-            request.specialNeeds(),
-            request.sponsorTypeCode(),
-            request.primaryEmail(),
-            request.primaryPhone(),
-            request.postalAddress(),
-            request.residentialAddress(),
-            "Applicant autosave before submission.",
-            request.expectedVersion()));
+        profileCommand(request, "Applicant autosave before submission."));
+  }
+
+  private UpdateApplicantProfileCommand profileCommand(
+      SaveOwnProfileRequest request, String reason) {
+    return new UpdateApplicantProfileCommand(
+        request.applicantCategoryCode(),
+        request.titleCode(),
+        request.firstName(),
+        request.middleNames(),
+        request.lastName(),
+        request.dateOfBirth(),
+        request.genderCode(),
+        request.maritalStatusCode(),
+        request.nationalIdNumber(),
+        request.passportNumber(),
+        request.countryId(),
+        request.nationalityCountryId(),
+        request.placeOfBirth(),
+        request.disabilityStatusCode(),
+        request.specialNeeds(),
+        request.sponsorTypeCode(),
+        request.staffSponsorship(),
+        request.primaryEmail(),
+        request.primaryPhone(),
+        request.postalAddress(),
+        request.residentialAddress(),
+        reason,
+        request.expectedVersion());
   }
 
   @SelfServiceEndpoint
@@ -405,20 +448,32 @@ public class ApplicantApplicationWorkspaceController {
         request.declarationVersion());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_QUALIFICATION_VERIFY',"
+          + " 'PERM_ADMISSIONS_APPLICATION_REVIEW')")
+  @DeclaresPermissions({"ADMISSIONS_QUALIFICATION_VERIFY", "ADMISSIONS_APPLICATION_REVIEW"})
   @GetMapping("/verification-queue")
   public VerificationQueue verificationQueue() {
     return workspaceService.verificationQueue();
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY',"
+          + " 'PERM_ADMISSIONS_QUALIFICATION_VERIFY', 'PERM_ADMISSIONS_APPLICATION_REVIEW')")
+  @DeclaresPermissions({
+    "ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY",
+    "ADMISSIONS_QUALIFICATION_VERIFY",
+    "ADMISSIONS_APPLICATION_REVIEW"
+  })
   @PostMapping("/applications/{applicationId}/qualifications/{sittingId}/decision")
   public QualificationSittingSummary recordQualificationDecision(
       Authentication authentication,
       @PathVariable("applicationId") UUID applicationId,
       @PathVariable("sittingId") UUID sittingId,
       @Valid @RequestBody QualificationDecisionRequest request) {
-    UUID actorUserId = currentUser(authentication).user().id();
+    var profile = currentUser(authentication);
+    workspaceService.requireQualificationVerificationAccess(applicationId, profile);
+    UUID actorUserId = profile.user().id();
     QualificationSittingSummary result =
         workspaceService.recordQualificationDecision(
             applicationId,
@@ -431,7 +486,82 @@ public class ApplicantApplicationWorkspaceController {
     return result;
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or"
+          + " (hasAuthority('PERM_ADMISSIONS_CASE_READ') and"
+          + " hasAuthority('PERM_ADMISSIONS_DRAFT_ASSIST'))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_DRAFT_ASSIST"
+  })
+  @GetMapping("/applications/{applicationId}/assisted-entry/programme-options")
+  public java.util.List<ApplicantApplicationWorkspaceService.AssistedProgrammeOption>
+      assistedProgrammes(@PathVariable UUID applicationId) {
+    return workspaceService.assistedProgrammeOptions(applicationId);
+  }
+
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or"
+          + " (hasAuthority('PERM_ADMISSIONS_CASE_READ') and"
+          + " hasAuthority('PERM_ADMISSIONS_DRAFT_ASSIST'))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_DRAFT_ASSIST"
+  })
+  @PutMapping("/applications/{applicationId}/assisted-entry/profile")
+  public ApplicationWorkspace assistProfile(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @Valid @RequestBody AssistedProfile request) {
+    return workspaceService.assistProfile(
+        applicationId,
+        currentUser(authentication).user().id(),
+        profileCommand(request.profile(), request.source()),
+        request.source());
+  }
+
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or"
+          + " (hasAuthority('PERM_ADMISSIONS_CASE_READ') and"
+          + " hasAuthority('PERM_ADMISSIONS_DRAFT_ASSIST'))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_DRAFT_ASSIST"
+  })
+  @PostMapping("/applications/{applicationId}/assisted-entry/qualifications")
+  public ApplicationWorkspace assistQualification(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @Valid @RequestBody AssistedQualification request) {
+    return workspaceService.assistQualification(
+        applicationId,
+        currentUser(authentication).user().id(),
+        request.sittingId(),
+        qualificationCommand(request.qualification()),
+        request.source());
+  }
+
+  public record AssistedProfile(
+      @jakarta.validation.constraints.NotNull @Valid SaveOwnProfileRequest profile,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 10, max = 500) String source) {}
+
+  public record AssistedQualification(
+      UUID sittingId,
+      @jakarta.validation.constraints.NotNull @Valid SaveQualificationAggregateRequest qualification,
+      @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 10, max = 500) String source) {}
+
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or"
+          + " (hasAuthority('PERM_ADMISSIONS_CASE_READ') and"
+          + " hasAuthority('PERM_ADMISSIONS_DRAFT_ASSIST'))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_DRAFT_ASSIST"
+  })
   @PutMapping("/applications/{applicationId}/programme-choices/staff-amendment")
   public ApplicationWorkspace amendProgrammeChoices(
       Authentication authentication,
@@ -487,18 +617,7 @@ public class ApplicantApplicationWorkspaceController {
       UUID refereeId,
       SaveRefereeRequest request) {
     return workspaceService.saveReferee(
-        applicationId,
-        currentUser(authentication).user().id(),
-        refereeId,
-        request.fullName(),
-        request.title(),
-        request.organisation(),
-        request.positionTitle(),
-        request.email(),
-        request.phoneNumber(),
-        request.expertise(),
-        request.relationshipToApplicant(),
-        request.expectedVersion());
+        applicationId, currentUser(authentication).user().id(), refereeId, request);
   }
 
   private ApplicationWorkspace saveQualification(
@@ -531,25 +650,30 @@ public class ApplicantApplicationWorkspaceController {
         applicationId,
         currentUser(authentication).user().id(),
         sittingId,
-        new SaveQualificationAggregateCommand(
-            request.level(),
-            request.awardTypeCode(),
-            request.qualificationName(),
-            request.examBodyId(),
-            request.institutionName(),
-            request.centreNumber(),
-            request.candidateNumber(),
-            request.yearWritten(),
-            request.durationMonths(),
-            request.countryId(),
-            request.documentId(),
-            request.results().stream()
-                .map(
-                    result ->
-                        new CreateQualificationResultCommand(
-                            result.subjectId(), result.grade(), result.principalSubject()))
-                .toList(),
-            request.expectedVersion()));
+        qualificationCommand(request));
+  }
+
+  private SaveQualificationAggregateCommand qualificationCommand(
+      SaveQualificationAggregateRequest request) {
+    return new SaveQualificationAggregateCommand(
+        request.level(),
+        request.awardTypeCode(),
+        request.qualificationName(),
+        request.examBodyId(),
+        request.institutionName(),
+        request.centreNumber(),
+        request.candidateNumber(),
+        request.yearWritten(),
+        request.durationMonths(),
+        request.countryId(),
+        request.documentId(),
+        request.results().stream()
+            .map(
+                result ->
+                    new CreateQualificationResultCommand(
+                        result.subjectId(), result.grade(), result.principalSubject()))
+            .toList(),
+        request.expectedVersion());
   }
 
   private ApplicationWorkspace saveQualificationResult(
@@ -573,24 +697,19 @@ public class ApplicantApplicationWorkspaceController {
     return coreIdentityClient.syncCurrentUser(authentication);
   }
 
-  private java.util.List<ApplicantApplicationWorkspaceService.ProgrammeChoiceSelection>
-      programmeChoiceSelections(ReplaceProgrammeChoicesRequest request) {
+  private java.util.List<ProgrammeChoiceSelection> programmeChoiceSelections(
+      ReplaceProgrammeChoicesRequest request) {
     if (request.choices() != null && !request.choices().isEmpty()) {
       return request.choices().stream()
           .map(
-              choice ->
-                  new ApplicantApplicationWorkspaceService.ProgrammeChoiceSelection(
-                      choice.programmeId(), choice.entryOptionIds()))
+              choice -> new ProgrammeChoiceSelection(choice.programmeId(), choice.entryOptionIds()))
           .toList();
     }
     if (request.programmeIds() == null || request.programmeIds().isEmpty()) {
       throw new IllegalArgumentException("At least one structured programme choice is required.");
     }
     return request.programmeIds().stream()
-        .map(
-            programmeId ->
-                new ApplicantApplicationWorkspaceService.ProgrammeChoiceSelection(
-                    programmeId, java.util.List.of()))
+        .map(programmeId -> new ProgrammeChoiceSelection(programmeId, java.util.List.of()))
         .toList();
   }
 }

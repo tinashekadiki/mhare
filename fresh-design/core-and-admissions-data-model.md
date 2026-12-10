@@ -602,11 +602,13 @@ The record is unique per application and source document. OCR correction changes
 - `organisation`
 - `position_title`
 - `email`
-- `phone_number`
+- `phone_number` (mobile)
+- `work_phone_number`
+- `postal_address`
 - `verification_status`
 - `reference_document_id`
 
-Referee contacts remain reusable applicant-level contacts, but `application_referee_nominations` owns organisation, position, expertise, relationship, normalized email/phone, current-invitation status, and application scope. Confidential submitted responses are immutable; applicants see status only. Replacement invitations invalidate the previous response for submission-readiness counting.
+Referee contacts remain reusable applicant-level contacts, but `application_referee_nominations` owns organisation, position, expertise, relationship, normalized email and both telephone numbers, current-invitation status, and application scope. Confidential submitted responses are immutable; applicants see status only. Replacement invitations invalidate the previous response for submission-readiness counting.
 
 ### Applications and Choices
 
@@ -638,6 +640,11 @@ Referee contacts remain reusable applicant-level contacts, but `application_refe
 Constraint: fee-required applications cannot move to `UNDER_REVIEW`, evaluation, or academic review unless `payment_confirmed_at` is present or a payment override is recorded.
 
 The official-name columns are captured when the draft is created and preserve the name applicable to that application. Draft profile saves update only that application snapshot; workspace profile names are projected from it, so later applicant-profile changes do not rewrite historical names (ADR-0018). An approved identity-name correction updates the applicable application snapshot and the applicant profile; other historical application snapshots are not rewritten.
+
+**Admissions case changes.** `application_choice_changes` records the requested preferences, original order, operator and decision. `admission_decision_corrections` retains the original stage and case version, the requester's evidence and the checker's decision. Converted cases also retain the original offer and student IDs, Registry and Finance evidence references, operators and confirmation times. `application_intake_movements` records the origin and destination, original stage, application version, fee disposition and operator under a unique case and request ID. Reopening retires the previous active decisions, reviews and choices while their original records and audit revisions remain available.
+
+The payment owner records direct EcoCash attempts separately from confirmed application payments. The original correlator is used for status checks. A confirmed payment has one Finance receipt number. Documents and Reporting stores the official PDF and confirms the document identity back to Finance. Registry verifies returning students against their existing permanent identity before a new programme enrolment is created.
+
 
 `application_status_events`
 

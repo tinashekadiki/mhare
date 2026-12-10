@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { admissionsTaskPermissions } from "../../composables/useOperationsAccess";
 import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
 
 // ADR-0023: roles are composed, approved, and assigned in Roles and access; the classic
@@ -17,8 +18,7 @@ definePageMeta({
     "CORE_AUDIT_READ",
     "CORE_WORKFLOW_MANAGE",
     "CORE_WORKFLOW_TASK",
-    "ADMISSIONS_APPLICATION_REVIEW",
-    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+    ...admissionsTaskPermissions,
   ],
 });
 
@@ -317,8 +317,7 @@ const coreWorkspaceTabs = [
     requiredPermissions: [
       "CORE_WORKFLOW_MANAGE",
       "CORE_WORKFLOW_TASK",
-      "ADMISSIONS_APPLICATION_REVIEW",
-      "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+      ...admissionsTaskPermissions,
     ],
   },
   {
@@ -345,11 +344,7 @@ const tabs = computed(() =>
 const canReadCoreTasks = computed(
   () => auth.hasPermission("CORE_WORKFLOW_MANAGE") || auth.hasPermission("CORE_WORKFLOW_TASK"),
 );
-const canReadAdmissionsTasks = computed(
-  () =>
-    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
-    auth.hasPermission("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"),
-);
+const canReadAdmissionsTasks = computed(() => admissionsTaskPermissions.some(auth.hasPermission));
 const workflowTaskEndpoint = computed(() =>
   auth.hasPermission("CORE_WORKFLOW_MANAGE")
     ? "/api/core/workflows/tasks"

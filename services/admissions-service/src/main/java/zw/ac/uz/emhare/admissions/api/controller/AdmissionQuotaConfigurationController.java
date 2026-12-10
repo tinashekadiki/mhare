@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,10 +35,12 @@ public class AdmissionQuotaConfigurationController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @RequiresPermission(
-      value = "ADMISSIONS_SETUP_MANAGE",
-      name = "Manage admissions setup",
-      risk = PermissionRisk.ELEVATED)
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_SETUP_MANAGE', 'PERM_ACADEMIC_SETUP_INTAKE_OPEN')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions({
+    "ADMISSIONS_SETUP_MANAGE",
+    "ACADEMIC_SETUP_INTAKE_OPEN"
+  })
   @GetMapping
   public List<AdmissionQuotaSummary> current(@PathVariable("intakeId") UUID intakeId) {
     return service.current(intakeId);
@@ -54,5 +57,18 @@ public class AdmissionQuotaConfigurationController {
       @Valid @RequestBody ConfigureAdmissionQuotasRequest request) {
     UUID actorUserId = coreIdentityClient.syncCurrentUser(authentication).user().id();
     return service.configure(intakeId, actorUserId, request);
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
+  @PatchMapping
+  public List<AdmissionQuotaSummary> updateGeneral(
+      Authentication authentication,
+      @PathVariable("intakeId") UUID intakeId,
+      @Valid @RequestBody ConfigureAdmissionQuotasRequest request) {
+    UUID actorUserId = coreIdentityClient.syncCurrentUser(authentication).user().id();
+    return service.updateGeneral(intakeId, actorUserId, request);
   }
 }

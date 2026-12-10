@@ -278,6 +278,38 @@ describe("registration reports workspace", () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it("offers selectable unfiltered scopes without sending their UI values to the report API", async () => {
+    const wrapper = await render();
+    const vm = wrapper.vm as unknown as Record<string, any>;
+    vm.filters.reportType = "CLASS_LIST";
+    for (const [field, items] of [
+      ["academicPeriodId", vm.periodItems],
+      ["programmeId", vm.programmeItems],
+      ["academicUnitId", vm.unitItems],
+      ["moduleId", vm.moduleItems],
+    ] as const) {
+      expect(items[0].value).not.toBe("");
+      expect(vm.filters[field]).toBe(items[0].value);
+    }
+    expect(Object.fromEntries(new URLSearchParams(vm.query(0, 50)))).toEqual({
+      reportType: "CLASS_LIST",
+      page: "0",
+      size: "50",
+    });
+    await vm.exportReport();
+    expect(request).toHaveBeenCalledWith("/api/student-records/registration-reports/requests", {
+      method: "POST",
+      body: {
+        reportType: "CLASS_LIST",
+        outputFormat: "PDF",
+        academicPeriodId: null,
+        programmeId: null,
+        academicUnitId: null,
+        moduleId: null,
+      },
+    });
+  });
+
   it("builds bounded report queries for every optional scope", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
@@ -315,13 +347,13 @@ describe("registration reports workspace", () => {
     vm.report.totalElements = 101;
 
     expect(vm.periodItems).toEqual([
-      { label: "All academic periods", value: "" },
+      { label: "All academic periods", value: "__ALL__" },
       { label: "2027-S1 · Semester 1", value: "period-1" },
     ]);
     expect(vm.programmeItems).toHaveLength(2);
     expect(vm.unitItems).toHaveLength(2);
     expect(vm.moduleItems).toHaveLength(2);
-    expect(vm.selectable(undefined, "All")).toEqual([{ label: "All", value: "" }]);
+    expect(vm.selectable(undefined, "All")).toEqual([{ label: "All", value: "__ALL__" }]);
     expect(vm.totalPages).toBe(3);
     vm.report.totalElements = 0;
     expect(vm.totalPages).toBe(1);

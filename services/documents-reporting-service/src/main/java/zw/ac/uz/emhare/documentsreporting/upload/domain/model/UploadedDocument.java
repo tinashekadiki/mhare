@@ -27,6 +27,7 @@ public class UploadedDocument extends MakerCheckerEntity {
     STUDENT,
     STAFF,
     FINANCE_RECORD,
+    REFEREE_INVITATION,
     ACADEMIC_WORKFLOW,
     INSTITUTION
   }

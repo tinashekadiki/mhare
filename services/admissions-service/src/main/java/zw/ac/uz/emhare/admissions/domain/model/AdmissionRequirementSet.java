@@ -31,6 +31,30 @@ import zw.ac.uz.emhare.common.persistence.MakerCheckerEntity;
             columnNames = {"programme_id", "application_type_id", "intake_id", "version_code"}))
 public class AdmissionRequirementSet extends MakerCheckerEntity {
 
+  @Column(name = "criteria_source_id", updatable = false)
+  private UUID criteriaSourceId;
+
+  public UUID getCriteriaSourceId() {
+    return criteriaSourceId;
+  }
+
+  public void inheritCriteriaSource(
+      AdmissionRequirementSet source, UUID sourceUnitId, UUID targetUnitId) {
+    if (status != RequirementSetStatus.DRAFT
+        || source.status != RequirementSetStatus.APPROVED
+        || sourceUnitId == null
+        || !sourceUnitId.equals(targetUnitId)
+        || !applicationType.getId().equals(source.applicationType.getId())) {
+      throw new IllegalArgumentException(
+          "Select an approved version for the same application route and owning academic unit.");
+    }
+    criteriaSourceId = source.getId();
+    if (advancedRulesJson == null) {
+      advancedRulesJson = source.advancedRulesJson;
+      advancedRulesVersion = source.advancedRulesVersion;
+    }
+  }
+
   @Column(name = "programme_id", nullable = false)
   private UUID programmeId;
 

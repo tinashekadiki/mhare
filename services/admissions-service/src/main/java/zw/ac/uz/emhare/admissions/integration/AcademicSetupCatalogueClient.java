@@ -82,6 +82,27 @@ public class AcademicSetupCatalogueClient {
     }
   }
 
+  public ProgrammeFeeCatalogue programmeFeeCatalogue() {
+    try {
+      var catalogue = academicSetupHttpService.programmeFeeCatalogue();
+      if (catalogue == null
+          || catalogue.programmes() == null
+          || catalogue.programmeLevels() == null)
+        throw new IllegalStateException(
+            "Academic Setup returned an incomplete programme catalogue.");
+      return catalogue;
+    } catch (RestClientException exception) {
+      throw unavailable(exception);
+    }
+  }
+
+  public record ProgrammeFeeCatalogue(
+      List<FeeProgramme> programmes, List<FeeProgrammeLevel> programmeLevels) {}
+
+  public record FeeProgramme(UUID id, UUID programmeLevelId, String status) {}
+
+  public record FeeProgrammeLevel(UUID id, String code, String status) {}
+
   public record AcademicIntakeCalendar(List<AcademicIntakeReference> intakes) {}
 
   public record AcademicIntakeReference(UUID id, UUID academicYearId) {}
@@ -206,7 +227,51 @@ public class AcademicSetupCatalogueClient {
       LocalDate commencementDate,
       String status,
       int maximumProgrammeChoices,
-      List<AcademicProgrammeOption> programmes) {
+      List<AcademicProgrammeOption> programmes,
+      List<zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates> programmeOfferDates) {
+    public AcademicAdmissionsIntake(
+        UUID intakeId,
+        UUID academicYearId,
+        String academicYearName,
+        String code,
+        String name,
+        LocalDate startsOn,
+        LocalDate endsOn,
+        Instant offerAcceptanceDeadline,
+        LocalDate registrationDate,
+        LocalDate orientationDate,
+        LocalDate commencementDate,
+        String status,
+        int maximumProgrammeChoices,
+        List<AcademicProgrammeOption> programmes) {
+      this(
+          intakeId,
+          academicYearId,
+          academicYearName,
+          code,
+          name,
+          startsOn,
+          endsOn,
+          offerAcceptanceDeadline,
+          registrationDate,
+          orientationDate,
+          commencementDate,
+          status,
+          maximumProgrammeChoices,
+          programmes,
+          List.of());
+    }
+
+    public zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates.Dates offerDatesFor(
+        UUID programmeId) {
+      if (programmeOfferDates != null)
+        for (var exception : programmeOfferDates)
+          if (exception.programmeId().equals(programmeId))
+            return exception.resolve(registrationDate, orientationDate, commencementDate);
+      return new zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates.Dates(
+          registrationDate, orientationDate, commencementDate);
+    }
+
     public AcademicAdmissionsIntake(
         UUID intakeId,
         UUID academicYearId,

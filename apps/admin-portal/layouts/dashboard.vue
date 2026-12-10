@@ -142,9 +142,19 @@ const navigationGroups = [
         to: "/operations/finance-billing",
       },
       {
+        label: "Application fee payments",
+        icon: "i-lucide-receipt",
+        to: "/operations/application-fee-payments",
+      },
+      {
         label: "Cash collections",
         icon: "i-lucide-landmark",
         to: "/operations/finance-collections",
+      },
+      {
+        label: "Admission correction reviews",
+        icon: "i-lucide-clipboard-check",
+        to: "/operations/admission-correction-reviews",
       },
       {
         label: "Finance corrections",
@@ -171,6 +181,11 @@ const navigationGroups = [
         label: "Student Records overview",
         icon: "i-lucide-layout-dashboard",
         to: "/operations/dashboard/student-records",
+      },
+      {
+        label: "Admission correction reviews",
+        icon: "i-lucide-clipboard-check",
+        to: "/operations/admission-correction-reviews",
       },
       {
         label: "Student conversions",

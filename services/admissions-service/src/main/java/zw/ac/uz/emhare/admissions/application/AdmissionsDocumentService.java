@@ -46,6 +46,9 @@ public class AdmissionsDocumentService {
   private final ApplicationTypeDocumentRequirementRepository requirementRepository;
   private final ApplicationDocumentRequirementSnapshotRepository requirementSnapshotRepository;
   private final ApplicationTypeDocumentRequirementCategoryRepository requirementCategoryRepository;
+  private final zw.ac.uz.emhare.admissions.infrastructure.persistence
+          .ApplicantEmploymentHistoryRepository
+      employmentRepository;
   private final ApplicationDocumentRepository documentRepository;
   private final ApplicantQualificationSittingRepository qualificationSittingRepository;
   private final zw.ac.uz.emhare.admissions.infrastructure.persistence
@@ -63,6 +66,8 @@ public class AdmissionsDocumentService {
       ApplicationDocumentRequirementSnapshotRepository requirementSnapshotRepository,
       ApplicationTypeDocumentRequirementCategoryRepository requirementCategoryRepository,
       ApplicationDocumentRepository documentRepository,
+      zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantEmploymentHistoryRepository
+          employmentRepository,
       ApplicantQualificationSittingRepository qualificationSittingRepository,
       zw.ac.uz.emhare.admissions.infrastructure.persistence
               .ApplicantIdentityNameCorrectionRepository
@@ -77,12 +82,18 @@ public class AdmissionsDocumentService {
     this.requirementSnapshotRepository = requirementSnapshotRepository;
     this.requirementCategoryRepository = requirementCategoryRepository;
     this.documentRepository = documentRepository;
+    this.employmentRepository = employmentRepository;
     this.qualificationSittingRepository = qualificationSittingRepository;
     this.identityNameCorrectionRepository = identityNameCorrectionRepository;
     this.programmeChoiceRepository = programmeChoiceRepository;
     this.documentsReportingClient = documentsReportingClient;
     this.integrationOutboxService = integrationOutboxService;
     this.clock = clock;
+  }
+
+  @Transactional
+  public boolean isCurrentResearchEvidence(UUID applicationId, UUID documentId) {
+    return documentRepository.isCurrentResearchEvidence(applicationId, documentId);
   }
 
   @Transactional
@@ -329,6 +340,10 @@ public class AdmissionsDocumentService {
     }
   }
 
+  ApplicationDocumentRegister storedRegister(Application application) {
+    return register(application, false);
+  }
+
   private ApplicationDocumentRegister register(Application application) {
     return register(application, true);
   }
@@ -426,7 +441,8 @@ public class AdmissionsDocumentService {
               document == null ? 0 : document.getVersion(),
               evidence));
     }
-    boolean hasRequirements = !requirements.isEmpty();
+    boolean hasRequirements =
+        requirements.stream().anyMatch(rule -> !rule.code().startsWith("EMPLOYMENT_RECORD_"));
     return new ApplicationDocumentRegister(
         application.getId(),
         application.getApplicationNumber(),
@@ -558,6 +574,22 @@ public class AdmissionsDocumentService {
   }
 
   private List<DocumentRule> documentRules(Application application) {
+    var rules = new ArrayList<>(configuredDocumentRules(application));
+    for (var employment :
+        employmentRepository.findAllByApplicantIdAndDeletedAtIsNullOrderByStartedOnDesc(
+            application.getApplicant().getId())) {
+      rules.add(
+          new DocumentRule(
+              "EMPLOYMENT_RECORD_" + employment.getId().toString().toUpperCase(Locale.ROOT),
+              employment.getEmployerName() + " · " + employment.getPositionTitle(),
+              false,
+              "EMPLOYMENT_HISTORY",
+              List.of()));
+    }
+    return rules;
+  }
+
+  private List<DocumentRule> configuredDocumentRules(Application application) {
     List<ApplicationDocumentRequirementSnapshot> snapshots =
         requirementSnapshotRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAscRequirementCodeAsc(

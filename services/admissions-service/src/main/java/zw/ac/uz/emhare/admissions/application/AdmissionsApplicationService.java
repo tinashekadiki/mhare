@@ -20,6 +20,7 @@ import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearance;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearanceOutcome;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationFeePolicySnapshot;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationIntakeMovement;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationPaymentReference;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeOptionSnapshot;
@@ -41,6 +42,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationSectionR
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicProgrammeOption;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
@@ -229,6 +231,72 @@ public class AdmissionsApplicationService {
     applicantApplicationWorkspaceService.initializeSections(savedApplication);
 
     return ApplicationSummary.from(savedApplication, null, programmeChoices);
+  }
+
+  record MoveDestination(
+      AcademicSetupCatalogueClient.AcademicAdmissionsIntake intake,
+      List<AcademicProgrammeOption> programmes,
+      ApplicationFeePolicySnapshot fee) {}
+
+  MoveDestination moveDestination(
+      Application application, UUID destinationId, String authorization) {
+    var destination = admissionsIntakeProjectionService.requireOpenIntake(destinationId);
+    var route = application.getApplicationType();
+    if (!route.isActive()) throw new IllegalStateException("The application route is inactive.");
+    var options = eligibleProgrammes(destination, route.getId());
+    var nationalId = application.getApplicant().getNationalIdNumber();
+    if (nationalId != null
+        && !applicationRepository
+            .findByIntakeIdAndApplicantNationalIdNumber(destinationId, nationalId)
+            .isEmpty())
+      throw new IllegalStateException(
+          "An application already exists for this national ID in the destination intake.");
+    return new MoveDestination(
+        destination.intake(),
+        options,
+        resolveApplicationFeePolicy(
+            route,
+            application.getApplicant().getApplicantCategoryCode(),
+            options,
+            authorization,
+            clock.instant()));
+  }
+
+  void applyMoveDestination(
+      Application application,
+      ApplicationIntakeMovement movement,
+      MoveDestination destination,
+      UUID actor) {
+    var intake = destination.intake();
+    var originalOptions =
+        programmeOptionSnapshotRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderByProgrammeCodeAsc(application.getId());
+    originalOptions.forEach(option -> option.markDeleted(actor));
+    programmeOptionSnapshotRepository.saveAllAndFlush(originalOptions);
+    var originalChoices =
+        programmeChoiceRepository
+            .findAllByApplicationIdOrderByChoiceRankAsc(application.getId())
+            .stream()
+            .filter(choice -> !choice.isDeleted())
+            .toList();
+    originalChoices.forEach(choice -> choice.markDeleted(actor));
+    programmeChoiceRepository.saveAllAndFlush(originalChoices);
+    application.moveToIntake(
+        movement,
+        intake.academicYearId(),
+        intake.code(),
+        intake.name(),
+        intake.startsOn(),
+        intake.endsOn(),
+        intake.maximumProgrammeChoices());
+    applicationRepository.saveAndFlush(application);
+    programmeOptionSnapshotRepository.saveAllAndFlush(
+        destination.programmes().stream()
+            .map(
+                option ->
+                    new ApplicationProgrammeOptionSnapshot(
+                        application, option, serializeEntryOptions(option)))
+            .toList());
   }
 
   private void assertNoExistingApplication(UUID applicantUserId) {

@@ -9,6 +9,9 @@ process.env.ADMIN_PORTAL_URL ??= adminBaseUrl;
 process.env.APPLICANT_PORTAL_URL ??= applicantBaseUrl;
 process.env.STUDENT_PORTAL_URL ??= studentPortalBaseUrl;
 process.env.UI_WORKBENCH_URL ??= workbenchBaseUrl;
+// Shell-based live fixtures and the browser specs must use the same Keycloak realm.
+if (process.env.KEYCLOAK_URL) process.env.KEYCLOAK_BASE_URL ??= process.env.KEYCLOAK_URL;
+if (process.env.KEYCLOAK_BASE_URL) process.env.KEYCLOAK_URL ??= process.env.KEYCLOAK_BASE_URL;
 
 const portalEnvironment = {
   ...process.env,

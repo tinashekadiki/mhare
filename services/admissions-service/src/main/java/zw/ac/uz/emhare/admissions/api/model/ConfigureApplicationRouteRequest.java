@@ -16,6 +16,8 @@ public record ConfigureApplicationRouteRequest(
     boolean feeFree,
     @Size(max = 1000) String feeFreeReason,
     boolean activate,
+    Boolean researchOnly,
+    Boolean referenceLetterRequired,
     @NotBlank @Size(min = 10, max = 1000) String changeReason,
     @Min(0) long expectedVersion) {
 

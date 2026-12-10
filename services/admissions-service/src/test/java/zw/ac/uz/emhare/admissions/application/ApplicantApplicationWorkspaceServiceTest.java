@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
+import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceService.*;
 import zw.ac.uz.emhare.admissions.application.command.CreateQualificationResultCommand;
 import zw.ac.uz.emhare.admissions.application.command.SaveQualificationAggregateCommand;
@@ -76,6 +77,10 @@ class ApplicantApplicationWorkspaceServiceTest {
   private tools.jackson.databind.ObjectMapper objectMapper =
       new tools.jackson.databind.ObjectMapper();
 
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantSchoolAttendanceRepository
+      schools;
+
   @InjectMocks private ApplicantApplicationWorkspaceService service;
   private Applicant applicant;
   private ApplicationType type;
@@ -91,6 +96,41 @@ class ApplicantApplicationWorkspaceServiceTest {
   private final List<ApplicantReferee> referees = new ArrayList<>();
   private final List<ApplicationRefereeNomination> nominations = new ArrayList<>();
   private ApplicationPriorUzDeclaration priorDeclaration;
+
+  @Mock private ApplicationStatusEventRepository caseEvents;
+
+  @Test
+  void assistedCaptureKeepsTheApplicantAsOwnerAndRecordsTheOperatorsSource() {
+    when(applicationRepository.lockActiveApplication(APPLICATION))
+        .thenReturn(Optional.of(application));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.assistProfile(
+                APPLICATION, OTHER, profile("LOCAL", "63-100001A01", null), "short"));
+    var result =
+        service.assistProfile(
+            APPLICATION,
+            OTHER,
+            profile("LOCAL", "63-100001A01", null),
+            "Applicant supplied a signed paper form");
+    assertEquals(USER, result.profile().userId());
+    assertNull(result.declarationAcceptedAt());
+    var event = org.mockito.ArgumentCaptor.forClass(ApplicationStatusEvent.class);
+    verify(caseEvents).save(event.capture());
+    assertEquals(OTHER, event.getValue().getChangedByUserId());
+    assertTrue(event.getValue().getReason().contains("signed paper form"));
+    ReflectionTestUtils.setField(application, "status", ApplicationStatus.SUBMITTED);
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            service.assistQualification(
+                APPLICATION,
+                OTHER,
+                null,
+                qualificationCommand("DEGREE"),
+                "Original award certificate supplied"));
+  }
 
   @BeforeEach
   void setUp() {
@@ -115,6 +155,8 @@ class ApplicantApplicationWorkspaceServiceTest {
             APPLICATION);
     when(clock.instant()).thenReturn(NOW);
     when(applicationRepository.findById(APPLICATION)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(APPLICATION))
+        .thenReturn(Optional.of(application));
     when(sectionRepository.findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAsc(APPLICATION))
         .thenReturn(sections);
     when(sectionDefinitionRepository.saveAllAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -337,6 +379,31 @@ class ApplicantApplicationWorkspaceServiceTest {
   }
 
   @Test
+  void schoolAttendanceIsIndependentOfExamEvidenceAndBoundToTheOwnersDraft() {
+    var input =
+        new zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest(
+            "Riverside School", "ZW", LocalDate.of(2016, 1, 1), LocalDate.of(2020, 12, 31), 0);
+    when(schools.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+    var school = service.saveSchool(APPLICATION, USER, null, input);
+    assertEquals("Riverside School", school.schoolName());
+    assertEquals("ZW", school.countryCode());
+    assertThrows(
+        IllegalArgumentException.class, () -> service.saveSchool(APPLICATION, OTHER, null, input));
+    assertThrows(
+        IllegalArgumentException.class, () -> service.saveSchool(APPLICATION, USER, OTHER, input));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.saveSchool(
+                APPLICATION,
+                USER,
+                null,
+                new zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest(
+                    "School", "ZW", LocalDate.of(2020, 1, 1), LocalDate.of(2016, 1, 1), 0)));
+    verify(qualificationSittingRepository, never()).saveAndFlush(any());
+  }
+
+  @Test
   void refereeInvitationIsReissuedOnlyForNewOrChangedEmailAndWithdrawalRevokesAccess() {
     saveReferee(null, "referee@example.test", "+263 771 234 567", 0);
     var referee = referees.getFirst();
@@ -362,6 +429,56 @@ class ApplicantApplicationWorkspaceServiceTest {
         IllegalArgumentException.class,
         () -> service.resendRefereeInvitation(APPLICATION, USER, referee.getId(), 0));
     service.deleteReferee(APPLICATION, USER, referee.getId(), 0);
+  }
+
+  @Test
+  void renominatingAnExistingContactIssuesAFreshInvitation() {
+    saveReferee(null, "one@example.test", null, 0);
+    var contact = referees.getFirst();
+    service.deleteReferee(APPLICATION, USER, contact.getId(), 0);
+    saveReferee(contact.getId(), "one@example.test", null, 0);
+    verify(refereeInvitationService).issueInvitation(application, contact, nominations.getLast());
+    assertFalse(nominations.getFirst().isCurrent());
+  }
+
+  @Test
+  void savesBothTelephoneNumbersAndCanClearOptionalRefereeContactDetails() {
+    var first =
+        saveRefereeContact(
+            null,
+            "one@example.test",
+            "+263 771 123 456",
+            "  +263 242 000002  ",
+            "  PO Box 2, Harare  ",
+            0);
+    assertEquals("+263 771 123 456", first.phoneNumber());
+    assertEquals("+263 242 000002", first.workPhoneNumber());
+    assertEquals("PO Box 2, Harare", first.postalAddress());
+    var updated = saveRefereeContact(first.id(), "one@example.test", null, " ", "", 0);
+    assertNull(updated.workPhoneNumber());
+    assertNull(updated.postalAddress());
+    verify(refereeInvitationService).issueInvitation(any(), any(), any());
+    saveRefereeContact(null, "two@example.test", null, "+263242000002", null, 0);
+    assertEquals(2, nominations.size());
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "+263242000002,",
+    ",+263771123456",
+    ",+263242000002"
+  })
+  void rejectsANumberAlreadyUsedByAnotherCurrentNominee(String mobile, String workTelephone) {
+    var first =
+        saveRefereeContact(
+            null, "one@example.test", "+263 771 123 456", "+263 (242) 000002", null, 0);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> saveRefereeContact(null, "two@example.test", mobile, workTelephone, null, 0));
+    verify(refereeInvitationService).issueInvitation(any(), any(), any());
+    service.deleteReferee(APPLICATION, USER, first.id(), 0);
+    var replacement = saveRefereeContact(null, "two@example.test", mobile, workTelephone, null, 0);
+    assertEquals("two@example.test", replacement.email());
   }
 
   @ParameterizedTest
@@ -754,19 +871,30 @@ class ApplicantApplicationWorkspaceServiceTest {
   }
 
   private void saveReferee(UUID id, String email, String phone, long version) {
-    service.saveReferee(
-        APPLICATION,
-        USER,
-        id,
-        "Referee Name",
-        "Dr",
-        "University",
-        "Lecturer",
-        email,
-        phone,
-        "Computer science",
-        "Academic supervisor",
-        version);
+    saveRefereeContact(id, email, phone, null, null, version);
+  }
+
+  private ApplicantApplicationWorkspaceViews.RefereeSummary saveRefereeContact(
+      UUID id,
+      String email,
+      String mobile,
+      String workTelephone,
+      String postalAddress,
+      long version) {
+    var request =
+        new SaveRefereeRequest(
+            "Referee Name",
+            "Dr",
+            "University",
+            "Lecturer",
+            "Computer science",
+            "Academic supervisor",
+            email,
+            mobile,
+            workTelephone,
+            postalAddress,
+            version);
+    return service.saveReferee(APPLICATION, USER, id, request).referees().getLast();
   }
 
   private void saveLegacySitting(UUID id, String level, UUID exam, long version) {
@@ -1281,6 +1409,7 @@ class ApplicantApplicationWorkspaceServiceTest {
         "NONE",
         null,
         "SELF",
+        null,
         "applicant@example.test",
         "0772000000",
         "Harare",

@@ -186,6 +186,29 @@ class AdmissionOfferInvariantTest {
     assertThat(offer.getStatus()).isEqualTo(OfferStatus.SENT);
   }
 
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(OfferStatus.class)
+  void withdrawingACasePreservesClosedOffersAndGuardsEveryConversion(OfferStatus state) {
+    var letter = offer();
+    org.springframework.test.util.ReflectionTestUtils.setField(letter, "status", state);
+    String reason = "Authorised application withdrawal";
+    if (state == OfferStatus.CONVERTED) {
+      assertThatThrownBy(() -> letter.withdrawWithApplication(actor, reason))
+          .hasMessageContaining("Registry");
+    } else if (java.util.Set.of(OfferStatus.EXPIRED, OfferStatus.DECLINED, OfferStatus.WITHDRAWN)
+        .contains(state)) {
+      assertThat(letter.withdrawWithApplication(actor, reason)).isFalse();
+      assertThat(letter.getStatus()).isEqualTo(state);
+    } else {
+      assertThat(letter.withdrawWithApplication(actor, reason)).isTrue();
+      assertThat(letter.getStatus()).isEqualTo(OfferStatus.WITHDRAWN);
+    }
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        letter, "conversionRequestedAt", NOW);
+    assertThatThrownBy(() -> letter.withdrawWithApplication(actor, reason))
+        .hasMessageContaining("Registry");
+  }
+
   private Application application() {
     return identified(
         new Application(

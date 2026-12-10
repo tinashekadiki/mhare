@@ -96,7 +96,9 @@ public class OfficialDocumentGenerationWorker {
             renderedDocument.pageCount(),
             clock.instant());
         documentRepository.saveAndFlush(document);
-        if (document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
+        if (document.getDocumentType() == GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT) {
+          outboxService.enqueueApplicationFeeReceiptStored(document);
+        } else if (document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
           outboxService.enqueueOfferLetterStored(document);
         } else if (document.getDocumentType() == GeneratedDocument.DocumentType.STUDENT_ID_CARD) {
           outboxService.enqueueStudentIdentityCardStored(document);
@@ -126,6 +128,7 @@ public class OfficialDocumentGenerationWorker {
 
   private RenderedDocument render(GeneratedDocument document) {
     return switch (document.getDocumentType()) {
+      case APPLICATION_FEE_RECEIPT -> pdf(OfficialApplicationFeeReceipt.render(document));
       case OFFER_LETTER -> pdf(offerLetterPdfRenderer.render(document, document.getOfferLetter()));
       case STUDENT_ID_CARD -> pdf(identityCardPdfRenderer.render(document));
       case REGISTRATION_REPORT -> {

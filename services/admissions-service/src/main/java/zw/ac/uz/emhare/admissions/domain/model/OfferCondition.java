@@ -31,8 +31,19 @@ public class OfferCondition extends AuditableEntity {
   @Column(name = "condition_code", nullable = false, length = 60)
   private String conditionCode;
 
-  @Column(nullable = false, length = 1000)
+  @Column(nullable = false, columnDefinition = "text")
   private String description;
+
+  @Column(name = "due_date")
+  private java.time.LocalDate dueDate;
+
+  public java.time.LocalDate getDueDate() {
+    return dueDate;
+  }
+
+  public void setDueDate(java.time.LocalDate dueDate) {
+    this.dueDate = dueDate;
+  }
 
   @Column(nullable = false)
   private boolean required;

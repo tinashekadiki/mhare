@@ -9,19 +9,25 @@ import org.springframework.web.service.annotation.HttpExchange;
 /** Consumer-owned Student Records reporting contract. @author Tinashe K */
 @HttpExchange(accept = "application/json")
 public interface StudentRecordsReportingHttpService {
+  @org.springframework.web.service.annotation.PostExchange(
+      "/api/student-records/reporting/admissions-registration-outcomes/verify-correction")
+  zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence.Verification
+      verifyAdmissionCorrection(
+          @org.springframework.web.bind.annotation.RequestBody
+              zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence evidence);
 
-    @GetExchange("/api/student-records/reporting/admissions-registration-outcomes")
-    List<RegistrationOutcome> getAdmissionsRegistrationOutcomes();
+  @GetExchange("/api/student-records/reporting/admissions-registration-outcomes")
+  List<RegistrationOutcome> getAdmissionsRegistrationOutcomes();
 
-    record RegistrationOutcome(
-            UUID sourceApplicationId,
-            UUID sourceOfferId,
-            UUID studentId,
-            String studentNumber,
-            UUID programmeId,
-            String programmeCode,
-            String programmeName,
-            UUID intakeId,
-            String registrationStatus,
-            Instant registrationConfirmedAt) {}
+  record RegistrationOutcome(
+      UUID sourceApplicationId,
+      UUID sourceOfferId,
+      UUID studentId,
+      String studentNumber,
+      UUID programmeId,
+      String programmeCode,
+      String programmeName,
+      UUID intakeId,
+      String registrationStatus,
+      Instant registrationConfirmedAt) {}
 }

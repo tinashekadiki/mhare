@@ -62,6 +62,11 @@ class AdmissionsDocumentGovernanceTest {
   @Mock private DocumentsReportingClient client;
   @Mock private AdmissionsIntegrationOutboxService outbox;
   @Spy private Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantEmploymentHistoryRepository
+      employmentRepository;
+
   @InjectMocks private AdmissionsDocumentService service;
   private Application application;
   private ApplicationType type;

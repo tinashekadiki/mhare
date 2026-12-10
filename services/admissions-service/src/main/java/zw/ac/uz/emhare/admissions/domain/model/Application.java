@@ -34,6 +34,71 @@ public class Application extends AuditableEntity {
   @JoinColumn(name = "admission_cycle_id")
   private AdmissionCycle admissionCycle;
 
+  @Column(name = "withdrawal_requested_at")
+  private Instant withdrawalRequestedAt;
+
+  @Column(name = "withdrawal_requested_by_user_id")
+  private UUID withdrawalRequestedByUserId;
+
+  @Column(name = "withdrawal_request_reason", length = 1000)
+  private String withdrawalRequestReason;
+
+  @Column(name = "withdrawn_at")
+  private Instant withdrawnAt;
+
+  @Column(name = "withdrawn_by_user_id")
+  private UUID withdrawnByUserId;
+
+  public Instant getWithdrawalRequestedAt() {
+    return withdrawalRequestedAt;
+  }
+
+  public String getWithdrawalRequestReason() {
+    return withdrawalRequestReason;
+  }
+
+  public Instant getWithdrawnAt() {
+    return withdrawnAt;
+  }
+
+  public boolean requestWithdrawal(UUID owner, String reason, Instant at) {
+    if (!applicant.getUserId().equals(owner))
+      throw new org.springframework.security.access.AccessDeniedException(
+          "This application belongs to another applicant.");
+    String requestReason = withdrawalReason(reason);
+    if (withdrawalRequestedAt != null) {
+      if (requestReason.equals(withdrawalRequestReason)) return false;
+      throw new IllegalStateException("A withdrawal request has already been recorded.");
+    }
+    if (status == ApplicationStatus.CONVERTED || status == ApplicationStatus.WITHDRAWN)
+      throw new IllegalStateException("This application is already closed.");
+    withdrawalRequestedByUserId = owner;
+    withdrawalRequestReason = requestReason;
+    withdrawalRequestedAt = at;
+    return true;
+  }
+
+  public boolean recordWithdrawal(UUID actor, String authority, Instant at) {
+    String reason = withdrawalReason(authority);
+    if (status == ApplicationStatus.WITHDRAWN) {
+      if (actor.equals(withdrawnByUserId) && reason.equals(statusReason)) return false;
+      throw new IllegalStateException("The original withdrawal decision is preserved.");
+    }
+    if (status == ApplicationStatus.CONVERTED)
+      throw new IllegalStateException("Registry owns withdrawal after student conversion.");
+    status = ApplicationStatus.WITHDRAWN;
+    statusReason = reason;
+    withdrawnByUserId = actor;
+    withdrawnAt = at;
+    return true;
+  }
+
+  private String withdrawalReason(String value) {
+    if (value == null || value.trim().length() < 10 || value.trim().length() > 1000)
+      throw new IllegalArgumentException("Record a withdrawal reason of 10 to 1,000 characters.");
+    return value.trim();
+  }
+
   @Column(name = "intake_id", nullable = false)
   private UUID intakeId;
 
@@ -62,6 +127,20 @@ public class Application extends AuditableEntity {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "application_type_id", nullable = false)
   private ApplicationType applicationType;
+
+  @Column(name = "research_case", updatable = false, nullable = false)
+  private boolean researchCase;
+
+  @Column(name = "reference_letter_required", nullable = false)
+  private boolean referenceLetterRequired;
+
+  public boolean isReferenceLetterRequired() {
+    return referenceLetterRequired;
+  }
+
+  public boolean isResearchCase() {
+    return researchCase;
+  }
 
   @Column(name = "application_number", nullable = false, length = 50)
   private String applicationNumber;
@@ -148,6 +227,8 @@ public class Application extends AuditableEntity {
     this.maximumProgrammeChoices = admissionCycle.getMaximumProgrammeChoices();
     this.applicant = applicant;
     this.applicationType = applicationType;
+    this.researchCase = applicationType.isResearchOnly();
+    this.referenceLetterRequired = applicationType.isReferenceLetterRequired();
     this.applicationNumber = applicationNumber;
     snapshotOfficialName(applicant);
     this.paymentRequired = paymentRequired;
@@ -186,6 +267,8 @@ public class Application extends AuditableEntity {
     this.maximumProgrammeChoices = maximumProgrammeChoices;
     this.applicant = applicant;
     this.applicationType = applicationType;
+    this.researchCase = applicationType.isResearchOnly();
+    this.referenceLetterRequired = applicationType.isReferenceLetterRequired();
     this.applicationNumber = applicationNumber;
     snapshotOfficialName(applicant);
     this.paymentRequired = paymentRequired;
@@ -224,6 +307,8 @@ public class Application extends AuditableEntity {
     this.maximumProgrammeChoices = maximumProgrammeChoices;
     this.applicant = applicant;
     this.applicationType = applicationType;
+    this.researchCase = applicationType.isResearchOnly();
+    this.referenceLetterRequired = applicationType.isReferenceLetterRequired();
     this.applicationNumber = applicationNumber;
     snapshotOfficialName(applicant);
     this.applicationFeePolicySnapshot =
@@ -260,6 +345,41 @@ public class Application extends AuditableEntity {
       throw new IllegalArgumentException(
           "A correction reason of at least 10 characters is required.");
     }
+    reopenDraft(reason);
+  }
+
+  public void moveToIntake(
+      ApplicationIntakeMovement movement,
+      UUID academicYear,
+      String code,
+      String name,
+      LocalDate starts,
+      LocalDate ends,
+      int maximumChoices) {
+    if (!intakeId.equals(movement.origin()) || !ApplicationIntakeMovement.permits(status))
+      throw new IllegalStateException("The source case has changed.");
+    intakeId = movement.destination();
+    intakeAcademicYearId = academicYear;
+    intakeCode = code;
+    intakeName = name;
+    intakeStartsOn = starts;
+    intakeEndsOn = ends;
+    maximumProgrammeChoices = maximumChoices;
+    admissionCycle = null;
+    sectionsComplete = false;
+    reopenDraft(movement.reason());
+  }
+
+  public void reopenForApprovedCorrection(AdmissionDecisionCorrection correction) {
+    if (!"APPLIED".equals(correction.state())
+        || correction.originalStatus() != status
+        || correction.applicationVersion() != getVersion()
+        || status == ApplicationStatus.CONVERTED)
+      throw new IllegalStateException("Refresh this case and review the current decision.");
+    reopenDraft(correction.decisionReason());
+  }
+
+  private void reopenDraft(String reason) {
     status = ApplicationStatus.DRAFT;
     statusReason = reason.trim();
     submittedAt = null;
@@ -319,6 +439,20 @@ public class Application extends AuditableEntity {
         anyEligible
             ? ApplicationStatus.ELIGIBLE
             : allEvaluated ? ApplicationStatus.NOT_ELIGIBLE : ApplicationStatus.UNDER_REVIEW;
+    statusReason = reason;
+  }
+
+  public boolean permitsUndecidedChoiceChange() {
+    return switch (status) {
+      case UNDER_REVIEW, ELIGIBLE, NOT_ELIGIBLE, UNDER_ACADEMIC_REVIEW -> true;
+      default -> false;
+    };
+  }
+
+  public void returnForChoiceChecks(String reason) {
+    if (!permitsUndecidedChoiceChange())
+      throw new IllegalStateException("Only confirmed, undecided applications can change choices.");
+    status = ApplicationStatus.UNDER_REVIEW;
     statusReason = reason;
   }
 
@@ -453,6 +587,21 @@ public class Application extends AuditableEntity {
 
   public boolean isDeclarationAccepted() {
     return declarationAcceptedAt != null && declarationAcceptedByUserId != null;
+  }
+
+  public LocalDate applicationDate() {
+    Instant recordedAt = submittedAt == null ? getCreatedAt() : submittedAt;
+    return recordedAt == null
+        ? null
+        : recordedAt.atZone(java.time.ZoneId.of("Africa/Harare")).toLocalDate();
+  }
+
+  public Integer ageAtApplication() {
+    LocalDate date = applicationDate();
+    LocalDate birth = applicant.getDateOfBirth();
+    return birth == null || date == null || birth.isAfter(date)
+        ? null
+        : java.time.Period.between(birth, date).getYears();
   }
 
   public Instant getDeclarationAcceptedAt() {

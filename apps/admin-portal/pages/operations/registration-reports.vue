@@ -26,12 +26,13 @@ const requestPage = ref(0);
 const report = ref<RegistrationOperationalReportPage>(emptyReport());
 const requests = ref<PageSummary<RegistrationReportRequestSummary>>(emptyPage());
 const academic = ref<AcademicSetupOverview | null>(null);
+const ALL_FILTER_OPTION_VALUE = "__ALL__";
 const filters = reactive({
   reportType: "REGISTRATION_PROGRESS" as RegistrationReportType,
-  academicPeriodId: "",
-  programmeId: "",
-  academicUnitId: "",
-  moduleId: "",
+  academicPeriodId: ALL_FILTER_OPTION_VALUE,
+  programmeId: ALL_FILTER_OPTION_VALUE,
+  academicUnitId: ALL_FILTER_OPTION_VALUE,
+  moduleId: ALL_FILTER_OPTION_VALUE,
   outputFormat: "PDF" as RegistrationReportOutputFormat,
 });
 const reportTypeItems = [
@@ -102,10 +103,7 @@ async function exportReport() {
       body: {
         reportType: filters.reportType,
         outputFormat: filters.outputFormat,
-        academicPeriodId: filters.academicPeriodId || null,
-        programmeId: filters.programmeId || null,
-        academicUnitId: filters.academicUnitId || null,
-        moduleId: filters.reportType === "CLASS_LIST" ? filters.moduleId || null : null,
+        ...reportScopes(),
       },
     });
     toast.add({
@@ -155,17 +153,25 @@ async function refreshWorkspace() {
   await Promise.all([loadReport(), loadRequests()]);
 }
 
+function reportScopes() {
+  const selectedId = (value: string) => (value === ALL_FILTER_OPTION_VALUE ? null : value || null);
+  return {
+    academicPeriodId: selectedId(filters.academicPeriodId),
+    programmeId: selectedId(filters.programmeId),
+    academicUnitId: selectedId(filters.academicUnitId),
+    moduleId: filters.reportType === "CLASS_LIST" ? selectedId(filters.moduleId) : null,
+  };
+}
+
 function query(selectedPage: number, selectedSize: number) {
   const values = new URLSearchParams({
     reportType: filters.reportType,
     page: String(selectedPage),
     size: String(selectedSize),
   });
-  if (filters.academicPeriodId) values.set("academicPeriodId", filters.academicPeriodId);
-  if (filters.programmeId) values.set("programmeId", filters.programmeId);
-  if (filters.academicUnitId) values.set("academicUnitId", filters.academicUnitId);
-  if (filters.reportType === "CLASS_LIST" && filters.moduleId)
-    values.set("moduleId", filters.moduleId);
+  for (const [key, id] of Object.entries(reportScopes())) {
+    if (id) values.set(key, id);
+  }
   return values.toString();
 }
 
@@ -174,7 +180,7 @@ function selectable(
   allLabel: string,
 ) {
   return [
-    { label: allLabel, value: "" },
+    { label: allLabel, value: ALL_FILTER_OPTION_VALUE },
     ...(items ?? []).map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
   ];
 }

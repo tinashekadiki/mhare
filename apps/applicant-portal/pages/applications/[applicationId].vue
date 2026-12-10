@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 // Author: Tinashe K
 import Swal from "sweetalert2";
@@ -121,6 +122,7 @@ const profileForm = reactive({
   disabilityStatusCode: "",
   specialNeeds: "",
   sponsorTypeCode: "",
+  staffSponsorship: null as StaffSponsorship | null,
   primaryEmail: "",
   primaryPhone: "",
   postalAddress: "",
@@ -154,6 +156,8 @@ const refereeForm = reactive({
   relationshipToApplicant: "",
   email: "",
   phoneNumber: "",
+  workPhoneNumber: "",
+  postalAddress: "",
   expectedVersion: 0,
 });
 const qualificationForm = reactive({
@@ -190,8 +194,6 @@ const documentForm = reactive<{ requirementCode: string; file: File | File[] | n
   requirementCode: "",
   file: null,
 });
-const oLevelGradeItems = ["A", "B", "C"];
-const aLevelGradeItems = ["A", "B", "C", "D", "E"];
 
 const isDraft = computed(() => workspace.value?.application.status === "DRAFT");
 // Admissions accepts a replacement for rejected evidence while a submitted application awaits review.
@@ -202,6 +204,11 @@ function canUploadEvidence(requirement: ApplicationDocumentRequirementState) {
   );
 }
 const allDocumentRequirements = computed(() => workspace.value?.documents.requirements ?? []);
+function employmentEvidence(employmentId: string) {
+  return allDocumentRequirements.value.find(
+    (row) => row.requirementCode === "EMPLOYMENT_RECORD_" + employmentId.toUpperCase(),
+  );
+}
 const reviewDocumentRequirements = computed(() =>
   expandDocumentEvidence(allDocumentRequirements.value),
 );
@@ -235,6 +242,14 @@ const workspaceSections = computed(() =>
 const activeSection = computed(
   () => workspaceSections.value.find((section) => section.code === activeSectionCode.value) ?? null,
 );
+const referenceProgress = computed(() => {
+  const referees = workspace.value?.referees ?? [];
+  return {
+    required: activeSection.value?.required ? Math.max(1, activeSection.value.minimumRecords) : 0,
+    invited: referees.filter((referee) => referee.invitationStatus !== "NOT_SENT").length,
+    received: referees.filter((referee) => referee.countsTowardsRequirement).length,
+  };
+});
 const activeSectionIndex = computed(() =>
   workspaceSections.value.findIndex((section) => section.code === activeSectionCode.value),
 );
@@ -774,6 +789,7 @@ function applyWorkspace(value: ApplicantApplicationWorkspace) {
     disabilityStatusCode: profile.disabilityStatusCode ?? "",
     specialNeeds: profile.specialNeeds ?? "",
     sponsorTypeCode: profile.sponsorTypeCode ?? "",
+    staffSponsorship: profile.staffSponsorship ?? null,
     primaryEmail: profile.primaryEmail,
     primaryPhone: profile.primaryPhone ?? "",
     postalAddress: profile.postalAddress ?? "",
@@ -1297,6 +1313,7 @@ function profileRequestBody() {
     disabilityStatusCode: nullableString(profileForm.disabilityStatusCode),
     specialNeeds: nullableString(profileForm.specialNeeds),
     sponsorTypeCode: nullableString(profileForm.sponsorTypeCode),
+    ...(profileForm.staffSponsorship && { staffSponsorship: profileForm.staffSponsorship }),
     primaryEmail: nullableString(profileForm.primaryEmail),
     primaryPhone: nullableString(profileForm.primaryPhone),
     postalAddress: nullableString(profileForm.postalAddress),
@@ -1367,6 +1384,8 @@ function openReferee(record?: ApplicantReferee) {
           title: record.title ?? "",
           positionTitle: record.positionTitle ?? "",
           phoneNumber: record.phoneNumber ?? "",
+          workPhoneNumber: record.workPhoneNumber ?? "",
+          postalAddress: record.postalAddress ?? "",
           expectedVersion: record.version,
         }
       : {
@@ -1378,6 +1397,8 @@ function openReferee(record?: ApplicantReferee) {
           relationshipToApplicant: "",
           email: "",
           phoneNumber: "",
+          workPhoneNumber: "",
+          postalAddress: "",
           expectedVersion: 0,
         },
   );
@@ -1703,7 +1724,9 @@ function focusInlineEditor(shouldFocus: boolean) {
 }
 
 function gradeItemsForQualificationLevel(level: string | null | undefined): string[] {
-  return level === "O_LEVEL" ? oLevelGradeItems : aLevelGradeItems;
+  const catalogue = qualificationReferences.value;
+  const values = level === "O_LEVEL" ? catalogue?.oLevelGrades : catalogue?.aLevelGrades;
+  return values?.map((value) => value.grade) ?? [];
 }
 
 async function saveInlineRecord(): Promise<boolean> {
@@ -2207,6 +2230,29 @@ function formatStatus(value: string) {
         class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8"
       >
         <aside class="min-w-0 lg:sticky lg:top-20 lg:self-start">
+          <EmhareChoiceChangeRequest
+            v-if="
+              [
+                'UNDER_REVIEW',
+                'ELIGIBLE',
+                'NOT_ELIGIBLE',
+                'UNDER_ACADEMIC_REVIEW',
+                'ADMITTED',
+                'REJECTED',
+                'OFFERED',
+                'ACCEPTED',
+                'CONVERTED',
+              ].includes(workspace.application.status)
+            "
+            :key="workspace.application.id"
+            :application-id="workspace.application.id"
+            @saved="loadWorkspace()"
+          />
+          <EmhareApplicationWithdrawal
+            :application="workspace.application"
+            applicant
+            @saved="loadWorkspace()"
+          />
           <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex items-center justify-between text-sm">
               <span class="font-semibold text-slate-700">Progress</span>
@@ -2474,6 +2520,10 @@ function formatStatus(value: string) {
                 </EmhareFormSection>
 
                 <EmhareFormSection title="Additional information">
+                  <EmhareStaffSponsorshipFields
+                    v-model="profileForm.staffSponsorship"
+                    :disabled="!isDraft"
+                  />
                   <EmhareFormField
                     v-model="profileForm.disabilityStatusCode"
                     type="select"
@@ -2486,7 +2536,6 @@ function formatStatus(value: string) {
                     :error="fieldErrors['Disability status']"
                   />
                   <EmhareFormField
-                    v-if="profileForm.disabilityStatusCode === 'DECLARED'"
                     v-model="profileForm.specialNeeds"
                     class="md:col-span-2"
                     type="textarea"
@@ -2705,6 +2754,21 @@ function formatStatus(value: string) {
                       <p class="text-sm text-muted">
                         {{ record.startedOn }} – {{ record.current ? "Current" : record.endedOn }}
                       </p>
+                      <EmhareEvidenceUploader
+                        v-if="isDraft && employmentEvidence(record.id)"
+                        :application-id="workspace.application.id"
+                        :document-type-code="employmentEvidence(record.id)!.requirementCode"
+                        label="Work experience document"
+                        :required="false"
+                        :existing-document-id="employmentEvidence(record.id)?.documentId"
+                        :existing-state="employmentEvidence(record.id)?.state"
+                        link-to-requirement
+                        @uploaded="loadWorkspace()"
+                      />
+                      <p v-else-if="employmentEvidence(record.id)?.fileName" class="mt-2 text-sm">
+                        {{ employmentEvidence(record.id)?.fileName }} ·
+                        {{ employmentEvidence(record.id)?.state }}
+                      </p>
                     </div>
                     <UButton
                       v-if="isDraft"
@@ -2719,6 +2783,16 @@ function formatStatus(value: string) {
             </div>
 
             <div v-else-if="activeSectionCode === 'REFEREES'" class="space-y-4">
+              <p aria-live="polite" class="text-sm">
+                <strong v-if="referenceProgress.required"
+                  >{{ referenceProgress.received }} of {{ referenceProgress.required }} required
+                  references received</strong
+                >
+                <strong v-else>{{ referenceProgress.received }} references received</strong>
+                <span class="ml-2 text-muted"
+                  >Invitations sent: {{ referenceProgress.invited }}</span
+                >
+              </p>
               <UButton
                 v-if="isDraft && !inlineEditor && activeSection?.repeatable"
                 label="Add another referee"
@@ -2732,7 +2806,11 @@ function formatStatus(value: string) {
                 embedded
                 v-if="isDraft && inlineEditor === 'referee'"
                 :title="editingId ? 'Edit referee' : 'Referee details'"
-                description="Saving sends a reference request to this email address."
+                :description="
+                  editingId
+                    ? 'Changing the email address sends a new invitation.'
+                    : 'Saving sends a reference request to this email address.'
+                "
                 :show-cancel="Boolean(editingId)"
                 :busy="working"
                 @cancel="openReferee()"
@@ -2789,19 +2867,29 @@ function formatStatus(value: string) {
                   <EmhareFormField
                     v-model="refereeForm.phoneNumber"
                     type="phone"
-                    label="Phone number"
-                    :error="fieldErrors['Phone number']"
+                    label="Mobile number"
+                  />
+                  <EmhareFormField
+                    v-model="refereeForm.workPhoneNumber"
+                    type="phone"
+                    label="Work telephone"
+                  />
+                  <EmhareFormField
+                    v-model="refereeForm.postalAddress"
+                    class="md:col-span-2"
+                    type="textarea"
+                    label="Postal address"
                   />
                 </div>
               </EmhareInlineRecordForm>
               <h2
-                v-if="workspace.referees.length && (!isDraft || activeSection?.repeatable)"
+                v-if="workspace.referees.length"
                 class="pt-2 text-base font-semibold text-highlighted"
               >
                 Saved referees
               </h2>
               <EmharePaginatedCollection
-                v-if="workspace.referees.length && (!isDraft || activeSection?.repeatable)"
+                v-if="workspace.referees.length"
                 :items="workspace.referees"
                 :show-pagination="workspace.referees.length > 5"
                 :initial-page-size="5"
@@ -2817,6 +2905,27 @@ function formatStatus(value: string) {
                       <p class="font-medium">{{ record.fullName }}</p>
                       <p class="text-sm text-muted">
                         {{ record.organisation }} · {{ record.email }}
+                      </p>
+                      <p
+                        v-if="record.verificationStatus === 'REJECTED'"
+                        class="mt-1 font-medium text-error"
+                      >
+                        A replacement reference is required. Send a fresh invitation or nominate
+                        another referee.
+                      </p>
+                      <p
+                        v-else-if="
+                          record.invitationStatus === 'EXPIRED' ||
+                          record.invitationStatus === 'REVOKED' ||
+                          (record.invitationStatus === 'SUBMITTED' &&
+                            record.countsTowardsRequirement === false)
+                        "
+                        class="mt-1 text-sm text-warning"
+                      >
+                        Send a fresh invitation or nominate another referee.
+                      </p>
+                      <p v-else-if="record.verificationStatus === 'VERIFIED'" class="mt-1 text-sm">
+                        Reference verified
                       </p>
                       <p v-if="record.invitedAt" class="mt-1 text-xs text-muted">
                         {{
@@ -2844,7 +2953,12 @@ function formatStatus(value: string) {
                         "
                       />
                       <UButton
-                        v-if="isDraft && record.invitationStatus !== 'SUBMITTED'"
+                        v-if="
+                          isDraft &&
+                          (record.invitationStatus !== 'SUBMITTED' ||
+                            record.verificationStatus === 'REJECTED' ||
+                            record.countsTowardsRequirement === false)
+                        "
                         icon="i-lucide-send"
                         :label="
                           record.invitationStatus === 'NOT_SENT' ? 'Send invitation' : 'Resend'
@@ -2861,6 +2975,13 @@ function formatStatus(value: string) {
                         color="neutral"
                         variant="ghost"
                         @click="openReferee(record)"
+                      />
+                      <UButton
+                        v-if="isDraft"
+                        label="Withdraw nomination"
+                        color="error"
+                        variant="ghost"
+                        @click="removeRecord('referees', record.id, record.version)"
                       />
                     </div>
                   </div>
@@ -2998,6 +3119,13 @@ function formatStatus(value: string) {
             </div>
 
             <div v-else-if="activeSectionCode === 'QUALIFICATIONS'" class="space-y-5">
+              <EmhareSchoolAttendance
+                :application-id="applicationId"
+                :schools="workspace.schoolsAttended ?? []"
+                :countries="countries"
+                :read-only="!isDraft"
+                @saved="loadWorkspace()"
+              />
               <UButton
                 v-if="isDraft && !inlineEditor && activeSection?.repeatable"
                 label="Add another qualification"
@@ -3246,6 +3374,8 @@ function formatStatus(value: string) {
                             >Grade {{ result.grade
                             }}<template v-if="result.points != null">
                               · {{ result.points }} points</template
+                            ><template v-else-if="result.pointsExclusionReason">
+                              · {{ result.pointsExclusionReason }}</template
                             ></span
                           >
                         </div>
@@ -3420,14 +3550,22 @@ function formatStatus(value: string) {
                   description="Finance must confirm the exchange rate for this payment before you can submit."
                 />
 
-                <UAlert
-                  v-if="workspace.application.paymentClearanceStatus === 'PAID'"
-                  color="success"
-                  variant="soft"
-                  icon="i-lucide-circle-check"
-                  title="Application fee confirmed"
-                  description="Your application fee has been paid."
-                />
+                <template
+                  v-if="
+                    workspace.application.payment?.status === 'PAID' ||
+                    workspace.application.paymentClearanceStatus === 'PAID'
+                  "
+                >
+                  <UAlert
+                    v-if="workspace.application.paymentClearanceStatus === 'PAID'"
+                    color="success"
+                    variant="soft"
+                    icon="i-lucide-circle-check"
+                    title="Application fee confirmed"
+                    description="Your application fee has been paid."
+                  />
+                  <EmhareApplicationReceipt :application-id="applicationId" />
+                </template>
 
                 <template v-else>
                   <section
@@ -3546,6 +3684,23 @@ function formatStatus(value: string) {
                       </div>
                     </div>
                   </section>
+
+                  <EmhareEcoCashPayment
+                    v-if="
+                      !paymentCheckoutOpen &&
+                      paymentOptions?.ecoCash &&
+                      (paymentOptions.ecoCash.available || paymentOptions.ecoCash.state)
+                    "
+                    :key="applicationId"
+                    :application-id="applicationId"
+                    :initial-status="paymentOptions.ecoCash"
+                    :amount-label="
+                      workspace.application.payment?.currencyCode +
+                      ' ' +
+                      workspace.application.payment?.amountDue
+                    "
+                    @confirmed="loadWorkspace()"
+                  />
 
                   <div
                     v-if="!paymentCheckoutOpen"
@@ -3719,6 +3874,11 @@ function formatStatus(value: string) {
                   <EmhareReviewField label="Middle names" :value="workspace.profile.middleNames" />
                   <EmhareReviewField label="Last name" :value="workspace.profile.lastName" />
                   <EmhareReviewField
+                    v-if="workspace.application.ageAtApplication != null"
+                    :label="`Age on ${formatReviewDate(workspace.application.applicationDate ?? null)}`"
+                    :value="String(workspace.application.ageAtApplication)"
+                  />
+                  <EmhareReviewField
                     label="Date of birth"
                     :value="formatReviewDate(workspace.profile.dateOfBirth)"
                   />
@@ -3765,6 +3925,36 @@ function formatStatus(value: string) {
                         ? formatStatus(workspace.profile.sponsorTypeCode)
                         : null
                     "
+                  />
+                  <EmhareReviewField
+                    label="University staff member"
+                    :value="
+                      workspace.profile.staffSponsorship?.staffMember == null
+                        ? null
+                        : workspace.profile.staffSponsorship.staffMember
+                          ? 'Yes'
+                          : 'No'
+                    "
+                  />
+                  <EmhareReviewField
+                    label="Staff dependant"
+                    :value="
+                      workspace.profile.staffSponsorship?.staffDependant == null
+                        ? null
+                        : workspace.profile.staffSponsorship.staffDependant
+                          ? 'Yes'
+                          : 'No'
+                    "
+                  />
+                  <EmhareReviewField
+                    v-if="workspace.profile.staffSponsorship?.employeeNumber"
+                    label="Staff employment code number"
+                    :value="workspace.profile.staffSponsorship.employeeNumber"
+                  />
+                  <EmhareReviewField
+                    v-if="workspace.profile.staffSponsorship?.relationship"
+                    label="Relationship to the staff member"
+                    :value="workspace.profile.staffSponsorship.relationship"
                   />
                   <EmhareReviewField label="Email" :value="workspace.profile.primaryEmail" />
                   <EmhareReviewField label="Phone number" :value="workspace.profile.primaryPhone" />
@@ -3988,7 +4178,9 @@ function formatStatus(value: string) {
                       :value="formatStatus(record.verificationStatus)"
                     />
                     <EmhareReviewField label="Email" :value="record.email" />
-                    <EmhareReviewField label="Phone number" :value="record.phoneNumber" />
+                    <EmhareReviewField label="Mobile number" :value="record.phoneNumber" />
+                    <EmhareReviewField label="Work telephone" :value="record.workPhoneNumber" />
+                    <EmhareReviewField label="Postal address" :value="record.postalAddress" wide />
                   </dl>
                 </div>
               </section>
@@ -4063,7 +4255,7 @@ function formatStatus(value: string) {
                             >Principal</span
                           ></span
                         ><span>{{ result.grade }}</span
-                        ><span>{{ result.points ?? "—" }}</span>
+                        ><span>{{ result.pointsExclusionReason ?? result.points ?? "—" }}</span>
                       </div>
                       <p
                         v-if="!sitting.results.length"

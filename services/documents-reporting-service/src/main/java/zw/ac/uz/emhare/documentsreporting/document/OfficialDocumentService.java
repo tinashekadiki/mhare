@@ -97,6 +97,12 @@ public class OfficialDocumentService {
   public DocumentDownload applicantOfferDownload(
       UUID documentId, UUID applicantUserId, String disposition) {
     GeneratedDocument document = requireDocument(documentId);
+    if (document.getDocumentType() == GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT) {
+      if (applicantUserId == null || !applicantUserId.equals(document.getOwnerUserId()))
+        throw new org.springframework.security.access.AccessDeniedException(
+            "This receipt belongs to another applicant.");
+      return download(document, disposition);
+    }
     var currentPublication =
         publishedOfferLetterRepository
             .findByGeneratedDocumentIdAndCurrentPublicationTrue(documentId)
@@ -157,7 +163,12 @@ public class OfficialDocumentService {
     String subjectNumber;
     String decisionCode;
     String decisionLabel;
-    if (document.getDocumentType() == GeneratedDocument.DocumentType.STUDENT_ID_CARD) {
+    if (document.getDocumentType() == GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT) {
+      var receipt = document.getReceiptSnapshot();
+      subjectNumber = receipt.paymentReference();
+      decisionCode = receipt.providerCode();
+      decisionLabel = "Application fee receipt";
+    } else if (document.getDocumentType() == GeneratedDocument.DocumentType.STUDENT_ID_CARD) {
       subjectNumber = document.getStudentNumber();
       decisionCode = document.getProgrammeCode();
       decisionLabel = document.getProgrammeName();

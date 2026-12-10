@@ -1,75 +1,84 @@
 <script setup lang="ts">
-import type { AdmissionsReportDefinition } from '@emhare/portal-shell/types/admissions'
+import type { AdmissionsReportDefinition } from "@emhare/portal-shell/types/admissions";
 
-defineOptions({ name: 'AdmissionsReportsCataloguePage' })
-definePageMeta({ layout: 'dashboard' })
+defineOptions({ name: "AdmissionsReportsCataloguePage" });
+definePageMeta({ layout: "dashboard" });
 
-type ReportCode = AdmissionsReportDefinition['code']
+type ReportCode = AdmissionsReportDefinition["code"];
 
-const api = useEmhareApi()
-const loading = ref(true)
-const errorMessage = ref('')
-const reportCatalogue = ref<AdmissionsReportDefinition[]>([])
+const api = useEmhareApi();
+const auth = useEmhareAuth();
+const loading = ref(true);
+const errorMessage = ref("");
+const reportCatalogue = ref<AdmissionsReportDefinition[]>([]);
 
 const reportIcons: Record<ReportCode, string> = {
-  APPLICATION_DEMAND: 'i-lucide-chart-no-axes-combined',
-  EXECUTIVE_STATISTICS: 'i-lucide-chart-column-big',
-  APPLICANT_REGISTERS: 'i-lucide-rows-3',
-  SPECIAL_CATEGORY_REGISTERS: 'i-lucide-accessibility',
-  SELECTION_SCHEDULES: 'i-lucide-clipboard-check',
-  INTAKE_MOVEMENTS: 'i-lucide-arrow-left-right',
-  ADMISSIONS_ANALYSIS: 'i-lucide-chart-spline',
-  OFFER_LETTERS: 'i-lucide-mails'
-}
+  APPLICATION_DEMAND: "i-lucide-chart-no-axes-combined",
+  EXECUTIVE_STATISTICS: "i-lucide-chart-column-big",
+  APPLICANT_REGISTERS: "i-lucide-rows-3",
+  SPECIAL_CATEGORY_REGISTERS: "i-lucide-accessibility",
+  SELECTION_SCHEDULES: "i-lucide-clipboard-check",
+  INTAKE_MOVEMENTS: "i-lucide-arrow-left-right",
+  ADMISSIONS_ANALYSIS: "i-lucide-chart-spline",
+  OFFER_LETTERS: "i-lucide-mails",
+};
 
 const formatLabels: Record<string, string> = {
-  SCREEN: 'Screen',
-  BAR_CHART: 'Bar chart',
-  GRAPH: 'Graph',
-  XLSX: 'Excel',
-  PDF: 'PDF',
-  EMAIL: 'Email'
-}
+  SCREEN: "Screen",
+  BAR_CHART: "Bar chart",
+  GRAPH: "Graph",
+  XLSX: "Excel",
+  PDF: "PDF",
+  EMAIL: "Email",
+};
 
-const formatColors: Record<string, 'neutral' | 'info' | 'success' | 'error' | 'secondary'> = {
-  SCREEN: 'neutral',
-  BAR_CHART: 'info',
-  GRAPH: 'info',
-  XLSX: 'success',
-  PDF: 'error',
-  EMAIL: 'secondary'
-}
+const formatColors: Record<string, "neutral" | "info" | "success" | "error" | "secondary"> = {
+  SCREEN: "neutral",
+  BAR_CHART: "info",
+  GRAPH: "info",
+  XLSX: "success",
+  PDF: "error",
+  EMAIL: "secondary",
+};
 
-onMounted(loadCatalogue)
+onMounted(loadCatalogue);
 
 async function loadCatalogue() {
-  loading.value = true
-  errorMessage.value = ''
+  loading.value = true;
+  errorMessage.value = "";
   try {
-    reportCatalogue.value = await api.request<AdmissionsReportDefinition[]>('/api/admissions/reports/catalogue')
+    reportCatalogue.value = await api.request<AdmissionsReportDefinition[]>(
+      "/api/admissions/reports/catalogue",
+    );
   } catch (error) {
-    reportCatalogue.value = []
-    errorMessage.value = api.errorMessage(error, 'The admissions report catalogue could not be loaded.')
+    reportCatalogue.value = [];
+    errorMessage.value = api.errorMessage(
+      error,
+      "The admissions report catalogue could not be loaded.",
+    );
   } finally {
-    loading.value = false
+    loading.value = false;
   }
 }
 
+function opensOfferWorkspace(reportCode: ReportCode) {
+  return reportCode === "OFFER_LETTERS" && auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW");
+}
 function reportPath(reportCode: ReportCode) {
-  if (reportCode === 'OFFER_LETTERS') return '/operations/admissions-offers'
-  return `/operations/admissions-reports/${reportCode.toLowerCase().replaceAll('_', '-')}`
+  if (opensOfferWorkspace(reportCode)) return "/operations/admissions-offers";
+  return `/operations/admissions-reports/${reportCode.toLowerCase().replaceAll("_", "-")}`;
 }
 
 function reportActionLabel(reportCode: ReportCode) {
-  return reportCode === 'OFFER_LETTERS' ? 'Open offer-letter workspace' : 'Open report'
+  return opensOfferWorkspace(reportCode) ? "Open offer-letter workspace" : "Open report";
 }
 
 function formatLabel(format: string) {
-  return formatLabels[format] ?? format
+  return formatLabels[format] ?? format;
 }
 
 function formatColor(format: string) {
-  return formatColors[format] ?? 'neutral'
+  return formatColors[format] ?? "neutral";
 }
 </script>
 
@@ -104,7 +113,11 @@ function formatColor(format: string) {
           </template>
         </UAlert>
 
-        <UPageGrid v-if="loading" aria-label="Loading admissions report catalogue" class="gap-4 xl:grid-cols-3">
+        <UPageGrid
+          v-if="loading"
+          aria-label="Loading admissions report catalogue"
+          class="gap-4 xl:grid-cols-3"
+        >
           <USkeleton v-for="index in 6" :key="index" class="h-72 rounded-lg" />
         </UPageGrid>
 
@@ -129,7 +142,7 @@ function formatColor(format: string) {
               leadingIcon: 'size-5 text-toned',
               title: 'text-lg leading-snug',
               description: 'mt-2 text-sm leading-5 text-muted',
-              footer: 'mt-auto border-t border-muted pt-3'
+              footer: 'mt-auto border-t border-muted pt-3',
             }"
           >
             <template #header>
@@ -154,8 +167,15 @@ function formatColor(format: string) {
               </div>
               <USeparator class="my-4" />
               <ul class="space-y-2 text-sm text-muted">
-                <li v-for="variant in reportDefinition.variants.slice(0, 3)" :key="variant" class="flex items-start gap-2">
-                  <span class="mt-2 size-1.5 shrink-0 rounded-full bg-accented" aria-hidden="true" />
+                <li
+                  v-for="variant in reportDefinition.variants.slice(0, 3)"
+                  :key="variant"
+                  class="flex items-start gap-2"
+                >
+                  <span
+                    class="mt-2 size-1.5 shrink-0 rounded-full bg-accented"
+                    aria-hidden="true"
+                  />
                   <span class="leading-5">{{ variant }}</span>
                 </li>
                 <li v-if="reportDefinition.variants.length > 3" class="pl-3.5 text-xs text-dimmed">
@@ -168,7 +188,11 @@ function formatColor(format: string) {
               <UButton
                 :to="reportPath(reportDefinition.code)"
                 :label="reportActionLabel(reportDefinition.code)"
-                :icon="reportDefinition.code === 'OFFER_LETTERS' ? 'i-lucide-mails' : 'i-lucide-arrow-up-right'"
+                :icon="
+                  reportDefinition.code === 'OFFER_LETTERS'
+                    ? 'i-lucide-mails'
+                    : 'i-lucide-arrow-up-right'
+                "
                 trailing
                 block
                 color="primary"

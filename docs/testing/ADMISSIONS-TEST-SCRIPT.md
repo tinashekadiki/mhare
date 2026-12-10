@@ -4,17 +4,20 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Version: 1.0 (1 December 2026)
+Version: 1.3 (8 December 2026)
 
 ## Revision history
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.3 | 8 Dec 2026 | Tinashe K | Added applicant payment and receipt, choice amendment and historical student identity scenarios. |
+| 1.2 | 7 Dec 2026 | Tinashe K | Added role boundaries, research cases, school and staff declarations, route readiness, postal dispatch and confidential reference checks. |
+| 1.1 | 7 Dec 2026 | Tinashe K | Check that a pending bank transfer blocks submission, confirm it as Finance, then submit as the applicant. Clarified fee activation permissions. |
 | 1.0 | 1 Dec 2026 | Tinashe D | First edition: admissions end to end, staff accounts with email as username, assignable permissions (ADR-0023), menu and dashboard access. |
 
 ## How to use this script
 
-There are **69 tests in 12 phases**. Run them **in order**: each test lists what it depends on in *Depends on*, and a later phase uses records created by an earlier one.
+There are **89 tests in 12 phases**. Run them **in order**: each test lists what it depends on in *Depends on*, and a later phase uses records created by an earlier one.
 
 For every test:
 
@@ -70,7 +73,7 @@ Create the staff accounts in **P1** and **P3-03**; applicants register themselve
 | [P2](#p2--assignable-permissions-roles-and-access) | Assignable permissions (Roles and access) | P0, P1 |
 | [P3](#p3--configuration-for-an-intake) | Configuration for an intake | P0, P1 |
 | [P4](#p4--applying-applicant-portal) | Applying (applicant portal) | P3 |
-| [P5](#p5--confirming-the-application-fee-finance) | Confirming the application fee (Finance) | P4 |
+| [P5](#p5--confirming-the-application-fee-finance) | Finance clearance, followed by applicant submission (P4-08) | P4-07 |
 | [P6](#p6--verification-and-eligibility-admissions-officer) | Verification and eligibility (Admissions officer) | P5 |
 | [P7](#p7--academic-recommendation-faculty-reviewer) | Academic recommendation (faculty reviewer) | P6 |
 | [P8](#p8--decision-offer-letter-and-publication-admissions-officer) | Decision, offer letter and publication (Admissions officer) | P7 |
@@ -81,7 +84,7 @@ Create the staff accounts in **P1** and **P3-03**; applicants register themselve
 ```mermaid
 flowchart LR
   P0[P0 Start] --> P1[P1 Staff accounts] --> P2[P2 Permissions]
-  P1 --> P3[P3 Configuration] --> P4[P4 Apply] --> P5[P5 Payment] --> P6[P6 Verify] --> P7[P7 Recommend] --> P8[P8 Offer] --> P9[P9 Accept → student]
+  P1 --> P3[P3 Configuration] --> P4[P4 Draft and upload proof] --> P5[P5 Finance confirms, then applicant submits in P4-08] --> P6[P6 Verify] --> P7[P7 Recommend] --> P8[P8 Offer] --> P9[P9 Accept → student]
   P3 --> P10[P10 Alternative paths]
   P9 --> P11[P11 Access checks]
 ```
@@ -140,18 +143,18 @@ Everything an applicant needs exists and is active. Follow the user manual secti
 | P3-05 | P0-02 | System admin (`smtp@admin.uz.ac.zw`) | Programme levels and types (A.6): UG; BSC and BACC. | Listed and active. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-06 | P3-02 | System admin (`smtp@admin.uz.ac.zw`) | Modules (A.7): CS101, MATH101, ACC101; **Activate** each. | Each module shows **Active**. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-07 | P3-06 | System admin (`smtp@admin.uz.ac.zw`) | Programmes and curriculum (A.8): BSCCS, BSMAT, BACC; curriculum 2026.1 with the module; **Approve curriculum**; **Activate** programme. | All three programmes **ACTIVE** with an approved curriculum. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P3-08 | P1-04 | System admin (`smtp@admin.uz.ac.zw`) | Application fee (A.9): Finance → Fee catalogue → Configure application fee: `UG-APPLICATION-LOCAL`, UG, Local, USD 20. Save draft. | Draft saved. The admin who drafted it does **not** get an activate option that succeeds (four-eyes). | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P3-08 | P1-04 | System admin (`smtp@admin.uz.ac.zw`) | Application fee (A.9): Finance → Fee catalogue → Configure application fee: `UG-APPLICATION-LOCAL`, UG, Local, USD 20. Save draft. | Draft saved. The fee remains in draft for the separate Finance checker used in P3-09. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-09 | P3-08 | Finance officer | Sign in as the Finance officer → Fee catalogue → **Verify and activate** the UG fee. | Fee becomes **ACTIVE**. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-10 | P3-09 | Admissions officer | Admissions → **Application types** (officer account). | The page loads (no *Application types unavailable* / 403). Types are listed; the fee column shows e.g. `USD 20.00 · UG · ACTIVE · LOCAL` for UNDERGRAD. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-11 | P3-10 | Admissions officer | **New application type** (do not save): look at the form. | Code and Name inputs are level (the Code hint is under its input). The Fee structure list shows code, name **and amount**. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-12 | P3-09 | System admin (`smtp@admin.uz.ac.zw`) | Application route (A.10): link UNDERGRAD to `UG-APPLICATION-LOCAL`; Configure: programmes BSCCS, BSMAT, BACC; documents NATIONAL_ID, BIRTH_CERTIFICATE, PASSPORT; save with reason; **Activate application route**. | UNDERGRAD shows **Active** with the fee linked. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-13 | P3-07 | System admin (`smtp@admin.uz.ac.zw`) | Programme requirements (A.11): BSCCS 8 pts (A Level Maths ≥ C), BSMAT 10 pts (Maths ≥ B), BACC 6 pts; **Approve requirements** for each. | Each programme has an **Approved** requirement set. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P3-14 | P3-12, P3-13 | System admin (`smtp@admin.uz.ac.zw`) | Intake (A.12): `DEC-2026`, window covering today, 3 choices, UG, route UNDERGRAD, quotas 100 each; **Open intake**. | Intake shows **OPEN** with today inside the application window. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P3-14 | P3-12, P3-13 | System admin (`smtp@admin.uz.ac.zw`) | Intake (A.12): `DEC-2026`, window covering today, 3 choices, UG, published route UNDERGRAD, capacity 100 for BSCCS and BSMAT and zero for BACC; **Open intake**. | Intake shows **OPEN** with today inside the application window. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P3-15 | P3-14 | System admin (`smtp@admin.uz.ac.zw`) | Run the manual's A.13 checklist. | Every item is ticked. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P4 — Applying (applicant portal)
 
-An applicant can register, complete every section, pay and submit. Applicant portal: http://localhost:3001.
+An applicant can register, complete the draft and upload payment evidence. Run P5-01 before returning as the applicant for P4-08. Applicant portal: http://localhost:3001.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
@@ -161,16 +164,16 @@ An applicant can register, complete every section, pay and submit. Applicant por
 | P4-04 | P4-03 | Applicant 1 (Tendai) | Next of kin: first try without a phone number, then complete it. | Missing phone is highlighted and not saved; after completing, it saves. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-05 | P4-04 | Applicant 1 (Tendai) | Qualifications: O Level (English, Maths) and A Level Maths A, Physics B, Chemistry B (principal subjects). | Both sittings saved. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-06 | P4-05 | Applicant 1 (Tendai) | Programme choices: BSCCS, BSMAT, BACC in that order. | Choices saved in that order. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P4-07 | P4-06 | Applicant 1 (Tendai) | Application fee: note the payment reference; upload a deposit slip as proof of payment. | Reference such as `EMH-PAY-…` shown; proof shows as uploaded. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P4-08 | P4-07 | Applicant 1 (Tendai) | Review → **Accept declaration** → **Submit application** → confirm. | Status *Submitted*; the application can no longer be edited; a *submitted* email arrives. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P4-07 | P4-06 | Applicant 1 (Tendai) | Application fee: note the payment reference; upload a deposit slip as proof of payment. | The payment reference and uploaded proof are visible. While Finance confirmation is pending, submission stays blocked and the case stays in draft. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P5 — Confirming the application fee (Finance)
 
-Finance confirms the bank payment so Admissions can continue.
+Finance confirms the bank payment. The applicant then submits their completed application.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P5-01 | P4-08 | Finance officer + Technical admin | There is no screen for this yet (open issue O-1). The technical admin calls `POST /api/finance/application-payment-references/reconciled-payments` signed in as the Finance officer, with the application id, BANK_TRANSFER, the slip reference, 20 USD and the paid date (see manual Part C). | Response shows `"status": "PAID"` and `"workflowCleared": true`. The applicant receives *Payment confirmed*. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P5-01 | P4-07 | Finance officer | Find the Finance reference in **Finance → Application fee payments**. Compare proof with the bank statement, enter its transaction reference, amount, currency and posting time, then confirm the payment. Repeat as a payment-reference reader. | The matched USD fee is paid and cleared. The reader can inspect the reference and has no confirmation action. Check delivery of the applicant notification. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P4-08 | P5-01 | Applicant 1 (Tendai) | Refresh the case, check the cleared fee, accept the declaration and submit. | The status becomes *Submitted*. The applicant receives the submission notification and the case enters verification. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P6 — Verification and eligibility (Admissions officer)
 
@@ -178,7 +181,7 @@ The officer checks evidence; eligibility then runs by itself.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P6-01 | P5-01 | Admissions officer | Admissions → **Admissions workflow**; open Applicant 1's case. | The case shows the current action *Verification* and the workflow timeline. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P6-01 | P4-08 | Admissions officer | Admissions → **Admissions workflow**; open Applicant 1's case. | The case shows the current action *Verification* and the workflow timeline. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-02 | P6-01 | Admissions officer | Academic evidence: **Verify qualification** for both sittings with a note. | Both sittings show Verified. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-03 | P6-02 | Admissions officer | Documents: preview and **Verify** the National ID; **Reject** the Birth Certificate with a reason. | ID Verified. Birth Certificate Rejected; the applicant gets an email with the reason. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-04 | P6-03 | Applicant 1 (Tendai) | Open the application; replace the rejected Birth Certificate. | The reason is shown under the document; the replacement uploads; other fields stay locked. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
@@ -221,7 +224,7 @@ The less common routes behave as designed. Uses Applicant 2.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P10-01 | P3-15 | Applicant 2 (Chipo) | Apply with A Level Maths C, Physics C, Chemistry D (8 pts); choices BSMAT then BSCCS; submit; Finance confirms (P5-01); officer verifies all evidence. | BSMAT is **Ineligible** (points and Maths grade shown); the case moves to BSCCS for academic review. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P10-01 | P3-15 | Applicant 2 (Chipo) | Apply with A Level Maths C, Physics C, Chemistry D (8 pts); choices BSMAT then BSCCS. Finance confirms the payment as in P5-01, the applicant submits as in P4-08 and the officer verifies all evidence. | BSMAT is **Ineligible** (points and Maths grade shown); the case moves to BSCCS for academic review. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-02 | P10-01 | Academic reviewer – Science | Recommend admission for BSCCS. | Recorded. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-03 | P10-02 | Admissions officer | Admit, save terms, generate and publish the offer. | Offer published. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-04 | P10-03 | Applicant 2 (Chipo) | **Decline** the offer with a note. | Response recorded permanently; no student record is created; the place is released. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
@@ -239,13 +242,41 @@ Nobody sees menus or data they should not; nothing shows a 403 to a normal user.
 | P11-04 | P4-01 | Applicant 1 (Tendai) | Open http://localhost:3100 with the applicant account. | The admin portal does not give the applicant operational access. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P11-05 | P0-02 | System admin (`smtp@admin.uz.ac.zw`) | Core and Identity → Core Identity → Users → create a user, then open My profile as that user. | Username equals the email; profile shows the assigned role. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
+### Legacy role and data checks
+
+Use dedicated accounts with only the grants specified in manual A.3. Record the actual user, assignment, application or report, observed result and evidence for each check.
+
+| ID | Who | Exercise | Expected result | Result |
+| --- | --- | --- | --- | --- |
+| P11-06 | Confirmation clerk | Inspect a submitted case, verify a sitting and its document, then try to correct the applicant profile or record a final decision. | Verification records the operator and outcome. The other actions are denied. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-07 | Research-only clerk | Search for a research and an undergraduate case. Open each directly and try to verify its attached file and sitting. Change the route classification after the research draft was created and repeat. | Only the case originally classified as research can be opened and verified. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-08 | Summary reader | Open the assigned demand report. Request the named applicant register, an export and a case directly. Add the export permission and retry both reports. | Only the assigned summary opens. The additional permission enables its export alone. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-09 | Applicant and Admissions reviewer | Record two schools, one without an exam, and two A Level attempts for the same subject. Add a second programme choice. Inspect the case, counted points and school analysis. | The later grade counts, both attempts remain visible and each school counts the applicant once. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-10 | Applicant and special-category register reader | Record a staff member and a staff dependant on different cases. Declare support needs independently of disability. | Only the dependant appears on the dependency register. The saved support needs are visible on the authorised case. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-11 | Intake opener and Finance | Try opening an intake with an unmapped programme, then with a priced route missing one category's fee. Correct setup, retain an existing category quota and open again. | The first two attempts leave the intake unopened and identify the missing setup. The final attempt succeeds and preserves unrelated quotas. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-12 | Dispatch clerk and applicant | Open a published offer. Record its posting time, address and tracking reference. Retry the same request. Reopen the case and inspect the applicant portal. | One entry identifies the operator and original letter. Email status and the applicant’s response retain their previous values. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-13 | Applicant, nominated referee, reference reviewer and case reader | Use a route requiring a letter. Attempt to submit the reference without a file. Upload a test letter from the invitation, submit it, reject the response with a reason, send a fresh invitation and verify the replacement. Withdraw a different completed nomination. | Only a current qualifying response counts. The reviewer can open the letter. The applicant and ordinary case reader cannot open it or see confidential comments. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-14 | Assisted-entry clerk and applicant | Enter profile details, a qualification with a failing grade and ranked choices on an applicant-owned draft. Record the source. Try the same actions on a submitted case. | The draft keeps its owner, grade and ranked entry preferences. Its history identifies the clerk and source. The submitted case refuses draft entry. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-15 | Applicant and Admissions verifier | Save two employers. Attach and verify a different document for each. Open another application owned by the same applicant. | The verifier sees each file against its employer and case. The second application has its own evidence slots. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-16 | Admissions offer officer and applicant | Publish a letter with two conditions and a due date. Accept the offer. Verify one condition with evidence and waive the other with authority. | The applicant sees the conditions. Conversion waits for the last required decision and is requested once. The record identifies each reviewer, decision and date. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-17 | Applicant, withdrawal clerk and academic reviewer | Request withdrawal during academic review. Locate it in the clerk’s queue, record the authority and retry the decision. | The case is withdrawn, the academic task closes and the place is released once. History preserves the request and the decision. One notification per channel is queued. A clerk without the duty or case scope cannot record the decision. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-18 | Finance and applicant | On an approved sandbox wallet, start a payment, refresh the application and check the original attempt. Exercise a business decline, a timeout and conflicting transaction evidence. Repeat an accepted confirmation. | A definitive decline permits a new attempt. Ambiguous or conflicting evidence stays open for enquiry. A confirmed charge produces one Finance payment. A missing ZWG rate keeps clearance pending. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-19 | Applicant, Finance and Documents | Download the official receipt after a reconciled payment, repeat the download and try the same document from a different applicant account. Verify the stored receipt number, transaction currency, amount and reference against Finance. | The owner retrieves the same stored PDF. Access from the other account is denied. An older pending receipt can be generated against its original number. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-20 | Intake administrator, applicant and choice reviewer | Configure a choice-change period. Request a new preference order during that period, inspect the previous and proposed sets and approve once. Repeat after the period closes and after an admission decision. | Only a confirmed, undecided case can request changes in the period. Approval preserves both sets, closes the earlier review and rechecks eligibility. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-21 | Registry operator | Verify a returning applicant against their original permanent registration number. Try an unrelated identity and an active conflicting programme first. Repeat the correct verification after provisioning. | Unresolved cases remain in the Registry queue. A verified return reuses the student and Finance account. The new offer has one enrolment and portal provisioning record. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-22 | Criteria preparer and approver | Copy an approved set within the same route and owning unit. Change one local minimum and add a weighted subject. Try an out-of-unit source. Inspect the schedule for an applicant missing the weighted subject. | The source remains linked and the changes can be inspected before independent approval. The out-of-unit source is refused. The reporting weight affects the score without adding a compulsory pass. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-23 | Correction requester, approver and applicant | Request a correction to an erroneous decision, attempt ordinary self-approval and have an independent approver review it. Repeat the decision. Try a converted case. | The original stage, evidence, operators and time remain visible. A pre-handoff case reopens once. A converted case stays pending Registry. Only the applicant can respond to a replacement offer. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-24 | Intake movement officer and Registry | Select a fee-free undecided case and a case already handed to Registry. Move both to an open eligible intake and repeat the request. Inspect each applicant’s record, original preferences, notification and intake movement report. | Each case receives its own result. The eligible case keeps its original application number, reopens for fresh preferences and records one move. The Registry case keeps its existing enrolment. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-25 | Registry and Finance correction reviewers | Open **Admission correction reviews** with each duty separately. Verify a completed conversion against the original offer. Choose an applied Registry change or record why none is required. Then have Finance verify a posted correction or confirm the existing account with evidence. Retry the last decision. | Each duty sees its own queue. An unrelated student, offer, missing record or unposted correction is refused. Both confirmations, reasons and operators are retained. The case closes once and the applicant is notified. | ☐ Pass ☐ Fail ☐ Blocked |
+| P11-26 | Applicant and Admissions verifier | Save mobile, work telephone and postal address. Try using the first nominee’s work telephone as another nominee’s mobile. On a draft requiring letters, resend the invitation. Submit the response with a PDF from the new link. Withdraw that nomination and nominate the same contact again. Check the applicant’s count at each step. | Duplicate numbers are refused across current nominees. The verifier sees the saved contact details. The applicant sees the count move from zero to one and back to zero on withdrawal, without seeing the letter. Re-nomination issues a fresh invitation. The old response stays in history. | ☐ Pass ☐ Fail ☐ Blocked |
+
 ## Known limitations during this test cycle
 
 Don't log these as new defects; note the ID instead.
 
 | ID | Limitation | Affects |
 |---|---|---|
-| O-1 | No screen to confirm a bank-transfer application fee; a technical admin uses the API. | P5-01 |
+| O-1 | The local Finance workspace supports reconciled bank payments. Verify the operator’s access and the institution’s evidence-checking procedure at acceptance. | P5-01 |
 | O-6 | Offer terms must be saved before the letter can be generated. | P8-02 |
 | KC-1 | Keycloak role projection on `egate.uz.ac.zw` is not yet configured (ADR-0023 checklist). Access still works because services ask Core directly; tokens just don't carry role codes yet. | — |
 | P-1 | Permission changes take up to **30 seconds** to apply (cache). Refresh after waiting. | P2-04, P2-08 |

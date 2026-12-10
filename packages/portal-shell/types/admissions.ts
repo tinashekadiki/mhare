@@ -34,6 +34,12 @@ export type AdmissionsApplicationSummary = {
   applicationNumber: string;
   applicantNumber: string;
   applicantName: string;
+  applicationDate?: string | null;
+  ageAtApplication?: number | null;
+  researchCase?: boolean;
+  withdrawalRequestedAt?: string | null;
+  withdrawalRequestReason?: string | null;
+  withdrawnAt?: string | null;
   intakeId: string;
   intakeCode: string;
   applicationTypeId: string;
@@ -79,6 +85,13 @@ export type ApplicantRegisterPage = {
   totalPages: number;
 };
 
+export type StaffSponsorship = {
+  staffMember: boolean | null;
+  staffDependant: boolean | null;
+  employeeNumber: string | null;
+  relationship: string | null;
+};
+
 export type ApplicantProfile = {
   id: string;
   userId: string;
@@ -99,6 +112,7 @@ export type ApplicantProfile = {
   disabilityStatusCode: string | null;
   specialNeeds: string | null;
   sponsorTypeCode: string | null;
+  staffSponsorship?: StaffSponsorship | null;
   primaryEmail: string;
   primaryPhone: string | null;
   postalAddress: string | null;
@@ -144,6 +158,7 @@ export type SelectionRoundSummary = {
 };
 
 export type AdmissionRequirementSetSummary = {
+  criteriaSourceId?: string | null;
   id: string;
   programmeId: string;
   applicationTypeId: string;
@@ -327,6 +342,7 @@ export type AdmissionOfferSummary = {
     id: string;
     code: string;
     description: string;
+    dueDate?: string | null;
     required: boolean;
     status: "PENDING" | "SATISFIED" | "WAIVED";
     resolvedByUserId: string | null;
@@ -565,10 +581,13 @@ export type ApplicantReferee = {
   relationshipToApplicant: string;
   email: string;
   phoneNumber: string | null;
+  workPhoneNumber?: string | null;
+  postalAddress?: string | null;
   verificationStatus: "PENDING" | "VERIFIED" | "REJECTED";
   referenceDocumentId: string | null;
   rejectionReason: string | null;
   invitationStatus: "NOT_SENT" | "SENT" | "OPENED" | "SUBMITTED" | "REVOKED" | "EXPIRED";
+  countsTowardsRequirement: boolean;
   invitedAt: string | null;
   referenceRelationshipToApplicant: string | null;
   yearsKnown: number | null;
@@ -576,6 +595,10 @@ export type ApplicantReferee = {
     "STRONGLY_RECOMMEND" | "RECOMMEND" | "RECOMMEND_WITH_RESERVATIONS" | "DO_NOT_RECOMMEND" | null;
   referenceComments: string | null;
   referenceSubmittedAt: string | null;
+  invitationId?: string | null;
+  invitationVersion?: number | null;
+  reviewedAt?: string | null;
+  reviewedByUserId?: string | null;
   version: number;
 };
 
@@ -618,6 +641,7 @@ export type ApplicantQualificationResult = {
   id: string;
   subject: AdmissionsReferenceOption | null;
   subjectNameSnapshot: string;
+  pointsExclusionReason?: string | null;
   grade: string;
   mark: number | null;
   points: number | null;
@@ -688,13 +712,25 @@ export type IdentityNameCorrectionSummary = {
 };
 
 export type QualificationReferenceData = {
+  oLevelGrades?: { grade: string }[];
+  aLevelGrades?: { grade: string }[];
   examBodies: AdmissionsReferenceOption[];
   oLevelSubjects: AdmissionsReferenceOption[];
   aLevelSubjects: AdmissionsReferenceOption[];
   otherSubjects: AdmissionsReferenceOption[];
 };
 
+export type ApplicantSchoolAttendance = {
+  id: string;
+  schoolName: string;
+  countryCode: string;
+  startedOn: string;
+  endedOn: string | null;
+  version: number;
+};
+
 export type ApplicantApplicationWorkspace = {
+  schoolsAttended?: ApplicantSchoolAttendance[];
   application: AdmissionsApplicationSummary;
   profile: ApplicantProfile;
   sections: ApplicationWorkspaceSection[];
@@ -781,7 +817,15 @@ export type AdmissionsOfferDocumentVersion = {
   storedAt: string | null;
   failureReason: string | null;
 };
+export type PostalOfferDispatch = {
+  id: string;
+  recipientAddress: string;
+  trackingReference: string | null;
+  postedAt: string;
+  recordedByUserId: string;
+};
 export type AdmissionsOfferPublication = {
+  postalDispatches?: PostalOfferDispatch[];
   id: string;
   documentVersionId: string;
   sequence: number;
@@ -946,3 +990,14 @@ export type AdmissionsPipelineReport = {
     genders: AdmissionsReportFilterOption[];
   };
 };
+
+export type AmendmentProgrammeOption = {
+  id: string;
+  code: string;
+  name: string;
+  academicUnit: string;
+  minimumOptions: number;
+  maximumOptions: number;
+  entryOptions: { id: string; code: string; name: string }[];
+};
+export type RankedProgrammePreference = { programmeId: string; entryOptionIds: string[] };

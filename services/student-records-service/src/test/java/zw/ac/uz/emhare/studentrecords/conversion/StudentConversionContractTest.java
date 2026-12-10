@@ -103,7 +103,7 @@ class StudentConversionContractTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, 3})
+  @ValueSource(ints = {0, AcceptedOfferReadyForConversionEvent.CURRENT_SCHEMA_VERSION + 1})
   void unsupportedSchemaCannotStartConversion(int version) {
     var tree = (tools.jackson.databind.node.ObjectNode) mapper.valueToTree(offer());
     tree.put("schemaVersion", version);

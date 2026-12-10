@@ -9,8 +9,13 @@ defineOptions({ name: "AdmissionsWorkItemsPage" });
 definePageMeta({ layout: "dashboard" });
 const route = useRoute();
 const api = useEmhareApi();
+const auth = useEmhareAuth();
 const academicPeriodContext = useAcademicPeriodContext();
 const rows = ref<AdmissionsWorkItemRow[]>([]);
+const selectedForMove = ref<string[]>([]);
+const selectedCases = computed(() =>
+  rows.value.filter((item) => selectedForMove.value.includes(item.applicationId)),
+);
 const page = ref(0);
 const size = ref(25);
 const total = ref(0);
@@ -91,6 +96,9 @@ async function load() {
       `/api/admissions/work-items?${query}`,
     );
     rows.value = response.content;
+    selectedForMove.value = selectedForMove.value.filter((id) =>
+      response.content.some((item) => item.applicationId === id),
+    );
     total.value = response.totalElements;
     totalPages.value = response.totalPages;
   } catch (error) {
@@ -152,6 +160,7 @@ function tone(value: string) {
       <UDashboardNavbar title="Admissions">
         <template #right>
           <UButton
+            v-if="auth.hasPermission('DOCUMENTS_OFFER_LETTER_EXPORT_READ')"
             label="Print offer letters"
             icon="i-lucide-printer"
             color="primary"
@@ -193,10 +202,22 @@ function tone(value: string) {
           title="Admissions unavailable"
           :description="errorMessage"
         />
+        <EmhareIntakeMove
+          v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')"
+          :cases="selectedCases"
+          @saved="load"
+        />
         <div class="overflow-x-auto rounded-xl border border-muted bg-default">
           <table class="min-w-full divide-y divide-muted text-sm">
             <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
               <tr>
+                <th
+                  v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')"
+                  scope="col"
+                  class="px-3 py-3"
+                >
+                  Select
+                </th>
                 <th class="px-4 py-3">Applicant</th>
                 <th class="px-4 py-3">Application</th>
                 <th class="px-4 py-3">Intake / type</th>
@@ -210,6 +231,14 @@ function tone(value: string) {
             </thead>
             <tbody class="divide-y divide-muted">
               <tr v-for="row in rows" :key="row.applicationId" class="hover:bg-elevated/40">
+                <td v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')" class="px-3 py-3">
+                  <input
+                    v-model="selectedForMove"
+                    type="checkbox"
+                    :value="row.applicationId"
+                    :aria-label="'Select ' + row.applicationNumber + ' for intake move'"
+                  />
+                </td>
                 <td class="px-4 py-3">
                   <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
                   <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>

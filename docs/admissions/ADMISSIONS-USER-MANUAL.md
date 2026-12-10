@@ -4,7 +4,7 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Version: 1.2 (1 December 2026), tested against the local Docker runtime (`make up-docker`)
+Version: 1.5 (8 December 2026). The recorded test runs below describe their original local Docker environment.
 
 ## Revision history
 
@@ -12,6 +12,9 @@ Every change to this manual, or to the system behaviour it describes, gets a row
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.5 | 8 Dec 2026 | Tinashe K | Added direct EcoCash payment, official application-fee receipts, programme date exceptions, individual offer conditions and withdrawal instructions. |
+| 1.4 | 7 Dec 2026 | Tinashe K | Added role assignments for caseworkers, research clerks, reference reviewers, report readers and dispatch staff. Updated route and intake setup, applicant capture and postal recording. |
+| 1.3 | 7 Dec 2026 | Tinashe K | Corrected the fee clearance and submission sequence, and clarified which operators may activate a fee under ADR-0026. |
 | 1.2 | 1 Dec 2026 | Tinashe D | A.3 updated for ADR-0023:<br/>• staff sign in with their **email**, which is also their username (the wizard no longer asks for a username);<br/>• roles are composed from permissions, approved and assigned in **Roles and access**; the classic RBAC tab is read-only;<br/>• the admin menu and Operations dashboard only show what the signed-in user can open.<br/>Added the companion [test script](../testing/ADMISSIONS-TEST-SCRIPT.md). |
 | 1.1 | 11 Nov 2026 | Tinashe D | Rewrote Part A as a from-scratch installation and configuration guide (A.0–A.13):<br/>• reset of the local databases;<br/>• first administrator in Keycloak;<br/>• table of what a fresh install seeds and what it doesn't;<br/>• one section per setup screen with exact values: institution profile, staff, academic structure, calendar, programme levels and types, modules, programmes and curricula, application fee, application route, requirement sets, intake wizard;<br/>• a final checklist.<br/>Added 21 setup screenshots (S05–S08, S10–S13, S20–S24, S30–S35, S40–S41). |
 | 1.0 | 11 Nov 2026 | Tinashe D | First edition. End-to-end admissions test from application to acceptance:<br/>• scenarios S-1 (accepted offer, student R260001E) and S-2 (ineligible choice, declined offer);<br/>• user manual Parts B–G with screenshots;<br/>• defects F-1 to F-7 fixed with tests (section 11);<br/>• open issues O-1 to O-18 (section 12);<br/>• README background service credentials section. |
@@ -48,9 +51,9 @@ This manual takes an administrator through everything needed to run undergraduat
 flowchart LR
   A[Applicant registers<br/>and verifies email] --> B[Draft application<br/>route, details, next of kin,<br/>qualifications, choices]
   B --> C[Application fee<br/>bank proof of payment]
-  C --> D[Declaration<br/>and submit]
-  D --> E{Finance confirms<br/>payment}
-  E --> F{Admissions verifies<br/>documents and results}
+  C --> E[Finance confirms payment<br/>or records authorised waiver]
+  E --> D[Applicant declares and submits]
+  D --> F{Admissions verifies<br/>documents and results}
   F -- rejected document --> B2[Applicant uploads<br/>replacement] --> F
   F --> G[Automatic eligibility<br/>per choice, in preference order]
   G -- first eligible choice --> H[Academic review<br/>owning faculty recommends]
@@ -67,7 +70,7 @@ Key rules:
 - **Eligibility is automatic.** It runs once payment, documents, qualifications and duplicate checks are clear. Choices are checked in the applicant's order of preference against the *approved* programme requirement set.
 - **Academic recommendations are advisory.** The owning faculty recommends, and Admissions records the final decision.
 - **Offer responses are permanent.** Once an applicant accepts or declines, the response can't be changed.
-- **Four-eyes control** applies to fee catalogue changes: the person who drafts a fee can't activate it.
+- A different authorised Finance operator normally activates a drafted fee. An authenticated Sysadmin with the activation permission can approve their own fee with the override recorded under ADR-0026.
 
 ## 2. Roles and who does what
 
@@ -78,6 +81,8 @@ Key rules:
 | Admissions officer (`ADMISSIONS_OFFICER`) | Admin portal | Verifies documents and results; records decisions; generates and publishes offers |
 | Academic reviewer (`ACADEMIC_UNIT_STAFF`, scoped to a faculty) | Admin portal | Records the academic recommendation for programmes owned by that faculty |
 | Applicant | Applicant portal (http://localhost:3001) | Registers, applies, pays, replaces rejected documents, responds to offers |
+
+The table shows the participants in the recorded undergraduate journey. The full requirements cover billing, reconciliation, confidential referees, exceptions, Registry and read-only audit. [Role responsibilities](../../fresh-design/new-emhare-functional-requirements.md#61-primary-user-groups)
 
 > **Reviewer scope matters.** A case goes to the faculty that owns the admitted programme. Every faculty that offers programmes needs at least one `ACADEMIC_UNIT_STAFF` user scoped to it. In the test run only the Faculty of Science had a reviewer, so Commerce (BACC) cases would have had no one to review them.
 
@@ -185,6 +190,28 @@ Select **Save record**.
 
 The seeded roles (System Admin, Admissions Officer, Finance Officer, Academic Unit Staff …) are ready to use; you don't need to create roles for admissions. To give someone an extra duty — for example letting Admissions officers prepare application fee structures — compose a role from permissions in **Core and Identity → Roles and access**, approve it and assign it (ADR-0023). The **Core Identity → RBAC** tab is read-only.
 
+Use a dedicated role for a narrower assignment. In **Roles and access**, select the permissions below, approve the role, assign it to the staff member and verify access using that account. Check the person's other assignments too. Grants from multiple roles add together.
+
+| Duty | Permissions to select | Where to work |
+| --- | --- | --- |
+| Inspect admissions cases | `ADMISSIONS_CASE_READ` | Open **Admissions workflow** and search for the application. |
+| Assist with an applicant-owned draft | `ADMISSIONS_CASE_READ` and `ADMISSIONS_DRAFT_ASSIST` | In **Admissions workflow**, open the draft and use **Assisted draft entry**. Enter the profile, qualification or ranked choices, identify the applicant’s source and save. The applicant reviews the changes and completes their declaration and submission. |
+| Correct applicant profiles | `ADMISSIONS_CASE_READ` and `ADMISSIONS_APPLICANT_CORRECT` | Open the applicant register, select the person and record the correction reason. |
+| Confirm general applications | `ADMISSIONS_CASE_READ`, `ADMISSIONS_QUALIFICATION_VERIFY` and `DOCUMENTS_APPLICATION_EVIDENCE_VERIFY` | Open the case and review the documents and qualification sittings. The academic recommendation and final decision have their own assignments. |
+| Confirm research applications only | `ADMISSIONS_RESEARCH_CASE_READ`, `ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY` and `DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY` | Open **Admissions workflow**. The case keeps the research classification it had when the draft was created. |
+| Review confidential references | `ADMISSIONS_CASE_READ` and `ADMISSIONS_REFERENCE_VERIFY` | Open the case and its **Referees** section. Read the response and letter, then verify it or give a confidential rejection reason. On a draft, **Follow up with referee** sends a fresh invitation. Return a submitted case for correction before requiring a replacement. |
+| Record postal dispatch | `ADMISSIONS_CASE_READ` and `ADMISSIONS_OFFER_POSTAL_DISPATCH` | Open the case and select **Record postage** on the current published offer. Enter the recipient and address used, the actual posting time and any tracking reference. Earlier entries remain under their original publication. |
+| Read a specific report | Select its named permission, for example `ADMISSIONS_REPORT_APPLICATION_DEMAND_READ` or `ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ`. For an authorised download, also select `ADMISSIONS_REPORT_EXPORT`. | Open **Admissions reports** and select the assigned report. Applicant registers and special-category registers each have a separate permission. |
+
+To process withdrawals, assign **Record application withdrawal** (`ADMISSIONS_APPLICATION_WITHDRAW`) together with the appropriate general or research case-reading duty. An applicant can choose **Request withdrawal** on their application. The request appears in the authorised operator’s work queue. Open the case and use **Record withdrawal** to enter the authority. For an institutional withdrawal, record the decision directly in the case. An in-flight conversion must be reconciled with Registry. After conversion, Registry handles withdrawal from the student programme.
+
+**Correct a decision.** Open the case and enter the supporting evidence under **Decision corrections**. The correction approver reviews the original stage and records a reason. Approval before Registry handoff reopens the applicant’s existing case, withdraws current offers, releases their places and asks the applicant to review and resubmit. A case already handed over displays **Awaiting Registry decision**. Registry opens **Admission correction reviews** in Student Records. Check the original enrolment and choose the applied programme transfer, registration amendment, student status change, or **No change required** with a reason. Finance then opens the same review in Finance and confirms the posted credit note, payment reversal, or the reason the existing account stands. Enter the ID of the applied or posted record when linking a change. Finance requires a third operator to reverse a payment after capture and reconciliation. These checks preserve the student number and the original postings. The case shows the two decisions and the applicant receives a notification when both are confirmed.
+
+**Move to another intake.** Open an individual case, or select several cases from the Admissions work list, then choose **Move to another intake**. Select an open intake that offers the route, record the authority and review the case numbers. Check the result for each applicant. A completed move keeps the application number and past preferences. The applicant chooses from the destination catalogue and submits a fresh declaration. A pending conversion or an existing enrolment goes to Registry. Cases with a financial obligation require Finance to determine the treatment of the existing reference.
+
+
+In **Application types**, select **Research-only route** on the approved research routes before applicants start. Registry and Admissions must reconcile older cases against source records before enabling research-clerk access to them. Record each migrated operator's ordinary duty, data scope and agreed exceptions using the role crosswalk in the [functional requirements](../../fresh-design/new-emhare-functional-requirements.md#331-legacy-admissions-coverage).
+
 ![Roles](images/S08-rbac-roles.jpg)
 
 Create the staff accounts with **Core Identity → Users → Create user** (*Provision user access* wizard). Enter the person's **email** — it is also the username they sign in with:
@@ -196,7 +223,7 @@ Create the staff accounts with **Core Identity → Users → Create user** (*Pro
 | Account (testing) | Role | Scope | Why it's needed |
 |---|---|---|---|
 | `admissions.officer@…` | Admissions Officer | Institution-wide | Verification, decisions, offers |
-| `finance.officer@…` | Finance Officer | Institution-wide | Activates fees (must be a **different person** from whoever drafts them); confirms payments |
+| `finance.officer@…` | Finance Officer | Institution-wide | Acts as the independent checker in this test and confirms payments |
 | `academic.reviewer@…` (one per faculty) | Academic Unit Staff | **The faculty**, e.g. Faculty of Science | Academic recommendations for programmes owned by that faculty. **Create these after A.4**, because the scope list needs the faculties. |
 
 After **Create and activate user**, the screen shows a temporary password once. Give it to the user, who sets a new password at first sign-in.
@@ -329,7 +356,7 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
    ![Fee catalogue](images/A01-finance-fee-catalogue-empty.jpg)
    ![Configure application fee](images/A02-finance-configure-application-fee.jpg)
    ![Draft saved](images/A03-finance-fee-draft-saved.jpg)
-2. A **different** user with the Finance Officer role signs in and selects **Verify and activate**. The person who drafted the fee is blocked from activating it.
+2. For the independent-checker path in this guide, a different authorised Finance officer signs in and selects **Verify and activate**.
 
    ![Activate](images/A09-finance-activate-fee.jpg)
    ![Fee active](images/A10-finance-fee-active.jpg)
@@ -363,6 +390,10 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 
 **Admissions → Programme requirements → Add programme requirement**, then **Approve requirements**. Every programme on the route needs an approved set. Otherwise its applicants come back as *"No approved requirement set applies"*.
 
+When programmes share criteria, choose an approved version from the same application route and academic unit. Review its subject and alternative-entry rules, enter the new version and effective date, and save the draft. Its detail page links to the source and shows which rule groups changed. Approve the draft before using it in an intake.
+
+A **Weighted** subject contributes its passing points multiplied by the configured reporting weight to the selection schedule. Use **Compulsory** for a subject the applicant must pass. A repeated subject contributes once, using its latest recorded result.
+
 ![Requirements – empty](images/A15-programme-requirements-empty.jpg)
 ![New requirement](images/A16-programme-requirement-new-form.jpg)
 
@@ -382,6 +413,10 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 > - A Level points come from the applicant's verified A Level results (A=5, B=4, C=3, D=2, E=1). In testing, three principal subjects graded A, B and B gave 13 points.
 > - Set *Effective from* on or before the day applications will be assessed. A version that only takes effect in the future isn't used.
 
+Applicants enter a mobile number, work telephone and postal address for each referee where available. A telephone number already used by another current referee on the application must be corrected before saving. The Referees section shows how many current nominees have been invited and how many qualifying responses have been received. Resending to the same nominee does not increase either count. Use **Withdraw nomination** on a draft to remove a referee from that count. If you nominate that contact again, they must respond to the new invitation.
+
+For a route that requires references, enable **Require a confidential reference letter** in **Application Types** if each referee must also supply a file. This setting applies when the applicant creates a draft. The referee uploads the file from their invitation. The applicant sees the review outcome and any need for a replacement.
+
 ### A.12 Create and open the intake (System admin)
 
 **Academic Setup → Academic calendar → Intakes → Create intake.** The setup wizard has five stages, and each must be complete before the next.
@@ -397,10 +432,10 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 | 2. Programme eligibility | Programme Levels | UG · Undergraduate |
 | | Specific Programmes | empty = all active programmes in the level |
 | 3. Routes and fees | UNDERGRAD route | Must show **ACTIVE** with the `UG-APPLICATION-LOCAL` fee (A.10) |
-| 4. Programme quotas | Total / reserved capacity | e.g. 100 / 0 for **each** programme |
+| 4. Programme quotas | Total / reserved capacity | Enter capacity for programmes that can receive automatic reassignment. Zero leaves the programme available for original applications. |
 | 5. Review and open | Opening reason | e.g. "December 2026 undergraduate intake approved by Senate." |
 
-Select **Save draft** at any stage, then **Open intake** at the last stage. The intake list shows **OPEN** with the application window.
+At **Review and open**, select **Save draft** or **Create and open intake**. For an existing draft, select **Save and open intake**. The intake list shows **OPEN** with the application window.
 
 ![Intakes](images/S23-intakes.jpg)
 ![Intake details](images/S24-intake-details.jpg)
@@ -464,6 +499,10 @@ Select **Save draft** at any stage, then **Open intake** at the last stage. The 
 
    ![Contact details](images/B11-contact-details.jpg)
 
+Record University employment and dependency separately. Supply the employment code if either applies and the relationship if the applicant is a dependant. Enter any support the applicant needs, including when they have no declared disability. The case displays age at application.
+
+For an employment record, save the employer and position, then attach its work experience document. Admissions can open the file from that employer on the current application and record a verification decision.
+
 ### B.4 Next of kin
 
 Enter the full name, relationship and phone number (required), and optionally mark the primary contact. Missing fields are highlighted.
@@ -472,6 +511,8 @@ Enter the full name, relationship and phone number (required), and optionally ma
 ![Validation](images/B13-validation-error.jpg)
 
 ### B.5 Qualifications
+
+Use **Schools attended → Add school** for each school. Select its country and the attendance dates. Leave the end date blank for a current school. Enter each examination sitting separately, even when the examination centre was the same school. The latest recorded A Level attempt for a repeated subject determines the counted grade. The applicant and the reviewer can see which earlier results were excluded.
 
 1. Choose **O Level** and upload the results slip. Subjects and grades are proposed from the slip. Check them, add the school and candidate number, and select **Save**.
 
@@ -492,19 +533,19 @@ Pick up to three programmes **in order of preference**. The order matters, becau
 
 ### B.7 Application fee
 
-The fee and a payment reference (e.g. `EMH-PAY-0000000001`) are shown. Card payment isn't available yet, so pay by bank transfer **quoting the payment reference**, then upload the deposit slip under **Proof of payment**.
+The fee step shows the amount, currency and Finance payment reference. For a bank transfer, quote that reference and upload the deposit slip under **Proof of payment**. When Finance enables EcoCash, the same step offers **Pay with EcoCash** and **Check EcoCash payment**.
 
 ![Application fee](images/B21-application-fee.jpg)
 ![Proof uploaded](images/B22-proof-of-payment-uploaded.jpg)
 
-You can submit while Finance is still confirming the payment.
+Your application stays in draft while Finance checks the payment. Once the fee shows as cleared, return to **Review** and submit. An authorised waiver or override also clears this step. A fee-free route skips it.
 
 ### B.8 Review, declaration and submission
 
 1. Review every section and preview each uploaded file.
 
    ![Review](images/B23-review-overview.jpg)
-2. Select **Accept declaration**, then **Submit application** and confirm. You can't edit the application after submitting.
+2. Once the required fee is cleared, or on a fee-free route, select **Accept declaration**, then **Submit application** and confirm. You can't edit the application after submitting.
 
    ![Declaration](images/B24-declaration.jpg)
    ![Submit confirmation](images/B25-submit-confirm.jpg)
@@ -526,26 +567,30 @@ Open the application. The rejected document shows **Rejected – replace this fi
 
 ---
 
+### Changing preferences after confirmation
+
+Admissions configures **Programme choice-change period** in the intake editor. An applicant with a confirmed, undecided case can choose **Request a choice change**, revise the ranks and entry preferences, and submit a reason. A reviewer with **Review applicant choice changes** and the relevant case scope opens the request from their workflow queue. Check the original and requested lists before approving or rejecting. Approval sends the revised choices back through eligibility.
+
+### Verifying a returning student
+
+On **Student conversion operations**, Registry reviews applicants who declared earlier study or already have a student account. Check the historical identity, enter the permanent registration number and record the evidence reviewed. A mismatched account or a conflicting current enrolment keeps the case pending. When the match is verified, the original number and Finance account are used for the new enrolment. This queue handles an existing accepted application. The rollout allows one non-deleted application per applicant account. If an applicant already has a case, look it up before advising them to apply.
+
+
 ## 5. Part C – Confirming the application fee (Finance)
 
-The applicant's proof of payment is held against the Finance payment reference. Once Finance confirms the payment, the application's fee is **cleared** and Admissions processing can continue.
+### EcoCash and fee receipts
 
-> **Go-live blocker O-1:** the admin portal has **no screen** for confirming a bank-transfer application fee. Until one is built, a technical administrator must confirm each payment through the API, signed in as a finance officer:
->
-> ```http
-> POST /api/finance/application-payment-references/reconciled-payments
-> {
->   "applicationId": "<application id>",
->   "providerCode": "BANK_TRANSFER",
->   "providerTransactionReference": "<bank reference on the slip>",
->   "amount": 20,
->   "currencyCode": "USD",
->   "paidAt": "2026-11-10T08:00:00Z",
->   "providerEventFingerprint": "manual-bank-<bank reference>"
-> }
-> ```
->
-> The response shows `"status": "PAID"` and `"workflowCleared": true`. The applicant gets a *Payment confirmed* email. The uploaded proof itself stays *Pending*, because there's no screen to mark it verified either.
+On the **Application fee** step, enter the EcoCash mobile number, check the amount and currency, and choose **Pay with EcoCash**. Approve the prompt on the phone. If confirmation takes time, return to the same step and choose **Check EcoCash payment**. The last four digits identify the pending attempt. After a confirmed payment, **Download fee receipt** retrieves the stored PDF. If it is still being prepared, use the same button again. A confirmed ZWG fee awaits an effective rate before it clears submission.
+
+Finance enables this method on the Finance service with `ECOCASH_ENABLED` and `ECOCASH_CURRENCIES`. Supply the assigned Basic username and password, merchant code, merchant PIN, merchant number, terminal ID, location, super-merchant name and merchant name through the service’s secret configuration. The default base URL is the EcoCash sandbox. Use the production base URL issued to the institution after merchant acceptance. A missing merchant setting keeps the payment method unavailable. [EcoCash Online Payments contract](https://developers.ecocash.co.zw/docs/online-payments)
+
+### Bank evidence
+
+The applicant's proof of payment is held against the Finance payment reference. Once Finance confirms the payment, the fee is **cleared**. The applicant can submit their declaration and Admissions can then verify the submitted case.
+
+Open **Finance → Application fee payments** and find the exact Finance reference. Billing staff with payment-reference read access can inspect its amount, currency and status. Accounts staff with payment confirmation access can also enter the amount, currency, transaction reference and posting time from the bank statement. Choose **Confirm bank payment** after matching the statement. The fee remains uncleared while its exchange rate is missing.
+
+The same page lists unresolved EcoCash attempts with the last four digits of the payer’s number. Choose **Check with EcoCash** to query the original charge. A conflicting settlement remains visible for Accounts to investigate using the displayed correlator and provider reference. An uploaded slip on its own does not confirm settlement.
 
 ---
 
@@ -621,7 +666,8 @@ If a case shows *Requires review / No approved requirement set applies*, the pro
 2. Admitting creates a **draft offer** (e.g. `OFR-DEC-2026-00000002`).
 
    ![Admitted – draft offer](images/C13-admitted-draft-offer.jpg)
-3. **Edit offer terms → Save terms.** Do this even when the defaults (*Firm*, no conditions) are right. Otherwise letter generation fails with *"Complete offer terms are required"* (O-6).
+   Calendar staff can open a saved intake and select **Programme date exceptions**. Choose the programme and enter only the registration, orientation or commencement dates that differ. Clear a field to restore its intake date. A saved change applies to subsequently generated letters.
+3. **Edit offer terms → Save terms.** Do this even when the defaults (*Firm*, no conditions) are right. Otherwise letter generation fails with *"Complete offer terms are required"* (O-6). For a conditional offer, enter one condition per line. Set a due date where applicable. After publication, use **Verify condition** to record the evidence checked or **Waive condition** to record the authority and reason. Conversion waits for all required conditions.
 
    ![Offer terms](images/C14-offer-terms.jpg)
    ![Error if terms not saved](images/C15-offer-terms-required-error.jpg)
@@ -701,7 +747,7 @@ Earlier in the same testing cycle (before this manual) further fixes were made t
 
 | ID | Issue | Recommendation |
 |---|---|---|
-| O-1 | No Finance screen to confirm a bank-transfer application fee, or to verify the uploaded proof | Build a Finance *Application payments* queue: view proof → confirm or reject with reference |
+| O-1 | Original exercise required API confirmation. | The staff portal now supports bank-statement reconciliation in **Application fee payments**. Validate the local proof-review procedure at acceptance. |
 | O-2 | Card payments (CBZ iVeri) not configured | Obtain merchant credentials, or launch with bank transfer only (with O-1 built) |
 | O-3 | Fix F-7 is only switched on for the Docker runtime; the local `make up` runtime and production need `EMHARE_CLIENT_CREDENTIALS_ENABLED`, `EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES=academic-setup-background`, `EMHARE_SERVICE_TOKEN_URI` and `ADMISSIONS_SERVICE_CLIENT_SECRET` for the admissions service | Add to deployment configuration; check other event listeners for the same token gap |
 | O-4 | Only the Faculty of Science has an academic reviewer | Provision reviewers for every owning faculty (e.g. Commerce for BACC) |

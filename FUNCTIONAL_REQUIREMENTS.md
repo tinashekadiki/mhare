@@ -5,6 +5,8 @@
 **Document Type:** Functional Requirements Specification
 **System:** Comprehensive University Management System
 
+This document preserves the original requirements. For the rebuild, see the [role responsibilities and access boundaries](fresh-design/new-emhare-functional-requirements.md#61-primary-user-groups) and the [mapping of all section 4.1 admissions requirements](fresh-design/new-emhare-functional-requirements.md#331-legacy-admissions-coverage).
+
 ---
 
 ## Table of Contents

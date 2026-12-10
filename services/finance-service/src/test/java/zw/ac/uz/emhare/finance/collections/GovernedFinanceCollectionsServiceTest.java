@@ -441,6 +441,17 @@ class GovernedFinanceCollectionsServiceTest {
   }
 
   @Test
+  void cannotReverseAPaymentAwaitingReconciliation() {
+    captureUsd();
+    assertTrue(
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.reversePayment(PAYMENT, DECISION, UUID.randomUUID()))
+            .getMessage()
+            .contains("reconciled"));
+  }
+
+  @Test
   void reversalsPreserveEvidenceAndReleaseOnlyReversedAllocations() {
     captureUsd();
     service.decidePayment(PAYMENT, "reconcile", DECISION, REVIEWER);
@@ -468,7 +479,14 @@ class GovernedFinanceCollectionsServiceTest {
                   .thenReturn(Optional.of(value));
               return value;
             });
-    assertTrue(service.reversePayment(PAYMENT, DECISION, REVIEWER).reversed());
+    for (UUID participant : List.of(CAPTURER, REVIEWER))
+      assertTrue(
+          assertThrows(
+                  IllegalStateException.class,
+                  () -> service.reversePayment(PAYMENT, DECISION, participant))
+              .getMessage()
+              .contains("independent"));
+    assertTrue(service.reversePayment(PAYMENT, DECISION, UUID.randomUUID()).reversed());
     assertThrows(
         IllegalStateException.class, () -> service.reversePayment(PAYMENT, DECISION, REVIEWER));
     assertEquals(

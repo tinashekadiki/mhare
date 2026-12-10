@@ -6,8 +6,8 @@ import type {
 } from "@emhare/portal-shell/types/academic";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
 import type {
-  FinanceFeeStructureRegister,
-  FinanceFeeStructureSummary,
+  ApplicationFeeStructureOptions,
+  ApplicationFeeStructureOption,
 } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
@@ -51,8 +51,6 @@ type ApplicationRouteConfiguration = {
 type IntakeRouteSetup = {
   applicationType: AdmissionsApplicationTypeSummary;
   configuration: ApplicationRouteConfiguration;
-  feeMode: "FEE_STRUCTURE" | "FEE_FREE";
-  feeStructureId: string;
 };
 
 type ProgrammeQuotaSetup = {
@@ -61,6 +59,7 @@ type ProgrammeQuotaSetup = {
   programmeCode: string;
   programmeName: string;
   capacity: number;
+  quotaTypeCode: string;
   reservedCapacity: number;
   version: number;
 };
@@ -70,15 +69,18 @@ const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
+const auth = useEmhareAuth();
+const canEditCapacity = computed(() => auth.hasPermission("ADMISSIONS_SETUP_MANAGE"));
 const saving = ref(false);
 const loadingWorkspace = ref(true);
 const workspaceError = ref("");
 const setupStep = ref<1 | 2 | 3 | 4 | 5>(1);
 const openingConfigurationLoading = ref(false);
 const openingConfigurationError = ref("");
-const applicationFeeStructures = ref<FinanceFeeStructureSummary[]>([]);
+const applicationFeeStructures = ref<ApplicationFeeStructureOption[]>([]);
 const intakeRouteSetups = ref<IntakeRouteSetup[]>([]);
 const programmeQuotaSetups = ref<ProgrammeQuotaSetup[]>([]);
+const savedGeneralQuotas = ref<ProgrammeQuotaSetup[]>([]);
 const openingChangeReason = ref("");
 const intakeForm = reactive({
   id: null as string | null,
@@ -143,19 +145,14 @@ const programmesCoveredByIntake = computed<ProgrammeSummary[]>(() => {
       intakeForm.programmeLevelIds.includes(programme.programmeLevelId),
   );
 });
-const activeApplicationFeeItems = computed(() =>
-  applicationFeeStructures.value
-    .filter((structure) => structure.feeContext === "APPLICATION" && structure.status === "ACTIVE")
-    .map((structure) => ({
-      label: `${structure.code} · ${structure.name}`,
-      value: structure.id,
-      description: `${structure.programmeLevelCode}${structure.applicantCategoryCode ? ` · ${structure.applicantCategoryCode}` : ""}`,
-    })),
-);
-const feePolicyItems = [
-  { label: "Use application fee", value: "FEE_STRUCTURE" },
-  { label: "Fee-free applications", value: "FEE_FREE" },
-];
+function publishedFee(applicationRoute: IntakeRouteSetup) {
+  return applicationFeeStructures.value.find(
+    (fee) =>
+      fee.id === applicationRoute.applicationType.financeFeeStructureId &&
+      fee.feeContext === "APPLICATION" &&
+      fee.status === "ACTIVE",
+  );
+}
 
 const detailsIssue = computed(() => {
   if (
@@ -212,16 +209,27 @@ const routeConfigurationIssue = computed(() => {
   if (unassignedProgramme)
     return `${unassignedProgramme.code} has no application route. Configure its Programme mapping in Application Types before continuing.`;
   for (const applicationRoute of assignedRoutes.value) {
-    if (applicationRoute.feeMode === "FEE_STRUCTURE" && !applicationRoute.feeStructureId) {
-      return `Select an application fee or record ${applicationRoute.applicationType.code} as fee-free.`;
+    if (
+      !applicationRoute.configuration.active &&
+      routeProgrammes(applicationRoute).every((programme) =>
+        assignedRoutes.value.some(
+          (other) =>
+            other.configuration.active &&
+            routeProgrammes(other).some((covered) => covered.id === programme.id),
+        ),
+      )
+    )
+      continue;
+    const { configuration } = applicationRoute;
+    if (configuration.feePolicyStatus !== "FEE_FREE" && !publishedFee(applicationRoute)) {
+      return `${configuration.code} needs an active Finance fee or an authorised fee-free decision in Application Types.`;
     }
-    const unresolvedBlocker = applicationRoute.configuration.readinessBlockers.find(
-      (blocker) =>
-        !blocker.includes("programme mapping") &&
-        !blocker.includes("fee structure") &&
-        !blocker.includes("fee-free"),
-    );
-    if (unresolvedBlocker) return `${applicationRoute.applicationType.code}: ${unresolvedBlocker}.`;
+    if (configuration.readinessBlockers.length) {
+      return `Admissions must resolve ${configuration.code} in Application Types: ${configuration.readinessBlockers.join(". ")}.`;
+    }
+    if (!configuration.active || !configuration.readyForActivation) {
+      return `Admissions must activate ${configuration.code} in Application Types.`;
+    }
   }
   return "";
 });
@@ -231,7 +239,7 @@ const quotaIssue = computed(() => {
   const invalidQuota = programmeQuotaSetups.value.find(
     (quota) =>
       !Number.isInteger(quota.capacity) ||
-      quota.capacity < 1 ||
+      quota.capacity < 0 ||
       !Number.isInteger(quota.reservedCapacity) ||
       quota.reservedCapacity < 0 ||
       quota.reservedCapacity > quota.capacity,
@@ -318,6 +326,7 @@ watch(programmesCoveredByIntake, (coveredProgrammes) => {
         programmeId: programme.id,
         programmeCode: programme.code,
         programmeName: programme.name,
+        quotaTypeCode: "GENERAL",
         capacity: 0,
         reservedCapacity: 0,
         version: 0,
@@ -408,51 +417,41 @@ async function loadAdmissionsOpeningConfiguration(intakeId: string | null) {
   try {
     const [applicationTypes, feeStructureRegister] = await Promise.all([
       api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
-      api.request<FinanceFeeStructureRegister>("/api/finance/fee-structures"),
+      api.request<ApplicationFeeStructureOptions>("/api/admissions/application-fee-structures"),
     ]);
-    const supportedRouteCodes = new Set(["UNDERGRAD", "POSTGRAD", "MBA", "EDUCATION"]);
-    const supportedApplicationTypes = applicationTypes.filter((applicationType) =>
-      supportedRouteCodes.has(applicationType.code),
-    );
     applicationFeeStructures.value = feeStructureRegister.structures;
     const configurations = await Promise.all(
-      supportedApplicationTypes.map((applicationType) =>
+      applicationTypes.map((applicationType) =>
         api.request<ApplicationRouteConfiguration>(
           `/api/admissions/application-types/${applicationType.id}/route-configuration`,
         ),
       ),
     );
-    intakeRouteSetups.value = supportedApplicationTypes.map((applicationType) => {
-      const configuration = configurations.find(
-        (candidate) => candidate.applicationTypeId === applicationType.id,
-      )!;
-      return {
-        applicationType,
-        configuration,
-        feeMode: applicationType.financeFeeStructureId
-          ? "FEE_STRUCTURE"
-          : configuration.feePolicyStatus === "FEE_FREE"
-            ? "FEE_FREE"
-            : "FEE_STRUCTURE",
-        feeStructureId: applicationType.financeFeeStructureId ?? "",
-      };
-    });
+    intakeRouteSetups.value = applicationTypes.map((applicationType, index) => ({
+      applicationType,
+      configuration: configurations[index]!,
+    }));
     if (intakeId) {
       const quotas = await api.request<ProgrammeQuotaSetup[]>(
         `/api/admissions/intakes/${intakeId}/programme-quotas`,
       );
-      const quotaByProgrammeId = new Map(quotas.map((quota) => [quota.programmeId, quota]));
-      programmeQuotaSetups.value = programmesCoveredByIntake.value.map(
-        (programme) =>
-          quotaByProgrammeId.get(programme.id) ?? {
-            id: null,
-            programmeId: programme.id,
-            programmeCode: programme.code,
-            programmeName: programme.name,
-            capacity: 0,
-            reservedCapacity: 0,
-            version: 0,
-          },
+      savedGeneralQuotas.value = quotas.filter((quota) => quota.quotaTypeCode === "GENERAL");
+      const quotaByProgrammeId = new Map(
+        savedGeneralQuotas.value.map((quota) => [quota.programmeId, quota]),
+      );
+      programmeQuotaSetups.value = programmesCoveredByIntake.value.map((programme) =>
+        quotaByProgrammeId.has(programme.id)
+          ? { ...quotaByProgrammeId.get(programme.id)! }
+          : {
+              id: null,
+              programmeId: programme.id,
+              programmeCode: programme.code,
+              programmeName: programme.name,
+              quotaTypeCode: "GENERAL",
+              capacity: 0,
+              reservedCapacity: 0,
+              version: 0,
+            },
       );
     }
   } catch (error) {
@@ -474,78 +473,38 @@ function continueSetup() {
   setupStep.value = (setupStep.value + 1) as 2 | 3 | 4 | 5;
 }
 
-async function configureApplicationRoutes(activateRoutes: boolean) {
-  for (const applicationRoute of assignedRoutes.value) {
-    let expectedVersion = applicationRoute.configuration.version;
-    if (applicationRoute.feeMode === "FEE_STRUCTURE") {
-      const feeStructure = applicationFeeStructures.value.find(
-        (structure) => structure.id === applicationRoute.feeStructureId,
-      );
-      if (!feeStructure)
-        throw new Error(
-          `The selected ${applicationRoute.applicationType.code} application fee is no longer active.`,
-        );
-      if (applicationRoute.applicationType.financeFeeStructureId !== feeStructure.id) {
-        const updatedApplicationType = await api.request<AdmissionsApplicationTypeSummary>(
-          `/api/admissions/application-types/${applicationRoute.applicationType.id}`,
-          {
-            method: "PUT",
-            body: {
-              name: applicationRoute.applicationType.name,
-              requiresEmploymentHistory: applicationRoute.applicationType.requiresEmploymentHistory,
-              requiresReferees: applicationRoute.applicationType.requiresReferees,
-              financeFeeStructureId: feeStructure.id,
-              financeFeeStructureCode: feeStructure.code,
-              financeFeeStructureName: feeStructure.name,
-              active: applicationRoute.applicationType.active,
-              changeReason: openingChangeReason.value.trim(),
-              expectedVersion,
-            },
-          },
-        );
-        applicationRoute.applicationType = updatedApplicationType;
-        expectedVersion = updatedApplicationType.version;
-      }
-    }
-
-    applicationRoute.configuration = await api.request<ApplicationRouteConfiguration>(
-      `/api/admissions/application-types/${applicationRoute.applicationType.id}/route-configuration`,
-      {
-        method: "PUT",
-        body: {
-          programmes: applicationRoute.configuration.programmes,
-          sections: applicationRoute.configuration.sections,
-          documents: applicationRoute.configuration.documents,
-          feeFree: applicationRoute.feeMode === "FEE_FREE",
-          feeFreeReason:
-            applicationRoute.feeMode === "FEE_FREE"
-              ? `Fee-free decision recorded while opening ${intakeForm.name}. ${openingChangeReason.value.trim()}`
-              : null,
-          activate: activateRoutes || applicationRoute.applicationType.active,
-          changeReason: openingChangeReason.value.trim(),
-          expectedVersion,
-        },
-      },
-    );
-  }
-}
-
 async function configureProgrammeQuotas(intakeId: string) {
-  await api.request(`/api/admissions/intakes/${intakeId}/programme-quotas`, {
-    method: "PUT",
-    body: {
-      quotas: programmeQuotaSetups.value.map((quota) => ({
-        programmeId: quota.programmeId,
-        programmeCode: quota.programmeCode,
-        programmeName: quota.programmeName,
-        quotaTypeCode: "GENERAL",
-        capacity: quota.capacity,
-        reservedCapacity: quota.reservedCapacity,
-        expectedVersion: quota.version,
-      })),
-      changeReason: openingChangeReason.value.trim(),
-    },
+  if (!canEditCapacity.value) return;
+  const savedByProgramme = new Map(
+    savedGeneralQuotas.value.map((quota) => [quota.programmeId, quota]),
+  );
+  const changed = programmeQuotaSetups.value.filter((quota) => {
+    const saved = savedByProgramme.get(quota.programmeId);
+    return (
+      quota.capacity !== (saved?.capacity ?? 0) ||
+      quota.reservedCapacity !== (saved?.reservedCapacity ?? 0)
+    );
   });
+  if (!changed.length) return;
+  const stored = await api.request<ProgrammeQuotaSetup[]>(
+    `/api/admissions/intakes/${intakeId}/programme-quotas`,
+    {
+      method: "PATCH",
+      body: {
+        quotas: changed.map((quota) => ({
+          programmeId: quota.programmeId,
+          programmeCode: quota.programmeCode,
+          programmeName: quota.programmeName,
+          quotaTypeCode: "GENERAL",
+          capacity: quota.capacity,
+          reservedCapacity: quota.reservedCapacity,
+          expectedVersion: savedByProgramme.get(quota.programmeId)?.version ?? 0,
+        })),
+        changeReason: openingChangeReason.value.trim(),
+      },
+    },
+  );
+  savedGeneralQuotas.value = stored.filter((quota) => quota.quotaTypeCode === "GENERAL");
 }
 
 async function saveIntake(openAfterSave: boolean) {
@@ -584,7 +543,6 @@ async function saveIntake(openAfterSave: boolean) {
       status: savedIntake.status,
       expectedVersion: savedIntake.version,
     });
-    await configureApplicationRoutes(openAfterSave);
     await configureProgrammeQuotas(savedIntake.id);
     if (openAfterSave) {
       savedIntake = await api.request<IntakeSummary>(
@@ -889,8 +847,8 @@ function formatDate(value: string) {
                     <div class="mb-4">
                       <p class="text-sm font-semibold text-highlighted">Offer letter dates</p>
                       <p class="mt-1 text-sm text-muted">
-                        These dates are reused for every offer in this intake and copied into each
-                        official document snapshot.
+                        Each programme uses these dates unless it has an exception. Published
+                        letters retain the dates used at generation.
                       </p>
                     </div>
                     <div class="grid gap-4 md:grid-cols-2">
@@ -911,6 +869,21 @@ function formatDate(value: string) {
                       /></UFormField>
                     </div>
                   </div>
+                  <EmhareProgrammeOfferDates
+                    v-if="intakeForm.id"
+                    :key="intakeForm.id"
+                    :intake-id="intakeForm.id"
+                    class="md:col-span-2"
+                  />
+                  <EmhareChoiceChangePeriod
+                    v-if="
+                      intakeForm.id &&
+                      intakeForm.status !== 'ARCHIVED' &&
+                      auth.hasPermission('ADMISSIONS_SETUP_MANAGE')
+                    "
+                    :key="'choices-' + intakeForm.id"
+                    :intake-id="intakeForm.id"
+                  />
                   <UFormField
                     label="Maximum Programme choices"
                     description="The most Programmes an applicant may rank."
@@ -1100,49 +1073,54 @@ function formatDate(value: string) {
                               />
                             </div>
                           </div>
-                          <div class="grid gap-4 sm:grid-cols-2">
-                            <UFormField label="Application fee policy">
-                              <USelect
-                                v-model="applicationRoute.feeMode"
-                                :items="feePolicyItems"
-                                value-key="value"
-                                :aria-label="`${applicationRoute.applicationType.code} fee policy`"
-                                class="w-full"
-                              />
-                            </UFormField>
-                            <UFormField
-                              v-if="applicationRoute.feeMode === 'FEE_STRUCTURE'"
-                              label="Active application fee"
-                            >
-                              <USelect
-                                v-model="applicationRoute.feeStructureId"
-                                :items="activeApplicationFeeItems"
-                                value-key="value"
-                                :aria-label="`${applicationRoute.applicationType.code} application fee`"
-                                placeholder="Select fee"
-                                class="w-full"
-                              />
-                            </UFormField>
-                            <UAlert
-                              v-else
-                              color="warning"
-                              variant="soft"
-                              icon="i-lucide-receipt-text"
-                              title="Fee-free route"
-                              description="The final audit reason records this decision."
-                            />
-                          </div>
+                          <dl class="grid gap-3 text-sm">
+                            <div>
+                              <dt class="text-muted">Published fee policy</dt>
+                              <dd>
+                                {{
+                                  applicationRoute.configuration.feePolicyStatus === "FEE_FREE"
+                                    ? "Fee-free route"
+                                    : (publishedFee(applicationRoute)?.name ??
+                                      "Finance fee required")
+                                }}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="text-muted">Required sections</dt>
+                              <dd>
+                                {{
+                                  applicationRoute.configuration.sections
+                                    .filter((section) => section.required)
+                                    .map((section) => section.name ?? section.code)
+                                    .join(", ")
+                                }}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="text-muted">Required documents</dt>
+                              <dd>
+                                {{
+                                  applicationRoute.configuration.documents
+                                    .filter((document) => document.required)
+                                    .map((document) => document.name ?? document.code)
+                                    .join(", ")
+                                }}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt class="text-muted">Required references</dt>
+                              <dd>
+                                {{
+                                  applicationRoute.configuration.sections.find(
+                                    (section) => section.code === "REFEREES" && section.required,
+                                  )?.minimumRecords ?? 0
+                                }}
+                              </dd>
+                            </div>
+                          </dl>
                         </div>
                         <UAlert
-                          v-if="
-                            routeProgrammes(applicationRoute).length &&
-                            applicationRoute.configuration.readinessBlockers.some(
-                              (blocker) =>
-                                !blocker.includes('programme mapping') &&
-                                !blocker.includes('fee structure') &&
-                                !blocker.includes('fee-free'),
-                            )
-                          "
+                          v-if="applicationRoute.configuration.readinessBlockers.length"
                           class="mt-4"
                           color="warning"
                           variant="soft"
@@ -1168,7 +1146,7 @@ function formatDate(value: string) {
                     variant="soft"
                     icon="i-lucide-chart-no-axes-column"
                     title="Planning and reassignment capacity"
-                    description="GENERAL quotas support planning and reporting and reserve places during automatic next-Programme routing. They do not change eligibility or override an Admissions decision."
+                    description="Enter capacity for programmes that can receive automatic reassignments. Leave zero for programmes that should only process original applications."
                   />
                   <section class="overflow-hidden rounded-xl border border-muted bg-default">
                     <div
@@ -1188,11 +1166,12 @@ function formatDate(value: string) {
                         </p>
                         <p class="mt-1 font-medium text-highlighted">{{ quota.programmeName }}</p>
                       </div>
-                      <UFormField label="Total capacity" required class="lg:[&>label]:sr-only">
+                      <UFormField label="Total capacity" class="lg:[&>label]:sr-only">
                         <UInput
                           v-model.number="quota.capacity"
+                          :disabled="!canEditCapacity"
                           type="number"
-                          min="1"
+                          min="0"
                           :aria-label="`${quota.programmeCode} total capacity`"
                           class="w-full"
                         />
@@ -1204,6 +1183,7 @@ function formatDate(value: string) {
                       >
                         <UInput
                           v-model.number="quota.reservedCapacity"
+                          :disabled="!canEditCapacity"
                           type="number"
                           min="0"
                           :max="quota.capacity || undefined"
@@ -1316,8 +1296,7 @@ function formatDate(value: string) {
                       Record why this intake is ready
                     </h3>
                     <p class="mt-2 text-sm leading-6 text-muted">
-                      One reason is recorded across the audited intake, route, fee, and quota
-                      configuration.
+                      The intake and its capacity changes retain this reason.
                     </p>
                     <UFormField label="Opening reason" required class="mt-5">
                       <UTextarea

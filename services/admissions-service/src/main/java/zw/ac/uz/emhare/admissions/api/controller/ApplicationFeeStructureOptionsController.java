@@ -9,8 +9,6 @@ import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ApplicationFeeStructureOption;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
-import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
-import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /**
  * Application fee structures that admissions staff may link to an application type. Admissions
@@ -30,10 +28,12 @@ public class ApplicationFeeStructureOptionsController {
     this.financeCatalogueClient = financeCatalogueClient;
   }
 
-  @RequiresPermission(
-      value = "ADMISSIONS_SETUP_MANAGE",
-      name = "Manage admissions setup",
-      risk = PermissionRisk.ELEVATED)
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_SETUP_MANAGE', 'PERM_ACADEMIC_SETUP_INTAKE_OPEN')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions({
+    "ADMISSIONS_SETUP_MANAGE",
+    "ACADEMIC_SETUP_INTAKE_OPEN"
+  })
   @GetMapping
   public Map<String, java.util.List<ApplicationFeeStructureOption>> applicationFeeStructures(
       Authentication authentication) {

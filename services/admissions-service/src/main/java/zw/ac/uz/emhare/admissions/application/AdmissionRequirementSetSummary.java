@@ -12,6 +12,7 @@ import zw.ac.uz.emhare.admissions.domain.model.AdmissionRequirementSet;
  */
 public record AdmissionRequirementSetSummary(
     UUID id,
+    UUID criteriaSourceId,
     UUID programmeId,
     UUID applicationTypeId,
     UUID intakeId,
@@ -34,6 +35,7 @@ public record AdmissionRequirementSetSummary(
   static AdmissionRequirementSetSummary from(AdmissionRequirementSet requirementSet) {
     return new AdmissionRequirementSetSummary(
         requirementSet.getId(),
+        requirementSet.getCriteriaSourceId(),
         requirementSet.getProgrammeId(),
         requirementSet.getApplicationType().getId(),
         requirementSet.getIntakeId(),
@@ -58,6 +60,7 @@ public record AdmissionRequirementSetSummary(
       List<SubjectRequirementSummary> subjects, List<QualificationRequirementGroupSummary> groups) {
     return new AdmissionRequirementSetSummary(
         id,
+        criteriaSourceId,
         programmeId,
         applicationTypeId,
         intakeId,

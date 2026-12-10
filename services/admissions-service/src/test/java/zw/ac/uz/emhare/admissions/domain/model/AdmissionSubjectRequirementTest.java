@@ -10,6 +10,30 @@ import org.junit.jupiter.api.Test;
 class AdmissionSubjectRequirementTest {
 
   @Test
+  void weightedEvidenceRequiresAnExplicitNonNegativeWeight() {
+    for (var weight : new BigDecimal[] {null, BigDecimal.ONE.negate()}) {
+      assertThatThrownBy(() -> weightedScience(weight))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("weight");
+    }
+    assertThat(weightedScience(BigDecimal.ZERO).getWeight()).isEqualByComparingTo("0");
+  }
+
+  private AdmissionSubjectRequirement weightedScience(BigDecimal weight) {
+    return new AdmissionSubjectRequirement(
+        null,
+        SubjectLevel.O_LEVEL,
+        null,
+        "SCIENCE",
+        SubjectRequirementType.WEIGHTED,
+        null,
+        null,
+        1,
+        weight,
+        1);
+  }
+
+  @Test
   void capturesAndNormalisesAnIndividualSubjectRequirement() {
     AdmissionSubject mathematics =
         new AdmissionSubject("MATH", "Mathematics", SubjectLevel.A_LEVEL, "MATHEMATICS");

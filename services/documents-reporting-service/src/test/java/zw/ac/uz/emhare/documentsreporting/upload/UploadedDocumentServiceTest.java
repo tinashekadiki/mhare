@@ -161,6 +161,9 @@ class UploadedDocumentServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
     UploadedDocumentService service =
         new UploadedDocumentService(
+            org.mockito.Mockito.mock(
+                zw.ac.uz.emhare.documentsreporting.integration.http
+                    .ResearchEvidenceAccessHttpService.class),
             repository,
             new DocumentContentInspector(),
             malwareScanner,
@@ -334,6 +337,9 @@ class UploadedDocumentServiceTest {
         .thenReturn(presignedRequest);
     UploadedDocumentService service =
         new UploadedDocumentService(
+            org.mockito.Mockito.mock(
+                zw.ac.uz.emhare.documentsreporting.integration.http
+                    .ResearchEvidenceAccessHttpService.class),
             repository,
             new DocumentContentInspector(),
             content -> MalwareScanner.ScanResult.safe(),
@@ -374,6 +380,9 @@ class UploadedDocumentServiceTest {
       S3Client s3Client,
       long maximumUploadBytes) {
     return new UploadedDocumentService(
+        org.mockito.Mockito.mock(
+            zw.ac.uz.emhare.documentsreporting.integration.http.ResearchEvidenceAccessHttpService
+                .class),
         repository,
         new DocumentContentInspector(),
         content -> MalwareScanner.ScanResult.safe(),
@@ -415,6 +424,9 @@ class UploadedDocumentServiceTest {
         .thenReturn(PutObjectResponse.builder().versionId("quarantine-version").build());
     UploadedDocumentService service =
         new UploadedDocumentService(
+            org.mockito.Mockito.mock(
+                zw.ac.uz.emhare.documentsreporting.integration.http
+                    .ResearchEvidenceAccessHttpService.class),
             repository,
             new DocumentContentInspector(),
             content -> MalwareScanner.ScanResult.infected("stream: Eicar-Test-Signature FOUND"),

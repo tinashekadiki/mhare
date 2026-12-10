@@ -74,6 +74,14 @@ public final class EmhareMessagingTopology {
   public static final String REGISTRATION_REPORT_STORED_STUDENT_RECORDS_QUEUE =
       "student-records.registration-report-stored.v1";
 
+  public static final String APPLICATION_FEE_RECEIPT_REQUESTED_EVENT =
+      "finance.application-fee-receipt.requested.v1";
+  public static final String APPLICATION_FEE_RECEIPT_DOCUMENTS_QUEUE =
+      "documents.application-fee-receipt.requested.v1";
+  public static final String APPLICATION_FEE_RECEIPT_STORED_EVENT =
+      "documents.application-fee-receipt.stored.v1";
+  public static final String APPLICATION_FEE_RECEIPT_FINANCE_QUEUE =
+      "finance.application-fee-receipt.stored.v1";
   public static final String STUDENT_IDENTITY_CARD_REQUESTED_EVENT =
       "student-records.identity-card-requested.v1";
   public static final String STUDENT_IDENTITY_CARD_REQUESTED_DOCUMENTS_QUEUE =

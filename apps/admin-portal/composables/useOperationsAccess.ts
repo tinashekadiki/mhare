@@ -2,6 +2,15 @@
 // Which operations modules the signed-in staff member may see. Shared by the sidebar and the
 // Operations dashboard so both hide the same modules.
 
+export const admissionsTaskPermissions = [
+  "ADMISSIONS_APPLICATION_REVIEW",
+  "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+  "ADMISSIONS_DECISION_MAKE",
+  "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+  "ADMISSIONS_APPLICATION_WITHDRAW",
+  "ADMISSIONS_DECISION_CORRECTION_APPROVE",
+];
+
 const coreIdentityPermissions = [
   "CORE_INSTITUTION_MANAGE",
   "CORE_USER_MANAGE",
@@ -16,8 +25,7 @@ const coreIdentityPermissions = [
   "CORE_AUTHORIZATION_ASSIGN",
   "CORE_AUTHORIZATION_APPROVE",
   "CORE_AUTHORIZATION_SYNC",
-  "ADMISSIONS_APPLICATION_REVIEW",
-  "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+  ...admissionsTaskPermissions,
 ];
 /**
  * Permission prefixes that open each sidebar group. Access follows the permissions of the user's
@@ -62,12 +70,31 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   // Admissions: setup pages need setup rights; case pages need review (or faculty recommendation).
   "/operations/admissions-dashboard": { permissions: ["ADMISSIONS_APPLICATION_REVIEW"] },
   "/operations/admissions": {
-    permissions: ["ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"],
+    permissions: [
+      "ADMISSIONS_RESEARCH_CASE_READ",
+      "ADMISSIONS_CASE_READ",
+      "ADMISSIONS_APPLICATION_REVIEW",
+      "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+    ],
   },
   "/operations/application-types": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/programme-requirements": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
-  "/operations/applicants": { permissions: ["ADMISSIONS_APPLICATION_REVIEW"] },
-  "/operations/admissions-reports": { permissions: ["ADMISSIONS_APPLICATION_REVIEW"] },
+  "/operations/applicants": {
+    permissions: ["ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"],
+  },
+  "/operations/admissions-reports": {
+    permissions: [
+      "ADMISSIONS_APPLICATION_REVIEW",
+      "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+      "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+      "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+      "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+      "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+      "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+      "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+      "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    ],
+  },
   // Finance pages need the permissions behind the data they load (ADR-0023). A system
   // administrator grants any of these to a role in "Roles and access".
   "/operations/dashboard/finance": {
@@ -81,6 +108,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
     ],
   },
   "/operations/finance-billing": { permissions: ["FINANCE_BILLING_READ"] },
+  "/operations/application-fee-payments": { permissions: ["FINANCE_APPLICATION_PAYMENT_READ"] },
   "/operations/finance-collections": { permissions: ["FINANCE_COLLECTIONS_READ"] },
   "/operations/finance-corrections": { permissions: ["FINANCE_COLLECTIONS_READ"] },
   "/operations/finance-accounts": { permissions: ["FINANCE_STUDENT_ACCOUNT_READ"] },
@@ -89,6 +117,12 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   // each page needs the permissions behind its own data.
   "/operations/dashboard/student-records": {
     permissions: ["STUDENT_RECORDS_CONVERSION_MANAGE", "STUDENT_RECORDS_REGISTRATION_MANAGE"],
+  },
+  "/operations/admission-correction-reviews": {
+    permissions: [
+      "STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM",
+      "FINANCE_ADMISSION_CORRECTION_CONFIRM",
+    ],
   },
   "/operations/student-conversions": { permissions: ["STUDENT_RECORDS_CONVERSION_MANAGE"] },
   "/operations/students": { permissions: ["STUDENT_RECORDS_PROFILE_READ"] },

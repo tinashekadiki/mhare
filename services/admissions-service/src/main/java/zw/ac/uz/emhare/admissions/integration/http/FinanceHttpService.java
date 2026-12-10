@@ -15,6 +15,12 @@ import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolvedApp
 /** Consumer-owned Admissions view of Finance fee pricing. @author Tinashe K */
 @HttpExchange(accept = "application/json")
 public interface FinanceHttpService {
+  @org.springframework.web.service.annotation.PostExchange(
+      "/api/finance/collections/verify-admission-correction")
+  zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence.Verification
+      verifyAdmissionCorrection(
+          @org.springframework.web.bind.annotation.RequestBody
+              zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence evidence);
 
   @PostExchange("/api/finance/fee-structures/resolve")
   ResolvedAcademicFeeStructure resolveAcademicFeeStructure(

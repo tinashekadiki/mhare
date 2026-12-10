@@ -40,6 +40,7 @@ class ApplicationRouteConfigurationServiceTest {
   @Mock private ApplicationTypeDocumentRequirementRepository documentRepository;
   @Mock private ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository;
 
+  @Mock private ApplicationRouteFeeReadiness feeReadiness;
   private ApplicationRouteConfigurationService service;
   private ApplicationType mba;
   private UUID mbaId;
@@ -56,6 +57,7 @@ class ApplicationRouteConfigurationServiceTest {
             sectionRepository,
             documentRepository,
             documentCategoryRepository,
+            feeReadiness,
             Clock.fixed(Instant.parse("2027-01-15T10:00:00Z"), ZoneOffset.UTC));
     mba = new ApplicationType("MBA", "Master of Business Administration", true, true, false);
     mbaId = UUID.randomUUID();
@@ -90,7 +92,7 @@ class ApplicationRouteConfigurationServiceTest {
 
   @Test
   void atomicallyActivatesACompleteMbaRouteWithThreeReferencesAndAuditedFeeFreeDecision() {
-    var result = service.configure(mbaId, UUID.randomUUID(), request(sections, true));
+    var result = service.configure(mbaId, UUID.randomUUID(), request(sections, true), "token");
 
     assertTrue(result.active());
     assertTrue(result.readyForActivation());
@@ -115,6 +117,28 @@ class ApplicationRouteConfigurationServiceTest {
   }
 
   @Test
+  void offersMissingMandatorySectionsForRepairWithoutClaimingThatTheRouteIsReady() {
+    when(sectionRepository
+            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc(mbaId))
+        .thenReturn(List.of());
+    var result = service.configure(mbaId, UUID.randomUUID(), request(List.of(), false), "token");
+    assertTrue(result.sections().isEmpty());
+    assertTrue(!result.readyForActivation());
+    assertEquals(
+        3,
+        result.suggestedSections().stream()
+            .filter(section -> section.code().equals("REFEREES"))
+            .findFirst()
+            .orElseThrow()
+            .minimumRecords());
+    assertTrue(
+        result.suggestedSections().stream()
+            .map(ApplicationStartOptionsSummary.ApplicationSectionOption::code)
+            .toList()
+            .containsAll(result.mandatorySectionCodes()));
+  }
+
+  @Test
   void activatesWhenTheChangeItselfFlushesANewVersionBeforeActivation() {
     // Readiness queries auto-flush the fee-free decision, raising the persisted version.
     when(documentRepository
@@ -126,7 +150,7 @@ class ApplicationRouteConfigurationServiceTest {
               return List.of(document);
             });
 
-    var result = service.configure(mbaId, UUID.randomUUID(), request(sections, true));
+    var result = service.configure(mbaId, UUID.randomUUID(), request(sections, true), "token");
 
     assertTrue(result.active());
   }
@@ -140,7 +164,7 @@ class ApplicationRouteConfigurationServiceTest {
     var error =
         assertThrows(
             IllegalStateException.class,
-            () -> service.configure(mbaId, UUID.randomUUID(), request(sections, true)));
+            () -> service.configure(mbaId, UUID.randomUUID(), request(sections, true), "token"));
 
     assertEquals(
         "Application type was changed by another user. Refresh before retrying.",
@@ -160,9 +184,69 @@ class ApplicationRouteConfigurationServiceTest {
     IllegalStateException exception =
         assertThrows(
             IllegalStateException.class,
-            () -> service.configure(mbaId, UUID.randomUUID(), request(sections, true)));
+            () -> service.configure(mbaId, UUID.randomUUID(), request(sections, true), "token"));
 
     assertTrue(exception.getMessage().contains("exactly 3 completed responses"));
+  }
+
+  @Test
+  void activationRequiresFinanceApprovalForEveryMappedProgrammeAndSetsResearchDuties() {
+    var feeId = UUID.randomUUID();
+    mba.associateFeeStructure(feeId, "MBA-FEE", "MBA application fee");
+    var base = request(sections, true);
+    var priced =
+        new ConfigureApplicationRouteRequest(
+            base.programmes(),
+            base.sections(),
+            base.documents(),
+            false,
+            null,
+            true,
+            true,
+            true,
+            "Approve MBA route with research letters",
+            0);
+    var result = service.configure(mbaId, UUID.randomUUID(), priced, "token");
+    org.mockito.Mockito.verify(feeReadiness)
+        .requirePricedRoute(
+            "MBA",
+            feeId,
+            java.util.Set.of(mapping.getProgrammeId()),
+            Instant.parse("2027-01-15T10:00:00Z"),
+            "token");
+    assertTrue(result.researchOnly());
+    assertTrue(result.referenceLetterRequired());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void requestingScannedLettersRequiresARequiredRefereeWithPositiveMinimum(boolean required) {
+    var configured = new java.util.ArrayList<>(sections);
+    configured.removeIf(section -> "REFEREES".equals(section.getSectionCode()));
+    configured.add(
+        new ApplicationTypeSection(
+            mba, "REFEREES", "Referees", required, true, required ? 0 : 1, 50));
+    when(sectionRepository.findAllByApplicationTypeIdAndDeletedAtIsNull(mbaId))
+        .thenReturn(configured);
+    when(sectionRepository
+            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc(mbaId))
+        .thenReturn(configured);
+    var base = request(configured, false);
+    var draft =
+        new ConfigureApplicationRouteRequest(
+            base.programmes(),
+            base.sections(),
+            base.documents(),
+            true,
+            base.feeFreeReason(),
+            false,
+            false,
+            true,
+            base.changeReason(),
+            0);
+    assertTrue(
+        service.configure(mbaId, UUID.randomUUID(), draft, "token").readinessBlockers().stream()
+            .anyMatch(message -> message.contains("confidential letter")));
   }
 
   private ConfigureApplicationRouteRequest request(
@@ -193,6 +277,8 @@ class ApplicationRouteConfigurationServiceTest {
         true,
         "Senate approved this route as fee free.",
         activate,
+        null,
+        null,
         "Configure the complete MBA admissions route.",
         0);
   }

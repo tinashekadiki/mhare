@@ -7,6 +7,8 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +27,7 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReport
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportDefinition;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
@@ -54,13 +57,35 @@ public class AdmissionsReportController {
     this.operationalReportExportService = operationalReportExportService;
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize("@admissionsReportCatalogueService.canReadAny(authentication)")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+    "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+    "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+    "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+    "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+  })
   @GetMapping("/catalogue")
-  public List<AdmissionsReportDefinition> catalogue() {
-    return reportCatalogueService.catalogue();
+  public List<AdmissionsReportDefinition> catalogue(Authentication authentication) {
+    return reportCatalogueService.catalogueFor(authentication);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize("@admissionsReportCatalogueService.canRead(authentication, #reportCode)")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+    "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+    "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+    "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+    "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+  })
   @GetMapping("/{reportCode}")
   public AdmissionsOperationalReport operationalReport(
       @PathVariable AdmissionsReportCode reportCode,
@@ -75,7 +100,20 @@ public class AdmissionsReportController {
             intakeId, programmeId, applicationTypeId, categoryCode, genderCode));
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or (hasAuthority('PERM_ADMISSIONS_REPORT_EXPORT') and @admissionsReportCatalogueService.canRead(authentication, #reportCode))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+    "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+    "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+    "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+    "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ",
+    "ADMISSIONS_REPORT_EXPORT"
+  })
   @GetMapping("/{reportCode}/export")
   public ResponseEntity<byte[]> operationalExport(
       @PathVariable AdmissionsReportCode reportCode,
@@ -97,6 +135,24 @@ public class AdmissionsReportController {
             HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + export.fileName() + "\"")
         .cacheControl(CacheControl.noStore())
         .body(export.content());
+  }
+
+  @PreAuthorize("@admissionsReportCatalogueService.canReadAny(authentication)")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+    "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+    "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+    "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+    "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+    "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+    "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+  })
+  @GetMapping("/filter-options")
+  public AdmissionsPipelineReportResponse.FilterOptionsResponse filterOptions() {
+    return AdmissionsPipelineReportResponse.FilterOptionsResponse.from(
+        pipelineReportService.filterOptions());
   }
 
   @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")

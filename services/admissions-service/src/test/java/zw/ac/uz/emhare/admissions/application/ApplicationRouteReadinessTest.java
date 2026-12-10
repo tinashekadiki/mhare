@@ -180,13 +180,14 @@ class ApplicationRouteReadinessTest {
     assertThat(service.configuration(route.getId()).readinessBlockers())
         .contains(
             "REFEREES must require exactly " + references + " completed responses",
-            "EMPLOYMENT_HISTORY must be required");
+            "EMPLOYMENT_HISTORY must be a required section");
     sectionRows.add(section("REFEREES", true, references));
     sectionRows.add(section("EMPLOYMENT_HISTORY", true, 1));
     if (code.equals("MBA")) {
       assertThat(service.configuration(route.getId()).readinessBlockers())
           .contains(
-              "PRIOR_UZ_STUDY must be required", "PROFESSIONAL_ACHIEVEMENTS must be required");
+              "PRIOR_UZ_STUDY must be a required section",
+              "PROFESSIONAL_ACHIEVEMENTS must be a required section");
       sectionRows.add(section("PRIOR_UZ_STUDY", true, 1));
       sectionRows.add(section("PROFESSIONAL_ACHIEVEMENTS", true, 1));
     }
@@ -236,9 +237,11 @@ class ApplicationRouteReadinessTest {
             false,
             null,
             false,
+            null,
+            null,
             "Configure route evidence",
             0);
-    assertThatThrownBy(() -> service.configure(route.getId(), actor, bad))
+    assertThatThrownBy(() -> service.configure(route.getId(), actor, bad, "token"))
         .isInstanceOf(IllegalArgumentException.class);
     verify(mappings, never()).saveAllAndFlush(any());
     verify(types, never()).saveAndFlush(any());
@@ -247,8 +250,8 @@ class ApplicationRouteReadinessTest {
   @Test
   void incompleteRouteCanBeSavedInactiveButActivationFails() {
     sectionRows.clear();
-    assertThat(service.configure(route.getId(), actor, request(false)).active()).isFalse();
-    assertThatThrownBy(() -> service.configure(route.getId(), actor, request(true)))
+    assertThat(service.configure(route.getId(), actor, request(false), "token").active()).isFalse();
+    assertThatThrownBy(() -> service.configure(route.getId(), actor, request(true), "token"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("not ready for activation");
     assertThat(route.isActive()).isFalse();
@@ -270,9 +273,12 @@ class ApplicationRouteReadinessTest {
             false,
             null,
             false,
+            null,
+            null,
             "Replace inactive route configuration",
             0);
-    ApplicationRouteConfigurationSummary summary = service.configure(route.getId(), actor, next);
+    ApplicationRouteConfigurationSummary summary =
+        service.configure(route.getId(), actor, next, "token");
     assertThat(oldMapping.isActive()).isFalse();
     assertThat(oldSection.isActive()).isFalse();
     assertThat(oldDocument.isActive()).isFalse();
@@ -311,9 +317,12 @@ class ApplicationRouteReadinessTest {
             false,
             null,
             false,
+            null,
+            null,
             "Change applicant category scope",
             0);
-    ApplicationRouteConfigurationSummary summary = service.configure(route.getId(), actor, next);
+    ApplicationRouteConfigurationSummary summary =
+        service.configure(route.getId(), actor, next, "token");
     assertThat(local.isDeleted()).isFalse();
     assertThat(sadc.isDeleted()).isTrue();
     assertThat(summary.documents().get(0).applicantCategoryCodes())
@@ -354,6 +363,8 @@ class ApplicationRouteReadinessTest {
         false,
         null,
         activate,
+        null,
+        null,
         "Configure route evidence",
         0);
   }

@@ -98,7 +98,9 @@ class AdmissionsRollingGovernanceTest {
     type = identified(new ApplicationType("UNDERGRAD", "Undergraduate", false, false));
     application = newApplication(false);
     programmeChoices = new ArrayList<>();
-    lenient().when(applications.findById(application.getId())).thenReturn(Optional.of(application));
+    lenient()
+        .when(applications.lockActiveApplication(application.getId()))
+        .thenReturn(Optional.of(application));
     lenient()
         .when(choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
         .thenAnswer(invocation -> programmeChoices);
@@ -140,7 +142,8 @@ class AdmissionsRollingGovernanceTest {
   void advanceKeepsIncompleteEvidenceAtSubmittedWithoutSideEffects(String blocker) {
     if (blocker.equals("payment")) {
       application = newApplication(true);
-      when(applications.findById(application.getId())).thenReturn(Optional.of(application));
+      when(applications.lockActiveApplication(application.getId()))
+          .thenReturn(Optional.of(application));
     }
     application.submit(REASON);
     readyEvidence();
@@ -256,11 +259,11 @@ class AdmissionsRollingGovernanceTest {
 
   @ParameterizedTest
   @CsvSource({"true", "false"})
-  void advanceAppliesAllIntakeRequirementsButPrefersAnIntakeBoundVersion(boolean intakeBoundExists) {
+  void advanceAppliesAllIntakeRequirementsButPrefersAnIntakeBoundVersion(
+      boolean intakeBoundExists) {
     underReview();
     ApplicationProgrammeChoice choice = choice(null);
-    AdmissionRequirementSet allIntakes =
-        requirement(choice, false, LocalDate.of(2026, 1, 1), null);
+    AdmissionRequirementSet allIntakes = requirement(choice, false, LocalDate.of(2026, 1, 1), null);
     AdmissionRequirementSet intakeBound =
         requirement(choice, false, LocalDate.of(2025, 1, 1), application.getIntakeId());
     when(requirements.findApprovedApplicableForUpdate(
@@ -273,8 +276,7 @@ class AdmissionsRollingGovernanceTest {
                 BigDecimal.ZERO, List.of("POINTS"), List.of(), Map.of()));
     service.advance(application.getId(), actor);
     verify(eligibility).evaluateRequirements(application, expected);
-    assertThat(choice.getEvaluationSummary())
-        .doesNotContain("No approved requirement set applies");
+    assertThat(choice.getEvaluationSummary()).doesNotContain("No approved requirement set applies");
   }
 
   @Test

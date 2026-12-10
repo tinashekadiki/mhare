@@ -1,0 +1,221 @@
+package zw.ac.uz.emhare.finance.payment.provider;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+
+import java.math.BigDecimal;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+import zw.ac.uz.emhare.finance.payment.domain.model.EcoCashAttempt;
+
+class EcoCashOnlinePaymentsTest {
+  final EcoCashSettings settings =
+      new EcoCashSettings(
+          true,
+          java.net.URI.create("https://test.invalid/payment/v1"),
+          "user",
+          "pass",
+          "code",
+          "secret",
+          "merchant-number",
+          "terminal",
+          "Harare",
+          "Super",
+          "Merchant",
+          Set.of("USD"));
+  final RestClient.Builder builder = RestClient.builder();
+  final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+  final EcoCashOnlinePayments client = new EcoCashOnlinePayments(settings, builder);
+  final EcoCashAttempt attempt =
+      new EcoCashAttempt(
+          UUID.randomUUID(),
+          UUID.randomUUID(),
+          "FEE-22",
+          new BigDecimal("20.00"),
+          "USD",
+          "771234567");
+
+  String response(String state, String code) {
+    return """
+{"clientCorrelator":"%s","referenceCode":"FEE-22","endUserId":"771234567","ecocashReference":"PROVIDER-123","transactionOperationStatus":"%s","responseCode":"%s"}
+"""
+        .formatted(attempt.correlator(), state, code);
+  }
+
+  @Test
+  void initiationUsesMerchantContractAndLookupUsesTheOriginalAttempt() {
+    server
+        .expect(requestTo("https://test.invalid/payment/v1/transactions/amount/"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(
+            request ->
+                assertThat(request.getHeaders().getFirst("Authorization")).startsWith("Basic "))
+        .andExpect(jsonPath("$.clientCorrelator").value(attempt.correlator()))
+        .andExpect(jsonPath("$.endUserId").value("771234567"))
+        .andExpect(jsonPath("$.referenceCode").value("FEE-22"))
+        .andExpect(jsonPath("$.paymentAmount.charginginformation.amount").value(20))
+        .andExpect(jsonPath("$.paymentAmount.charginginformation.currency").value("USD"))
+        .andExpect(jsonPath("$.merchantPin").value("secret"))
+        .andRespond(withSuccess(response("Pending", "01"), MediaType.APPLICATION_JSON));
+    server
+        .expect(
+            requestTo(
+                "https://test.invalid/payment/v1/771234567/transactions/amount/"
+                    + attempt.correlator()))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess(response("Charged", "00"), MediaType.APPLICATION_JSON));
+    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.lookup(attempt).providerReference()).isEqualTo("PROVIDER-123");
+    server.verify();
+  }
+
+  @Test
+  void ambiguousResponseIsNeverPaidOrRetried() {
+    server.expect(anything()).andRespond(withServerError());
+    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    server.verify();
+  }
+
+  @Test
+  void mismatchedEvidenceIsHeldForFinance() {
+    for (String mismatch :
+        new String[] {
+          response("Charged", "00").replace("FEE-22", "FEE-23"),
+          response("Charged", "00").replace("771234567", "771111111"),
+          response("Charged", "00").replace(attempt.correlator(), "other"),
+          response("Charged", "00").replace("PROVIDER-123", ""),
+          response("Charged", "00")
+              .replace(
+                  "{",
+                  "{\"paymentAmount\":{\"charginginformation\":{\"amount\":2,\"currency\":\"USD\"}},")
+        }) {
+      server.expect(anything()).andRespond(withSuccess(mismatch, MediaType.APPLICATION_JSON));
+    }
+    for (int i = 0; i < 5; i++)
+      assertThat(client.lookup(attempt).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    server.verify();
+  }
+
+  @Test
+  void businessRejectionOfChargeCanBeRetriedButMissingLookupIsInconclusive() {
+    server
+        .expect(anything())
+        .andRespond(withStatus(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
+    server.expect(anything()).andRespond(withResourceNotFound());
+    assertThat(client.initiate(attempt).state()).isEqualTo("FAILED");
+    assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void requiresEnabledMerchantAndApprovedCurrency() {
+    assertThat(settings.supports("USD")).isTrue();
+    assertThat(settings.supports("ZWG")).isFalse();
+    assertThat(settings.toString()).doesNotContain("secret", "pass", "merchant-number");
+    assertThat(EcoCashAttempt.phone(" +263 77 123 4567 ")).isEqualTo("771234567");
+    assertThat(EcoCashAttempt.phone("0771234567")).isEqualTo("771234567");
+    assertThatThrownBy(() -> EcoCashAttempt.phone("12345"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.NullSource
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "http://ecocash.invalid",
+        "https:/missing-host",
+        "https://user@ecocash.invalid",
+        "https://ecocash.invalid/pay?q=1",
+        "https://ecocash.invalid/pay#fragment"
+      })
+  void invalidMerchantEndpointsCannotInitiateOrQuery(String endpoint) {
+    var merchant =
+        merchant(
+            true,
+            endpoint == null ? null : java.net.URI.create(endpoint),
+            "user",
+            "secret",
+            Set.of("USD"));
+    assertThat(merchant.configured()).isFalse();
+    var disabled = new EcoCashOnlinePayments(merchant, builder);
+    assertThatThrownBy(() -> disabled.initiate(attempt)).isInstanceOf(IllegalStateException.class);
+    assertThat(disabled.lookup(attempt).state()).isEqualTo("PENDING");
+    server.verify();
+  }
+
+  @Test
+  void disablingTheContractOrOmittingCurrencyOrCredentialsKeepsItUnavailable() {
+    assertThat(merchant(false, settings.baseUrl(), "user", "secret", Set.of("USD")).supports("USD"))
+        .isFalse();
+    assertThat(merchant(true, settings.baseUrl(), "user", "secret", null).supports("USD"))
+        .isFalse();
+    assertThat(merchant(true, settings.baseUrl(), null, "secret", Set.of("USD")).configured())
+        .isFalse();
+    assertThat(merchant(true, settings.baseUrl(), "user", " ", Set.of("USD")).configured())
+        .isFalse();
+  }
+
+  private EcoCashSettings merchant(
+      boolean enabled, java.net.URI url, String user, String password, Set<String> currencies) {
+    return new EcoCashSettings(
+        enabled,
+        url,
+        user,
+        password,
+        settings.merchantCode(),
+        settings.merchantPin(),
+        settings.merchantNumber(),
+        settings.terminalId(),
+        settings.location(),
+        settings.superMerchantName(),
+        settings.merchantName(),
+        currencies);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "{}",
+        "{\"charginginformation\":{\"currency\":\"USD\"}}",
+        "{\"charginginformation\":{\"amount\":20,\"currency\":\"ZWG\"}}"
+      })
+  void returnedChargeDetailsMustMatchEveryQuotedField(String payment) {
+    var payload = response("Charged", "00").trim();
+    payload = payload.substring(0, payload.length() - 1) + ",\"paymentAmount\":" + payment + "}";
+    server.expect(anything()).andRespond(withSuccess(payload, MediaType.APPLICATION_JSON));
+    assertThat(client.lookup(attempt).state()).isEqualTo("RECONCILIATION_REQUIRED");
+  }
+
+  @Test
+  void onlyConfirmedStatusAndSuccessfulResponseWithBoundedReferenceArePosted() {
+    for (String reply :
+        new String[] {
+          response("Charged", "01"),
+          response("Charged", "00").replace("\"PROVIDER-123\"", "null"),
+          response("Charged", "00").replace("PROVIDER-123", "x".repeat(121)),
+          response("Charged", "00")
+              .replace(
+                  "{",
+                  "{\"paymentAmount\":{\"charginginformation\":{\"amount\":20,\"currency\":\"USD\"}},")
+        }) server.expect(anything()).andRespond(withSuccess(reply, MediaType.APPLICATION_JSON));
+    server.expect(anything()).andRespond(withSuccess());
+    server
+        .expect(anything())
+        .andRespond(
+            request -> {
+              throw new java.io.IOException("Disconnected before the reply");
+            });
+    assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.lookup(attempt).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(client.lookup(attempt).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(client.lookup(attempt).state()).isEqualTo("CONFIRMED");
+    assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    server.verify();
+  }
+}

@@ -33,10 +33,12 @@ public class ApplicationRouteConfigurationController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @RequiresPermission(
-      value = "ADMISSIONS_SETUP_MANAGE",
-      name = "Manage admissions setup",
-      risk = PermissionRisk.ELEVATED)
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_SETUP_MANAGE', 'PERM_ACADEMIC_SETUP_INTAKE_OPEN')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions({
+    "ADMISSIONS_SETUP_MANAGE",
+    "ACADEMIC_SETUP_INTAKE_OPEN"
+  })
   @GetMapping
   public ApplicationRouteConfigurationSummary configuration(
       @PathVariable("applicationTypeId") UUID applicationTypeId) {
@@ -53,6 +55,15 @@ public class ApplicationRouteConfigurationController {
       @PathVariable("applicationTypeId") UUID applicationTypeId,
       @Valid @RequestBody ConfigureApplicationRouteRequest request) {
     return service.configure(
-        applicationTypeId, coreIdentityClient.syncCurrentUser(authentication).user().id(), request);
+        applicationTypeId,
+        coreIdentityClient.syncCurrentUser(authentication).user().id(),
+        request,
+        authentication
+                instanceof
+                org.springframework.security.oauth2.server.resource.authentication
+                            .JwtAuthenticationToken
+                        jwt
+            ? "Bearer " + jwt.getToken().getTokenValue()
+            : null);
   }
 }

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 import Swal from "sweetalert2";
+import { escapeHtml } from "@emhare/portal-shell/composables/useEmhareConfirm";
 import type {
   ApplicantApplicationWorkspace,
   ApplicantQualificationSitting,
+  ApplicantReferee,
   ApplicationDocumentRequirementState,
   ApplicationWorkspaceSection,
   AdmissionsApplicationSummary,
@@ -126,10 +128,25 @@ const pendingVerificationDocuments = computed(() =>
     ).values(),
   ),
 );
+const canVerifyQualifications = computed(
+  () =>
+    (Boolean(application.value?.researchCase) &&
+      auth.hasPermission("ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY")) ||
+    auth.hasPermission("ADMISSIONS_QUALIFICATION_VERIFY") ||
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW"),
+);
+const canVerifyDocuments = computed(
+  () =>
+    (Boolean(application.value?.researchCase) &&
+      auth.hasPermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")) ||
+    auth.hasPermission("DOCUMENTS_APPLICATION_EVIDENCE_VERIFY") ||
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW"),
+);
 const canVerifyAllDetails = computed(
   () =>
     !isAcademicRecommendationProfile.value &&
-    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") &&
+    canVerifyQualifications.value &&
+    (!pendingVerificationDocuments.value.length || canVerifyDocuments.value) &&
     ["SUBMITTED", "UNDER_REVIEW"].includes(application.value?.status ?? "") &&
     (pendingVerificationDocuments.value.length > 0 ||
       qualificationsAwaitingDecision.value.length > 0),
@@ -333,15 +350,53 @@ async function recordDecision() {
 async function updateOfferTerms() {
   const offer = workItem.value?.offer;
   if (!offer) return;
+  const dueDates = new Map(
+    (offer.conditions ?? []).map((term) => [term.description, term.dueDate ?? ""]),
+  );
   const result = await Swal.fire({
     title: "Offer terms",
     html: `
     <label class="swal2-label">Offer type</label><select id="offer-type" class="swal2-select"><option value="FIRM">Firm</option><option value="CONDITIONAL">Conditional</option></select>
-    <p class="swal2-html-container">Acceptance, registration, orientation and commencement dates are taken from <strong>${application.value?.intakeCode ?? "the intake"}</strong>.</p>
-    <label class="swal2-label">Conditions</label><textarea id="offer-conditions" class="swal2-textarea"></textarea>`,
+    <p class="swal2-html-container">Acceptance, registration, orientation and commencement dates are taken from <strong>${escapeHtml(application.value?.intakeCode ?? "the intake")}</strong>.</p>
+    <label for="offer-conditions">Conditions (one per line)</label><textarea id="offer-conditions" class="swal2-textarea"></textarea><div id="offer-condition-due-dates"></div>`,
     showCancelButton: true,
     confirmButtonText: "Save terms",
     confirmButtonColor: "var(--color-uzazure-600)",
+    didOpen: () => {
+      const type = document.querySelector<HTMLSelectElement>("#offer-type");
+      const descriptions = document.querySelector<HTMLTextAreaElement>("#offer-conditions");
+      const dates = document.querySelector<HTMLElement>("#offer-condition-due-dates");
+      if (!type || !descriptions || !dates) return;
+      type.value = offer.offerType ?? "FIRM";
+      descriptions.value = offer.conditions?.length
+        ? offer.conditions.map((term) => term.description).join("\n")
+        : (offer.conditionsText ?? "");
+      function displayDates() {
+        if (!type || !descriptions || !dates) return;
+        dates.replaceChildren();
+        descriptions.disabled = type.value !== "CONDITIONAL";
+        if (descriptions.disabled) return;
+        for (const description of new Set(
+          descriptions.value
+            .split(/\r?\n/)
+            .map((term) => term.trim())
+            .filter(Boolean),
+        )) {
+          const label = document.createElement("label");
+          label.className = "mt-2 block text-sm";
+          label.textContent = "Due date (optional) · " + description + " ";
+          const input = document.createElement("input");
+          input.type = "date";
+          input.value = dueDates.get(description) ?? "";
+          input.addEventListener("input", () => dueDates.set(description, input.value));
+          label.append(input);
+          dates.append(label);
+        }
+      }
+      type.addEventListener("change", displayDates);
+      descriptions.addEventListener("input", displayDates);
+      displayDates();
+    },
     preConfirm: () => {
       const type = (document.getElementById("offer-type") as HTMLSelectElement).value;
       const conditions = (document.getElementById("offer-conditions") as HTMLTextAreaElement).value;
@@ -353,7 +408,21 @@ async function updateOfferTerms() {
   try {
     await api.request(`/api/admissions/offers/${offer.id}`, {
       method: "PUT",
-      body: { offerType: result.value.type, conditionsText: result.value.conditions || null },
+      body: {
+        offerType: result.value.type,
+        conditionsText: result.value.conditions || null,
+        ...(result.value.type === "CONDITIONAL" &&
+          [...dueDates.values()].some(Boolean) && {
+            conditions: result.value.conditions
+              .split(/\r?\n/)
+              .map((line: string) => line.trim())
+              .filter(Boolean)
+              .map((description: string) => ({
+                description,
+                dueDate: dueDates.get(description) || null,
+              })),
+          }),
+      },
     });
     await loadApplication({ background: true });
   } catch (error) {
@@ -361,6 +430,24 @@ async function updateOfferTerms() {
   } finally {
     workflowActionLoading.value = false;
   }
+}
+
+async function resolveOfferCondition(conditionId: string, resolution: "SATISFIED" | "WAIVED") {
+  const offer = workItem.value?.offer;
+  if (!offer || workflowActionLoading.value) return;
+  const reply = await Swal.fire({
+    title: resolution === "WAIVED" ? "Waive offer condition" : "Verify offer condition",
+    input: "textarea",
+    inputLabel: resolution === "WAIVED" ? "Authority and reason for waiver" : "Evidence checked",
+    showCancelButton: true,
+    inputValidator: (value) =>
+      value.trim() ? undefined : "Record the evidence or authority for this decision.",
+  });
+  if (!reply.isConfirmed) return;
+  await runWorkflowAction(`/api/admissions/offers/${offer.id}/conditions/${conditionId}/resolve`, {
+    resolution,
+    notes: reply.value.trim(),
+  });
 }
 
 async function generateOfferDocument() {
@@ -505,6 +592,49 @@ async function verifyAllDetails() {
   } finally {
     verifyingAllDetails.value = false;
   }
+}
+
+async function reviewReference(
+  reference: ApplicantReferee,
+  action: "VERIFIED" | "REJECTED" | "FOLLOW_UP",
+) {
+  if (!reference.invitationId || reference.invitationVersion == null) return;
+  const followUp = action === "FOLLOW_UP";
+  const reject = action === "REJECTED";
+  const title = followUp
+    ? "Send a new referee invitation?"
+    : reject
+      ? "Reject this reference?"
+      : "Verify this reference?";
+  const result = await Swal.fire({
+    title,
+    text: followUp
+      ? "The referee will receive a new link for this application."
+      : reference.fullName,
+    ...(followUp
+      ? {}
+      : {
+          input: "textarea" as const,
+          inputLabel: reject
+            ? "Reason for rejection (confidential)"
+            : "Verification note (optional)",
+          inputAttributes: { maxlength: "1000" },
+          inputValidator: (value: string) =>
+            reject && !value.trim() ? "Enter a rejection reason." : undefined,
+        }),
+    showCancelButton: true,
+    confirmButtonText: followUp
+      ? "Send invitation"
+      : reject
+        ? "Reject reference"
+        : "Verify reference",
+  });
+  if (!result.isConfirmed) return;
+  const path = `/api/admissions/applications/${applicationId.value}/reference-invitations/${reference.invitationId}`;
+  await runWorkflowAction(`${path}/${followUp ? "follow-up" : "review"}`, {
+    expectedVersion: reference.invitationVersion,
+    ...(followUp ? {} : { decision: action, note: String(result.value ?? "").trim() || null }),
+  });
 }
 
 async function recordQualificationDecision(
@@ -829,8 +959,7 @@ async function refreshDocumentProjection(
   }
 }
 
-async function downloadSelectedDocument() {
-  const documentId = selectedDocument.value?.documentId;
+async function downloadSelectedDocument(documentId = selectedDocument.value?.documentId) {
   if (!documentId) return;
 
   downloadingDocument.value = true;
@@ -1112,6 +1241,71 @@ function formatDateTime(value: string | null | undefined) {
       </div>
 
       <div v-else-if="workspace && application && profile" class="space-y-5 p-4 sm:p-6">
+        <EmhareIntakeMove
+          v-if="
+            auth.hasPermission('ADMISSIONS_INTAKE_MOVE') &&
+            (auth.hasPermission('ADMISSIONS_CASE_READ') ||
+              auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+              (application.researchCase && auth.hasPermission('ADMISSIONS_RESEARCH_CASE_READ')))
+          "
+          :key="'move-' + application.id"
+          :cases="[
+            {
+              applicationId: application.id,
+              intakeId: application.intakeId,
+              applicationNumber: application.applicationNumber,
+            },
+          ]"
+          @saved="loadApplication({ background: true })"
+        />
+        <EmhareDecisionCorrections
+          v-if="
+            (auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST') ||
+              auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')) &&
+            (auth.hasPermission('ADMISSIONS_CASE_READ') ||
+              auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+              (application.researchCase && auth.hasPermission('ADMISSIONS_RESEARCH_CASE_READ')))
+          "
+          :key="'corrections-' + application.id"
+          :application-id="application.id"
+          :application-status="application.status"
+          :can-request="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST')"
+          :can-decide="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')"
+          @saved="loadApplication({ background: true })"
+        />
+        <EmhareChoiceChangeRequest
+          v-if="
+            auth.hasPermission('ADMISSIONS_CHOICE_CHANGE_DECIDE') &&
+            (auth.hasPermission('ADMISSIONS_CASE_READ') ||
+              auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+              (application.researchCase && auth.hasPermission('ADMISSIONS_RESEARCH_CASE_READ')))
+          "
+          :key="application.id"
+          :application-id="application.id"
+          staff
+          @saved="loadApplication({ background: true })"
+        />
+        <EmhareApplicationWithdrawal
+          :application="application"
+          :can-record="
+            auth.hasPermission('ADMISSIONS_APPLICATION_WITHDRAW') &&
+            (auth.hasPermission('ADMISSIONS_CASE_READ') ||
+              auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+              (application.researchCase === true &&
+                auth.hasPermission('ADMISSIONS_RESEARCH_CASE_READ')))
+          "
+          @saved="loadApplication({ background: true })"
+        />
+        <EmhareAssistedApplicationEntry
+          v-if="
+            application.status === 'DRAFT' &&
+            (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+              (auth.hasPermission('ADMISSIONS_CASE_READ') &&
+                auth.hasPermission('ADMISSIONS_DRAFT_ASSIST')))
+          "
+          :workspace="workspace"
+          @saved="loadApplication({ background: true })"
+        />
         <UAlert
           v-if="isAcademicRecommendationProfile"
           color="info"
@@ -1240,7 +1434,7 @@ function formatDateTime(value: string | null | undefined) {
             <UButton
               v-if="
                 ['SUBMITTED', 'UNDER_REVIEW', 'ELIGIBLE'].includes(application.status) &&
-                auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') &&
+                canVerifyQualifications &&
                 !isAcademicRecommendationProfile
               "
               label="Recheck progression"
@@ -1266,7 +1460,7 @@ function formatDateTime(value: string | null | undefined) {
             />
           </div>
           <UAlert
-            v-if="qualificationsAwaitingDecision.length"
+            v-if="qualificationsAwaitingDecision.length && canVerifyQualifications"
             class="mt-4"
             color="warning"
             variant="soft"
@@ -1382,6 +1576,45 @@ function formatDateTime(value: string | null | undefined) {
             class="mt-4 space-y-4 border-t border-muted pt-4"
             data-testid="staff-offer-letter"
           >
+            <section v-if="workItem.offer.conditions?.length" class="space-y-2">
+              <h3 class="font-semibold">Offer conditions</h3>
+              <div
+                v-for="condition in workItem.offer.conditions"
+                :key="condition.id"
+                class="rounded border border-muted p-3"
+              >
+                <p>{{ condition.description }}</p>
+                <p class="text-sm text-muted">
+                  {{ condition.status }}
+                  <span v-if="condition.dueDate">· Due {{ condition.dueDate }}</span>
+                </p>
+                <p v-if="condition.resolutionNotes" class="text-sm">
+                  {{ condition.resolutionNotes }}
+                </p>
+                <div
+                  v-if="
+                    condition.status === 'PENDING' &&
+                    ['SENT', 'ACCEPTED'].includes(workItem.offer.status) &&
+                    !workItem.offer.amendmentPending &&
+                    (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+                      auth.hasPermission('ADMISSIONS_OFFER_MANAGE'))
+                  "
+                  class="mt-2 flex gap-2"
+                >
+                  <UButton
+                    label="Verify condition"
+                    :loading="workflowActionLoading"
+                    @click="resolveOfferCondition(condition.id, 'SATISFIED')"
+                  />
+                  <UButton
+                    label="Waive condition"
+                    variant="outline"
+                    :loading="workflowActionLoading"
+                    @click="resolveOfferCondition(condition.id, 'WAIVED')"
+                  />
+                </div>
+              </div>
+            </section>
             <div class="grid gap-3 sm:grid-cols-3">
               <div>
                 <p class="text-xs uppercase text-muted">Offer</p>
@@ -1404,6 +1637,19 @@ function formatDateTime(value: string | null | undefined) {
                 </p>
               </div>
             </div>
+            <EmhareOfferPostage
+              v-for="publication in workItem.publications"
+              :key="publication.id"
+              :offer-id="workItem.offer.id"
+              :publication="publication"
+              :address="profile?.postalAddress"
+              :can-record="
+                publication.current &&
+                workItem.offer.status !== 'WITHDRAWN' &&
+                auth.hasPermission('ADMISSIONS_OFFER_POSTAL_DISPATCH')
+              "
+              @saved="loadApplication({ background: true })"
+            />
             <div v-if="latestStoredOfferDocument" class="flex flex-wrap justify-end gap-2">
               <UButton
                 label="Preview offer letter"
@@ -1518,6 +1764,38 @@ function formatDateTime(value: string | null | undefined) {
                           .trim(),
                     },
                     { label: 'Date of birth', value: formatDate(profile.dateOfBirth) },
+                    {
+                      label: application.applicationDate
+                        ? 'Age on ' + formatDate(application.applicationDate)
+                        : 'Age at application',
+                      value: application.ageAtApplication?.toString(),
+                    },
+                    {
+                      label: 'University staff member',
+                      value:
+                        profile.staffSponsorship?.staffMember == null
+                          ? null
+                          : profile.staffSponsorship.staffMember
+                            ? 'Yes'
+                            : 'No',
+                    },
+                    {
+                      label: 'Staff dependant',
+                      value:
+                        profile.staffSponsorship?.staffDependant == null
+                          ? null
+                          : profile.staffSponsorship.staffDependant
+                            ? 'Yes'
+                            : 'No',
+                    },
+                    {
+                      label: 'Staff employment code number',
+                      value: profile.staffSponsorship?.employeeNumber,
+                    },
+                    {
+                      label: 'Relationship to staff member',
+                      value: profile.staffSponsorship?.relationship,
+                    },
                     { label: 'Gender', value: formatStatus(profile.genderCode) },
                     { label: 'Marital status', value: formatStatus(profile.maritalStatusCode) },
                     { label: 'National ID', value: profile.nationalIdNumber },
@@ -1649,6 +1927,11 @@ function formatDateTime(value: string | null | undefined) {
               </UCard>
             </section>
 
+            <EmhareSchoolAttendance
+              :application-id="applicationId"
+              :schools="workspace.schoolsAttended ?? []"
+              read-only
+            />
             <section aria-labelledby="qualifications-heading">
               <UCard :ui="{ body: 'p-5 sm:p-5' }">
                 <div class="flex items-center justify-between gap-3">
@@ -1703,7 +1986,7 @@ function formatDateTime(value: string | null | undefined) {
                           v-if="
                             qualification.verificationStatus === 'CAPTURED' &&
                             !isAcademicRecommendationProfile &&
-                            auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW')
+                            canVerifyQualifications
                           "
                           ><UButton
                             label="Verify qualification"
@@ -1750,7 +2033,7 @@ function formatDateTime(value: string | null | undefined) {
                               {{ result.grade }}
                             </td>
                             <td class="px-4 py-2.5 text-right text-muted">
-                              {{ result.points ?? "—" }}
+                              {{ result.pointsExclusionReason ?? result.points ?? "—" }}
                             </td>
                           </tr>
                           <tr v-if="!qualification.results.length">
@@ -1828,14 +2111,82 @@ function formatDateTime(value: string | null | undefined) {
                           }}<span v-if="referee.positionTitle"> · {{ referee.positionTitle }}</span>
                         </p>
                         <p class="mt-1 text-sm text-muted">
-                          {{ referee.email
-                          }}<span v-if="referee.phoneNumber"> · {{ referee.phoneNumber }}</span>
+                          {{ referee.email }}
+                          <span v-if="referee.phoneNumber">
+                            · Mobile {{ referee.phoneNumber }}</span
+                          >
+                          <span v-if="referee.workPhoneNumber">
+                            · Work {{ referee.workPhoneNumber }}</span
+                          >
+                        </p>
+                        <p
+                          v-if="referee.postalAddress"
+                          class="whitespace-pre-line text-sm text-muted"
+                        >
+                          {{ referee.postalAddress }}
+                        </p>
+                        <EmhareStatusPill
+                          v-if="referee.verificationStatus !== 'PENDING'"
+                          :label="formatStatus(referee.verificationStatus)"
+                          :tone="referee.verificationStatus === 'REJECTED' ? 'error' : 'success'"
+                        />
+                        <p v-if="referee.rejectionReason" class="mt-2 text-sm">
+                          {{ referee.rejectionReason }}
                         </p>
                         <div
-                          v-if="referee.invitationStatus === 'SUBMITTED'"
+                          v-if="
+                            referee.invitationId &&
+                            (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+                              (auth.hasPermission('ADMISSIONS_CASE_READ') &&
+                                auth.hasPermission('ADMISSIONS_REFERENCE_VERIFY')))
+                          "
+                          class="mt-2 flex flex-wrap gap-2"
+                        >
+                          <template
+                            v-if="
+                              referee.invitationStatus === 'SUBMITTED' &&
+                              referee.verificationStatus === 'PENDING'
+                            "
+                          >
+                            <UButton
+                              label="Verify reference"
+                              variant="outline"
+                              :loading="workflowActionLoading"
+                              @click="reviewReference(referee, 'VERIFIED')"
+                            />
+                            <UButton
+                              v-if="application.status === 'DRAFT'"
+                              label="Reject reference"
+                              variant="outline"
+                              color="error"
+                              :loading="workflowActionLoading"
+                              @click="reviewReference(referee, 'REJECTED')"
+                            />
+                          </template>
+                          <UButton
+                            v-if="
+                              application.status === 'DRAFT' &&
+                              (referee.invitationStatus !== 'SUBMITTED' ||
+                                referee.verificationStatus === 'REJECTED')
+                            "
+                            label="Follow up with referee"
+                            variant="outline"
+                            :loading="workflowActionLoading"
+                            @click="reviewReference(referee, 'FOLLOW_UP')"
+                          />
+                        </div>
+                        <div
+                          v-if="referee.referenceComments != null"
                           class="mt-3 rounded-md bg-elevated p-3"
                           data-testid="confidential-reference-response"
                         >
+                          <UButton
+                            v-if="referee.referenceDocumentId"
+                            label="Download reference letter"
+                            variant="outline"
+                            :loading="downloadingDocument"
+                            @click="downloadSelectedDocument(referee.referenceDocumentId)"
+                          />
                           <div class="grid gap-3 sm:grid-cols-2">
                             <div>
                               <p class="text-xs uppercase text-muted">Relationship stated</p>
@@ -1894,6 +2245,21 @@ function formatDateTime(value: string | null | undefined) {
                         {{ formatDate(employment.startedOn) }} –
                         {{ employment.current ? "Present" : formatDate(employment.endedOn) }}
                       </p>
+                      <template
+                        v-for="entry in workspace.documents.requirements.filter(
+                          (row) =>
+                            row.requirementCode ===
+                              'EMPLOYMENT_RECORD_' + employment.id.toUpperCase() && row.documentId,
+                        )"
+                        :key="entry.requirementCode"
+                      >
+                        <UButton
+                          :label="entry.fileName || 'Open work experience document'"
+                          variant="link"
+                          @click="selectDocument(entry)"
+                        />
+                        <span class="text-sm text-muted">{{ entry.state }}</span>
+                      </template>
                     </div>
                   </div>
                 </div>
@@ -2100,7 +2466,9 @@ function formatDateTime(value: string | null | undefined) {
                   <div class="flex flex-wrap gap-1">
                     <UButton
                       v-if="
-                        selectedDocument.state === 'PENDING' && !isAcademicRecommendationProfile
+                        selectedDocument.state === 'PENDING' &&
+                        !isAcademicRecommendationProfile &&
+                        canVerifyDocuments
                       "
                       label="Verify"
                       icon="i-lucide-shield-check"
@@ -2113,7 +2481,9 @@ function formatDateTime(value: string | null | undefined) {
                     />
                     <UButton
                       v-if="
-                        selectedDocument.state === 'PENDING' && !isAcademicRecommendationProfile
+                        selectedDocument.state === 'PENDING' &&
+                        !isAcademicRecommendationProfile &&
+                        canVerifyDocuments
                       "
                       label="Reject"
                       icon="i-lucide-file-x-2"
@@ -2141,7 +2511,7 @@ function formatDateTime(value: string | null | undefined) {
                       variant="ghost"
                       size="xs"
                       :loading="downloadingDocument"
-                      @click="downloadSelectedDocument"
+                      @click="downloadSelectedDocument()"
                     />
                   </div>
                 </div>
@@ -2214,7 +2584,7 @@ function formatDateTime(value: string | null | undefined) {
                       icon="i-lucide-download"
                       color="primary"
                       variant="soft"
-                      @click="downloadSelectedDocument"
+                      @click="downloadSelectedDocument()"
                     />
                   </div>
                 </div>

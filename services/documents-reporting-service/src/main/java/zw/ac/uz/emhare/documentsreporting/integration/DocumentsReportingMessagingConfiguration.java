@@ -66,6 +66,12 @@ public class DocumentsReportingMessagingConfiguration {
         deadLetterExchange,
         EmhareMessagingTopology.REGISTRATION_REPORT_REQUESTED_DOCUMENTS_QUEUE,
         EmhareMessagingTopology.REGISTRATION_REPORT_REQUESTED_EVENT);
+    declareRoute(
+        declarations,
+        eventsExchange,
+        deadLetterExchange,
+        EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_DOCUMENTS_QUEUE,
+        EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_REQUESTED_EVENT);
     return new Declarables(declarations);
   }
 

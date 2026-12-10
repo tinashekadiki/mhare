@@ -33,3 +33,16 @@ emhare:
       fail-url: ${CBZ_IVERI_LITE_FAIL_URL:}
       try-later-url: ${CBZ_IVERI_LITE_TRY_LATER_URL:}
       error-url: ${CBZ_IVERI_LITE_ERROR_URL:}
+    ecocash:
+      enabled: ${ECOCASH_ENABLED:false}
+      base-url: ${ECOCASH_BASE_URL:https://developers.ecocash.co.zw/sandbox/payment/v1}
+      currencies: ${ECOCASH_CURRENCIES:USD}
+      username: ${ECOCASH_USERNAME:}
+      password: ${ECOCASH_PASSWORD:}
+      merchant-code: ${ECOCASH_MERCHANT_CODE:}
+      merchant-pin: ${ECOCASH_MERCHANT_PIN:}
+      merchant-number: ${ECOCASH_MERCHANT_NUMBER:}
+      terminal-id: ${ECOCASH_TERMINAL_ID:}
+      location: ${ECOCASH_LOCATION:}
+      super-merchant-name: ${ECOCASH_SUPER_MERCHANT_NAME:}
+      merchant-name: ${ECOCASH_MERCHANT_NAME:}

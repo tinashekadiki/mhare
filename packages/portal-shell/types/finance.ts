@@ -4,7 +4,13 @@ export type FinanceFeeCatalogueStatus = "DRAFT" | "ACTIVE" | "RETIRED";
 export type FinanceFeeRuleStatus = "DRAFT" | "PENDING_RATE" | "APPROVED" | "RETIRED";
 export type FinanceFeeRatingStatus = "RATED" | "UNRATED";
 
+export interface EcoCashPaymentStatus {
+  available: boolean;
+  state: "PENDING" | "FAILED" | "CONFIRMED" | "RECONCILIATION_REQUIRED" | null;
+  phoneEnding: string | null;
+}
 export interface ApplicationPaymentOptions {
+  ecoCash?: EcoCashPaymentStatus;
   proofOfPaymentUploadAvailable: boolean;
   onlinePayment: {
     available: boolean;

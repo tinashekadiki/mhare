@@ -52,6 +52,40 @@ class AdmissionsRequirementGovernanceTest {
   private List<AdmissionQualificationRequirementGroup> savedGroups;
   private List<AdmissionQualificationRequirementItem> savedItems;
 
+  @Test
+  void aDraftReusesApprovedUnitCriteriaAndRecordsTheOriginalAdvancedVersion() {
+    var source = requirement("unit-v1", LocalDate.of(2026, 1, 1), null, true);
+    var draft = requirement("programme-v1", LocalDate.of(2026, 2, 1), null, false);
+    UUID unit = UUID.randomUUID();
+    assertThatThrownBy(() -> draft.inheritCriteriaSource(source, unit, unit))
+        .isInstanceOf(IllegalArgumentException.class);
+    source.approve(UUID.randomUUID(), NOW);
+    assertThatThrownBy(() -> draft.inheritCriteriaSource(source, unit, UUID.randomUUID()))
+        .isInstanceOf(IllegalArgumentException.class);
+    draft.inheritCriteriaSource(source, unit, unit);
+    assertThat(draft.getCriteriaSourceId()).isEqualTo(source.getId());
+    assertThat(draft.getAdvancedRulesJson()).isEqualTo(source.getAdvancedRulesJson());
+    assertThat(draft.getStatus()).isEqualTo(RequirementSetStatus.DRAFT);
+  }
+
+  @Test
+  void inheritedCriteriaRespectRouteUnitAndDraftOwnership() {
+    var source = requirement("source", LocalDate.of(2026, 1, 1), null, false);
+    source.approve(UUID.randomUUID(), NOW);
+    var draft = requirement("local", LocalDate.of(2026, 2, 1), null, true);
+    UUID unit = UUID.randomUUID();
+    assertThatThrownBy(() -> draft.inheritCriteriaSource(source, null, unit))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> source.inheritCriteriaSource(source, unit, unit))
+        .isInstanceOf(IllegalArgumentException.class);
+    draft.inheritCriteriaSource(source, unit, unit);
+    assertThat(draft.getAdvancedRulesJson()).isEqualTo("{}");
+    type = identified(new ApplicationType("ALT", "Separate application route", false, false));
+    var anotherRoute = requirement("other", LocalDate.of(2026, 2, 1), null, false);
+    assertThatThrownBy(() -> anotherRoute.inheritCriteriaSource(source, unit, unit))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   @BeforeEach
   void setUp() {
     type = identified(new ApplicationType("POSTGRAD", "Postgraduate", true, true));
@@ -382,6 +416,7 @@ class AdmissionsRequirementGovernanceTest {
       List<SubjectRequirementInput> subjects,
       List<QualificationRequirementGroupInput> groups) {
     return service.createRequirementSet(
+        null,
         programme,
         type.getId(),
         intake,

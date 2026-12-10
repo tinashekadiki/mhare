@@ -19,7 +19,7 @@ function alertOptions(options: SweetAlertOptions): SweetAlertOptions {
   return { ...options, target: resolveAlertTarget() };
 }
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

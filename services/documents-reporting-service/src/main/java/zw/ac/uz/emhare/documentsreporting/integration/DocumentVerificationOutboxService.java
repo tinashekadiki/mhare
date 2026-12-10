@@ -133,6 +133,29 @@ public class DocumentVerificationOutboxService {
             occurredAt));
   }
 
+  public void enqueueApplicationFeeReceiptStored(GeneratedDocument document) {
+    var receipt = document.getReceiptSnapshot();
+    if (receipt == null || document.getStatus() != GeneratedDocument.Status.STORED)
+      throw new IllegalStateException("Receipt has not been stored.");
+    UUID eventId =
+        UUID.nameUUIDFromBytes(
+            ("application-fee-receipt-stored:" + receipt.receiptId())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    if (repository.existsById(eventId)) return;
+    var event =
+        new zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptStored(
+            eventId,
+            1,
+            receipt.receiptId(),
+            document.getDocumentNumber(),
+            document.getId(),
+            document.getGeneratedAt());
+    var routing = EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_STORED_EVENT;
+    repository.save(
+        new DocumentsOutboxEvent(
+            eventId, routing, routing, serializeObject(event), clock.instant()));
+  }
+
   public void enqueueStudentIdentityCardStored(GeneratedDocument document) {
     if (document.getDocumentType() != GeneratedDocument.DocumentType.STUDENT_ID_CARD
         || document.getStatus() != GeneratedDocument.Status.STORED) {

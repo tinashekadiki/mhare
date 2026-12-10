@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +23,8 @@ import zw.ac.uz.emhare.admissions.application.ApplicantViews.ApplicantRegisterPa
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.application.command.UpdateApplicantProfileCommand;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
-import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /**
  * Staff applicant profile register. Applicant creation remains an authenticated self-service
@@ -45,7 +46,9 @@ public class AdmissionsApplicantController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW')")
+  @DeclaresPermissions({"ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"})
   @GetMapping
   public ApplicantRegisterPage listApplicants(
       @RequestParam(name = "search", defaultValue = "") @Size(max = 200) String search,
@@ -57,13 +60,17 @@ public class AdmissionsApplicantController {
         search, category, applicationStatus, page, size);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW')")
+  @DeclaresPermissions({"ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_REVIEW"})
   @GetMapping("/{applicantId}")
   public ApplicantDetails getApplicant(@PathVariable("applicantId") UUID applicantId) {
     return admissionsApplicantService.getApplicant(applicantId);
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_APPLICANT_CORRECT', 'PERM_ADMISSIONS_APPLICATION_REVIEW')")
+  @DeclaresPermissions({"ADMISSIONS_APPLICANT_CORRECT", "ADMISSIONS_APPLICATION_REVIEW"})
   @PutMapping("/{applicantId}")
   public ApplicantDetails correctApplicant(
       Authentication authentication,
@@ -89,6 +96,7 @@ public class AdmissionsApplicantController {
             request.disabilityStatusCode(),
             request.specialNeeds(),
             request.sponsorTypeCode(),
+            request.staffSponsorship(),
             request.primaryEmail(),
             request.primaryPhone(),
             request.postalAddress(),

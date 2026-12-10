@@ -125,4 +125,28 @@ public class ApplicationPayment extends AuditableEntity {
   public MoneyRatingStatus getRatingStatus() {
     return ratingStatus;
   }
+
+  public ApplicationPaymentReference getPaymentReference() {
+    return paymentReference;
+  }
+
+  public String getProviderCode() {
+    return providerCode;
+  }
+
+  public String getProviderTransactionReference() {
+    return providerTransactionReference;
+  }
+
+  public BigDecimal getAmount() {
+    return amount;
+  }
+
+  public String getCurrencyCode() {
+    return currencyCode;
+  }
+
+  public Instant getPaidAt() {
+    return paidAt;
+  }
 }

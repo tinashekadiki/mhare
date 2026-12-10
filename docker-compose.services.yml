@@ -185,7 +185,8 @@ services:
       ADMISSIONS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_admissions
       # Event-driven workflow advances read Academic Setup as the service (ADR 0015).
       EMHARE_CLIENT_CREDENTIALS_ENABLED: "true"
-      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background
+      ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
+      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background,confidential-reference-storage,registry-ownership
       EMHARE_SERVICE_TOKEN_URI: http://keycloak:8080/realms/emhare/protocol/openid-connect/token
     ports: ["8083:8083"]
 
@@ -198,6 +199,18 @@ services:
       <<: *backend-environment
       SERVER_PORT: "8084"
       FINANCE_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_finance
+      ECOCASH_ENABLED: ${ECOCASH_ENABLED:-false}
+      ECOCASH_BASE_URL: ${ECOCASH_BASE_URL:-https://developers.ecocash.co.zw/sandbox/payment/v1}
+      ECOCASH_CURRENCIES: ${ECOCASH_CURRENCIES:-USD}
+      ECOCASH_USERNAME: ${ECOCASH_USERNAME:-}
+      ECOCASH_PASSWORD: ${ECOCASH_PASSWORD:-}
+      ECOCASH_MERCHANT_CODE: ${ECOCASH_MERCHANT_CODE:-}
+      ECOCASH_MERCHANT_PIN: ${ECOCASH_MERCHANT_PIN:-}
+      ECOCASH_MERCHANT_NUMBER: ${ECOCASH_MERCHANT_NUMBER:-}
+      ECOCASH_TERMINAL_ID: ${ECOCASH_TERMINAL_ID:-}
+      ECOCASH_LOCATION: ${ECOCASH_LOCATION:-}
+      ECOCASH_SUPER_MERCHANT_NAME: ${ECOCASH_SUPER_MERCHANT_NAME:-}
+      ECOCASH_MERCHANT_NAME: ${ECOCASH_MERCHANT_NAME:-}
     ports: ["8084:8084"]
 
   student-records-service:
@@ -208,6 +221,7 @@ services:
     environment:
       <<: *backend-environment
       SERVER_PORT: "8085"
+      ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
       STUDENT_RECORDS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_student_records
     ports: ["8085:8085"]
 
@@ -271,6 +285,7 @@ services:
     environment:
       <<: *backend-environment
       SERVER_PORT: "8090"
+      ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
       DOCUMENTS_REPORTING_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_documents_reporting
     # Host port is configurable in case 8090 is taken by another local project.
     ports: ["${DOCUMENTS_REPORTING_HOST_PORT:-8090}:8090"]

@@ -250,7 +250,22 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
   }
 
   @Test
+  void openingChecksPublishedAdmissionsPolicyBeforeChangingTheCalendar() {
+    programme.activate(0);
+    var intake =
+        service.createIntake(createIntake(List.of(level.getId()), List.of(programme.getId())));
+    year.open(0);
+    when(admissionsReadiness.check(any()))
+        .thenReturn(List.of("Finance must configure the application fee."));
+    var failure =
+        assertThrows(IllegalStateException.class, () -> service.openIntake(intake.id(), 0));
+    assertTrue(failure.getMessage().contains("Finance"));
+    assertEquals(CalendarStatus.DRAFT, storedIntakes.get(intake.id()).getStatus());
+  }
+
+  @Test
   void unchangedIntakeTargetsAreNotRewrittenDuringOpenCalendarCorrection() {
+    programme.activate(0);
     var created = service.createIntake(createIntake(List.of(level.getId()), List.of()));
     assertTrue(created.allProgrammesInSelectedLevels());
     var target = storedIntakeLevels.getFirst();

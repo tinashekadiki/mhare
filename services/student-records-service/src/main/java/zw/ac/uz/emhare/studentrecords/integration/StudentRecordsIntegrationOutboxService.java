@@ -62,7 +62,10 @@ public class StudentRecordsIntegrationOutboxService {
               student.getStudentNumber(),
               student.getUserId(),
               conversion.getSourceOfferId(),
-              student.getPrimaryEmail()),
+              student.getPrimaryEmail(),
+              java.util.Objects.equals(student.getSourceOfferId(), conversion.getSourceOfferId())
+                  ? null
+                  : student.getSourceOfferId()),
           occurredAt);
     }
     if (conversion.needsPortalProvisioning()) {

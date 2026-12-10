@@ -290,6 +290,8 @@ beforeEach(() => {
   };
   referenceData = {
     examBodies: [{ id: "zimsec", code: "ZIMSEC", name: "ZIMSEC" }],
+    oLevelGrades: ["A", "B", "C", "D", "E", "F"].map((grade) => ({ grade })),
+    aLevelGrades: ["A", "B", "C", "D", "E", "O", "F", "U"].map((grade) => ({ grade })),
     oLevelSubjects: [{ id: "maths", code: "MAT", name: "Mathematics", scienceSubject: false }],
     aLevelSubjects: [{ id: "physics", code: "PHY", name: "Physics", scienceSubject: true }],
     otherSubjects: [],
@@ -581,7 +583,7 @@ describe("applicant evidence-aware qualification edits", () => {
       },
       qualificationResults: [
         { subjectId: "maths", grade: "A", confirmationRequired: false },
-        { subjectId: "maths", grade: "D", confirmationRequired: true },
+        { subjectId: "maths", grade: "UNREADABLE", confirmationRequired: true },
         { subjectId: null, grade: "B", confirmationRequired: false },
       ],
       warnings: [],

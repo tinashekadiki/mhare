@@ -46,6 +46,12 @@ public class ApplicantReferee extends AuditableEntity {
   @Column(name = "phone_number", length = 50)
   private String phoneNumber;
 
+  @Column(name = "work_phone_number", length = 50)
+  private String workPhoneNumber;
+
+  @Column(name = "postal_address", length = 500)
+  private String postalAddress;
+
   @Enumerated(EnumType.STRING)
   @Column(name = "verification_status", nullable = false, length = 30)
   private RefereeVerificationStatus verificationStatus;
@@ -72,9 +78,12 @@ public class ApplicantReferee extends AuditableEntity {
       String positionTitle,
       String email,
       String phoneNumber) {
+    this(applicant);
+    update(fullName, title, organisation, positionTitle, email, phoneNumber, null, null);
+  }
+
+  public ApplicantReferee(Applicant applicant) {
     this.applicant = applicant;
-    update(fullName, title, organisation, positionTitle, email, phoneNumber);
-    this.verificationStatus = RefereeVerificationStatus.PENDING;
   }
 
   public void update(
@@ -83,7 +92,9 @@ public class ApplicantReferee extends AuditableEntity {
       String organisation,
       String positionTitle,
       String email,
-      String phoneNumber) {
+      String phoneNumber,
+      String workPhoneNumber,
+      String postalAddress) {
     if (verificationStatus == RefereeVerificationStatus.VERIFIED) {
       throw new IllegalStateException(
           "A verified referee cannot be edited without a staff correction.");
@@ -94,6 +105,8 @@ public class ApplicantReferee extends AuditableEntity {
     this.positionTitle = optional(positionTitle);
     this.email = required(email, "Referee email").toLowerCase(java.util.Locale.ROOT);
     this.phoneNumber = optional(phoneNumber);
+    this.workPhoneNumber = optional(workPhoneNumber);
+    this.postalAddress = optional(postalAddress);
     this.verificationStatus = RefereeVerificationStatus.PENDING;
     this.verifiedByUserId = null;
     this.verifiedAt = null;
@@ -126,6 +139,14 @@ public class ApplicantReferee extends AuditableEntity {
 
   public String getPhoneNumber() {
     return phoneNumber;
+  }
+
+  public String getWorkPhoneNumber() {
+    return workPhoneNumber;
+  }
+
+  public String getPostalAddress() {
+    return postalAddress;
   }
 
   public RefereeVerificationStatus getVerificationStatus() {

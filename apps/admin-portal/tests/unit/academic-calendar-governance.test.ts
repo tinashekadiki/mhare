@@ -112,6 +112,7 @@ const intake: IntakeSummary = {
 beforeEach(() => {
   vi.resetAllMocks();
   context = operationalContext();
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
   confirmAction.mockResolvedValue(true);
   loadError.value = "";
   overview.value = structuredClone({

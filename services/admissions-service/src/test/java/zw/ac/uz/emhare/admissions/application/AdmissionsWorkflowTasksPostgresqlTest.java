@@ -84,6 +84,465 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Autowired EntityManager entityManager;
+  @Autowired ApplicantRefereeInvitationService refereeInvitations;
+
+  @Autowired ApplicationWithdrawalService withdrawals;
+  @Autowired org.springframework.context.ApplicationContext context;
+  @Autowired ApplicationChoiceChangeService amendments;
+  @Autowired AdmissionDecisionCorrectionService corrections;
+  @Autowired ApplicationIntakeMovementService intakeMoves;
+
+  @MockitoBean
+  zw.ac.uz.emhare.admissions.integration.http.RegistryOwnershipHttpService registryOwnership;
+
+  @Test
+  void movesTheSameFeeFreeCaseOnceAndKeepsTheOldProgrammeChoice() {
+    UUID origin = UUID.randomUUID(), destination = UUID.randomUUID(), year = UUID.randomUUID();
+    var shell = application(false);
+    var route = shell.getApplicationType();
+    route.recordFeeFreeDecision(actor, REASON, Instant.now());
+    var app =
+        new Application(
+            origin,
+            "OLD",
+            "Previous intake",
+            LocalDate.now().minusDays(30),
+            LocalDate.now().plusDays(7),
+            3,
+            shell.getApplicant(),
+            route,
+            "MOVE" + UUID.randomUUID().toString().substring(0, 8),
+            ApplicationFeePolicySnapshot.feeFree(REASON, actor, Instant.now()));
+    entityManager.persist(app);
+    var original = programmeChoice(app, 1, "ORIGINAL", unit);
+    var option =
+        new AcademicProgrammeOption(
+            UUID.randomUUID(),
+            "DEST",
+            "Destination programme",
+            "BSc",
+            UUID.randomUUID(),
+            "2027",
+            unit,
+            "Teaching unit",
+            6,
+            12);
+    entityManager.persist(
+        new ApplicationTypeProgrammeMapping(
+            route, option.programmeId(), option.programmeCode(), option.programmeName()));
+    app.submit(REASON);
+    entityManager.flush();
+    var staff =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_INTAKE_MOVE"),
+            true);
+    when(academicSetup.getAdmissionsIntake(destination))
+        .thenReturn(
+            new AcademicAdmissionsIntake(
+                destination,
+                year,
+                "2027",
+                "NEW",
+                "Next intake",
+                LocalDate.now().minusYears(2),
+                LocalDate.now().plusYears(2),
+                null,
+                null,
+                null,
+                null,
+                "OPEN",
+                2,
+                List.of(option)));
+    when(registryOwnership.governsApplication(app.getId())).thenReturn(false);
+    var request = UUID.randomUUID();
+    var result = intakeMoves.move(app.getId(), request, origin, destination, REASON, staff, "test");
+    assertThat(intakeMoves.move(app.getId(), request, origin, destination, REASON, staff, "test"))
+        .isEqualTo(result);
+    assertThat(result.feeDisposition()).isEqualTo("FEE_FREE");
+    assertThat(app.getIntakeId()).isEqualTo(destination);
+    assertThat(app.getIntakeAcademicYearId()).isEqualTo(year);
+    assertThat(app.getStatus()).isEqualTo(ApplicationStatus.DRAFT);
+    assertThat(app.getMaximumProgrammeChoices()).isEqualTo(2);
+    assertThat(original.isDeleted()).isTrue();
+    assertThat(
+            entityManager
+                .createNativeQuery(
+                    "select count(*) from application_intake_movements where application_id=:id",
+                    Long.class)
+                .setParameter("id", app.getId())
+                .getSingleResult())
+        .isEqualTo(1L);
+    org.mockito.Mockito.verify(registryOwnership).governsApplication(app.getId());
+  }
+
+  @Test
+  void aCorrectionReopensTheOriginalCaseAndWithdrawsTheReviewOnce() throws Exception {
+    var review = academicReview(unit);
+    var application = review.getApplication();
+    var caseId = application.getId();
+    var originalChoice = review.getProgrammeChoice();
+    var language = UUID.randomUUID();
+    entityManager.persist(
+        new ApplicationProgrammeEntryOptionSelection(originalChoice, language, "FRE", "French", 1));
+    var preferences =
+        context
+            .getAutowireCapableBeanFactory()
+            .createBean(ApplicantApplicationWorkspaceService.class);
+    org.mockito.Mockito.doAnswer(
+            call -> {
+              preferences.restoreSubmittedPreferences(application, call.getArgument(1));
+              return null;
+            })
+        .when(workspace)
+        .restoreSubmittedPreferences(org.mockito.ArgumentMatchers.eq(application), any());
+    entityManager.flush();
+    var maker =
+        new CoreCurrentUserProfile(
+            academicProfile(UUID.randomUUID(), unit).user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_DECISION_CORRECTION_REQUEST"),
+            true);
+    var checker =
+        new CoreCurrentUserProfile(
+            academicProfile(UUID.randomUUID(), unit).user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_DECISION_CORRECTION_APPROVE"),
+            true);
+    var id = UUID.randomUUID();
+    var request = corrections.request(caseId, id, REASON, maker);
+    assertThat(corrections.request(caseId, id, REASON, maker)).isEqualTo(request);
+    assertThat(queue(checker)).contains(application);
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(checker);
+    http.perform(
+            get("/api/admissions/workflow-tasks")
+                .with(
+                    jwt()
+                        .authorities(
+                            new SimpleGrantedAuthority("PERM_ADMISSIONS_CASE_READ"),
+                            new SimpleGrantedAuthority(
+                                "PERM_ADMISSIONS_DECISION_CORRECTION_APPROVE"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.content[0].applicationId").value(caseId.toString()));
+    assertThat(corrections.decide(caseId, request.id(), true, REASON, checker).state())
+        .isEqualTo("APPLIED");
+    assertThat(corrections.decide(caseId, request.id(), true, REASON, checker).state())
+        .isEqualTo("APPLIED");
+    assertThat(corrections.list(caseId, maker))
+        .singleElement()
+        .satisfies(
+            row -> {
+              assertThat(row.originalStatus()).isEqualTo("UNDER_ACADEMIC_REVIEW");
+              assertThat(row.requestedBy()).isEqualTo(maker.user().id());
+              assertThat(row.decidedBy()).isEqualTo(checker.user().id());
+            });
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.DRAFT);
+    assertThat(review.isDeleted()).isTrue();
+    assertThat(originalChoice.isDeleted()).isTrue();
+    assertThat(preferences.savedPreferenceOrder(caseId))
+        .containsExactly(
+            new ProgrammeChoiceSelection(originalChoice.getProgrammeId(), List.of(language)));
+    assertThat(choices.findCapacityOccupancyByIntakeId(application.getIntakeId())).isEmpty();
+    assertThat(queue(checker)).doesNotContain(application);
+    org.mockito.Mockito.verify(workspace).reopenQualificationsForApplicantCorrection(caseId);
+  }
+
+  @Test
+  void approvedPreferenceChangeRechecksTheReplacementAndPreservesTheOriginalReview() {
+    var review = academicReview(unit);
+    var application = review.getApplication();
+    var caseId = application.getId();
+    var owner = academicProfile(application.getApplicant().getUserId(), unit);
+    var officer =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_CHOICE_CHANGE_DECIDE"),
+            true);
+    var alternate =
+        new AcademicProgrammeOption(
+            UUID.randomUUID(),
+            "ALT",
+            "Alternative programme",
+            "BSc",
+            UUID.randomUUID(),
+            "2027",
+            unit,
+            "Teaching unit",
+            6,
+            12);
+    entityManager.persist(new ApplicationProgrammeOptionSnapshot(application, alternate, "[]"));
+    var window = new IntakeChoiceChangeWindow(application.getIntakeId());
+    window.configure(Instant.now().minusSeconds(3600), Instant.now().plusSeconds(3600), REASON);
+    entityManager.persist(window);
+    entityManager.flush();
+
+    var preferences =
+        context
+            .getAutowireCapableBeanFactory()
+            .createBean(ApplicantApplicationWorkspaceService.class);
+    org.mockito.Mockito.doAnswer(call -> preferences.savedPreferenceOrder(caseId))
+        .when(workspace)
+        .savedPreferenceOrder(caseId);
+    var proposal = List.of(new ProgrammeChoiceSelection(alternate.programmeId(), List.of()));
+    org.mockito.Mockito.doAnswer(
+            call -> {
+              preferences.checkProgrammeSelections(application, proposal);
+              return null;
+            })
+        .when(workspace)
+        .checkProgrammeSelections(application, proposal);
+    org.mockito.Mockito.doAnswer(
+            call -> {
+              preferences.storeProgrammeChoices(application, actor, proposal, call.getArgument(3));
+              return null;
+            })
+        .when(workspace)
+        .storeProgrammeChoices(
+            org.mockito.ArgumentMatchers.eq(application),
+            org.mockito.ArgumentMatchers.eq(actor),
+            org.mockito.ArgumentMatchers.eq(proposal),
+            any());
+    when(eligibility.recalculateApplicationPoints(caseId))
+        .thenReturn(
+            new QualificationPointsCalculator.EligibilitySnapshot(
+                BigDecimal.TEN, List.of(), List.of()));
+    var requestId = UUID.randomUUID();
+    amendments.request(caseId, owner, requestId, proposal, REASON);
+    amendments.request(caseId, owner, requestId, proposal, REASON);
+    assertThat(queue(officer)).contains(application);
+    var pending = amendments.inspect(caseId, owner, false);
+    assertThat(pending.canRequest()).isFalse();
+    var change = pending.history().getFirst();
+    assertThat(change.original()).isEqualTo(pending.current());
+    amendments.decide(caseId, change.id(), officer, true, REASON);
+    amendments.decide(caseId, change.id(), officer, true, REASON);
+    entityManager.flush();
+    var result = amendments.inspect(caseId, owner, false);
+    assertThat(result.current()).isEqualTo(proposal);
+    assertThat(result.history())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.outcome()).isEqualTo("APPROVED");
+              assertThat(item.original()).isEqualTo(change.original());
+            });
+    assertThat(queue(officer)).doesNotContain(application);
+    assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.CANCELLED);
+    assertThat(review.getProgrammeChoice().isDeleted()).isTrue();
+    assertThat(choices.findAllByApplicationIdOrderByChoiceRankAsc(caseId))
+        .filteredOn(choice -> !choice.isDeleted())
+        .singleElement()
+        .satisfies(
+            choice ->
+                assertThat(choice.getChoiceStatus())
+                    .isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW));
+  }
+
+  @Test
+  void aWithdrawalClosesTheReviewReleasesThePlaceAndNotifiesOnce() {
+    var review = academicReview(unit);
+    var application = review.getApplication();
+    var operator =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_WITHDRAW"),
+            true);
+    var reason = "Applicant provided a signed withdrawal instruction.";
+    withdrawals.request(
+        application.getId(),
+        application.getApplicant().getUserId(),
+        "I cannot join this intake after all.");
+    assertThat(queue(operator)).contains(application);
+    assertThat(choices.findCapacityOccupancyByIntakeId(application.getIntakeId())).hasSize(1);
+    withdrawals.decide(application.getId(), operator, reason);
+    withdrawals.decide(application.getId(), operator, reason);
+    entityManager.flush();
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.WITHDRAWN);
+    assertThat(review.getStatus().name()).isEqualTo("CANCELLED");
+    assertThat(queue(operator)).doesNotContain(application);
+    assertThat(choices.findCapacityOccupancyByIntakeId(application.getIntakeId())).isEmpty();
+    assertThat(
+            (Number)
+                entityManager
+                    .createNativeQuery(
+                        "select count(*) from application_status_events where application_id=:id and to_status='WITHDRAWN'")
+                    .setParameter("id", application.getId())
+                    .getSingleResult())
+        .extracting(Number::longValue)
+        .isEqualTo(1L);
+    assertThat(
+            (Number)
+                entityManager
+                    .createNativeQuery(
+                        "select count(*) from integration_outbox where payload::text like :key")
+                    .setParameter("key", "%application-withdrawn:" + application.getId() + "%")
+                    .getSingleResult())
+        .extracting(Number::longValue)
+        .isEqualTo(2L);
+  }
+
+  @Test
+  void withdrawingACompletedNominationStopsItCountingTowardsSubmission() {
+    var draft = application(false);
+    var contact =
+        new ApplicantReferee(
+            draft.getApplicant(),
+            "Reference contact",
+            "Dr",
+            "College",
+            "Tutor",
+            "referee@example.test",
+            null);
+    entityManager.persist(contact);
+    var nomination =
+        new ApplicationRefereeNomination(
+            draft, contact, "College", "Tutor", "Mathematics", "Teacher");
+    entityManager.persist(nomination);
+    Instant now = Instant.now();
+    var invitation =
+        new ApplicantRefereeInvitation(
+            draft,
+            contact,
+            null,
+            UUID.randomUUID().toString(),
+            "test",
+            now.minusSeconds(20),
+            now.plusSeconds(3600),
+            1);
+    invitation.submit(
+        "Tutor",
+        5,
+        ApplicantRefereeInvitation.Recommendation.RECOMMEND,
+        "Confidential response",
+        true,
+        now);
+    entityManager.persist(invitation);
+    entityManager.flush();
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isEqualTo(1);
+    nomination.withdraw(actor);
+    entityManager.flush();
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isZero();
+    var replacement =
+        new ApplicationRefereeNomination(
+            draft, contact, "College", "Tutor", "Mathematics", "Teacher");
+    entityManager.persist(replacement);
+    entityManager.flush();
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isZero();
+    var newInvitation = refereeInvitations.issueInvitation(draft, contact, replacement);
+    assertThat(newInvitation.getId()).isNotEqualTo(invitation.getId());
+    assertThat(newInvitation.getSendCount()).isEqualTo(2);
+    assertThat(refereeInvitations.latestInvitations(draft.getId()))
+        .containsEntry(contact.getId(), newInvitation);
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isZero();
+    var resent = refereeInvitations.issueInvitation(draft, contact, replacement);
+    assertThat(resent.getSendCount()).isEqualTo(3);
+    assertThat(newInvitation.getStatus()).isEqualTo(ApplicantRefereeInvitation.Status.REVOKED);
+  }
+
+  @Test
+  void confidentialReferenceResponseReviewAndFollowUpAreScopedToTheInvitation() throws Exception {
+    var draft = application(false);
+    var contact =
+        new ApplicantReferee(
+            draft.getApplicant(),
+            "Reference contact",
+            "Dr",
+            "College",
+            "Tutor",
+            "private-referee@example.test",
+            null);
+    entityManager.persist(contact);
+    var nomination =
+        new ApplicationRefereeNomination(
+            draft, contact, "College", "Tutor", "Mathematics", "Teacher");
+    entityManager.persist(nomination);
+    String token = UUID.randomUUID().toString();
+    String tokenHash =
+        java.util.HexFormat.of()
+            .formatHex(
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    Instant now = Instant.now();
+    var invitation =
+        new ApplicantRefereeInvitation(
+            draft, contact, nomination, tokenHash, "test", now, now.plusSeconds(3600), 1);
+    entityManager.persist(invitation);
+    entityManager.flush();
+    String publicUrl = "/api/admissions/referee-references/" + token;
+    http.perform(get(publicUrl))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("OPENED"));
+    http.perform(
+            post(publicUrl)
+                .contentType("application/json")
+                .content(
+                    """
+        {"relationshipToApplicant":"Tutor","yearsKnown":3,"recommendation":"RECOMMEND","comments":"Confidential opinion","declarationAccepted":true}
+        """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("SUBMITTED"))
+        .andExpect(jsonPath("$.comments").doesNotExist());
+    entityManager.flush();
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isEqualTo(1);
+    String staffUrl =
+        "/api/admissions/applications/"
+            + draft.getId()
+            + "/reference-invitations/"
+            + invitation.getId();
+    String rejection =
+        """
+        {"decision":"REJECTED","note":"Replacement required","expectedVersion":%d}
+        """
+            .formatted(invitation.getVersion());
+    var reader = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_CASE_READ"));
+    http.perform(
+            post(staffUrl + "/review")
+                .with(reader)
+                .contentType("application/json")
+                .content(rejection))
+        .andExpect(status().isForbidden());
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isEqualTo(1);
+    var reviewer =
+        jwt()
+            .authorities(
+                new SimpleGrantedAuthority("PERM_ADMISSIONS_CASE_READ"),
+                new SimpleGrantedAuthority("PERM_ADMISSIONS_REFERENCE_VERIFY"));
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    http.perform(
+            post(staffUrl + "/review")
+                .with(reviewer)
+                .contentType("application/json")
+                .content(rejection))
+        .andExpect(status().isNoContent());
+    entityManager.flush();
+    assertThat(refereeInvitations.countCurrentSubmittedReferences(draft.getId())).isZero();
+    String followUp = "{\"expectedVersion\":" + invitation.getVersion() + "}";
+    http.perform(
+            post(staffUrl + "/follow-up")
+                .with(reader)
+                .contentType("application/json")
+                .content(followUp))
+        .andExpect(status().isForbidden());
+    http.perform(
+            post(staffUrl + "/follow-up")
+                .with(reviewer)
+                .contentType("application/json")
+                .content(followUp))
+        .andExpect(status().isNoContent());
+    var replacement = refereeInvitations.latestInvitations(draft.getId()).get(contact.getId());
+    assertThat(replacement.getId()).isNotEqualTo(invitation.getId());
+    assertThat(replacement.getSendCount()).isEqualTo(2);
+    assertThat(replacement.getStatus()).isEqualTo(ApplicantRefereeInvitation.Status.SENT);
+  }
+
   @Autowired ApplicationRepository applications;
   @Autowired AdmissionsRollingWorkflowService workflow;
   @Autowired AdmissionsWorkItemService workItems;
@@ -100,6 +559,51 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   private final UUID unit = UUID.randomUUID();
   private static final String REASON =
       "Verified qualification evidence supports this recommendation.";
+
+  @Autowired AdmissionsDocumentService documentService;
+
+  @Test
+  void researchSearchAndEvidenceUseTheCaseAndItsCurrentSitting() {
+    Application research = application(true);
+    Application general = application(true);
+    entityManager.flush();
+    entityManager
+        .createNativeQuery("UPDATE applications SET research_case = true WHERE id = :id")
+        .setParameter("id", research.getId())
+        .executeUpdate();
+    entityManager.refresh(research);
+    UUID documentId = UUID.randomUUID();
+    var sitting =
+        new ApplicantQualificationSitting(
+            research,
+            QualificationLevel.OTHER,
+            null,
+            "College",
+            null,
+            null,
+            2022,
+            null,
+            documentId);
+    entityManager.persist(sitting);
+    entityManager.flush();
+    var clerk =
+        new CoreCurrentUserProfile(
+            admissionsProfile().user(),
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_RESEARCH_CASE_READ"),
+            true);
+    var page = workItems.list(null, null, null, null, null, null, null, 0, 1, clerk);
+    assertThat(page.totalElements()).isEqualTo(1);
+    assertThat(page.content().getFirst().applicationId()).isEqualTo(research.getId());
+    assertThat(documentService.isCurrentResearchEvidence(research.getId(), documentId)).isTrue();
+    assertThat(documentService.isCurrentResearchEvidence(general.getId(), documentId)).isFalse();
+    assertThat(documentService.isCurrentResearchEvidence(research.getId(), UUID.randomUUID()))
+        .isFalse();
+    sitting.markDeleted(actor);
+    entityManager.flush();
+    assertThat(documentService.isCurrentResearchEvidence(research.getId(), documentId)).isFalse();
+  }
 
   @Test
   void httpTaskEndpointUsesTheAuthenticatedScopeAndReturnsServerPagination() throws Exception {

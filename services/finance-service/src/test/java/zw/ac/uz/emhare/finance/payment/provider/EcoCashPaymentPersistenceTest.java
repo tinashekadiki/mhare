@@ -1,0 +1,292 @@
+package zw.ac.uz.emhare.finance.payment.provider;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.testcontainers.junit.jupiter.*;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.finance.payment.FinanceApplicationPaymentService;
+import zw.ac.uz.emhare.finance.payment.application.command.CreateApplicationPaymentReferenceCommand;
+
+@Testcontainers
+@SpringBootTest(
+    properties = {
+      "spring.task.scheduling.enabled=false",
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "emhare.payments.ecocash.enabled=true",
+      "emhare.payments.ecocash.username=fixture",
+      "emhare.payments.ecocash.password=fixture",
+      "emhare.payments.ecocash.merchant-code=fixture",
+      "emhare.payments.ecocash.merchant-pin=fixture",
+      "emhare.payments.ecocash.merchant-number=fixture",
+      "emhare.payments.ecocash.terminal-id=fixture",
+      "emhare.payments.ecocash.location=fixture",
+      "emhare.payments.ecocash.super-merchant-name=fixture",
+      "emhare.payments.ecocash.merchant-name=fixture",
+      "emhare.payments.ecocash.currencies=USD,ZWG"
+    })
+class EcoCashPaymentPersistenceTest {
+  @Container
+  static final PostgreSQLContainer postgres =
+      new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+
+  @DynamicPropertySource
+  static void datasource(DynamicPropertyRegistry properties) {
+    properties.add("spring.datasource.url", postgres::getJdbcUrl);
+    properties.add("spring.datasource.username", postgres::getUsername);
+    properties.add("spring.datasource.password", postgres::getPassword);
+  }
+
+  @Autowired FinanceApplicationPaymentService finance;
+  @Autowired EcoCashPayments mobile;
+  @Autowired JdbcTemplate db;
+  @Autowired zw.ac.uz.emhare.finance.collections.GovernedFinanceCollectionsService collections;
+  @Autowired tools.jackson.databind.ObjectMapper mapper;
+  @Autowired zw.ac.uz.emhare.finance.integration.ApplicationFeeReceiptStoredListener storedReceipts;
+  @MockitoBean EcoCashOnlinePayments provider;
+  final UUID application = UUID.randomUUID(), user = UUID.randomUUID();
+
+  @Autowired
+  zw.ac.uz.emhare.finance.collections.infrastructure.persistence
+          .AdmissionCorrectionFinanceEvidenceRepository
+      correctionEvidence;
+
+  @Test
+  void verificationRequiresTheIdentifiedStudentAndPostedFinanceEvidence() {
+    var student = UUID.randomUUID();
+    var offer = UUID.randomUUID();
+    var start = java.time.Instant.now().minusSeconds(60);
+    var unchanged =
+        new zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence(
+            application, offer, student, "NO_CHANGE", null, start);
+    assertThatThrownBy(() -> correctionEvidence.verify(unchanged))
+        .isInstanceOf(IllegalStateException.class);
+    String number = "R" + student.toString().substring(0, 8);
+    UUID account = UUID.randomUUID();
+    db.update(
+        """
+insert into student_finance_accounts(id,account_number,student_id,student_number,user_id,source_offer_id,primary_email,base_currency_code,status,opened_at,created_at,updated_at,version)
+values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),0)
+""",
+        account,
+        number,
+        student,
+        number,
+        user,
+        offer);
+    assertThat(correctionEvidence.verify(unchanged)).isEqualTo(unchanged.verified(student));
+    var captured =
+        collections.capture(
+            new zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels
+                .CapturePayment(
+                account,
+                "Test applicant",
+                "BANK",
+                "DEP-" + application,
+                zw.ac.uz.emhare.finance.collections.domain.model.StudentAccountPayment
+                    .PaymentChannel.BANK_TRANSFER,
+                "USD",
+                BigDecimal.TEN,
+                java.time.Instant.now(),
+                "deposit-" + application),
+            user);
+    var reviewer = UUID.randomUUID();
+    var posted =
+        collections.decidePayment(
+            captured.id(),
+            "reconcile",
+            new zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels
+                .ControlledDecision("Confirmed bank deposit", captured.version()),
+            reviewer);
+    collections.reversePayment(
+        posted.id(),
+        new zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels
+            .ControlledDecision("Approved admission correction", posted.version()),
+        UUID.randomUUID());
+    var reversalId =
+        db.queryForObject(
+            "select id from student_payment_reversals where payment_id=?", UUID.class, posted.id());
+    var reversal =
+        new zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence(
+            application, offer, student, "PAYMENT_REVERSAL", reversalId, start);
+    assertThat(correctionEvidence.verify(reversal)).isEqualTo(reversal.verified(student));
+    var stale =
+        new zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence(
+            application,
+            offer,
+            student,
+            "PAYMENT_REVERSAL",
+            reversalId,
+            java.time.Instant.now().plusSeconds(60));
+    assertThatThrownBy(() -> correctionEvidence.verify(stale))
+        .isInstanceOf(IllegalStateException.class);
+    for (var action : java.util.List.of("CREDIT_NOTE", "PAYMENT_REVERSAL", "UNKNOWN")) {
+      var missing =
+          new zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence(
+              application, offer, student, action, UUID.randomUUID(), start);
+      assertThatThrownBy(() -> correctionEvidence.verify(missing))
+          .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class);
+    }
+  }
+
+  void fee(String currency) {
+    finance.ensurePaymentReference(
+        new CreateApplicationPaymentReferenceCommand(
+            application, UUID.randomUUID(), user, new BigDecimal("20.00"), currency, true));
+  }
+
+  @Test
+  void concurrentInitiationPersistsOneChargeAndRepeatedEnquiryPostsOneReceipt() throws Exception {
+    fee("USD");
+    var started = new CountDownLatch(1);
+    var resume = new CountDownLatch(1);
+    when(provider.initiate(any()))
+        .thenAnswer(
+            inv -> {
+              started.countDown();
+              if (!resume.await(10, TimeUnit.SECONDS))
+                throw new AssertionError("Concurrent request stalled");
+              return EcoCashOnlinePayments.Result.pending();
+            });
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var first =
+          pool.submit(() -> mobile.start(application, user, UUID.randomUUID(), "0771234567"));
+      try {
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(mobile.start(application, user, UUID.randomUUID(), "0770000000").phoneEnding())
+            .isEqualTo("4567");
+      } finally {
+        resume.countDown();
+      }
+      assertThat(first.get(10, TimeUnit.SECONDS).state()).isEqualTo("PENDING");
+    }
+    verify(provider, times(1)).initiate(any());
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    assertThat(mobile.check(application, user).state()).isEqualTo("CONFIRMED");
+    assertThat(mobile.check(application, user).state()).isEqualTo("CONFIRMED");
+    verify(provider, times(1)).lookup(any());
+    assertThat(finance.findApplicantPaymentReference(application, user).workflowCleared()).isTrue();
+    assertThat(
+            db.queryForObject(
+                "select count(*) from finance_receipts r join application_payments p on"
+                    + " p.id=r.application_payment_id where p.source_application_id=?",
+                Integer.class,
+                application))
+        .isEqualTo(1);
+    assertThatThrownBy(() -> mobile.check(application, UUID.randomUUID()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void storedReceiptEventLinksTheOriginalPaymentOnceAndOnlyItsOwnerCanRequestIt() {
+    fee("USD");
+    var paidAt = java.time.Instant.now();
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK_TRANSFER",
+            "STMT-" + application,
+            new BigDecimal("20"),
+            "USD",
+            paidAt,
+            "bank-" + application));
+    var pending = finance.requestReceipt(application, user);
+    assertThat(pending.status()).isEqualTo("PENDING_GENERATION");
+    var receiptId =
+        db.queryForObject(
+            "select id from finance_receipts where receipt_number=?",
+            UUID.class,
+            pending.receiptNumber());
+    var documentId = UUID.randomUUID();
+    var stored =
+        new zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptStored(
+            UUID.randomUUID(), 1, receiptId, pending.receiptNumber(), documentId, paidAt);
+    var message = new org.springframework.amqp.core.Message(mapper.writeValueAsBytes(stored));
+    storedReceipts.receive(message);
+    storedReceipts.receive(message);
+    var issued = finance.requestReceipt(application, user);
+    assertThat(issued.receiptNumber()).isEqualTo(pending.receiptNumber());
+    assertThat(issued.status()).isEqualTo("ISSUED");
+    assertThat(issued.documentId()).isEqualTo(documentId);
+    assertThatThrownBy(() -> finance.requestReceipt(application, UUID.randomUUID()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void rejectedAttemptCanOnlyBeReplacedByFreshConsentAndUnratedPaymentStaysUncleared() {
+    fee("ZWG");
+    UUID first = UUID.randomUUID();
+    when(provider.initiate(any()))
+        .thenReturn(
+            new EcoCashOnlinePayments.Result("FAILED", null),
+            new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    assertThat(mobile.start(application, user, first, "0771234567").state()).isEqualTo("FAILED");
+    assertThat(mobile.start(application, user, first, "0771234567").state()).isEqualTo("FAILED");
+    assertThat(mobile.start(application, user, UUID.randomUUID(), "0771234567").state())
+        .isEqualTo("CONFIRMED");
+    var paid = finance.findApplicantPaymentReference(application, user);
+    assertThat(paid.workflowCleared()).isFalse();
+    assertThat(paid.baseAmountDue()).isNull();
+    assertThat(paid.ratingStatus()).isEqualTo("UNRATED");
+    verify(provider, times(2)).initiate(any());
+  }
+
+  @Test
+  void otherPayerAndCrossChannelSettlementStayProtected() {
+    fee("USD");
+    assertThatThrownBy(
+            () -> mobile.start(application, UUID.randomUUID(), UUID.randomUUID(), "0771234567"))
+        .isInstanceOf(IllegalArgumentException.class);
+    when(provider.initiate(any())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567");
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK",
+            "BANK-" + application,
+            new BigDecimal("20"),
+            "USD",
+            java.time.Instant.now(),
+            "bank-event"));
+    when(provider.lookup(any()))
+        .thenReturn(
+            new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application),
+            EcoCashOnlinePayments.Result.pending());
+    String reference = finance.findApplicantPaymentReference(application, user).reference();
+    assertThat(finance.findByReferenceCode("  " + reference.toLowerCase() + "  ").applicationId())
+        .isEqualTo(application);
+    var pending =
+        mobile.awaitingReconciliation(0).stream()
+            .filter(row -> row.reference().equals(reference))
+            .findFirst()
+            .orElseThrow();
+    assertThat(pending.phoneEnding()).isEqualTo("4567");
+    assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(mobile.awaitingReconciliation(0))
+        .anySatisfy(
+            held -> {
+              assertThat(held.id()).isEqualTo(pending.id());
+              assertThat(held.providerReference()).isEqualTo("ECO-" + application);
+            });
+    verify(provider, times(1)).initiate(any());
+    assertThat(
+            db.queryForObject(
+                "select count(*) from application_payments where source_application_id=?",
+                Integer.class,
+                application))
+        .isEqualTo(1);
+  }
+}

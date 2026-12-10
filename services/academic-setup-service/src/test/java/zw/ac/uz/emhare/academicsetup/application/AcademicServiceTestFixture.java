@@ -54,6 +54,12 @@ abstract class AcademicServiceTestFixture {
   protected final Map<UUID, CurriculumModule> storedCurricula = new LinkedHashMap<>();
   protected final List<IntakeProgrammeLevelTarget> storedIntakeLevels = new ArrayList<>();
   protected final List<IntakeProgrammeTarget> storedIntakeProgrammes = new ArrayList<>();
+  protected final zw.ac.uz.emhare.academicsetup.integration.http
+          .AdmissionsIntakeReadinessHttpService
+      admissionsReadiness =
+          mock(
+              zw.ac.uz.emhare.academicsetup.integration.http.AdmissionsIntakeReadinessHttpService
+                  .class);
   protected AcademicSetupService service;
   protected AcademicCatalogueQueryService query;
   protected AcademicUnitType unitType;
@@ -83,9 +89,13 @@ abstract class AcademicServiceTestFixture {
             versions,
             modules,
             curricula,
+            org.mockito.Mockito.mock(
+                zw.ac.uz.emhare.academicsetup.infrastructure.persistence
+                    .IntakeProgrammeOfferDatesRepository.class),
             clock);
     service =
         new AcademicSetupService(
+            admissionsReadiness,
             unitTypes,
             units,
             years,

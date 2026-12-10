@@ -14,10 +14,14 @@ spring:
         base-url: lb://academic-setup-service
       core-identity:
         base-url: lb://core-identity-service
+      confidential-reference-storage:
+        base-url: lb://documents-reporting-service
       documents-reporting:
         base-url: lb://documents-reporting-service
       finance:
         base-url: lb://finance-service
+      registry-ownership:
+        base-url: lb://student-records-service
       student-records:
         base-url: lb://student-records-service
   security:
@@ -40,6 +44,10 @@ spring:
             token-uri: ${OIDC_ISSUER_URI:http://localhost:8099/realms/emhare}/protocol/openid-connect/token
           emhare-keycloak:
             token-uri: ${EMHARE_SERVICE_TOKEN_URI:http://localhost:8099/realms/emhare/protocol/openid-connect/token}
+  servlet:
+    multipart:
+      max-file-size: ${DOCUMENT_MAX_UPLOAD_SIZE:10MB}
+      max-request-size: ${DOCUMENT_MAX_UPLOAD_SIZE:10MB}
   datasource:
     url: ${ADMISSIONS_DATABASE_URL:jdbc:postgresql://localhost:5433/emhare_admissions}
     username: ${EMHARE_SERVICE_DB_USER:emhare_service}

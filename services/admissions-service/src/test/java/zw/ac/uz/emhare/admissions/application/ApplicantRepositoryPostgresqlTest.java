@@ -147,6 +147,76 @@ class ApplicantRepositoryPostgresqlTest {
   }
 
   @Test
+  void statisticsReaderGetsOneCatalogueEntryAndCannotOpenARegisterOrExport() throws Exception {
+    var reader = jwt().authorities(() -> "PERM_ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ");
+    mockMvc
+        .perform(get("/api/admissions/reports/catalogue").with(reader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].code").value("EXECUTIVE_STATISTICS"));
+    mockMvc
+        .perform(get("/api/admissions/reports/APPLICANT_REGISTERS").with(reader))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/admissions/reports/EXECUTIVE_STATISTICS/export?format=xlsx").with(reader))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(get("/api/admissions/applicants").with(reader))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void qualificationClerkCanInspectVerificationQueueWithoutAdmissionDecisionAccess()
+      throws Exception {
+    var clerk = jwt().authorities(() -> "PERM_ADMISSIONS_QUALIFICATION_VERIFY");
+    mockMvc
+        .perform(get("/api/admissions/verification-queue").with(clerk))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            get("/api/admissions/verification-queue")
+                .with(jwt().authorities(() -> "PERM_ADMISSIONS_CASE_READ")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                    "/api/admissions/applications/"
+                        + UUID.randomUUID()
+                        + "/choices/"
+                        + UUID.randomUUID()
+                        + "/decision")
+                .with(clerk)
+                .contentType("application/json")
+                .content(
+                    """
+            {"decision":"ADMIT","reason":"Checked the application evidence"}
+            """))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void caseReaderCanInspectRegisterButCannotChangeAProfileOrExport() throws Exception {
+    var reader = jwt().authorities(() -> "PERM_ADMISSIONS_CASE_READ");
+    mockMvc.perform(get("/api/admissions/applicants").with(reader)).andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/admissions/reports/APPLICANT_REGISTERS/export?format=pdf").with(reader))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                    "/api/admissions/applicants/" + UUID.randomUUID())
+                .with(reader)
+                .contentType("application/json")
+                .content(
+                    """
+            {"applicantCategoryCode":"LOCAL","firstName":"A","lastName":"B",
+             "primaryEmail":"a@example.test","changeReason":"Correct the submitted spelling","expectedVersion":0}
+            """))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
   void generatesTheAdmissionsOpenApiDocumentFromLiveControllerMappings() throws Exception {
     mockMvc
         .perform(get("/v3/api-docs").with(jwt().authorities(() -> "ROLE_system-admin")))

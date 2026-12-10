@@ -76,6 +76,45 @@ class OfferDeliveryEvidenceTest {
     publication = new OfferPublication(offer, document, 1, actor, UUID.randomUUID(), NOW);
   }
 
+  @Test
+  void postageRecordsThePublishedVersionWithoutChangingTheEmailOrResponse() {
+    UUID requestId = UUID.randomUUID();
+    var postal =
+        OfferDispatch.postal(
+            publication, 2, requestId, "  Box 12, Harare  ", "  ZW123  ", NOW, NOW, actor);
+    assertThat(postal.getDeliveryMethodCode()).isEqualTo("POSTAL");
+    assertThat(postal.getOfferPublication()).isSameAs(publication);
+    assertThat(postal.getAttemptNumber()).isEqualTo(2);
+    assertThat(postal.getPostalRequestId()).isEqualTo(requestId);
+    assertThat(postal.getRecordedByUserId()).isEqualTo(actor);
+    assertThat(postal.getSentTo()).isEqualTo("Box 12, Harare");
+    assertThat(postal.getProviderMessageId()).isEqualTo("ZW123");
+    assertThat(postal.getNotificationEventId()).isNull();
+    assertThat(publication.getEmailDeliveryStatus()).isEqualTo(OfferEmailDeliveryStatus.QUEUED);
+    assertThatThrownBy(
+            () ->
+                OfferDispatch.postal(
+                    publication, 1, requestId, "Box 12", null, NOW.minusSeconds(60), NOW, actor))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                OfferDispatch.postal(
+                    publication, 1, requestId, "Box 12", null, NOW.plusSeconds(60), NOW, actor))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> OfferDispatch.postal(publication, 1, requestId, "Box 12", null, null, NOW, actor))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                OfferDispatch.postal(
+                    publication, 1, requestId, "Box 12", null, NOW.minusSeconds(1), NOW, actor))
+        .isInstanceOf(IllegalArgumentException.class);
+    publication.supersede(NOW);
+    assertThatThrownBy(
+            () -> OfferDispatch.postal(publication, 1, requestId, "Box 12", null, NOW, NOW, actor))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {"offer", "publication", "attempt", "event", "recipient", "blankRecipient"})

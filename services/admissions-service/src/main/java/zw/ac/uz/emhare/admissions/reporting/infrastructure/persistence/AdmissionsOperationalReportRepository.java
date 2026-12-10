@@ -15,14 +15,16 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReport
 @Repository
 public class AdmissionsOperationalReportRepository {
 
-    private final JdbcTemplate jdbcTemplate;
+  private final JdbcTemplate jdbcTemplate;
 
-    public AdmissionsOperationalReportRepository(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
+  public AdmissionsOperationalReportRepository(JdbcTemplate jdbcTemplate) {
+    this.jdbcTemplate = jdbcTemplate;
+  }
 
-    public List<AdmissionsOperationalReportRow> findRows(AdmissionsPipelineReportQuery query) {
-        StringBuilder sql = new StringBuilder("""
+  public List<AdmissionsOperationalReportRow> findRows(AdmissionsPipelineReportQuery query) {
+    StringBuilder sql =
+        new StringBuilder(
+            """
                 SELECT application_record.id AS application_id,
                        applicant.id AS applicant_id,
                        application_record.application_number,
@@ -42,6 +44,7 @@ public class AdmissionsOperationalReportRepository {
                        applicant.gender_code,
                        applicant.disability_status_code,
                        applicant.sponsor_type_code,
+                       applicant.staff_dependant,
                        programme_choice.id AS choice_id,
                        programme_choice.choice_rank,
                        programme_choice.choice_status,
@@ -50,7 +53,15 @@ public class AdmissionsOperationalReportRepository {
                        programme_choice.programme_name,
                        programme_choice.owning_academic_unit_name,
                        qualification.qualification_summary,
-                       qualification.schools_attended,
+                       (evaluation.rule_results_json->>'programmeWeightedScore')::numeric AS programme_weighted_score,
+                       (SELECT string_agg(concat_ws(' ', subject->>'subject',subject->>'basePoints','×',coalesce(subject->>'weight','unset')),', ' ORDER BY ordinal)
+                          FROM jsonb_array_elements(CASE WHEN jsonb_typeof(evaluation.rule_results_json->'subjectRequirements')='array' THEN evaluation.rule_results_json->'subjectRequirements' ELSE '[]'::jsonb END)
+                               WITH ORDINALITY AS weights(subject,ordinal)
+                         WHERE subject->>'requirementType'='WEIGHTED' AND jsonb_exists(subject,'basePoints')) AS weighted_subjects,
+                       ARRAY(SELECT DISTINCT CONCAT(a.school_name, ' (', a.country_code, ')') AS school
+                             FROM applicant_school_attendance a
+                            WHERE a.application_id = application_record.id AND a.deleted_at IS NULL
+                            ORDER BY school) AS schools_attended,
                        choice_decision.decision,
                        choice_decision.decided_at,
                        admission_offer.id AS offer_id,
@@ -69,6 +80,11 @@ public class AdmissionsOperationalReportRepository {
                   LEFT JOIN application_programme_choices programme_choice
                     ON programme_choice.application_id = application_record.id
                    AND programme_choice.deleted_at IS NULL
+                  LEFT JOIN LATERAL (
+                       SELECT evaluation.rule_results_json FROM application_evaluations evaluation
+                        WHERE evaluation.programme_choice_id=programme_choice.id AND evaluation.deleted_at IS NULL
+                        ORDER BY evaluation.evaluated_at DESC,evaluation.id DESC LIMIT 1
+                  ) evaluation ON TRUE
                   LEFT JOIN programme_choice_decisions choice_decision
                     ON choice_decision.programme_choice_id = programme_choice.id
                    AND choice_decision.deleted_at IS NULL
@@ -86,10 +102,7 @@ public class AdmissionsOperationalReportRepository {
                                   NULLIF(result.subject_name_snapshot, ''), NULLIF(result.grade, '')), ' | '
                                   ORDER BY CONCAT_WS(' ', sitting.level, sitting.year_written::text,
                                   NULLIF(result.subject_name_snapshot, ''), NULLIF(result.grade, '')))
-                                  AS qualification_summary,
-                              STRING_AGG(DISTINCT NULLIF(TRIM(sitting.institution_name), ''), ' | '
-                                  ORDER BY NULLIF(TRIM(sitting.institution_name), ''))
-                                  AS schools_attended
+                                  AS qualification_summary
                          FROM applicant_qualification_sittings sitting
                          LEFT JOIN applicant_qualification_results result
                            ON result.qualification_sitting_id = sitting.id
@@ -99,24 +112,31 @@ public class AdmissionsOperationalReportRepository {
                   ) qualification ON TRUE
                  WHERE application_record.deleted_at IS NULL
                 """);
-        List<Object> arguments = new ArrayList<>();
-        appendUuid(sql, arguments, "application_record.intake_id", query.intakeId());
-        appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
-        appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
-        appendText(sql, arguments, "applicant.gender_code", query.genderCode());
-        appendUuid(sql, arguments, "programme_choice.programme_id", query.programmeId());
-        sql.append(" ORDER BY applicant.last_name, applicant.first_name, application_record.application_number, programme_choice.choice_rank");
-        return jdbcTemplate.query(sql.toString(), AdmissionsOperationalReportRepository::mapRow, arguments.toArray());
-    }
+    List<Object> arguments = new ArrayList<>();
+    appendUuid(sql, arguments, "application_record.intake_id", query.intakeId());
+    appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
+    appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
+    appendText(sql, arguments, "applicant.gender_code", query.genderCode());
+    appendUuid(sql, arguments, "programme_choice.programme_id", query.programmeId());
+    sql.append(
+        " ORDER BY applicant.last_name, applicant.first_name, application_record.application_number, programme_choice.choice_rank");
+    return jdbcTemplate.query(
+        sql.toString(), AdmissionsOperationalReportRepository::mapRow, arguments.toArray());
+  }
 
-    public List<AdmissionsIntakeMovementRow> findIntakeMovements(AdmissionsPipelineReportQuery query) {
-        StringBuilder sql = new StringBuilder("""
+  public List<AdmissionsIntakeMovementRow> findIntakeMovements(
+      AdmissionsPipelineReportQuery query) {
+    StringBuilder sql =
+        new StringBuilder(
+            """
                 WITH revisions AS (
                     SELECT audited.id AS application_id,
                            audited.intake_id,
                            audited.intake_code,
                            audited.intake_name,
                            audited.rev,
+                           audited.status_reason,
+                           LAG(audited.status) OVER (PARTITION BY audited.id ORDER BY audited.rev) AS previous_status,
                            LAG(audited.intake_id) OVER (PARTITION BY audited.id ORDER BY audited.rev) AS previous_intake_id,
                            LAG(audited.intake_code) OVER (PARTITION BY audited.id ORDER BY audited.rev) AS previous_intake_code,
                            LAG(audited.intake_name) OVER (PARTITION BY audited.id ORDER BY audited.rev) AS previous_intake_name
@@ -128,7 +148,7 @@ public class AdmissionsOperationalReportRepository {
                        applicant.applicant_number,
                        TRIM(CONCAT_WS(' ', applicant.first_name,
                             NULLIF(TRIM(applicant.middle_names), ''), applicant.last_name)) AS applicant_name,
-                       application_record.status AS application_status,
+                       COALESCE(revisions.previous_status,application_record.status) AS application_status,
                        revisions.previous_intake_id,
                        revisions.previous_intake_code,
                        revisions.previous_intake_name,
@@ -137,7 +157,7 @@ public class AdmissionsOperationalReportRepository {
                        revisions.intake_name AS new_intake_name,
                        revision.actor_user_id AS changed_by_user_id,
                        TO_TIMESTAMP(revision.revtstmp / 1000.0) AS changed_at,
-                       revision.reason
+                       COALESCE(revisions.status_reason,revision.reason) AS reason
                   FROM revisions
                   JOIN applications application_record ON application_record.id = revisions.application_id
                   JOIN applicants applicant ON applicant.id = application_record.applicant_id
@@ -146,71 +166,103 @@ public class AdmissionsOperationalReportRepository {
                    AND revisions.previous_intake_id <> revisions.intake_id
                    AND application_record.deleted_at IS NULL
                 """);
-        List<Object> arguments = new ArrayList<>();
-        appendUuid(sql, arguments, "application_record.intake_id", query.intakeId());
-        appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
-        appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
-        appendText(sql, arguments, "applicant.gender_code", query.genderCode());
-        if (query.programmeId() != null) {
-            sql.append(" AND EXISTS (SELECT 1 FROM application_programme_choices choice_record WHERE choice_record.application_id = application_record.id AND choice_record.programme_id = ? AND choice_record.deleted_at IS NULL)");
-            arguments.add(query.programmeId());
-        }
-        sql.append(" ORDER BY changed_at DESC, application_record.application_number");
-        return jdbcTemplate.query(sql.toString(), AdmissionsOperationalReportRepository::mapMovement, arguments.toArray());
+    List<Object> arguments = new ArrayList<>();
+    if (query.intakeId() != null) {
+      sql.append(" AND (revisions.intake_id=? OR revisions.previous_intake_id=?)");
+      arguments.add(query.intakeId());
+      arguments.add(query.intakeId());
     }
+    appendUuid(sql, arguments, "application_record.application_type_id", query.applicationTypeId());
+    appendText(sql, arguments, "applicant.applicant_category_code", query.categoryCode());
+    appendText(sql, arguments, "applicant.gender_code", query.genderCode());
+    if (query.programmeId() != null) {
+      sql.append(
+          " AND EXISTS (SELECT 1 FROM application_programme_choices choice_record WHERE choice_record.application_id = application_record.id AND choice_record.programme_id = ? AND choice_record.deleted_at IS NULL)");
+      arguments.add(query.programmeId());
+    }
+    sql.append(" ORDER BY changed_at DESC, application_record.application_number");
+    return jdbcTemplate.query(
+        sql.toString(), AdmissionsOperationalReportRepository::mapMovement, arguments.toArray());
+  }
 
-    private static AdmissionsOperationalReportRow mapRow(ResultSet resultSet, int rowNumber) throws SQLException {
-        return new AdmissionsOperationalReportRow(
-                uuid(resultSet, "application_id"), uuid(resultSet, "applicant_id"),
-                resultSet.getString("application_number"), resultSet.getString("applicant_number"),
-                resultSet.getString("applicant_name"), instant(resultSet, "submitted_at"),
-                resultSet.getString("application_status"), resultSet.getBigDecimal("calculated_total_points"),
-                uuid(resultSet, "intake_id"), resultSet.getString("intake_code"), resultSet.getString("intake_name"),
-                uuid(resultSet, "application_type_id"), resultSet.getString("application_type_code"),
-                resultSet.getString("application_type_name"), resultSet.getString("applicant_category_code"),
-                resultSet.getString("gender_code"), resultSet.getString("disability_status_code"),
-                resultSet.getString("sponsor_type_code"), uuid(resultSet, "choice_id"),
-                resultSet.getObject("choice_rank", Integer.class), resultSet.getString("choice_status"),
-                uuid(resultSet, "programme_id"), resultSet.getString("programme_code"),
-                resultSet.getString("programme_name"), resultSet.getString("owning_academic_unit_name"),
-                resultSet.getString("qualification_summary"), resultSet.getString("schools_attended"),
-                resultSet.getString("decision"), instant(resultSet, "decided_at"), uuid(resultSet, "offer_id"),
-                resultSet.getString("offer_number"), resultSet.getString("offer_status"),
-                resultSet.getString("offer_type"), instant(resultSet, "portal_published_at"),
-                resultSet.getString("email_delivery_status"), resultSet.getString("offer_response"));
-    }
+  private static AdmissionsOperationalReportRow mapRow(ResultSet resultSet, int rowNumber)
+      throws SQLException {
+    return new AdmissionsOperationalReportRow(
+        uuid(resultSet, "application_id"),
+        uuid(resultSet, "applicant_id"),
+        resultSet.getString("application_number"),
+        resultSet.getString("applicant_number"),
+        resultSet.getString("applicant_name"),
+        instant(resultSet, "submitted_at"),
+        resultSet.getString("application_status"),
+        resultSet.getBigDecimal("calculated_total_points"),
+        uuid(resultSet, "intake_id"),
+        resultSet.getString("intake_code"),
+        resultSet.getString("intake_name"),
+        uuid(resultSet, "application_type_id"),
+        resultSet.getString("application_type_code"),
+        resultSet.getString("application_type_name"),
+        resultSet.getString("applicant_category_code"),
+        resultSet.getString("gender_code"),
+        resultSet.getString("disability_status_code"),
+        resultSet.getString("sponsor_type_code"),
+        resultSet.getObject("staff_dependant", Boolean.class),
+        uuid(resultSet, "choice_id"),
+        resultSet.getObject("choice_rank", Integer.class),
+        resultSet.getString("choice_status"),
+        uuid(resultSet, "programme_id"),
+        resultSet.getString("programme_code"),
+        resultSet.getString("programme_name"),
+        resultSet.getString("owning_academic_unit_name"),
+        resultSet.getString("qualification_summary"),
+        resultSet.getBigDecimal("programme_weighted_score"),
+        resultSet.getString("weighted_subjects"),
+        List.of((String[]) resultSet.getArray("schools_attended").getArray()),
+        resultSet.getString("decision"),
+        instant(resultSet, "decided_at"),
+        uuid(resultSet, "offer_id"),
+        resultSet.getString("offer_number"),
+        resultSet.getString("offer_status"),
+        resultSet.getString("offer_type"),
+        instant(resultSet, "portal_published_at"),
+        resultSet.getString("email_delivery_status"),
+        resultSet.getString("offer_response"));
+  }
 
-    private static AdmissionsIntakeMovementRow mapMovement(ResultSet resultSet, int rowNumber) throws SQLException {
-        return new AdmissionsIntakeMovementRow(
-                uuid(resultSet, "application_id"), resultSet.getString("application_number"),
-                resultSet.getString("applicant_number"), resultSet.getString("applicant_name"),
-                resultSet.getString("application_status"), uuid(resultSet, "previous_intake_id"),
-                resultSet.getString("previous_intake_code"), resultSet.getString("previous_intake_name"),
-                uuid(resultSet, "new_intake_id"), resultSet.getString("new_intake_code"),
-                resultSet.getString("new_intake_name"), uuid(resultSet, "changed_by_user_id"),
-                instant(resultSet, "changed_at"), resultSet.getString("reason"));
-    }
+  private static AdmissionsIntakeMovementRow mapMovement(ResultSet resultSet, int rowNumber)
+      throws SQLException {
+    return new AdmissionsIntakeMovementRow(
+        uuid(resultSet, "application_id"), resultSet.getString("application_number"),
+        resultSet.getString("applicant_number"), resultSet.getString("applicant_name"),
+        resultSet.getString("application_status"), uuid(resultSet, "previous_intake_id"),
+        resultSet.getString("previous_intake_code"), resultSet.getString("previous_intake_name"),
+        uuid(resultSet, "new_intake_id"), resultSet.getString("new_intake_code"),
+        resultSet.getString("new_intake_name"), uuid(resultSet, "changed_by_user_id"),
+        instant(resultSet, "changed_at"), resultSet.getString("reason"));
+  }
 
-    private static UUID uuid(ResultSet resultSet, String column) throws SQLException {
-        return resultSet.getObject(column, UUID.class);
-    }
+  private static UUID uuid(ResultSet resultSet, String column) throws SQLException {
+    return resultSet.getObject(column, UUID.class);
+  }
 
-    private static java.time.Instant instant(ResultSet resultSet, String column) throws SQLException {
-        Timestamp value = resultSet.getTimestamp(column);
-        return value == null ? null : value.toInstant();
-    }
+  private static java.time.Instant instant(ResultSet resultSet, String column) throws SQLException {
+    Timestamp value = resultSet.getTimestamp(column);
+    return value == null ? null : value.toInstant();
+  }
 
-    private static void appendUuid(StringBuilder sql, List<Object> arguments, String column, UUID value) {
-        if (value != null) {
-            sql.append(" AND ").append(column).append(" = ?");
-            arguments.add(value);
-        }
+  private static void appendUuid(
+      StringBuilder sql, List<Object> arguments, String column, UUID value) {
+    if (value != null) {
+      sql.append(" AND ").append(column).append(" = ?");
+      arguments.add(value);
     }
+  }
 
-    private static void appendText(StringBuilder sql, List<Object> arguments, String column, String value) {
-        if (value != null) {
-            sql.append(" AND UPPER(").append(column).append(") = ?");
-            arguments.add(value.toUpperCase(Locale.ROOT));
-        }
+  private static void appendText(
+      StringBuilder sql, List<Object> arguments, String column, String value) {
+    if (value != null) {
+      sql.append(" AND UPPER(").append(column).append(") = ?");
+      arguments.add(value.toUpperCase(Locale.ROOT));
     }
+  }
 }

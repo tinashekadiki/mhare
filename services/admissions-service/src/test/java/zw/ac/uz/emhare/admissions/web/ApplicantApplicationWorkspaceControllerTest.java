@@ -99,6 +99,7 @@ class ApplicantApplicationWorkspaceControllerTest {
             "NONE",
             null,
             null,
+            null,
             "registered@example.test",
             "+263771234567",
             null,

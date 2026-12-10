@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import type { TableColumn } from "@nuxt/ui";
 import type {
   ApplicantRegisterPage,
@@ -13,6 +14,12 @@ import type { OfficialDocumentDownload } from "@emhare/portal-shell/types/docume
 definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
+const auth = useEmhareAuth();
+const canCorrectProfile = computed(
+  () =>
+    auth.hasPermission("ADMISSIONS_APPLICANT_CORRECT") ||
+    auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW"),
+);
 const { showError, showSuccess } = useEmhareConfirm();
 
 const registerPage = ref<ApplicantRegisterPage | null>(null);
@@ -80,6 +87,7 @@ const profileForm = reactive({
   disabilityStatusCode: "",
   specialNeeds: "",
   sponsorTypeCode: "",
+  staffSponsorship: null as StaffSponsorship | null,
   primaryEmail: "",
   primaryPhone: "",
   postalAddress: "",
@@ -196,7 +204,7 @@ async function loadApplicationOffers(details: ApplicantDetails) {
 }
 
 function beginEdit() {
-  if (!applicantDetails.value) return;
+  if (!applicantDetails.value || !canCorrectProfile.value) return;
   seedProfileForm(applicantDetails.value.profile);
   drawerMode.value = "edit";
 }
@@ -216,6 +224,7 @@ function seedProfileForm(profile: ApplicantProfile) {
   profileForm.disabilityStatusCode = profile.disabilityStatusCode ?? "";
   profileForm.specialNeeds = profile.specialNeeds ?? "";
   profileForm.sponsorTypeCode = profile.sponsorTypeCode ?? "";
+  profileForm.staffSponsorship = profile.staffSponsorship ?? null;
   profileForm.primaryEmail = profile.primaryEmail;
   profileForm.primaryPhone = profile.primaryPhone ?? "";
   profileForm.postalAddress = profile.postalAddress ?? "";
@@ -229,7 +238,7 @@ function cancelEdit() {
 
 async function saveProfile() {
   const profile = applicantDetails.value?.profile;
-  if (!profile || saveDisabled.value) return;
+  if (!canCorrectProfile.value || !profile || saveDisabled.value) return;
   savingProfile.value = true;
   try {
     const details = await api.request<ApplicantDetails>(
@@ -253,6 +262,7 @@ async function saveProfile() {
           disabilityStatusCode: profileForm.disabilityStatusCode.trim() || null,
           specialNeeds: profileForm.specialNeeds.trim() || null,
           sponsorTypeCode: profileForm.sponsorTypeCode.trim() || null,
+          ...(profileForm.staffSponsorship && { staffSponsorship: profileForm.staffSponsorship }),
           primaryEmail: profileForm.primaryEmail.trim(),
           primaryPhone: profileForm.primaryPhone.trim() || null,
           postalAddress: profileForm.postalAddress.trim() || null,
@@ -752,6 +762,7 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
                 name="disabilityStatusCode"
                 label="Disability status"
               />
+              <EmhareStaffSponsorshipFields v-model="profileForm.staffSponsorship" />
               <EmhareFormField
                 v-model="profileForm.sponsorTypeCode"
                 name="sponsorTypeCode"
@@ -807,7 +818,7 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
           <template #footer>
             <div class="flex w-full items-center justify-between gap-3">
               <EmhareGuidedActionButton
-                v-if="drawerMode === 'view'"
+                v-if="drawerMode === 'view' && canCorrectProfile"
                 label="Edit profile"
                 icon="i-lucide-pencil"
                 color="primary"
@@ -821,7 +832,7 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
                 @click="beginEdit"
               />
               <UButton
-                v-else
+                v-else-if="drawerMode === 'edit'"
                 label="Back to profile"
                 icon="i-lucide-arrow-left"
                 color="neutral"

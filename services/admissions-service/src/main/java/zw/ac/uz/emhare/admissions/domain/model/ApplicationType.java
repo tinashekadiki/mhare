@@ -56,6 +56,28 @@ public class ApplicationType extends AuditableEntity {
   @Column(name = "fee_policy_decided_at")
   private Instant feePolicyDecidedAt;
 
+  @Column(name = "research_only", nullable = false)
+  private boolean researchOnly;
+
+  @Column(name = "reference_letter_required", nullable = false)
+  private boolean referenceLetterRequired;
+
+  public boolean isReferenceLetterRequired() {
+    return referenceLetterRequired;
+  }
+
+  public void setReferenceLetterRequired(boolean required) {
+    this.referenceLetterRequired = required;
+  }
+
+  public boolean isResearchOnly() {
+    return researchOnly;
+  }
+
+  public void setResearchOnly(boolean researchOnly) {
+    this.researchOnly = researchOnly;
+  }
+
   protected ApplicationType() {}
 
   public ApplicationType(
@@ -180,8 +202,8 @@ public class ApplicationType extends AuditableEntity {
   }
 
   /**
-   * Rejects a stale edit. Call before changing the route: a flush during the same change raises
-   * the persisted version, so comparing afterwards rejects the caller's own edit.
+   * Rejects a stale edit. Call before changing the route: a flush during the same change raises the
+   * persisted version, so comparing afterwards rejects the caller's own edit.
    */
   public void requireVersion(long expectedVersion) {
     if (getVersion() != expectedVersion) {

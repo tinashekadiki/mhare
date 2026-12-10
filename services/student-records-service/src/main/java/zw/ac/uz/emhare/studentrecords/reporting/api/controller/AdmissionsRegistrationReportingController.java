@@ -21,6 +21,28 @@ public class AdmissionsRegistrationReportingController {
     this.service = service;
   }
 
+  @zw.ac.uz.emhare.common.security.permission.PublicEndpoint(
+      "Only the Admissions service can check Registry ownership for a scoped case.")
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "isAuthenticated() and principal.claims['azp'] == @environment.getProperty('emhare.student-records.admissions-service-client-id') and principal.claims['preferred_username'] == 'service-account-' + principal.claims['azp']")
+  @GetMapping("/{applicationId}/registry-ownership")
+  public boolean governsApplication(
+      @org.springframework.web.bind.annotation.PathVariable java.util.UUID applicationId) {
+    return service.governsApplication(applicationId);
+  }
+
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM",
+      name = "Confirm Registry evidence for an admissions correction",
+      risk = zw.ac.uz.emhare.common.security.permission.PermissionRisk.CRITICAL)
+  @org.springframework.web.bind.annotation.PostMapping("/verify-correction")
+  public zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence.Verification
+      verifyCorrection(
+          @org.springframework.web.bind.annotation.RequestBody
+              zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence evidence) {
+    return service.verifyCorrection(evidence);
+  }
+
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping
   public List<AdmissionsRegistrationOutcome> outcomes() {

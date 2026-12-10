@@ -210,6 +210,8 @@ describe("Applicant offer-letter access", () => {
       openQualification: (record?: ApplicantQualificationSitting) => void;
       qualificationReferences: {
         examBodies: Array<{ id: string; code: string; name: string; scienceSubject: null }>;
+        oLevelGrades: Array<{ grade: string }>;
+        aLevelGrades: Array<{ grade: string }>;
         oLevelSubjects: never[];
         aLevelSubjects: never[];
         otherSubjects: never[];
@@ -236,6 +238,8 @@ describe("Applicant offer-letter access", () => {
     };
     viewModel.qualificationReferences = {
       examBodies: [{ id: "zimsec-id", code: "ZIMSEC", name: "ZIMSEC", scienceSubject: null }],
+      oLevelGrades: [{ grade: "A" }, { grade: "B" }],
+      aLevelGrades: [{ grade: "A" }, { grade: "B" }],
       oLevelSubjects: [],
       aLevelSubjects: [],
       otherSubjects: [],
@@ -344,9 +348,11 @@ describe("Applicant offer-letter access", () => {
         candidateNumber: string;
         documentId: string;
       };
+      qualificationReferences: { oLevelGrades: Array<{ grade: string }> };
       resultForms: Array<{ subjectId: string; grade: string; principalSubject: boolean }>;
     };
 
+    viewModel.qualificationReferences = { oLevelGrades: [{ grade: "A" }, { grade: "B" }] };
     viewModel.openQualification();
     expect(viewModel.qualificationForm.yearWritten).toBeNull();
 

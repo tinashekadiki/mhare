@@ -162,6 +162,50 @@ class OfficialDocumentServiceTest {
   }
 
   @Test
+  void applicantCanDownloadTheirStoredFeeReceiptOnly() throws Exception {
+    var repository = mock(GeneratedDocumentRepository.class);
+    var presigner = mock(S3Presigner.class);
+    var signed = mock(PresignedGetObjectRequest.class);
+    var owner = UUID.randomUUID();
+    var documentId = UUID.randomUUID();
+    var now = java.time.Instant.now();
+    var receipt =
+        new zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested(
+            UUID.randomUUID(),
+            1,
+            now,
+            UUID.randomUUID(),
+            owner,
+            "RCT-19",
+            "PAY-19",
+            "BANK",
+            "STMT-19",
+            java.math.BigDecimal.TEN,
+            "USD",
+            now);
+    var document = new GeneratedDocument(receipt, now);
+    org.springframework.test.util.ReflectionTestUtils.setField(document, "id", documentId);
+    when(repository.findByIdAndDeletedAtIsNull(documentId)).thenReturn(Optional.of(document));
+    var service =
+        service(repository, mock(PublishedOfferLetterProjectionRepository.class), presigner, 300);
+    assertThrows(
+        IllegalStateException.class,
+        () -> service.applicantOfferDownload(documentId, owner, "attachment"));
+    document.beginGeneration(now);
+    document.markStored("documents", document.storageKey(), "version", "sha", 100, 1, now);
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.applicantOfferDownload(documentId, null, "attachment"));
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.applicantOfferDownload(documentId, UUID.randomUUID(), "attachment"));
+    when(signed.url()).thenReturn(URI.create("https://storage.example.test/receipt").toURL());
+    when(presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(signed);
+    assertEquals(
+        documentId, service.applicantOfferDownload(documentId, owner, "attachment").documentId());
+  }
+
+  @Test
   void ownerBoundDownloadsFailClosedAcrossCardReportAndOfferPaths() {
     GeneratedDocumentRepository documents = mock(GeneratedDocumentRepository.class);
     PublishedOfferLetterProjectionRepository publications =

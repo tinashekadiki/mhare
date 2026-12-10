@@ -39,6 +39,32 @@ class AcademicSetupCatalogueClientTest {
   private MockRestServiceServer server;
   private AcademicSetupCatalogueClient client;
 
+  @Test
+  void feeCatalogueMustProvideBothProgrammeAndLevelCollections() {
+    var academic = org.mockito.Mockito.mock(AcademicSetupHttpService.class);
+    var catalogueClient = new AcademicSetupCatalogueClient(academic);
+    var valid =
+        new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
+            java.util.List.of(), java.util.List.of());
+    org.mockito.Mockito.when(academic.programmeFeeCatalogue())
+        .thenReturn(
+            null,
+            new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(null, java.util.List.of()),
+            new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(java.util.List.of(), null),
+            valid);
+    for (int invalidResponse = 0; invalidResponse < 3; invalidResponse++) {
+      org.assertj.core.api.Assertions.assertThatIllegalStateException()
+          .isThrownBy(catalogueClient::programmeFeeCatalogue)
+          .withMessageContaining("incomplete");
+    }
+    org.assertj.core.api.Assertions.assertThat(catalogueClient.programmeFeeCatalogue())
+        .isSameAs(valid);
+    org.mockito.Mockito.when(academic.programmeFeeCatalogue())
+        .thenThrow(new org.springframework.web.client.ResourceAccessException("offline"));
+    org.assertj.core.api.Assertions.assertThatThrownBy(catalogueClient::programmeFeeCatalogue)
+        .isInstanceOf(ServiceDependencyUnavailableException.class);
+  }
+
   @BeforeEach
   void setUp() {
     RestClient.Builder restClientBuilder = RestClient.builder();

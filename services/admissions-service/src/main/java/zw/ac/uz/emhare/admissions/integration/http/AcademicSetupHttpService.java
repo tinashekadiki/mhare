@@ -20,6 +20,10 @@ public interface AcademicSetupHttpService {
   zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicIntakeCalendar
       getIntakeCalendar();
 
+  @GetExchange("/api/academic/overview")
+  zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.ProgrammeFeeCatalogue
+      programmeFeeCatalogue();
+
   @GetExchange("/api/academic/admissions-catalogue")
   AcademicAdmissionsCatalogue getAdmissionsCatalogue(
       @RequestParam("academicYearId") UUID academicYearId, @RequestParam("intakeId") UUID intakeId);

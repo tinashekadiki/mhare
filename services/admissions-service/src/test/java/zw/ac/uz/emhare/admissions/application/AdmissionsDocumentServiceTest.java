@@ -57,6 +57,11 @@ class AdmissionsDocumentServiceTest {
   @Mock private ApplicationTypeDocumentRequirementRepository requirementRepository;
   @Mock private ApplicationDocumentRequirementSnapshotRepository requirementSnapshotRepository;
   @Mock private ApplicationTypeDocumentRequirementCategoryRepository requirementCategoryRepository;
+
+  @Mock
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantEmploymentHistoryRepository
+      employmentRepository;
+
   @Mock private ApplicationDocumentRepository documentRepository;
   @Mock private ApplicantQualificationSittingRepository qualificationSittingRepository;
   @Mock private ApplicantIdentityNameCorrectionRepository identityNameCorrectionRepository;
@@ -80,6 +85,7 @@ class AdmissionsDocumentServiceTest {
             requirementSnapshotRepository,
             requirementCategoryRepository,
             documentRepository,
+            employmentRepository,
             qualificationSittingRepository,
             identityNameCorrectionRepository,
             programmeChoiceRepository,
@@ -105,6 +111,54 @@ class AdmissionsDocumentServiceTest {
         new ApplicationTypeDocumentRequirement(
             applicationType, "NATIONAL_ID", "National identity document", true, 1);
     ReflectionTestUtils.setField(requirement, "id", UUID.randomUUID());
+  }
+
+  @Test
+  void workEvidenceBelongsToASpecificEmployerAndApplication() {
+    var job =
+        new zw.ac.uz.emhare.admissions.domain.model.ApplicantEmploymentHistory(
+            application.getApplicant(),
+            "Regional Hospital",
+            "Technician",
+            java.time.LocalDate.parse("2020-03-01"),
+            null,
+            true,
+            "Laboratory support");
+    var jobId = UUID.randomUUID();
+    ReflectionTestUtils.setField(job, "id", jobId);
+    String code = "EMPLOYMENT_RECORD_" + jobId.toString().toUpperCase(java.util.Locale.ROOT);
+    var uploaded = qualificationDocument(UUID.randomUUID(), code, "PENDING");
+    when(employmentRepository.findAllByApplicantIdAndDeletedAtIsNullOrderByStartedOnDesc(
+            application.getApplicant().getId()))
+        .thenReturn(List.of(job));
+    when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
+    when(documentsReportingClient.getUploadedDocument(uploaded.id())).thenReturn(uploaded);
+    service.linkApplicantDocument(
+        application.getId(), application.getApplicant().getUserId(), uploaded.id(), code);
+    var saved = org.mockito.ArgumentCaptor.forClass(ApplicationDocument.class);
+    verify(documentRepository).saveAndFlush(saved.capture());
+    assertEquals(code, saved.getValue().getRequirementCode());
+    assertEquals(application, saved.getValue().getApplication());
+    when(documentRepository
+            .findAllByApplicationIdAndCurrentTrueAndDeletedAtIsNullOrderByRequirementCodeAsc(
+                application.getId()))
+        .thenReturn(List.of(saved.getValue()));
+    var entry =
+        service.staffRegister(application.getId()).requirements().stream()
+            .filter(row -> code.equals(row.requirementCode()))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(entry.requirementName().contains("Regional Hospital"));
+    assertEquals(uploaded.id(), entry.documentId());
+    assertFalse(entry.required());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.linkApplicantDocument(
+                application.getId(),
+                application.getApplicant().getUserId(),
+                uploaded.id(),
+                "EMPLOYMENT_RECORD_" + UUID.randomUUID()));
   }
 
   @Test

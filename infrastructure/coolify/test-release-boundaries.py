@@ -25,6 +25,31 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_admissions_background_clients_have_credentials_in_every_runtime(self):
+        expected = {"academic-setup-background", "confidential-reference-storage", "registry-ownership"}
+        local_start = (ROOT / "infrastructure/dev/manage-local-process.sh").read_text()
+        local_groups = re.search(r'client_credentials_group_names="(academic-setup-background[^"]*)"', local_start)
+        self.assertIsNotNone(local_groups)
+        self.assertEqual(expected, set(local_groups.group(1).split(",")))
+        for filename in ("docker-compose.services.yml", "docker-compose.coolify.yml", "docker-compose.coolify.backend.yml"):
+            with self.subTest(manifest=filename):
+                groups = re.search(r"EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: (academic-setup-background[^\n]*)", (ROOT / filename).read_text())
+                self.assertIsNotNone(groups)
+                self.assertEqual(expected, set(groups.group(1).strip().split(",")))
+
+    def test_college_admissions_passes_its_required_groups_to_spring(self):
+        expected_groups = "academic-setup-background,confidential-reference-storage,registry-ownership"
+        services = render("college")["services"]
+        self.assertEqual(
+            ["--emhare.http-service-client.client-credentials.group-names=" + expected_groups],
+            services["admissions-service"].get("command"),
+        )
+        for name, service in services.items():
+            if name != "admissions-service":
+                self.assertFalse(service.get("command"))
+        self.assertIn('exec java -jar /app/service.jar "$@"',
+                      (ROOT / "infrastructure/coolify/start-college-service.sh").read_text())
+
     def test_native_start_uses_coolify_images_without_a_runtime_commit_variable(self):
         revision = "b" * 40
         for name in ("portals", "college"):

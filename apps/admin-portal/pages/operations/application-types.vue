@@ -39,9 +39,14 @@ type ApplicationRouteConfiguration = {
   active: boolean;
   readyForActivation: boolean;
   readinessBlockers: string[];
+  researchOnly?: boolean;
+  referenceLetterRequired?: boolean;
+  mandatorySectionCodes?: string[];
+  fixedReferenceCount?: number | null;
   activeProgrammeCount: number;
   programmes: RouteProgrammeMapping[];
   sections: RouteSectionConfiguration[];
+  suggestedSections?: RouteSectionConfiguration[];
   requiredDocumentCount: number;
   documents: RouteDocumentConfiguration[];
   feePolicyStatus: "UNCONFIGURED" | "FEE_STRUCTURE" | "FEE_FREE";
@@ -82,6 +87,8 @@ const applicationTypeForm = reactive({
 
 const routeConfigurationForm = reactive({
   applicationTypeId: "",
+  researchOnly: false,
+  referenceLetterRequired: false,
   programmeIds: [] as string[],
   sections: [] as RouteSectionConfiguration[],
   documents: [] as RouteDocumentConfiguration[],
@@ -304,8 +311,19 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
     loadedRouteConfiguration.value = configuration;
     Object.assign(routeConfigurationForm, {
       applicationTypeId: configuration.applicationTypeId,
+      researchOnly: configuration.researchOnly ?? false,
+      referenceLetterRequired: configuration.referenceLetterRequired ?? false,
       programmeIds: configuration.programmes.map((programme) => programme.programmeId),
-      sections: configuration.sections.map((section) => ({ ...section })),
+      sections: [...configuration.sections, ...(configuration.suggestedSections ?? [])]
+        .sort((first, second) => first.sortOrder - second.sortOrder)
+        .map((section) => ({
+          ...section,
+          required: configuration.mandatorySectionCodes?.includes(section.code) || section.required,
+          minimumRecords:
+            section.code === "REFEREES"
+              ? (configuration.fixedReferenceCount ?? section.minimumRecords)
+              : section.minimumRecords,
+        })),
       documents: (configuration.documents.length
         ? configuration.documents
         : standardDocumentRequirements()
@@ -338,6 +356,16 @@ function addDocumentRequirement() {
     applicantCategoryCodes: [],
   });
 }
+
+const canRequireReferenceLetters = computed(() =>
+  routeConfigurationForm.sections.some(
+    (section) =>
+      section.code === "REFEREES" && section.required && Number(section.minimumRecords) > 0,
+  ),
+);
+const requireReferenceLetters = computed(
+  () => canRequireReferenceLetters.value && routeConfigurationForm.referenceLetterRequired,
+);
 
 async function saveRouteConfiguration() {
   if (routeConfigurationGuidance.value.length || !loadedRouteConfiguration.value) return;
@@ -379,6 +407,14 @@ async function saveRouteConfiguration() {
             ? routeConfigurationForm.feeFreeReason.trim()
             : null,
           activate: routeConfigurationForm.activate,
+          ...(requireReferenceLetters.value !==
+            Boolean(loadedRouteConfiguration.value.referenceLetterRequired) && {
+            referenceLetterRequired: requireReferenceLetters.value,
+          }),
+          ...(routeConfigurationForm.researchOnly !==
+            Boolean(loadedRouteConfiguration.value.researchOnly) && {
+            researchOnly: routeConfigurationForm.researchOnly,
+          }),
           changeReason: routeConfigurationForm.changeReason.trim(),
           expectedVersion: routeConfigurationForm.expectedVersion,
         },
@@ -887,7 +923,26 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
 
         <UCard variant="subtle" :ui="{ body: 'space-y-4' }">
           <div>
-            <h3 class="font-medium text-highlighted">Governed application sections</h3>
+            <UFormField
+              label="Research-only route"
+              description="Enable only when every programme on this route is MPhil or DPhil. Research clerks can inspect new cases on this route."
+            >
+              <USwitch
+                v-model="routeConfigurationForm.researchOnly"
+                aria-label="Research-only route"
+              />
+            </UFormField>
+            <UFormField
+              v-if="canRequireReferenceLetters"
+              label="Require a confidential reference letter"
+              description="Each referee on a new application must upload a letter before submitting their written response."
+            >
+              <USwitch
+                v-model="routeConfigurationForm.referenceLetterRequired"
+                aria-label="Require a confidential reference letter"
+              />
+            </UFormField>
+            <h3 class="mt-4 font-medium text-highlighted">Governed application sections</h3>
             <p class="mt-1 text-sm text-muted">
               Required sections and record thresholds are snapshotted when an applicant creates a
               draft.
@@ -903,11 +958,31 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
                 <p class="text-sm font-medium text-highlighted">
                   {{ section.name }}
                 </p>
-                <p class="font-mono text-xs text-muted">{{ section.code }}</p>
+                <p
+                  v-if="
+                    section.code === 'REFEREES' && loadedRouteConfiguration?.fixedReferenceCount
+                  "
+                  class="text-xs text-muted"
+                >
+                  {{ loadedRouteConfiguration.code }} requires
+                  {{ loadedRouteConfiguration.fixedReferenceCount }} completed references.
+                </p>
+                <p
+                  v-else-if="
+                    loadedRouteConfiguration?.mandatorySectionCodes?.includes(section.code)
+                  "
+                  class="text-xs text-muted"
+                >
+                  Required for {{ loadedRouteConfiguration.code }} applications.
+                </p>
               </div>
               <UFormField v-if="section.repeatable" label="Minimum records">
                 <UInput
                   v-model="section.minimumRecords"
+                  :disabled="
+                    section.code === 'REFEREES' &&
+                    loadedRouteConfiguration?.fixedReferenceCount != null
+                  "
                   type="number"
                   min="0"
                   max="20"
@@ -916,7 +991,13 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
               </UFormField>
               <div class="flex items-center justify-between gap-3 sm:justify-end">
                 <span class="text-xs text-muted">Required</span>
-                <USwitch v-model="section.required" :aria-label="`Require ${section.name}`" />
+                <USwitch
+                  v-model="section.required"
+                  :disabled="
+                    loadedRouteConfiguration?.mandatorySectionCodes?.includes(section.code)
+                  "
+                  :aria-label="`Require ${section.name}`"
+                />
               </div>
             </div>
           </div>

@@ -67,6 +67,13 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
   @Column(name = "choice_source", nullable = false, length = 30)
   private ProgrammeChoiceSource choiceSource;
 
+  @Column(name = "choice_change_id", updatable = false)
+  private UUID choiceChangeId;
+
+  public void recordChangeSource(UUID changeId) {
+    this.choiceChangeId = changeId;
+  }
+
   @Enumerated(EnumType.STRING)
   @Column(name = "choice_status", nullable = false, length = 30)
   private ProgrammeChoiceStatus choiceStatus;
@@ -94,6 +101,20 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
     this.choiceRank = choiceRank;
     this.choiceSource = ProgrammeChoiceSource.APPLICANT_CHOICE;
     this.choiceStatus = ProgrammeChoiceStatus.PENDING;
+  }
+
+  public ApplicationProgrammeChoice pendingCopy() {
+    var snapshot =
+        new ProgrammeSelectionSnapshot(
+            programmeId,
+            programmeVersionId,
+            programmeCode,
+            programmeName,
+            awardName,
+            owningAcademicUnitId,
+            owningAcademicUnitName,
+            programmeVersionCode);
+    return new ApplicationProgrammeChoice(application, snapshot, choiceRank);
   }
 
   public static ApplicationProgrammeChoice admissionsReassignment(

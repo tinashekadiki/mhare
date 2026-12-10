@@ -86,6 +86,9 @@ public class AdmissionSubjectRequirement extends AuditableEntity {
     }
     this.requirementSet = requirementSet;
     this.level = level;
+    if (requirementType == SubjectRequirementType.WEIGHTED
+        && (weight == null || weight.signum() < 0))
+      throw new IllegalArgumentException("Enter a non-negative reporting weight for the subject.");
     this.subject = subject;
     this.subjectGroupCode = optional(subjectGroupCode);
     this.requirementType = requirementType;

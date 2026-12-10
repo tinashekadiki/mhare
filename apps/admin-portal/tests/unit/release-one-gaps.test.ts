@@ -173,12 +173,22 @@ describe("Release 1 Core and Admissions operator usability", () => {
         },
       ],
     };
+    const sourceCriteria = {
+      ...requirementSet,
+      id: "criteria-source",
+      versionCode: "APPROVED.1",
+      subjectRequirements: requirementSet.subjectRequirements.map((rule) => ({
+        ...rule,
+        id: "original-rule",
+      })),
+    };
+    requirementSet.criteriaSourceId = sourceCriteria.id;
     const request = vi.fn(async (path: string) => {
       if (failLoad) throw new Error("detail unavailable");
       if (path === "/api/admissions/application-types") {
         return [{ id: "type-1", code: "UNDERGRAD", name: "Undergraduate", active: true }];
       }
-      if (path === "/api/admissions/requirement-sets") return [requirementSet];
+      if (path === "/api/admissions/requirement-sets") return [requirementSet, sourceCriteria];
       if (path === "/api/admissions/qualification-reference-data/manage") {
         return {
           oLevelSubjects: [],
@@ -237,6 +247,8 @@ describe("Release 1 Core and Admissions operator usability", () => {
     expect(wrapper.text()).toContain("MATH · Mathematics");
     expect(wrapper.text()).toContain("Alternative entry");
     expect(wrapper.text()).toContain("All intakes");
+    expect(wrapper.text()).toContain("All criteria match the source version.");
+    expect(wrapper.text()).toContain("APPROVED.1");
 
     const viewModel = wrapper.vm as unknown as {
       createVersionLink: string;
@@ -298,6 +310,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
       ],
     };
     await nextTick();
+    expect(wrapper.text()).toContain("Programme changes · Minimum total points");
+    expect(wrapper.text()).toContain("Subject rules and weights");
+    expect(wrapper.text()).toContain("Qualification routes");
     expect(wrapper.text()).toContain("Not required");
     expect(wrapper.text()).toContain("Historical combined rule");
     expect(wrapper.text()).toContain("Any subject in the configured rule");
@@ -987,7 +1002,31 @@ describe("Release 1 Core and Admissions operator usability", () => {
       requiresMathematics: false,
       requiresScience: true,
       requiresMathematicsOrScience: false,
-      qualificationGroups: undefined,
+      qualificationGroups: [
+        {
+          code: "DIP",
+          name: "Diploma",
+          sortOrder: 1,
+          minimumSatisfiedItems: 1,
+          items: [{ qualificationLevel: "DIPLOMA", minimumCount: 1, sortOrder: 1 }],
+        },
+      ],
+      subjectRequirements: [
+        {
+          level: "A_LEVEL",
+          subjectId: "subject-1",
+          requirementType: "WEIGHTED",
+          weight: 2,
+          sortOrder: 1,
+          minimumGrade: "C",
+        },
+        {
+          level: "O_LEVEL",
+          subjectGroupCode: "SCIENCES",
+          requirementType: "COMPULSORY",
+          sortOrder: 2,
+        },
+      ],
     };
     const retiredRequirementSet = { ...requirementSet, id: "requirement-3", status: "RETIRED" };
     const request = vi.fn(async (path: string, options?: { method?: string }) => {
@@ -1054,7 +1093,15 @@ describe("Release 1 Core and Admissions operator usability", () => {
       intakeId: "intake-1",
     };
     const academicOverview = ref({
-      programmes: [{ id: "programme-1", code: "HCS", name: "Computer Science", status: "ACTIVE" }],
+      programmes: [
+        {
+          id: "programme-1",
+          code: "HCS",
+          name: "Computer Science",
+          status: "ACTIVE",
+          owningAcademicUnitId: "science-unit",
+        },
+      ],
       intakes: [{ id: "intake-1", code: "AUG-2026", name: "August 2026", status: "OPEN" }],
     });
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
@@ -1119,12 +1166,16 @@ describe("Release 1 Core and Admissions operator usability", () => {
     await flushPromises();
     const viewModel = wrapper.vm as unknown as {
       startCreation: () => void;
+      copyCriteria: (id: string) => void;
+      sourceVersions: Array<{ value: string; label: string }>;
+      formGuidance: string[];
       openRequestedCreation: () => void;
       requirementForm: {
         programmeId: string;
         applicationTypeId: string;
         intakeId: string;
         allIntakes: boolean;
+        criteriaSourceId: string;
         versionCode: string;
         effectiveFrom: string;
         minimumTotalPoints: number | null;
@@ -1166,6 +1217,25 @@ describe("Release 1 Core and Admissions operator usability", () => {
       formatStatus: (value: string) => string;
       formatDate: (value: string | null) => string;
     };
+    expect(viewModel.sourceVersions.map((version) => version.value)).toEqual(["requirement-2"]);
+    viewModel.copyCriteria("requirement-3");
+    viewModel.copyCriteria("missing");
+    expect(viewModel.requirementForm.criteriaSourceId).toBeFalsy();
+    viewModel.copyCriteria("requirement-2");
+    expect(viewModel.requirementForm.criteriaSourceId).toBe("requirement-2");
+    expect(viewModel.requirementForm.subjectRequirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ requirementType: "WEIGHTED", subjectId: "subject-1", weight: 2 }),
+        expect.objectContaining({ requirementType: "COMPULSORY", subjectGroupCode: "SCIENCES" }),
+      ]),
+    );
+    expect(viewModel.requirementForm.qualificationGroups[0]?.items[0]?.qualificationLevel).toBe(
+      "DIPLOMA",
+    );
+    viewModel.requirementForm.applicationTypeId = "different-route";
+    expect(viewModel.sourceVersions).toEqual([]);
+    expect(viewModel.formGuidance.join(" ")).toContain("Choose a source");
+    viewModel.startCreation();
     (viewModel as unknown as { creating: boolean }).creating = false;
     await nextTick();
     await wrapper

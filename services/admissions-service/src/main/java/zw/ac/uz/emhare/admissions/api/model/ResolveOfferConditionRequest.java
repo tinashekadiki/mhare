@@ -1,11 +1,10 @@
 package zw.ac.uz.emhare.admissions.api.model;
 
+import jakarta.validation.constraints.NotBlank;
 import zw.ac.uz.emhare.admissions.*;
 
-import jakarta.validation.constraints.NotBlank;
-
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 public record ResolveOfferConditionRequest(
-        @NotBlank String resolution,
-        String notes) {
-}
+    @NotBlank String resolution, @jakarta.validation.constraints.Size(max = 1000) String notes) {}

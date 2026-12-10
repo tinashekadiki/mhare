@@ -2,8 +2,8 @@
 
 Author: Tinashe K
 
-Version: 0.2
-Date: 2026-08-12
+Version: 0.5
+Date: 2026-12-08
 Status: Refined Release 1 acceptance baseline
 
 ## 1. Purpose
@@ -39,7 +39,7 @@ The new system shall not be a direct copy of the CakePHP legacy application. It 
 - The system shall expose operationally complete workflows, not isolated CRUD screens.
 - The system shall be split into services rather than built as one modular monolith.
 - Applicants shall sign up or log in before they can start an application.
-- Applicants shall pay application fees as part of the application process.
+- Applicants shall pay the configured application fee unless the route is fee-free or an authorised waiver or override applies.
 - Admissions requirement rules shall support structured relational rules plus a small expression/rules JSON for advanced local cases.
 - Enhancements shall preserve the original legacy-baseline requirements unless a requirement is explicitly superseded with a replacement requirement and rationale.
 
@@ -73,20 +73,29 @@ The accepted architecture decisions are recorded in [fresh-design/adrs](adrs/REA
 
 ### 6.1 Primary User Groups
 
-- Applicant
-- Student
-- Admissions Officer
-- Admissions Manager
-- Highest academic-unit staff member assigned directly to that unit
-- Registry Officer
-- Finance Officer
-- Accommodation Officer
-- Dining Officer
-- Examination Officer
-- Lecturer or Module Instructor
-- System Administrator
-- Internal Auditor
-- Reporting Officer
+The institution shall be able to assign the following duties through the governed role editor. Names such as Dean, Chair and Warden describe jobs. Each assignment carries the permissions and scope needed for the work. Each service shall also check the staff member's assignment to the particular offering, residence or dining operation when that duty requires it. Duties in later modules become acceptance criteria in the release that delivers that module (section 32). [Original roles and duties](../FUNCTIONAL_REQUIREMENTS.md#3-user-roles-and-permissions)
+
+| Role or duty | Work the role must be able to complete | Access boundary |
+| --- | --- | --- |
+| System Administrator | Configure the institution, catalogues, users, role assignments and workflow settings. Oversee database maintenance, backup and restore through the authorised operations process. | Business decisions require the relevant decision permission. A self-decision follows FR-ROLE-011. |
+| Internal Auditor | Inspect privileged-action and login logs, financial transactions and reconciliation, admission decisions, accommodation allocations and compliance evidence across the authorised audit mandate. | Read-only inspection. Export requires a distinct grant and records who exported what. |
+| Admissions Officer | Assist an authenticated applicant with capture, verify documents, references and qualifications, review eligibility exceptions, record authorised decisions, issue offers and track delivery and responses. | Assign capture, verification, final decision, publication and correction separately. A confirmation clerk can verify without acquiring decision powers. |
+| Admissions Manager | Manage application types, reviewer coverage and queues, monitor special admissions and postgraduate research cases, authorise corrections and review admissions reports. | Committee coordination uses staff assignments at the responsible academic unit. Each choice follows the recommendation and Admissions decision in section 14. |
+| Faculty Dean or academic-unit staff | Oversee programmes, unit configuration, results review and approvals. For Admissions, review the assigned case and recommend admission or rejection, including proposed offer conditions. | Admissions recommendations require active assignment directly at the snapshotted highest unit. Admissions owns the final decision. |
+| Department Head or Chair | Approve Modules within the unit, assign teaching staff, manage deadlines and monitor student progression. | Assigned unit and programmes. An appointment at a descendant unit alone confers no faculty-level admissions recommendation. |
+| Lecturer or Module Instructor | View teaching assignments and enrolment lists, manage Module materials, enter marks and submit corrections to results. | Assigned Module offerings and students. Post-submission changes use the assessment amendment workflow. |
+| Registration or Registry Officer (including delegated Deputy Registrar duties) | Configure registration windows, process assisted registration, manage Module enrolment, issue class lists and reconcile returning-student identity at conversion. | Student Records owns registration and post-conversion lifecycle decisions. |
+| Examination Officer | Set up sessions, schedule examinations, allocate venues and invigilators, and publish approved results. | Assigned examinations and publication permissions. Moderation and approval precede publication. |
+| Finance Manager | Define and approve fee structures, oversee invoices, authorise payment processing and inspect financial reports. | Finance governs pricing and financial decisions under FR-ROLE-011. |
+| Accounts Staff | Process payments and receipts, reconcile bank and provider references, manage the general ledger and process approved refunds. | Finance payment evidence and postings. A posted correction uses a reversal or credit note. |
+| Billing Officer | Issue invoices and payment references, manage student accounts and payment plans, record payment evidence against an application fee, prepare waiver requests and follow up outstanding fees. | Accounts reconciles the evidence. Waiver approval requires the Finance decision grant. |
+| Accommodation Officer | Manage residences, facilities, waiting lists, room allocations, moves, check-in and check-out. | Assigned accommodation operations and resident records. |
+| Hostel Warden | Manage daily resident lists, check residents in and out, inspect rooms, assess damage and record or refer welfare concerns. | Assigned residences and residents. Finance owns resulting charges. |
+| Dining Services Staff or Dining Officer | Plan meals and service times, manage facilities and hall assignments, record dietary requirements and check attendance. | Assigned dining operations. A meal attendant may record attendance without administering the hall. |
+| Student | View own academic records, timetable, financial statements and dining assignment, update contact details and apply for accommodation. | Own student record and published outputs. |
+| Applicant | Create and resume an application, provide evidence, nominate referees, review assisted entries, submit, track progress and respond to offers or request a correction. | Own applications, declarations and responses. Confidential referee content is restricted. |
+| Referee | Submit a confidential response and any required letter for a nominated applicant. | Only the invitation issued to that referee for that application. |
+| Reporting Officer or executive reader (including Vice-Chancellor reports) | Run authorised operational or aggregate reports, including programme demand, outcomes, intake moves and accepted versus registered. | Read or export within the assigned reporting scope. Executive summaries can be granted without access to individual case files. |
 
 ### 6.2 Role Requirements
 
@@ -124,7 +133,13 @@ The accepted architecture decisions are recorded in [fresh-design/adrs](adrs/REA
 
 **FR-ROLE-017:** The system-administration UI shall provide paginated role, assignment, approval, effective-access, capability-catalogue, and Keycloak synchronization views, including clear recovery actions for failed or drifted projections.
 
-**FR-ROLE-018:** The existing Keycloak `system-admin` realm role shall be restricted to bootstrap and recovery. Normal governed access shall use approved application-owned assignments, and bootstrap use shall remain auditable.
+**FR-ROLE-018:** Normal governed access shall use approved application-owned assignments. Use of the Keycloak `system-admin` realm role shall be limited to audited bootstrap, recovery and identifying the authorised self-decision exception in FR-ROLE-011 (ADR-0026).
+
+**FR-ROLE-019:** Administrators shall be able to grant applicant-register and case viewing independently of profile correction, verification, academic recommendation, final decision, offer publication, exception approval and export. Services shall enforce the same distinctions for portal and API access. A read-only auditor shall be able to inspect the authorised case history with every mutation denied. Grant creation, amendment and retirement separately wherever the business record permits those actions.
+
+**FR-ROLE-020:** When mapping legacy groups, administrators shall record the source group and action, the duty in section 6.1, its permitted scope and the successor capability or superseding decision. Reconcile inherited and direct grants against authorised business duties before activating an assignment. A menu entry or numeric group ID alone is insufficient evidence of entitlement. Verify access with an allowed action and a denied action or out-of-scope record for each role. This preserves the action-level and hierarchical controls in legacy section 3.2 under ADR-0021 and ADR-0023.
+
+**FR-ROLE-021:** In Roles and access, an administrator shall be able to start with a named duty, preview what the assignee can do and where, and reuse the approved bundle for another person. A confirmation clerk needs verification and case lookup. A research admissions clerk can be limited to MPhil/DPhil cases for those same duties. A reporting reader can be limited to a named summary. Enforce these limits in searches, case details, actions, reports and downloads. The effective-access preview shall identify which assignment grants each duty.
 
 ## 7. System Modules
 
@@ -334,6 +349,10 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ADM-015:** An applicant shall only see route/intake combinations whose configured programme mapping intersects the intake catalogue. Draft creation shall snapshot the eligible programmes and entry options, governed sections, documents, fee policy, and thresholds so later setup changes cannot mutate the draft.
 
+**FR-ADM-016:** Administrators shall configure a route once and reuse it across intakes. Show programmes, sections, documents, reference thresholds and Finance fee policy together. Display the mandatory settings in FR-ADM-014 as locked values with their reasons. On the intake setup screen, show inherited settings, any missing prerequisite, the responsible role and the action to resolve it. Opening a new intake shall reuse the published route without silently changing it for another intake.
+
+**FR-ADM-017:** Undergraduate, postgraduate, MBA and Education applications shall use the same case workflow. Transfer, special admissions (SAR), MPhil and DPhil cases shall be identifiable through programme and entry-route configuration, with their required evidence, reviewer and letter terms visible to the responsible staff.
+
 ### 10.3 Fees And Quotas
 
 **FR-ADM-020:** Finance shall own effective-dated application-fee structures. At application draft creation, the system shall resolve exactly one active fee using the configured application route, the route's programme level, the applicant category, and the effective instant. A category-specific fee shall take precedence over a category-neutral fee for the same programme level. A missing or equally applicable fee shall fail closed and prevent the draft from being priced; Admissions shall not bypass scope or effectivity checks by reading a linked fee-structure ID directly.
@@ -343,6 +362,8 @@ The new eMhare shall be organised into these product modules:
 **FR-ADM-022:** Where retained, quotas shall support local categories such as disability, sport, staff dependent, international, or institution-defined categories, for reporting purposes only.
 
 **FR-ADM-023:** Application-route activation shall require an unambiguous Finance fee policy for every applicant category and programme level admitted by that route, or an audited fee-free decision. Admissions shall snapshot the resolved Finance fee-structure ID, code, amount, transaction currency, effective instant, and applicant category on the application so later catalogue changes do not alter an existing draft.
+
+**FR-ADM-024:** Intake setup shall distinguish application readiness from reassignment capacity. Staff may open an otherwise ready intake with programmes that have no general capacity configured. Identify those programmes as unavailable for automatic reassignment. A missing or exhausted capacity shall never be treated as a free place (FR-SEL-037).
 
 ### 10.4 Subject And Grade Setup
 
@@ -370,7 +391,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-APP-005:** The system shall prevent one applicant from accessing another applicant's records.
 
-**FR-APP-006:** The system shall prevent applicants from editing an application after it has been submitted, except through an authorised staff-initiated correction workflow.
+**FR-APP-006:** After submission, ordinary editing shall close. Applicants may replace rejected evidence under FR-APP-032 or request a change under FR-CHOICE-013 or FR-SEL-039. A staff-authorised return to draft under FR-APP-026 restores editing.
 
 ### 11.2 Applicant Profile
 
@@ -384,6 +405,12 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-APP-013:** The system shall validate required fields based on application type and applicant category.
 
+**FR-APP-014:** Show age calculated from date of birth as of the relevant application date. Capture special needs separately from disability status. Where applicable, record the staff sponsor or staff-dependant relationship and employee number. Reports shall use the recorded relationship to identify staff dependants.
+
+**FR-APP-015:** Applicants shall be able to record each school attended, country and attendance period, including a school where they did not sit an examination. Capture the current employer and previous employment with position, dates, responsibilities, professional achievements and supporting work-experience documents when the route requires them. Admissions shall be able to verify that evidence.
+
+**FR-APP-016:** An authorised Admissions officer shall be able to enter or correct profile, qualification and choice data on an applicant-owned draft. Record the operator and source of each assisted change. The applicant shall review the saved data and make their own declaration, submission and offer response. Verification shall record its own actor, time and outcome.
+
 ### 11.3 Application Draft
 
 **FR-APP-020:** The system shall create an application draft before final submission.
@@ -392,7 +419,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-APP-022:** Applicants shall be able to save and return to each section before submission.
 
-**FR-APP-023:** The system shall prevent final submission until required sections are complete and the required application fee has been paid, unless an authorised staff override exists.
+**FR-APP-023:** Submission shall require the applicant's declaration, complete required sections and, for a fee-required application, Finance confirmation or an authorised recorded waiver or override. An uploaded slip, pending provider attempt or browser return shall leave the application in draft and show the next action. An approved fee-free route shall skip the payment step.
 
 **FR-APP-024:** The system shall use the applicant's national ID number as a natural key to detect duplicate applications.
 
@@ -419,6 +446,12 @@ The applicant's first and last name shall initially be prefilled from the authen
 **FR-APP-037:** When identity-document first or last names differ from the authenticated registration identity, the system shall keep the registered names unchanged and show a persistent side-by-side mismatch panel. The applicant shall be able to replace pending evidence while the application is a draft, correct the document reading, or explicitly copy document names into editable application fields. Saving updates the current application name snapshot and Admissions applicant profile without requesting staff approval or changing the login identity (ADR-0018).
 
 **FR-APP-038:** Authorised Admissions staff shall be able to approve or reject an official-name correction with a reason. Approval shall idempotently synchronize the application official-name snapshot, applicant profile, Core account profile, and Keycloak name; both the original and approved values, source application, source document, applicant request, and staff decision shall remain auditable.
+
+### 11.5 Confidential References
+
+**FR-REF-001:** Applicants shall nominate distinct referees by name, title, organisation, position, relationship and area of expertise. Capture email and the applicable postal address, mobile and work telephone numbers. Check for duplicate nominees by normalised email and supplied phone numbers within the application. The portal shall show the number required, invitations sent, completed responses and any replacement required. A replacement shall invalidate the earlier invitation for completion counting.
+
+**FR-REF-002:** A referee shall be able to submit a confidential written response and upload a reference letter through their own invitation. Route setup shall specify whether a letter is required in addition to the response. Only completed current responses satisfying that rule count towards FR-ADM-014. Authorised Admissions staff shall be able to verify, reject with a reason or follow up, with the decision and time recorded. A rejected reference shall cease to satisfy the requirement until a valid replacement is completed. The applicant may see the status and next action only.
 
 ## 12. Qualification Requirements
 
@@ -454,6 +487,8 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-QUAL-015:** Applicants and admissions staff shall not manually capture marks or points for O Level or A Level subject results. Points and pass status shall be calculated from the applicable grading scale.
 
+**FR-QUAL-016:** For A Level points, count each managed subject once across all sittings. Use the most recently recorded active attempt for that subject, as the legacy calculator did. Preserve the recorded order on migration, including the legacy row order where necessary. Select the attempt before applying its grading scale. A failing or ungraded latest attempt contributes zero. Retain every attempt and show which one counted and why. Submission, evaluation and reassignment shall use the same calculation.
+
 ### 12.3 Qualification Verification
 
 **FR-QUAL-020:** Admissions staff shall be able to verify or reject qualification sittings and results.
@@ -486,11 +521,15 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-CHOICE-011:** A programme choice shall capture ranked entry-option or specialization preferences from its versioned Academic Setup catalogue and enforce the configured minimum and maximum selections. These preferences are conversion evidence and do not automatically assign a curriculum or register Modules.
 
+**FR-CHOICE-012:** The applicant shall be able to find offered programmes by academic unit and express unit preferences through their ordered choices. Support first, second and third choices when the intake permits three. Record the owning unit with each submitted choice so reports can reproduce the preference after a hierarchy change.
+
+**FR-CHOICE-013:** Admissions shall be able to configure a choice-change period on an intake for confirmed, undecided cases. During that period the applicant may request a revised set of eligible, unique choices. Authorised staff shall review it in the case workspace, preserve both sets of choices and the reason, and repeat the affected checks before academic review resumes. End the ordinary change path once a choice has an admission decision. Subsequent errors follow FR-SEL-040.
+
 ## 14. Eligibility And Selection Requirements
 
 ### 14.1 Requirement Sets
 
-**FR-SEL-001:** The system shall allow authorised users to define admission requirement sets by programme, application type, cycle, and effective date.
+**FR-SEL-001:** The system shall allow authorised users to define admission requirement sets by programme, application type, intake scope and effective date.
 
 **FR-SEL-002:** Requirement sets shall support draft, approved, and retired states. Approving a replacement shall retire any overlapping approved version for the same programme, application type, and intake before activating the replacement.
 
@@ -505,6 +544,8 @@ The applicant's first and last name shall initially be prefilled from the authen
 **FR-SEL-007:** Relational qualification groups shall express alternatives by qualification level, minimum count, optional minimum points, and minimum satisfied items. `advanced_rules_v1` shall allow only `all`, `any`, `not`, and allow-listed fact/operator conditions; it shall never execute dynamic code. Supported facts cover applicant category, qualification counts, employment duration, professional-achievement count, prior-UZ history, and entry-option count.
 
 **FR-SEL-008:** Requirement-set approval shall reject malformed or unsupported rules. Every relational and advanced condition shall persist machine-readable evidence, including missing facts and failed conditions.
+
+**FR-SEL-009:** Authorised administrators shall set ordinary programme rules using labelled fields for subjects, minimum grades, total points and alternative qualifications. They shall be able to reuse their academic unit’s common criteria across its programmes and see any programme-specific changes before approving a version. The preview shall explain which facts satisfy each rule using a sample case. Where the institution needs the original programme-specific subject weightings, show the weighted score and its inputs separately for reporting. The recorded A Level total follows FR-QUAL-016. Admission decisions follow FR-SEL-022.
 
 ### 14.2 Evaluation
 
@@ -524,7 +565,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 ### 14.3 Rolling Admissions Processing
 
-**FR-SEL-020:** Per ADR-0014, the system shall process each submitted, payment-cleared programme choice individually while its intake is open, through Verification, Eligibility, Academic review, Admission decision, Offer, and Response stages. There is no administrator-opened selection round gating this processing.
+**FR-SEL-020:** Per ADR-0014, the system shall process each submitted, payment-cleared programme choice individually, including after its submission window closes, through Verification, Eligibility, Academic review, Admission decision, Offer, and Response stages. There is no administrator-opened selection round gating this processing.
 
 **FR-SEL-021:** *(Superseded by FR-SEL-020 and ADR-0014. Selection-round draft/open/approved/closed states are retained only on historical `selection_rounds` records and are not used by new processing.)*
 
@@ -536,7 +577,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-SEL-025:** *(Superseded by FR-SEL-020 and ADR-0014. There is no batch review or approval step; each programme choice reaches its own admission decision independently.)*
 
-**FR-SEL-026:** Admissions shall confirm payment or waiver, required sections, required documents, qualifications, and duplicate checks in a separate audited application-clearance record while retaining the internal under-review application status.
+**FR-SEL-026:** Admissions shall verify Finance's recorded clearance for a fee-required application, or the snapshotted fee-free policy, alongside required sections, documents, qualifications and duplicate checks. Record the result in the audited application clearance while retaining the internal under-review status.
 
 **FR-SEL-027:** The system shall automatically create an academic review for the highest-ranked eligible, unblocked programme choice as soon as it becomes eligible, and shall resolve its recommendation unit from the programme-owning leaf to the root academic unit whose parent is null. This creation is automatic, not a manual "release" action, and does not depend on an open selection round.
 
@@ -562,6 +603,14 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-SEL-038:** Every approved rejection shall persist an audited reassignment event containing the rejected choice, selected choice where present, routing outcome, actor, timestamp, and machine-readable eligibility, capacity, academic-proximity, ordering, and exhaustion evidence.
 
+### 14.4 Withdrawals, intake moves and corrections
+
+**FR-SEL-039:** Before conversion, an applicant may request withdrawal of their own application. Authorised Admissions staff shall action the request or record an institutional withdrawal with the reason and supporting authority. Preserve the application and choices, close outstanding reviews, withdraw any current offer, release its place once and notify the applicant. A decline applies to one offer. A withdrawal applies to the application. After conversion, Registry owns student withdrawal.
+
+**FR-SEL-040:** Admissions shall be able to request and approve a reasoned correction of a confirmation, admission, rejection or acceptance recorded in error, under FR-ROLE-011. Record the original decision, the evidence, decision maker and effective time. Supersede affected outcomes, reconcile reserved places, withdraw or reissue the affected letter and notify the applicant. Only the applicant may give a fresh acceptance. After conversion, Registry shall decide changes to enrolment or registration and Finance shall decide any financial correction. Show the case as pending until the affected services confirm the outcome. Preserve the original response, student identity and posted transactions.
+
+**FR-SEL-041:** Authorised Admissions staff shall be able to move an undecided applicant, or an accepted applicant who has not registered, to another eligible intake with a reason. Check registration with Student Records, destination availability and eligibility, and the disposition of the existing fee with Finance. Record origin and destination, retain the original choices, offer and payment references, and show any fresh review or applicant response required. An accepted applicant moved back to undecided shall receive the revised outcome and must respond to any new offer. Registry shall govern any change to an already converted enrolment. Repeat requests shall have one recorded effect. The same rule applies to an individual or an authorised list of eligible cases, with a result for each case.
+
 ## 15. Application Payment Requirements
 
 **FR-PAY-001:** The system shall generate a payment reference for application fees.
@@ -578,13 +627,15 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-PAY-007:** If no effective exchange rate exists, the payment shall remain unrated and require finance review.
 
-**FR-PAY-008:** The system shall issue or link receipts for confirmed payments.
+**FR-PAY-008:** Finance shall issue or link a receipt for each confirmed application payment. The applicant shall be able to retrieve their receipt, and authorised Accounts staff shall be able to look it up by the application or payment reference.
 
 **FR-PAY-009:** Applications that require a fee shall not enter admissions review, eligibility evaluation, or academic review until payment is confirmed or an authorised waiver/override is recorded.
 
 **FR-PAY-010:** The applicant portal shall show the fee amount, payment reference, payment status, and next action before submission.
 
 **FR-PAY-011:** A payment confirmation, waiver, or override shall clear the Admissions payment gate only through an idempotent, auditable contract. A browser return, uploaded payment evidence, or applicant-visible success message shall not clear the gate by itself.
+
+**FR-PAY-012:** Finance shall support the legacy mobile-money workflow using the direct EcoCash Online Payments contract. Where enabled, the applicant initiates payment against their existing fee reference, completes it on their device and can check a pending attempt without starting another debit. Finance shall distinguish pending, failed and confirmed outcomes, reconcile the provider reference and issue or link one receipt. A repeat enquiry or confirmation shall preserve the original attempt and receipt. Bank evidence and hosted card remain available according to ADR-0013. Provider enablement, supported currencies and live acceptance are Finance decisions.
 
 ## 16. Offer Requirements
 
@@ -599,6 +650,10 @@ The applicant's first and last name shall initially be prefilled from the authen
 **FR-OFFER-004:** Offers shall support draft, approved, sent, accepted, declined, expired, withdrawn, and converted states.
 
 **FR-OFFER-005:** Offer numbers shall be unique.
+
+**FR-OFFER-006:** The stored letter shall identify the programme, intake and academic year, conditions, required registration documents or actions, applicable dates, Finance fee summary and acceptance deadline. Admissions shall be able to select approved wording for local, international, postgraduate research and transfer cases using a common template. For a conditional offer, record each condition and its evidence, due date and fulfilment decision.
+
+**FR-OFFER-007:** Authorised calendar staff shall set registration, orientation and commencement dates once for an intake. They may set a programme exception for any date that differs. Before publication, Admissions shall see each effective date and its source. A programme exception takes precedence over the intake default for that date. Store the resolved dates with the letter version. Changes to the calendar apply to future letters.
 
 ### 16.2 Offer Batches (Retired)
 
@@ -617,6 +672,8 @@ The applicant's first and last name shall initially be prefilled from the authen
 **FR-OFFER-021:** The system shall support dispatch by email and other configured delivery methods.
 
 **FR-OFFER-022:** Dispatch records shall include delivery method, recipient, sent timestamp, provider message ID where available, and status.
+
+**FR-OFFER-023:** When postal delivery is configured, authorised Admissions staff shall be able to record dispatch of the published letter with its document version, recipient address, date sent, operator and tracking reference where available. Show generation, portal publication, email attempts, postal dispatch and applicant response as separate events. A postage entry shall leave the applicant's response unchanged.
 
 ### 16.4 Offer Response
 
@@ -654,9 +711,9 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-CONV-003:** Conversion shall be idempotent so repeated requests do not create duplicate students.
 
-**FR-CONV-004:** Conversion shall generate one unique permanent student/registration number. By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. When the four-digit allocation range overflows, the allocator shall use another safe check letter without creating a duplicate.
+**FR-CONV-004:** For a first-time student, conversion shall generate one unique permanent student/registration number. By default, local numbers shall use `RYY####C` and foreign numbers shall use `FRYY####C`, where `YY` is the final two digits of the cohort year and `C` is selected from configured letters that exclude characters easily confused with numbers. When the four-digit allocation range overflows, the allocator shall use another safe check letter without creating a duplicate.
 
-**FR-CONV-005:** Conversion shall create a student profile linked to the source applicant and accepted offer.
+**FR-CONV-005:** Conversion shall link the source applicant and accepted offer to the verified existing student profile or create one for a first-time student.
 
 **FR-CONV-006:** Conversion shall create an initial student programme enrolment.
 
@@ -667,6 +724,8 @@ The applicant's first and last name shall initially be prefilled from the authen
 **FR-CONV-009:** Conversion shall mark the application, offer, and programme choice as converted.
 
 **FR-CONV-010:** Conversion shall preserve the full applicant and admissions history.
+
+**FR-CONV-011:** For an accepted returning student, Registry shall be able to verify the previous registration number against the historical identity and link the new enrolment to that student and permanent number. An ambiguous match shall pause conversion for Registry review. A retry shall reuse the same student, enrolment and Finance account. FR-APP-025 still governs application creation. A returning student with a historical student record can use this workflow on an accepted case. An applicant account that already has a non-deleted application cannot start a second application under the current rollout rule.
 
 ## 18. Student Records Requirements
 
@@ -754,7 +813,7 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **FR-FIN-007:** All finance posting shall preserve USD base currency and rate-source evidence for foreign or ZWG transactions.
 
-**FR-FIN-008:** Finance officers shall be able to configure an application fee as a draft with programme level, optional applicant category, amount, transaction currency, effective-from instant, and optional effective-until instant; activation shall require complete rated pricing and an independent authorised Finance operator.
+**FR-FIN-008:** Finance officers shall be able to configure an application fee as a draft with programme level, optional applicant category, amount, transaction currency, effective-from instant, and optional effective-until instant; activation shall require complete rated pricing and the maker-checker decision in FR-ROLE-011.
 
 **FR-FIN-009:** Finance shall expose one application-fee resolution contract that evaluates fee context, programme level, applicant category, and effective instant, rejects ambiguous matches, and returns the resolved structure and total transaction amount. Admissions shall use this contract when pricing a new application.
 
@@ -866,6 +925,10 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **FR-RPT-006:** The system shall support preview and download of generated documents through controlled access.
 
+**FR-RPT-007:** Admissions and authorised readers shall be able to report demand by choice rank, programme and academic unit, applicant status registers, offers, acceptances versus registrations, intake moves, SAR and research-degree schedules, and schools attended by accepted students. Provide breakdowns by gender, disability and staff-dependant status and the Education applicant and outcome lists. Support intake, year and unit filters and authorised spreadsheet or PDF export. Count applicants separately from choices. Historical reports retain the original decision labels. Current reports use the rolling stages. Access to an aggregate shall be assignable independently of access to named registers, contact details and exports.
+
+**FR-RPT-008:** Approved admissions schedules and letters shall take office holders and signatories from effective institution and academic-unit assignments. Legacy outputs name the Dean, Deputy Registrar (Academic) and Vice-Chancellor. An office holder appearing on a document shall gain decision access only through an explicit assignment under section 6.
+
 ## 29. Notifications
 
 **FR-NOTIF-001:** The system shall send notifications for application submission, missing documents, payment confirmation, verification decisions, offer dispatch, offer response, conversion, registration actions, and workflow tasks.
@@ -901,6 +964,8 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 **FR-MIG-007:** Migration shall not overwrite official historical records.
 
 **FR-MIG-008:** Migration and redesign shall preserve fulfilment of the extracted original legacy requirements unless a requirement is explicitly superseded.
+
+**FR-MIG-009:** Reconcile each in-scope legacy admissions action and report to a current requirement, an equivalent configured duty, or a named superseding decision before cutover. Use the legacy group menus, controllers and actual group assignments where available. A narrower duty such as research admissions, confirmation only or reporting only must have a successor with the same business scope. Include any local group absent from section 6.1, and have the business owner resolve unmapped duties before enabling its replacement. Retain unresolved entries with the source evidence, owner and pending decision. Retain the original group and action references for audit.
 
 ## 31. Non-Functional Requirements
 
@@ -1036,14 +1101,14 @@ Release 1 shall be accepted only when:
 1. The eMhare institution profile can be configured with academic units, periods, intakes, programmes, and modules.
 2. A system administrator can manage users, governed capability-based role versions, scoped user/group assignments, independent authorization approvals, effective-access simulation, Keycloak projection status, reference data, workflows, login events, audit events, and the Core operational report from the administration workspaces.
 3. An intake can be opened as the application window only after its programme targets, route mappings, required sections, documents, references, and fee or fee-free policy are ready.
-4. A Finance officer can configure a draft application fee by programme level and applicant category, with currency and effective dates, and a different authorised Finance operator can activate it only when its price is complete and rated.
+4. A Finance officer can draft an application fee by programme level and applicant category, with currency and effective dates. A second authorised Finance operator can activate a complete, rated price. An ordinary maker's self-approval is denied. A Sysadmin with the same decision permission can use the audited exception in FR-ROLE-011 and must satisfy the same pricing checks.
 5. Application creation resolves the one applicable active Finance fee by route, programme level, applicant category, and effective instant; a missing, expired, future, category-mismatched, or ambiguous fee prevents pricing and exposes a clear corrective action.
-6. An applicant can sign up or log in, complete an application, upload documents, capture qualifications, select unique ordered programme choices, see the fee amount/reference/status/next action, pay or submit evidence, review, and submit.
+6. An applicant can sign in, complete the required sections, upload evidence, select unique ordered choices and see the amount, reference, status and next action. For a fee-required case, the applicant can submit only after Finance clearance or an authorised waiver or override. An applicant on a fee-free route can submit without a payment reference.
 7. A fee-required application cannot enter verification, eligibility, or academic review until Finance confirms payment or an authorised waiver/override is recorded; neither uploaded evidence nor a hosted-payment browser return clears the gate by itself.
 8. Admissions staff can inspect one consolidated case workspace, verify required sections, documents, qualifications, duplicate-check evidence, and payment clearance, and confirm or invalidate the clearance with an audit reason.
 9. On confirmed clearance, the system automatically evaluates each programme choice and shows the eligible, conditionally eligible, not eligible, or requires-review outcome with the rule evidence used.
 10. For the highest-ranked open eligible choice, the system automatically creates an academic review at the resolved highest academic unit; authorised staff can recommend admit or reject, and Admissions can approve admission, reject, or return the recommendation with the required reason. No selection round, academic release, quota gate, or offer batch is required.
-11. Rejecting a higher-ranked choice opens the next eligible choice, while an open review or admitted decision blocks lower-ranked choices.
+11. After Admissions approves a rejection, routing considers lower choices with available general capacity, then qualifying alternatives under FR-SEL-031. With no candidate it records rejection. An open review or admitted decision blocks lower choices.
 12. An approved admission decision can generate, publish, and dispatch one official offer letter that is stored as a versioned generated document.
 13. Applicants can accept or decline published offers, and duplicate or conflicting responses are rejected idempotently.
 14. An accepted offer can be converted once into a student profile and programme enrolment, with idempotent finance-account and student-portal-access provisioning hooks and no duplicate student.
@@ -1055,16 +1120,80 @@ Release 1 shall be accepted only when:
 20. Representative-user usability acceptance satisfies NFR-UX-006 and its observations are retained with the release evidence.
 21. A maker can create and submit a mixed-scope role and request a scoped user or group assignment; a different checker can approve it; the application immediately enforces the resolved capability and exact scope; Keycloak projection status is visible and retryable; revocation removes application access and advances the permission epoch.
 
+22. With a read-only audit assignment, an auditor can inspect a permitted case and its history but cannot correct it, decide it or export without a separate grant. A confirmation clerk can verify without admitting. An academic reviewer can recommend only for the assigned highest unit. Billing can prepare a waiver while only the authorised Finance decision maker can clear it. Exercise the same boundaries in the portal and API.
+23. One assisted postgraduate case demonstrates school attendance without an exam, staff-dependant evidence, employment documents and confidential references. An unanswered expired invitation, a replaced invitation or a rejected reference does not satisfy the threshold. The applicant sees status only, reviews assisted entries and submits personally.
+24. Given only A Level Mathematics recorded first as B and then as A under the ZIMSEC scale, submission and evaluation both give five points. A later failing attempt gives zero for Mathematics. Both attempts remain visible. An O Level pass or an additional diploma may satisfy a separate entry requirement without increasing the A Level total.
+25. In separate cases, exercise an in-window choice amendment, an out-of-window refusal, withdrawal, a move of an undecided applicant, a move of an accepted but unregistered applicant and a correction of an erroneous decision. Verify both versions, actor, reason, offer, place and fee outcome. Retry the action and check for a single effective change. A registered student follows Registry's lifecycle workflow.
+26. Open a second intake using an existing route. A missing fee has an owner and a corrective action, required reference counts are visible, and a programme without general capacity is excluded from automatic reassignment. An existing application retains its original setup.
+27. Check local, international, research and transfer letter terms against the approved template and Finance snapshot. Give two programmes the same intake dates, override orientation for one, and verify both letters. Change the default and confirm the published copies retain their dates. Record postal dispatch and confirm the response remains pending. Test an enabled mobile-money channel with pending, failed and confirmed outcomes, repeat the status check and reconcile one receipt. Finance records which channels are approved for launch.
+28. Registry verifies a returning student's identity, reuses the permanent registration number and can retry conversion without a duplicate enrolment or account. An ambiguous match stays with Registry. Compare scoped registers, special-category totals and accepted-versus-registered reports with the underlying cases.
+29. Assign the same published confirmation duty to a general clerk and a research-only clerk. The latter can find and verify a research case and is denied access to an undergraduate case by direct request and search. An aggregate reader can run their named summary and is denied its individual case files and exports. Test each later-module role listed in section 6.1 with its ordinary assignment and no admissions or highest-unit assignment. Its home duties give no access to applicant cases, decisions or confidential references. Record the allowed action, denied action, business scope and outcome for each role in FR-MIG-009.
+
+### 33.1 Legacy admissions coverage
+
+The first column identifies the requirement in the [original section 4.1](../FUNCTIONAL_REQUIREMENTS.md#41-admissions--applicant-management). Each row identifies who performs the work and which requirements govern it in this document. The two specifications use some of the same identifiers for different requirements.
+
+| Original requirement | Responsible actors | Current requirements | Outcome to demonstrate |
+| --- | --- | --- | --- |
+| FR-ADM-001 | Applicant and assisted-entry or verification officer | FR-APP-010, FR-APP-011, FR-APP-014, FR-APP-016 | Applicant-owned profile, derived age, special needs, next of kin and attributed assisted entry. |
+| FR-ADM-002 | Applicant and authorised Admissions choice reviewer | FR-ADM-006, FR-ADM-010, FR-CHOICE-002, FR-CHOICE-006, FR-CHOICE-012, FR-CHOICE-013 | Intake and application type determine the offer list. Applicants rank choices and see the owning unit. Amendments preserve earlier preferences. |
+| FR-ADM-003 | Applicant and Admissions verifier | FR-APP-015, FR-ADM-014 | Employment, dated roles, achievements and supporting documents are available for verification. |
+| FR-ADM-010 | Applicant and assisted-entry or qualification officer | FR-QUAL-001, FR-QUAL-004, FR-QUAL-005, FR-QUAL-010 | Record O Level board, subject, grade, year and multiple sittings. |
+| FR-ADM-011 | Applicant and assisted-entry or qualification officer | FR-ADM-032, FR-QUAL-002, FR-QUAL-011, FR-QUAL-015, FR-QUAL-016 | Record A Level subject code, grade and principal or subsidiary status. Count a repeated subject once. |
+| FR-ADM-012 | Applicant and assisted-entry or qualification officer | FR-QUAL-003, FR-QUAL-008 | Record the award, issuing institution, year and evidence for additional qualifications. |
+| FR-ADM-013 | Admissions service and eligibility officer | FR-QUAL-020, FR-SEL-010, FR-SEL-011, FR-SEL-014 | Verify evidence, evaluate each programme and route unresolved cases to an authorised reviewer. |
+| FR-ADM-020 | Admissions service calculates. Admissions officer reviews. | FR-QUAL-016, FR-SEL-003, FR-SEL-007, FR-SEL-009, FR-SEL-016 | Compare A Level totals, O Level pass requirements, additional qualifications and any weighted reporting score separately. |
+| FR-ADM-021 | Authorised criteria administrator, highest-unit reviewer and Admissions decision maker | FR-ADM-017, FR-ADM-021, FR-SEL-022, FR-SEL-023, FR-SEL-031 | Unit criteria and special-entry routes remain. ADR-0014 replaces comparative ranking, quota-based selection and committee approval with individual academic recommendations and Admissions decisions. ADR-0020 uses capacity when routing a rejection. |
+| FR-ADM-022 | Admissions officer records decisions. Applicant responds or requests withdrawal. | FR-APP-004, FR-SEL-034, FR-SEL-039, FR-SEL-040, FR-OFFER-030 | Show the current stage, acceptance, decline and withdrawal. Preserve historical shortlist and selection outcomes under ADR-0014. |
+| FR-ADM-030 | Applicant nominates, referee responds, Admissions verifies and follows up. | FR-ADM-014, FR-REF-001, FR-REF-002 | Nominate distinct referees, collect confidential responses and letters, verify and follow up. |
+| FR-ADM-040 | Highest-unit reviewer proposes terms, Admissions decides and publishes, Documents generates. | FR-OFFER-001, FR-OFFER-002, FR-OFFER-006, FR-OFFER-007, FR-OFFER-020 | Generate the approved programme and intake letter with registration instructions, conditions, fee summary and deadline. |
+| FR-ADM-041 | Admissions dispatch staff, Notifications service and applicant | FR-OFFER-022, FR-OFFER-023, FR-OFFER-031, FR-RPT-005, FR-NOTIF-005 | Trace generation, electronic or postal dispatch and the applicant's dated response. |
+| FR-ADM-042 | Highest-unit reviewer proposes conditions. Admissions decides and verifies fulfilment. | FR-SEL-023, FR-SEL-030, FR-OFFER-003, FR-OFFER-006 | Academic staff can recommend conditions. Admissions owns the decision and records how conditions were met. |
+| FR-ADM-043 | Authorised export operator. Unit reviewers make individual recommendations. | FR-OFFER-001, FR-OFFER-040, FR-OFFER-044, FR-OFFER-045 | ADR-0014 retires faculty and round batch approval. Staff can print published letters together by programme and intake without issuing new offers. |
+| FR-ADM-050 | Applicant pays, Billing processes evidence, Accounts reconciles, Finance issues the receipt. | FR-ADM-020, FR-APP-023, FR-PAY-001, FR-PAY-008, FR-PAY-011, FR-PAY-012 | Price, reference, reconcile and receipt the application fee once. Admissions uses Finance clearance. |
+
+Additional behaviour found in the legacy source includes the recorded order of repeated subjects, programme-change periods, intake moves, corrections to previous decisions and mobile-money status enquiries. [Applicant capture and scoring](../sparse-emhare/app/Controller/ApplicationsController.php) · [Choice changes](../sparse-emhare/app/Controller/ProgrammeChoicesController.php) · [Intake moves and returning students](../sparse-emhare/app/Controller/ApplicantsDetailsController.php) · [Reversals](../sparse-emhare/app/Controller/ReversedApplicantSelectionsController.php) · [Application payments](../sparse-emhare/app/Controller/ApplicationPaymentsController.php)
+
+Group numbers below come from legacy revision `54644c6`. The evidence includes the group menus under `app/View/Elements/menus/system_groups` and the shared reports in `app/View/StudentRegisters/index_reports.ctp` and `app/View/ApplicantsDetails/indexreports.ctp`. The shared screens exposed duties that did not appear on the top-level menus. FR-MIG-009 requires the owner to reconcile actual assignments before cutover.
+
+| Legacy group | Action or report found in source | Successor responsibility |
+| --- | --- | --- |
+| 1 | Confirm general and research cases, reverse confirmation, search by surname and view accepted-student lists. | Case lookup and verification. A reasoned reversal and named registers have separate grants. |
+| 4 | Confirm applicants, manage programme subjects, use first- and second-choice eligibility actions, and inspect choice and status registers. | Academic Setup manages subjects. Admissions verifies and resolves eligibility exceptions. Automatic evaluation replaces setting eligibility from a register. |
+| 75 | Confirm an applicant. | A confirmation clerk can find and verify a case with no right to admit or publish. |
+| 5 | Capture applicant details and maintain subjects, programmes and entry requirements. | Assisted entry on an applicant-owned draft. Assign catalogue and criteria maintenance separately. |
+| 3, 40 | Search, correct confirmation or acceptance, change intakes, use old registration numbers and set general and programme letter dates. Group 3 also exposed the change window and rejection reversal. | Admissions owns case changes and publication, calendar staff maintain letter dates, and Registry verifies identity and handles programme changes on existing student enrolments. |
+| 18, 21 | Programme selection, academic input, outcome registers and Education applicant lists. | Assigned highest-unit staff recommend. Admissions decides. Readers see authorised unit reports. ADR-0014 governs the former faculty offer and selection actions. |
+| 7 | Application fee ordinance and accepted-student register by programme. | Finance configures application fees. Reading an admissions register requires its own grant. |
+| 15 | Admissions trends and choice registers, including eligibility, selection and approval actions reachable from the reports screen. | Read and export are separate duties. Eligibility and selection actions follow the individual workflow in ADR-0014. |
+| 22, 23, 39, 45, 73 | Group 22 saw trends and accepted students. Group 23 saw gender totals and choice summaries. Group 39 saw applicant statistics. Group 45 saw choice totals, accepted students, trends and school analysis. Group 73 saw accepted versus registered. | Assign the relevant summary or named register. A statistics assignment alone gives no right to open an individual case, export contact details or make a decision. |
+| 43 | The group menu opens Reports Home. The shared page exposes registration summaries and contains commented-out admissions links. | Preserve authorised executive registration summaries. Confirm any separate admissions reporting duty with the owner. |
+| 79 | MPhil/DPhil confirmation, reversal, offers, search and individual conversion. | Limit the research clerk to research cases. Assign correction, decision, publication and Registry conversion individually. The applicant supplies the offer response. |
+
+### 33.2 Implementation evidence and outstanding acceptance work
+
+Use this alongside the requirement mapping when deciding whether to open an intake or migrate a legacy group. The automated checks exercise local software. The Admissions owner records institutional acceptance against the cases in section 33.
+
+| Area | Available in the new application | Outstanding work or institutional evidence |
+| --- | --- | --- |
+| Capture and choice changes | Applicants maintain their profile, schools, employment, achievements, qualifications and ranked choices. Applicants can attach a case-specific document to each saved employment record. Staff can enter profiles, qualifications and ranked choices on an applicant-owned draft. Each assisted save records its operator and the stated source. Applicants can request revised preferences in an intake’s configured change period. The reviewer sees the original and requested ranks and entry options. Approval closes the earlier review and reruns eligibility. The case shows age at application, disability support and separate staff membership and dependency declarations. | Demonstrate assisted entry against institutional source documents, verify an employer’s document and sign off an amended application from each affected route. |
+| Configuration and evaluation | Intake setup reuses published routes. The opening check resolves Finance pricing and preserves other quotas. Repeated A Level subjects count once using the latest recorded result. A programme can copy an approved version from the same route and owning unit. The draft retains its source and its own approval. Selection schedules show the configured subject weights and score separately from ordinary points. | Confirm migrated attempt order and reporting weights against institutional examples. Check the source and the changed rules before approving a copied version. |
+| Casework and roles | Search, case inspection, qualification verification, research verification, report reading, export and recorded postal dispatch have distinct permissions. Research access follows the classification at draft creation. An applicant can request withdrawal. An authorised caseworker records the authority, closes reviews and offers, releases capacity and queues applicant notification. A scoped officer can request a correction. Independent approval reopens a pre-handoff decision, retains its audit history, withdraws affected letters and requests a fresh declaration. A converted case remains pending while Registry verifies the original enrolment and Finance verifies the student account. Each service confirms its own linked record or an authorised decision that no change is required. The applicant is notified after both outcomes are recorded. Individual and list-based moves on governed fee-free routes keep the original application and record origin, destination, reason and actor. Registry holds declared or recognised returning students for verification against their historical number and platform identity before enrolling them. | The legacy menus are the working source for this mapping. Actual user and group assignments await institutional sign-off. Reconcile historic research cases and effective grants for actual named users and groups, including staff with more than one assignment. Reconcile cases already handed to Registry when withdrawal is requested. Run the Registry identity queue against migrated student numbers. Demonstrate accepted and undecided moves, confirm Finance treatment of existing fees and reconcile a post-conversion correction with the original Registry and Finance records. |
+| Confidential references | Applicants can record separate mobile and work numbers and a postal address. A number used by another current nominee on the same application is refused in either telephone field. Applicants see the invitation and qualifying-response counts and can withdraw a nomination on a draft. Re-nominating a withdrawn contact sends a fresh invitation. Each invitation belongs to one application. Routes can require a scanned letter alongside the written response. Authorised reviewers can verify, reject or follow up. Withdrawing a nomination or rejecting its response removes it from the count. Local PostgreSQL tests cover re-nomination and replacement. Desktop and mobile Chromium tests save contact details, resend an invitation and submit a required PDF from a separate referee session through the local scanner and object store. They check the applicant’s count before and after withdrawal. | Exercise invitation mail, malware scanning, object storage and restricted download together in the institution's environment. Reconcile historical letters against their original case before making them available. |
+| Offers and Finance | The individual rolling workflow generates and publishes versioned letters using the programme’s calendar exceptions and inherited intake dates. Each conditional term can have its own due date. Admissions records the evidence checked or the waiver authority before conversion. Postal dispatch identifies the original publication, operator, time, address and tracking reference. Finance owns pricing and clearance. Billing can look up an application fee and Accounts can reconcile a bank entry or query an unresolved EcoCash attempt from the staff portal. Direct EcoCash charging uses one saved attempt and status enquiry per payment request. A confirmed payment queues an official receipt PDF. The applicant can download the stored copy against the original Finance receipt number. | Validate published letters against the institution’s calendar and demonstrate the migration of outstanding conditional offers and the applicant's official receipt. Finance confirms each enabled channel, including sandbox and live acceptance of the direct EcoCash contract. |
+
+[Admissions operator instructions](../docs/admissions/ADMISSIONS-USER-MANUAL.md) · [Role and workflow acceptance script](../docs/testing/ADMISSIONS-TEST-SCRIPT.md)
+
 ## 34. Open Questions
 
 - What official institution name, branding, and document header data should the first eMhare profile use?
 - How many programme choices should be the default per intake?
-- Which payment providers must be supported in Release 1?
+- Which of the bank-evidence, hosted-card and EcoCash channels will Finance enable for the first intake, in which currencies, and with what provider acceptance evidence? Finance will use the direct EcoCash contract for mobile money.
 - *(Resolved by ADR-0014: offer batches are retired; there is no batch approval step.)*
 - Should offer acceptance require payment, document verification, or both?
-- Which legacy reports are mandatory for the first admissions go-live?
+- Which reports in FR-RPT-007 must be signed off before the first intake opens, and by whom?
 - What criteria determine whether an applicant is classified as local for admissions purposes? National ID alone may not be sufficient (raised by Admissions & Registration, still to be confirmed).
-- What specific admissions and registration reports does Admissions & Registration require for go-live, beyond the general FR-RPT-001 operational reporting requirement?
+- Which additional registration reports does Registry require for go-live beyond the defined Admissions and registration registers?
 - What contact-detail capture is specifically required for Masters/postgraduate applicants that differs from the standard applicant profile in FR-APP-010?
 - Given some existing/legacy programme codes exceed 5 characters, how should the new 5-character limit (FR-ACAD-025) be enforced during migration: renaming, an exception list, or a hard constraint applied only to new programmes?
 - ZIMSEC is confirmed as the baseline grading scale (FR-SEL-015). What is the mechanism for mapping non-ZIMSEC exam body results (e.g. Cambridge, FR-ADM-030) onto or against that baseline: a separate `grading_scales` row per exam body, an explicit grade-conversion table, or something else?

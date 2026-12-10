@@ -20,6 +20,8 @@ spring:
     password: ${EMHARE_SERVICE_DB_PASSWORD:emhare_dev_password}
 
 emhare:
+  student-records:
+    admissions-service-client-id: ${ADMISSIONS_SERVICE_CLIENT_ID:emhare-admissions-service}
   permissions:
     # ADR-0023: every controller method declares its permission, so Core may register the
     # whole manifest (a partial one would retire capabilities that are not yet annotated).

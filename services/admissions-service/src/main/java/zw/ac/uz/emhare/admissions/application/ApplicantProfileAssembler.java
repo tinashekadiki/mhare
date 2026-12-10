@@ -69,6 +69,7 @@ final class ApplicantProfileAssembler {
         applicant.getDisabilityStatusCode(),
         applicant.getSpecialNeeds(),
         applicant.getSponsorTypeCode(),
+        applicant.getStaffSponsorship(),
         applicant.getPrimaryEmail(),
         applicant.getPrimaryPhone(),
         applicant.getPostalAddress(),

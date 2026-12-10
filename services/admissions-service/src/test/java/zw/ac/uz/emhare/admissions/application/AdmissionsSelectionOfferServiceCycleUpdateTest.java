@@ -269,6 +269,7 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
             });
 
     service.createRequirementSet(
+        null,
         programmeId,
         applicationTypeId,
         null,

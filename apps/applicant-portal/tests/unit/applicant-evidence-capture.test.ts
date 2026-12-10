@@ -64,11 +64,5 @@ describe("applicant evidence-first qualification capture", () => {
         /v-if="workspace\.employmentHistory\.length && \(!isDraft \|\| activeSection\?\.repeatable\)"/g,
       ),
     ).toHaveLength(2);
-    expect(source).toContain('v-if="workspace.referees.length"');
-    expect(
-      source.match(
-        /v-if="workspace\.referees\.length && \(!isDraft \|\| activeSection\?\.repeatable\)"/g,
-      ),
-    ).toHaveLength(2);
   });
 });

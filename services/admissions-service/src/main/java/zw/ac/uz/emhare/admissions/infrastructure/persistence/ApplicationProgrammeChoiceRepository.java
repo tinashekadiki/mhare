@@ -22,6 +22,7 @@ public interface ApplicationProgrammeChoiceRepository
                 choice.programmeId, count(choice))
             from ApplicationProgrammeChoice choice
             where choice.application.intakeId = :intakeId
+              and choice.application.status <> zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus.WITHDRAWN
               and choice.choiceStatus in (
                 zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW,
                 zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus.ADMITTED,

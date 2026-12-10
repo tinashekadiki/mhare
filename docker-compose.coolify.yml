@@ -161,7 +161,7 @@ services:
       ADMISSIONS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_admissions
       APPLICANT_PORTAL_PUBLIC_URL: https://events.uz.ac.zw/mhare/applicant
       EMHARE_CLIENT_CREDENTIALS_ENABLED: "true"
-      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background
+      EMHARE_CLIENT_CREDENTIALS_GROUP_NAMES: academic-setup-background,confidential-reference-storage,registry-ownership
       ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
       ADMISSIONS_SERVICE_CLIENT_SECRET: ${ADMISSIONS_SERVICE_CLIENT_SECRET:?}
       EMHARE_SERVICE_TOKEN_URI: ${EMHARE_OIDC_ISSUER:-https://egate.uz.ac.zw/realms/emhare}/protocol/openid-connect/token
@@ -233,6 +233,7 @@ services:
     environment:
       <<: *service-environment
       SERVER_PORT: "8090"
+      ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
       DOCUMENTS_REPORTING_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_documents_reporting
       DOCUMENT_STORAGE_ENDPOINT: http://rustfs:9000
       DOCUMENT_STORAGE_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
@@ -260,6 +261,18 @@ services:
       <<: *service-environment
       SERVER_PORT: "8084"
       FINANCE_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_finance
+      ECOCASH_ENABLED: ${ECOCASH_ENABLED:-false}
+      ECOCASH_BASE_URL: ${ECOCASH_BASE_URL:-https://developers.ecocash.co.zw/sandbox/payment/v1}
+      ECOCASH_CURRENCIES: ${ECOCASH_CURRENCIES:-USD}
+      ECOCASH_USERNAME: ${ECOCASH_USERNAME:-}
+      ECOCASH_PASSWORD: ${ECOCASH_PASSWORD:-}
+      ECOCASH_MERCHANT_CODE: ${ECOCASH_MERCHANT_CODE:-}
+      ECOCASH_MERCHANT_PIN: ${ECOCASH_MERCHANT_PIN:-}
+      ECOCASH_MERCHANT_NUMBER: ${ECOCASH_MERCHANT_NUMBER:-}
+      ECOCASH_TERMINAL_ID: ${ECOCASH_TERMINAL_ID:-}
+      ECOCASH_LOCATION: ${ECOCASH_LOCATION:-}
+      ECOCASH_SUPER_MERCHANT_NAME: ${ECOCASH_SUPER_MERCHANT_NAME:-}
+      ECOCASH_MERCHANT_NAME: ${ECOCASH_MERCHANT_NAME:-}
 
   notifications-service:
     <<: *backend
@@ -290,6 +303,7 @@ services:
     environment:
       <<: *service-environment
       SERVER_PORT: "8085"
+      ADMISSIONS_SERVICE_CLIENT_ID: ${ADMISSIONS_SERVICE_CLIENT_ID:-emhare-admissions-service}
       STUDENT_RECORDS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_student_records
 
 volumes:

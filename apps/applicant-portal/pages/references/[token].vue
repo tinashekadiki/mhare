@@ -11,6 +11,8 @@ type ReferenceRequest = {
   status: "SENT" | "OPENED" | "SUBMITTED";
   expiresAt: string;
   submittedAt: string | null;
+  letterRequired?: boolean;
+  letterFileName?: string | null;
 };
 
 const route = useRoute();
@@ -18,6 +20,7 @@ const api = useEmhareApi();
 const { showError } = useEmhareConfirm();
 const loading = ref(true);
 const submitting = ref(false);
+const letter = ref<File | null>(null);
 const loadError = ref("");
 const referenceRequest = ref<ReferenceRequest | null>(null);
 const token = computed(() => String(route.params.token ?? ""));
@@ -40,7 +43,9 @@ const formComplete = computed(
     form.yearsKnown >= 0 &&
     Boolean(form.recommendation) &&
     form.comments.trim().length >= 20 &&
-    form.declarationAccepted,
+    form.declarationAccepted &&
+    (!referenceRequest.value?.letterRequired ||
+      Boolean(letter.value || referenceRequest.value.letterFileName)),
 );
 
 onMounted(loadReferenceRequest);
@@ -59,10 +64,23 @@ async function loadReferenceRequest() {
   }
 }
 
+function selectLetter(event: Event) {
+  letter.value = (event.target as HTMLInputElement).files?.item(0) ?? null;
+}
+
 async function submitReference() {
-  if (!formComplete.value) return;
+  if (!formComplete.value || submitting.value) return;
   submitting.value = true;
   try {
+    if (letter.value) {
+      const content = new FormData();
+      content.append("file", letter.value);
+      referenceRequest.value = await gatewayFetch<ReferenceRequest>(
+        `/api/admissions/referee-references/${encodeURIComponent(token.value)}/letter`,
+        { method: "POST", body: content },
+      );
+      letter.value = null;
+    }
     referenceRequest.value = await gatewayFetch<ReferenceRequest>(
       `/api/admissions/referee-references/${encodeURIComponent(token.value)}`,
       { method: "POST", body: form },
@@ -152,6 +170,19 @@ async function submitReference() {
 
         <UCard>
           <form class="space-y-5" @submit.prevent="submitReference">
+            <label class="block space-y-1 text-sm font-medium">
+              Reference letter {{ referenceRequest.letterRequired ? "(required)" : "(optional)" }}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                class="block w-full"
+                :disabled="submitting"
+                @change="selectLetter"
+              />
+              <span v-if="referenceRequest.letterFileName" class="text-muted"
+                >Saved file · {{ referenceRequest.letterFileName }}</span
+              >
+            </label>
             <div>
               <h2 class="text-lg font-semibold text-highlighted">Your assessment</h2>
               <p class="mt-1 text-sm text-muted">

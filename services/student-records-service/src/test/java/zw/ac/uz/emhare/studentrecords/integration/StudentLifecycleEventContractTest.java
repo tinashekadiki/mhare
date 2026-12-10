@@ -28,6 +28,8 @@ class StudentLifecycleEventContractTest {
   private final UUID eventId = UUID.randomUUID(), conversionId = UUID.randomUUID();
   private final JsonMapper mapper = JsonMapper.builder().findAndAddModules().build();
   private StudentRecordsIntegrationInbox inbox;
+  private final zw.ac.uz.emhare.studentrecords.conversion.ReturningStudentReviewService review =
+      mock(zw.ac.uz.emhare.studentrecords.conversion.ReturningStudentReviewService.class);
   private StudentConversionService conversions;
   private AcceptedOfferConversionEventListener accepted;
   private StudentProvisioningResultEventListener provisioning;
@@ -37,7 +39,7 @@ class StudentLifecycleEventContractTest {
     inbox = mock(StudentRecordsIntegrationInbox.class);
     conversions = mock(StudentConversionService.class);
     Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    accepted = new AcceptedOfferConversionEventListener(inbox, conversions, mapper, clock);
+    accepted = new AcceptedOfferConversionEventListener(inbox, review, mapper, clock);
     provisioning = new StudentProvisioningResultEventListener(inbox, conversions, mapper, clock);
     when(inbox.claim(eq(eventId), anyString(), anyString(), anyString(), eq(NOW))).thenReturn(true);
   }
@@ -47,13 +49,10 @@ class StudentLifecycleEventContractTest {
   void claimedEventUsesOwnedSourceAndIsMarkedProcessedOnlyAfterBusinessHandling(String kind) {
     String payload = mapper.writeValueAsString(event(kind));
     receive(kind, message(payload));
-    var order = inOrder(inbox, conversions);
+    var order = inOrder(inbox, conversions, review);
     order.verify(inbox).claim(eventId, eventType(kind), source(kind), payload, NOW);
     switch (kind) {
-      case "offer" ->
-          order
-              .verify(conversions)
-              .startConversion(any(AcceptedOfferReadyForConversionEvent.class));
+      case "offer" -> order.verify(review).receive(any(AcceptedOfferReadyForConversionEvent.class));
       case "finance" ->
           order
               .verify(conversions)
@@ -70,7 +69,7 @@ class StudentLifecycleEventContractTest {
     when(inbox.claim(eq(eventId), anyString(), anyString(), anyString(), eq(NOW)))
         .thenReturn(false);
     receive(kind, message(mapper.writeValueAsString(event(kind))));
-    verifyNoInteractions(conversions);
+    verifyNoInteractions(conversions, review);
     verify(inbox, never()).markProcessed(any(), any());
   }
 
@@ -84,14 +83,14 @@ class StudentLifecycleEventContractTest {
             ? "Accepted-offer event payload is invalid."
             : "Provisioning result payload is invalid.",
         error.getMessage());
-    verifyNoInteractions(inbox, conversions);
+    verifyNoInteractions(inbox, conversions, review);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"offer", "finance", "portal"})
   void businessFailureCannotBeAcknowledgedAsProcessed(String kind) {
     IllegalStateException error = new IllegalStateException("Dependency unavailable");
-    if (kind.equals("offer")) when(conversions.startConversion(any())).thenThrow(error);
+    if (kind.equals("offer")) doThrow(error).when(review).receive(any());
     if (kind.equals("finance"))
       doThrow(error)
           .when(conversions)

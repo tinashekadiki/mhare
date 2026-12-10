@@ -215,7 +215,8 @@ public class GovernedFinanceCollectionsService {
       if (!existing.matches(
           account, fingerprint, command.transactionAmount(), currency, command.paidAt()))
         throw new IllegalStateException(
-            "Provider transaction reference was already captured with different immutable evidence.");
+            "Provider transaction reference was already captured with different immutable"
+                + " evidence.");
       return paymentView(existing);
     }
     paymentRepository
@@ -430,6 +431,11 @@ public class GovernedFinanceCollectionsService {
     requireVersion(payment.getVersion(), command.expectedVersion(), "Payment");
     if (paymentReversalRepository.findByPaymentIdAndDeletedAtIsNull(id).isPresent())
       throw new IllegalStateException("Payment is already reversed.");
+    if (payment.getReconciliationStatus() != StudentAccountPayment.ReconciliationStatus.RECONCILED)
+      throw new IllegalStateException("Only a reconciled payment can be reversed.");
+    if (Objects.equals(actor, payment.getCapturedByUserId())
+        || Objects.equals(actor, payment.getReconciledByUserId()))
+      throw new IllegalStateException("An independent Finance operator must reverse this payment.");
     if (activeAllocations().stream()
         .anyMatch(allocation -> allocation.getPayment().getId().equals(id)))
       throw new IllegalStateException(

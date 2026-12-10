@@ -15,6 +15,7 @@ import zw.ac.uz.emhare.admissions.*;
  * @author Tinashe K
  */
 public record CreateAdmissionRequirementSetRequest(
+    UUID criteriaSourceId,
     @NotNull UUID programmeId,
     @NotNull UUID applicationTypeId,
     UUID intakeId,

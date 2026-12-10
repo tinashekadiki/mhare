@@ -363,6 +363,25 @@ describe("application-type governance through public form controls", () => {
     expect((wrapper.get('[data-label="Code"] input').element as HTMLInputElement).value).toBe("");
     expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
   });
+  it("locks the published postgraduate reference threshold and explains it", async () => {
+    configuration = routeFixture({
+      code: "POSTGRAD",
+      mandatorySectionCodes: ["PERSONAL_DETAILS", "REFEREES"],
+      fixedReferenceCount: 2,
+    });
+    await configure();
+    expect(wrapper.text()).toContain("POSTGRAD requires 2 completed references");
+    expect(
+      wrapper.get('[aria-label="Require Referees"] input').attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      wrapper.get('[data-label="Minimum records"] input').attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      (wrapper.get('[data-label="Minimum records"] input').element as HTMLInputElement).value,
+    ).toBe("2");
+  });
+
   it("loads programme mappings, section thresholds and ready fee-governed configuration", async () => {
     await configure();
     expect(ensureOverview).toHaveBeenCalledOnce();

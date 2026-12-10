@@ -35,13 +35,16 @@ import zw.ac.uz.emhare.finance.payment.provider.api.model.StartHostedCheckoutReq
 public class FinanceApplicationPaymentController {
 
   private final FinanceApplicationPaymentService financeApplicationPaymentService;
+  private final zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments ecoCashPayments;
   private final CbzIveriLiteCheckoutService cbzIveriLiteCheckoutService;
   private final CbzIveriLiteReturnService cbzIveriLiteReturnService;
 
   public FinanceApplicationPaymentController(
       FinanceApplicationPaymentService financeApplicationPaymentService,
       CbzIveriLiteCheckoutService cbzIveriLiteCheckoutService,
-      CbzIveriLiteReturnService cbzIveriLiteReturnService) {
+      CbzIveriLiteReturnService cbzIveriLiteReturnService,
+      zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments ecoCashPayments) {
+    this.ecoCashPayments = ecoCashPayments;
     this.financeApplicationPaymentService = financeApplicationPaymentService;
     this.cbzIveriLiteCheckoutService = cbzIveriLiteCheckoutService;
     this.cbzIveriLiteReturnService = cbzIveriLiteReturnService;
@@ -76,9 +79,10 @@ public class FinanceApplicationPaymentController {
       "/api/finance/application-payment-references/by-application/{applicationId}/payment-options")
   public PaymentOptions findApplicantPaymentOptions(
       JwtAuthenticationToken authentication, @PathVariable("applicationId") UUID applicationId) {
-    financeApplicationPaymentService.findApplicantPaymentReference(
-        applicationId, authenticatedKeycloakUserId(authentication));
-    return cbzIveriLiteCheckoutService.paymentOptions();
+    var mobile = ecoCashPayments.status(applicationId, authenticatedKeycloakUserId(authentication));
+    var options = cbzIveriLiteCheckoutService.paymentOptions();
+    return new PaymentOptions(
+        options.proofOfPaymentUploadAvailable(), options.onlinePayment(), mobile);
   }
 
   @SelfServiceEndpoint
@@ -132,6 +136,45 @@ public class FinanceApplicationPaymentController {
             request.currencyCode(),
             request.paidAt(),
             request.providerEventFingerprint()));
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_APPLICATION_PAYMENT_READ",
+      name = "View applicant payment references")
+  @GetMapping("/api/finance/application-payment-references/lookup")
+  public ApplicationPaymentReferenceSummary findByReference(
+      @org.springframework.web.bind.annotation.RequestParam String reference) {
+    return financeApplicationPaymentService.findByReferenceCode(reference);
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_APPLICATION_PAYMENT_READ",
+      name = "View applicant payment references")
+  @GetMapping("/api/finance/application-payment-references/ecocash-reconciliation")
+  public List<zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments.ReconciliationItem>
+      awaitingEcoCashReconciliation(
+          @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0")
+              @jakarta.validation.constraints.Min(0) int page) {
+    return ecoCashPayments.awaitingReconciliation(page);
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_APPLICATION_PAYMENT_CONFIRM",
+      name = "Confirm reconciled applicant payments",
+      risk = PermissionRisk.CRITICAL)
+  @PostMapping(
+      "/api/finance/application-payment-references/ecocash-reconciliation/{attemptId}/check")
+  public zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments.Status checkEcoCashForAccounts(
+      @PathVariable UUID attemptId) {
+    return ecoCashPayments.checkForAccounts(attemptId);
+  }
+
+  @SelfServiceEndpoint
+  @PostMapping("/api/finance/application-payment-references/by-application/{applicationId}/receipt")
+  public FinanceApplicationPaymentService.ReceiptView receipt(
+      JwtAuthenticationToken authentication, @PathVariable UUID applicationId) {
+    return financeApplicationPaymentService.requestReceipt(
+        applicationId, authenticatedKeycloakUserId(authentication));
   }
 
   private UUID authenticatedKeycloakUserId(JwtAuthenticationToken authentication) {

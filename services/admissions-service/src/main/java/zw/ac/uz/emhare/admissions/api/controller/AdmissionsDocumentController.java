@@ -93,6 +93,16 @@ public class AdmissionsDocumentController {
     return documentService.staffRegister(applicationId);
   }
 
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAuthority('PERM_DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions(
+      "DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")
+  @GetMapping("/applications/{applicationId}/documents/{documentId}/research-verification-access")
+  public boolean researchVerificationAccess(
+      @PathVariable UUID applicationId, @PathVariable UUID documentId) {
+    return documentService.isCurrentResearchEvidence(applicationId, documentId);
+  }
+
   @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/academic-units/{academicUnitId}/documents")
   public List<AcademicUnitApplicationDocumentEntry> academicUnitRegister(

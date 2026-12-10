@@ -64,6 +64,7 @@ const loadError = ref("");
 const creating = ref(false);
 
 const requirementForm = reactive({
+  criteriaSourceId: "",
   programmeId: "",
   applicationTypeId: "",
   intakeId: "",
@@ -74,6 +75,7 @@ const requirementForm = reactive({
   minimumTotalPoints: null as number | null,
   maleCutoffPoints: null as number | null,
   femaleCutoffPoints: null as number | null,
+  requiresMathematicsOrScience: false,
   requiresEnglish: true,
   requiresMathematics: true,
   requiresScience: false,
@@ -134,6 +136,10 @@ const filteredRequirementSets = computed(() =>
   ),
 );
 const formGuidance = computed(() => [
+  ...(requirementForm.criteriaSourceId &&
+  !sourceVersions.value.some((item) => item.value === requirementForm.criteriaSourceId)
+    ? ["Choose a source from this programme’s unit and application route, or start a fresh draft."]
+    : []),
   ...(!requirementForm.programmeId ? ["Select the Programme these requirements govern."] : []),
   ...(!requirementForm.applicationTypeId ? ["Select the application type."] : []),
   ...(!requirementForm.allIntakes && !requirementForm.intakeId
@@ -142,6 +148,10 @@ const formGuidance = computed(() => [
   ...(!requirementForm.versionCode.trim() ? ["Enter a version code."] : []),
   ...(!requirementForm.effectiveFrom ? ["Select the effective-from date."] : []),
   ...requirementForm.subjectRequirements.flatMap((requirement, index) => [
+    ...(requirement.requirementType === "WEIGHTED" &&
+    (requirement.weight == null || requirement.weight < 0)
+      ? [`Enter the reporting weight for subject rule ${index + 1}.`]
+      : []),
     ...(!requirement.subjectId && !requirement.subjectGroupCode.trim()
       ? [`Select a subject or enter a subject group for requirement ${index + 1}.`]
       : []),
@@ -202,6 +212,8 @@ function queryValue(value: string | null | Array<string | null> | undefined) {
 function startCreation() {
   const requestedIntakeId = queryValue(route.query.intakeId);
   Object.assign(requirementForm, {
+    criteriaSourceId: "",
+    requiresMathematicsOrScience: false,
     programmeId: queryValue(route.query.programmeId) || programmeItems.value[0]?.value || "",
     applicationTypeId:
       queryValue(route.query.applicationTypeId) || applicationTypeItems.value[0]?.value || "",
@@ -222,6 +234,64 @@ function startCreation() {
   creating.value = true;
 }
 
+const sourceVersions = computed(() => {
+  const unitId = programmes.value.find(
+    (p) => p.id === requirementForm.programmeId,
+  )?.owningAcademicUnitId;
+  if (!unitId) return [];
+  const peers = new Map(
+    programmes.value.filter((p) => p.owningAcademicUnitId === unitId).map((p) => [p.id, p.code]),
+  );
+  return requirementSets.value
+    .filter(
+      (version) =>
+        version.status === "APPROVED" &&
+        version.applicationTypeId === requirementForm.applicationTypeId &&
+        peers.has(version.programmeId),
+    )
+    .map((version) => ({
+      label: peers.get(version.programmeId) + " · " + version.versionCode,
+      value: version.id,
+    }));
+});
+function copyCriteria(sourceId: string) {
+  const source = requirementSets.value.find((item) => item.id === sourceId);
+  if (!source || !sourceVersions.value.some((item) => item.value === source.id)) return;
+  Object.assign(requirementForm, {
+    criteriaSourceId: source.id,
+    minimumTotalPoints: source.minimumTotalPoints,
+    maleCutoffPoints: source.maleCutoffPoints,
+    femaleCutoffPoints: source.femaleCutoffPoints,
+    requiresEnglish: source.requiresEnglish,
+    requiresScience: source.requiresScience,
+    requiresMathematics: source.requiresMathematics,
+    requiresMathematicsOrScience: source.requiresMathematicsOrScience,
+    subjectRequirements: (source.subjectRequirements ?? []).map((rule) => ({
+      level: rule.level,
+      subjectId: rule.subjectId ?? "",
+      subjectGroupCode: rule.subjectGroupCode ?? "",
+      requirementType: rule.requirementType,
+      minimumGrade: rule.minimumGrade ?? "",
+      minimumPoints: rule.minimumPoints,
+      minimumCount: rule.minimumCount,
+      weight: rule.weight,
+      sortOrder: rule.sortOrder,
+    })),
+    qualificationGroups: (source.qualificationGroups ?? []).map((group) => ({
+      code: group.code,
+      name: group.name,
+      sortOrder: group.sortOrder,
+      minimumSatisfiedItems: group.minimumSatisfiedItems,
+      items: group.items.map((item) => ({
+        qualificationLevel: item.qualificationLevel,
+        sortOrder: item.sortOrder,
+        minimumCount: item.minimumCount,
+        minimumDurationMonths: item.minimumDurationMonths,
+        minimumTotalPoints: item.minimumTotalPoints,
+      })),
+    })),
+  });
+}
 function addSubjectRequirement() {
   requirementForm.subjectRequirements.push({
     level: "A_LEVEL",
@@ -285,6 +355,7 @@ async function saveRequirementSet() {
     const created = await api.request<ProgrammeRequirementSet>("/api/admissions/requirement-sets", {
       method: "POST",
       body: {
+        criteriaSourceId: requirementForm.criteriaSourceId || null,
         programmeId: requirementForm.programmeId,
         applicationTypeId: requirementForm.applicationTypeId,
         intakeId: requirementForm.allIntakes ? null : requirementForm.intakeId,
@@ -297,7 +368,7 @@ async function saveRequirementSet() {
         requiresEnglish: requirementForm.requiresEnglish,
         requiresMathematics: requirementForm.requiresMathematics,
         requiresScience: requirementForm.requiresScience,
-        requiresMathematicsOrScience: false,
+        requiresMathematicsOrScience: requirementForm.requiresMathematicsOrScience,
         advancedRules: null,
         advancedRulesVersion: null,
         subjectRequirements: requirementForm.subjectRequirements.map((requirement, index) => ({
@@ -484,6 +555,20 @@ function formatDate(value: string | null) {
                     All intakes — no intake restriction will be saved.
                   </p>
                 </UFormField>
+                <UFormField
+                  v-if="sourceVersions.length"
+                  label="Reuse approved unit criteria"
+                  description="Copy an approved version, then adjust the programme rules below."
+                >
+                  <USelect
+                    :model-value="requirementForm.criteriaSourceId || undefined"
+                    :items="sourceVersions"
+                    value-key="value"
+                    placeholder="Choose a source version"
+                    class="w-full"
+                    @update:model-value="copyCriteria"
+                  />
+                </UFormField>
                 <UFormField label="Version code" required>
                   <UInput
                     v-model="requirementForm.versionCode"
@@ -562,6 +647,17 @@ function formatDate(value: string | null) {
                   <UFormField label="Minimum points"
                     ><UInput
                       v-model.number="requirement.minimumPoints"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      class="w-full"
+                  /></UFormField>
+                  <UFormField
+                    v-if="requirement.requirementType === 'WEIGHTED'"
+                    label="Reporting weight"
+                    required
+                    ><UInput
+                      v-model.number="requirement.weight"
                       type="number"
                       min="0"
                       step="0.01"

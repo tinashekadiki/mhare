@@ -54,6 +54,7 @@ function mountApplicantRegisterPage(component: object) {
 describe("Applicant register detail workspace", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
   });
 
   it("shows the accepted programme and opens the current published offer letter for printing", async () => {
@@ -333,5 +334,78 @@ describe("Applicant register detail workspace", () => {
 
     await applicantWorkspace.loadApplicantDetails("missing-applicant");
     expect(applicantWorkspace.detailsError).toBe("The applicant profile could not be loaded.");
+  });
+});
+
+describe("applicant register correction duties", () => {
+  it.each([
+    "ADMISSIONS_APPLICANT_CORRECT",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+  ])("honours %s when opening and saving a profile correction", async (duty) => {
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: (code: string) => code === duty }));
+    const sponsorship = {
+      staffMember: false,
+      staffDependant: true,
+      employeeNumber: "STAFF-1",
+      relationship: "CHILD",
+    };
+    const details = {
+      profile: {
+        id: "applicant",
+        applicantNumber: "A-12",
+        applicantCategoryCode: "LOCAL",
+        firstName: "Ada",
+        lastName: "Example",
+        primaryEmail: "ada@example.test",
+        completenessPercentage: 100,
+        missingRequiredFields: [],
+        version: 4,
+        staffSponsorship: sponsorship,
+      },
+      applications: [],
+    };
+    const request = vi.fn(async (url: string, _options?: any) =>
+      url === "/api/admissions/applicants/applicant" ? details : { content: [], totalElements: 0 },
+    );
+    vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
+    vi.stubGlobal("useEmhareConfirm", () => ({ showError: vi.fn(), showSuccess: vi.fn() }));
+    const component = (await import("../../pages/operations/applicants.vue")).default;
+    const wrapper = mountApplicantRegisterPage(component);
+    const view = wrapper.vm as unknown as {
+      drawerMode: string;
+      profileForm: Record<string, any>;
+      beginEdit: () => void;
+      cancelEdit: () => void;
+      openApplicant: (a: { id: string }) => Promise<void>;
+      saveProfile: () => Promise<void>;
+    };
+    view.beginEdit();
+    await view.saveProfile();
+    await view.openApplicant({ id: "applicant" });
+    view.beginEdit();
+    if (duty === "ADMISSIONS_CASE_READ") {
+      expect(view.drawerMode).toBe("view");
+      await view.saveProfile();
+      expect(request.mock.calls.some(([, options]) => options?.method === "PUT")).toBe(false);
+    } else {
+      expect(view.drawerMode).toBe("edit");
+      expect(view.profileForm.staffSponsorship).toEqual(sponsorship);
+      await view.saveProfile();
+      expect(request.mock.calls.some(([, options]) => options?.method === "PUT")).toBe(false);
+      view.profileForm.changeReason = "Applicant provided signed evidence";
+      await view.saveProfile();
+      expect(request).toHaveBeenCalledWith(
+        "/api/admissions/applicants/applicant",
+        expect.objectContaining({
+          method: "PUT",
+          body: expect.objectContaining({ staffSponsorship: sponsorship, expectedVersion: 4 }),
+        }),
+      );
+      view.beginEdit();
+      view.cancelEdit();
+      expect(view.drawerMode).toBe("view");
+    }
+    wrapper.unmount();
   });
 });

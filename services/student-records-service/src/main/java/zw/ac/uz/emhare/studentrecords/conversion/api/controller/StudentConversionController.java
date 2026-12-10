@@ -26,13 +26,41 @@ import zw.ac.uz.emhare.studentrecords.conversion.api.model.*;
 @PermissionGroup(code = "STUDENT_RECORDS_CONVERSIONS", name = "Student conversions")
 @RequestMapping("/api/student-records/conversions")
 public class StudentConversionController {
+  private final ReturningStudentReviewService returningStudents;
   private final StudentConversionService conversionService;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public StudentConversionController(
-      StudentConversionService conversionService, EmhareCurrentUserResolver currentUserResolver) {
+      StudentConversionService conversionService,
+      EmhareCurrentUserResolver currentUserResolver,
+      ReturningStudentReviewService returningStudents) {
+    this.returningStudents = returningStudents;
     this.conversionService = conversionService;
     this.currentUserResolver = currentUserResolver;
+  }
+
+  public record Match(
+      @jakarta.validation.constraints.NotBlank String permanentNumber,
+      @jakarta.validation.constraints.Size(min = 10, max = 1000) String evidence) {}
+
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_CONVERSION_MANAGE",
+      name = "Student records conversion manage",
+      risk = PermissionRisk.ELEVATED)
+  @GetMapping("/identity-reviews")
+  public List<ReturningStudentReviewService.View> pendingIdentityReviews() {
+    return returningStudents.pending();
+  }
+
+  @RequiresPermission(
+      value = "STUDENT_RECORDS_CONVERSION_MANAGE",
+      name = "Student records conversion manage",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/identity-reviews/{id}/verify")
+  public ReturningStudentReviewService.View verifyReturningStudent(
+      @PathVariable UUID id, Authentication authentication, @Valid @RequestBody Match match) {
+    UUID actor = currentUserResolver.fromAuthentication(authentication).orElseThrow().auditUserId();
+    return returningStudents.verify(id, match.permanentNumber(), match.evidence(), actor);
   }
 
   @RequiresPermission(

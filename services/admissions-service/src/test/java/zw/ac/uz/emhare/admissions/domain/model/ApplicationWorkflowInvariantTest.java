@@ -25,6 +25,29 @@ class ApplicationWorkflowInvariantTest {
   private final ApplicationType type =
       new ApplicationType("UNDERGRAD", "Undergraduate", false, false);
 
+  @Test
+  void withdrawalPreservesTheOriginalRequestAndRecordsOneStaffDecision() {
+    var draft = application(false);
+    assertThat(draft.requestWithdrawal(owner, "Unable to attend this intake", NOW)).isTrue();
+    assertThat(draft.requestWithdrawal(owner, "Unable to attend this intake", NOW.plusSeconds(45)))
+        .isFalse();
+    assertThatThrownBy(() -> draft.requestWithdrawal(owner, "Changed reason supplied later", NOW))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(draft.getStatus()).isEqualTo(ApplicationStatus.DRAFT);
+    assertThat(
+            draft.recordWithdrawal(
+                actor, "Signed applicant instruction received", NOW.plusSeconds(100)))
+        .isTrue();
+    assertThat(draft.getStatus()).isEqualTo(ApplicationStatus.WITHDRAWN);
+    assertThat(
+            draft.recordWithdrawal(
+                actor, "Signed applicant instruction received", NOW.plusSeconds(120)))
+        .isFalse();
+    assertThat(draft.getWithdrawalRequestedAt()).isEqualTo(NOW);
+    assertThatThrownBy(() -> draft.recordWithdrawal(owner, "Different authority", NOW))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -322,6 +345,100 @@ class ApplicationWorkflowInvariantTest {
     assertThat(application.getOfficialDisplayName())
         .isEqualTo(middle != null && !middle.isBlank() ? "Tariro Nyasha Moyo" : "Tariro Moyo");
     assertThat(application.getApplicant().getDisplayName()).isEqualTo("Tariro Moyo");
+  }
+
+  @Test
+  void ageUsesTheDraftOrSubmissionDateInHarareAndNeverTheReportDate() {
+    Application draft = application(false);
+    assertThat(draft.ageAtApplication()).isNull();
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        applicant, "dateOfBirth", LocalDate.of(2000, 8, 12));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        draft, "createdAt", Instant.parse("2026-08-11T19:00:00Z"));
+    assertThat(draft.ageAtApplication()).isEqualTo(25);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        draft, "submittedAt", Instant.parse("2026-08-11T23:00:00Z"));
+    assertThat(draft.applicationDate()).isEqualTo(LocalDate.of(2026, 8, 12));
+    assertThat(draft.ageAtApplication()).isEqualTo(26);
+    org.springframework.test.util.ReflectionTestUtils.setField(applicant, "dateOfBirth", null);
+    assertThat(draft.ageAtApplication()).isNull();
+  }
+
+  @Test
+  void applicantWithdrawalPreservesTheOwnerAndOriginalActorOnRetry() {
+    var draft = application(false);
+    var owner = applicant.getUserId();
+    var reviewer = UUID.randomUUID();
+    String reason = "Applicant requested withdrawal";
+    assertThatThrownBy(() -> draft.requestWithdrawal(reviewer, reason, NOW))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    for (String invalid : java.util.Arrays.asList(null, "short", "x".repeat(1001))) {
+      assertThatThrownBy(() -> draft.requestWithdrawal(owner, invalid, NOW))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+    assertThat(draft.requestWithdrawal(owner, reason, NOW)).isTrue();
+    assertThat(draft.requestWithdrawal(owner, reason, NOW.plusSeconds(10))).isFalse();
+    assertThatThrownBy(() -> draft.requestWithdrawal(owner, "A second explanation", NOW))
+        .hasMessageContaining("already");
+    assertThat(draft.recordWithdrawal(reviewer, reason, NOW)).isTrue();
+    assertThat(draft.recordWithdrawal(reviewer, reason, NOW.plusSeconds(10))).isFalse();
+    assertThatThrownBy(() -> draft.recordWithdrawal(reviewer, "A second explanation", NOW))
+        .hasMessageContaining("original");
+    assertThatThrownBy(() -> draft.recordWithdrawal(owner, reason, NOW))
+        .hasMessageContaining("original");
+    for (var state : java.util.List.of(ApplicationStatus.WITHDRAWN, ApplicationStatus.CONVERTED)) {
+      var closed = application(false);
+      org.springframework.test.util.ReflectionTestUtils.setField(closed, "status", state);
+      assertThatThrownBy(() -> closed.requestWithdrawal(owner, reason, NOW))
+          .hasMessageContaining("closed");
+      if (state == ApplicationStatus.CONVERTED)
+        assertThatThrownBy(() -> closed.recordWithdrawal(reviewer, reason, NOW))
+            .hasMessageContaining("Registry");
+    }
+  }
+
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(ApplicationStatus.class)
+  void amendmentsReturnOnlyUndecidedApplicationsToChecks(ApplicationStatus stage) {
+    var candidate = application(false);
+    org.springframework.test.util.ReflectionTestUtils.setField(candidate, "status", stage);
+    var undecided =
+        java.util.Set.of(
+                ApplicationStatus.UNDER_REVIEW,
+                ApplicationStatus.ELIGIBLE,
+                ApplicationStatus.NOT_ELIGIBLE,
+                ApplicationStatus.UNDER_ACADEMIC_REVIEW)
+            .contains(stage);
+    assertThat(candidate.permitsUndecidedChoiceChange()).isEqualTo(undecided);
+    if (undecided) {
+      candidate.returnForChoiceChecks("Revised first choice");
+      assertThat(candidate.getStatus()).isEqualTo(ApplicationStatus.UNDER_REVIEW);
+    } else
+      assertThatThrownBy(() -> candidate.returnForChoiceChecks("Revised first choice"))
+          .hasMessageContaining("undecided");
+  }
+
+  @Test
+  void aCorrectionApprovalMustMatchThisStageAndVersionAndStayWithinAdmissions() {
+    var candidate = application(false);
+    var correction = org.mockito.Mockito.mock(AdmissionDecisionCorrection.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        candidate, "status", ApplicationStatus.OFFERED);
+    assertThatThrownBy(() -> candidate.reopenForApprovedCorrection(correction))
+        .hasMessageContaining("Refresh");
+    org.mockito.Mockito.when(correction.state()).thenReturn("APPLIED");
+    assertThatThrownBy(() -> candidate.reopenForApprovedCorrection(correction))
+        .hasMessageContaining("Refresh");
+    org.mockito.Mockito.when(correction.originalStatus()).thenReturn(ApplicationStatus.OFFERED);
+    org.mockito.Mockito.when(correction.applicationVersion()).thenReturn(5L);
+    assertThatThrownBy(() -> candidate.reopenForApprovedCorrection(correction))
+        .hasMessageContaining("Refresh");
+    org.mockito.Mockito.when(correction.applicationVersion()).thenReturn(candidate.getVersion());
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        candidate, "status", ApplicationStatus.CONVERTED);
+    org.mockito.Mockito.when(correction.originalStatus()).thenReturn(ApplicationStatus.CONVERTED);
+    assertThatThrownBy(() -> candidate.reopenForApprovedCorrection(correction))
+        .hasMessageContaining("Refresh");
   }
 
   private Application application(boolean paymentRequired) {

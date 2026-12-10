@@ -124,6 +124,35 @@ public class FinanceIntegrationOutboxService {
             occurredAt));
   }
 
+  public void enqueueApplicationFeeReceipt(
+      zw.ac.uz.emhare.finance.payment.domain.model.FinanceReceipt receipt) {
+    UUID eventId =
+        UUID.nameUUIDFromBytes(
+            ("application-fee-receipt:" + receipt.getId())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    if (outboxEventRepository.existsById(eventId)) return;
+    var payment = receipt.getApplicationPayment();
+    var reference = payment.getPaymentReference();
+    var now = clock.instant();
+    var event =
+        new zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested(
+            eventId,
+            1,
+            now,
+            receipt.getId(),
+            reference.getApplicantUserId(),
+            receipt.getReceiptNumber(),
+            reference.getReference(),
+            payment.getProviderCode(),
+            payment.getProviderTransactionReference(),
+            payment.getAmount(),
+            payment.getCurrencyCode(),
+            payment.getPaidAt());
+    var routing = EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_REQUESTED_EVENT;
+    outboxEventRepository.save(
+        new FinanceOutboxEvent(eventId, routing, routing, serialize(event), now));
+  }
+
   private String serialize(Object event) {
     try {
       return objectMapper.writeValueAsString(event);

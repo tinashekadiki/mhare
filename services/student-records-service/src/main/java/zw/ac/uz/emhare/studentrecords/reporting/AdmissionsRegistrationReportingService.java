@@ -9,14 +9,26 @@ import zw.ac.uz.emhare.studentrecords.reporting.infrastructure.persistence.Admis
 @Service
 public class AdmissionsRegistrationReportingService {
 
-    private final AdmissionsRegistrationReportingRepository repository;
+  private final AdmissionsRegistrationReportingRepository repository;
 
-    public AdmissionsRegistrationReportingService(AdmissionsRegistrationReportingRepository repository) {
-        this.repository = repository;
-    }
+  public AdmissionsRegistrationReportingService(
+      AdmissionsRegistrationReportingRepository repository) {
+    this.repository = repository;
+  }
 
-    @Transactional(readOnly = true)
-    public List<AdmissionsRegistrationOutcome> outcomes() {
-        return repository.findOutcomes();
-    }
+  @Transactional(readOnly = true)
+  public zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence.Verification
+      verifyCorrection(zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence evidence) {
+    return repository.verifyCorrection(evidence);
+  }
+
+  @Transactional(readOnly = true)
+  public boolean governsApplication(java.util.UUID applicationId) {
+    return repository.governsApplication(applicationId);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AdmissionsRegistrationOutcome> outcomes() {
+    return repository.findOutcomes();
+  }
 }

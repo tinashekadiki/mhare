@@ -46,8 +46,13 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
-  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({
+    "ADMISSIONS_RESEARCH_CASE_READ",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"
+  })
   @GetMapping("/work-items")
   public WorkItemPage list(
       Authentication authentication,
@@ -60,7 +65,8 @@ public class AdmissionsRollingWorkflowController {
       @RequestParam(value = "outcome", required = false) String outcome,
       @RequestParam(value = "page", defaultValue = "0") int page,
       @RequestParam(value = "size", defaultValue = "25") int size) {
-    if (academicYearId != null) {
+    var profile = coreIdentityClient.syncCurrentUser(authentication);
+    if (academicYearId != null && profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) {
       try {
         intakeAcademicYearBackfill.backfill();
       } catch (RuntimeException exception) {
@@ -77,12 +83,17 @@ public class AdmissionsRollingWorkflowController {
         outcome,
         page,
         size,
-        coreIdentityClient.syncCurrentUser(authentication));
+        profile);
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
-  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({
+    "ADMISSIONS_RESEARCH_CASE_READ",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"
+  })
   @GetMapping("/work-items/{applicationId}")
   public WorkItemCase get(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
@@ -90,8 +101,15 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or hasAuthority('PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
-  @DeclaresPermissions({"ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"})
+      "hasAnyAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW','PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND','PERM_ADMISSIONS_DECISION_MAKE','PERM_ADMISSIONS_CHOICE_CHANGE_DECIDE','PERM_ADMISSIONS_APPLICATION_WITHDRAW','PERM_ADMISSIONS_DECISION_CORRECTION_APPROVE')")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+    "ADMISSIONS_DECISION_MAKE",
+    "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+    "ADMISSIONS_APPLICATION_WITHDRAW",
+    "ADMISSIONS_DECISION_CORRECTION_APPROVE"
+  })
   @GetMapping("/workflow-tasks")
   public WorkItemPage myTasks(
       Authentication authentication,
@@ -102,13 +120,21 @@ public class AdmissionsRollingWorkflowController {
         search, page, size, coreIdentityClient.syncCurrentUser(authentication));
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @PreAuthorize(
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or (hasAnyAuthority('PERM_ADMISSIONS_CASE_READ','PERM_ADMISSIONS_RESEARCH_CASE_READ') and hasAnyAuthority('PERM_ADMISSIONS_QUALIFICATION_VERIFY','PERM_ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY'))")
+  @DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_RESEARCH_CASE_READ",
+    "ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY",
+    "ADMISSIONS_QUALIFICATION_VERIFY"
+  })
   @PostMapping("/applications/{applicationId}/verification/recheck")
   public WorkItemCase recheckVerification(
       Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     // Refresh the evidence projection before retrying a previously interrupted transition.
-    workItemService.get(applicationId, profile);
+    workItemService.prepareVerification(applicationId, profile);
     workflowService.advance(applicationId, profile.user().id());
     return workItemService.get(applicationId, profile);
   }
@@ -196,7 +222,12 @@ public class AdmissionsRollingWorkflowController {
       @PathVariable("offerId") UUID offerId,
       @Valid @RequestBody UpdateOfferRequest request) {
     return offerService.update(
-        offerId, request.offerType(), request.conditionsText(), authorization(authentication));
+        offerId,
+        request.offerType(),
+        request.conditionsText(),
+        request.conditions(),
+        coreIdentityClient.syncCurrentUser(authentication).user().id(),
+        authorization(authentication));
   }
 
   @RequiresPermission(
@@ -219,6 +250,26 @@ public class AdmissionsRollingWorkflowController {
       Authentication authentication, @PathVariable("offerId") UUID offerId) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     return offerService.publishAndSend(offerId, profile.user().id());
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_OFFER_POSTAL_DISPATCH",
+      name = "Record postal offer dispatch",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/offers/{offerId}/publications/{publicationId}/postal-dispatches")
+  public PostalDispatchView recordPostalDispatch(
+      Authentication authentication,
+      @PathVariable UUID offerId,
+      @PathVariable UUID publicationId,
+      @Valid @RequestBody PostalDispatchRequest request) {
+    return offerService.recordPostage(
+        offerId,
+        publicationId,
+        request.requestId(),
+        request.recipientAddress(),
+        request.trackingReference(),
+        request.postedAt(),
+        coreIdentityClient.syncCurrentUser(authentication).user().id());
   }
 
   private String authorization(Authentication authentication) {

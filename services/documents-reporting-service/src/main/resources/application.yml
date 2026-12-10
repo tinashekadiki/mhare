@@ -8,6 +8,8 @@ spring:
     name: documents-reporting-service
   http:
     serviceclient:
+      admissions:
+        base-url: lb://admissions-service
       core-identity:
         base-url: lb://core-identity-service
   datasource:
@@ -26,6 +28,7 @@ emhare:
     manifest-complete: true
     code-prefixes: DOCUMENTS_
   documents:
+    admissions-service-client-id: ${ADMISSIONS_SERVICE_CLIENT_ID:emhare-admissions-service}
     generation-interval-ms: ${DOCUMENT_GENERATION_INTERVAL_MS:1000}
     ocr:
       enabled: ${DOCUMENT_OCR_ENABLED:true}

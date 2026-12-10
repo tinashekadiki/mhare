@@ -123,6 +123,7 @@ class QualificationEligibilityEvidenceTest {
                 null,
                 null,
                 null,
+                null,
                 "applicant@example.test",
                 null,
                 null,
@@ -285,6 +286,38 @@ class QualificationEligibilityEvidenceTest {
           .thenReturn(Optional.of(scale));
     }
     assertThat(service.evaluateApplication(application.getId()).excludedResults()).hasSize(1);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"B,6,4", "F,0,0"})
+  void weightedSubjectsExplainTheReportingScoreWithoutChangingEligibility(
+      String grade, String weighted, String ordinary) {
+    var rules = requirement(null, null, null, false);
+    var physics =
+        identified(new AdmissionSubject("PHY", "Physics", SubjectLevel.A_LEVEL, "SCIENCE", true));
+    addResult(sitting(QualificationLevel.A_LEVEL, zimsec(), 2025, null), physics, grade);
+    var weight = new BigDecimal("1.5");
+    when(subjectRequirements.findAllByRequirementSetIdAndDeletedAtIsNullOrderBySortOrderAsc(
+            rules.getId()))
+        .thenReturn(
+            List.of(
+                new AdmissionSubjectRequirement(
+                    rules,
+                    SubjectLevel.A_LEVEL,
+                    physics,
+                    null,
+                    SubjectRequirementType.WEIGHTED,
+                    null,
+                    null,
+                    null,
+                    weight,
+                    1)));
+    var outcome = service.evaluateRequirements(application, rules);
+    assertThat(outcome.missingRequirements()).isEmpty();
+    assertThat(outcome.totalPoints()).isEqualByComparingTo(ordinary);
+    assertThat((BigDecimal) outcome.ruleEvidence().get("programmeWeightedScore"))
+        .isEqualByComparingTo(weighted);
+    assertThat(evidence(outcome, "subjectRequirements").getFirst()).containsEntry("weight", weight);
   }
 
   @ParameterizedTest

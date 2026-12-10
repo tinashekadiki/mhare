@@ -107,11 +107,24 @@ public class FinanceMessagingConfiguration {
 
   @Bean
   Declarables financeRegistrationClearanceMessagingTopology() {
+    return route(
+        EmhareMessagingTopology.STUDENT_FINANCIAL_CLEARANCE_REQUESTED_FINANCE_QUEUE,
+        EmhareMessagingTopology.STUDENT_FINANCIAL_CLEARANCE_REQUESTED_EVENT);
+  }
+
+  @Bean
+  Declarables applicationReceiptStorageTopology() {
+    return route(
+        EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_FINANCE_QUEUE,
+        EmhareMessagingTopology.APPLICATION_FEE_RECEIPT_STORED_EVENT);
+  }
+
+  private Declarables route(String queueName, String eventType) {
     TopicExchange eventsExchange =
         new TopicExchange(EmhareMessagingTopology.EVENTS_EXCHANGE, true, false);
     DirectExchange deadLetterExchange =
         new DirectExchange(EmhareMessagingTopology.DEAD_LETTER_EXCHANGE, true, false);
-    String queueName = EmhareMessagingTopology.STUDENT_FINANCIAL_CLEARANCE_REQUESTED_FINANCE_QUEUE;
+
     String deadLetterQueueName = EmhareMessagingTopology.deadLetterQueue(queueName);
     Queue queue =
         QueueBuilder.durable(queueName)
@@ -124,9 +137,7 @@ public class FinanceMessagingConfiguration {
         deadLetterExchange,
         queue,
         deadLetterQueue,
-        BindingBuilder.bind(queue)
-            .to(eventsExchange)
-            .with(EmhareMessagingTopology.STUDENT_FINANCIAL_CLEARANCE_REQUESTED_EVENT),
+        BindingBuilder.bind(queue).to(eventsExchange).with(eventType),
         BindingBuilder.bind(deadLetterQueue)
             .to(deadLetterExchange)
             .with(EmhareMessagingTopology.deadLetterRoutingKey(queueName)));

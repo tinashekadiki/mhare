@@ -14,6 +14,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import zw.ac.uz.emhare.admissions.api.model.ApplicantWorkspaceRequests.SaveRefereeRequest;
+import zw.ac.uz.emhare.admissions.api.model.SchoolAttendanceRequest;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRegister;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ApplicationDocumentVerificationRow;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ApplicationSectionSummary;
@@ -29,6 +31,7 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.QualificationSittingVerificationRow;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.RefereeSummary;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ReferenceOption;
+import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.SchoolAttendanceSummary;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.VerificationQueue;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionSubject;
@@ -40,6 +43,7 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicantQualificationResult;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantQualificationSitting;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantReferee;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantRefereeInvitation;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicantSchoolAttendance;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationPriorUzDeclaration;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProfessionalAchievement;
@@ -49,10 +53,12 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationRefereeNomination;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationSection;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationSectionStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatusEvent;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeDocumentRequirement;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeSection;
 import zw.ac.uz.emhare.admissions.domain.model.ExamBody;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSelection;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeSelectionSnapshot;
 import zw.ac.uz.emhare.admissions.domain.model.QualificationAwardType;
 import zw.ac.uz.emhare.admissions.domain.model.QualificationLevel;
@@ -66,6 +72,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantQualificat
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantQualificationSittingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantRefereeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantSchoolAttendanceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationPaymentReferenceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationPriorUzDeclarationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProfessionalAchievementRepository;
@@ -75,6 +82,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgramm
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRefereeNominationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationSectionRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocumentRequirementRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ExamBodyRepository;
@@ -115,7 +123,12 @@ public class ApplicantApplicationWorkspaceService {
   private final Clock clock;
   private final tools.jackson.databind.ObjectMapper objectMapper;
 
+  private final ApplicantSchoolAttendanceRepository schools;
+  private final ApplicationStatusEventRepository caseEvents;
+
   public ApplicantApplicationWorkspaceService(
+      ApplicantSchoolAttendanceRepository schools,
+      ApplicationStatusEventRepository caseEvents,
       ApplicationRepository applicationRepository,
       ApplicantRepository applicantRepository,
       ApplicationPaymentReferenceRepository paymentReferenceRepository,
@@ -144,6 +157,8 @@ public class ApplicantApplicationWorkspaceService {
       AdmissionsApplicationWorkflowProgressService workflowProgressService,
       Clock clock,
       tools.jackson.databind.ObjectMapper objectMapper) {
+    this.schools = schools;
+    this.caseEvents = caseEvents;
     this.applicationRepository = applicationRepository;
     this.applicantRepository = applicantRepository;
     this.paymentReferenceRepository = paymentReferenceRepository;
@@ -219,12 +234,24 @@ public class ApplicantApplicationWorkspaceService {
   @Transactional
   public ApplicationWorkspace saveOwnProfile(
       UUID applicationId, UUID applicantUserId, UpdateApplicantProfileCommand command) {
-    Application application = requireOwnedDraft(applicationId, applicantUserId);
+    return saveDraftProfile(requireOwnedDraft(applicationId, applicantUserId), command);
+  }
+
+  @Transactional
+  public ApplicationWorkspace assistProfile(
+      UUID applicationId, UUID actor, UpdateApplicantProfileCommand command, String source) {
+    var draft = assistedDraft(applicationId, actor, "profile", source);
+    return saveDraftProfile(draft, command);
+  }
+
+  private ApplicationWorkspace saveDraftProfile(
+      Application application, UpdateApplicantProfileCommand command) {
     Applicant applicant = application.getApplicant();
     String requestedCategory = ApplicantCategoryCode.from(command.applicantCategoryCode()).name();
     if (!requestedCategory.equals(applicant.getApplicantCategoryCode())) {
       throw new IllegalStateException(
-          "Applicant category cannot change after an application draft has been created because fee and evidence rules are already snapshotted.");
+          "Applicant category cannot change after an application draft has been created because fee"
+              + " and evidence rules are already snapshotted.");
     }
     assertIdentityAvailable(applicant, command.nationalIdNumber(), command.passportNumber());
     applicant.correctProfile(command.toProfileCorrection());
@@ -299,6 +326,42 @@ public class ApplicantApplicationWorkspaceService {
   }
 
   @Transactional
+  public SchoolAttendanceSummary saveSchool(
+      UUID applicationId, UUID userId, UUID schoolId, SchoolAttendanceRequest input) {
+    Application draft = requireOwnedDraft(applicationId, userId);
+    var school =
+        schoolId == null
+            ? new ApplicantSchoolAttendance(draft)
+            : requireSchool(applicationId, schoolId);
+    school.update(
+        input.schoolName(),
+        input.countryCode(),
+        input.startedOn(),
+        input.endedOn(),
+        input.expectedVersion());
+    invalidateDeclaration(draft);
+    return SchoolAttendanceSummary.from(schools.saveAndFlush(school));
+  }
+
+  @Transactional
+  public void removeSchool(UUID applicationId, UUID userId, UUID schoolId, long expectedVersion) {
+    Application draft = requireOwnedDraft(applicationId, userId);
+    var school = requireSchool(applicationId, schoolId);
+    school.requireVersion(expectedVersion);
+    school.markDeleted(userId);
+    invalidateDeclaration(draft);
+  }
+
+  private ApplicantSchoolAttendance requireSchool(UUID applicationId, UUID schoolId) {
+    return schools
+        .findByIdAndApplicationId(schoolId, applicationId)
+        .orElseThrow(
+            () ->
+                new IllegalArgumentException(
+                    "School attendance was not found on this application."));
+  }
+
+  @Transactional
   public ApplicationWorkspace saveEmployment(
       UUID applicationId,
       UUID applicantUserId,
@@ -353,59 +416,56 @@ public class ApplicantApplicationWorkspaceService {
 
   @Transactional
   public ApplicationWorkspace saveReferee(
-      UUID applicationId,
-      UUID applicantUserId,
-      UUID refereeId,
-      String fullName,
-      String title,
-      String organisation,
-      String positionTitle,
-      String email,
-      String phoneNumber,
-      String expertise,
-      String relationshipToApplicant,
-      long expectedVersion) {
-    Application application = requireOwnedDraft(applicationId, applicantUserId);
+      UUID applicationId, UUID applicantUserId, UUID refereeId, SaveRefereeRequest request) {
+    Application application = lockOwnedDraft(applicationId, applicantUserId);
     ApplicantReferee referee;
-    String previousEmail = null;
     if (refereeId == null) {
-      referee =
-          new ApplicantReferee(
-              application.getApplicant(),
-              fullName,
-              title,
-              organisation,
-              positionTitle,
-              email,
-              phoneNumber);
+      referee = new ApplicantReferee(application.getApplicant());
     } else {
       referee =
           refereeRepository
               .findByIdAndApplicantIdAndDeletedAtIsNull(
                   refereeId, application.getApplicant().getId())
               .orElseThrow(() -> new IllegalArgumentException("Referee record was not found."));
-      assertVersion(referee.getVersion(), expectedVersion, "Referee record");
-      previousEmail = referee.getEmail();
-      referee.update(fullName, title, organisation, positionTitle, email, phoneNumber);
+      assertVersion(referee.getVersion(), request.expectedVersion(), "Referee record");
     }
+    String previousEmail = referee.getEmail();
+    assertUniqueNominationContacts(applicationId, refereeId, request);
+    referee.update(
+        request.fullName(),
+        request.title(),
+        request.organisation(),
+        request.positionTitle(),
+        request.email(),
+        request.phoneNumber(),
+        request.workPhoneNumber(),
+        request.postalAddress());
     refereeRepository.saveAndFlush(referee);
-    assertUniqueNominationContacts(application, referee);
+    var currentNomination =
+        refereeNominationRepository.findByApplicationIdAndRefereeIdAndCurrentTrueAndDeletedAtIsNull(
+            applicationId, referee.getId());
     ApplicationRefereeNomination nomination =
-        refereeNominationRepository
-            .findByApplicationIdAndRefereeIdAndCurrentTrueAndDeletedAtIsNull(
-                applicationId, referee.getId())
+        currentNomination
+            .map(
+                existing -> {
+                  existing.update(
+                      request.organisation(),
+                      request.positionTitle(),
+                      request.expertise(),
+                      request.relationshipToApplicant());
+                  return existing;
+                })
             .orElseGet(
                 () ->
                     new ApplicationRefereeNomination(
                         application,
                         referee,
-                        organisation,
-                        positionTitle,
-                        expertise,
-                        relationshipToApplicant));
-    nomination.update(organisation, positionTitle, expertise, relationshipToApplicant);
+                        request.organisation(),
+                        request.positionTitle(),
+                        request.expertise(),
+                        request.relationshipToApplicant()));
     refereeNominationRepository.saveAndFlush(nomination);
-    if (refereeId == null || !referee.getEmail().equalsIgnoreCase(previousEmail)) {
+    if (currentNomination.isEmpty() || !referee.getEmail().equalsIgnoreCase(previousEmail)) {
       refereeInvitationService.issueInvitation(application, referee, nomination);
     }
     invalidateDeclaration(application);
@@ -489,7 +549,7 @@ public class ApplicantApplicationWorkspaceService {
   @Transactional
   public ApplicationWorkspace resendRefereeInvitation(
       UUID applicationId, UUID applicantUserId, UUID refereeId, long expectedVersion) {
-    Application application = requireOwnedDraft(applicationId, applicantUserId);
+    Application application = lockOwnedDraft(applicationId, applicantUserId);
     ApplicantReferee referee =
         refereeRepository
             .findByIdAndApplicantIdAndDeletedAtIsNull(refereeId, application.getApplicant().getId())
@@ -509,7 +569,7 @@ public class ApplicantApplicationWorkspaceService {
   @Transactional
   public ApplicationWorkspace deleteReferee(
       UUID applicationId, UUID applicantUserId, UUID refereeId, long expectedVersion) {
-    Application application = requireOwnedDraft(applicationId, applicantUserId);
+    Application application = lockOwnedDraft(applicationId, applicantUserId);
     ApplicantReferee referee =
         refereeRepository
             .findByIdAndApplicantIdAndDeletedAtIsNull(refereeId, application.getApplicant().getId())
@@ -606,7 +666,27 @@ public class ApplicantApplicationWorkspaceService {
       UUID applicantUserId,
       UUID sittingId,
       SaveQualificationAggregateCommand command) {
-    Application application = requireOwnedDraft(applicationId, applicantUserId);
+    return saveDraftQualification(
+        requireOwnedDraft(applicationId, applicantUserId), applicantUserId, sittingId, command);
+  }
+
+  @Transactional
+  public ApplicationWorkspace assistQualification(
+      UUID applicationId,
+      UUID actor,
+      UUID sittingId,
+      SaveQualificationAggregateCommand command,
+      String source) {
+    var draft = assistedDraft(applicationId, actor, "qualification", source);
+    return saveDraftQualification(draft, actor, sittingId, command);
+  }
+
+  private ApplicationWorkspace saveDraftQualification(
+      Application application,
+      UUID actor,
+      UUID sittingId,
+      SaveQualificationAggregateCommand command) {
+    UUID applicationId = application.getId();
     QualificationLevel level = qualificationLevel(command.level());
     List<CreateQualificationResultCommand> resultCommands =
         command.results() == null ? List.of() : List.copyOf(command.results());
@@ -666,7 +746,7 @@ public class ApplicantApplicationWorkspaceService {
       }
       qualificationResultRepository
           .findAllByQualificationSittingIdAndDeletedAtIsNullOrderBySubjectNameSnapshotAsc(sittingId)
-          .forEach(result -> result.markDeleted(applicantUserId));
+          .forEach(result -> result.markDeleted(actor));
     }
     sitting.update(
         examBody,
@@ -979,11 +1059,73 @@ public class ApplicantApplicationWorkspaceService {
       String changeReason) {
     Application application =
         staffAmendment
-            ? requireDraft(requireApplication(applicationId))
+            ? assistedDraft(applicationId, actorUserId, "programme choices", changeReason)
             : requireOwnedDraft(applicationId, actorUserId);
-    if (staffAmendment && (changeReason == null || changeReason.trim().length() < 10)) {
-      throw new IllegalArgumentException("A staff programme-choice amendment reason is required.");
+    storeProgrammeChoices(application, actorUserId, requestedChoices, null);
+    invalidateDeclaration(application);
+    return workspace(application);
+  }
+
+  void checkProgrammeSelections(Application application, List<ProgrammeChoiceSelection> requested) {
+    validateProgrammeSelections(application, requested);
+  }
+
+  List<ProgrammeChoiceSelection> savedPreferenceOrder(UUID applicationId) {
+    return activeProgrammeChoices(applicationId).stream()
+        .filter(
+            choice ->
+                choice.getChoiceSource()
+                    == zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource
+                        .APPLICANT_CHOICE)
+        .map(
+            choice ->
+                new ProgrammeChoiceSelection(
+                    choice.getProgrammeId(),
+                    entryOptionSelectionRepository
+                        .findAllByProgrammeChoice_IdAndDeletedAtIsNullOrderByPreferenceRankAsc(
+                            choice.getId())
+                        .stream()
+                        .map(ApplicationProgrammeEntryOptionSelection::getEntryOptionId)
+                        .toList()))
+        .toList();
+  }
+
+  /**
+   * Retire all decided choices and restore the applicant’s original, immutable programme snapshots.
+   */
+  void restoreSubmittedPreferences(Application application, UUID actor) {
+    var originals = activeProgrammeChoices(application.getId());
+    originals.forEach(choice -> choice.markDeleted(actor));
+    programmeChoiceRepository.saveAllAndFlush(originals);
+    for (var original : originals) {
+      if (original.getChoiceSource()
+          != zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.APPLICANT_CHOICE)
+        continue;
+      var replacement = programmeChoiceRepository.saveAndFlush(original.pendingCopy());
+      var entries =
+          entryOptionSelectionRepository
+              .findAllByProgrammeChoice_IdAndDeletedAtIsNullOrderByPreferenceRankAsc(
+                  original.getId())
+              .stream()
+              .map(
+                  item ->
+                      new ApplicationProgrammeEntryOptionSelection(
+                          replacement,
+                          item.getEntryOptionId(),
+                          item.getEntryOptionCode(),
+                          item.getEntryOptionName(),
+                          item.getPreferenceRank()))
+              .toList();
+      entryOptionSelectionRepository.saveAll(entries);
     }
+  }
+
+  void storeProgrammeChoices(
+      Application application,
+      UUID actorUserId,
+      List<ProgrammeChoiceSelection> requestedChoices,
+      UUID approvedChangeId) {
+    UUID applicationId = application.getId();
     List<ValidatedProgrammeChoice> selections =
         validateProgrammeSelections(application, requestedChoices);
     List<ApplicationProgrammeChoice> currentChoices =
@@ -994,9 +1136,10 @@ public class ApplicantApplicationWorkspaceService {
     programmeChoiceRepository.saveAllAndFlush(currentChoices);
     List<ApplicationProgrammeChoice> replacements = new ArrayList<>();
     for (int index = 0; index < selections.size(); index++) {
-      replacements.add(
-          new ApplicationProgrammeChoice(
-              application, selections.get(index).programme(), index + 1));
+      var replacement =
+          new ApplicationProgrammeChoice(application, selections.get(index).programme(), index + 1);
+      if (approvedChangeId != null) replacement.recordChangeSource(approvedChangeId);
+      replacements.add(replacement);
     }
     programmeChoiceRepository.saveAllAndFlush(replacements);
     List<ApplicationProgrammeEntryOptionSelection> entrySelections = new ArrayList<>();
@@ -1011,8 +1154,6 @@ public class ApplicantApplicationWorkspaceService {
       }
     }
     if (!entrySelections.isEmpty()) entryOptionSelectionRepository.saveAllAndFlush(entrySelections);
-    invalidateDeclaration(application);
-    return workspace(application);
   }
 
   @Transactional
@@ -1051,6 +1192,18 @@ public class ApplicantApplicationWorkspaceService {
       List<String> missing = missingRequirements(application);
       throw new IllegalStateException("Application is incomplete: " + String.join("; ", missing));
     }
+  }
+
+  @Transactional
+  public void requireQualificationVerificationAccess(
+      UUID applicationId,
+      zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile profile) {
+    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
+        || profile.hasCapability("ADMISSIONS_QUALIFICATION_VERIFY")) return;
+    if (profile.hasCapability("ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY")
+        && requireApplication(applicationId).isResearchCase()) return;
+    throw new org.springframework.security.access.AccessDeniedException(
+        "This application is outside your verification assignment.");
   }
 
   @Transactional
@@ -1153,12 +1306,43 @@ public class ApplicantApplicationWorkspaceService {
   private ApplicationWorkspace workspace(
       Application application, boolean includeConfidentialReferenceResponses) {
     initializeSections(application);
-    synchronizeQualificationPoints(application);
+    var scoringExclusions = synchronizeQualificationPoints(application);
     List<ApplicationSection> sections = refreshSectionProgress(application);
+    return assembleWorkspace(
+        application,
+        includeConfidentialReferenceResponses,
+        scoringExclusions,
+        sections,
+        documentService.staffRegister(application.getId()));
+  }
+
+  ApplicationWorkspace inspectCase(Application application) {
+    return inspectCase(application, false);
+  }
+
+  ApplicationWorkspace inspectCase(Application application, boolean includeConfidentialReferences) {
+    var snapshot = qualificationEligibilityService.evaluateApplication(application.getId());
+    var sections =
+        sectionRepository.findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAsc(
+            application.getId());
+    return assembleWorkspace(
+        application,
+        includeConfidentialReferences,
+        scoringExclusions(snapshot),
+        sections,
+        documentService.storedRegister(application));
+  }
+
+  private ApplicationWorkspace assembleWorkspace(
+      Application application,
+      boolean includeConfidentialReferenceResponses,
+      Map<UUID, String> scoringExclusions,
+      List<ApplicationSection> sections,
+      ApplicationDocumentRegister documents) {
     Applicant applicant = application.getApplicant();
+    Instant viewedAt = clock.instant();
     Map<UUID, ApplicantRefereeInvitation> latestRefereeInvitations =
         refereeInvitationService.latestInvitations(application.getId());
-    ApplicationDocumentRegister documents = documentService.staffRegister(application.getId());
     List<ApplicationProgrammeChoice> choices = activeProgrammeChoices(application.getId());
     ApplicationSummary summary =
         ApplicationSummary.from(
@@ -1177,6 +1361,9 @@ public class ApplicantApplicationWorkspaceService {
             .stream()
             .map(NextOfKinSummary::from)
             .toList(),
+        schools.findAllByApplicationIdOrderByStartedOnAscSchoolNameAsc(application.getId()).stream()
+            .map(SchoolAttendanceSummary::from)
+            .toList(),
         employmentRepository
             .findAllByApplicantIdAndDeletedAtIsNullOrderByStartedOnDesc(applicant.getId())
             .stream()
@@ -1191,7 +1378,8 @@ public class ApplicantApplicationWorkspaceService {
                     RefereeSummary.from(
                         nomination,
                         latestRefereeInvitations.get(nomination.getReferee().getId()),
-                        includeConfidentialReferenceResponses))
+                        includeConfidentialReferenceResponses,
+                        viewedAt))
             .toList(),
         priorUzDeclarationRepository
             .findByApplicationIdAndDeletedAtIsNull(application.getId())
@@ -1240,7 +1428,7 @@ public class ApplicantApplicationWorkspaceService {
         qualificationSittingRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(application.getId())
             .stream()
-            .map(this::qualificationSummary)
+            .map(sitting -> qualificationSummary(sitting, scoringExclusions))
             .toList(),
         documents,
         identityNameCorrectionRepository
@@ -1367,7 +1555,7 @@ public class ApplicantApplicationWorkspaceService {
     return sections;
   }
 
-  private void synchronizeQualificationPoints(Application application) {
+  private Map<UUID, String> synchronizeQualificationPoints(Application application) {
     var pointsSnapshot =
         qualificationEligibilityService.recalculateApplicationPoints(application.getId());
     if (application.getCalculatedTotalPoints() == null
@@ -1375,6 +1563,18 @@ public class ApplicantApplicationWorkspaceService {
       application.recordCalculatedPoints(pointsSnapshot.totalPoints(), clock.instant());
       applicationRepository.save(application);
     }
+    return scoringExclusions(pointsSnapshot);
+  }
+
+  private Map<UUID, String> scoringExclusions(
+      QualificationPointsCalculator.EligibilitySnapshot pointsSnapshot) {
+    Map<UUID, String> scoringExclusions = new java.util.HashMap<>();
+    pointsSnapshot
+        .excludedResults()
+        .forEach(
+            excluded ->
+                scoringExclusions.put(excluded.result().getId(), excluded.reason().description()));
+    return scoringExclusions;
   }
 
   private void updateCountSection(ApplicationSection section, long count, Instant now) {
@@ -1441,6 +1641,11 @@ public class ApplicantApplicationWorkspaceService {
   }
 
   private QualificationSittingSummary qualificationSummary(ApplicantQualificationSitting sitting) {
+    return qualificationSummary(sitting, java.util.Collections.emptyMap());
+  }
+
+  private QualificationSittingSummary qualificationSummary(
+      ApplicantQualificationSitting sitting, Map<UUID, String> scoringExclusions) {
     ReferenceOption examBody =
         sitting.getExamBody() == null
             ? null
@@ -1469,6 +1674,7 @@ public class ApplicantApplicationWorkspaceService {
                         result.getGrade(),
                         result.getMark(),
                         result.getPoints(),
+                        scoringExclusions.get(result.getId()),
                         result.getPrincipalSubject(),
                         result.getResultStatus().name(),
                         result.getVersion()))
@@ -1649,9 +1855,7 @@ public class ApplicantApplicationWorkspaceService {
       java.time.LocalDate achievedOn,
       String description) {}
 
-  public record ProgrammeChoiceSelection(UUID programmeId, List<UUID> entryOptionIds) {}
-
-  private record EntryOptionSnapshot(UUID id, String code, String name) {}
+  public record EntryOptionSnapshot(UUID id, String code, String name) {}
 
   private record ValidatedProgrammeChoice(
       ProgrammeSelectionSnapshot programme, List<EntryOptionSnapshot> entryOptions) {}
@@ -1679,32 +1883,96 @@ public class ApplicantApplicationWorkspaceService {
     }
   }
 
-  private void assertUniqueNominationContacts(Application application, ApplicantReferee referee) {
-    String normalizedEmail = ApplicationRefereeNomination.normalizeEmail(referee.getEmail());
-    String normalizedPhone = ApplicationRefereeNomination.normalizePhone(referee.getPhoneNumber());
+  private void assertUniqueNominationContacts(
+      UUID applicationId, UUID refereeId, SaveRefereeRequest request) {
+    String email = ApplicationRefereeNomination.normalizeEmail(request.email());
+    String mobile = ApplicationRefereeNomination.normalizePhone(request.phoneNumber());
+    String workTelephone = ApplicationRefereeNomination.normalizePhone(request.workPhoneNumber());
     boolean duplicate =
         refereeNominationRepository
             .findAllByApplicationIdAndCurrentTrueAndDeletedAtIsNullOrderByCreatedAtAsc(
-                application.getId())
+                applicationId)
             .stream()
-            .filter(nomination -> !nomination.getReferee().getId().equals(referee.getId()))
+            .filter(nomination -> !nomination.getReferee().getId().equals(refereeId))
             .anyMatch(
                 nomination ->
-                    nomination.getNormalizedEmail().equals(normalizedEmail)
-                        || (normalizedPhone != null
-                            && normalizedPhone.equals(nomination.getNormalizedPhoneNumber())));
+                    nomination.getNormalizedEmail().equals(email)
+                        || nomination.usesPhoneNumber(mobile)
+                        || nomination.usesPhoneNumber(workTelephone));
     if (duplicate) {
       throw new IllegalArgumentException(
           "Each nominated referee must have a distinct email address and supplied phone number.");
     }
   }
 
+  private Application assistedDraft(UUID applicationId, UUID actor, String section, String source) {
+    if (source == null || source.trim().length() < 10 || source.trim().length() > 500)
+      throw new IllegalArgumentException(
+          "Describe the source of the assisted entry in 10 to 500 characters.");
+    var draft =
+        requireDraft(
+            applicationRepository
+                .lockActiveApplication(applicationId)
+                .orElseThrow(() -> new IllegalArgumentException("Application not found.")));
+    caseEvents.save(
+        new ApplicationStatusEvent(
+            draft,
+            draft.getStatus(),
+            draft.getStatus(),
+            "Staff-assisted " + section + ". Source: " + source.trim(),
+            actor));
+    return draft;
+  }
+
+  @Transactional
+  public List<AssistedProgrammeOption> assistedProgrammeOptions(UUID applicationId) {
+    requireDraft(requireApplication(applicationId));
+    return programmeOptionsForCase(applicationId);
+  }
+
+  List<AssistedProgrammeOption> programmeOptionsForCase(UUID applicationId) {
+    return programmeOptionSnapshotRepository
+        .findAllByApplicationIdAndDeletedAtIsNullOrderByProgrammeCodeAsc(applicationId)
+        .stream()
+        .map(
+            option ->
+                new AssistedProgrammeOption(
+                    option.getProgrammeId(),
+                    option.getProgrammeCode(),
+                    option.getProgrammeName(),
+                    option.getOwningAcademicUnitName(),
+                    option.getMinimumEntryOptionSelections(),
+                    option.getMaximumEntryOptionSelections(),
+                    entryOptions(option.getEntryOptionsJson())))
+        .toList();
+  }
+
+  public record AssistedProgrammeOption(
+      UUID id,
+      String code,
+      String name,
+      String academicUnit,
+      int minimumOptions,
+      int maximumOptions,
+      List<EntryOptionSnapshot> entryOptions) {}
+
   private Application requireOwnedApplication(UUID applicationId, UUID applicantUserId) {
-    Application application = requireApplication(applicationId);
+    return requireOwner(requireApplication(applicationId), applicantUserId);
+  }
+
+  private Application requireOwner(Application application, UUID applicantUserId) {
     if (!application.getApplicant().getUserId().equals(applicantUserId)) {
       throw new IllegalArgumentException("Application not found.");
     }
     return application;
+  }
+
+  private Application lockOwnedDraft(UUID applicationId, UUID applicantUserId) {
+    var application =
+        applicationRepository
+            .lockActiveApplication(applicationId)
+            .orElseThrow(() -> new IllegalArgumentException("Application not found."));
+    return requireDraft(requireOwner(application, applicantUserId));
   }
 
   private Application requireOwnedDraft(UUID applicationId, UUID applicantUserId) {

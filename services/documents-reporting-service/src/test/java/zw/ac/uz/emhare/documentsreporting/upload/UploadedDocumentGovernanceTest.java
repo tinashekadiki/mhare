@@ -65,6 +65,11 @@ class UploadedDocumentGovernanceTest {
   @Mock private DocumentContentInspector inspector;
   @Mock private MalwareScanner scanner;
   @Mock private DocumentVerificationOutboxService outbox;
+
+  @Mock
+  private zw.ac.uz.emhare.documentsreporting.integration.http.ResearchEvidenceAccessHttpService
+      researchEvidenceAccess;
+
   @Mock private EmhareCurrentUserResolver users;
   @Mock private S3Client s3;
   @Mock private S3Presigner presigner;
@@ -119,6 +124,7 @@ class UploadedDocumentGovernanceTest {
 
   @AfterEach
   void clearSynchronization() {
+    org.springframework.security.core.context.SecurityContextHolder.clearContext();
     if (TransactionSynchronizationManager.isSynchronizationActive())
       TransactionSynchronizationManager.clearSynchronization();
   }
@@ -126,7 +132,10 @@ class UploadedDocumentGovernanceTest {
   @ParameterizedTest
   @CsvSource({"false,false", "false,true", "true,false", "true,true"})
   void documentRegisterSelectsCallerOwnedOrAdministratorScope(boolean admin, boolean scoped) {
-    if (admin) user = user(UUID.randomUUID(), "admissions-officer");
+    if (admin) {
+      user = user(UUID.randomUUID(), "admissions-officer");
+      setPermission("ADMISSIONS_APPLICATION_REVIEW");
+    }
     if (scoped && admin)
       when(repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
               UploadedDocument.OwnerType.APPLICATION, owner))
@@ -294,14 +303,88 @@ class UploadedDocumentGovernanceTest {
         "registry-officer",
         "finance-officer"
       })
-  void designatedDocumentAdministratorsCanReadAndRecordVerificationEvidence(String role) {
+  void legacyRoleNeedsAnAssignedPermissionToVerifyApplicationEvidence(String role) {
     UUID verifier = UUID.randomUUID();
     user = user(verifier, role);
+    assertThatThrownBy(() -> service.verify(document.getId(), 0, "Checked"))
+        .isInstanceOf(AccessDeniedException.class);
+    setPermission("ADMISSIONS_APPLICATION_REVIEW");
     assertThat(service.document(document.getId()).id()).isEqualTo(document.getId());
     var verified = service.verify(document.getId(), 0, "Identity checked");
     assertThat(verified.verifiedByUserId()).isEqualTo(verifier);
     assertThat(verified.verificationStatus())
         .isEqualTo(UploadedDocument.VerificationStatus.VERIFIED);
+    verify(outbox).enqueue(document);
+  }
+
+  @Test
+  void assignedEvidenceVerifierCanCheckAnApplicationButCannotDecideFinanceEvidence() {
+    user = user(UUID.randomUUID(), "employee");
+    setPermission("DOCUMENTS_APPLICATION_EVIDENCE_VERIFY");
+    assertThat(service.document(document.getId()).id()).isEqualTo(document.getId());
+    assertThat(service.verify(document.getId(), 0, "Compared with application").verifiedByUserId())
+        .isEqualTo(user.auditUserId());
+    ReflectionTestUtils.setField(document, "ownerType", UploadedDocument.OwnerType.FINANCE_RECORD);
+    assertThatThrownBy(() -> service.reject(document.getId(), 0, "Insufficient evidence"))
+        .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  void confidentialLettersStayOutsideApplicantUploadsAndOcrAndOnlyReferenceReviewersCanReadThem() {
+    var ownerType = UploadedDocument.OwnerType.REFEREE_INVITATION;
+    assertThatThrownBy(
+            () -> service.upload(ownerType.name(), owner, "REFERENCE_LETTER", null, file()))
+        .isInstanceOf(AccessDeniedException.class);
+    var saved = service.storeRefereeLetter(owner, file());
+    assertThat(saved.ownerType()).isEqualTo(ownerType);
+    assertThat(saved.ownerId()).isEqualTo(owner);
+    assertThat(saved.documentTypeCode()).isEqualTo("REFERENCE_LETTER");
+    verify(ocr, never()).queue(any());
+    ReflectionTestUtils.setField(document, "ownerType", ownerType);
+    when(repository.findByOwnerTypeAndOwnerIdAndChecksumSha256AndDeletedAtIsNull(
+            ownerType, owner, saved.checksumSha256()))
+        .thenReturn(Optional.of(document));
+    assertThat(service.storeRefereeLetter(owner, file()).id()).isEqualTo(document.getId());
+    verify(s3).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+    assertThatThrownBy(() -> service.document(document.getId()))
+        .isInstanceOf(AccessDeniedException.class);
+    user = user(UUID.randomUUID(), "finance-officer");
+    setPermission("DOCUMENTS_APPLICATION_EVIDENCE_VERIFY");
+    assertThatThrownBy(() -> service.document(document.getId()))
+        .isInstanceOf(AccessDeniedException.class);
+    setPermission("ADMISSIONS_REFERENCE_VERIFY");
+    assertThatThrownBy(() -> service.document(document.getId()))
+        .isInstanceOf(AccessDeniedException.class);
+    org.springframework.security.core.context.SecurityContextHolder.getContext()
+        .setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken(
+                "clerk",
+                "unused",
+                "PERM_ADMISSIONS_CASE_READ",
+                "PERM_ADMISSIONS_REFERENCE_VERIFY"));
+    assertThat(service.document(document.getId()).id()).isEqualTo(document.getId());
+    assertThatThrownBy(() -> service.verify(document.getId(), 0, "Generic verification"))
+        .isInstanceOf(AccessDeniedException.class);
+    setPermission("ADMISSIONS_APPLICATION_REVIEW");
+    assertThat(service.document(document.getId()).id()).isEqualTo(document.getId());
+  }
+
+  private void setPermission(String permission) {
+    org.springframework.security.core.context.SecurityContextHolder.getContext()
+        .setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken(
+                "staff", "unused", "PERM_" + permission));
+  }
+
+  @Test
+  void researchVerifierMustHaveAPositiveAdmissionsScopeCheckForThisExactDocument() {
+    user = user(UUID.randomUUID(), "employee");
+    setPermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY");
+    when(researchEvidenceAccess.mayVerify(owner, document.getId())).thenReturn(false, true);
+    assertThatThrownBy(() -> service.verify(document.getId(), 0, "Reviewed"))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThat(service.reject(document.getId(), 0, "The evidence is illegible").verifiedByUserId())
+        .isEqualTo(user.auditUserId());
     verify(outbox).enqueue(document);
   }
 
@@ -410,6 +493,7 @@ class UploadedDocumentGovernanceTest {
 
   private UploadedDocumentService service(long validity) {
     return new UploadedDocumentService(
+        researchEvidenceAccess,
         repository,
         inspector,
         scanner,

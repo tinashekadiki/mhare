@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.admissions.application.*;
@@ -55,6 +56,46 @@ public class OfferDispatch extends AuditableEntity {
 
   @Column(name = "failure_reason", length = 1000)
   private String failureReason;
+
+  @Column(name = "postal_request_id")
+  private UUID postalRequestId;
+
+  @Column(name = "recorded_by_user_id")
+  private UUID recordedByUserId;
+
+  public static OfferDispatch postal(
+      OfferPublication publication,
+      int attempt,
+      UUID requestId,
+      String address,
+      String tracking,
+      Instant postedAt,
+      Instant now,
+      UUID actor) {
+    if (!publication.isCurrentPublication()
+        || publication.getOffer().getStatus() == OfferStatus.WITHDRAWN)
+      throw new IllegalStateException("Select the current published offer letter.");
+    if (postedAt == null
+        || postedAt.isBefore(publication.getPortalPublishedAt())
+        || postedAt.isAfter(now))
+      throw new IllegalArgumentException(
+          "Posting time must be between publication and the current time.");
+    OfferDispatch dispatch =
+        new OfferDispatch(publication.getOffer(), "POSTAL", address, tracking, postedAt);
+    dispatch.offerPublication = publication;
+    dispatch.attemptNumber = attempt;
+    dispatch.postalRequestId = requestId;
+    dispatch.recordedByUserId = actor;
+    return dispatch;
+  }
+
+  public UUID getPostalRequestId() {
+    return postalRequestId;
+  }
+
+  public UUID getRecordedByUserId() {
+    return recordedByUserId;
+  }
 
   protected OfferDispatch() {}
 

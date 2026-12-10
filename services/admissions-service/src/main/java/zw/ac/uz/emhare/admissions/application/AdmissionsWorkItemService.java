@@ -132,6 +132,17 @@ public class AdmissionsWorkItemService {
   }
 
   @Transactional
+  public void prepareVerification(UUID applicationId, CoreCurrentUserProfile profile) {
+    Application application =
+        applicationRepository
+            .findById(applicationId)
+            .orElseThrow(() -> new IllegalArgumentException("Application not found."));
+    requireCaseScope(profile, application, null);
+    workspaceService.requireQualificationVerificationAccess(applicationId, profile);
+    workspaceService.staffWorkspace(applicationId);
+  }
+
+  @Transactional
   public WorkItemCase get(UUID applicationId, CoreCurrentUserProfile profile) {
     Application application =
         applicationRepository
@@ -143,7 +154,7 @@ public class AdmissionsWorkItemService {
             .stream()
             .findFirst()
             .orElse(null);
-    requireCaseScope(profile, review);
+    requireCaseScope(profile, application, review);
     AcademicRecommendation recommendation =
         review == null
             ? null
@@ -210,7 +221,10 @@ public class AdmissionsWorkItemService {
                             publication.getEmailStatusAt(),
                             publication.getEmailFailureReason(),
                             publication.isCurrentPublication(),
-                            publication.getSupersededAt()))
+                            publication.getSupersededAt(),
+                            publication.getPostalDispatches().stream()
+                                .map(PostalDispatchView::from)
+                                .toList()))
                 .toList();
     List<AuditEventView> audit =
         statusEventRepository.findAllByApplicationIdOrderByChangedAtDesc(applicationId).stream()
@@ -240,7 +254,12 @@ public class AdmissionsWorkItemService {
                         event.getRoutedAt()))
             .toList();
     return new WorkItemCase(
-        workspaceService.staffWorkspace(applicationId),
+        profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
+            ? workspaceService.staffWorkspace(applicationId)
+            : profile.hasCapability("ADMISSIONS_CASE_READ")
+                    && profile.hasCapability("ADMISSIONS_REFERENCE_VERIFY")
+                ? workspaceService.inspectCase(application, true)
+                : workspaceService.inspectCase(application),
         reviewView(review),
         recommendationView(recommendation),
         decisionView(decision),
@@ -385,8 +404,12 @@ public class AdmissionsWorkItemService {
     return List.copyOf(actions);
   }
 
-  private void requireCaseScope(CoreCurrentUserProfile profile, AcademicReview review) {
-    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) return;
+  private void requireCaseScope(
+      CoreCurrentUserProfile profile, Application application, AcademicReview review) {
+    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
+        || profile.hasCapability("ADMISSIONS_CASE_READ")) return;
+    if (application.isResearchCase() && profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ"))
+      return;
     if (review == null || !isAcademicReviewer(profile, review)) {
       throw new AccessDeniedException("The application is outside the assigned academic unit.");
     }
@@ -559,10 +582,15 @@ public class AdmissionsWorkItemService {
   }
 
   private Specification<Application> scope(CoreCurrentUserProfile profile) {
-    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) return unrestricted();
+    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
+        || profile.hasCapability("ADMISSIONS_CASE_READ")) return unrestricted();
     List<UUID> unitIds = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
-    if (unitIds.isEmpty()) return (root, query, builder) -> builder.disjunction();
     return (root, query, builder) -> {
+      var researchAccess =
+          profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ")
+              ? builder.isTrue(root.get("researchCase"))
+              : builder.disjunction();
+      if (unitIds.isEmpty()) return researchAccess;
       Subquery<UUID> subquery = query.subquery(UUID.class);
       var review = subquery.from(AcademicReview.class);
       subquery
@@ -570,7 +598,7 @@ public class AdmissionsWorkItemService {
           .where(
               review.get("recommendationAcademicUnitId").in(unitIds),
               builder.isNull(review.get("deletedAt")));
-      return root.get("id").in(subquery);
+      return builder.or(researchAccess, root.get("id").in(subquery));
     };
   }
 

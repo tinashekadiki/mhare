@@ -57,7 +57,7 @@ public class StudentFinanceAccount extends AuditableEntity {
     this.studentId = event.studentId();
     this.studentNumber = this.accountNumber;
     this.userId = event.userId();
-    this.sourceOfferId = event.sourceOfferId();
+    this.sourceOfferId = event.accountOrigin();
     this.primaryEmail = event.primaryEmail();
     this.baseCurrencyCode = "USD";
     this.status = "ACTIVE";

@@ -139,6 +139,11 @@ public class QualificationEligibilityService {
         QualificationPointsCalculator.compute(results, this::resolveGradingScaleValue);
     java.math.BigDecimal submittedTotalPoints =
         application.getCalculatedTotalPoints() == null
+                || snapshot.excludedResults().stream()
+                    .anyMatch(
+                        excluded ->
+                            excluded.reason()
+                                == QualificationPointsCalculator.ExclusionReason.SUPERSEDED_ATTEMPT)
             ? snapshot.totalPoints()
             : application.getCalculatedTotalPoints();
     boolean hasEnglishPass =
@@ -206,7 +211,12 @@ public class QualificationEligibilityService {
         evaluateSubjectRequirements(requirementSet, snapshot, missingRequirements, missingEvidence);
     List<Map<String, Object>> qualificationGroupEvidence =
         evaluateQualificationGroups(
-            requirementSet, results, qualificationSittings, missingRequirements, missingEvidence);
+            requirementSet,
+            results,
+            qualificationSittings,
+            snapshot,
+            missingRequirements,
+            missingEvidence);
 
     Map<String, Object> advancedRuleEvidence = null;
     if (requirementSet.getAdvancedRulesJson() != null) {
@@ -229,6 +239,15 @@ public class QualificationEligibilityService {
     Map<String, Object> ruleEvidence = new LinkedHashMap<>();
     ruleEvidence.put("pointsSource", "ZIMSEC_GRADE_SCALE");
     ruleEvidence.put("calculatedTotalPoints", submittedTotalPoints);
+    ruleEvidence.put(
+        "supersededALevelResultIds",
+        snapshot.excludedResults().stream()
+            .filter(
+                excluded ->
+                    excluded.reason()
+                        == QualificationPointsCalculator.ExclusionReason.SUPERSEDED_ATTEMPT)
+            .map(excluded -> excluded.result().getId())
+            .toList());
     ruleEvidence.put("pointsCalculatedAt", application.getPointsCalculatedAt());
     ruleEvidence.put("minimumTotalPoints", applicableCutoff);
     ruleEvidence.put("englishPass", hasEnglishPass);
@@ -237,6 +256,19 @@ public class QualificationEligibilityService {
     ruleEvidence.put("mathematicsOrSciencePass", hasMathematicsOrSciencePass);
     ruleEvidence.put("missingRequirements", missingRequirements);
     ruleEvidence.put("subjectRequirements", subjectEvidence);
+    var weightedSubjects =
+        subjectEvidence.stream()
+            .filter(item -> "WEIGHTED".equals(item.get("requirementType")))
+            .toList();
+    if (!weightedSubjects.isEmpty()
+        && weightedSubjects.stream().allMatch(item -> item.get("weightedPoints") != null)) {
+      ruleEvidence.put(
+          "programmeWeightedScore",
+          weightedSubjects.stream()
+              .map(item -> (BigDecimal) item.get("weightedPoints"))
+              .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
     ruleEvidence.put("qualificationGroups", qualificationGroupEvidence);
     ruleEvidence.put("advancedRules", advancedRuleEvidence);
     return new RequirementEvaluation(
@@ -250,6 +282,7 @@ public class QualificationEligibilityService {
       AdmissionRequirementSet requirementSet,
       List<ApplicantQualificationResult> results,
       List<ApplicantQualificationSitting> qualificationSittings,
+      EligibilitySnapshot snapshot,
       List<String> missingRequirements,
       List<Map<String, Object>> missingEvidence) {
     List<Map<String, Object>> groupEvidence = new java.util.ArrayList<>();
@@ -281,12 +314,22 @@ public class QualificationEligibilityService {
                 .toList();
         long qualificationCount = durationEligibleSittings.size();
         BigDecimal totalPoints =
-            levelResults.stream()
-                .filter(
-                    result -> durationEligibleSittings.contains(result.getQualificationSitting()))
-                .map(ApplicantQualificationResult::getPoints)
-                .filter(java.util.Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+            item.getQualificationLevel() == QualificationLevel.A_LEVEL
+                ? snapshot.consideredResults().stream()
+                    .filter(
+                        considered ->
+                            durationEligibleSittings.contains(
+                                considered.result().getQualificationSitting()))
+                    .map(considered -> considered.gradingScaleValue().getPoints())
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                : levelResults.stream()
+                    .filter(
+                        result ->
+                            durationEligibleSittings.contains(result.getQualificationSitting()))
+                    .map(ApplicantQualificationResult::getPoints)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
         boolean countSatisfied = qualificationCount >= item.getMinimumCount();
         boolean pointsSatisfied =
             item.getMinimumTotalPoints() == null
@@ -360,6 +403,38 @@ public class QualificationEligibilityService {
     List<Map<String, Object>> evidence = new java.util.ArrayList<>();
     java.util.Set<String> evaluatedGroups = new java.util.HashSet<>();
     for (AdmissionSubjectRequirement requirement : requirements) {
+      if (requirement.getRequirementType() == SubjectRequirementType.WEIGHTED) {
+        var matches = matchingResults(requirement, snapshot).toList();
+        var condition = subjectEvidence(requirement, !matches.isEmpty(), matches.size(), 0);
+        condition.put(
+            "subject",
+            requirement.getSubject() == null
+                ? requirement.getSubjectGroupCode()
+                : requirement.getSubject().getName());
+        condition.put("weight", requirement.getWeight());
+        var basePoints =
+            matches.stream()
+                .map(match -> match.gradingScaleValue().getPoints())
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        condition.put("basePoints", basePoints);
+        condition.put(
+            "weightedPoints",
+            requirement.getWeight() == null ? null : basePoints.multiply(requirement.getWeight()));
+        condition.put(
+            "results",
+            matches.stream()
+                .map(
+                    match ->
+                        Map.of(
+                            "subject",
+                            match.result().getSubject().getName(),
+                            "grade",
+                            match.result().getGrade()))
+                .toList());
+        evidence.add(condition);
+        continue;
+      }
       if ((requirement.getRequirementType() == SubjectRequirementType.ONE_OF
               || requirement.getRequirementType() == SubjectRequirementType.ANY_OF)
           && requirement.getSubjectGroupCode() != null) {
@@ -401,8 +476,13 @@ public class QualificationEligibilityService {
 
   private boolean subjectRequirementMatched(
       AdmissionSubjectRequirement requirement, EligibilitySnapshot snapshot) {
+    return matchingResults(requirement, snapshot).findAny().isPresent();
+  }
+
+  private java.util.stream.Stream<QualificationPointsCalculator.ConsideredResult> matchingResults(
+      AdmissionSubjectRequirement requirement, EligibilitySnapshot snapshot) {
     return snapshot.consideredResults().stream()
-        .anyMatch(
+        .filter(
             considered -> {
               var result = considered.result();
               boolean levelMatches =

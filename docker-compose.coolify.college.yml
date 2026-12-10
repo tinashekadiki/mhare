@@ -59,6 +59,7 @@ services:
 
   admissions-service:
     <<: *backend
+    command: ["--emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership"]
     build:
       <<: *build
       args:

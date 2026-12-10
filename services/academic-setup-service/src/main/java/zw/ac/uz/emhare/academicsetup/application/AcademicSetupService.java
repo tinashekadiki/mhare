@@ -120,7 +120,12 @@ public class AcademicSetupService {
   private final Clock clock;
   private final AcademicCatalogueQueryService academicCatalogueQueryService;
 
+  private final zw.ac.uz.emhare.academicsetup.integration.http.AdmissionsIntakeReadinessHttpService
+      admissionsReadiness;
+
   public AcademicSetupService(
+      zw.ac.uz.emhare.academicsetup.integration.http.AdmissionsIntakeReadinessHttpService
+          admissionsReadiness,
       AcademicUnitTypeRepository academicUnitTypeRepository,
       AcademicUnitRepository academicUnitRepository,
       AcademicYearRepository academicYearRepository,
@@ -138,6 +143,7 @@ public class AcademicSetupService {
       EmhareCurrentUserResolver currentUserResolver,
       Clock clock,
       AcademicCatalogueQueryService academicCatalogueQueryService) {
+    this.admissionsReadiness = admissionsReadiness;
     this.academicUnitTypeRepository = academicUnitTypeRepository;
     this.academicUnitRepository = academicUnitRepository;
     this.academicYearRepository = academicYearRepository;
@@ -475,12 +481,49 @@ public class AcademicSetupService {
   public IntakeSummary openIntake(UUID intakeId, long expectedVersion) {
     Intake intake = requireIntake(intakeId);
     requireOpenAcademicYear(intake.getAcademicYear(), "Intake");
-    if (intakeProgrammeLevelTargetRepository
-        .findAllByIntakeIdWithProgrammeLevels(intakeId)
-        .isEmpty()) {
+    var levels =
+        intakeProgrammeLevelTargetRepository.findAllByIntakeIdWithProgrammeLevels(intakeId).stream()
+            .map(target -> target.getProgrammeLevel().getId())
+            .collect(java.util.stream.Collectors.toSet());
+    if (levels.isEmpty())
       throw new IllegalStateException(
           "Select at least one Programme Level before opening the intake.");
+    var specific = intakeProgrammeTargetRepository.findAllByIntakeIdWithProgrammes(intakeId);
+    var programmes =
+        specific.isEmpty()
+            ? programmeRepository.findAllByOrderByCodeAsc().stream()
+                .filter(programme -> levels.contains(programme.getProgrammeLevel().getId()))
+                .toList()
+            : specific.stream().map(IntakeProgrammeTarget::getProgramme).toList();
+    var targets =
+        programmes.stream()
+            .filter(programme -> programme.getStatus() == AcademicOfferingStatus.ACTIVE)
+            .map(
+                programme ->
+                    new zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest.ProgrammeTarget(
+                        programme.getId(),
+                        programme.getCode(),
+                        programme.getProgrammeLevel().getId(),
+                        programme.getProgrammeLevel().getCode()))
+            .toList();
+    if (targets.isEmpty())
+      throw new IllegalStateException("Select at least one active Programme for this intake.");
+    var opening =
+        intake.getStartsOn().atStartOfDay(java.time.ZoneId.of("Africa/Harare")).toInstant();
+    var effectiveAt = opening.isAfter(clock.instant()) ? opening : clock.instant();
+    List<String> blockers;
+    try {
+      blockers =
+          admissionsReadiness.check(
+              new zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest(effectiveAt, targets));
+    } catch (org.springframework.web.client.RestClientException exception) {
+      throw new zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException(
+          "Admissions readiness could not be checked. Retry opening the intake when Admissions and Finance are available.",
+          exception);
     }
+    if (blockers == null)
+      throw new IllegalStateException("Admissions returned no intake readiness result.");
+    if (!blockers.isEmpty()) throw new IllegalStateException(String.join(" ", blockers));
     intake.open(expectedVersion);
     return intakeSummaryWithTargets(intakeRepository.saveAndFlush(intake));
   }

@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
 import zw.ac.uz.emhare.documentsreporting.upload.*;
 import zw.ac.uz.emhare.documentsreporting.upload.api.model.*;
@@ -30,6 +32,7 @@ import zw.ac.uz.emhare.documentsreporting.upload.ocr.DocumentOcrViews.DocumentOc
  * @author Tinashe K
  */
 @Validated
+@PermissionGroup(code = "DOCUMENTS_APPLICATION_EVIDENCE", name = "Application evidence")
 @RestController
 @RequestMapping("/api/documents/uploads")
 public class UploadedDocumentController {
@@ -96,7 +99,11 @@ public class UploadedDocumentController {
   }
 
   @PreAuthorize("isAuthenticated()")
-  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @DeclaresPermissions({
+    "DOCUMENTS_APPLICATION_EVIDENCE_VERIFY",
+    "DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY",
+    "ADMISSIONS_APPLICATION_REVIEW"
+  })
   @PostMapping("/{documentId}/verify")
   public UploadedDocumentSummary verify(
       @PathVariable("documentId") UUID documentId,
@@ -105,7 +112,11 @@ public class UploadedDocumentController {
   }
 
   @PreAuthorize("isAuthenticated()")
-  @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
+  @DeclaresPermissions({
+    "DOCUMENTS_APPLICATION_EVIDENCE_VERIFY",
+    "DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY",
+    "ADMISSIONS_APPLICATION_REVIEW"
+  })
   @PostMapping("/{documentId}/reject")
   public UploadedDocumentSummary reject(
       @PathVariable("documentId") UUID documentId,

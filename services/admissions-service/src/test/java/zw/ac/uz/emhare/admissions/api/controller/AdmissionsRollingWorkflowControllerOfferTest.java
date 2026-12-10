@@ -77,15 +77,18 @@ class AdmissionsRollingWorkflowControllerOfferTest {
                     .class));
     assertSame(result, controller.recheckVerification(authentication, applicationId));
     var order = org.mockito.Mockito.inOrder(workItems, workflow);
-    order.verify(workItems).get(applicationId, profile);
+    order.verify(workItems).prepareVerification(applicationId, profile);
     order.verify(workflow).advance(applicationId, profile.user().id());
     order.verify(workItems).get(applicationId, profile);
     var security =
         AdmissionsRollingWorkflowController.class
             .getMethod("recheckVerification", Authentication.class, UUID.class)
-            .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class);
-    org.junit.jupiter.api.Assertions.assertEquals(
-        "ADMISSIONS_APPLICATION_REVIEW", security.value());
+            .getAnnotation(zw.ac.uz.emhare.common.security.permission.DeclaresPermissions.class);
+    org.assertj.core.api.Assertions.assertThat(security.value())
+        .contains(
+            "ADMISSIONS_APPLICATION_REVIEW",
+            "ADMISSIONS_QUALIFICATION_VERIFY",
+            "ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY");
   }
 
   private AdmissionsRollingWorkflowController controller(

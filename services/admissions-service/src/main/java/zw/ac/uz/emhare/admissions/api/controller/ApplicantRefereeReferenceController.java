@@ -32,6 +32,15 @@ public class ApplicantRefereeReferenceController {
   }
 
   @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
+  @PostMapping(value = "/{token}/letter", consumes = "multipart/form-data")
+  public PublicReferenceRequest uploadLetter(
+      @PathVariable String token,
+      @org.springframework.web.bind.annotation.RequestPart("file")
+          org.springframework.web.multipart.MultipartFile file) {
+    return invitationService.uploadLetter(token, file.getResource());
+  }
+
+  @PublicEndpoint("One-time invitation to the named referee.")
   @PostMapping("/{token}")
   public PublicReferenceRequest submitReference(
       @PathVariable("token") String token, @Valid @RequestBody SubmitReferenceRequest request) {

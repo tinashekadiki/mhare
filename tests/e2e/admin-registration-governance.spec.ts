@@ -83,6 +83,16 @@ test("loads the complete registration governance workspace without horizontal ov
   for (const [path, title] of workspaces) {
     await page.goto(path);
     await expect(page.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    if (path === "/operations/registration-reports") {
+      await page.getByRole("combobox", { name: "Programme", exact: true }).click();
+      await page.getByRole("option", { name: "All programmes", exact: true }).click();
+      const reportRequest = page.waitForRequest(
+        (request) =>
+          new URL(request.url()).pathname === "/api/student-records/registration-reports/register",
+      );
+      await page.getByRole("button", { name: "Apply filters" }).click();
+      expect(new URL((await reportRequest).url()).searchParams.has("programmeId")).toBe(false);
+    }
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),

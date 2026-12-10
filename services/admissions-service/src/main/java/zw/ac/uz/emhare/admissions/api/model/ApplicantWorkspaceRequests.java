@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import zw.ac.uz.emhare.admissions.*;
+import zw.ac.uz.emhare.admissions.domain.model.StaffSponsorship;
 
 /** Applicant-workspace request contracts. @author Tinashe K */
 public final class ApplicantWorkspaceRequests {
@@ -34,6 +35,7 @@ public final class ApplicantWorkspaceRequests {
       @Size(max = 30) String disabilityStatusCode,
       @Size(max = 1000) String specialNeeds,
       @Size(max = 30) String sponsorTypeCode,
+      @jakarta.validation.Valid StaffSponsorship staffSponsorship,
       @NotBlank @Email @Size(max = 200) String primaryEmail,
       @Size(max = 50) String primaryPhone,
       @Size(max = 500) String postalAddress,
@@ -67,6 +69,8 @@ public final class ApplicantWorkspaceRequests {
       @NotBlank @Size(max = 200) String relationshipToApplicant,
       @NotBlank @Email @Size(max = 200) String email,
       @Size(max = 50) String phoneNumber,
+      @Size(max = 50) String workPhoneNumber,
+      @Size(max = 500) String postalAddress,
       @Min(0) long expectedVersion) {}
 
   public record SavePriorUzDeclarationRequest(

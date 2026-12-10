@@ -76,6 +76,23 @@ public class Applicant extends AuditableEntity {
   @Column(name = "sponsor_type_code", length = 30)
   private String sponsorTypeCode;
 
+  @Column(name = "staff_member")
+  private Boolean staffMember;
+
+  @Column(name = "staff_dependant")
+  private Boolean staffDependant;
+
+  @Column(name = "staff_employee_number", length = 50)
+  private String staffEmployeeNumber;
+
+  @Column(name = "staff_relationship", length = 100)
+  private String staffRelationship;
+
+  public StaffSponsorship getStaffSponsorship() {
+    return new StaffSponsorship(
+        staffMember, staffDependant, staffEmployeeNumber, staffRelationship);
+  }
+
   @Column(name = "primary_email", nullable = false, length = 200)
   private String primaryEmail;
 
@@ -240,6 +257,14 @@ public class Applicant extends AuditableEntity {
     disabilityStatusCode = optionalCode(correction.disabilityStatusCode());
     specialNeeds = optionalText(correction.specialNeeds());
     sponsorTypeCode = optionalCode(correction.sponsorTypeCode());
+    var sponsorship = correction.staffSponsorship();
+    if (sponsorship != null && !sponsorship.equals(getStaffSponsorship())) {
+      sponsorship.validateDeclaration();
+      staffMember = sponsorship.staffMember();
+      staffDependant = sponsorship.staffDependant();
+      staffEmployeeNumber = sponsorship.employeeNumber();
+      staffRelationship = sponsorship.relationship();
+    }
     primaryEmail =
         requiredText(correction.primaryEmail(), "Primary email").toLowerCase(Locale.ROOT);
     primaryPhone = optionalText(correction.primaryPhone());

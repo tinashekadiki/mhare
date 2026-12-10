@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-const oidcStorageKey = "oidc.user:http://localhost:8099/realms/emhare:emhare-web";
+const issuer =
+  process.env.NUXT_PUBLIC_OIDC_ISSUER ??
+  process.env.VITE_EMHARE_OIDC_ISSUER ??
+  "http://localhost:8099/realms/emhare";
+const oidcStorageKey = `oidc.user:${issuer}:${process.env.NUXT_PUBLIC_OIDC_CLIENT_ID ?? process.env.VITE_EMHARE_OIDC_CLIENT_ID ?? "emhare-web"}`;
 
 test.describe("Authentication session recovery", () => {
   test("restarts sign-in when Core rejects a locally cached OIDC session", async ({ page }) => {

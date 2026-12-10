@@ -131,9 +131,9 @@ describe("path-scoped portal routing", () => {
     vi.stubGlobal("window", {
       location: { hostname: "localhost", protocol: "http:" },
     });
-    expect(portalDestinationUrl("student")).toBe("http://localhost:3002/student");
-    expect(portalDestinationUrl("applicant")).toBe("http://localhost:3001/");
-    expect(portalDestinationUrl("staff")).toBe("http://localhost:3000/");
+    expect(portalDestinationUrl("student", {})).toBe("http://localhost:3002/student");
+    expect(portalDestinationUrl("applicant", {})).toBe("http://localhost:3001/");
+    expect(portalDestinationUrl("staff", {})).toBe("http://localhost:3000/");
   });
 
   it("recognizes loopback aliases and uses production path destinations for remote hosts", () => {
@@ -146,8 +146,8 @@ describe("path-scoped portal routing", () => {
     vi.stubGlobal("window", {
       location: { hostname: "emhare.uz.ac.zw", protocol: "https:" },
     });
-    expect(portalDestinationUrl("student")).toBe("/student");
-    expect(portalDestinationUrl("staff")).toBe("/staff");
+    expect(portalDestinationUrl("student", {})).toBe("/student");
+    expect(portalDestinationUrl("staff", {})).toBe("/staff");
   });
 });
 

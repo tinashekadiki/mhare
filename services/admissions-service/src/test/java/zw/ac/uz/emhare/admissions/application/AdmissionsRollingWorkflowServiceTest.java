@@ -115,7 +115,8 @@ class AdmissionsRollingWorkflowServiceTest {
     AcademicReview nextReview = mock(AcademicReview.class);
     AcademicRecommendation recommendation = mock(AcademicRecommendation.class);
 
-    when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
     when(application.getId()).thenReturn(applicationId);
     when(application.getStatus()).thenReturn(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     when(choiceRepository.findById(rejectedChoiceId)).thenReturn(Optional.of(rejectedChoice));
@@ -161,7 +162,8 @@ class AdmissionsRollingWorkflowServiceTest {
     AcademicReview review = mock(AcademicReview.class);
     AcademicRecommendation recommendation = mock(AcademicRecommendation.class);
 
-    when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
     when(application.getId()).thenReturn(applicationId);
     when(choiceRepository.findById(choiceId)).thenReturn(Optional.of(choice));
     when(choice.getApplication()).thenReturn(application);
@@ -200,7 +202,8 @@ class AdmissionsRollingWorkflowServiceTest {
         new ApplicationDuplicateCheckService.DuplicateCheckResult(
             true, "Identity and application checks passed.");
 
-    when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
     when(application.getId()).thenReturn(applicationId);
     when(application.getStatus()).thenReturn(ApplicationStatus.SUBMITTED);
     when(application.canEnterReview()).thenReturn(true);
@@ -233,7 +236,8 @@ class AdmissionsRollingWorkflowServiceTest {
   void advance_shouldKeepSubmittedApplicationBlocked_whenDuplicateChecksFail() {
     UUID applicationId = UUID.randomUUID();
     Application application = mock(Application.class);
-    when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
     when(application.getStatus()).thenReturn(ApplicationStatus.SUBMITTED);
     when(duplicateCheckService.check(application))
         .thenReturn(
@@ -249,7 +253,8 @@ class AdmissionsRollingWorkflowServiceTest {
   void advance_shouldIgnoreApplicationsOutsideAutomaticRollingStages() {
     UUID applicationId = UUID.randomUUID();
     Application application = mock(Application.class);
-    when(applicationRepository.findById(applicationId)).thenReturn(Optional.of(application));
+    when(applicationRepository.lockActiveApplication(applicationId))
+        .thenReturn(Optional.of(application));
     when(application.getStatus()).thenReturn(ApplicationStatus.OFFERED);
 
     service.advance(applicationId, UUID.randomUUID());

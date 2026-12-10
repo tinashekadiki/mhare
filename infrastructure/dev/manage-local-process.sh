@@ -232,7 +232,7 @@ start_process() {
     case "${process_name}" in
       admissions-service)
         client_credentials_enabled="${ADMISSIONS_CLIENT_CREDENTIALS_ENABLED:-true}"
-        client_credentials_group_names="academic-setup-background"
+        client_credentials_group_names="academic-setup-background,confidential-reference-storage,registry-ownership"
         ;;
     esac
     screen -dmS "${screen_session_name}" bash -c \

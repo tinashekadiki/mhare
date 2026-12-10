@@ -88,7 +88,25 @@ public final class AdmissionsWorkItemViews {
       Instant emailStatusAt,
       String emailFailureReason,
       boolean current,
-      Instant supersededAt) {}
+      Instant supersededAt,
+      List<PostalDispatchView> postalDispatches) {}
+
+  public record PostalDispatchView(
+      UUID id,
+      String recipientAddress,
+      String trackingReference,
+      Instant postedAt,
+      UUID recordedByUserId) {
+    public static PostalDispatchView from(
+        zw.ac.uz.emhare.admissions.domain.model.OfferDispatch dispatch) {
+      return new PostalDispatchView(
+          dispatch.getId(),
+          dispatch.getSentTo(),
+          dispatch.getProviderMessageId(),
+          dispatch.getSentAt(),
+          dispatch.getRecordedByUserId());
+    }
+  }
 
   public record AuditEventView(
       UUID id,

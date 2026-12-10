@@ -17,6 +17,8 @@ import zw.ac.uz.emhare.documentsreporting.upload.domain.model.*;
  * @author Tinashe K
  */
 public interface GeneratedDocumentRepository extends JpaRepository<GeneratedDocument, UUID> {
+  Optional<GeneratedDocument> findBySourceFinanceReceiptIdAndDeletedAtIsNull(UUID receiptId);
+
   boolean
       existsByDocumentTypeAndSourceProgressionDecisionIdAndSourceProgressionDecisionVersionAndDeletedAtIsNull(
           GeneratedDocument.DocumentType documentType,

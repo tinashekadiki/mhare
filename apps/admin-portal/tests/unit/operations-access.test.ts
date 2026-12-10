@@ -66,6 +66,18 @@ describe("useOperationsAccess", () => {
     permissions.value = ["ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_OFFER_MANAGE"];
   });
 
+  it.each([
+    "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+    "ADMISSIONS_APPLICATION_WITHDRAW",
+    "ADMISSIONS_DECISION_CORRECTION_APPROVE",
+  ])("shows the workflow queue for the assigned case duty %s", (capability) => {
+    permissions.value = ["ADMISSIONS_CASE_READ", capability];
+    const access = useOperationsAccess();
+    expect(access.visibleItems("Core and Identity", coreItems).map((item) => item.label)).toEqual([
+      "Core Identity",
+    ]);
+  });
+
   it("shows an Admissions Officer only the Core pages their permissions can load", () => {
     const access = useOperationsAccess();
 

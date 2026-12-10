@@ -94,6 +94,8 @@ public class AdmissionsSelectionOfferService {
   private final AdmissionSubjectRequirementRepository subjectRequirementRepository;
   private final ApplicationEvaluationRepository evaluationRepository;
   private final QualificationEligibilityService qualificationEligibilityService;
+  private final zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient
+      academicCatalogue;
   private final AdvancedAdmissionRuleEvaluator advancedRuleEvaluator;
   private final ApplicationStatusEventRepository applicationStatusEventRepository;
   private final SelectionRoundRepository selectionRoundRepository;
@@ -127,6 +129,7 @@ public class AdmissionsSelectionOfferService {
       AdmissionSubjectRequirementRepository subjectRequirementRepository,
       ApplicationEvaluationRepository evaluationRepository,
       QualificationEligibilityService qualificationEligibilityService,
+      zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient academicCatalogue,
       AdvancedAdmissionRuleEvaluator advancedRuleEvaluator,
       ApplicationStatusEventRepository applicationStatusEventRepository,
       SelectionRoundRepository selectionRoundRepository,
@@ -159,6 +162,7 @@ public class AdmissionsSelectionOfferService {
     this.subjectRequirementRepository = subjectRequirementRepository;
     this.evaluationRepository = evaluationRepository;
     this.qualificationEligibilityService = qualificationEligibilityService;
+    this.academicCatalogue = academicCatalogue;
     this.advancedRuleEvaluator = advancedRuleEvaluator;
     this.applicationStatusEventRepository = applicationStatusEventRepository;
     this.selectionRoundRepository = selectionRoundRepository;
@@ -497,6 +501,7 @@ public class AdmissionsSelectionOfferService {
 
   @Transactional
   public AdmissionRequirementSetSummary createRequirementSet(
+      UUID criteriaSourceId,
       UUID programmeId,
       UUID applicationTypeId,
       UUID intakeId,
@@ -519,26 +524,43 @@ public class AdmissionsSelectionOfferService {
             .findById(applicationTypeId)
             .orElseThrow(() -> new IllegalArgumentException("Application type not found."));
     String advancedRulesJson = advancedRules == null ? null : serialize(advancedRules);
-    AdmissionRequirementSet requirementSet =
-        requirementSetRepository.saveAndFlush(
-            new AdmissionRequirementSet(
-                programmeId,
-                applicationType,
-                intakeId,
-                requiredText(versionCode, "Requirement-set version"),
-                effectiveFrom,
-                effectiveTo,
-                minimumTotalPoints,
-                maleCutoffPoints,
-                femaleCutoffPoints,
-                requiresEnglish,
-                requiresMathematics,
-                requiresScience,
-                requiresMathematicsOrScience,
-                advancedRulesJson,
-                advancedRulesJson == null
-                    ? null
-                    : requiredText(advancedRulesVersion, "Advanced-rules version")));
+    var draft =
+        new AdmissionRequirementSet(
+            programmeId,
+            applicationType,
+            intakeId,
+            requiredText(versionCode, "Requirement-set version"),
+            effectiveFrom,
+            effectiveTo,
+            minimumTotalPoints,
+            maleCutoffPoints,
+            femaleCutoffPoints,
+            requiresEnglish,
+            requiresMathematics,
+            requiresScience,
+            requiresMathematicsOrScience,
+            advancedRulesJson,
+            advancedRulesJson == null
+                ? null
+                : requiredText(advancedRulesVersion, "Advanced-rules version"));
+    if (criteriaSourceId != null) {
+      var source =
+          requirementSetRepository
+              .findById(criteriaSourceId)
+              .orElseThrow(
+                  () -> new IllegalArgumentException("Source criteria version not found."));
+      var sourceUnit =
+          academicCatalogue.getProgrammeHierarchy(source.getProgrammeId()).owningAcademicUnit();
+      var targetUnit =
+          source.getProgrammeId().equals(programmeId)
+              ? sourceUnit
+              : academicCatalogue.getProgrammeHierarchy(programmeId).owningAcademicUnit();
+      draft.inheritCriteriaSource(
+          source,
+          sourceUnit == null ? null : sourceUnit.id(),
+          targetUnit == null ? null : targetUnit.id());
+    }
+    var requirementSet = requirementSetRepository.saveAndFlush(draft);
     subjectRequirementRepository.saveAll(
         (subjectRequirements == null ? List.<SubjectRequirementInput>of() : subjectRequirements)
             .stream()
@@ -859,10 +881,15 @@ public class AdmissionsSelectionOfferService {
       throw new IllegalStateException(
           "Conditions can only be resolved for a sent or accepted offer.");
     }
+    if (offer.isAmendmentPending())
+      throw new IllegalStateException("Publish the amended offer before resolving its conditions.");
     OfferCondition condition =
         offerConditionRepository
             .findByIdAndOfferIdAndDeletedAtIsNull(conditionId, offerId)
             .orElseThrow(() -> new IllegalArgumentException("Offer condition not found."));
+    if (condition.isRequired() && (notes == null || notes.isBlank()))
+      throw new IllegalArgumentException(
+          "Record the evidence checked or the reason for waiving the condition.");
     OfferConditionStatus resolution =
         parseEnum(OfferConditionStatus.class, resolutionCode, "offer condition resolution");
     if (resolution == OfferConditionStatus.SATISFIED) {

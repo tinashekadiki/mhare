@@ -158,6 +158,8 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
           :description="loadError"
         />
 
+        <EmhareReturningStudentReviews @verified="loadConversions" />
+
         <section
           class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
           aria-label="Student conversion summary"

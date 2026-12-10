@@ -66,7 +66,13 @@ public class UploadedDocumentService {
   private final Clock clock;
   private final DocumentOcrService documentOcrService;
 
+  private final zw.ac.uz.emhare.documentsreporting.integration.http
+          .ResearchEvidenceAccessHttpService
+      researchEvidenceAccess;
+
   public UploadedDocumentService(
+      zw.ac.uz.emhare.documentsreporting.integration.http.ResearchEvidenceAccessHttpService
+          researchEvidenceAccess,
       UploadedDocumentRepository repository,
       DocumentContentInspector contentInspector,
       MalwareScanner malwareScanner,
@@ -77,6 +83,7 @@ public class UploadedDocumentService {
       DocumentsStorageProperties storageProperties,
       DocumentOcrService documentOcrService,
       Clock clock) {
+    this.researchEvidenceAccess = researchEvidenceAccess;
     this.repository = repository;
     this.contentInspector = contentInspector;
     this.malwareScanner = malwareScanner;
@@ -96,9 +103,31 @@ public class UploadedDocumentService {
       String documentTypeCode,
       UUID replacesDocumentId,
       MultipartFile file) {
+    UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
+    if (ownerType == UploadedDocument.OwnerType.REFEREE_INVITATION)
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Use the referee invitation to upload the letter.");
+    return storeUpload(ownerType, ownerId, documentTypeCode, replacesDocumentId, file);
+  }
+
+  @Transactional
+  public UploadedDocumentSummary storeRefereeLetter(UUID invitationId, MultipartFile file) {
+    return storeUpload(
+        UploadedDocument.OwnerType.REFEREE_INVITATION,
+        invitationId,
+        "REFERENCE_LETTER",
+        null,
+        file);
+  }
+
+  private UploadedDocumentSummary storeUpload(
+      UploadedDocument.OwnerType ownerType,
+      UUID ownerId,
+      String documentTypeCode,
+      UUID replacesDocumentId,
+      MultipartFile file) {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
     UUID actorUserId = requireActorUserId(user);
-    UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
     String normalizedDocumentType = normalizeCode(documentTypeCode);
     String originalFileName = normalizeFileName(file.getOriginalFilename());
     byte[] content = readAndValidateSize(file);
@@ -118,6 +147,12 @@ public class UploadedDocumentService {
     UploadedDocument replacedDocument =
         validateReplacement(replacesDocumentId, ownerType, ownerId, normalizedDocumentType, user);
     String checksum = sha256(content);
+    if (ownerType == UploadedDocument.OwnerType.REFEREE_INVITATION) {
+      var previous =
+          repository.findByOwnerTypeAndOwnerIdAndChecksumSha256AndDeletedAtIsNull(
+              ownerType, ownerId, checksum);
+      if (previous.isPresent()) return summary(previous.get());
+    }
     String storageKey =
         "uploads/"
             + ownerType.name().toLowerCase(Locale.ROOT)
@@ -165,7 +200,7 @@ public class UploadedDocumentService {
             uploadedAt,
             replacedDocument == null ? null : replacedDocument.getId());
     UploadedDocument saved = repository.saveAndFlush(document);
-    documentOcrService.queue(saved);
+    if (ownerType != UploadedDocument.OwnerType.REFEREE_INVITATION) documentOcrService.queue(saved);
     return summary(saved);
   }
 
@@ -222,7 +257,9 @@ public class UploadedDocumentService {
       }
       UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
       documents =
-          administrator
+          (mayManageEvidence(ownerType, user)
+                  || (ownerType == UploadedDocument.OwnerType.APPLICATION
+                      && hasEvidencePermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")))
               ? repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
                   ownerType, ownerId)
               : repository
@@ -235,7 +272,10 @@ public class UploadedDocumentService {
               : repository.findAllByUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
                   actorUserId);
     }
-    return documents.stream().map(this::summary).toList();
+    return documents.stream()
+        .filter(document -> readable(document, user))
+        .map(this::summary)
+        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -290,8 +330,8 @@ public class UploadedDocumentService {
   @Transactional
   public UploadedDocumentSummary verify(UUID documentId, long expectedVersion, String comment) {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
-    requireDocumentAdministrator(user);
     UploadedDocument document = requireDocument(documentId);
+    requireVerificationAccess(document, user);
     document.verify(requireActorUserId(user), comment, expectedVersion, clock.instant());
     UploadedDocument saved = repository.saveAndFlush(document);
     verificationOutboxService.enqueue(saved);
@@ -301,8 +341,8 @@ public class UploadedDocumentService {
   @Transactional
   public UploadedDocumentSummary reject(UUID documentId, long expectedVersion, String reason) {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
-    requireDocumentAdministrator(user);
     UploadedDocument document = requireDocument(documentId);
+    requireVerificationAccess(document, user);
     document.reject(requireActorUserId(user), reason, expectedVersion, clock.instant());
     UploadedDocument saved = repository.saveAndFlush(document);
     verificationOutboxService.enqueue(saved);
@@ -317,6 +357,11 @@ public class UploadedDocumentService {
       EmhareCurrentUser user) {
     if (replacedDocumentId == null) return null;
     UploadedDocument replaced = requireDocument(replacedDocumentId);
+    if (replaced.getOwnerType() == UploadedDocument.OwnerType.APPLICATION
+        && !replaced.getUploadedByUserId().equals(requireActorUserId(user))) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Only the uploader may replace application evidence.");
+    }
     requireReadable(replaced, user);
     if (replaced.getVerificationStatus() == UploadedDocument.VerificationStatus.VERIFIED) {
       throw new IllegalStateException("A verified document cannot be replaced by the applicant.");
@@ -427,15 +472,52 @@ public class UploadedDocumentService {
   }
 
   private void requireReadable(UploadedDocument document, EmhareCurrentUser user) {
-    UUID actorUserId = requireActorUserId(user);
-    if (!document.getUploadedByUserId().equals(actorUserId) && !isDocumentAdministrator(user)) {
+    if (!readable(document, user)) {
       throw new org.springframework.security.access.AccessDeniedException(
           "Document access is not permitted.");
     }
   }
 
-  private void requireDocumentAdministrator(EmhareCurrentUser user) {
-    if (!isDocumentAdministrator(user)) {
+  private boolean readable(UploadedDocument document, EmhareCurrentUser user) {
+    if (document.getOwnerType() == UploadedDocument.OwnerType.REFEREE_INVITATION)
+      return hasEvidencePermission("ADMISSIONS_APPLICATION_REVIEW")
+          || (hasEvidencePermission("ADMISSIONS_CASE_READ")
+              && hasEvidencePermission("ADMISSIONS_REFERENCE_VERIFY"));
+    return document.getUploadedByUserId().equals(requireActorUserId(user))
+        || canVerifyEvidence(document, user);
+  }
+
+  private boolean mayManageEvidence(UploadedDocument.OwnerType ownerType, EmhareCurrentUser user) {
+    if (ownerType == UploadedDocument.OwnerType.REFEREE_INVITATION) return false;
+    if (ownerType != UploadedDocument.OwnerType.APPLICATION) return isDocumentAdministrator(user);
+    return hasEvidencePermission("DOCUMENTS_APPLICATION_EVIDENCE_VERIFY")
+        || hasEvidencePermission("ADMISSIONS_APPLICATION_REVIEW");
+  }
+
+  private static boolean hasEvidencePermission(String code) {
+    var authentication =
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+            .getAuthentication();
+    return authentication != null
+        && authentication.getAuthorities().stream()
+            .anyMatch(
+                authority ->
+                    authority
+                        .getAuthority()
+                        .equals(
+                            zw.ac.uz.emhare.common.security.permission.EmharePermissionAuthorities
+                                .authority(code)));
+  }
+
+  private boolean canVerifyEvidence(UploadedDocument document, EmhareCurrentUser user) {
+    if (mayManageEvidence(document.getOwnerType(), user)) return true;
+    return document.getOwnerType() == UploadedDocument.OwnerType.APPLICATION
+        && hasEvidencePermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")
+        && researchEvidenceAccess.mayVerify(document.getOwnerId(), document.getId());
+  }
+
+  private void requireVerificationAccess(UploadedDocument document, EmhareCurrentUser user) {
+    if (!canVerifyEvidence(document, user)) {
       throw new org.springframework.security.access.AccessDeniedException(
           "Document verification is not permitted.");
     }

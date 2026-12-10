@@ -73,6 +73,9 @@ public class AcademicCatalogueQueryService {
   private final ProgrammeVersionRepository programmeVersionRepository;
   private final AcademicModuleRepository academicModuleRepository;
   private final CurriculumModuleRepository curriculumModuleRepository;
+  private final zw.ac.uz.emhare.academicsetup.infrastructure.persistence
+          .IntakeProgrammeOfferDatesRepository
+      offerDates;
   private final Clock clock;
   private CurriculumModuleRequirementRepository curriculumModuleRequirementRepository;
   private ModuleOfferingPolicyRepository moduleOfferingPolicyRepository;
@@ -92,6 +95,8 @@ public class AcademicCatalogueQueryService {
       ProgrammeVersionRepository programmeVersionRepository,
       AcademicModuleRepository academicModuleRepository,
       CurriculumModuleRepository curriculumModuleRepository,
+      zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeOfferDatesRepository
+          offerDates,
       Clock clock) {
     this.academicUnitTypeRepository = academicUnitTypeRepository;
     this.academicUnitRepository = academicUnitRepository;
@@ -108,6 +113,7 @@ public class AcademicCatalogueQueryService {
     this.academicModuleRepository = academicModuleRepository;
     this.curriculumModuleRepository = curriculumModuleRepository;
     this.clock = clock;
+    this.offerDates = offerDates;
   }
 
   @Autowired
@@ -351,7 +357,10 @@ public class AcademicCatalogueQueryService {
         intake.getCommencementDate(),
         intake.getStatus(),
         intake.getMaximumProgrammeChoices(),
-        programmeVersionsForAdmissionsIntake(intake));
+        programmeVersionsForAdmissionsIntake(intake),
+        offerDates.findAllByIntakeIdOrderByProgrammeId(intake.getId()).stream()
+            .map(row -> row.summary())
+            .toList());
   }
 
   private List<AdmissionsProgrammeOption> programmeVersionsForAdmissionsIntake(Intake intake) {

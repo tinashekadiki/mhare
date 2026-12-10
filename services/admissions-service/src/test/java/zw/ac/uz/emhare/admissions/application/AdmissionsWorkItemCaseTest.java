@@ -91,6 +91,21 @@ class AdmissionsWorkItemCaseTest {
     verify(workspace).staffWorkspace(application.getId());
   }
 
+  @Test
+  void researchClerkSeesOnlyCasesStartedOnAnExplicitResearchRoute() {
+    var clerk = profile(List.of(), List.of("ADMISSIONS_RESEARCH_CASE_READ"));
+    assertThatThrownBy(() -> service.get(application.getId(), clerk))
+        .isInstanceOf(AccessDeniedException.class);
+    type.setResearchOnly(true);
+    assertThatThrownBy(() -> service.get(application.getId(), clerk))
+        .isInstanceOf(AccessDeniedException.class);
+    application = application(false);
+    when(applications.findById(application.getId())).thenReturn(Optional.of(application));
+    type.setResearchOnly(false);
+    assertThat(service.get(application.getId(), clerk).availableActions()).isEmpty();
+    verify(workspace).inspectCase(application);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"noReview", "noRoles", "wrongRole", "wrongUnit"})
   void academicCaseAccessRejectsUnassignedOrDifferentUnitStaff(String kind) {
@@ -116,7 +131,7 @@ class AdmissionsWorkItemCaseTest {
     var result = service.get(application.getId(), reviewer(academicUnit, "ACADEMIC_UNIT_STAFF"));
     assertThat(result.academicReview().recommendationAcademicUnitId()).isEqualTo(academicUnit);
     assertThat(result.availableActions()).containsExactly("RECORD_ACADEMIC_RECOMMENDATION");
-    verify(workspace).staffWorkspace(application.getId());
+    verify(workspace).inspectCase(application);
   }
 
   @ParameterizedTest

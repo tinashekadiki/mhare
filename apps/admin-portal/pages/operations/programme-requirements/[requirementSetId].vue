@@ -19,6 +19,7 @@ const academicSetup = useAcademicSetup();
 const loading = ref(false);
 const loadError = ref("");
 const requirementSet = ref<AdmissionRequirementSetSummary | null>(null);
+const criteriaSource = ref<AdmissionRequirementSetSummary | null>(null);
 const applicationTypes = ref<AdmissionsApplicationTypeSummary[]>([]);
 const subjects = ref<SubjectReferenceOption[]>([]);
 
@@ -56,6 +57,9 @@ async function loadRequirementSet() {
     subjects.value = [...loadedSubjects.oLevelSubjects, ...loadedSubjects.aLevelSubjects];
     requirementSet.value =
       loadedRequirementSets.find((item) => item.id === requirementSetId.value) ?? null;
+    criteriaSource.value =
+      loadedRequirementSets.find((item) => item.id === requirementSet.value?.criteriaSourceId) ??
+      null;
     if (!requirementSet.value) loadError.value = "The programme requirement could not be found.";
   } catch (error) {
     loadError.value = api.errorMessage(error, "Programme requirement details could not be loaded.");
@@ -64,6 +68,28 @@ async function loadRequirementSet() {
   }
 }
 
+const changedCriteria = computed(() => {
+  const source = criteriaSource.value,
+    draft = requirementSet.value;
+  if (!source || !draft) return [];
+  const labels = {
+    minimumTotalPoints: "Minimum total points",
+    maleCutoffPoints: "Male cutoff",
+    femaleCutoffPoints: "Female cutoff",
+    requiresEnglish: "English",
+    requiresMathematics: "Mathematics",
+    requiresScience: "Science",
+    requiresMathematicsOrScience: "Mathematics or Science",
+    subjectRequirements: "Subject rules and weights",
+    qualificationGroups: "Qualification routes",
+    advancedRulesVersion: "Advanced rules version",
+  } as const;
+  const comparable = (value: unknown) =>
+    JSON.stringify(value, (key, item) => (key === "id" ? undefined : item));
+  return (Object.keys(labels) as Array<keyof typeof labels>)
+    .filter((key) => comparable(source[key]) !== comparable(draft[key]))
+    .map((key) => labels[key]);
+});
 function programmeLabel(programmeId: string) {
   const programme = academicSetup.overview.value?.programmes.find(
     (item) => item.id === programmeId,
@@ -167,6 +193,21 @@ function formatDate(value: string | null) {
             </div>
           </UCard>
 
+          <div v-if="criteriaSource" class="rounded-lg border border-default p-4">
+            <NuxtLink
+              class="text-primary underline"
+              :to="'/operations/programme-requirements/' + criteriaSource.id"
+              >Source criteria · {{ programmeLabel(criteriaSource.programmeId) }} ·
+              {{ criteriaSource.versionCode }}</NuxtLink
+            >
+            <p>
+              {{
+                changedCriteria.length
+                  ? "Programme changes · " + changedCriteria.join(", ")
+                  : "All criteria match the source version."
+              }}
+            </p>
+          </div>
           <section class="grid gap-4 xl:grid-cols-2">
             <UCard>
               <template #header><h2 class="font-semibold">Scope and effective period</h2></template>
@@ -269,7 +310,12 @@ function formatDate(value: string | null) {
                 </div>
                 <div>
                   <p class="text-muted">Rule</p>
-                  <p class="mt-1 font-medium">{{ formatLabel(rule.requirementType) }}</p>
+                  <p class="mt-1 font-medium">
+                    {{ formatLabel(rule.requirementType)
+                    }}<span v-if="rule.requirementType === 'WEIGHTED'">
+                      · weight {{ rule.weight ?? "unset" }}</span
+                    >
+                  </p>
                 </div>
                 <div>
                   <p class="text-muted">Threshold</p>

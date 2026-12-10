@@ -1,0 +1,69 @@
+// Author: Tinashe K
+import { expect, test } from "@playwright/test";
+import { installStaffSession } from "./support/staff-session-fixture";
+
+test("a summary reader opens the assigned admissions report without export or case controls", async ({
+  page,
+}) => {
+  const readerId = "00000000-0000-4000-8000-000000000097";
+  const definition = {
+    code: "APPLICATION_DEMAND",
+    family: "Application demand",
+    title: "Programme and academic-unit demand",
+    description: "Demand by programme",
+    formats: ["SCREEN", "XLSX", "PDF"],
+    variants: ["Programme demand"],
+  };
+  await installStaffSession(page, readerId, "reader@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: readerId,
+          keycloakUserId: readerId,
+          username: "reader@example.test",
+          email: "reader@example.test",
+          displayName: "Report Reader",
+          status: "ACTIVE",
+        },
+        realmRoles: [],
+        roleAssignments: [],
+        effectivePermissionCodes: ["ADMISSIONS_REPORT_APPLICATION_DEMAND_READ"],
+        operationalAccess: true,
+      },
+    }),
+  );
+  await page.route("**/api/academic/overview", (route) =>
+    route.fulfill({ json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+  );
+  await page.route("**/api/admissions/reports/catalogue", (route) =>
+    route.fulfill({ json: [definition] }),
+  );
+  await page.route("**/api/admissions/reports/filter-options", (route) =>
+    route.fulfill({
+      json: { intakes: [], applicationTypes: [], programmes: [], categories: [], genders: [] },
+    }),
+  );
+  await page.route("**/api/admissions/reports/APPLICATION_DEMAND", (route) =>
+    route.fulfill({
+      json: {
+        definition,
+        generatedAt: "2026-12-07T10:00:00Z",
+        metrics: [{ label: "Applications", value: "2" }],
+        columns: [{ key: "programme", label: "Programme" }],
+        rows: [["Bachelor of Science"]],
+        chart: [],
+        notes: [],
+      },
+    }),
+  );
+  await page.goto("/operations/admissions-reports");
+  await expect(page.getByRole("link", { name: "Open report" })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("link", { name: "Applicant registers", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open report" }).click();
+  await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Export Excel workbook|Export PDF/ })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("link", { name: "Admissions workflow", exact: true })).toHaveCount(0);
+});

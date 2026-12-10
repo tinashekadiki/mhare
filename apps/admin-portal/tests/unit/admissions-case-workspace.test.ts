@@ -528,6 +528,8 @@ describe("admissions case evidence and boundaries", () => {
       invitationStatus: status,
       positionTitle: index ? null : "Principal",
       phoneNumber: index ? null : "0701",
+      workPhoneNumber: index ? null : "+263242000002",
+      postalAddress: index ? null : "PO Box 2, Harare",
     }));
     workItem.workspace.referees.push({
       id: "complete",
@@ -566,15 +568,16 @@ describe("admissions case evidence and boundaries", () => {
       "Revoked",
       "Expired",
       "Not Sent",
-      "Not stated",
-      "No comments provided.",
+
+      "+263242000002",
+      "PO Box 2, Harare",
       "Excellent scientific ability",
       "Strongly Recommend",
       "Present",
       "Past Employer",
     ])
       expect(wrapper.text()).toContain(text);
-    expect(wrapper.findAll('[data-testid="confidential-reference-response"]')).toHaveLength(2);
+    expect(wrapper.findAll('[data-testid="confidential-reference-response"]')).toHaveLength(1);
   });
   it("shows qualification variants with institution and identity-number fallbacks", async () => {
     workItem.workspace.qualifications = [
@@ -1385,5 +1388,160 @@ describe("bulk verification recovery", () => {
     await render();
     expect(wrapper.text()).not.toContain("Verify all details");
     expect(wrapper.text()).not.toContain("Recheck progression");
+  });
+});
+
+describe("confidential reference duties and offer conditions", () => {
+  function nominatedReferee(invitationStatus = "SUBMITTED", verificationStatus = "PENDING") {
+    workItem.workspace.application.status = "DRAFT";
+    workItem.workspace.referees = [
+      {
+        id: "referee",
+        fullName: "Research supervisor",
+        invitationId: "invitation",
+        invitationVersion: 4,
+        invitationStatus,
+        verificationStatus,
+        organisation: "Research Institute",
+        email: "supervisor@example.test",
+        referenceComments: invitationStatus === "SUBMITTED" ? "Confidential evaluation" : null,
+        rejectionReason: verificationStatus === "REJECTED" ? "Missing evidence" : null,
+      },
+    ];
+  }
+
+  it.each([
+    ["Verify reference", "SUBMITTED", "PENDING", "VERIFIED", "review"],
+    ["Reject reference", "SUBMITTED", "PENDING", "REJECTED", "review"],
+    ["Follow up with referee", "SENT", "PENDING", null, "follow-up"],
+    ["Follow up with referee", "SUBMITTED", "REJECTED", null, "follow-up"],
+  ] as const)(
+    "saves %s for a %s/%s invitation",
+    async (button, invitation, verification, decision, endpoint) => {
+      nominatedReferee(invitation, verification);
+      permissions = new Set(["ADMISSIONS_CASE_READ", "ADMISSIONS_REFERENCE_VERIFY"]);
+      await render();
+      vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
+      await clickButton(wrapper, button);
+      expect(writes()).toHaveLength(0);
+      await clickButton(wrapper, button);
+      expect(writes()).toEqual([
+        [
+          "/api/admissions/applications/application/reference-invitations/invitation/" + endpoint,
+          {
+            method: "POST",
+            body: {
+              expectedVersion: 4,
+              ...(decision ? { decision, note: "Evidence checked and approved" } : {}),
+            },
+          },
+        ],
+      ]);
+      if (decision) {
+        expect(dialog().inputValidator(" ")).toBe(
+          decision === "REJECTED" ? "Enter a rejection reason." : undefined,
+        );
+        expect(dialog().inputValidator("Evidence checked")).toBeUndefined();
+      }
+    },
+  );
+
+  it.each([["ADMISSIONS_CASE_READ"], ["ADMISSIONS_REFERENCE_VERIFY"]])(
+    "requires both case and reference duties with %s",
+    async (permission) => {
+      nominatedReferee();
+      permissions = new Set([permission]);
+      await render();
+      expect(wrapper.text()).not.toContain("Verify reference");
+      expect(wrapper.text()).not.toContain("Reject reference");
+    },
+  );
+
+  function pendingCondition(status = "SENT") {
+    offerFixture();
+    workItem.offer.status = status;
+    workItem.offer.conditions = [
+      {
+        id: "transcript",
+        description: "Supply transcript",
+        status: "PENDING",
+        dueDate: "2027-01-12",
+        resolutionNotes: null,
+      },
+    ];
+  }
+
+  it.each([
+    ["Verify condition", "SENT", "SATISFIED", "Evidence checked"],
+    ["Waive condition", "ACCEPTED", "WAIVED", "Authority and reason for waiver"],
+  ])("records %s against the specific condition", async (button, status, resolution, label) => {
+    pendingCondition(status);
+    permissions = new Set(["ADMISSIONS_OFFER_MANAGE"]);
+    await render();
+    expect(wrapper.text()).toContain("2027-01-12");
+    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
+    await clickButton(wrapper, button);
+    expect(writes()).toHaveLength(0);
+    await clickButton(wrapper, button);
+    expect(dialog().inputLabel).toBe(label);
+    expect(dialog().inputValidator(" ")).toMatch(/evidence or authority/);
+    expect(dialog().inputValidator("Evidence checked")).toBeUndefined();
+    expect(writes()).toEqual([
+      [
+        "/api/admissions/offers/offer/conditions/transcript/resolve",
+        { method: "POST", body: { resolution, notes: "Evidence checked and approved" } },
+      ],
+    ]);
+  });
+
+  it.each([
+    ["APPROVED", "PENDING", false, true],
+    ["SENT", "WAIVED", false, true],
+    ["ACCEPTED", "PENDING", true, true],
+    ["SENT", "PENDING", false, false],
+  ] as const)(
+    "hides resolution for %s/%s amendment %s with review duty %s",
+    async (offerStatus, conditionStatus, amendment, authorised) => {
+      pendingCondition(offerStatus);
+      workItem.offer.conditions[0].status = conditionStatus;
+      workItem.offer.conditions[0].resolutionNotes = "Decision on file";
+      workItem.offer.amendmentPending = amendment;
+      if (!authorised) permissions = new Set(["ADMISSIONS_CASE_READ"]);
+      await render();
+      expect(wrapper.text()).toContain("Decision on file");
+      expect(wrapper.text()).not.toContain("Waive condition");
+    },
+  );
+
+  it("preserves each existing deadline when a second condition is added and dated", async () => {
+    pendingCondition("DRAFT");
+    workItem.offer.offerType = "CONDITIONAL";
+    enable("UPDATE_OFFER");
+    await render();
+    vi.mocked(Swal.fire).mockImplementationOnce(async (options: any) => {
+      document.body.insertAdjacentHTML("beforeend", options.html);
+      options.didOpen();
+      const descriptions = document.querySelector<HTMLTextAreaElement>("#offer-conditions")!;
+      const type = document.querySelector<HTMLSelectElement>("#offer-type")!;
+      expect(descriptions.value).toBe("Supply transcript");
+      type.value = "FIRM";
+      type.dispatchEvent(new Event("change"));
+      expect(descriptions.disabled).toBe(true);
+      type.value = "CONDITIONAL";
+      type.dispatchEvent(new Event("change"));
+      descriptions.value += "\nNew reference\nUndated evidence";
+      descriptions.dispatchEvent(new Event("input"));
+      const dates = document.querySelectorAll<HTMLInputElement>("#offer-condition-due-dates input");
+      expect(dates[0]!.value).toBe("2027-01-12");
+      dates[1]!.value = "2027-01-20";
+      dates[1]!.dispatchEvent(new Event("input"));
+      return { isConfirmed: true, value: options.preConfirm() } as any;
+    });
+    await clickButton(wrapper, "Edit offer terms");
+    expect(writes()[0]![1].body.conditions).toEqual([
+      { description: "Supply transcript", dueDate: "2027-01-12" },
+      { description: "New reference", dueDate: "2027-01-20" },
+      { description: "Undated evidence", dueDate: null },
+    ]);
   });
 });

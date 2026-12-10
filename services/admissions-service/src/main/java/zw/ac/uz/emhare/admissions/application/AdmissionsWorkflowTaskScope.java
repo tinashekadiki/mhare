@@ -23,6 +23,46 @@ final class AdmissionsWorkflowTaskScope {
               : profile.effectivePermissionCodes();
       var assignedUnits = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
       var tasks = new ArrayList<jakarta.persistence.criteria.Predicate>();
+      if (permissions.contains("ADMISSIONS_APPLICATION_WITHDRAW")
+          || permissions.contains("ADMISSIONS_DECISION_CORRECTION_APPROVE")
+          || permissions.contains("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
+        var scope =
+            permissions.contains("ADMISSIONS_CASE_READ")
+                    || permissions.contains("ADMISSIONS_APPLICATION_REVIEW")
+                ? builder.conjunction()
+                : permissions.contains("ADMISSIONS_RESEARCH_CASE_READ")
+                    ? builder.isTrue(application.get("researchCase"))
+                    : builder.disjunction();
+        if (permissions.contains("ADMISSIONS_DECISION_CORRECTION_APPROVE")) {
+          var pendingCorrections = query.subquery(UUID.class);
+          var correction = pendingCorrections.from(AdmissionDecisionCorrection.class);
+          pendingCorrections
+              .select(correction.get("applicationId"))
+              .where(
+                  builder.equal(correction.get("state"), "PENDING"),
+                  builder.isNull(correction.get("deletedAt")));
+          tasks.add(builder.and(scope, application.get("id").in(pendingCorrections)));
+        }
+        if (permissions.contains("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
+          var pending = query.subquery(UUID.class);
+          var change = pending.from(ApplicationChoiceChange.class);
+          pending
+              .select(change.get("applicationId"))
+              .where(
+                  builder.equal(change.get("outcome"), "PENDING"),
+                  builder.isNull(change.get("deletedAt")));
+          tasks.add(builder.and(scope, application.get("id").in(pending)));
+        }
+        if (permissions.contains("ADMISSIONS_APPLICATION_WITHDRAW"))
+          tasks.add(
+              builder.and(
+                  scope,
+                  builder.isNotNull(application.get("withdrawalRequestedAt")),
+                  builder.not(
+                      application
+                          .get("status")
+                          .in(ApplicationStatus.CONVERTED, ApplicationStatus.WITHDRAWN))));
+      }
       if (permissions.contains("ADMISSIONS_APPLICATION_REVIEW")) {
         tasks.add(
             builder.and(

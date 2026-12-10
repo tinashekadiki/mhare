@@ -49,6 +49,7 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     jdbcTemplate.update("DELETE FROM applications_aud");
     jdbcTemplate.update("DELETE FROM revinfo");
     jdbcTemplate.update("DELETE FROM application_programme_choices");
+    jdbcTemplate.update("DELETE FROM applicant_school_attendance");
     jdbcTemplate.update("DELETE FROM applications");
     repository = new AdmissionsPipelineReportRepository(jdbcTemplate);
     operationalRepository = new AdmissionsOperationalReportRepository(jdbcTemplate);
@@ -156,13 +157,23 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
             "SELECT id FROM application_types WHERE code = 'UNDERGRAD'", UUID.class);
     UUID applicantId = insertApplicant("LOCAL", "FEMALE", "Report");
     jdbcTemplate.update(
-        "UPDATE applicants SET disability_status_code = 'VISUAL_IMPAIRMENT', sponsor_type_code = 'STAFF_DEPENDANT' WHERE id = ?",
+        "UPDATE applicants SET disability_status_code = 'VISUAL_IMPAIRMENT', sponsor_type_code = 'PRIVATE', staff_dependant = true WHERE id = ?",
         applicantId);
     UUID applicationId =
         insertApplication(applicantId, applicationTypeId, intakeId, "APP-OPERATIONAL");
     UUID programmeId = UUID.randomUUID();
     insertChoice(applicationId, programmeId, 1, "HCS", "Bachelor of Computer Science");
 
+    for (String school : List.of("Hill School", "East School", "East School")) {
+      jdbcTemplate.update(
+          """
+          INSERT INTO applicant_school_attendance
+            (id,application_id,school_name,country_code,started_on,created_at,updated_at,version)
+          VALUES (gen_random_uuid(), ?, ?, 'ZW', date '2010-01-01', now(), now(), 0)
+          """,
+          applicationId,
+          school);
+    }
     List<AdmissionsOperationalReportRow> rows =
         operationalRepository.findRows(
             AdmissionsPipelineReportQuery.of(
@@ -172,7 +183,9 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     AdmissionsOperationalReportRow row = rows.getFirst();
     assertEquals(applicationId, row.applicationId());
     assertEquals("VISUAL_IMPAIRMENT", row.disabilityStatusCode());
-    assertEquals("STAFF_DEPENDANT", row.sponsorTypeCode());
+    assertEquals("PRIVATE", row.sponsorTypeCode());
+    assertEquals(Boolean.TRUE, row.staffDependant());
+    assertEquals(List.of("East School (ZW)", "Hill School (ZW)"), row.schoolsAttended());
     assertEquals("HCS", row.programmeCode());
     assertEquals(1, row.choiceRank());
   }

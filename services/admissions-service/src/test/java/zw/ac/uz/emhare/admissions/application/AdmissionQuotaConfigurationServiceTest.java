@@ -16,73 +16,157 @@ import zw.ac.uz.emhare.admissions.api.model.ConfigureAdmissionQuotasRequest;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionQuota;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionQuotaRepository;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 @ExtendWith(MockitoExtension.class)
 class AdmissionQuotaConfigurationServiceTest {
-    @Mock private AdmissionQuotaRepository repository;
+  @Mock private AdmissionQuotaRepository repository;
 
-    @Test
-    void replacesPlanningQuotasAndSoftDeletesRemovedScopes() {
-        UUID intakeId = UUID.randomUUID();
-        UUID actorId = UUID.randomUUID();
-        AdmissionQuota retained = quota(intakeId, "MBA", 60, 5);
-        AdmissionQuota removed = quota(intakeId, "BSC", 120, 0);
-        when(repository.findAllByIntakeIdAndDeletedAtIsNullOrderByProgrammeCodeAscQuotaTypeCodeAsc(intakeId))
-                .thenReturn(List.of(retained, removed))
-                .thenReturn(List.of(retained));
-        when(repository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        AdmissionQuotaConfigurationService service = new AdmissionQuotaConfigurationService(repository);
+  @Test
+  void clearingOneGeneralCapacityPreservesEveryOtherPlanningQuota() {
+    var intakeId = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var programme = UUID.randomUUID();
+    var general = new AdmissionQuota(intakeId, programme, "MATH", "Maths", "GENERAL", 10, 0);
+    var disability = new AdmissionQuota(intakeId, programme, "MATH", "Maths", "DISABILITY", 5, 1);
+    var other = new AdmissionQuota(intakeId, UUID.randomUUID(), "BIO", "Biology", "GENERAL", 3, 0);
+    when(repository.lockGeneralCapacityByIntakeId(intakeId)).thenReturn(List.of(general, other));
+    var remove =
+        new ConfigureAdmissionQuotasRequest.QuotaInput(
+            programme, "MATH", "Maths", "GENERAL", 0, 0, 0);
+    new AdmissionQuotaConfigurationService(repository)
+        .updateGeneral(
+            intakeId,
+            actor,
+            new ConfigureAdmissionQuotasRequest(
+                List.of(remove), "Remove this programme from automatic reassignment"));
 
-        List<AdmissionQuotaSummary> result = service.configure(
-                intakeId,
-                actorId,
-                request(List.of(input(retained.getProgrammeId(), "MBA", 80, 10, retained.getVersion()))));
+    assertThat(general.getDeletedByUserId()).isEqualTo(actor);
+    assertThat(disability.isDeleted()).isFalse();
+    assertThat(other.isDeleted()).isFalse();
+  }
 
-        assertThat(result).singleElement().satisfies(summary -> {
-            assertThat(summary.capacity()).isEqualTo(80);
-            assertThat(summary.reservedCapacity()).isEqualTo(10);
-        });
-        assertThat(removed.isDeleted()).isTrue();
-        assertThat(removed.getDeletedByUserId()).isEqualTo(actorId);
-        verify(repository).saveAllAndFlush(any());
-    }
+  @Test
+  void replacesPlanningQuotasAndSoftDeletesRemovedScopes() {
+    UUID intakeId = UUID.randomUUID();
+    UUID actorId = UUID.randomUUID();
+    AdmissionQuota retained = quota(intakeId, "MBA", 60, 5);
+    AdmissionQuota removed = quota(intakeId, "BSC", 120, 0);
+    when(repository.findAllByIntakeIdAndDeletedAtIsNullOrderByProgrammeCodeAscQuotaTypeCodeAsc(
+            intakeId))
+        .thenReturn(List.of(retained, removed))
+        .thenReturn(List.of(retained));
+    when(repository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    AdmissionQuotaConfigurationService service = new AdmissionQuotaConfigurationService(repository);
 
-    @Test
-    void rejectsDuplicateProgrammeQuotaScopes() {
-        UUID intakeId = UUID.randomUUID();
-        UUID programmeId = UUID.randomUUID();
-        AdmissionQuotaConfigurationService service = new AdmissionQuotaConfigurationService(repository);
+    List<AdmissionQuotaSummary> result =
+        service.configure(
+            intakeId,
+            actorId,
+            request(
+                List.of(input(retained.getProgrammeId(), "MBA", 80, 10, retained.getVersion()))));
 
-        assertThatThrownBy(() -> service.configure(
-                intakeId,
-                UUID.randomUUID(),
-                request(List.of(
-                        input(programmeId, "MBA", 60, 0, 0),
-                        input(programmeId, "MBA", 70, 0, 0)))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Programme quota scopes must be distinct within an intake.");
-    }
+    assertThat(result)
+        .singleElement()
+        .satisfies(
+            summary -> {
+              assertThat(summary.capacity()).isEqualTo(80);
+              assertThat(summary.reservedCapacity()).isEqualTo(10);
+            });
+    assertThat(removed.isDeleted()).isTrue();
+    assertThat(removed.getDeletedByUserId()).isEqualTo(actorId);
+    verify(repository).saveAllAndFlush(any());
+  }
 
-    @Test
-    void rejectsReservedCapacityAboveTotalCapacity() {
-        assertThatThrownBy(() -> quota(UUID.randomUUID(), "MBA", 20, 21))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Reserved Programme capacity must be between zero and total capacity.");
-    }
+  @Test
+  void rejectsDuplicateProgrammeQuotaScopes() {
+    UUID intakeId = UUID.randomUUID();
+    UUID programmeId = UUID.randomUUID();
+    AdmissionQuotaConfigurationService service = new AdmissionQuotaConfigurationService(repository);
 
-    private ConfigureAdmissionQuotasRequest request(List<ConfigureAdmissionQuotasRequest.QuotaInput> quotas) {
-        return new ConfigureAdmissionQuotasRequest(quotas, "Configured through the guided intake opening workflow.");
-    }
+    assertThatThrownBy(
+            () ->
+                service.configure(
+                    intakeId,
+                    UUID.randomUUID(),
+                    request(
+                        List.of(
+                            input(programmeId, "MBA", 60, 0, 0),
+                            input(programmeId, "MBA", 70, 0, 0)))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Programme quota scopes must be distinct within an intake.");
+  }
 
-    private ConfigureAdmissionQuotasRequest.QuotaInput input(
-            UUID programmeId, String programmeCode, int capacity, int reservedCapacity, long version) {
-        return new ConfigureAdmissionQuotasRequest.QuotaInput(
-                programmeId, programmeCode, programmeCode + " Programme", "GENERAL", capacity, reservedCapacity, version);
-    }
+  @Test
+  void rejectsReservedCapacityAboveTotalCapacity() {
+    assertThatThrownBy(() -> quota(UUID.randomUUID(), "MBA", 20, 21))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Reserved Programme capacity must be between zero and total capacity.");
+  }
 
-    private AdmissionQuota quota(UUID intakeId, String programmeCode, int capacity, int reservedCapacity) {
-        return new AdmissionQuota(
-                intakeId, UUID.randomUUID(), programmeCode, programmeCode + " Programme", "GENERAL",
-                capacity, reservedCapacity);
-    }
+  @Test
+  void generalIntakeEditorRefusesStaleReservedAndSpecialistChanges() {
+    var intake = UUID.randomUUID();
+    var programme = UUID.randomUUID();
+    var actor = UUID.randomUUID();
+    var service = new AdmissionQuotaConfigurationService(repository);
+    var otherScope =
+        new ConfigureAdmissionQuotasRequest.QuotaInput(
+            programme, "MBA", "MBA", "DISABILITY", 1, 0, 0);
+    assertThatThrownBy(() -> service.updateGeneral(intake, actor, request(List.of(otherScope))))
+        .hasMessageContaining("only GENERAL");
+    assertThatThrownBy(
+            () ->
+                service.updateGeneral(
+                    intake, actor, request(List.of(input(programme, "MBA", 2, 0, 1)))))
+        .hasMessageContaining("changed");
+    assertThatThrownBy(
+            () ->
+                service.updateGeneral(
+                    intake, actor, request(List.of(input(programme, "MBA", 0, 1, 0)))))
+        .hasMessageContaining("Reserved places");
+    assertThat(
+            service.updateGeneral(
+                intake, actor, request(List.of(input(programme, "MBA", 0, 0, 0)))))
+        .isEmpty();
+    var existing = new AdmissionQuota(intake, programme, "MBA", "MBA", "GENERAL", 8, 0);
+    when(repository.lockGeneralCapacityByIntakeId(intake)).thenReturn(List.of(existing));
+    assertThatThrownBy(
+            () ->
+                service.updateGeneral(
+                    intake, actor, request(List.of(input(programme, "MBA", 4, 0, 1)))))
+        .hasMessageContaining("changed");
+    assertThat(existing.getCapacity()).isEqualTo(8);
+  }
+
+  private ConfigureAdmissionQuotasRequest request(
+      List<ConfigureAdmissionQuotasRequest.QuotaInput> quotas) {
+    return new ConfigureAdmissionQuotasRequest(
+        quotas, "Configured through the guided intake opening workflow.");
+  }
+
+  private ConfigureAdmissionQuotasRequest.QuotaInput input(
+      UUID programmeId, String programmeCode, int capacity, int reservedCapacity, long version) {
+    return new ConfigureAdmissionQuotasRequest.QuotaInput(
+        programmeId,
+        programmeCode,
+        programmeCode + " Programme",
+        "GENERAL",
+        capacity,
+        reservedCapacity,
+        version);
+  }
+
+  private AdmissionQuota quota(
+      UUID intakeId, String programmeCode, int capacity, int reservedCapacity) {
+    return new AdmissionQuota(
+        intakeId,
+        UUID.randomUUID(),
+        programmeCode,
+        programmeCode + " Programme",
+        "GENERAL",
+        capacity,
+        reservedCapacity);
+  }
 }

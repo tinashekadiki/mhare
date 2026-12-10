@@ -89,6 +89,41 @@ class OfficialDocumentLifecycleTest {
         .thenReturn(PutObjectResponse.builder().versionId("object-version-1").build());
   }
 
+  @Test
+  void storesTheReceiptPdfAndItsVersionBeforeAcknowledgingFinance() throws Exception {
+    var receipt =
+        new zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested(
+            UUID.randomUUID(),
+            1,
+            NOW,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "RCT-19",
+            "PAY-19",
+            "BANK",
+            "STMT-19",
+            BigDecimal.TEN,
+            "USD",
+            NOW);
+    var document = new GeneratedDocument(receipt, NOW);
+    ReflectionTestUtils.setField(document, "id", UUID.randomUUID());
+    when(documents.lockNextGenerationBatch(NOW)).thenReturn(List.of(document));
+    worker.generateQueuedDocuments();
+    var body = ArgumentCaptor.forClass(RequestBody.class);
+    verify(s3).putObject(any(PutObjectRequest.class), body.capture());
+    try (var pdf =
+        org.apache.pdfbox.Loader.loadPDF(
+            body.getValue().contentStreamProvider().newStream().readAllBytes())) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+          .contains("RCT-19", "PAY-19", "STMT-19");
+    }
+    assertThat(document.getStatus()).isEqualTo(GeneratedDocument.Status.STORED);
+    assertThat(document.getStorageObjectVersion()).isEqualTo("object-version-1");
+    var order = org.mockito.Mockito.inOrder(documents, outbox);
+    order.verify(documents).saveAndFlush(document);
+    order.verify(outbox).enqueueApplicationFeeReceiptStored(document);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"store", "fail"})
   void queuedDocumentCannotClaimSuccessOrFailureBeforeGeneration(String operation) {

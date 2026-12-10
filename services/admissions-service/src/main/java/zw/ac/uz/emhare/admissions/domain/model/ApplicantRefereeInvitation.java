@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.admissions.application.*;
@@ -92,7 +93,78 @@ public class ApplicantRefereeInvitation extends AuditableEntity {
   @Column(name = "declaration_accepted", nullable = false)
   private boolean declarationAccepted;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "review_decision", length = 12)
+  private RefereeVerificationStatus reviewDecision;
+
+  private Instant reviewedAt;
+  private UUID reviewedByUserId;
+
+  @Column(length = 1000)
+  private String reviewNote;
+
+  private UUID letterDocumentId;
+
+  @Column(length = 255)
+  private String letterFileName;
+
+  public UUID getLetterDocumentId() {
+    return letterDocumentId;
+  }
+
+  public String getLetterFileName() {
+    return letterFileName;
+  }
+
+  public void requireOpenForLetter(Instant now) {
+    if ((status != Status.SENT && status != Status.OPENED) || !expiresAt.isAfter(now))
+      throw new IllegalStateException("This invitation no longer accepts a reference letter.");
+  }
+
+  public void attachLetter(UUID documentId, String fileName, Instant now) {
+    requireOpenForLetter(now);
+    this.letterDocumentId = java.util.Objects.requireNonNull(documentId);
+    this.letterFileName = required(fileName, "Reference file name");
+  }
+
   protected ApplicantRefereeInvitation() {}
+
+  public void review(RefereeVerificationStatus decision, UUID actor, String note, Instant now) {
+    if (status != Status.SUBMITTED || reviewDecision != null)
+      throw new IllegalStateException("Only a submitted reference awaiting review can be decided.");
+    if (decision != RefereeVerificationStatus.VERIFIED
+        && decision != RefereeVerificationStatus.REJECTED)
+      throw new IllegalArgumentException("Choose verified or rejected.");
+    if (decision == RefereeVerificationStatus.REJECTED
+        && application.getStatus() != ApplicationStatus.DRAFT)
+      throw new IllegalStateException(
+          "Return the application to draft before requiring a replacement reference.");
+    String reason = note == null || note.isBlank() ? null : note.trim();
+    if ((decision == RefereeVerificationStatus.REJECTED && reason == null)
+        || (reason != null && reason.length() > 1000))
+      throw new IllegalArgumentException(
+          "Provide a review note of up to 1000 characters for a rejection.");
+    this.reviewedByUserId = java.util.Objects.requireNonNull(actor);
+    this.reviewedAt = java.util.Objects.requireNonNull(now);
+    this.reviewDecision = decision;
+    this.reviewNote = reason;
+  }
+
+  public RefereeVerificationStatus getReviewDecision() {
+    return reviewDecision == null ? RefereeVerificationStatus.PENDING : reviewDecision;
+  }
+
+  public Instant getReviewedAt() {
+    return reviewedAt;
+  }
+
+  public UUID getReviewedByUserId() {
+    return reviewedByUserId;
+  }
+
+  public String getReviewNote() {
+    return reviewNote;
+  }
 
   public ApplicantRefereeInvitation(
       Application application,
@@ -145,6 +217,8 @@ public class ApplicantRefereeInvitation extends AuditableEntity {
     if (status == Status.REVOKED || status == Status.EXPIRED) {
       throw new IllegalStateException("This reference invitation is no longer active.");
     }
+    if (application.isReferenceLetterRequired() && letterDocumentId == null)
+      throw new IllegalStateException("Upload the required reference letter before submitting.");
     if (yearsKnown < 0 || yearsKnown > 100) {
       throw new IllegalArgumentException("Years known must be between 0 and 100.");
     }
@@ -167,9 +241,20 @@ public class ApplicantRefereeInvitation extends AuditableEntity {
   }
 
   public void expire(Instant expiredAt) {
-    if ((status == Status.SENT || status == Status.OPENED) && !expiresAt.isAfter(expiredAt)) {
-      status = Status.EXPIRED;
+    status = statusAt(expiredAt);
+  }
+
+  public Status statusAt(Instant now) {
+    if ((status == Status.SENT || status == Status.OPENED) && !expiresAt.isAfter(now)) {
+      return Status.EXPIRED;
     }
+    return status;
+  }
+
+  public boolean countsTowardsRequirement() {
+    return status == Status.SUBMITTED
+        && getReviewDecision() != RefereeVerificationStatus.REJECTED
+        && (!application.isReferenceLetterRequired() || letterDocumentId != null);
   }
 
   public Application getApplication() {

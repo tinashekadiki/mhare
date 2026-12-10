@@ -184,6 +184,8 @@ beforeEach(() => {
     if (path === "/api/admissions/qualification-reference-data")
       return {
         examBodies: [{ id: "zimsec", code: "ZIMSEC", name: "ZIMSEC" }],
+        oLevelGrades: ["A", "B", "C", "D", "F"].map((grade) => ({ grade })),
+        aLevelGrades: ["A", "B", "C", "D", "E", "U"].map((grade) => ({ grade })),
         oLevelSubjects: [{ id: "maths", code: "MAT", name: "Mathematics" }],
         aLevelSubjects: [{ id: "physics", code: "PHY", name: "Physics" }],
         otherSubjects: [],
@@ -348,6 +350,78 @@ describe("Applicant workspace public actions", () => {
       );
     },
   );
+  it("shows how many current referee invitations and qualifying responses the applicant has", async () => {
+    workspace.sections.find(
+      (section: { code: string }) => section.code === "REFEREES",
+    ).minimumRecords = 2;
+    workspace.referees = [
+      { invitationStatus: "SUBMITTED", countsTowardsRequirement: true },
+      {
+        invitationStatus: "SUBMITTED",
+        countsTowardsRequirement: false,
+        verificationStatus: "REJECTED",
+      },
+      { invitationStatus: "EXPIRED", countsTowardsRequirement: false },
+      { invitationStatus: "NOT_SENT", countsTowardsRequirement: false },
+    ].map((state, index) => ({ ...recordCases[2]!.record, id: String(index), ...state }));
+    await render();
+    await section("Referees");
+    expect(wrapper.text()).toContain("1 of 2 required references received");
+    expect(wrapper.text()).toContain("Invitations sent: 3");
+    expect(wrapper.text()).toContain("Send a fresh invitation or nominate another referee.");
+    await clickButton(wrapper, "Withdraw nomination");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/applications/application/referees/0?expectedVersion=3",
+      { method: "DELETE" },
+    );
+  });
+
+  it("shows the saved referee and all supplied contact channels on the draft review", async () => {
+    workspace.referees = [
+      {
+        ...recordCases[2]!.record,
+        verificationStatus: "PENDING",
+        phoneNumber: "+263771000001",
+        workPhoneNumber: "+263242000002",
+        postalAddress: "PO Box 12, Harare",
+      },
+    ];
+    await render();
+    await section("Review and declaration");
+    expect(wrapper.text()).toContain("Mobile number: +263771000001");
+    expect(wrapper.text()).toContain("Work telephone: +263242000002");
+    expect(wrapper.text()).toContain("Postal address: PO Box 12, Harare");
+  });
+
+  it("edits referee mobile, work telephone and postal address independently", async () => {
+    workspace.referees = [
+      {
+        ...recordCases[2]!.record,
+        phoneNumber: "+263771000001",
+        workPhoneNumber: "+263242000002",
+        postalAddress: "PO Box 1, Harare",
+      },
+    ];
+    await render();
+    await section("Referees");
+    await clickButton(wrapper, "Edit");
+    expect(
+      (wrapper.get('[data-label="Work telephone"] input').element as HTMLInputElement).value,
+    ).toBe("+263242000002");
+    await setField(wrapper, "Postal address", "PO Box 2, Harare");
+    await clickButton(wrapper, "Save");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/applications/application/referees/record",
+      {
+        method: "PUT",
+        body: expect.objectContaining({
+          phoneNumber: "+263771000001",
+          workPhoneNumber: "+263242000002",
+          postalAddress: "PO Box 2, Harare",
+        }),
+      },
+    );
+  });
   it("cancels the pending autosave when profile changes are discarded", async () => {
     await render();
     await setField(wrapper, "Phone number", "+263771111111");
@@ -739,7 +813,9 @@ describe("Applicant workspace public actions", () => {
       await setField(wrapper, "Centre number", "C100");
       await setField(wrapper, "Candidate number", "A001");
       await setField(wrapper, "Subject", level === "O_LEVEL" ? "maths" : "physics");
-      await setField(wrapper, "Grade", "A");
+      const recordedGrade = level === "A_LEVEL" ? "U" : "F";
+      expect(wrapper.get('[data-label="Grade"]').text()).toContain(recordedGrade);
+      await setField(wrapper, "Grade", recordedGrade);
       if (level === "A_LEVEL") await setField(wrapper, "Principal subject", true);
       await clickButton(wrapper, "Save");
       expect(context.request).toHaveBeenCalledWith(
@@ -754,7 +830,7 @@ describe("Applicant workspace public actions", () => {
             results: [
               {
                 subjectId: level === "O_LEVEL" ? "maths" : "physics",
-                grade: "A",
+                grade: recordedGrade,
                 principalSubject: level === "A_LEVEL",
               },
             ],
@@ -1238,4 +1314,77 @@ describe("Applicant payment and profile readiness", () => {
     expect(wrapper.text()).not.toContain("Upload the required identity evidence to continue");
     expect(context.request.mock.calls.some(([path]) => path.includes("prefill"))).toBe(false);
   });
+});
+
+describe("legacy employment evidence and applicant-visible declarations", () => {
+  it.each(["DRAFT", "SUBMITTED"])(
+    "shows only the employer's linked evidence in %s",
+    async (status) => {
+      workspace.application.status = status;
+      workspace.employmentHistory = [
+        recordCases[1]!.record,
+        { ...recordCases[1]!.record, id: "second", employerName: "Second employer" },
+      ];
+      workspace.documents.requirements = [
+        {
+          requirementCode: "EMPLOYMENT_RECORD_RECORD",
+          requirementName: "Work experience evidence",
+          state: "VERIFIED",
+          documentId: "proof",
+          fileName: "employer.pdf",
+          required: false,
+        },
+      ];
+      await render();
+      await section("Employment history");
+      if (status === "DRAFT") {
+        const proof = wrapper
+          .findAllComponents(EvidenceUploader)
+          .filter((child) => child.props("label") === "Work experience document");
+        expect(proof).toHaveLength(1);
+        expect(proof[0]!.props("documentTypeCode")).toBe("EMPLOYMENT_RECORD_RECORD");
+        expect(proof[0]!.props("existingDocumentId")).toBe("proof");
+        const previous = context.request.mock.calls.filter(([path]) =>
+          path.endsWith("/workspace"),
+        ).length;
+        proof[0]!.vm.$emit("uploaded", { id: "new-proof" });
+        await flushPromises();
+        expect(
+          context.request.mock.calls.filter(([path]) => path.endsWith("/workspace")).length,
+        ).toBeGreaterThan(previous);
+      } else {
+        expect(wrapper.text()).toContain("employer.pdf · VERIFIED");
+        expect(wrapper.text()).not.toContain("Upload Work experience document");
+      }
+    },
+  );
+  it.each([true, false])("keeps own employment independent of dependency %s", async (member) => {
+    Object.assign(workspace.application, { ageAtApplication: 24, applicationDate: "2027-01-03" });
+    workspace.profile.staffSponsorship = {
+      staffMember: member,
+      staffDependant: !member,
+      employeeNumber: "UZ-015",
+      relationship: "Parent",
+    };
+    await render();
+    await section("Review and declaration");
+    expect(wrapper.text()).toContain("University staff member: " + (member ? "Yes" : "No"));
+    expect(wrapper.text()).toContain("Staff dependant: " + (!member ? "Yes" : "No"));
+    expect(wrapper.text()).toContain("UZ-015");
+    expect(wrapper.text()).toContain("Parent");
+    expect(wrapper.text()).toMatch(/Age on .*24/);
+  });
+  it.each(["VERIFIED", "REJECTED"])(
+    "shows the nominee's %s status to the applicant",
+    async (verificationStatus) => {
+      workspace.referees = [
+        { ...recordCases[2]!.record, invitationStatus: "SUBMITTED", verificationStatus },
+      ];
+      await render();
+      await section("Referees");
+      expect(wrapper.text()).toMatch(
+        verificationStatus === "VERIFIED" ? /Reference verified/ : /another referee/,
+      );
+    },
+  );
 });

@@ -13,6 +13,10 @@ import zw.ac.uz.emhare.academicsetup.integration.http.CoreIdentityHttpService;
 @SpringBootApplication(scanBasePackages = "zw.ac.uz.emhare")
 @ImportHttpServices(group = "student-records", types = StudentRecordsUsageHttpService.class)
 @ImportHttpServices(group = "assessment-results", types = AssessmentResultsUsageHttpService.class)
+@ImportHttpServices(
+    group = "admissions",
+    types =
+        zw.ac.uz.emhare.academicsetup.integration.http.AdmissionsIntakeReadinessHttpService.class)
 @ImportHttpServices(group = "core-identity", types = CoreIdentityHttpService.class)
 public class AcademicSetupServiceApplication {
 

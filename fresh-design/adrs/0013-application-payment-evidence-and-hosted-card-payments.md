@@ -33,6 +33,10 @@ Applicants need two application-fee paths: upload bank payment evidence for inde
 - Amounts are supplied in minor units. eMhare continues to use USD as base currency and never substitutes a rate of 1 for ZWG.
 - Provider return handling must validate the unique merchant trace and random per-attempt nonce, then perform an authoritative status check before payment confirmation.
 
+## Direct mobile-money collection (8 December 2026)
+
+The selected mobile-money provider is EcoCash Online Payments. Finance initiates a merchant charge against an existing application-fee reference and persists the unique correlator before contacting the provider. The applicant approves on their phone. An ambiguous response retains the attempt for authenticated status enquiry. The applicant can identify the wallet by name when choosing the mobile payment method. Finance enables supported transaction currencies and keeps merchant credentials server-side. [EcoCash Online Payments contract](https://developers.ecocash.co.zw/docs/online-payments)
+
 ## Reference Checks
 
 Reference checks were made on 2026-08-10 against the supplied Full Redirect document and the official iVeri developer and BackOffice guides. The official developer guide distinguishes Full Redirect from LiteBox and documents LiteBox as the contained merchant-site checkout. It also describes the hosted gateway address, server-side hash-token generation, four result URLs, merchant trace status queries, and test-to-live merchant activation.

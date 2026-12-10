@@ -513,6 +513,10 @@ async function exposeFixtureProgrammeThroughApplicationTypes(
       response,
       json: {
         ...configuration,
+        active: true,
+        readyForActivation: true,
+        readinessBlockers: [],
+        feePolicyStatus: "FEE_FREE",
         programmes: [
           ...configuration.programmes.filter(
             (programme: { programmeId: string }) => programme.programmeId !== fixture.programmeId,
@@ -637,29 +641,6 @@ test.describe("Academic Setup operational UI", () => {
         await route.fulfill({ json: intakeResponse("OPEN", 1) });
       });
       await page.route(
-        "**/api/admissions/application-types/*/route-configuration",
-        async (route) => {
-          if (route.request().method() !== "PUT") return route.continue();
-          openingRequests.push("configure routes and fees");
-          const request = route.request().postDataJSON();
-          await route.fulfill({
-            json: {
-              applicationTypeId: route.request().url().split("/").at(-2),
-              code: "UNDERGRAD",
-              name: "Undergraduate",
-              active: true,
-              readyForActivation: true,
-              readinessBlockers: [],
-              programmes: request.programmes,
-              sections: request.sections,
-              documents: request.documents,
-              feePolicyStatus: "FEE_STRUCTURE",
-              version: 1,
-            },
-          });
-        },
-      );
-      await page.route(
         `**/api/admissions/intakes/${createdIntakeId}/programme-quotas`,
         async (route) => {
           openingRequests.push("configure Programme quotas");
@@ -674,7 +655,6 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
       expect(openingRequests).toEqual([
         "create intake",
-        "configure routes and fees",
         "configure Programme quotas",
         "open intake",
       ]);

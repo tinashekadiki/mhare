@@ -556,7 +556,7 @@ public class AdmissionsRollingWorkflowService {
 
   private Application application(UUID id) {
     return applicationRepository
-        .findById(id)
+        .lockActiveApplication(id)
         .orElseThrow(() -> new IllegalArgumentException("Application not found."));
   }
 

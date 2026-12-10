@@ -23,6 +23,7 @@ public final class ApplicantApplicationWorkspaceViews {
       ApplicantProfile profile,
       List<ApplicationSectionSummary> sections,
       List<NextOfKinSummary> nextOfKin,
+      List<SchoolAttendanceSummary> schoolsAttended,
       List<EmploymentHistorySummary> employmentHistory,
       List<RefereeSummary> referees,
       PriorUzDeclarationSummary priorUzDeclaration,
@@ -113,6 +114,25 @@ public final class ApplicantApplicationWorkspaceViews {
     }
   }
 
+  public record SchoolAttendanceSummary(
+      UUID id,
+      String schoolName,
+      String countryCode,
+      LocalDate startedOn,
+      LocalDate endedOn,
+      long version) {
+    public static SchoolAttendanceSummary from(
+        zw.ac.uz.emhare.admissions.domain.model.ApplicantSchoolAttendance school) {
+      return new SchoolAttendanceSummary(
+          school.getId(),
+          school.getSchoolName(),
+          school.getCountryCode(),
+          school.getStartedOn(),
+          school.getEndedOn(),
+          school.getVersion());
+    }
+  }
+
   public record EmploymentHistorySummary(
       UUID id,
       String employerName,
@@ -145,21 +165,29 @@ public final class ApplicantApplicationWorkspaceViews {
       String relationshipToApplicant,
       String email,
       String phoneNumber,
+      String workPhoneNumber,
+      String postalAddress,
       String verificationStatus,
       UUID referenceDocumentId,
       String rejectionReason,
       String invitationStatus,
+      boolean countsTowardsRequirement,
       Instant invitedAt,
       String referenceRelationshipToApplicant,
       Integer yearsKnown,
       String recommendation,
       String referenceComments,
       Instant referenceSubmittedAt,
+      UUID invitationId,
+      Long invitationVersion,
+      Instant reviewedAt,
+      UUID reviewedByUserId,
       long version) {
     static RefereeSummary from(
         ApplicationRefereeNomination nomination,
         ApplicantRefereeInvitation invitation,
-        boolean includeConfidentialResponse) {
+        boolean includeConfidentialResponse,
+        Instant viewedAt) {
       ApplicantReferee value = nomination.getReferee();
       boolean submittedResponseVisible =
           includeConfidentialResponse
@@ -175,16 +203,25 @@ public final class ApplicantApplicationWorkspaceViews {
           nomination.getRelationshipToApplicant(),
           value.getEmail(),
           value.getPhoneNumber(),
-          value.getVerificationStatus().name(),
-          value.getReferenceDocumentId(),
-          value.getRejectionReason(),
-          invitation == null ? "NOT_SENT" : invitation.getStatus().name(),
+          value.getWorkPhoneNumber(),
+          value.getPostalAddress(),
+          invitation == null ? "PENDING" : invitation.getReviewDecision().name(),
+          submittedResponseVisible ? invitation.getLetterDocumentId() : null,
+          includeConfidentialResponse && invitation != null ? invitation.getReviewNote() : null,
+          invitation == null ? "NOT_SENT" : invitation.statusAt(viewedAt).name(),
+          invitation != null && invitation.countsTowardsRequirement(),
           invitation == null ? null : invitation.getSentAt(),
           submittedResponseVisible ? invitation.getRelationshipToApplicant() : null,
           submittedResponseVisible ? invitation.getYearsKnown() : null,
           submittedResponseVisible ? invitation.getRecommendation().name() : null,
           submittedResponseVisible ? invitation.getComments() : null,
           invitation == null ? null : invitation.getSubmittedAt(),
+          includeConfidentialResponse && invitation != null ? invitation.getId() : null,
+          includeConfidentialResponse && invitation != null ? invitation.getVersion() : null,
+          invitation == null ? null : invitation.getReviewedAt(),
+          includeConfidentialResponse && invitation != null
+              ? invitation.getReviewedByUserId()
+              : null,
           value.getVersion());
     }
   }
@@ -216,6 +253,7 @@ public final class ApplicantApplicationWorkspaceViews {
       String grade,
       BigDecimal mark,
       BigDecimal points,
+      String pointsExclusionReason,
       Boolean principalSubject,
       String resultStatus,
       long version) {}

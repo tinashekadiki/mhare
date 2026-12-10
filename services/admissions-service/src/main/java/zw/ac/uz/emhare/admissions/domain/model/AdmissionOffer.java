@@ -329,6 +329,21 @@ public class AdmissionOffer extends AuditableEntity {
     withdrawalReason = reason.trim();
   }
 
+  public boolean withdrawWithApplication(UUID actor, String reason) {
+    if (status == OfferStatus.CONVERTED || conversionRequestedAt != null)
+      throw new IllegalStateException(
+          "Registry must reconcile student conversion before withdrawal can be recorded.");
+    if (status == OfferStatus.WITHDRAWN
+        || status == OfferStatus.DECLINED
+        || status == OfferStatus.EXPIRED) return false;
+    if (status == OfferStatus.ACCEPTED) {
+      status = OfferStatus.WITHDRAWN;
+      withdrawnByUserId = actor;
+      withdrawalReason = reason;
+    } else withdraw(actor, reason);
+    return true;
+  }
+
   public void expire(Instant now, String reason) {
     requireStatus(OfferStatus.SENT, "Only a sent offer can expire.");
     if (!now.isAfter(acceptanceDeadline)) {

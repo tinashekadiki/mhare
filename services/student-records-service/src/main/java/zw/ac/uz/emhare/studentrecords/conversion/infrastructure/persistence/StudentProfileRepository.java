@@ -15,6 +15,12 @@ import zw.ac.uz.emhare.studentrecords.registration.domain.model.*;
  * @author Tinashe K
  */
 public interface StudentProfileRepository extends JpaRepository<StudentProfile, UUID> {
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query(
+      "select s from StudentProfile s where s.studentNumber=:number and s.deletedAt is null")
+  Optional<StudentProfile> lockByStudentNumber(
+      @org.springframework.data.repository.query.Param("number") String number);
+
   Optional<StudentProfile> findBySourceOfferIdAndDeletedAtIsNull(UUID sourceOfferId);
 
   Optional<StudentProfile> findByIdAndDeletedAtIsNull(UUID id);

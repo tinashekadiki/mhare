@@ -47,10 +47,12 @@ public class AdmissionsSelectionOfferController {
     this.coreIdentityClient = coreIdentityClient;
   }
 
-  @RequiresPermission(
-      value = "ADMISSIONS_SETUP_MANAGE",
-      name = "Manage admissions setup",
-      risk = PermissionRisk.ELEVATED)
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_SETUP_MANAGE', 'PERM_ACADEMIC_SETUP_INTAKE_OPEN')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions({
+    "ADMISSIONS_SETUP_MANAGE",
+    "ACADEMIC_SETUP_INTAKE_OPEN"
+  })
   @GetMapping("/application-types")
   public List<ApplicationTypeSummary> applicationTypes() {
     return workflowService.listApplicationTypes();
@@ -111,6 +113,7 @@ public class AdmissionsSelectionOfferController {
   public AdmissionRequirementSetSummary createRequirementSet(
       @Valid @RequestBody CreateAdmissionRequirementSetRequest request) {
     return workflowService.createRequirementSet(
+        request.criteriaSourceId(),
         request.programmeId(),
         request.applicationTypeId(),
         request.intakeId(),
@@ -216,7 +219,12 @@ public class AdmissionsSelectionOfferController {
     return workflowService.listApplicantOffers(currentUser(authentication).user().id());
   }
 
-  @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
+  @org.springframework.security.access.prepost.PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW','PERM_ADMISSIONS_OFFER_MANAGE')")
+  @zw.ac.uz.emhare.common.security.permission.DeclaresPermissions({
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_OFFER_MANAGE"
+  })
   @PostMapping("/offers/{offerId}/conditions/{conditionId}/resolve")
   public AdmissionOfferSummary resolveOfferCondition(
       Authentication authentication,

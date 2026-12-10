@@ -37,6 +37,7 @@ public class GeneratedDocument extends AuditableEntity {
   private static final int MAXIMUM_GENERATION_ATTEMPTS = 10;
 
   public enum DocumentType {
+    APPLICATION_FEE_RECEIPT,
     RESULT_SLIP,
     OFFER_LETTER,
     STUDENT_ID_CARD,
@@ -89,6 +90,17 @@ public class GeneratedDocument extends AuditableEntity {
   @Enumerated(EnumType.STRING)
   @Column(name = "document_type", nullable = false, length = 40)
   private DocumentType documentType;
+
+  @Column(name = "source_finance_receipt_id")
+  private UUID sourceFinanceReceiptId;
+
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "application_fee_receipt_snapshot", columnDefinition = "jsonb")
+  private zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested receiptSnapshot;
+
+  public zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested getReceiptSnapshot() {
+    return receiptSnapshot;
+  }
 
   @Column(name = "student_id")
   private UUID studentId;
@@ -228,6 +240,20 @@ public class GeneratedDocument extends AuditableEntity {
   private String lastFailureReason;
 
   protected GeneratedDocument() {}
+
+  public GeneratedDocument(
+      zw.ac.uz.emhare.common.messaging.ApplicationFeeReceiptRequested receipt, Instant now) {
+    this.documentType = DocumentType.APPLICATION_FEE_RECEIPT;
+    this.documentNumber = receipt.receiptNumber();
+    this.ownerUserId = receipt.ownerUserId();
+    this.sourceFinanceReceiptId = receipt.receiptId();
+    this.receiptSnapshot = receipt;
+    this.templateCode = "APPLICATION-FEE-RECEIPT";
+    this.templateVersion = 1;
+    this.status = Status.REQUESTED;
+    this.requestedAt = now;
+    this.nextGenerationAttemptAt = now;
+  }
 
   public GeneratedDocument(ProgressionDecisionProjection progressionDecision, Instant requestedAt) {
     this.documentNumber = "RSLIP-" + progressionDecision.getDecisionNumber();
@@ -430,6 +456,12 @@ public class GeneratedDocument extends AuditableEntity {
   }
 
   public String storageKey() {
+    if (documentType == DocumentType.APPLICATION_FEE_RECEIPT)
+      return "official-application-receipts/"
+          + sourceFinanceReceiptId
+          + "/"
+          + documentNumber
+          + ".pdf";
     if (documentType == DocumentType.OFFER_LETTER) {
       return "official-offers/"
           + offerLetter.getApplicationNumber()

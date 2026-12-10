@@ -47,6 +47,7 @@ public class ApplicationRouteConfigurationService {
   private final ApplicationTypeSectionRepository sectionRepository;
   private final ApplicationTypeDocumentRequirementRepository documentRepository;
   private final ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository;
+  private final ApplicationRouteFeeReadiness feeReadiness;
   private final Clock clock;
 
   public ApplicationRouteConfigurationService(
@@ -55,7 +56,9 @@ public class ApplicationRouteConfigurationService {
       ApplicationTypeSectionRepository sectionRepository,
       ApplicationTypeDocumentRequirementRepository documentRepository,
       ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository,
+      ApplicationRouteFeeReadiness feeReadiness,
       Clock clock) {
+    this.feeReadiness = feeReadiness;
     this.applicationTypeRepository = applicationTypeRepository;
     this.mappingRepository = mappingRepository;
     this.sectionRepository = sectionRepository;
@@ -66,7 +69,10 @@ public class ApplicationRouteConfigurationService {
 
   @Transactional
   public ApplicationRouteConfigurationSummary configure(
-      UUID applicationTypeId, UUID actorUserId, ConfigureApplicationRouteRequest request) {
+      UUID applicationTypeId,
+      UUID actorUserId,
+      ConfigureApplicationRouteRequest request,
+      String authorization) {
     ApplicationType applicationType =
         applicationTypeRepository
             .findById(applicationTypeId)
@@ -100,11 +106,27 @@ public class ApplicationRouteConfigurationService {
         applicationType.recordFeeFreeDecision(
             actorUserId, request.feeFreeReason(), clock.instant());
       }
+      if (request.referenceLetterRequired() != null) {
+        applicationType.setReferenceLetterRequired(request.referenceLetterRequired());
+      }
       List<String> blockers = readinessBlockers(applicationType);
       if (request.activate() && !blockers.isEmpty()) {
         throw new IllegalStateException(
             "Application route is not ready for activation: " + String.join("; ", blockers));
       }
+      if (request.activate() && "FEE_STRUCTURE".equals(applicationType.getFeePolicyStatus())) {
+        var programmes =
+            request.programmes().stream()
+                .map(ConfigureApplicationRouteRequest.ProgrammeMappingInput::programmeId)
+                .collect(Collectors.toSet());
+        feeReadiness.requirePricedRoute(
+            applicationType.getCode(),
+            applicationType.getFinanceFeeStructureId(),
+            programmes,
+            clock.instant(),
+            authorization);
+      }
+      if (request.researchOnly() != null) applicationType.setResearchOnly(request.researchOnly());
       applicationType.setActive(request.activate());
       applicationTypeRepository.saveAndFlush(applicationType);
       return summary(applicationType, blockers);
@@ -271,6 +293,16 @@ public class ApplicationRouteConfigurationService {
             .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc(
                 applicationType.getId());
     validateRouteEvidence(applicationType.getCode(), sections, blockers);
+    if (applicationType.isReferenceLetterRequired()
+        && sections.stream()
+            .noneMatch(
+                section ->
+                    "REFEREES".equals(section.getSectionCode())
+                        && section.isRequired()
+                        && section.getMinimumRecords() > 0)) {
+      blockers.add(
+          "configure at least one required referee before requiring a confidential letter");
+    }
     if (documentRepository
         .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAscRequirementCodeAsc(
             applicationType.getId())
@@ -289,37 +321,32 @@ public class ApplicationRouteConfigurationService {
     Map<String, ApplicationTypeSection> byCode =
         sections.stream()
             .collect(Collectors.toMap(ApplicationTypeSection::getSectionCode, Function.identity()));
-    for (String common :
-        List.of(
-            "PERSONAL_DETAILS",
-            "NEXT_OF_KIN",
-            "QUALIFICATIONS",
-            "PROGRAMME_CHOICES",
-            "PAYMENT",
-            "REVIEW_DECLARATION")) {
-      if (!isRequired(byCode.get(common))) blockers.add(common + " must be a required section");
+    for (String code : mandatorySectionCodes(routeCode)) {
+      if (!isRequired(byCode.get(code))) blockers.add(code + " must be a required section");
     }
-    int referenceThreshold =
-        switch (routeCode) {
-          case "POSTGRAD" -> 2;
-          case "MBA", "EDUCATION" -> 3;
-          default -> 0;
-        };
-    if (referenceThreshold > 0) {
-      ApplicationTypeSection referees = byCode.get("REFEREES");
-      if (!isRequired(referees) || referees.getMinimumRecords() != referenceThreshold) {
-        blockers.add(
-            "REFEREES must require exactly " + referenceThreshold + " completed responses");
-      }
-      if (!isRequired(byCode.get("EMPLOYMENT_HISTORY")))
-        blockers.add("EMPLOYMENT_HISTORY must be required");
+    Integer threshold = ApplicationSectionTemplate.fixedReferenceCount(routeCode);
+    if (threshold != null
+        && (byCode.get("REFEREES") == null
+            || byCode.get("REFEREES").getMinimumRecords() != threshold)) {
+      blockers.add("REFEREES must require exactly " + threshold + " completed responses");
     }
-    if ("MBA".equals(routeCode)) {
-      if (!isRequired(byCode.get("PRIOR_UZ_STUDY")))
-        blockers.add("PRIOR_UZ_STUDY must be required");
-      if (!isRequired(byCode.get("PROFESSIONAL_ACHIEVEMENTS")))
-        blockers.add("PROFESSIONAL_ACHIEVEMENTS must be required");
-    }
+  }
+
+  private static List<String> mandatorySectionCodes(String routeCode) {
+    List<String> codes =
+        new ArrayList<>(
+            List.of(
+                "PERSONAL_DETAILS",
+                "NEXT_OF_KIN",
+                "QUALIFICATIONS",
+                "PROGRAMME_CHOICES",
+                "PAYMENT",
+                "REVIEW_DECLARATION"));
+    if (ApplicationSectionTemplate.fixedReferenceCount(routeCode) != null)
+      codes.addAll(List.of("EMPLOYMENT_HISTORY", "REFEREES"));
+    if ("MBA".equals(routeCode))
+      codes.addAll(List.of("PRIOR_UZ_STUDY", "PROFESSIONAL_ACHIEVEMENTS"));
+    return List.copyOf(codes);
   }
 
   private ApplicationRouteConfigurationSummary summary(
@@ -352,8 +379,12 @@ public class ApplicationRouteConfigurationService {
         applicationType.getCode(),
         applicationType.getName(),
         applicationType.isActive(),
+        applicationType.isResearchOnly(),
+        applicationType.isReferenceLetterRequired(),
         blockers.isEmpty(),
         blockers,
+        mandatorySectionCodes(applicationType.getCode()),
+        ApplicationSectionTemplate.fixedReferenceCount(applicationType.getCode()),
         mappings.size(),
         mappings.stream()
             .map(
@@ -373,6 +404,25 @@ public class ApplicationRouteConfigurationService {
                         section.isRepeatable(),
                         section.getMinimumRecords(),
                         section.getSortOrder()))
+            .toList(),
+        ApplicationSectionTemplate.defaults(applicationType).stream()
+            .filter(
+                template ->
+                    sections.stream()
+                        .noneMatch(section -> section.getSectionCode().equals(template.code())))
+            .filter(
+                template ->
+                    mandatorySectionCodes(applicationType.getCode()).contains(template.code())
+                        || sections.isEmpty())
+            .map(
+                template ->
+                    new ApplicationStartOptionsSummary.ApplicationSectionOption(
+                        template.code(),
+                        template.name(),
+                        template.required(),
+                        template.repeatable(),
+                        template.minimumRecords(),
+                        template.sortOrder()))
             .toList(),
         (int) documents.stream().filter(ApplicationTypeDocumentRequirement::isRequired).count(),
         documents.stream()

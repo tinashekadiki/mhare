@@ -5,6 +5,7 @@ import {
   type APIRequestContext,
   type Page,
 } from "@playwright/test";
+import { UatIdentityKit, uatPassword } from "./support/postgrad-uat-fixtures";
 
 const keycloakBaseUrl = process.env.KEYCLOAK_URL ?? "http://localhost:8099";
 const keycloakRealm = process.env.KEYCLOAK_REALM ?? "emhare";
@@ -151,39 +152,9 @@ async function ensureApplicantUser(username: string) {
   await adminRequest.dispose();
 }
 
-async function ensureOperationalUser(username: string, roleName: string, lastName: string) {
-  const adminRequest = await createKeycloakAdminRequestContext();
-  const createResponse = await adminRequest.post(
-    `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users`,
-    {
-      data: {
-        username,
-        email: username,
-        firstName: "Codex",
-        lastName,
-        enabled: true,
-        emailVerified: true,
-        credentials: [
-          {
-            type: "password",
-            value: testPassword,
-            temporary: false,
-          },
-        ],
-      },
-    },
-  );
-  expect([201, 409]).toContain(createResponse.status());
-
-  const userId = await findKeycloakUserId(adminRequest, username);
-  await resetKeycloakPassword(adminRequest, userId);
-  await assignRealmRole(adminRequest, userId, roleName);
-  await adminRequest.dispose();
-}
-
-async function loginWithKeycloak(page: Page, username: string) {
+async function loginWithKeycloak(page: Page, username: string, password = testPassword) {
   await page.getByLabel(/email|username/i).fill(username);
-  await page.getByRole("textbox", { name: "Password" }).fill(testPassword);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
   await page.getByRole("button", { name: /sign in|log in/i }).click();
 }
 
@@ -259,31 +230,71 @@ test.describe("Core Identity authentication and RBAC", () => {
   test("shows only the operational sections granted to a finance officer", async ({
     page,
   }, testInfo) => {
-    const username = `codex.finance.${testInfo.project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}@example.test`;
-    await ensureOperationalUser(username, "finance-officer", "Finance");
-
-    await page.goto("/operations");
-    await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/, {
-      timeout: 15_000,
-    });
-    await loginWithKeycloak(page, username);
-
-    await expect(page).toHaveURL(/\/operations$/, { timeout: 15_000 });
-    if (testInfo.project.name.includes("mobile")) {
-      await page.getByRole("button", { name: "Open sidebar" }).first().click();
+    test.setTimeout(60_000);
+    const identities = await new UatIdentityKit().open();
+    try {
+      const officer = await identities.createUser("finance", "finance-officer");
+      const officerApi = await identities.apiFor(officer);
+      await officerApi.dispose();
+      const admin = await identities.systemAdministrator();
+      const authorizationUrl = "/api/core/authorization";
+      const roles = await admin.get(`${authorizationUrl}/roles`);
+      expect(roles.ok()).toBeTruthy();
+      const financeBundle = (await roles.json()).find(
+        (role: { code: string }) => role.code === "FINANCE_OFFICER",
+      );
+      expect(financeBundle).toBeTruthy();
+      const assignment = await admin.post(`${authorizationUrl}/assignments`, {
+        data: {
+          principalType: "USER",
+          principalReference: officer.coreId,
+          roleBundleId: financeBundle.id,
+          versionPolicy: "FLOATING",
+          scopeBindings: { institution: "INSTITUTION" },
+          endsAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+        },
+      });
+      expect(assignment.status(), await assignment.text()).toBe(201);
+      const assignmentId = (await assignment.json()).id;
+      const approvals = await admin.get(`${authorizationUrl}/approvals`);
+      expect(approvals.ok()).toBeTruthy();
+      const pending = (await approvals.json()).find(
+        (approval: { targetType: string; targetId: string }) =>
+          approval.targetType === "ASSIGNMENT" && approval.targetId === assignmentId,
+      );
+      expect(pending).toBeTruthy();
+      const decision = await admin.post(`${authorizationUrl}/approvals/${pending.id}/decision`, {
+        data: { approved: true, comment: "Time-limited Finance navigation acceptance test." },
+      });
+      expect(decision.ok(), await decision.text()).toBeTruthy();
+      await page.goto("/operations");
+      await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/);
+      await loginWithKeycloak(page, officer.username, uatPassword);
+      await expect(page).toHaveURL(/\/operations$/, { timeout: 15_000 });
+      if (testInfo.project.name.includes("mobile")) {
+        await page.getByRole("button", { name: "Open sidebar" }).first().click();
+      }
+      await expect(page.getByRole("button", { name: "Finance", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Finance", exact: true }).click();
+      await expect(
+        page.getByRole("link", { name: "Application fee payments", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Admissions", exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Core and Identity", exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Academic Setup", exact: true })).toHaveCount(
+        0,
+      );
+      await expect(
+        page.getByRole("button", {
+          name: "Teaching and Assessment",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+    } finally {
+      await identities.close();
     }
-    await expect(page.getByRole("button", { name: "Finance", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Admissions", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Core and Identity", exact: true })).toHaveCount(
-      0,
-    );
-    await expect(page.getByRole("button", { name: "Academic Setup", exact: true })).toHaveCount(0);
-    await expect(
-      page.getByRole("button", {
-        name: "Teaching and Assessment",
-        exact: true,
-      }),
-    ).toHaveCount(0);
   });
 
   test("redirects applicant identities out of the administration portal", async ({
@@ -364,8 +375,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     const projectSuffix = testInfo.project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
     const administratorUsername = `codex.provisioning-admin.${projectSuffix}@example.test`;
     const uniqueSuffix = `${projectSuffix}-${Date.now()}`;
-    const provisionedUsername = `codex.provisioned.${uniqueSuffix}`;
-    const provisionedEmail = `${provisionedUsername}@example.test`;
+    const provisionedEmail = `codex.provisioned.${uniqueSuffix}@example.test`;
     await ensureSystemAdminUser(administratorUsername);
 
     const keycloakAdminRequest = await createKeycloakAdminRequestContext();
@@ -389,7 +399,6 @@ test.describe("Core Identity authentication and RBAC", () => {
       const userDrawer = page.getByRole("region", {
         name: "Provision user access",
       });
-      await userDrawer.getByLabel("Username").fill(provisionedUsername);
       await userDrawer.getByLabel("Email").fill(provisionedEmail);
       await userDrawer.getByLabel("Display name").fill("Provisioning Contract Test");
       await userDrawer.getByRole("button", { name: "Continue to access" }).click();
@@ -412,7 +421,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       expect(provisionedAccess.keycloakIdentityCreated).toBe(true);
       expect(provisionedAccess.temporaryPassword).toHaveLength(20);
       expect(provisionedAccess.user.status).toBe("ACTIVE");
-      expect(provisionedAccess.user.username).toBe(provisionedUsername);
+      expect(provisionedAccess.user.username).toBe(provisionedEmail);
       expect(provisionedAccess.user.email).toBe(provisionedEmail);
 
       await expect(page.getByRole("heading", { name: "User provisioned" })).toBeVisible();
@@ -754,17 +763,16 @@ test.describe("Core Identity authentication and RBAC", () => {
       expect(settledDrawerBounds?.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     }
     await expect(page.getByRole("heading", { name: "Provision user access" })).toBeVisible();
-    const usernameInput = userDrawer.getByLabel("Username");
-    await expect(usernameInput).toBeVisible();
+    const emailInput = userDrawer.getByLabel("Email", { exact: true });
+    await expect(emailInput).toBeVisible();
     await expect(userDrawer.getByText("Keycloak account included")).toBeVisible();
 
     const drawerBounds = await userDrawer.boundingBox();
-    const usernameBounds = await usernameInput.boundingBox();
+    const emailBounds = await emailInput.boundingBox();
     expect(drawerBounds).not.toBeNull();
-    expect(usernameBounds).not.toBeNull();
-    expect(usernameBounds!.width).toBeGreaterThan(drawerBounds!.width * 0.35);
+    expect(emailBounds).not.toBeNull();
+    expect(emailBounds!.width).toBeGreaterThan(drawerBounds!.width * 0.35);
 
-    await usernameInput.fill("access.workflow.test");
     await userDrawer.getByLabel("Email").fill("access.workflow.test@example.test");
     await userDrawer.getByLabel("Display name").fill("Access Workflow Test");
     await userDrawer.getByRole("button", { name: "Continue to access" }).click();
@@ -789,37 +797,17 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.getByRole("tab", { name: /Permissions/ }).click();
     await expect(page.getByText("Manage users").first()).toBeVisible();
     await page.getByRole("tab", { name: /Roles/ }).click();
-    await page.getByRole("button", { name: "Create role" }).click();
-    const roleDrawer = page.getByRole("dialog");
-    await expect(roleDrawer).toBeVisible();
-    if (testInfo.project.name === "chromium-mobile") {
-      await expect.poll(async () => (await roleDrawer.boundingBox())?.x).toBeLessThanOrEqual(1);
-    }
-    await expect(page.getByRole("heading", { name: "Create role" })).toBeVisible();
-    await roleDrawer.getByRole("button", { name: "Cancel" }).click();
-
+    await expect(page.getByText("Roles are managed in Roles and access")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create role" })).toHaveCount(0);
     await page.getByRole("tab", { name: /User assignments/ }).click();
-    await page.getByRole("button", { name: "Assign role" }).click();
-    const assignmentDrawer = page.getByRole("dialog");
-    const assignmentRole = assignmentDrawer.getByLabel("Role");
-    const academicUnit = assignmentDrawer.getByLabel("Academic unit");
-    await expect(assignmentRole).toBeVisible();
-    await expect(assignmentRole).toContainText("Select role");
-    expect((await assignmentRole.boundingBox())?.height).toBeGreaterThanOrEqual(32);
-    await expect(academicUnit).toBeVisible();
-    await expect(academicUnit).toContainText("Search by unit code or name");
-    await expect(academicUnit).toBeEnabled();
-    await academicUnit.click();
-    await expect(page.getByRole("option").first()).toBeVisible();
-    await page.keyboard.press("Escape");
-    await assignmentRole.click();
-    await page.getByRole("option", { name: "System Admin" }).click();
-    await expect(academicUnit).toBeDisabled();
-    await expect(
-      assignmentDrawer.getByText("This system role applies institution-wide."),
-    ).toBeVisible();
-    await assignmentDrawer.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("button", { name: "Assign role" })).toHaveCount(0);
 
+    await page.goto("/operations/authorization");
+    await page.getByRole("button", { name: "Create role bundle" }).click();
+    const roleDrawer = page.getByRole("region", { name: "Create role bundle" });
+    await expect(roleDrawer.getByLabel("Role code")).toBeVisible();
+    await roleDrawer.getByRole("button", { name: "Cancel" }).click();
+    await page.goto("/operations/core");
     await page.getByRole("button", { name: "Workflow Tasks" }).click();
     await expect(page.getByRole("heading", { name: "Workflow tasks" })).toBeVisible();
     await expect(page.getByText("Governed operational queue")).toBeVisible();
@@ -2583,6 +2571,17 @@ test.describe("Core Identity authentication and RBAC", () => {
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     const applicationId = "2fe27a8a-af58-4a08-93d8-d816823bc1f9";
+    await page.route(
+      `**/api/admissions/applications/${applicationId}/choice-changes/review`,
+      (route) =>
+        route.fulfill({
+          json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
+        }),
+    );
+    await page.route(
+      `**/api/admissions/applications/${applicationId}/decision-corrections`,
+      (route) => route.fulfill({ json: [] }),
+    );
     const documentId = "6c33eb11-8a23-448c-819e-ec2aa4b4511f";
     const offerId = "76c0b172-499f-4057-a016-d31f03f6046d";
     const offerDocumentVersionId = "ba64a439-79ad-41d2-83ba-091cd5cd30d0";

@@ -33,7 +33,7 @@ public class StudentConversionRequest extends AuditableEntity {
   @Column(name = "source_offer_id", nullable = false)
   private UUID sourceOfferId;
 
-  @OneToOne(fetch = FetchType.LAZY, optional = false)
+  @jakarta.persistence.ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "student_id", nullable = false)
   private StudentProfile student;
 
@@ -119,7 +119,13 @@ public class StudentConversionRequest extends AuditableEntity {
   public void complete(Instant now) {
     if (!canComplete())
       throw new IllegalStateException("Both provisioning operations must complete first.");
-    student.activate(now);
+    if (sourceOfferId.equals(student.getSourceOfferId())) student.activate(now);
+    else if (student.getStatus() == StudentStatus.GRADUATED
+        || student.getStatus() == StudentStatus.INACTIVE)
+      student.applyStatusChange(
+          StudentStatus.ACTIVE, now.atZone(java.time.ZoneOffset.UTC).toLocalDate(), null);
+    else if (!student.isActive())
+      throw new IllegalStateException("Registry must resolve the returning student's status.");
     programmeEnrolment.activate(now);
     status = StudentConversionStatus.COMPLETED;
     completedAt = now;

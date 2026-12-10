@@ -121,7 +121,8 @@ public final class AcademicSetupResponses {
       LocalDate commencementDate,
       CalendarStatus status,
       int maximumProgrammeChoices,
-      List<AdmissionsProgrammeOption> programmes) {}
+      List<AdmissionsProgrammeOption> programmes,
+      List<zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates> programmeOfferDates) {}
 
   public record AdmissionsProgrammeOption(
       UUID programmeId,

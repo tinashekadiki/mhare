@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { availableProgrammeCode } from "./support/fixture-programme-codes";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -50,6 +51,7 @@ type ApplicantFixture = {
 };
 
 type ApplicantFixtureOptions = {
+  referenceLetterRequired?: boolean;
   route?: "UNDERGRAD" | "POSTGRAD" | "MBA" | "EDUCATION";
   minimumProgrammeChoices?: number;
 };
@@ -278,7 +280,7 @@ async function createFixture(options: ApplicantFixtureOptions = {}): Promise<App
     ).trim(),
     calendarYear,
     codeSuffix,
-    programmeCode: `${programmeCodePrefix}${codeSuffix.slice(0, 5 - programmeCodePrefix.length)}`,
+    programmeCode: "",
     intakeName: `Browser E2E Intake ${codeSuffix}`,
     applicationTypeName: `${applicationTypeName} ${codeSuffix}`,
     firstRefereeEmail: `referee-one-${codeSuffix.toLowerCase()}@example.test`,
@@ -287,7 +289,7 @@ async function createFixture(options: ApplicantFixtureOptions = {}): Promise<App
   };
   const year = calendarYear;
   const uniqueSortOrder = Number.parseInt(codeSuffix.slice(0, 7), 16);
-  executeSql(
+  fixture.programmeCode = executeSql(
     "emhare_academic_setup",
     `
 BEGIN;
@@ -305,16 +307,19 @@ VALUES (gen_random_uuid(), '${fixture.intakeId}', '${fixture.programmeLevelId}',
 UPDATE intakes SET status = 'OPEN', updated_at = now(), version = 1 WHERE id = '${fixture.intakeId}';
 INSERT INTO modules (id, owning_academic_unit_id, code, name, description, credit_value, academic_level, status, created_at, updated_at, version)
 VALUES ('${fixture.moduleId}', '${fixture.academicUnitLeafId}', 'BCS_${codeSuffix}', 'Programming Fundamentals', 'Browser fixture Module.', 12.00, 1, 'ACTIVE', now(), now(), 0);
+LOCK TABLE programmes IN SHARE ROW EXCLUSIVE MODE;
 INSERT INTO programmes (id, owning_academic_unit_id, programme_type_id, programme_level_id, code, name, award_name, minimum_duration_periods, maximum_duration_periods, status, created_at, updated_at, version)
-VALUES ('${fixture.programmeId}', '${fixture.academicUnitLeafId}', '${fixture.programmeTypeId}', '${fixture.programmeLevelId}', '${fixture.programmeCode}', '${programmeName}', '${isPostgraduateProgramme ? programmeName : "Bachelor of Science Honours Degree"}', ${isPostgraduateProgramme ? 4 : 8}, ${isPostgraduateProgramme ? 6 : 12}, 'ACTIVE', now(), now(), 0);
+VALUES ('${fixture.programmeId}', '${fixture.academicUnitLeafId}', '${fixture.programmeTypeId}', '${fixture.programmeLevelId}', ${availableProgrammeCode(programmeCodePrefix, codeSuffix)}, '${programmeName}', '${isPostgraduateProgramme ? programmeName : "Bachelor of Science Honours Degree"}', ${isPostgraduateProgramme ? 4 : 8}, ${isPostgraduateProgramme ? 6 : 12}, 'ACTIVE', now(), now(), 0);
 INSERT INTO programme_versions (id, programme_id, version_code, effective_from, status, created_at, updated_at, version)
 VALUES ('${fixture.programmeVersionId}', '${fixture.programmeId}', '${year}.1', CURRENT_DATE - 1, 'DRAFT', now(), now(), 0);
 INSERT INTO curriculum_modules (id, programme_version_id, module_id, period_number, module_type, credit_value, minimum_mark_required, sort_order, created_at, updated_at, version)
 VALUES ('${fixture.curriculumModuleId}', '${fixture.programmeVersionId}', '${fixture.moduleId}', 1, 'COMPULSORY', 12.00, 50.00, 1, now(), now(), 0);
 UPDATE programme_versions SET status = 'APPROVED', approved_by_user_id = '${userId}', approved_at = now(), version = 1 WHERE id = '${fixture.programmeVersionId}';
+SELECT code FROM programmes WHERE id = '${fixture.programmeId}';
 COMMIT;
 `,
-  );
+    true,
+  ).trim();
   executeSql(
     "emhare_finance",
     `
@@ -370,13 +375,13 @@ COMMIT;
     "emhare_admissions",
     `
 INSERT INTO application_types (
-  id, code, name, requires_employment_history, requires_referees, is_active,
+  id, code, name, requires_employment_history, requires_referees, reference_letter_required, is_active,
   finance_fee_structure_id, finance_fee_structure_code, finance_fee_structure_name,
   fee_policy_status, fee_policy_decided_by_user_id, fee_policy_decided_at,
   created_at, updated_at, version)
 VALUES (
   '${fixture.applicationTypeId}', '${admissionRoute}-E2E-${runId.slice(0, 8)}',
-  '${fixture.applicationTypeName}', ${requiresEmploymentHistory}, ${refereeMinimumRecords > 0}, true,
+  '${fixture.applicationTypeName}', ${requiresEmploymentHistory}, ${refereeMinimumRecords > 0}, ${options.referenceLetterRequired ?? false}, true,
   '${fixture.feeStructureId}', 'APP-STRUCT-${codeSuffix}', 'Application fee structure ${codeSuffix}',
   'FEE_STRUCTURE', '${userId}', now(), now(), now(), 0);
 INSERT INTO application_type_programme_mappings (
@@ -812,7 +817,7 @@ async function completeSchoolQualification(
   await expect(page.getByText(`Mathematics ${fixture.codeSuffix}`)).toBeVisible();
 }
 
-async function waitForReferenceInvitation(email: string) {
+async function waitForReferenceInvitation(email: string, previousResponseUrl?: string) {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const serializedNotification = executeSql(
@@ -838,7 +843,7 @@ LIMIT 1;
           /https?:\/\/[^\s<]+\/references\/[A-Za-z0-9_-]+/,
         )?.[0];
         if (!responseUrl) throw new Error(`Reference response URL was not rendered for ${email}.`);
-        return { ...notification, responseUrl };
+        if (responseUrl !== previousResponseUrl) return { ...notification, responseUrl };
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -846,7 +851,12 @@ LIMIT 1;
   throw new Error(`Reference invitation was not delivered to ${email} within 30 seconds.`);
 }
 
-async function submitConfidentialReference(page: Page, responseUrl: string, relationship: string) {
+async function submitConfidentialReference(
+  page: Page,
+  responseUrl: string,
+  relationship: string,
+  requiredLetter?: Buffer,
+) {
   await page.goto(responseUrl);
   await page.waitForLoadState("networkidle");
   await expect(
@@ -865,11 +875,45 @@ async function submitConfidentialReference(page: Page, responseUrl: string, rela
       "I confirm that this confidential reference is accurate and represents my own assessment.",
     )
     .evaluate((element: HTMLElement) => element.click());
-  await clickVisibleButtonContaining(page, "Submit confidential reference");
+  if (requiredLetter) {
+    const submit = page.getByRole("button", { name: "Submit confidential reference" });
+    await expect(submit).toBeDisabled();
+    await page.getByLabel("Reference letter (required)").setInputFiles({
+      name: "academic-reference.pdf",
+      mimeType: "application/pdf",
+      buffer: requiredLetter,
+    });
+    await expect(submit).toBeEnabled();
+    const upload = page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/letter"),
+    );
+    await submit.click();
+    const receipt = await upload;
+    const documentReceipt = await receipt.json();
+    expect(receipt.status(), documentReceipt.detail).toBe(200);
+    expect(documentReceipt.letterFileName).toBe("academic-reference.pdf");
+  } else {
+    await clickVisibleButtonContaining(page, "Submit confidential reference");
+  }
   await expect(
     page.getByRole("heading", { name: "Reference submitted", exact: true }),
   ).toBeVisible();
 }
+
+test("a short programme code shared by older fixtures advances to the next unused code", () => {
+  const codes = executeSql(
+    "emhare_academic_setup",
+    `
+    BEGIN;
+    CREATE TEMPORARY TABLE programmes (code varchar(5) PRIMARY KEY) ON COMMIT DROP;
+    INSERT INTO programmes VALUES ('PGA6D'), ('PGA6E'), ('MBAFF');
+    SELECT ${availableProgrammeCode("PG", "A6D01234")};
+    SELECT ${availableProgrammeCode("MBA", "FF003456")};
+    ROLLBACK;`,
+    true,
+  );
+  expect(codes.trim().split("\n")).toEqual(["PGA6F", "MBA00"]);
+});
 
 test.describe("Applicant programme choices", () => {
   test("limits an applicant to one application in the portal and API", async ({
@@ -917,6 +961,105 @@ test.describe("Applicant programme choices", () => {
       await cleanupFixture(fixture);
     }
   });
+  test("an applicant saves, resends and withdraws a referee nomination", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+    let fixture: ApplicantFixture | null = null;
+    try {
+      fixture = await createFixture({ route: "POSTGRAD", referenceLetterRequired: true });
+      await page.goto(applicantPortalUrl);
+      await login(page, fixture);
+      await page.getByRole("link", { name: "Start application", exact: true }).first().click();
+      await selectApplicationRoute(page, fixture.applicationTypeName);
+      await selectOption(page, "Intake", fixture.intakeName);
+      await page.getByRole("button", { name: "Create draft", exact: true }).click();
+      const steps = page.getByRole("navigation", { name: "Application process" });
+      await steps.getByRole("button", { name: /Referees/ }).click();
+      const editor = page.locator("#inline-record-editor");
+      await editor.getByLabel("Full name").fill("Dr Tariro Dube");
+      await editor.getByLabel("Organisation").fill("Graduate School");
+      await editor.getByLabel("Position").fill("Lecturer");
+      await editor.getByLabel("Relationship to applicant").fill("Academic supervisor");
+      await editor.getByLabel("Area of expertise").fill("Computing");
+      await editor.getByLabel("Email").fill(fixture.firstRefereeEmail);
+      await editor.getByLabel("Mobile number").fill("+263771000001");
+      await editor.getByLabel("Work telephone").fill("+263 242 000002");
+      await editor.getByLabel("Postal address").fill("PO Box 12, Harare");
+      const saved = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/referees") && response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      const response = await saved;
+      expect(response.status()).toBe(201);
+      expect((await response.json()).referees[0]).toMatchObject({
+        phoneNumber: "+263771000001",
+        workPhoneNumber: "+263 242 000002",
+        postalAddress: "PO Box 12, Harare",
+        countsTowardsRequirement: false,
+      });
+      await page.reload();
+      await steps.getByRole("button", { name: /Referees/ }).click();
+      await expect(page.getByText("Invitations sent: 1")).toBeVisible();
+      await expect(page.getByText("0 of 2 required references received")).toBeVisible();
+      const initialInvitation = await waitForReferenceInvitation(fixture.firstRefereeEmail);
+      const resent = page.waitForResponse(
+        (response) =>
+          response.url().includes("/invitation?") && response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Resend", exact: true }).click();
+      expect((await resent).ok()).toBe(true);
+      const currentInvitation = await waitForReferenceInvitation(
+        fixture.firstRefereeEmail,
+        initialInvitation.responseUrl,
+      );
+      const refereeContext = await browser.newContext();
+      try {
+        const refereePage = await refereeContext.newPage();
+        await refereePage.setContent(
+          "<h1>Academic reference</h1><p>For this test application, I recommend admission.</p>",
+        );
+        const letter = await refereePage.pdf();
+        await submitConfidentialReference(
+          refereePage,
+          currentInvitation.responseUrl,
+          "Academic supervisor",
+          letter,
+        );
+      } finally {
+        await refereeContext.close();
+      }
+      const [applicantWorkspaceResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === "GET" &&
+            response.url().endsWith("/workspace") &&
+            response.ok(),
+        ),
+        page.reload(),
+      ]);
+      expect((await applicantWorkspaceResponse.json()).referees[0]).toMatchObject({
+        countsTowardsRequirement: true,
+        referenceDocumentId: null,
+        referenceComments: null,
+        recommendation: null,
+        invitationId: null,
+      });
+      await steps.getByRole("button", { name: /Referees/ }).click();
+      await expect(page.getByText("1 of 2 required references received")).toBeVisible();
+      await expect(page.getByText("academic-reference.pdf")).toHaveCount(0);
+      await page.getByRole("button", { name: "Withdraw nomination" }).click();
+      await page.getByRole("button", { name: "Remove", exact: true }).click();
+      await expect(page.getByText("Invitations sent: 0")).toBeVisible();
+      await expect(page.getByText("0 of 2 required references received")).toBeVisible();
+      await expect(page.getByText("Dr Tariro Dube", { exact: true })).toHaveCount(0);
+    } finally {
+      await cleanupFixture(fixture);
+    }
+  });
+
   test("reviews both saved qualification certificates without requesting another upload", async ({
     page,
   }, testInfo) => {
@@ -1108,9 +1251,9 @@ test.describe("Applicant programme choices", () => {
       const examBodyId = randomUUID();
       const countryId = randomUUID();
       const subjects = [
-        { id: randomUUID(), code: "6073", name: "Economics", grade: "A" },
-        { id: randomUUID(), code: "6001", name: "Accounting", grade: "D" },
-        { id: randomUUID(), code: "6025", name: "Business Studies", grade: "C" },
+        { id: randomUUID(), code: "6073", name: "Economics", grade: "A", points: 5 },
+        { id: randomUUID(), code: "6001", name: "Accounting", grade: "D", points: 2 },
+        { id: randomUUID(), code: "6025", name: "Business Studies", grade: "C", points: 3 },
       ];
       await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
         route.fulfill({
@@ -1191,6 +1334,15 @@ test.describe("Applicant programme choices", () => {
             oLevelSubjects: [],
             aLevelSubjects: subjects,
             otherSubjects: [],
+            oLevelGrades: [],
+            aLevelGrades: subjects.map(({ grade, points }, sortOrder) => ({
+              id: randomUUID(),
+              grade,
+              points,
+              pass: true,
+              sortOrder,
+              version: 0,
+            })),
           },
         }),
       );
@@ -2117,6 +2269,13 @@ test.describe("Applicant programme choices", () => {
       );
       await page.route("**/api/core/reference/countries", (route) => route.fulfill({ json: [] }));
 
+      await page.route(
+        `**/api/admissions/applications/${publishedApplicationId}/choice-changes`,
+        (route) =>
+          route.fulfill({
+            json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
+          }),
+      );
       await page.goto(`${applicantPortalUrl}/applications/${publishedApplicationId}`);
       const previewFromWorkspace = page.getByRole("button", {
         name: "Preview offer letter",
@@ -3240,8 +3399,10 @@ test.describe("Applicant programme choices", () => {
           .getByLabel("Area of expertise")
           .fill("Academic leadership and postgraduate admissions");
         await page.getByLabel("Email").fill(fixture.firstRefereeEmail);
-        await page.getByLabel("Phone number").fill("+263772100003");
-        await Promise.all([
+        await page.getByLabel("Mobile number").fill("+263772100003");
+        await page.getByLabel("Work telephone").fill("+263 242 100003");
+        await page.getByLabel("Postal address").fill("PO Box 12, Harare");
+        const [nominationResponse] = await Promise.all([
           page.waitForResponse(
             (response) =>
               response.url().endsWith("/referees") &&
@@ -3250,6 +3411,16 @@ test.describe("Applicant programme choices", () => {
           ),
           clickVisibleButtonContaining(page, "Save"),
         ]);
+        expect((await nominationResponse.json()).referees).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              email: fixture.firstRefereeEmail,
+              phoneNumber: "+263772100003",
+              workPhoneNumber: "+263 242 100003",
+              postalAddress: "PO Box 12, Harare",
+            }),
+          ]),
+        );
         await expect(page.getByText("Tariro Dube")).toBeVisible();
         await expect(page.getByText("Invitation sent").first()).toBeVisible();
 
@@ -3262,7 +3433,7 @@ test.describe("Applicant programme choices", () => {
           .getByLabel("Area of expertise")
           .fill("Business management and executive education");
         await page.getByLabel("Email").fill(fixture.secondRefereeEmail);
-        await page.getByLabel("Phone number").fill("+263772100004");
+        await page.getByLabel("Mobile number").fill("+263772100004");
         await Promise.all([
           page.waitForResponse(
             (response) =>
@@ -3284,7 +3455,7 @@ test.describe("Applicant programme choices", () => {
             .getByLabel("Area of expertise")
             .fill("Executive leadership and professional development");
           await page.getByLabel("Email").fill(fixture.thirdRefereeEmail);
-          await page.getByLabel("Phone number").fill("+263772100005");
+          await page.getByLabel("Mobile number").fill("+263772100005");
           await Promise.all([
             page.waitForResponse(
               (response) =>
@@ -3303,7 +3474,9 @@ test.describe("Applicant programme choices", () => {
           refereeEmails.push(fixture.thirdRefereeEmail);
           refereeRelationships.push("Professional mentor");
         }
-        const invitations = await Promise.all(refereeEmails.map(waitForReferenceInvitation));
+        const invitations = await Promise.all(
+          refereeEmails.map((email) => waitForReferenceInvitation(email)),
+        );
         for (const invitation of invitations) {
           expect(invitation.providerCode).toBeTruthy();
         }
