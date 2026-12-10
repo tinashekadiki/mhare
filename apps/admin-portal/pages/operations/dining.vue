@@ -443,9 +443,9 @@ async function saveRecord() {
           body: { ...attendantForm, effectiveUntil: attendantForm.effectiveUntil || null },
         },
       );
+    await load();
     drawerOpen.value = false;
     toast.add({ title: "Dining setup saved", color: "success", icon: "i-lucide-circle-check" });
-    await load();
   } catch (error) {
     await showError("Dining setup was not saved", api.errorMessage(error));
   } finally {

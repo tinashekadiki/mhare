@@ -392,8 +392,8 @@ async function saveRecord() {
         body,
       },
     );
-    drawerOpen.value = false;
     await loadRegister();
+    drawerOpen.value = false;
     toast.add({
       title: `${title(drawerMode.value)} ${editingId.value ? "updated" : "created"}`,
       color: "success",

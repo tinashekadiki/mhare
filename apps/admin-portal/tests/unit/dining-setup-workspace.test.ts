@@ -1,5 +1,5 @@
 // Author: Tinashe K
-import { type VueWrapper } from "@vue/test-utils";
+import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import DiningPage from "../../pages/operations/dining.vue";
@@ -185,6 +185,21 @@ const editableRecords = [
   ["Attendant assignments", "attendant", "attendant-assignments", 10],
 ] as const;
 describe("Dining setup governance", () => {
+  it("keeps the editor open while refreshing the saved record version", async () => {
+    wrapper = await mountCampusPage(DiningPage);
+    await clickButton(wrapper, "Attendant assignments");
+    await wrapper.get('[data-record="attendant"] button').trigger("click");
+    let finishRefresh!: (value: typeof setup) => void;
+    const refresh = new Promise<typeof setup>((resolve) => {
+      finishRefresh = resolve;
+    });
+    context.request.mockResolvedValueOnce({}).mockReturnValueOnce(refresh);
+    await clickButton(wrapper, "Save record");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+    finishRefresh(structuredClone(setup));
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+  });
   it.each(editableRecords)(
     "preserves the persisted version when editing %s",
     async (tab, id, route, version) => {

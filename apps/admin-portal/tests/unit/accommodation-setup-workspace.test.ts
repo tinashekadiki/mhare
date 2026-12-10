@@ -1,5 +1,5 @@
 // Author: Tinashe K
-import { type VueWrapper } from "@vue/test-utils";
+import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
@@ -157,6 +157,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("Accommodation setup workspace", () => {
+  it("keeps the editor open while refreshing the saved record version", async () => {
+    wrapper = await mountCampusPage(AccommodationPage);
+    await clickButton(wrapper, "Premises");
+    await wrapper.get('[data-record="premise"] button').trigger("click");
+    let finishRefresh!: (value: typeof setup) => void;
+    const refresh = new Promise<typeof setup>((resolve) => {
+      finishRefresh = resolve;
+    });
+    context.request.mockResolvedValueOnce({}).mockReturnValueOnce(refresh);
+    await clickButton(wrapper, "Save record");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+    finishRefresh(structuredClone(setup));
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+  });
   it.each([
     ["Premises", "premise", "premises", 5],
     ["Room types", "type", "room-types", 6],
