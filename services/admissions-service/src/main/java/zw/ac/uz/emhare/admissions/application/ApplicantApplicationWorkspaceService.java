@@ -705,21 +705,14 @@ public class ApplicantApplicationWorkspaceService {
     }
     if (schoolQualification) {
       requireSchoolQualificationMetadata(command);
+    } else {
+      requireNonSchoolAwardMetadata(command);
     }
     validateQualificationEvidence(
         application, level, command.awardTypeCode(), command.documentId());
 
     ExamBody examBody = requireExamBody(level, command.examBodyId());
     QualificationAwardType awardType = normalizeAwardType(level, command.awardTypeCode());
-    if (!schoolQualification
-        && (command.qualificationName() == null || command.qualificationName().isBlank())) {
-      throw new IllegalArgumentException("Qualification title is required.");
-    }
-    if (!schoolQualification
-        && (command.institutionName() == null || command.institutionName().isBlank())) {
-      throw new IllegalArgumentException("Awarding institution is required.");
-    }
-
     ApplicantQualificationSitting sitting;
     if (sittingId == null) {
       sitting =
@@ -782,6 +775,24 @@ public class ApplicantApplicationWorkspaceService {
           "Exam body is required for O Level and A Level qualifications.");
     }
     return examBody;
+  }
+
+  private void requireNonSchoolAwardMetadata(SaveQualificationAggregateCommand command) {
+    if (command.qualificationName() == null || command.qualificationName().isBlank()) {
+      throw new IllegalArgumentException("Qualification title is required.");
+    }
+    if (command.institutionName() == null || command.institutionName().isBlank()) {
+      throw new IllegalArgumentException("Awarding institution is required.");
+    }
+    if (command.countryId() == null) {
+      throw new IllegalArgumentException("Awarding country is required.");
+    }
+    if (command.yearWritten() == null) {
+      throw new IllegalArgumentException("Award year is required.");
+    }
+    if (command.durationMonths() == null) {
+      throw new IllegalArgumentException("Qualification duration in months is required.");
+    }
   }
 
   private void requireSchoolQualificationMetadata(SaveQualificationAggregateCommand command) {

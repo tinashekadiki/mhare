@@ -430,6 +430,8 @@ For a route that requires references, enable **Require a confidential reference 
 
 ### A.12 Create and open the intake (System admin)
 
+[Illustrated staff guide to setting up an intake and adding programmes](../../apps/admin-portal/public/intake-setup-guide/guide.html) · [Download the PDF](../../apps/admin-portal/public/intake-setup-guide/guide.pdf). The guide covers route mappings, adding to an existing draft and verifying the open intake.
+
 **Academic Setup → Academic calendar → Intakes → Create intake.** The setup wizard has five stages, and each must be complete before the next.
 
 | Stage | Field | Value used in testing |

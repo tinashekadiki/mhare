@@ -478,7 +478,7 @@ public class AcademicSetupService {
     return intakeSummaryWithTargets(savedIntake);
   }
 
-  public IntakeSummary openIntake(UUID intakeId, long expectedVersion) {
+  public IntakeSummary openIntake(UUID intakeId, long expectedVersion, String authorization) {
     Intake intake = requireIntake(intakeId);
     requireOpenAcademicYear(intake.getAcademicYear(), "Intake");
     var levels =
@@ -515,8 +515,10 @@ public class AcademicSetupService {
     try {
       blockers =
           admissionsReadiness.check(
+              authorization,
               new zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest(effectiveAt, targets));
-    } catch (org.springframework.web.client.RestClientException exception) {
+    } catch (org.springframework.web.client.RestClientException
+        | org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException exception) {
       throw new zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException(
           "Admissions readiness could not be checked. Retry opening the intake when Admissions and Finance are available.",
           exception);

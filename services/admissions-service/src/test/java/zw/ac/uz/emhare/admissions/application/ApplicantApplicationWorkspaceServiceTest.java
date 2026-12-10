@@ -551,6 +551,34 @@ class ApplicantApplicationWorkspaceServiceTest {
   }
 
   @ParameterizedTest
+  @ValueSource(strings = {"country", "year", "duration", "title", "institution"})
+  void aNonSchoolAwardCannotBeSavedWithoutRequiredMetadata(String missing) {
+    qualificationReference("DEGREE");
+    var valid = qualificationCommand("DEGREE");
+    var incomplete =
+        new SaveQualificationAggregateCommand(
+            valid.level(),
+            "MASTERS",
+            missing.equals("title") ? null : valid.qualificationName(),
+            valid.examBodyId(),
+            missing.equals("institution") ? " " : valid.institutionName(),
+            null,
+            null,
+            missing.equals("year") ? null : valid.yearWritten(),
+            missing.equals("duration") ? null : valid.durationMonths(),
+            missing.equals("country") ? null : valid.countryId(),
+            valid.documentId(),
+            valid.results(),
+            0);
+    var error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> service.saveQualificationAggregate(APPLICATION, USER, null, incomplete));
+    assertTrue(error.getMessage().toLowerCase(java.util.Locale.ROOT).contains(missing));
+    verify(qualificationSittingRepository, never()).saveAndFlush(any());
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"institution", "centre", "candidate"})
   void schoolQualificationRequiresCompleteSittingMetadata(String missingField) {
     qualificationReference("O_LEVEL");

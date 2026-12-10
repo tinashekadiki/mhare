@@ -377,7 +377,8 @@ const qualificationAggregateReady = computed(
         resultBatchReady.value
       : Boolean(qualificationForm.qualificationName) &&
         Boolean(qualificationForm.institutionName) &&
-        Boolean(qualificationForm.durationMonths)),
+        Boolean(qualificationForm.countryId) &&
+        (qualificationForm.durationMonths ?? 0) > 0),
 );
 const eligibleProgrammes = computed(() => selectedRoute.value?.programmes ?? []);
 const programmeItems = computed(() =>
@@ -3202,7 +3203,7 @@ function formatStatus(value: string) {
                     <EmhareFormField
                       v-model="qualificationForm.institutionName"
                       label="School or institution"
-                      :required="schoolQualification"
+                      required
                       :error="fieldErrors['School or institution']"
                     />
                     <EmhareFormField
@@ -3238,6 +3239,7 @@ function formatStatus(value: string) {
                     />
                     <EmhareFormField
                       v-model="qualificationForm.countryId"
+                      :required="!schoolQualification"
                       type="searchable-select"
                       label="Country"
                       :items="countryItems"

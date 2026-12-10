@@ -1,6 +1,13 @@
 // Author: Tinashe K
 // Real Core, Admissions, Keycloak, maker-checker, application-policy, and projection journey.
-import { expect, request, test, type APIRequestContext, type Browser } from "@playwright/test";
+import {
+  expect,
+  request,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContextOptions,
+} from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const keycloakUrl = process.env.KEYCLOAK_URL ?? "http://localhost:8099";
@@ -68,8 +75,12 @@ async function createUser(label: string, systemAdministrator: boolean) {
   return user;
 }
 
-async function login(browser: Browser, user: { username: string; coreId?: string }) {
-  const context = await browser.newContext();
+async function login(
+  browser: Browser,
+  user: { username: string; coreId?: string },
+  device: BrowserContextOptions,
+) {
+  const context = await browser.newContext(device);
   const page = await context.newPage();
   await page.goto(`${adminPortalUrl}/operations/authorization`);
   await page.getByLabel(/email|username/i).fill(user.username);
@@ -169,13 +180,15 @@ test.afterAll(async () => {
 
 test("a Sysadmin can approve and reject their own role submissions in the approval queue", async ({
   browser,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name.includes("mobile"),
-    "The responsive queue is covered in the portal tests.",
-  );
+  viewport,
+  isMobile,
+  hasTouch,
+  userAgent,
+  deviceScaleFactor,
+}) => {
+  const device = { viewport, isMobile, hasTouch, userAgent, deviceScaleFactor };
   test.setTimeout(120_000);
-  const maker = await login(browser, users[0]!);
+  const maker = await login(browser, users[0]!, device);
   try {
     for (const approved of [true, false]) {
       const roleCode = `SELF_TEST_${approved ? "APPROVE" : "REJECT"}_${runToken.toUpperCase()}`;
@@ -228,17 +241,19 @@ test("a Sysadmin can approve and reject their own role submissions in the approv
 
 test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   browser,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name.includes("mobile"),
-    "The mobile layout is covered by the UI journey; governance side effects run once.",
-  );
+  viewport,
+  isMobile,
+  hasTouch,
+  userAgent,
+  deviceScaleFactor,
+}) => {
+  const device = { viewport, isMobile, hasTouch, userAgent, deviceScaleFactor };
   test.setTimeout(120_000);
   const makerUser = users[0]!;
   const checkerUser = users[1]!;
   const facultyUser = users[2]!;
-  const maker = await login(browser, makerUser);
-  const checker = await login(browser, checkerUser);
+  const maker = await login(browser, makerUser, device);
+  const checker = await login(browser, checkerUser, device);
 
   const facultyApi = await passwordGrantApi(facultyUser);
   const facultyProfile = await facultyApi.get("/api/core/me");

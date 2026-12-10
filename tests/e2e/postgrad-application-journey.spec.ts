@@ -173,15 +173,8 @@ test("POSTGRAD-UAT-013 [FR-QUAL-008] a Bachelor's Degree is stored as DEGREE/DEG
   expect(awards).toEqual(["DEGREE", "MASTERS"]);
 });
 
-// FR-QUAL-008 lists title, institution, country, year AND duration. The service only enforces title and
-// institution (saveQualificationAggregate), so this case encodes the requirement and is expected to fail
-// until the defect is fixed. test.fail keeps the suite green while the defect is open and turns red once fixed.
 for (const omitted of ["countryId", "yearWritten", "durationMonths"] as const) {
-  test(`POSTGRAD-UAT-014 [FR-QUAL-008] Degree evidence without ${omitted} is refused (KNOWN DEFECT)`, async () => {
-    test.fail(
-      true,
-      `Service accepts non-school qualifications without ${omitted}; FR-QUAL-008 requires it.`,
-    );
+  test(`POSTGRAD-UAT-014 [FR-QUAL-008] Degree evidence without ${omitted} is refused`, async () => {
     const documentId = await uploadQualificationEvidence(`incomplete-${omitted}`);
     const data: Record<string, unknown> = {
       level: "DEGREE",
@@ -200,7 +193,9 @@ for (const omitted of ["countryId", "yearWritten", "durationMonths"] as const) {
       `/api/admissions/applications/${applicationId}/qualification-aggregates`,
       { data },
     );
-    expect(response.status()).toBeGreaterThanOrEqual(400);
+    expect(response.status()).toBe(400);
+    const fields = { countryId: "country", yearWritten: "year", durationMonths: "duration" };
+    expect((await response.json()).detail.toLowerCase()).toContain(fields[omitted]);
   });
 }
 

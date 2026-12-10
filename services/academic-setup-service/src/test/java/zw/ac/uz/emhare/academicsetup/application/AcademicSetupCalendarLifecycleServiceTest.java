@@ -568,7 +568,8 @@ class AcademicSetupCalendarLifecycleServiceTest {
     when(intakeProgrammeLevelTargetRepository.findAllByIntakeIdWithProgrammeLevels(intakeId))
         .thenReturn(java.util.List.of());
 
-    assertThatThrownBy(() -> academicSetupService.openIntake(intakeId, 0))
+    assertThatThrownBy(
+            () -> academicSetupService.openIntake(intakeId, 0, "Bearer staff-test-token"))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Select at least one Programme Level before opening the intake.");
     verify(intakeRepository, never()).saveAndFlush(any());

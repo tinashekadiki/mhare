@@ -780,6 +780,10 @@ describe("Applicant workspace public actions", () => {
       await setField(wrapper, "School or institution", "University");
       await setField(wrapper, "Year written", "2024");
       await setField(wrapper, "Qualification duration (months)", "24");
+      const save = wrapper.findAll("button").find((button) => button.text() === "Save")!;
+      expect(save.attributes("disabled")).toBeDefined();
+      await setField(wrapper, "Country", "zw");
+      expect(save.attributes("disabled")).toBeUndefined();
       await clickButton(wrapper, "Save");
       expect(context.request).toHaveBeenCalledWith(
         "/api/admissions/applications/application/qualification-aggregates",
@@ -789,6 +793,7 @@ describe("Applicant workspace public actions", () => {
             level: kind === "CERTIFICATE" ? "OTHER" : kind === "MASTERS" ? "DEGREE" : kind,
             awardTypeCode: kind,
             yearWritten: 2024,
+            countryId: "zw",
             documentId: "document",
             durationMonths: 24,
             results: [],

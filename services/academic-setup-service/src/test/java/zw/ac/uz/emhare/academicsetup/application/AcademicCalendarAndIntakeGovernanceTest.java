@@ -240,7 +240,11 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
     assertTrue(previousLevelTarget.isDeleted());
     assertEquals(ACTOR, previousLevelTarget.getDeletedByUserId());
     year.open(0);
-    assertEquals(CalendarStatus.OPEN, service.openIntake(created.id(), 0).status());
+    assertEquals(
+        CalendarStatus.OPEN,
+        new zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController(service, null)
+            .openIntake(created.id(), new VersionedAction(0L), "Bearer staff-test-token")
+            .status());
     assertThrows(
         IllegalStateException.class,
         () ->
@@ -255,11 +259,22 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
     var intake =
         service.createIntake(createIntake(List.of(level.getId()), List.of(programme.getId())));
     year.open(0);
-    when(admissionsReadiness.check(any()))
+    when(admissionsReadiness.check(eq("Bearer staff-test-token"), any()))
         .thenReturn(List.of("Finance must configure the application fee."));
     var failure =
-        assertThrows(IllegalStateException.class, () -> service.openIntake(intake.id(), 0));
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.openIntake(intake.id(), 0, "Bearer staff-test-token"));
     assertTrue(failure.getMessage().contains("Finance"));
+    assertEquals(CalendarStatus.DRAFT, storedIntakes.get(intake.id()).getStatus());
+    when(admissionsReadiness.check(eq("Bearer staff-test-token"), any()))
+        .thenThrow(
+            new org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException(
+                "readiness failed",
+                new org.springframework.web.client.ResourceAccessException("unavailable")));
+    assertThrows(
+        zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException.class,
+        () -> service.openIntake(intake.id(), 0, "Bearer staff-test-token"));
     assertEquals(CalendarStatus.DRAFT, storedIntakes.get(intake.id()).getStatus());
   }
 
@@ -270,7 +285,7 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
     assertTrue(created.allProgrammesInSelectedLevels());
     var target = storedIntakeLevels.getFirst();
     year.open(0);
-    service.openIntake(created.id(), 0);
+    service.openIntake(created.id(), 0, "Bearer staff-test-token");
     clearInvocations(intakeLevels, intakeProgrammes);
     var corrected =
         service.updateIntake(created.id(), updateIntake(List.of(level.getId()), List.of(), 0));
@@ -345,7 +360,9 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
         () -> service.createIntake(createIntake(List.of(level.getId()), List.of())));
     when(intakes.existsByCodeIgnoreCase("AUG")).thenReturn(false);
     var created = service.createIntake(createIntake(List.of(level.getId()), List.of()));
-    assertThrows(IllegalStateException.class, () -> service.openIntake(created.id(), 0));
+    assertThrows(
+        IllegalStateException.class,
+        () -> service.openIntake(created.id(), 0, "Bearer staff-test-token"));
     when(intakes.existsByCodeIgnoreCaseAndIdNot("AUG", created.id())).thenReturn(true);
     assertThrows(
         IllegalArgumentException.class,

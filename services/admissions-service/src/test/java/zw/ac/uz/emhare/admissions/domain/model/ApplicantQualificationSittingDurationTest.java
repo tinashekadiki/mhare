@@ -58,9 +58,29 @@ class ApplicantQualificationSittingDurationTest {
 
     ApplicantQualificationSitting degree = sittingAt(QualificationLevel.DEGREE);
     assertThat(degree.hasCompleteEvidence(3)).isFalse();
-    degree.update(null, "University of Zimbabwe", null, null, 2025, null, UUID.randomUUID(), 48);
+    degree.update(
+        null, "University of Zimbabwe", null, null, 2025, UUID.randomUUID(), UUID.randomUUID(), 48);
     degree.updateAwardDetails(QualificationAwardType.DEGREE, "Bachelor of Science");
     assertThat(degree.hasCompleteEvidence(0)).isTrue();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"country", "year", "duration", "institution", "title"})
+  void incompleteHistoricalAwardsDoNotSatisfyTheQualificationSection(String missing) {
+    var award = sittingAt(QualificationLevel.DEGREE);
+    award.update(
+        null,
+        missing.equals("institution") ? null : "University",
+        null,
+        null,
+        missing.equals("year") ? null : 2025,
+        missing.equals("country") ? null : UUID.randomUUID(),
+        UUID.randomUUID(),
+        missing.equals("duration") ? null : 24);
+    award.updateAwardDetails(
+        QualificationAwardType.MASTERS, missing.equals("title") ? null : "MSc");
+    assertThat(award.hasCompleteEvidence(0)).isFalse();
   }
 
   private ApplicantQualificationSitting sittingAt(QualificationLevel level) {

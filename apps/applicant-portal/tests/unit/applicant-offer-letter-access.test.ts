@@ -331,6 +331,32 @@ describe("Applicant offer-letter access", () => {
     expect(viewModel.resultForms).toHaveLength(2);
   });
 
+  it("requires a country and a positive duration before submitting non-school evidence", async () => {
+    const Page = (await import("../../pages/applications/[applicationId].vue")).default;
+    const wrapper = shallowMount(Page);
+    const vm = wrapper.vm as unknown as {
+      qualificationForm: Record<string, unknown>;
+      qualificationAggregateReady: boolean;
+    };
+    Object.assign(vm.qualificationForm, {
+      kind: "MASTERS",
+      documentId: "evidence",
+      yearWritten: 2024,
+      qualificationName: "MSc",
+      institutionName: "University",
+      durationMonths: 24,
+      countryId: "",
+    });
+    expect(vm.qualificationAggregateReady).toBe(false);
+    vm.qualificationForm.countryId = "country";
+    expect(vm.qualificationAggregateReady).toBe(true);
+    for (const invalidDuration of [null, 0, -1]) {
+      vm.qualificationForm.durationMonths = invalidDuration;
+      expect(vm.qualificationAggregateReady).toBe(false);
+    }
+    wrapper.unmount();
+  });
+
   it("keeps applicant-entered O Level sitting metadata when OCR proposes a different year (UAT-ADM-003)", async () => {
     const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
       .default;

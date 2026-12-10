@@ -212,7 +212,11 @@ public class ApplicantQualificationSitting extends AuditableEntity {
     if (requiresSubjectResultsForVerification()) {
       return subjectResultCount > 0;
     }
-    return durationMonths != null && institutionName != null && qualificationName != null;
+    return countryId != null
+        && yearWritten != null
+        && durationMonths != null
+        && institutionName != null
+        && qualificationName != null;
   }
 
   public UUID getCountryId() {
