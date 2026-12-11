@@ -1031,12 +1031,13 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
               class="grid gap-3 rounded-lg border border-muted p-3 lg:grid-cols-2 lg:items-end"
             >
               <UFormField label="Document code" required>
-                <template #label>
+                <template v-if="document.id" #hint>
                   <EmhareCompactRecordLink
                     kind="application-document-requirements"
                     :record-id="document.id"
-                    >{{ document.code || "Document code" }}</EmhareCompactRecordLink
                   >
+                    {{ document.code }}
+                  </EmhareCompactRecordLink>
                 </template>
                 <UInput
                   v-model="document.code"

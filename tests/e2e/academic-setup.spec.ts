@@ -1116,7 +1116,7 @@ test.describe("Academic Setup operational UI", () => {
         academicYearRowBeforeValidation.getByRole("button", { name: "Edit" }),
       ).toBeVisible();
       await academicYearRowBeforeValidation
-        .getByRole("link", { name: "View record details and audit" })
+        .getByRole("link", { name: fixture.academicYearName, exact: true })
         .click();
       await expect(
         page.getByRole("heading", { name: fixture.academicYearName, level: 1, exact: true }),
@@ -1131,9 +1131,7 @@ test.describe("Academic Setup operational UI", () => {
       await page.screenshot({ path: testInfo.outputPath("academic-year-compact-audit.png") });
       await page.reload();
       await expect(page.getByRole("heading", { name: "Audit history" })).toBeVisible();
-      await page.getByRole("link", { name: "Back to Academic calendar" }).click();
-      await page.getByRole("tab", { name: /Academic years/ }).click();
-      await academicYearRowBeforeValidation.getByRole("button", { name: "Edit" }).click();
+      await page.getByRole("link", { name: "Edit", exact: true }).click();
       const editAcademicYearDrawer = page.getByRole("dialog", { name: "Edit academic year" });
       await expect(editAcademicYearDrawer).toBeVisible();
       const [invalidAcademicYearResponse] = await Promise.all([
