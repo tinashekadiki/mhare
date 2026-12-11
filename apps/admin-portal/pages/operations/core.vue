@@ -2555,6 +2555,45 @@ function rowAction(
 ) {
   return handlers[payload.action.id]?.(payload.row);
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "platform-users",
+  () => users.value,
+  { edit: editUser, delete: disableUser },
+  () => {
+    activeTab.value = "users";
+  },
+);
+bindCompactAction(
+  "countries",
+  () => countries.value,
+  { edit: editCountry, delete: deleteCountry },
+  () => {
+    activeTab.value = "reference";
+    activeReferenceDataset.value = "lookup-values";
+    selectedLookupSetId.value = countryReferenceSelectionId;
+  },
+);
+bindCompactAction(
+  "lookup-sets",
+  () => lookupSets.value,
+  { edit: editLookupSet, delete: deleteLookupSet },
+  () => {
+    activeTab.value = "reference";
+    activeReferenceDataset.value = "lookup-sets";
+  },
+);
+bindCompactAction(
+  "lookup-values",
+  () => lookupValues.value,
+  { edit: editLookupValue, delete: deleteLookupValue },
+  (scope) => {
+    activeTab.value = "reference";
+    activeReferenceDataset.value = "lookup-values";
+    if (typeof scope === "string") selectedLookupSetId.value = scope;
+  },
+);
 </script>
 
 <template>
@@ -2947,7 +2986,7 @@ function rowAction(
             </template>
             <EmhareDataTable
               record-kind="lookup-sets"
-              record-column="code"
+              record-column="name"
               :columns="lookupSetColumns"
               :rows="
                 tableRows(lookupSets as unknown as Record<string, unknown>[], lookupSetTableState)
@@ -3036,7 +3075,7 @@ function rowAction(
             />
             <EmhareDataTable
               record-kind="lookup-values"
-              record-column="code"
+              record-column="name"
               v-else
               :columns="lookupValueColumns"
               :rows="
@@ -3095,7 +3134,7 @@ function rowAction(
             </template>
             <EmhareDataTable
               record-kind="qualification-subjects"
-              record-column="code"
+              record-column="name"
               :columns="qualificationSubjectColumns"
               :rows="
                 tableRows(
@@ -3171,7 +3210,7 @@ function rowAction(
             </template>
             <EmhareDataTable
               record-kind="qualification-subjects"
-              record-column="code"
+              record-column="name"
               :columns="qualificationSubjectColumns"
               :rows="
                 tableRows(
@@ -4518,7 +4557,8 @@ function rowAction(
             <EmhareCompactRecordLink
               kind="workflow-instances"
               :record-id="selectedWorkflowTask.workflowInstanceId"
-            />
+              >View workflow instance</EmhareCompactRecordLink
+            >
             <UAlert
               :color="
                 selectedWorkflowTask.status === 'COMPLETED'
@@ -4607,14 +4647,17 @@ function rowAction(
                   :key="decision.id"
                   class="rounded-md border border-muted p-3"
                 >
-                  <EmhareCompactRecordLink kind="workflow-decisions" :record-id="decision.id" />
                   <div class="flex items-center justify-between gap-2">
                     <EmhareStatusPill :label="decision.decisionCode" tone="success" />
                     <span class="text-xs text-muted">{{
                       new Date(decision.decidedAt).toLocaleString()
                     }}</span>
                   </div>
-                  <p class="mt-2 text-sm">{{ decision.comment }}</p>
+                  <p class="mt-2 text-sm">
+                    <EmhareCompactRecordLink kind="workflow-decisions" :record-id="decision.id">{{
+                      decision.comment || decision.decisionCode
+                    }}</EmhareCompactRecordLink>
+                  </p>
                   <p class="mt-1 text-xs text-muted">{{ decision.actorName }}</p>
                 </div>
               </div>

@@ -275,6 +275,24 @@ function buildHierarchyRows(units: AcademicUnitSummary[]) {
   append(null, 0);
   return rows;
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "academic-units",
+  () => academicUnits.value,
+  { edit: editAcademicUnit },
+  () => {
+    activeDataset.value = "units";
+  },
+);
+bindCompactAction(
+  "academic-unit-types",
+  () => unitTypes.value,
+  { edit: editUnitType },
+  () => {
+    activeDataset.value = "unit-types";
+  },
+);
 </script>
 
 <template>

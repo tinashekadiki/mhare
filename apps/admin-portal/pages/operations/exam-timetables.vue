@@ -236,8 +236,9 @@ function timestamp(value: string) {
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="font-mono text-xs text-primary">
-                    {{ run.runNumber
-                    }}<EmhareCompactRecordLink kind="exam-timetable-runs" :record-id="run.id" />
+                    <EmhareCompactRecordLink kind="exam-timetable-runs" :record-id="run.id">
+                      {{ run.runNumber }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <h2 class="mt-1 text-lg font-semibold">
                     {{ run.sessionCode }} · {{ run.sessionName }}
@@ -293,11 +294,14 @@ function timestamp(value: string) {
                       >
                         <td class="px-3 py-3">
                           <p class="font-medium">{{ entry.moduleCode }}</p>
-                          <p class="text-xs text-muted">{{ entry.moduleName }}</p>
-                          <EmhareCompactRecordLink
-                            kind="exam-timetable-entries"
-                            :record-id="entry.id"
-                          />
+                          <p class="text-xs text-muted">
+                            <EmhareCompactRecordLink
+                              kind="exam-timetable-entries"
+                              :record-id="entry.id"
+                            >
+                              {{ entry.moduleName }}
+                            </EmhareCompactRecordLink>
+                          </p>
                         </td>
                         <td class="px-3 py-3">{{ entry.candidateCount }}</td>
                         <td class="px-3 py-3">
@@ -309,13 +313,16 @@ function timestamp(value: string) {
                         <td class="px-3 py-3">
                           <div class="flex flex-wrap gap-1">
                             <template v-for="venue in entry.venues" :key="venue.id"
-                              ><UBadge
-                                :label="`${venue.venueCode} · ${venue.allocatedCapacity}`"
-                                color="neutral"
-                                variant="outline" /><EmhareCompactRecordLink
+                              ><EmhareCompactRecordLink
                                 kind="exam-timetable-venue-allocations"
                                 :record-id="venue.id"
-                            /></template>
+                              >
+                                <UBadge
+                                  :label="`${venue.venueCode} · ${venue.allocatedCapacity}`"
+                                  color="neutral"
+                                  variant="outline"
+                                /> </EmhareCompactRecordLink
+                            ></template>
                           </div>
                         </td>
                       </tr>

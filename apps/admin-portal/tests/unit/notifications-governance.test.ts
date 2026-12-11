@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NotificationsPage from "../../pages/operations/notifications.vue";
@@ -127,6 +128,7 @@ const event = (
   ...overrides,
 });
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   confirm.mockResolvedValue({ isConfirmed: true, value: "Investigated and authorised" });
@@ -560,4 +562,16 @@ describe("notification governance", () => {
     expect(wrapper.findAll("article button")).toHaveLength(0);
     expect(writes()).toHaveLength(0);
   });
+});
+
+it.each([
+  ["notification-templates", "template"],
+  ["notification-consents", "consent"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  register.templates = [template({ status: "DRAFT" })];
+  register.consents = [consent()];
+  await render();
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

@@ -312,9 +312,10 @@ function date(value: string) {
                         {{ note.creditNoteNumber }}
                       </p>
                       <p class="mt-1 text-xs text-muted">
-                        {{ date(note.creditNoteDate) }}
+                        <EmhareCompactRecordLink kind="credit-notes" :record-id="note.id">
+                          {{ date(note.creditNoteDate) }}
+                        </EmhareCompactRecordLink>
                       </p>
-                      <EmhareCompactRecordLink kind="credit-notes" :record-id="note.id" />
                     </td>
                     <td class="px-4 py-3 font-medium">
                       {{ note.invoiceNumber }}
@@ -379,11 +380,12 @@ function date(value: string) {
                 <div class="flex justify-between gap-3">
                   <div>
                     <p class="font-mono text-xs text-primary">
-                      {{ allocation.reversalNumber }}
                       <EmhareCompactRecordLink
                         kind="allocation-reversals"
                         :record-id="allocation.reversalId"
-                      />
+                      >
+                        {{ allocation.reversalNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <p class="mt-1 font-medium">
                       {{ allocation.paymentNumber }} →
@@ -414,11 +416,12 @@ function date(value: string) {
                 <div class="flex justify-between gap-3">
                   <div>
                     <p class="font-mono text-xs text-primary">
-                      {{ payment.paymentNumber }}
                       <EmhareCompactRecordLink
                         kind="payment-reversals"
                         :record-id="payment.reversalId"
-                      />
+                      >
+                        {{ payment.paymentNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <p class="mt-1 font-medium">{{ payment.payerName }}</p>
                     <p class="text-xs text-muted">Original receipt {{ payment.receiptNumber }}</p>

@@ -108,8 +108,9 @@ async function decide(item: MarkAmendmentSummary, action: "approve" | "reject") 
                     Requested {{ new Date(item.requestedAt).toLocaleString() }}
                   </p>
                   <h2 class="mt-1 font-semibold">
-                    {{ item.originalScore }} → {{ item.proposedScore }}
-                    <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id" />
+                    <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id">
+                      {{ item.originalScore }} → {{ item.proposedScore }}
+                    </EmhareCompactRecordLink>
                   </h2>
                   <p class="mt-2 text-sm">{{ item.reason }}</p>
                 </div>

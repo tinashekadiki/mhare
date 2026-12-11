@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
@@ -134,6 +135,7 @@ function diningFixture() {
   };
 }
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   setup = diningFixture();
@@ -407,4 +409,17 @@ describe("Dining setup governance", () => {
     expect(wrapper.text()).not.toContain("Setup offline");
     expect(wrapper.text()).toContain("Main dining");
   });
+});
+
+it.each([
+  ["dining-halls", "hall"],
+  ["meal-options", "meal"],
+  ["meal-service-times", "service"],
+  ["dining-hall-assignment-rules", "rule"],
+  ["dining-attendants", "attendant"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  wrapper = await mountCampusPage(DiningPage);
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

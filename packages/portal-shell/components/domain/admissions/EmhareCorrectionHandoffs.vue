@@ -97,11 +97,12 @@ async function save() {
       class="rounded-lg border border-default p-4 space-y-2"
     >
       <h3 class="font-semibold">
-        {{ row.applicationNumber }} · {{ row.originalStatus }}
         <EmhareCompactRecordLink
           :kind="owner === 'registry' ? 'registry-corrections' : 'finance-corrections'"
           :record-id="row.id"
-        />
+        >
+          {{ row.applicationNumber }} · {{ row.originalStatus }}
+        </EmhareCompactRecordLink>
       </h3>
       <p>{{ row.evidence }}</p>
       <p>{{ row.decisionReason }}</p>

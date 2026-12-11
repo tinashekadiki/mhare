@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -86,6 +87,36 @@ class CoreIdentityServiceTest {
             lookupSetRepository,
             lookupValueRepository,
             loginEventRepository);
+  }
+
+  @Test
+  void resolvesOnlyRequestedAuditActorsByLocalOrIdentityProviderId() {
+    UUID localId = UUID.randomUUID();
+    UUID realmId = UUID.randomUUID();
+    UUID realmOnly = UUID.randomUUID();
+    UUID localOnly = UUID.randomUUID();
+    UUID missing = UUID.randomUUID();
+    var actor = new PlatformUser(realmId, "first", "first@example.test", "First Operator");
+    var second = new PlatformUser(realmOnly, "second", "second@example.test", "Second Operator");
+    var imported = new PlatformUser(null, "third", "third@example.test", "Imported Operator");
+    ReflectionTestUtils.setField(actor, "id", localId);
+    ReflectionTestUtils.setField(second, "id", UUID.randomUUID());
+    ReflectionTestUtils.setField(imported, "id", localOnly);
+    when(platformUserRepository.findAuditActors(
+            Set.of(localId, realmId, realmOnly, localOnly, missing)))
+        .thenReturn(List.of(actor, second, imported));
+    assertEquals(
+        Map.of(
+            localId,
+            "First Operator",
+            realmId,
+            "First Operator",
+            realmOnly,
+            "Second Operator",
+            localOnly,
+            "Imported Operator"),
+        coreIdentityService.auditActorNames(
+            List.of(localId, realmId, realmOnly, localOnly, missing, localId)));
   }
 
   @Test

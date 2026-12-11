@@ -11,6 +11,7 @@ const navigateTo = vi.fn();
 const refresh = vi.fn();
 let route: { params: { kind: string; recordId: string }; path: string; query: { tab?: string } };
 let allowed: boolean;
+let permissions: string[];
 let loading: boolean;
 const endpoint = "/api/academic/compact-records/intakes/id";
 const details = {
@@ -41,8 +42,8 @@ const stubs = {
   UAlert: { props: ["title"], template: "<p>{{ title }}</p>" },
   EmhareCompactRecordDetail: Layout,
   EmhareRecordAuditHistory: {
-    props: ["history"],
-    template: "<p>History by {{ history.createdBy }}</p>",
+    props: ["history", "actorNames"],
+    template: "<p>History by {{ actorNames[history.createdBy] ?? history.createdBy }}</p>",
   },
   UTabs: defineComponent({
     props: ["modelValue"],
@@ -69,11 +70,15 @@ beforeEach(() => {
     query: {},
   };
   allowed = true;
+  permissions = [];
   loading = false;
   request.mockResolvedValue({ details, audit });
   vi.stubGlobal("computed", computed);
   vi.stubGlobal("definePageMeta", vi.fn());
   vi.stubGlobal("useRoute", () => route);
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: (code: string) => permissions.includes(code),
+  }));
   vi.stubGlobal("useEmhareApi", () => ({ request }));
   vi.stubGlobal("useOperationsAccess", () => ({ canAccessNavigationItem: () => allowed }));
   vi.stubGlobal("navigateTo", navigateTo);
@@ -101,6 +106,70 @@ describe("Compact register details", () => {
       { path: route.path, query: { tab: "audit" } },
       { replace: true },
     );
+  });
+
+  it("links only to the actions allowed for the selected record", async () => {
+    route.params.kind = "countries";
+    permissions = ["CORE_REFERENCE_MANAGE"];
+    const restrictedCountry = await open();
+    expect(restrictedCountry.text()).toContain("Edit");
+    expect(restrictedCountry.text()).toContain("Delete");
+
+    permissions = [];
+    expect((await open()).text()).not.toContain("Delete");
+  });
+
+  it.each([
+    "ADMISSIONS_APPLICANT_CORRECT",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_CASE_READ",
+  ])("retains access to the selected applicant profile for %s", async (permission) => {
+    route.params.kind = "applicants";
+    permissions = [permission];
+    const wrapper = await open();
+    expect(wrapper.text()).toContain("Open applicant profile");
+    expect(wrapper.text().includes("Edit profile")).toBe(permission !== "ADMISSIONS_CASE_READ");
+  });
+
+  it("opens a programme version in its own curriculum and omits routing IDs from Details", async () => {
+    route.params.kind = "programme-versions";
+    request.mockResolvedValueOnce({
+      details: {
+        ...details,
+        facts: [...details.facts, { label: "Programme ID", value: "parent" }],
+      },
+      audit,
+    });
+    const selected = await open();
+    expect(selected.text()).toContain("Open record workspace");
+    expect(selected.text()).not.toContain("Programme ID");
+    expect((await open()).text()).not.toContain("Open record workspace");
+  });
+
+  it.each(["DRAFT", "ACTIVE"])(
+    "only offers editing for a %s notification template",
+    async (status) => {
+      route.params.kind = "notification-templates";
+      permissions = ["NOTIFICATIONS_TEMPLATE_UPDATE"];
+      request.mockResolvedValueOnce({
+        details: { ...details, facts: [{ label: "Status", value: status }] },
+        audit,
+      });
+      expect((await open()).text().includes("Edit")).toBe(status === "DRAFT");
+    },
+  );
+
+  it("uses actor names from the directory and preserves records without history", async () => {
+    route.query.tab = "audit";
+    permissions = ["CORE_AUDIT_READ"];
+    request
+      .mockResolvedValueOnce({ details, audit: null })
+      .mockResolvedValueOnce({ details, audit })
+      .mockResolvedValueOnce({ creator: "Core Operator" });
+    expect((await open()).text()).toContain("History by Core Operator");
+    expect(request).toHaveBeenLastCalledWith("/api/core/audit-actors?ids=creator%2Ceditor");
+    request.mockResolvedValue({ details, audit: null });
+    expect((await open()).text()).not.toContain("History by");
   });
 
   it("loads a bookmarked audit tab and retains its record heading", async () => {

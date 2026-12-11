@@ -100,6 +100,7 @@ public class CompactRegisterController {
                   "Lookup value",
                   field("Name", LookupValue::getName),
                   field("Code", LookupValue::getCode),
+                  field("Lookup set ID", row -> row.getLookupSet().getId()),
                   field("Sort order", LookupValue::getSortOrder),
                   field("Active", LookupValue::isActive))),
           Map.entry(

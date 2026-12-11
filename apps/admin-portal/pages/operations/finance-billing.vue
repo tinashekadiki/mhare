@@ -402,9 +402,10 @@ function statusColour(status: string) {
                       <p class="font-mono text-xs text-primary">{{ event.eventNumber }}</p>
                       <p class="mt-1 font-medium">{{ event.description }}</p>
                       <p class="mt-1 text-xs text-muted">
-                        {{ event.sourceService }} · {{ event.sourceLineReference }}
+                        <EmhareCompactRecordLink kind="billing-events" :record-id="event.id">
+                          {{ event.sourceService }} · {{ event.sourceLineReference }}
+                        </EmhareCompactRecordLink>
                       </p>
-                      <EmhareCompactRecordLink kind="billing-events" :record-id="event.id" />
                     </td>
                     <td class="px-4 py-3">
                       <p class="font-medium">{{ event.studentNumber }}</p>
@@ -486,8 +487,9 @@ function statusColour(status: string) {
                 <div>
                   <div class="flex items-center gap-2">
                     <p class="font-mono text-xs text-primary">
-                      {{ policy.code }} · v{{ policy.policyVersion }}
-                      <EmhareCompactRecordLink kind="billing-policies" :record-id="policy.id" />
+                      <EmhareCompactRecordLink kind="billing-policies" :record-id="policy.id">
+                        {{ policy.code }} · v{{ policy.policyVersion }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <UBadge
                       :label="policy.status"
@@ -539,8 +541,9 @@ function statusColour(status: string) {
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="font-mono text-xs text-primary">
-                      {{ invoice.invoiceNumber
-                      }}<EmhareCompactRecordLink kind="invoices" :record-id="invoice.id" />
+                      <EmhareCompactRecordLink kind="invoices" :record-id="invoice.id">
+                        {{ invoice.invoiceNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <p class="mt-1 font-medium">
                       {{ invoice.studentNumber }} · {{ invoice.accountNumber }}

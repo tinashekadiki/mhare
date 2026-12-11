@@ -259,8 +259,9 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="text-xs font-medium text-primary">
-                    {{ offering.academicPeriodCode }}
-                    <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id" />
+                    <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id">
+                      {{ offering.academicPeriodCode }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <h2 class="mt-1 text-base font-semibold">
                     {{ offering.moduleCode }} · {{ offering.moduleName }}
@@ -291,8 +292,9 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                   >
                     <div class="flex items-center justify-between gap-2">
                       <p class="font-medium">
-                        v{{ scheme.schemeVersion }} · {{ scheme.name }}
-                        <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id" />
+                        <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id">
+                          v{{ scheme.schemeVersion }} · {{ scheme.name }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <UBadge
                         :label="scheme.status"
@@ -313,13 +315,16 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                     >
                       <div class="mt-2 flex flex-wrap gap-2">
                         <template v-for="component in paginatedComponents" :key="component.id"
-                          ><UBadge
-                            :label="`${component.code} ${component.weightPercent}%`"
-                            color="neutral"
-                            variant="outline" /><EmhareCompactRecordLink
+                          ><EmhareCompactRecordLink
                             kind="assessment-components"
                             :record-id="component.id"
-                        /></template>
+                          >
+                            <UBadge
+                              :label="`${component.code} ${component.weightPercent}%`"
+                              color="neutral"
+                              variant="outline"
+                            /> </EmhareCompactRecordLink
+                        ></template>
                       </div>
                     </EmharePaginatedCollection>
                   </div>

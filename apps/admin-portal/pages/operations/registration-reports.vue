@@ -366,11 +366,12 @@ function statusTone(status: string) {
             >
               <div>
                 <p class="font-medium text-highlighted">
-                  {{ request.reportType.replaceAll("_", " ") }} · {{ request.outputFormat }}
                   <EmhareCompactRecordLink
                     kind="registration-report-requests"
                     :record-id="request.id"
-                  />
+                  >
+                    {{ request.reportType.replaceAll("_", " ") }} · {{ request.outputFormat }}
+                  </EmhareCompactRecordLink>
                 </p>
                 <p class="text-xs text-muted">
                   Requested {{ new Date(request.requestedAt).toLocaleString()

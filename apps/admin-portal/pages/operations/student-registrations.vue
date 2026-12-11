@@ -414,11 +414,7 @@ function statusTone(status: RegistrationStatus) {
                 v-for="registration in paginatedRegistrations"
                 :key="registration.id"
                 variant="outline"
-                ><EmhareCompactRecordLink
-                  kind="student-registrations"
-                  :record-id="registration.id"
-                />
-                <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                ><div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <p class="font-mono text-xs text-muted">{{ registration.studentNumber }}</p>
@@ -437,7 +433,12 @@ function statusTone(status: RegistrationStatus) {
                       }}</UBadge>
                     </div>
                     <h3 class="mt-2 font-semibold text-highlighted">
-                      {{ registration.studentName }} · {{ registration.programmeCode }}
+                      <EmhareCompactRecordLink
+                        kind="student-registrations"
+                        :record-id="registration.id"
+                        >{{ registration.studentName }} ·
+                        {{ registration.programmeCode }}</EmhareCompactRecordLink
+                      >
                     </h3>
                     <p class="mt-1 text-sm text-muted">
                       {{ registration.academicPeriodCode }} ·
@@ -452,11 +453,9 @@ function statusTone(status: RegistrationStatus) {
                         color="primary"
                         variant="subtle"
                       >
-                        {{ module.moduleCode }} ·
-                        {{ module.creditValue }} credits<EmhareCompactRecordLink
-                          kind="registered-modules"
-                          :record-id="module.id"
-                        />
+                        <EmhareCompactRecordLink kind="registered-modules" :record-id="module.id">
+                          {{ module.moduleCode }} · {{ module.creditValue }} credits
+                        </EmhareCompactRecordLink>
                       </UBadge>
                     </div>
                   </div>

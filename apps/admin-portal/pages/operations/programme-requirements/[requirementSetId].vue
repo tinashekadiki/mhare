@@ -301,11 +301,12 @@ function formatDate(value: string | null) {
                 <div>
                   <p class="text-muted">Level</p>
                   <p class="mt-1 font-medium">
-                    {{ formatLabel(rule.level)
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="admission-subject-requirements"
                       :record-id="rule.id"
-                    />
+                    >
+                      {{ formatLabel(rule.level) }}
+                    </EmhareCompactRecordLink>
                   </p>
                 </div>
                 <div>
@@ -356,14 +357,16 @@ function formatDate(value: string | null) {
                 :key="group.id"
                 class="rounded-lg border border-muted p-4"
               >
-                <EmhareCompactRecordLink
-                  kind="admission-qualification-groups"
-                  :record-id="group.id"
-                />
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p class="font-mono text-xs text-muted">{{ group.code }}</p>
-                    <h3 class="mt-1 font-semibold">{{ group.name }}</h3>
+                    <h3 class="mt-1 font-semibold">
+                      <EmhareCompactRecordLink
+                        kind="admission-qualification-groups"
+                        :record-id="group.id"
+                        >{{ group.name }}</EmhareCompactRecordLink
+                      >
+                    </h3>
                   </div>
                   <span class="text-sm text-muted"
                     >Satisfy {{ group.minimumSatisfiedItems }} of {{ group.items.length }}</span
@@ -375,11 +378,13 @@ function formatDate(value: string | null) {
                     :key="item.id"
                     class="rounded-md bg-elevated p-3 text-sm"
                   >
-                    <EmhareCompactRecordLink
-                      kind="admission-qualification-items"
-                      :record-id="item.id"
-                    />
-                    <p class="font-medium">{{ formatLabel(item.qualificationLevel) }}</p>
+                    <p class="font-medium">
+                      <EmhareCompactRecordLink
+                        kind="admission-qualification-items"
+                        :record-id="item.id"
+                        >{{ formatLabel(item.qualificationLevel) }}</EmhareCompactRecordLink
+                      >
+                    </p>
                     <p class="mt-1 text-muted">
                       Minimum count {{ item.minimumCount }} · Points
                       {{ item.minimumTotalPoints ?? "Any" }} · Duration

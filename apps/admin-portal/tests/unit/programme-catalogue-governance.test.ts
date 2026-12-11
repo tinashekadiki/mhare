@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -94,6 +95,7 @@ const ensureOverview = vi.fn(),
   loadOverview = vi.fn(),
   confirmAction = vi.fn();
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   overview.value = catalogue();
@@ -434,4 +436,14 @@ describe("programme catalogue lifecycle and controlled references", () => {
     expect(wrapper.get("tbody").text().toLowerCase()).toContain(query);
     expect(wrapper.get("tbody").text()).not.toContain("Old");
   });
+});
+
+it.each([
+  ["programme-levels", "ug"],
+  ["programme-types", "degree"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  await render();
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

@@ -14,6 +14,7 @@ import type { OfficialDocumentDownload } from "@emhare/portal-shell/types/docume
 definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
+const route = useRoute();
 const auth = useEmhareAuth();
 const canCorrectProfile = computed(
   () =>
@@ -165,10 +166,10 @@ async function loadApplicants() {
   }
 }
 
-async function openApplicant(row: ApplicantRegisterRow) {
+async function openApplicant({ id }: Pick<ApplicantRegisterRow, "id">) {
   drawerMode.value = "view";
   drawerOpen.value = true;
-  await loadApplicantDetails(row.id);
+  await loadApplicantDetails(id);
 }
 
 async function loadApplicantDetails(applicantId: string) {
@@ -375,6 +376,12 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
     openingOfferDocumentId.value = null;
   }
 }
+onMounted(async () => {
+  const { applicantId, editProfile } = route.query;
+  if (typeof applicantId !== "string") return;
+  await openApplicant({ id: applicantId });
+  if (editProfile === "true") beginEdit();
+});
 </script>
 
 <template>
@@ -438,12 +445,12 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
             @update:page-size="pageSize = $event"
           >
             <template #applicantNumber-cell="{ row }">
-              <button type="button" class="text-left" @click="openApplicant(row.original)">
+              <span class="text-left">
                 <p class="font-medium text-highlighted underline-offset-2 hover:underline">
                   {{ row.original.displayName }}
                 </p>
                 <p class="mt-1 font-mono text-xs text-muted">{{ row.original.applicantNumber }}</p>
-              </button>
+              </span>
             </template>
 
             <template #applicantCategoryCode-cell="{ row }">

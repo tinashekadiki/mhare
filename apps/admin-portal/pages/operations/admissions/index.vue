@@ -245,8 +245,9 @@ function tone(value: string) {
                 </td>
                 <td class="px-4 py-3">
                   <p class="font-mono text-highlighted">
-                    {{ row.applicationNumber
-                    }}<EmhareCompactRecordLink kind="applications" :record-id="row.applicationId" />
+                    <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
+                      {{ row.applicationNumber }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
                 </td>

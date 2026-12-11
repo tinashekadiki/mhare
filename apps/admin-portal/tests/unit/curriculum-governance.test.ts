@@ -73,6 +73,7 @@ const overview = ref<ReturnType<typeof catalogue> | null>(null),
 const ensureOverview = vi.fn(),
   confirmAction = vi.fn();
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   versions = [structuredClone(baseVersion)];

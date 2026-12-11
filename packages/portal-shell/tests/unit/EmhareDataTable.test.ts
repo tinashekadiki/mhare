@@ -113,6 +113,7 @@ describe("shared operational data table", () => {
     render({ recordKind: "students", recordColumn: "name" });
     const cells = wrapper.findAll("tbody tr").map((row) => row.findAll("td"));
     expect(cells.map((row) => row.length)).toEqual([3, 3]);
+    expect(cells.map((row) => row[1]!.get("a").text())).toEqual(["Alice", "Brian"]);
     expect(cells.map((row) => row[1]!.get("a").attributes("href"))).toEqual([
       "/operations/register-records/students/first",
       "/operations/register-records/students/second",

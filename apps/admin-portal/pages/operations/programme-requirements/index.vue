@@ -927,11 +927,12 @@ function formatDate(value: string | null) {
                 <div class="min-w-0">
                   <p class="font-mono text-xs text-muted">{{ requirementSet.versionCode }}</p>
                   <h3 class="mt-1 font-semibold text-highlighted">
-                    {{ programmeLabel(requirementSet.programmeId) }}
                     <EmhareCompactRecordLink
                       kind="admission-requirement-sets"
                       :record-id="requirementSet.id"
-                    />
+                    >
+                      {{ programmeLabel(requirementSet.programmeId) }}
+                    </EmhareCompactRecordLink>
                   </h3>
                   <p class="mt-1 text-sm text-muted">
                     {{ applicationTypeLabel(requirementSet.applicationTypeId) }} ·

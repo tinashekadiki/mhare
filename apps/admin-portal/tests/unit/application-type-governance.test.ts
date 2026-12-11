@@ -110,6 +110,7 @@ const routeFixture = (overrides = {}) => ({
   ...overrides,
 });
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   context = operationalContext();
   overview.value = {
     programmes: [{ ...programme }, { ...programme, id: "inactive", status: "DRAFT" }],

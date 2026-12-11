@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +87,7 @@ const subject = {
 const grade = { id: "grade", grade: "A", points: 5, pass: true, sortOrder: 0, version: 3 };
 
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   vi.stubGlobal("shallowRef", ref);
@@ -404,4 +406,16 @@ describe("Core reference and access governance", () => {
     expect(context.showError).toHaveBeenCalledWith("Save failed", "Version conflict");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   });
+});
+
+it.each([
+  ["platform-users", "user"],
+  ["countries", "country"],
+  ["lookup-sets", "set"],
+  ["lookup-values", "value"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  await render();
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

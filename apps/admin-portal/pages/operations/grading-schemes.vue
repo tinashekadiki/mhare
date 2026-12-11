@@ -150,9 +150,12 @@ async function approve(scheme: GradingSchemeSummary) {
                 <div>
                   <p class="text-xs font-medium text-primary">
                     {{ scheme.code }} · version {{ scheme.schemeVersion }}
-                    <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id" />
                   </p>
-                  <h2 class="mt-1 font-semibold">{{ scheme.name }}</h2>
+                  <h2 class="mt-1 font-semibold">
+                    <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id">{{
+                      scheme.name
+                    }}</EmhareCompactRecordLink>
+                  </h2>
                 </div>
                 <UBadge
                   :label="scheme.status"
@@ -178,8 +181,9 @@ async function approve(scheme: GradingSchemeSummary) {
                     class="rounded-md border border-muted p-2"
                   >
                     <p class="font-semibold">
-                      {{ band.grade
-                      }}<EmhareCompactRecordLink kind="grading-bands" :record-id="band.id" />
+                      <EmhareCompactRecordLink kind="grading-bands" :record-id="band.id">
+                        {{ band.grade }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <p class="text-xs text-muted">
                       {{ band.minimumMark }}–{{ band.maximumMark }} ·

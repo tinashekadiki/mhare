@@ -414,6 +414,24 @@ function statusTone(status: string) {
   if (status === "INACTIVE") return "warning" as const;
   return "neutral" as const;
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "programme-levels",
+  () => programmeLevels.value,
+  { edit: (row) => editReference("level", row) },
+  () => {
+    activeDataset.value = "levels";
+  },
+);
+bindCompactAction(
+  "programme-types",
+  () => programmeTypes.value,
+  { edit: (row) => editReference("type", row) },
+  () => {
+    activeDataset.value = "types";
+  },
+);
 </script>
 
 <template>
@@ -618,8 +636,9 @@ function statusTone(status: string) {
                     class="border-t border-muted"
                   >
                     <td class="px-4 py-3">
-                      {{ level.sortOrder
-                      }}<EmhareCompactRecordLink kind="programme-levels" :record-id="level.id" />
+                      <EmhareCompactRecordLink kind="programme-levels" :record-id="level.id">
+                        {{ level.sortOrder }}
+                      </EmhareCompactRecordLink>
                     </td>
                     <td class="px-4 py-3 font-mono text-xs text-primary">{{ level.code }}</td>
                     <td class="px-4 py-3 font-medium">{{ level.name }}</td>
@@ -673,11 +692,9 @@ function statusTone(status: string) {
                     class="border-t border-muted"
                   >
                     <td class="px-4 py-3 font-mono text-xs text-primary">
-                      {{ programmeType.code }}
-                      <EmhareCompactRecordLink
-                        kind="programme-types"
-                        :record-id="programmeType.id"
-                      />
+                      <EmhareCompactRecordLink kind="programme-types" :record-id="programmeType.id">
+                        {{ programmeType.code }}
+                      </EmhareCompactRecordLink>
                     </td>
                     <td class="px-4 py-3 font-medium">{{ programmeType.name }}</td>
                     <td class="px-4 py-3">

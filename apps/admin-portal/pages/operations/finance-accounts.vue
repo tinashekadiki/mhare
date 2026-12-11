@@ -190,11 +190,12 @@ function lineLabel(value: string) {
                 <div>
                   <p class="text-xs uppercase text-primary">Official account inquiry</p>
                   <h2 class="mt-1 text-lg font-semibold">
-                    {{ statement.account.studentNumber }} · {{ statement.account.accountNumber
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="student-finance-accounts"
                       :record-id="statement.account.id"
-                    />
+                    >
+                      {{ statement.account.studentNumber }} · {{ statement.account.accountNumber }}
+                    </EmhareCompactRecordLink>
                   </h2>
                   <p class="mt-1 text-sm text-muted">{{ statement.account.primaryEmail }}</p>
                 </div>

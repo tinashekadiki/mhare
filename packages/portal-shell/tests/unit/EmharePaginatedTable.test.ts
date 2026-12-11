@@ -52,7 +52,7 @@ function render(props = {}, customCell = false) {
 it("adds a link only to explicitly registered tables and keeps the default cell rendering", () => {
   expect(render().find("a").exists()).toBe(false);
   const table = render({ recordKind: "programmes", recordColumn: "name" });
-  expect(table.get("strong").text()).toBe(rows[0]!.name);
+  expect(table.get("a strong").text()).toBe(rows[0]!.name);
   expect(table.get("a").attributes("href")).toBe(
     "/operations/register-records/programmes/record-1",
   );
@@ -61,11 +61,19 @@ it("adds a link only to explicitly registered tables and keeps the default cell 
 
 it("preserves a customized register cell and adds its record link", () => {
   const table = render({ recordKind: "programmes", recordColumn: "name" }, true);
-  expect(table.get("em").text()).toBe("Existing formatted name");
+  expect(table.get("a em").text()).toBe("Existing formatted name");
   expect(table.findAll("a")).toHaveLength(1);
 });
 
 it("does not create a link without a persisted record ID", () => {
   const link = mount(EmhareCompactRecordLink, { props: { kind: "programmes" } });
   expect(link.find("a").exists()).toBe(false);
+});
+
+it("provides an accessible text link when a standalone record has no display slot", () => {
+  const link = mount(EmhareCompactRecordLink, {
+    props: { kind: "programmes", recordId: "id" },
+    global: { stubs: { NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' } } },
+  });
+  expect(link.get("a").text()).toBe("View record");
 });

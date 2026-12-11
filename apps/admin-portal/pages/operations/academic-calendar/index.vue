@@ -503,6 +503,40 @@ function formatDate(value: string) {
     year: "numeric",
   }).format(new Date(`${value}T00:00:00`));
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "academic-years",
+  () => academicYears.value,
+  { edit: editAcademicYear },
+  () => {
+    activeDataset.value = "years";
+  },
+);
+bindCompactAction(
+  "academic-period-types",
+  () => periodTypes.value,
+  { edit: editPeriodType },
+  () => {
+    activeDataset.value = "period-types";
+  },
+);
+bindCompactAction(
+  "academic-periods",
+  () => academicPeriods.value,
+  { edit: editAcademicPeriod },
+  () => {
+    activeDataset.value = "periods";
+  },
+);
+bindCompactAction(
+  "intakes",
+  () => intakes.value,
+  { edit: editIntake },
+  () => {
+    activeDataset.value = "intakes";
+  },
+);
 </script>
 
 <template>

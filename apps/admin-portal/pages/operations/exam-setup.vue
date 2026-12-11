@@ -384,8 +384,9 @@ function formatTime(value: string) {
                     class="border-t border-muted"
                   >
                     <td class="px-4 py-3 font-mono text-xs text-primary">
-                      {{ venueType.code }}
-                      <EmhareCompactRecordLink kind="exam-venue-types" :record-id="venueType.id" />
+                      <EmhareCompactRecordLink kind="exam-venue-types" :record-id="venueType.id">
+                        {{ venueType.code }}
+                      </EmhareCompactRecordLink>
                     </td>
                     <td class="px-4 py-3 font-medium">{{ venueType.name }}</td>
                     <td class="px-4 py-3 text-muted">
@@ -424,8 +425,9 @@ function formatTime(value: string) {
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
-                        {{ session.academicPeriodCode }} · {{ session.code }}
-                        <EmhareCompactRecordLink kind="exam-sessions" :record-id="session.id" />
+                        <EmhareCompactRecordLink kind="exam-sessions" :record-id="session.id">
+                          {{ session.academicPeriodCode }} · {{ session.code }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <h3 class="mt-1 font-semibold">{{ session.name }}</h3>
                       <p class="mt-1 text-sm text-muted">
@@ -450,8 +452,12 @@ function formatTime(value: string) {
                         :key="slot.id"
                         class="flex items-center justify-between rounded-md border border-muted px-3 py-2 text-sm"
                       >
-                        <EmhareCompactRecordLink kind="exam-session-slots" :record-id="slot.id" />
-                        <span class="font-medium">{{ slot.code }}</span
+                        <span class="font-medium"
+                          ><EmhareCompactRecordLink
+                            kind="exam-session-slots"
+                            :record-id="slot.id"
+                            >{{ slot.code }}</EmhareCompactRecordLink
+                          ></span
                         ><span class="text-muted"
                           >{{ formatTime(slot.startsAt) }} – {{ formatTime(slot.endsAt) }}</span
                         >
@@ -498,8 +504,9 @@ function formatTime(value: string) {
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
-                        {{ venue.code }} · {{ venue.venueTypeCode }}
-                        <EmhareCompactRecordLink kind="exam-venues" :record-id="venue.id" />
+                        <EmhareCompactRecordLink kind="exam-venues" :record-id="venue.id">
+                          {{ venue.code }} · {{ venue.venueTypeCode }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <h3 class="mt-1 font-semibold">{{ venue.name }}</h3>
                       <p class="mt-1 text-sm text-muted">
@@ -520,13 +527,16 @@ function formatTime(value: string) {
                   >
                     <div class="mt-3 flex flex-wrap gap-2">
                       <template v-for="window in paginatedAvailabilityWindows" :key="window.id"
-                        ><UBadge
-                          :label="`${formatTime(window.availableFrom)} – ${formatTime(window.availableUntil)}`"
-                          color="neutral"
-                          variant="outline" /><EmhareCompactRecordLink
+                        ><EmhareCompactRecordLink
                           kind="exam-venue-availability"
                           :record-id="window.id"
-                      /></template>
+                        >
+                          <UBadge
+                            :label="`${formatTime(window.availableFrom)} – ${formatTime(window.availableUntil)}`"
+                            color="neutral"
+                            variant="outline"
+                          /> </EmhareCompactRecordLink
+                      ></template>
                     </div>
                   </EmharePaginatedCollection>
                   <UButton
@@ -563,12 +573,13 @@ function formatTime(value: string) {
                 ><div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="text-xs font-medium text-primary">
-                      {{ requirement.moduleCode }} · version
-                      {{ requirement.requirementVersion }}
                       <EmhareCompactRecordLink
                         kind="module-exam-requirements"
                         :record-id="requirement.id"
-                      />
+                      >
+                        {{ requirement.moduleCode }} · version
+                        {{ requirement.requirementVersion }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <h3 class="mt-1 font-semibold">
                       {{ requirement.moduleName }}

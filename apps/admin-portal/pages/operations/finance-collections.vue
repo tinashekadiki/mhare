@@ -572,9 +572,10 @@ function statusColour(value: string) {
                         {{ payment.paymentNumber }}
                       </p>
                       <p class="mt-1 text-xs text-muted">
-                        {{ date(payment.paidAt) }}
+                        <EmhareCompactRecordLink kind="student-payments" :record-id="payment.id">
+                          {{ date(payment.paidAt) }}
+                        </EmhareCompactRecordLink>
                       </p>
-                      <EmhareCompactRecordLink kind="student-payments" :record-id="payment.id" />
                     </td>
                     <td class="px-4 py-3">
                       <p class="font-medium">{{ payment.payerName }}</p>
@@ -729,9 +730,10 @@ function statusColour(value: string) {
                 <div>
                   <div class="flex items-center gap-2">
                     <p class="font-medium">
-                      {{ rate.sourceCurrencyCode }} → USD ·
-                      {{ rate.rateToBase }}
-                      <EmhareCompactRecordLink kind="exchange-rates" :record-id="rate.id" />
+                      <EmhareCompactRecordLink kind="exchange-rates" :record-id="rate.id">
+                        {{ rate.sourceCurrencyCode }} → USD ·
+                        {{ rate.rateToBase }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <UBadge
                       :label="rate.status"
@@ -789,11 +791,12 @@ function statusColour(value: string) {
                 <div>
                   <div class="flex items-center gap-2">
                     <p class="font-mono text-xs text-primary">
-                      {{ allocation.allocationNumber }}
                       <EmhareCompactRecordLink
                         kind="payment-allocations"
                         :record-id="allocation.id"
-                      />
+                      >
+                        {{ allocation.allocationNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <UBadge
                       v-if="allocation.reversed"

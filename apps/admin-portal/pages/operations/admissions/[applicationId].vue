@@ -1619,11 +1619,9 @@ function formatDateTime(value: string | null | undefined) {
               <div>
                 <p class="text-xs uppercase text-muted">Offer</p>
                 <p class="font-mono text-sm">
-                  {{ workItem.offer.offerNumber
-                  }}<EmhareCompactRecordLink
-                    kind="admission-offers"
-                    :record-id="workItem.offer.id"
-                  />
+                  <EmhareCompactRecordLink kind="admission-offers" :record-id="workItem.offer.id">
+                    {{ workItem.offer.offerNumber }}
+                  </EmhareCompactRecordLink>
                 </p>
               </div>
               <div>

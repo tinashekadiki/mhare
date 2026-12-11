@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.rbac;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -276,6 +277,22 @@ public class CoreIdentityService {
         .filter(user -> !user.isDeleted())
         .map(CoreUserSummary::from)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public Map<UUID, String> auditActorNames(List<UUID> actorIds) {
+    Set<UUID> requestedIds = Set.copyOf(actorIds);
+    Map<UUID, String> names = new HashMap<>();
+    for (PlatformUser user : platformUserRepository.findAuditActors(requestedIds)) {
+      if (requestedIds.contains(user.getId())) {
+        names.put(user.getId(), user.getDisplayName());
+      }
+      UUID keycloakUserId = user.getKeycloakUserId();
+      if (keycloakUserId != null && requestedIds.contains(keycloakUserId)) {
+        names.putIfAbsent(keycloakUserId, user.getDisplayName());
+      }
+    }
+    return names;
   }
 
   @Transactional

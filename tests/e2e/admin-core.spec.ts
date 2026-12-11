@@ -3253,6 +3253,18 @@ test.describe("Core Identity authentication and RBAC", () => {
         },
       });
     });
+    await page.route(`**/api/admissions/compact-records/applicants/${applicantId}`, (route) =>
+      route.fulfill({
+        json: {
+          details: {
+            title: "Wesley Oneill",
+            reference: "A000061",
+            facts: [{ label: "Applicant number", value: "A000061" }],
+          },
+          audit: null,
+        },
+      }),
+    );
     await page.route(`**/api/admissions/work-items/${applicationId}`, (route) =>
       route.fulfill({
         json: {
@@ -3294,7 +3306,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await loginWithKeycloak(page, username);
     await expect(page).toHaveURL(/\/operations\/applicants$/, { timeout: 15_000 });
 
-    await page.getByRole("button", { name: "Wesley Oneill A000061", exact: true }).click();
+    await page.getByRole("link", { name: "Wesley Oneill A000061", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Wesley Oneill", level: 1 })).toBeVisible();
+    await page.getByRole("link", { name: "Open applicant profile", exact: true }).click();
     await expect(page.getByText("Accepted programme", { exact: true })).toBeVisible();
     await expect(
       page.getByText("HCS · BACHELOR OF SCIENCE HONOURS DEGREE IN COMPUTER SCIENCE", {

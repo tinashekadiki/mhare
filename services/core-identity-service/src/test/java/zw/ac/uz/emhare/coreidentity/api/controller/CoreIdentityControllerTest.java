@@ -89,6 +89,20 @@ class CoreIdentityControllerTest {
   }
 
   @Test
+  void auditActorLookupUsesExistingAuditPermissionAndReturnsNamesOnly() throws Exception {
+    var method = CoreIdentityController.class.getMethod("auditActors", List.class);
+    assertThat(
+            method
+                .getAnnotation(zw.ac.uz.emhare.common.security.permission.RequiresPermission.class)
+                .value())
+        .isEqualTo("CORE_AUDIT_READ");
+    when(coreIdentityService.auditActorNames(List.of(actorId)))
+        .thenReturn(Map.of(actorId, "Test Operator"));
+    assertThat(controller.auditActors(List.of(actorId)))
+        .containsExactlyEntriesOf(Map.of(actorId, "Test Operator"));
+  }
+
+  @Test
   void auditReadsAndSessionSync_shouldDelegateToReleaseOneServices() {
     when(coreIdentityService.coreStatistics()).thenReturn(Map.of("userCount", 3L));
     CoreOperationalReport report =

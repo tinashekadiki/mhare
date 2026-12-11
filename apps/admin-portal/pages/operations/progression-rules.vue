@@ -259,11 +259,9 @@ function shortId(value: string) {
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="text-xs font-medium text-primary">
-                    {{ ruleSet.ruleCode }} · version {{ ruleSet.ruleVersion
-                    }}<EmhareCompactRecordLink
-                      kind="progression-rule-sets"
-                      :record-id="ruleSet.id"
-                    />
+                    <EmhareCompactRecordLink kind="progression-rule-sets" :record-id="ruleSet.id">
+                      {{ ruleSet.ruleCode }} · version {{ ruleSet.ruleVersion }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <h2 class="mt-1 font-semibold">{{ ruleSet.ruleName }}</h2>
                   <p class="mt-1 text-xs text-muted">
@@ -297,11 +295,12 @@ function shortId(value: string) {
                     <div class="flex items-start justify-between gap-3">
                       <div>
                         <p class="text-sm font-medium">
-                          {{ outcome.priority }}. {{ outcome.decisionLabel
-                          }}<EmhareCompactRecordLink
+                          <EmhareCompactRecordLink
                             kind="progression-rule-outcomes"
                             :record-id="outcome.id"
-                          />
+                          >
+                            {{ outcome.priority }}. {{ outcome.decisionLabel }}
+                          </EmhareCompactRecordLink>
                         </p>
                         <p class="mt-1 text-xs text-muted">{{ thresholdLabel(outcome) }}</p>
                       </div>

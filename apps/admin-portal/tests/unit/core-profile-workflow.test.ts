@@ -77,6 +77,7 @@ const account = (currencyCode: string) => ({
   paymentReferenceInstructions: " Quote registration number ",
 });
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   vi.stubGlobal("shallowRef", shallowRef);

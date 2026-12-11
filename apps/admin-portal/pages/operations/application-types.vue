@@ -518,6 +518,9 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
   const level = structure.programmeLevelCode ? `${structure.programmeLevelCode} · ` : "";
   return `${feeAmount(structure)} · ${level}${structure.status}${category}`;
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction("application-types", () => applicationTypes.value, { edit: openEditDrawer });
 </script>
 
 <template>
@@ -955,11 +958,9 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
             >
               <div>
                 <p class="text-sm font-medium text-highlighted">
-                  {{ section.name
-                  }}<EmhareCompactRecordLink
-                    kind="application-type-sections"
-                    :record-id="section.id"
-                  />
+                  <EmhareCompactRecordLink kind="application-type-sections" :record-id="section.id">
+                    {{ section.name }}
+                  </EmhareCompactRecordLink>
                 </p>
                 <p
                   v-if="
@@ -1031,11 +1032,11 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
             >
               <UFormField label="Document code" required>
                 <template #label>
-                  Document code
                   <EmhareCompactRecordLink
                     kind="application-document-requirements"
                     :record-id="document.id"
-                  />
+                    >{{ document.code || "Document code" }}</EmhareCompactRecordLink
+                  >
                 </template>
                 <UInput
                   v-model="document.code"

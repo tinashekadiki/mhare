@@ -328,8 +328,9 @@ function title(value: string) {
               <tbody class="divide-y divide-muted">
                 <tr v-for="item in requirements" :key="item.id">
                   <td class="px-4 py-3 font-mono text-primary">
-                    {{ item.moduleCode
-                    }}<EmhareCompactRecordLink kind="module-requirements" :record-id="item.id" />
+                    <EmhareCompactRecordLink kind="module-requirements" :record-id="item.id">
+                      {{ item.moduleCode }}
+                    </EmhareCompactRecordLink>
                   </td>
                   <td class="px-4 py-3">
                     {{ title(item.requirementType) }} · {{ item.requiredModuleCode }}
@@ -388,11 +389,9 @@ function title(value: string) {
               <tbody class="divide-y divide-muted">
                 <tr v-for="item in offerings" :key="item.id">
                   <td class="px-4 py-3 font-mono text-primary">
-                    {{ item.moduleCode
-                    }}<EmhareCompactRecordLink
-                      kind="module-offering-policies"
-                      :record-id="item.id"
-                    />
+                    <EmhareCompactRecordLink kind="module-offering-policies" :record-id="item.id">
+                      {{ item.moduleCode }}
+                    </EmhareCompactRecordLink>
                   </td>
                   <td class="px-4 py-3">{{ item.capacityLimit ?? "Not limited" }}</td>
                   <td class="max-w-xl px-4 py-3 text-muted">

@@ -1,6 +1,8 @@
 package zw.ac.uz.emhare.coreidentity.api.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -128,6 +130,12 @@ public class CoreIdentityController {
   @GetMapping("/audit-events")
   public java.util.List<AuditEventSummary> auditEvents() {
     return coreAuditService.recentEvents();
+  }
+
+  @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")
+  @GetMapping("/audit-actors")
+  public Map<UUID, String> auditActors(@RequestParam @Size(min = 1, max = 50) List<UUID> ids) {
+    return coreIdentityService.auditActorNames(ids);
   }
 
   @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")

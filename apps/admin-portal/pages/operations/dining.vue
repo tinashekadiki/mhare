@@ -499,6 +499,48 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
 function dayLabel(day: number) {
   return ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day] ?? "Unknown";
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "dining-halls",
+  () => register.value.diningHalls,
+  { edit: (row) => openEdit("hall", row) },
+  () => {
+    activeDataset.value = "halls";
+  },
+);
+bindCompactAction(
+  "meal-options",
+  () => register.value.mealOptions,
+  { edit: (row) => openEdit("meal", row) },
+  () => {
+    activeDataset.value = "meals";
+  },
+);
+bindCompactAction(
+  "meal-service-times",
+  () => register.value.serviceTimes,
+  { edit: (row) => openEdit("service-time", row) },
+  () => {
+    activeDataset.value = "service-times";
+  },
+);
+bindCompactAction(
+  "dining-hall-assignment-rules",
+  () => register.value.hallAssignmentRules,
+  { edit: (row) => openEdit("rule", row) },
+  () => {
+    activeDataset.value = "rules";
+  },
+);
+bindCompactAction(
+  "dining-attendants",
+  () => register.value.attendantAssignments,
+  { edit: (row) => openEdit("attendant", row) },
+  () => {
+    activeDataset.value = "attendants";
+  },
+);
 </script>
 
 <template>
@@ -581,7 +623,7 @@ function dayLabel(day: number) {
           /></template>
           <EmharePaginatedTable
             record-kind="dining-halls"
-            record-column="code"
+            record-column="name"
             :data="register.diningHalls"
             :columns="hallColumns"
             :loading="loading"
@@ -614,7 +656,7 @@ function dayLabel(day: number) {
           /></template>
           <EmharePaginatedTable
             record-kind="meal-options"
-            record-column="code"
+            record-column="name"
             :data="register.mealOptions"
             :columns="mealColumns"
             :loading="loading"
@@ -692,7 +734,7 @@ function dayLabel(day: number) {
           /></template>
           <EmharePaginatedTable
             record-kind="dining-plans"
-            record-column="code"
+            record-column="name"
             :data="register.diningPlans"
             :columns="planColumns"
             :loading="loading"

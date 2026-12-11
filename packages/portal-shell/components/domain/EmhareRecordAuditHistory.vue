@@ -2,12 +2,16 @@
 // Author: Tinashe K
 import type { RecordAudit } from "../../types/record-audit";
 
-const props = defineProps<{ history: RecordAudit }>();
+const props = defineProps<{ history: RecordAudit; actorNames?: Record<string, string> }>();
 const dates = new Intl.DateTimeFormat("en-ZW", {
   dateStyle: "medium",
   timeStyle: "short",
   timeZone: "Africa/Harare",
 });
+function actorLabel(actorId: string | null | undefined) {
+  if (!actorId) return "Actor not recorded";
+  return props.actorNames?.[actorId] ?? actorId;
+}
 function actionLabel(action: string) {
   const names: Record<string, string> = {
     CORRECTION_CREATED: "Correction draft created",
@@ -35,7 +39,7 @@ function actionLabel(action: string) {
           }}</time>
         </dd>
         <dd class="break-all text-xs text-muted">
-          {{ props.history.createdBy ?? "Actor not recorded" }}
+          <span class="font-medium">Actor</span> · {{ actorLabel(props.history.createdBy) }}
         </dd>
       </div>
       <div>
@@ -46,7 +50,7 @@ function actionLabel(action: string) {
           }}</time>
         </dd>
         <dd class="break-all text-xs text-muted">
-          {{ props.history.updatedBy ?? "Actor not recorded" }}
+          <span class="font-medium">Actor</span> · {{ actorLabel(props.history.updatedBy) }}
         </dd>
       </div>
     </dl>
@@ -65,7 +69,9 @@ function actionLabel(action: string) {
         }}</time>
         <div class="min-w-0">
           <h3 class="font-semibold text-highlighted">{{ actionLabel(entry.action) }}</h3>
-          <p class="break-all text-xs text-muted">{{ entry.actor ?? "Actor not recorded" }}</p>
+          <p class="break-all text-xs text-muted">
+            <span class="font-medium">Actor</span> · {{ actorLabel(entry.actor) }}
+          </p>
           <p v-if="entry.reason" class="mt-1 text-sm">{{ entry.reason }}</p>
           <ul v-if="entry.changes.length" class="mt-1 space-y-2">
             <li

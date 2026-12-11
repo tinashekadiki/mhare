@@ -425,11 +425,12 @@ function emptyPage<T>(): PageSummary<T> {
               <div class="flex items-start justify-between gap-3">
                 <div>
                   <p class="font-semibold text-highlighted">
-                    {{ request.studentName
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="student-lifecycle-requests"
                       :record-id="request.id"
-                    />
+                    >
+                      {{ request.studentName }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <p class="font-mono text-xs text-primary">{{ request.studentNumber }}</p>
                 </div>
@@ -493,14 +494,15 @@ function emptyPage<T>(): PageSummary<T> {
                   >
                     <td class="px-4 py-3">
                       <p class="font-medium text-highlighted">
-                        {{
-                          [student.firstName, student.middleNames, student.lastName]
-                            .filter(Boolean)
-                            .join(" ")
-                        }}
+                        <EmhareCompactRecordLink kind="students" :record-id="student.id">
+                          {{
+                            [student.firstName, student.middleNames, student.lastName]
+                              .filter(Boolean)
+                              .join(" ") || student.studentNumber
+                          }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <p class="font-mono text-xs text-primary">{{ student.studentNumber }}</p>
-                      <EmhareCompactRecordLink kind="students" :record-id="student.id" />
                     </td>
                     <td class="px-4 py-3">{{ title(student.studentType) }}</td>
                     <td class="px-4 py-3">
@@ -604,11 +606,12 @@ function emptyPage<T>(): PageSummary<T> {
                       Official identity card
                     </p>
                     <p v-if="selectedStudentIdentityCard" class="mt-1 font-mono text-sm">
-                      {{ selectedStudentIdentityCard.cardNumber
-                      }}<EmhareCompactRecordLink
+                      <EmhareCompactRecordLink
                         kind="student-identity-cards"
                         :record-id="selectedStudentIdentityCard.id"
-                      />
+                      >
+                        {{ selectedStudentIdentityCard.cardNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <p v-else class="mt-1 text-sm text-muted">
                       No card has been requested for this student.
@@ -692,11 +695,12 @@ function emptyPage<T>(): PageSummary<T> {
                   >
                     <div class="flex items-center justify-between gap-3">
                       <p class="font-medium">
-                        {{ formatRequestTarget(request)
-                        }}<EmhareCompactRecordLink
+                        <EmhareCompactRecordLink
                           kind="student-lifecycle-requests"
                           :record-id="request.id"
-                        />
+                        >
+                          {{ formatRequestTarget(request) }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <EmhareStatusPill
                         :label="title(request.requestStatus)"

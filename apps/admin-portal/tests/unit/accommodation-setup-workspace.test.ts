@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,6 +131,7 @@ function accommodationFixture() {
   };
 }
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   setup = accommodationFixture();
@@ -396,4 +398,17 @@ describe("Accommodation setup workspace", () => {
     expect(wrapper.text()).toContain("Main campus");
     expect(wrapper.text()).not.toContain("Setup offline");
   });
+});
+
+it.each([
+  ["accommodation-premises", "premise"],
+  ["accommodation-room-types", "type"],
+  ["residence-halls", "hall"],
+  ["accommodation-rooms", "room"],
+  ["accommodation-application-periods", "period"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  wrapper = await mountCampusPage(AccommodationPage);
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

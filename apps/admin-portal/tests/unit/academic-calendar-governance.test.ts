@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref, defineComponent } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,6 +111,7 @@ const intake: IntakeSummary = {
   version: 9,
 };
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
@@ -483,4 +485,16 @@ describe("academic calendar governance", () => {
       expect(context.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "success" }));
     },
   );
+});
+
+it.each([
+  ["academic-years", "year"],
+  ["academic-period-types", "type"],
+  ["academic-periods", "period"],
+  ["intakes", "intake"],
+])("opens the existing editor from Compact for %s", async (kind, id) => {
+  const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
+  await render();
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(route.query).not.toHaveProperty("recordAction");
 });

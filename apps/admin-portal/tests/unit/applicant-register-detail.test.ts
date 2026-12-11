@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 Object.assign(globalThis, { computed, onMounted, reactive, ref, watch });
 vi.stubGlobal("definePageMeta", vi.fn());
+vi.stubGlobal("useRoute", () => ({ query: {} }));
 config.global.renderStubDefaultSlot = true;
 
 const SlotStub = defineComponent({

@@ -92,18 +92,18 @@ watch(
   <div class="min-w-0 overflow-hidden" data-emhare-paginated-table>
     <UTable v-bind="$attrs" :data="paginatedData" :columns="columns" :loading="loading">
       <template v-for="slotName in tableSlotNames()" #[slotName]="slotProperties">
-        <slot :name="slotName" v-bind="slotProperties ?? {}">
-          <FlexRender
-            v-if="slotProperties?.cell"
-            :render="slotProperties.cell.column.columnDef.cell"
-            :props="slotProperties.cell.getContext()"
-          />
-        </slot>
         <EmhareCompactRecordLink
-          v-if="recordKind && slotName === recordSlot"
-          :kind="recordKind"
+          :kind="slotName === recordSlot ? recordKind : undefined"
           :record-id="slotProperties?.row?.original.id"
-        />
+        >
+          <slot :name="slotName" v-bind="slotProperties ?? {}">
+            <FlexRender
+              v-if="slotProperties?.cell"
+              :render="slotProperties.cell.column.columnDef.cell"
+              :props="slotProperties.cell.getContext()"
+            />
+          </slot>
+        </EmhareCompactRecordLink>
       </template>
     </UTable>
 

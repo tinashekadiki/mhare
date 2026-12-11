@@ -936,11 +936,9 @@ function statusColour(status: string) {
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <p class="font-mono text-xs text-primary">
-                        {{ role.code
-                        }}<EmhareCompactRecordLink
-                          kind="authorization-roles"
-                          :record-id="role.id"
-                        />
+                        <EmhareCompactRecordLink kind="authorization-roles" :record-id="role.id">
+                          {{ role.code }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <UBadge
                         :label="title(role.status)"
@@ -981,11 +979,12 @@ function statusColour(status: string) {
                   >
                     <div class="flex items-center justify-between gap-3">
                       <p class="font-medium">
-                        Version {{ version.versionNumber
-                        }}<EmhareCompactRecordLink
+                        <EmhareCompactRecordLink
                           kind="authorization-role-versions"
                           :record-id="version.id"
-                        />
+                        >
+                          Version {{ version.versionNumber }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <UBadge
                         :label="title(version.status)"
@@ -1193,11 +1192,12 @@ function statusColour(status: string) {
                   <div>
                     <div class="flex items-center gap-2">
                       <p class="font-medium">
-                        {{ assignment.roleName
-                        }}<EmhareCompactRecordLink
+                        <EmhareCompactRecordLink
                           kind="authorization-assignments"
                           :record-id="assignment.id"
-                        />
+                        >
+                          {{ assignment.roleName }}
+                        </EmhareCompactRecordLink>
                       </p>
                       <UBadge
                         :label="title(assignment.status)"
@@ -1254,11 +1254,12 @@ function statusColour(status: string) {
                 <div>
                   <div class="flex items-center gap-2">
                     <p class="font-medium">
-                      {{ title(approval.actionCode)
-                      }}<EmhareCompactRecordLink
+                      <EmhareCompactRecordLink
                         kind="authorization-approvals"
                         :record-id="approval.id"
-                      />
+                      >
+                        {{ title(approval.actionCode) }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <UBadge :label="title(approval.targetType)" color="neutral" variant="outline" />
                   </div>
@@ -1398,11 +1399,12 @@ function statusColour(status: string) {
                 <div>
                   <div class="flex items-center gap-2">
                     <p class="font-medium">
-                      {{ title(event.actionCode)
-                      }}<EmhareCompactRecordLink
+                      <EmhareCompactRecordLink
                         kind="authorization-sync-events"
                         :record-id="event.id"
-                      />
+                      >
+                        {{ title(event.actionCode) }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <UBadge
                       :label="title(event.status)"
@@ -1463,11 +1465,12 @@ function statusColour(status: string) {
               <article v-for="capability in paginatedCapabilities" :key="capability.id" class="p-4">
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="font-mono text-xs text-primary">
-                    {{ capability.code
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="authorization-capabilities"
                       :record-id="capability.id"
-                    />
+                    >
+                      {{ capability.code }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <UBadge
                     :label="capability.serviceCode"

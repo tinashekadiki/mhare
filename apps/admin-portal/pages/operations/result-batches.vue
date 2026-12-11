@@ -203,8 +203,9 @@ async function move(batch: ResultBatchSummary) {
               ><div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="text-xs font-medium text-primary">
-                    {{ batch.batchNumber
-                    }}<EmhareCompactRecordLink kind="result-batches" :record-id="batch.id" />
+                    <EmhareCompactRecordLink kind="result-batches" :record-id="batch.id">
+                      {{ batch.batchNumber }}
+                    </EmhareCompactRecordLink>
                   </p>
                   <h2 class="mt-1 font-semibold">
                     {{ batch.moduleCode }} · {{ batch.moduleName }}
@@ -249,8 +250,9 @@ async function move(batch: ResultBatchSummary) {
                         class="border-t border-muted"
                       >
                         <td class="py-2 font-medium">
-                          {{ result.studentNumber
-                          }}<EmhareCompactRecordLink kind="module-results" :record-id="result.id" />
+                          <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
+                            {{ result.studentNumber }}
+                          </EmhareCompactRecordLink>
                         </td>
                         <td>{{ result.courseworkMark }}</td>
                         <td>{{ result.examinationMark }}</td>

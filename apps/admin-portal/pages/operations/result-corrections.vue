@@ -302,11 +302,12 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
                   class="border-t border-muted"
                 >
                   <td class="py-3 font-medium">
-                    {{ publishedResult.studentNumber
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="published-results"
                       :record-id="publishedResult.id"
-                    />
+                    >
+                      {{ publishedResult.studentNumber }}
+                    </EmhareCompactRecordLink>
                   </td>
                   <td>{{ publishedResult.moduleCode }} · {{ publishedResult.moduleName }}</td>
                   <td>{{ publishedResult.academicPeriodCode }}</td>
@@ -386,11 +387,9 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p class="text-xs font-medium text-primary">
-                      {{ amendment.amendmentNumber
-                      }}<EmhareCompactRecordLink
-                        kind="result-amendments"
-                        :record-id="amendment.id"
-                      />
+                      <EmhareCompactRecordLink kind="result-amendments" :record-id="amendment.id">
+                        {{ amendment.amendmentNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
                     <h3 class="mt-1 font-semibold">
                       {{ amendment.studentNumber }} · {{ amendment.moduleCode }} ·

@@ -184,7 +184,11 @@ async function loadProgrammeVersions(programmeId: string) {
     programmeVersions.value = await api.request<ProgrammeVersionSummary[]>(
       `/api/academic/programmes/${programmeId}/versions`,
     );
-    selectedVersionId.value = programmeVersions.value[0]?.id ?? "";
+    const requestedVersion = route.query.versionId;
+    selectedVersionId.value =
+      programmeVersions.value.find(({ id }) => id === requestedVersion)?.id ??
+      programmeVersions.value[0]?.id ??
+      "";
   } catch (error) {
     await showError("Programme versions could not be loaded", api.errorMessage(error));
   } finally {
@@ -456,6 +460,17 @@ function versionTone(status: string) {
   if (status === "RETIRED") return "neutral" as const;
   return "info" as const;
 }
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "curriculum-modules",
+  () => curriculumModules.value,
+  {
+    edit: openCurriculumModuleAmendment,
+    delete: removeCurriculumModule,
+  },
+  undefined,
+  () => selectedVersion.value?.status,
+);
 </script>
 
 <template>
@@ -554,11 +569,12 @@ function versionTone(status: string) {
               <div>
                 <div class="flex items-center gap-2">
                   <h2 class="font-semibold text-highlighted">
-                    Version {{ selectedVersion.versionCode
-                    }}<EmhareCompactRecordLink
+                    <EmhareCompactRecordLink
                       kind="programme-versions"
                       :record-id="selectedVersion.id"
-                    />
+                    >
+                      Version {{ selectedVersion.versionCode }}
+                    </EmhareCompactRecordLink>
                   </h2>
                   <EmhareStatusPill
                     :label="selectedVersion.status"

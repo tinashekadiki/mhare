@@ -130,12 +130,10 @@ function checkAttempt(attempt: MobileAttempt) {
       </form>
       <div v-if="selected" class="space-y-2">
         <p class="font-medium">
-          {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
-          {{ selected.status
-          }}<EmhareCompactRecordLink
-            kind="application-payment-references"
-            :record-id="selected.id"
-          />
+          <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
+            {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
+            {{ selected.status }}
+          </EmhareCompactRecordLink>
         </p>
         <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
         <form
@@ -170,9 +168,10 @@ function checkAttempt(attempt: MobileAttempt) {
       </p>
       <article v-for="attempt in queue" :key="attempt.id" class="border-t border-default py-2">
         <p>
-          {{ attempt.reference }} · {{ attempt.currency }} {{ attempt.amount }} · mobile ending
-          {{ attempt.phoneEnding
-          }}<EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id" />
+          <EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">
+            {{ attempt.reference }} · {{ attempt.currency }} {{ attempt.amount }} · mobile ending
+            {{ attempt.phoneEnding }}
+          </EmhareCompactRecordLink>
         </p>
         <p class="text-sm text-muted">
           {{ attempt.state.replaceAll("_", " ").toLowerCase() }} · {{ attempt.correlator }}

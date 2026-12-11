@@ -222,24 +222,30 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
                 v-for="conversion in paginatedConversions"
                 :key="conversion.id"
                 variant="outline"
-                ><EmhareCompactRecordLink kind="student-conversions" :record-id="conversion.id" />
-                <div
+                ><div
                   class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)] xl:items-start"
                 >
                   <div>
                     <div class="flex flex-wrap items-center gap-2">
-                      <p class="font-mono text-xs text-muted">{{ conversion.studentNumber }}</p>
+                      <p class="font-mono text-xs text-muted">
+                        <EmhareCompactRecordLink
+                          kind="student-conversions"
+                          :record-id="conversion.id"
+                          >{{ conversion.studentNumber }}</EmhareCompactRecordLink
+                        >
+                      </p>
                       <EmhareStatusPill
                         :label="formatStatus(conversion.status)"
                         :tone="conversionTone(conversion.status)"
                       />
                     </div>
                     <h3 class="mt-2 font-semibold text-highlighted">
-                      {{ conversion.programmeCode }} · {{ conversion.programmeName
-                      }}<EmhareCompactRecordLink
+                      <EmhareCompactRecordLink
                         kind="student-enrolments"
                         :record-id="conversion.programmeEnrolmentId"
-                      />
+                      >
+                        {{ conversion.programmeCode }} · {{ conversion.programmeName }}
+                      </EmhareCompactRecordLink>
                     </h3>
                     <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                       <div>

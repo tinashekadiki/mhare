@@ -376,19 +376,15 @@ function rowActionItems(row: TableRow) {
                   size="sm"
                   @update:model-value="editCell(row, column, $event)"
                 />
-                <slot
-                  v-else
-                  :name="`${column.key}-cell`"
-                  :row="row"
-                  :value="cellValue(row, column)"
-                >
-                  <span>{{ cellValue(row, column) }}</span>
-                </slot>
                 <EmhareCompactRecordLink
-                  v-if="recordKind && column.key === recordColumn"
-                  :kind="recordKind"
+                  v-else
+                  :kind="column.key === recordColumn ? recordKind : undefined"
                   :record-id="rowId(row)"
-                />
+                >
+                  <slot :name="`${column.key}-cell`" :row="row" :value="cellValue(row, column)">
+                    <span>{{ cellValue(row, column) }}</span>
+                  </slot>
+                </EmhareCompactRecordLink>
               </td>
               <td v-if="rowActions.length" class="p-3 text-right">
                 <UDropdownMenu :items="rowActionItems(row)">

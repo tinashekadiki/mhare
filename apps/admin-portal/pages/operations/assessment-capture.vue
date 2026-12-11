@@ -309,11 +309,14 @@ function componentWindow(component: AssessmentComponentSummary) {
                     class="border-b border-muted last:border-0"
                   >
                     <td class="px-4 py-3">
-                      <p class="font-medium">{{ row.studentNumber }}</p>
-                      <EmhareCompactRecordLink
-                        kind="assessment-roster-entries"
-                        :record-id="row.rosterEntryId"
-                      />
+                      <p class="font-medium">
+                        <EmhareCompactRecordLink
+                          kind="assessment-roster-entries"
+                          :record-id="row.rosterEntryId"
+                        >
+                          {{ row.studentNumber }}
+                        </EmhareCompactRecordLink>
+                      </p>
                     </td>
                     <td class="px-4 py-3">{{ row.revisionNumber ?? "—" }}</td>
                     <td class="px-4 py-3">

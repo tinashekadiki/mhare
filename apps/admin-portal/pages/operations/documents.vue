@@ -561,7 +561,7 @@ function formatBytes(value?: number | null) {
             </template>
             <EmhareDataTable
               record-kind="uploaded-documents"
-              record-column="documentTypeCode"
+              record-column="originalFileName"
               :columns="uploadedColumns"
               :rows="
                 tableRows(

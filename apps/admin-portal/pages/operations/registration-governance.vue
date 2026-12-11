@@ -418,9 +418,10 @@ function formatDate(value: string) {
                   <td class="px-4 py-3">
                     <p class="font-medium text-highlighted">{{ window.name }}</p>
                     <p class="font-mono text-xs text-primary">
-                      {{ window.code }} · {{ title(window.windowType) }}
+                      <EmhareCompactRecordLink kind="registration-windows" :record-id="window.id">
+                        {{ window.code }} · {{ title(window.windowType) }}
+                      </EmhareCompactRecordLink>
                     </p>
-                    <EmhareCompactRecordLink kind="registration-windows" :record-id="window.id" />
                   </td>
                   <td class="px-4 py-3 text-xs text-muted">
                     <p>
@@ -548,9 +549,10 @@ function formatDate(value: string) {
                   <td class="px-4 py-3">
                     <p class="font-medium">{{ item.studentName }}</p>
                     <p class="font-mono text-xs text-primary">
-                      {{ item.studentNumber }} · {{ item.programmeCode }}
+                      <EmhareCompactRecordLink kind="registration-overrides" :record-id="item.id">
+                        {{ item.studentNumber }} · {{ item.programmeCode }}
+                      </EmhareCompactRecordLink>
                     </p>
-                    <EmhareCompactRecordLink kind="registration-overrides" :record-id="item.id" />
                   </td>
                   <td class="px-4 py-3">
                     <p>{{ title(item.ruleCode) }}</p>

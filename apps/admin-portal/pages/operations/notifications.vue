@@ -503,6 +503,24 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
         ? "error"
         : "neutral";
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "notification-templates",
+  () => register.value.templates,
+  { edit: editTemplate },
+  () => {
+    activeDataset.value = "templates";
+  },
+);
+bindCompactAction(
+  "notification-consents",
+  () => register.value.consents,
+  { edit: editConsent },
+  () => {
+    activeDataset.value = "consents";
+  },
+);
 </script>
 
 <template>
@@ -687,7 +705,7 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
               @click="openCreate('template')" /></template
           ><EmharePaginatedTable
             record-kind="notification-templates"
-            record-column="code"
+            record-column="name"
             :data="register.templates"
             :columns="templateColumns"
             :loading="loading"

@@ -467,6 +467,48 @@ function statusTone(value: string) {
         ? "error"
         : "neutral";
 }
+
+const { bind: bindCompactAction } = useCompactRegisterAction();
+bindCompactAction(
+  "accommodation-premises",
+  () => register.value.premises,
+  { edit: (row) => openEdit("premise", row) },
+  () => {
+    activeDataset.value = "premises";
+  },
+);
+bindCompactAction(
+  "accommodation-room-types",
+  () => register.value.roomTypes,
+  { edit: (row) => openEdit("room-type", row) },
+  () => {
+    activeDataset.value = "room-types";
+  },
+);
+bindCompactAction(
+  "residence-halls",
+  () => register.value.residenceHalls,
+  { edit: (row) => openEdit("residence-hall", row) },
+  () => {
+    activeDataset.value = "residence-halls";
+  },
+);
+bindCompactAction(
+  "accommodation-rooms",
+  () => register.value.rooms,
+  { edit: (row) => openEdit("room", row) },
+  () => {
+    activeDataset.value = "rooms";
+  },
+);
+bindCompactAction(
+  "accommodation-application-periods",
+  () => register.value.applicationPeriods,
+  { edit: (row) => openEdit("application-period", row) },
+  () => {
+    activeDataset.value = "application-periods";
+  },
+);
 </script>
 
 <template>
@@ -549,7 +591,7 @@ function statusTone(value: string) {
           /></template>
           <EmharePaginatedTable
             record-kind="accommodation-premises"
-            record-column="code"
+            record-column="name"
             :data="register.premises"
             :columns="premisesColumns"
             :loading="loading"
@@ -585,7 +627,7 @@ function statusTone(value: string) {
           /></template>
           <EmharePaginatedTable
             record-kind="accommodation-room-types"
-            record-column="code"
+            record-column="name"
             :data="register.roomTypes"
             :columns="roomTypeColumns"
             :loading="loading"
@@ -627,7 +669,7 @@ function statusTone(value: string) {
           /></template>
           <EmharePaginatedTable
             record-kind="residence-halls"
-            record-column="code"
+            record-column="name"
             :data="register.residenceHalls"
             :columns="residenceHallColumns"
             :loading="loading"
@@ -722,7 +764,7 @@ function statusTone(value: string) {
           /></template>
           <EmharePaginatedTable
             record-kind="accommodation-application-periods"
-            record-column="code"
+            record-column="name"
             :data="register.applicationPeriods"
             :columns="applicationPeriodColumns"
             :loading="loading"

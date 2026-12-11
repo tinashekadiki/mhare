@@ -5,6 +5,8 @@ import type { EditorialCommunicationDetail } from "@emhare/portal-shell/types/co
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 
+import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
+
 definePageMeta({ layout: "dashboard" });
 
 const sources = {
@@ -65,16 +67,26 @@ const {
   { server: false },
 );
 const {
-  data: history,
+  data: audit,
   pending: auditLoading,
   error: auditError,
   refresh: refreshAudit,
-} = await useAsyncData<RecordAudit | null>(
+} = await useAsyncData<{ history: RecordAudit; actorNames: Record<string, string> } | null>(
   computed(() => "compact-record-audit:" + endpoint.value + ":" + tab.value),
-  () =>
-    endpoint.value && canRead.value && tab.value === "audit"
-      ? api.request<RecordAudit>(endpoint.value + "/audit")
-      : Promise.resolve(null),
+  async () => {
+    if (!endpoint.value || !canRead.value || tab.value !== "audit") return null;
+    const history = await api.request<RecordAudit | null>(endpoint.value + "/audit");
+    if (!history) return null;
+    const actorNames = await resolveAuditActorNames(history, {
+      currentUser: auth.currentUserProfile?.value?.user,
+      canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+      lookup: (ids) =>
+        api.request<Record<string, string>>(
+          "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+        ),
+    });
+    return { history, actorNames };
+  },
   { server: false },
 );
 
@@ -369,7 +381,7 @@ async function discardDraft() {
         />
         <template #audit>
           <p v-if="auditLoading" role="status">Loading audit history…</p>
-          <div v-else-if="auditError || !history" class="space-y-2">
+          <div v-else-if="auditError || !audit" class="space-y-2">
             <UAlert
               title="Audit history unavailable"
               :description="auditError ? api.errorMessage(auditError) : undefined"
@@ -377,7 +389,7 @@ async function discardDraft() {
             />
             <UButton label="Try again" @click="refreshAudit()" />
           </div>
-          <EmhareRecordAuditHistory v-else :history="history" />
+          <EmhareRecordAuditHistory v-else v-bind="audit" />
         </template>
       </EmhareCompactRecordDetail>
     </template>

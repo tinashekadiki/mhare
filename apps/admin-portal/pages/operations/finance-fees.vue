@@ -1021,11 +1021,9 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                         />
                       </div>
                       <h2 class="mt-2 text-lg font-semibold text-highlighted">
-                        {{ structure.name
-                        }}<EmhareCompactRecordLink
-                          kind="fee-structures"
-                          :record-id="structure.id"
-                        />
+                        <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">
+                          {{ structure.name }}
+                        </EmhareCompactRecordLink>
                       </h2>
                       <p class="mt-1 text-sm text-muted">
                         {{ structure.programmeLevelCode }} · {{ structure.programmeLevelName }} ·
@@ -1152,11 +1150,9 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                       </div>
                       <div>
                         <h2 class="text-lg font-semibold text-highlighted">
-                          {{ structure.name
-                          }}<EmhareCompactRecordLink
-                            kind="fee-structures"
-                            :record-id="structure.id"
-                          />
+                          <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">
+                            {{ structure.name }}
+                          </EmhareCompactRecordLink>
                         </h2>
                         <p class="mt-1 text-sm font-medium text-primary">
                           {{ structureScope(structure) }}
@@ -1249,11 +1245,12 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                               >
                                 <td class="px-4 py-3">
                                   <p class="font-medium">
-                                    {{ line.lineNumber }}. {{ line.feeName
-                                    }}<EmhareCompactRecordLink
+                                    <EmhareCompactRecordLink
                                       kind="fee-rules"
                                       :record-id="line.feeRuleId"
-                                    />
+                                    >
+                                      {{ line.lineNumber }}. {{ line.feeName }}
+                                    </EmhareCompactRecordLink>
                                   </p>
                                   <p class="font-mono text-xs text-muted">{{ line.feeCode }}</p>
                                 </td>
@@ -1364,11 +1361,12 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                               />
                             </div>
                             <p class="mt-1 font-medium text-highlighted">
-                              {{ row.catalogue.name
-                              }}<EmhareCompactRecordLink
+                              <EmhareCompactRecordLink
                                 kind="fee-catalogues"
                                 :record-id="row.catalogue.id"
-                              />
+                              >
+                                {{ row.catalogue.name }}
+                              </EmhareCompactRecordLink>
                             </p>
                           </td>
                           <td class="px-3 py-2.5">
@@ -1383,11 +1381,9 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                           <td class="px-3 py-2.5">
                             <template v-if="row.rule"
                               ><p class="font-medium">
-                                Price version {{ row.rule.ruleVersion
-                                }}<EmhareCompactRecordLink
-                                  kind="fee-rules"
-                                  :record-id="row.rule.id"
-                                />
+                                <EmhareCompactRecordLink kind="fee-rules" :record-id="row.rule.id">
+                                  Price version {{ row.rule.ruleVersion }}
+                                </EmhareCompactRecordLink>
                               </p>
                               <p class="mt-1 max-w-[330px] text-xs text-muted">
                                 {{ ruleScopeLabel(row.rule) }}
@@ -1541,12 +1537,13 @@ function toggleStructureDetails(structureId: string, open: boolean) {
                           </p>
                           <p class="mt-1 font-medium text-highlighted">{{ discount.name }}</p>
                           <p class="mt-1 max-w-xs text-xs text-muted">
-                            {{ discount.authorityReference }}
+                            <EmhareCompactRecordLink
+                              kind="student-discount-rules"
+                              :record-id="discount.id"
+                            >
+                              {{ discount.authorityReference }}
+                            </EmhareCompactRecordLink>
                           </p>
-                          <EmhareCompactRecordLink
-                            kind="student-discount-rules"
-                            :record-id="discount.id"
-                          />
                         </td>
                         <td class="px-3 py-2.5">
                           <p class="font-medium">

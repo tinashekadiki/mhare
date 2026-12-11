@@ -210,8 +210,9 @@ function statusTone(status: string) {
             <div class="flex items-start justify-between gap-3">
               <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                  {{ policy.code }}
-                  <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id" />
+                  <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id">
+                    {{ policy.code }}
+                  </EmhareCompactRecordLink>
                 </p>
                 <h2 class="mt-1 text-base font-semibold text-highlighted">{{ policy.name }}</h2>
               </div>
