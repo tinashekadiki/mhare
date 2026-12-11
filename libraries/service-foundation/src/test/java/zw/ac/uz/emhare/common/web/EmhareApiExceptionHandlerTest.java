@@ -9,6 +9,7 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.server.ResponseStatusException;
 
 class EmhareApiExceptionHandlerTest {
 
@@ -37,5 +38,16 @@ class EmhareApiExceptionHandlerTest {
     assertEquals("Admission cycle not found.", problemDetail.getDetail());
     assertEquals("test-correlation-id", problemDetail.getProperties().get("correlationId"));
     assertEquals("/api/admissions/applications", problemDetail.getInstance().toString());
+  }
+
+  @Test
+  void preservesTheExplicitNotFoundStatusOfAnUnavailableRegisterRecord() {
+    ProblemDetail problemDetail =
+        exceptionHandler.handleResponseStatus(
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Record unavailable"), request);
+
+    assertEquals(HttpStatus.NOT_FOUND.value(), problemDetail.getStatus());
+    assertEquals("Record unavailable", problemDetail.getDetail());
+    assertEquals("test-correlation-id", problemDetail.getProperties().get("correlationId"));
   }
 }

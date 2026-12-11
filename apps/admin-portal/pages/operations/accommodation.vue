@@ -548,6 +548,8 @@ function statusTone(value: string) {
             ><UButton label="Create premise" icon="i-lucide-plus" @click="openCreate('premise')"
           /></template>
           <EmharePaginatedTable
+            record-kind="accommodation-premises"
+            record-column="code"
             :data="register.premises"
             :columns="premisesColumns"
             :loading="loading"
@@ -582,6 +584,8 @@ function statusTone(value: string) {
               @click="openCreate('room-type')"
           /></template>
           <EmharePaginatedTable
+            record-kind="accommodation-room-types"
+            record-column="code"
             :data="register.roomTypes"
             :columns="roomTypeColumns"
             :loading="loading"
@@ -622,6 +626,8 @@ function statusTone(value: string) {
               @click="openCreate('residence-hall')"
           /></template>
           <EmharePaginatedTable
+            record-kind="residence-halls"
+            record-column="code"
             :data="register.residenceHalls"
             :columns="residenceHallColumns"
             :loading="loading"
@@ -663,7 +669,13 @@ function statusTone(value: string) {
               ]"
               @click="openCreate('room')"
           /></template>
-          <EmharePaginatedTable :data="register.rooms" :columns="roomColumns" :loading="loading">
+          <EmharePaginatedTable
+            record-kind="accommodation-rooms"
+            record-column="code"
+            :data="register.rooms"
+            :columns="roomColumns"
+            :loading="loading"
+          >
             <template #conditionStatus-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.conditionStatus)"
@@ -709,6 +721,8 @@ function statusTone(value: string) {
               @click="openCreate('application-period')"
           /></template>
           <EmharePaginatedTable
+            record-kind="accommodation-application-periods"
+            record-column="code"
             :data="register.applicationPeriods"
             :columns="applicationPeriodColumns"
             :loading="loading"

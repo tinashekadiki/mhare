@@ -141,6 +141,19 @@ async function fillProgramme() {
     await setField(wrapper, label, value);
 }
 describe("programme catalogue lifecycle and controlled references", () => {
+  it("opens the existing editor from a compact-details edit link", async () => {
+    window.history.replaceState({}, "", "?edit=programme");
+    try {
+      wrapper = mount(ProgrammePage, {
+        global: { stubs: { ...operationalStubs, ...registerStubs } },
+      });
+      await flushPromises();
+      expect(wrapper.text()).toContain("Edit programme");
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
   it("renders counts, year-based duration, statuses and programme-specific curriculum links", async () => {
     overview.value!.programmes.push(
       { ...overview.value!.programmes[0]!, id: "active", status: "ACTIVE" },

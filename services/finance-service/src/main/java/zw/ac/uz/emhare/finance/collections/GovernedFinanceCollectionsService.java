@@ -714,6 +714,8 @@ public class GovernedFinanceCollectionsService {
     StudentFinanceAccount account = effectiveAccount(payment);
     StudentPaymentReceipt receipt =
         receiptRepository.findByPaymentIdAndDeletedAtIsNull(payment.getId()).orElse(null);
+    StudentPaymentReversal reversal =
+        paymentReversalRepository.findByPaymentIdAndDeletedAtIsNull(payment.getId()).orElse(null);
     return new PaymentSummary(
         payment.getId(),
         payment.getPaymentNumber(),
@@ -736,7 +738,8 @@ public class GovernedFinanceCollectionsService {
         payment.getReconciledByUserId(),
         payment.getReconciledAt(),
         account == null,
-        paymentReversalRepository.findByPaymentIdAndDeletedAtIsNull(payment.getId()).isPresent(),
+        reversal != null,
+        reversal == null ? null : reversal.getId(),
         receipt == null ? null : receipt.getReceiptNumber(),
         payment.getVersion());
   }
@@ -772,6 +775,7 @@ public class GovernedFinanceCollectionsService {
         allocation.getAllocatedByUserId(),
         allocation.getAllocatedAt(),
         reversal != null,
+        reversal == null ? null : reversal.getId(),
         reversal == null ? null : reversal.getReversalNumber(),
         allocation.getVersion());
   }

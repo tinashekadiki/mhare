@@ -2,6 +2,7 @@
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { computed, defineComponent, reactive, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import EmhareCompactRecordLink from "../../components/domain/EmhareCompactRecordLink.vue";
 import EmhareDataTable from "../../components/tables/EmhareDataTable.vue";
 import type { EmhareDataTableState } from "../../types/emhare-ui";
 
@@ -49,6 +50,8 @@ function render(props: Record<string, unknown> = {}) {
     global: {
       stubs: {
         UButton: Button,
+        EmhareCompactRecordLink,
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
         EmhareGuidedActionButton: Button,
         UInput: Input,
         UCheckbox: Checkbox,
@@ -104,6 +107,16 @@ describe("shared operational data table", () => {
     expect(wrapper.get("tbody").text()).not.toContain("Reviewed");
     expect(wrapper.get("tfoot").text()).toContain("30");
     expect(wrapper.get("[data-emhare-pagination]").text()).toContain("26 total · Page 3 of 3");
+  });
+
+  it("adds record links inside the existing column without changing columns or row identity", () => {
+    render({ recordKind: "students", recordColumn: "name" });
+    const cells = wrapper.findAll("tbody tr").map((row) => row.findAll("td"));
+    expect(cells.map((row) => row.length)).toEqual([3, 3]);
+    expect(cells.map((row) => row[1]!.get("a").attributes("href"))).toEqual([
+      "/operations/register-records/students/first",
+      "/operations/register-records/students/second",
+    ]);
   });
 
   it("resets pagination for search and page-size changes while preserving filters and selection", async () => {

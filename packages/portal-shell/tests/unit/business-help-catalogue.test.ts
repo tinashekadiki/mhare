@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve, relative, join } from "node:path";
 
 import { describe, it, expect } from "vitest";
+import { compactRegisters } from "../../../../apps/admin-portal/utils/compact-registers";
 import catalogueJson from "../../../../services/documents-reporting-service/src/main/resources/handbook/business-help.json";
 import type { BusinessHelpTopic } from "../../utils/business-help";
 const catalogue: BusinessHelpTopic[] = catalogueJson;
@@ -40,8 +41,18 @@ describe("Business process documentation coverage", () => {
       const covered = catalogue
         .filter((t) => t.audience === audience)
         .flatMap((t) => t.processes.flatMap((p) => [p.path, ...(p.detailRoutes ?? [])]));
-      expect(pages.filter((path) => !covered.includes(path))).toEqual([]);
-      expect(covered.filter((path) => path && !pages.includes(path))).toEqual([]);
+      const coveredPagePatterns = covered.map((path) =>
+        path
+          .replace(/^\/operations\/register-records\/([a-z-]+)\/\[recordId\]$/, (pattern, kind) =>
+            compactRegisters.has(kind) ? "/operations/register-records/[kind]/[recordId]" : pattern,
+          )
+          .replace(
+            /^\/operations\/records\/(communications|programmes|modules)\/\[recordId\]$/,
+            "/operations/records/[kind]/[recordId]",
+          ),
+      );
+      expect(pages.filter((path) => !coveredPagePatterns.includes(path))).toEqual([]);
+      expect(coveredPagePatterns.filter((path) => path && !pages.includes(path))).toEqual([]);
     });
   }
   it("keeps staff navigation, article anchors, ownership, instructions and illustrated links valid", () => {

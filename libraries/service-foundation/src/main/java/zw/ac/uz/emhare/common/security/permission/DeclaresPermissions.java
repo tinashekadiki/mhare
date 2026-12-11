@@ -21,4 +21,10 @@ public @interface DeclaresPermissions {
 
   /** Permission codes the rule uses. */
   String[] value();
+
+  /**
+   * References permissions defined by the existing endpoints. These uses do not add entries or
+   * groups to the manifest or change the original permission's scope or risk.
+   */
+  boolean existingOnly() default false;
 }

@@ -580,6 +580,8 @@ function dayLabel(day: number) {
             ><UButton label="Create dining hall" icon="i-lucide-plus" @click="openCreate('hall')"
           /></template>
           <EmharePaginatedTable
+            record-kind="dining-halls"
+            record-column="code"
             :data="register.diningHalls"
             :columns="hallColumns"
             :loading="loading"
@@ -611,6 +613,8 @@ function dayLabel(day: number) {
             ><UButton label="Create meal option" icon="i-lucide-plus" @click="openCreate('meal')"
           /></template>
           <EmharePaginatedTable
+            record-kind="meal-options"
+            record-column="code"
             :data="register.mealOptions"
             :columns="mealColumns"
             :loading="loading"
@@ -653,6 +657,8 @@ function dayLabel(day: number) {
               @click="openCreate('service-time')"
           /></template>
           <EmharePaginatedTable
+            record-kind="meal-service-times"
+            record-column="diningHallCode"
             :data="register.serviceTimes"
             :columns="serviceTimeColumns"
             :loading="loading"
@@ -685,6 +691,8 @@ function dayLabel(day: number) {
             ><UButton label="Prepare dining plan" icon="i-lucide-plus" @click="openCreate('plan')"
           /></template>
           <EmharePaginatedTable
+            record-kind="dining-plans"
+            record-column="code"
             :data="register.diningPlans"
             :columns="planColumns"
             :loading="loading"
@@ -739,6 +747,8 @@ function dayLabel(day: number) {
               @click="openCreate('plan-meal')"
           /></template>
           <EmharePaginatedTable
+            record-kind="dining-plan-meals"
+            record-column="diningPlanCode"
             :data="register.planMeals"
             :columns="planMealColumns"
             :loading="loading"
@@ -767,6 +777,8 @@ function dayLabel(day: number) {
               @click="openCreate('rule')"
           /></template>
           <EmharePaginatedTable
+            record-kind="dining-hall-assignment-rules"
+            record-column="priorityRank"
             :data="register.hallAssignmentRules"
             :columns="ruleColumns"
             :loading="loading"
@@ -814,6 +826,8 @@ function dayLabel(day: number) {
               @click="openCreate('attendant')"
           /></template>
           <EmharePaginatedTable
+            record-kind="dining-attendants"
+            record-column="staffNumber"
             :data="register.attendantAssignments"
             :columns="attendantColumns"
             :loading="loading"

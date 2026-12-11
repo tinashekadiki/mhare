@@ -7,9 +7,11 @@ import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,8 +20,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
@@ -79,6 +83,22 @@ public class EditorialCommunicationController {
   @GetMapping("/items/{itemId}")
   public EditorialDetailResponse detail(@PathVariable("itemId") UUID itemId) {
     return EditorialDetailResponse.from(service.editorialDetail(itemId));
+  }
+
+  @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")
+  @GetMapping("/items/{itemId}/audit")
+  public RecordAuditView audit(@PathVariable UUID itemId) {
+    return service.audit(itemId);
+  }
+
+  @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")
+  @DeleteMapping("/items/{itemId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void discardDraft(
+      Authentication authentication,
+      @PathVariable UUID itemId,
+      @Valid @RequestBody ExpectedVersionRequest request) {
+    service.discardDraft(itemId, request.expectedVersion(), actor(authentication));
   }
 
   @RequiresPermission(value = "COMMUNICATIONS_AUTHOR", name = "Author public content")

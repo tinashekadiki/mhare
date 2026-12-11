@@ -2688,6 +2688,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="platform-users"
+              record-column="displayName"
               :columns="userColumns"
               :rows="tableRows(users as unknown as Record<string, unknown>[], userTableState)"
               :total="tableTotal(users as unknown as Record<string, unknown>[], userTableState)"
@@ -2758,6 +2760,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="roles"
+              record-column="name"
               :columns="roleColumns"
               :rows="tableRows(roles as unknown as Record<string, unknown>[], roleTableState)"
               :total="tableTotal(roles as unknown as Record<string, unknown>[], roleTableState)"
@@ -2785,6 +2789,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="permissions"
+              record-column="name"
               :columns="permissionColumns"
               :rows="
                 tableRows(permissions as unknown as Record<string, unknown>[], permissionTableState)
@@ -2837,6 +2843,8 @@ function rowAction(
               />
             </div>
             <EmhareDataTable
+              record-kind="role-permissions"
+              record-column="permissionName"
               :columns="grantColumns"
               :rows="
                 tableRows(rolePermissions as unknown as Record<string, unknown>[], grantTableState)
@@ -2883,6 +2891,8 @@ function rowAction(
               />
             </div>
             <EmhareDataTable
+              record-kind="user-role-assignments"
+              record-column="roleName"
               :columns="assignmentColumns"
               :rows="
                 tableRows(
@@ -2936,6 +2946,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="lookup-sets"
+              record-column="code"
               :columns="lookupSetColumns"
               :rows="
                 tableRows(lookupSets as unknown as Record<string, unknown>[], lookupSetTableState)
@@ -2998,6 +3010,8 @@ function rowAction(
               />
             </div>
             <EmhareDataTable
+              record-kind="countries"
+              record-column="name"
               v-if="countryLookupSelected"
               :columns="countryColumns"
               :rows="
@@ -3021,6 +3035,8 @@ function rowAction(
               @row-action="rowAction($event, { edit: editCountry, delete: deleteCountry })"
             />
             <EmhareDataTable
+              record-kind="lookup-values"
+              record-column="code"
               v-else
               :columns="lookupValueColumns"
               :rows="
@@ -3078,6 +3094,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="qualification-subjects"
+              record-column="code"
               :columns="qualificationSubjectColumns"
               :rows="
                 tableRows(
@@ -3152,6 +3170,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="qualification-subjects"
+              record-column="code"
               :columns="qualificationSubjectColumns"
               :rows="
                 tableRows(
@@ -3226,6 +3246,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="qualification-grade-values"
+              record-column="grade"
               :columns="qualificationGradeColumns"
               :rows="
                 tableRows(
@@ -3285,6 +3307,8 @@ function rowAction(
               />
             </template>
             <EmhareDataTable
+              record-kind="qualification-grade-values"
+              record-column="grade"
               :columns="qualificationGradeColumns"
               :rows="
                 tableRows(
@@ -3365,6 +3389,8 @@ function rowAction(
               :record-count="workflowTasks.length"
             >
               <EmhareDataTable
+                record-kind="workflow-tasks"
+                record-column="taskReference"
                 :columns="workflowColumns"
                 :rows="
                   tableRows(
@@ -3459,6 +3485,8 @@ function rowAction(
               :record-count="auditEvents.length"
             >
               <EmhareDataTable
+                record-kind="audit-events"
+                record-column="occurredAt"
                 :columns="auditColumns"
                 :rows="
                   tableRows(auditEvents as unknown as Record<string, unknown>[], auditTableState)
@@ -3488,6 +3516,8 @@ function rowAction(
               :record-count="loginEvents.length"
             >
               <EmhareDataTable
+                record-kind="login-events"
+                record-column="occurredAt"
                 :columns="loginColumns"
                 :rows="
                   tableRows(loginEvents as unknown as Record<string, unknown>[], loginTableState)
@@ -4485,6 +4515,10 @@ function rowAction(
           </div>
 
           <div v-else-if="drawerKind === 'workflow-task' && selectedWorkflowTask" class="space-y-4">
+            <EmhareCompactRecordLink
+              kind="workflow-instances"
+              :record-id="selectedWorkflowTask.workflowInstanceId"
+            />
             <UAlert
               :color="
                 selectedWorkflowTask.status === 'COMPLETED'
@@ -4573,6 +4607,7 @@ function rowAction(
                   :key="decision.id"
                   class="rounded-md border border-muted p-3"
                 >
+                  <EmhareCompactRecordLink kind="workflow-decisions" :record-id="decision.id" />
                   <div class="flex items-center justify-between gap-2">
                     <EmhareStatusPill :label="decision.decisionCode" tone="success" />
                     <span class="text-xs text-muted">{{

@@ -591,6 +591,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
               @guidance-action="activeDataset = 'templates'"
               @click="openCreate('request')" /></template
           ><EmharePaginatedTable
+            record-kind="notification-requests"
+            record-column="requestNumber"
             :data="register.requests"
             :columns="requestColumns"
             :loading="loading"
@@ -646,6 +648,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
           description="Durable notification intents received from business-service outboxes. Dead events require investigated, audited operator recovery."
           :record-count="register.eventInbox.length"
           ><EmharePaginatedTable
+            record-kind="notification-event-inbox"
+            record-column="sourceService"
             :data="register.eventInbox"
             :columns="inboxColumns"
             :loading="loading"
@@ -682,6 +686,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
               icon="i-lucide-plus"
               @click="openCreate('template')" /></template
           ><EmharePaginatedTable
+            record-kind="notification-templates"
+            record-column="code"
             :data="register.templates"
             :columns="templateColumns"
             :loading="loading"
@@ -728,6 +734,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
               icon="i-lucide-plus"
               @click="openCreate('consent')" /></template
           ><EmharePaginatedTable
+            record-kind="notification-consents"
+            record-column="recipientKey"
             :data="register.consents"
             :columns="consentColumns"
             :loading="loading"
@@ -755,6 +763,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
           description="Append-only provider attempts retained for operational audit and failure analysis."
           :record-count="register.deliveryAttempts.length"
           ><EmharePaginatedTable
+            record-kind="notification-delivery-attempts"
+            record-column="notificationRequestId"
             :data="register.deliveryAttempts"
             :columns="attemptColumns"
             :loading="loading"
@@ -773,6 +783,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
           description="Signature-verified, append-only callbacks linked to the original notification request without rewriting its originating business workflow."
           :record-count="register.providerCallbacks.length"
           ><EmharePaginatedTable
+            record-kind="notification-provider-callbacks"
+            record-column="providerCode"
             :data="register.providerCallbacks"
             :columns="callbackColumns"
             :loading="loading"
@@ -794,6 +806,8 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
           description="Recipient-owned messages delivered to the authenticated user inbox with read evidence and optimistic locking."
           :record-count="register.inAppNotifications.length"
           ><EmharePaginatedTable
+            record-kind="in-app-notifications"
+            record-column="title"
             :data="register.inAppNotifications"
             :columns="inAppColumns"
             :loading="loading"

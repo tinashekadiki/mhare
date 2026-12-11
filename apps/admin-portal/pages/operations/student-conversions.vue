@@ -222,7 +222,7 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
                 v-for="conversion in paginatedConversions"
                 :key="conversion.id"
                 variant="outline"
-              >
+                ><EmhareCompactRecordLink kind="student-conversions" :record-id="conversion.id" />
                 <div
                   class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)] xl:items-start"
                 >
@@ -235,7 +235,11 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
                       />
                     </div>
                     <h3 class="mt-2 font-semibold text-highlighted">
-                      {{ conversion.programmeCode }} · {{ conversion.programmeName }}
+                      {{ conversion.programmeCode }} · {{ conversion.programmeName
+                      }}<EmhareCompactRecordLink
+                        kind="student-enrolments"
+                        :record-id="conversion.programmeEnrolmentId"
+                      />
                     </h3>
                     <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                       <div>

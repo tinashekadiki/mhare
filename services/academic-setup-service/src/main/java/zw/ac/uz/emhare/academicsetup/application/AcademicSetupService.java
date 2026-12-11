@@ -42,6 +42,8 @@ import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.Pro
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeVersionSummary;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationCatalogue;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -90,6 +92,7 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeReposit
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeVersionRepository;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
+import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 
 /**
@@ -101,6 +104,8 @@ import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 @Service
 @Transactional
 public class AcademicSetupService {
+
+  @PersistenceContext private EntityManager entityManager;
 
   private final AcademicUnitTypeRepository academicUnitTypeRepository;
   private final AcademicUnitRepository academicUnitRepository;
@@ -626,6 +631,61 @@ public class AcademicSetupService {
         command.changeReason(),
         command.expectedVersion());
     return AcademicSetupSummaryMapper.programme(programmeRepository.saveAndFlush(programme));
+  }
+
+  @Transactional(readOnly = true)
+  public ProgrammeSummary programmeDetail(UUID id) {
+    return AcademicSetupSummaryMapper.programme(requireProgramme(id));
+  }
+
+  @Transactional(readOnly = true)
+  public RecordAuditView programmeAudit(UUID id) {
+    var programme = requireProgramme(id);
+    return RecordAuditView.of(
+        programme,
+        RecordAuditView.revisions(
+            entityManager,
+            Programme.class,
+            "id",
+            id,
+            "Programme",
+            value ->
+                List.of(
+                    new RecordAuditView.Field("Code", value.getCode()),
+                    new RecordAuditView.Field("Name", value.getName()),
+                    new RecordAuditView.Field("Award", value.getAwardName()),
+                    new RecordAuditView.Field("Status", value.getStatus()),
+                    new RecordAuditView.Field(
+                        "Minimum duration (periods)", value.getMinimumDurationPeriods()),
+                    new RecordAuditView.Field(
+                        "Maximum duration (periods)", value.getMaximumDurationPeriods()),
+                    new RecordAuditView.Field("Change reason", value.getChangeReason()))));
+  }
+
+  @Transactional(readOnly = true)
+  public AcademicModuleSummary moduleDetail(UUID id) {
+    return AcademicSetupSummaryMapper.module(requireAcademicModule(id));
+  }
+
+  @Transactional(readOnly = true)
+  public RecordAuditView moduleAudit(UUID id) {
+    var module = requireAcademicModule(id);
+    return RecordAuditView.of(
+        module,
+        RecordAuditView.revisions(
+            entityManager,
+            AcademicModule.class,
+            "id",
+            id,
+            "Module",
+            value ->
+                List.of(
+                    new RecordAuditView.Field("Code", value.getCode()),
+                    new RecordAuditView.Field("Name", value.getName()),
+                    new RecordAuditView.Field("Description", value.getDescription()),
+                    new RecordAuditView.Field("Status", value.getStatus()),
+                    new RecordAuditView.Field("Credits", value.getCreditValue()),
+                    new RecordAuditView.Field("Academic level", value.getAcademicLevel()))));
   }
 
   public ProgrammeSummary activateProgramme(UUID programmeId, long expectedVersion) {

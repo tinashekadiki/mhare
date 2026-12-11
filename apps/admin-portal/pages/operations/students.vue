@@ -424,7 +424,13 @@ function emptyPage<T>(): PageSummary<T> {
             <UCard v-for="request in pendingRequests.content" :key="request.id">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <p class="font-semibold text-highlighted">{{ request.studentName }}</p>
+                  <p class="font-semibold text-highlighted">
+                    {{ request.studentName
+                    }}<EmhareCompactRecordLink
+                      kind="student-lifecycle-requests"
+                      :record-id="request.id"
+                    />
+                  </p>
                   <p class="font-mono text-xs text-primary">{{ request.studentNumber }}</p>
                 </div>
                 <EmhareStatusPill label="Pending" tone="warning" />
@@ -494,6 +500,7 @@ function emptyPage<T>(): PageSummary<T> {
                         }}
                       </p>
                       <p class="font-mono text-xs text-primary">{{ student.studentNumber }}</p>
+                      <EmhareCompactRecordLink kind="students" :record-id="student.id" />
                     </td>
                     <td class="px-4 py-3">{{ title(student.studentType) }}</td>
                     <td class="px-4 py-3">
@@ -597,7 +604,11 @@ function emptyPage<T>(): PageSummary<T> {
                       Official identity card
                     </p>
                     <p v-if="selectedStudentIdentityCard" class="mt-1 font-mono text-sm">
-                      {{ selectedStudentIdentityCard.cardNumber }}
+                      {{ selectedStudentIdentityCard.cardNumber
+                      }}<EmhareCompactRecordLink
+                        kind="student-identity-cards"
+                        :record-id="selectedStudentIdentityCard.id"
+                      />
                     </p>
                     <p v-else class="mt-1 text-sm text-muted">
                       No card has been requested for this student.
@@ -680,7 +691,13 @@ function emptyPage<T>(): PageSummary<T> {
                     class="rounded-lg border border-muted p-3"
                   >
                     <div class="flex items-center justify-between gap-3">
-                      <p class="font-medium">{{ formatRequestTarget(request) }}</p>
+                      <p class="font-medium">
+                        {{ formatRequestTarget(request)
+                        }}<EmhareCompactRecordLink
+                          kind="student-lifecycle-requests"
+                          :record-id="request.id"
+                        />
+                      </p>
                       <EmhareStatusPill
                         :label="title(request.requestStatus)"
                         :tone="tone(request.requestStatus)"

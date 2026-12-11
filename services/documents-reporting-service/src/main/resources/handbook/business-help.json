@@ -44,9 +44,17 @@
         "path": "/operations/core",
         "steps": [
           "Search Users for the intended person before creating an account.",
-          "Use the approved identity details. Assign the authorised role and academic scope to that user."
+          "Use the approved identity details. Assign the authorised role and academic scope to that user.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The user register contains one linked account and the intended assignment."
+        "outcome": "The user register contains one linked account and the intended assignment.",
+        "detailRoutes": [
+          "/operations/register-records/platform-users/[recordId]",
+          "/operations/register-records/roles/[recordId]",
+          "/operations/register-records/role-permissions/[recordId]",
+          "/operations/register-records/permissions/[recordId]",
+          "/operations/register-records/user-role-assignments/[recordId]"
+        ]
       },
       {
         "id": "lookups",
@@ -54,9 +62,17 @@
         "path": "/operations/core",
         "steps": [
           "Select the lookup set or the appropriate O Level or A Level catalogue.",
-          "Check the existing code, add or update the approved entry and set its availability for capture."
+          "Check the existing code, add or update the approved entry and set its availability for capture.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The catalogue shows the expected value and its active status."
+        "outcome": "The catalogue shows the expected value and its active status.",
+        "detailRoutes": [
+          "/operations/register-records/qualification-subjects/[recordId]",
+          "/operations/register-records/qualification-grade-values/[recordId]",
+          "/operations/register-records/lookup-sets/[recordId]",
+          "/operations/register-records/lookup-values/[recordId]",
+          "/operations/register-records/countries/[recordId]"
+        ]
       },
       {
         "id": "roles",
@@ -64,14 +80,23 @@
         "path": "/operations/authorization",
         "steps": [
           "Open the role and inspect its current version, scope and permissions.",
-          "Prepare changes in a new version, submit it for review and have the authorised approver decide it. Check the user's effective permissions."
+          "Prepare changes in a new version, submit it for review and have the authorised approver decide it. Check the user's effective permissions.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The approved version and effective access match the requested scope.",
         "illustration": {
           "file": "access-approvals.jpg",
           "alt": "Role approval queue with no decisions pending",
           "caption": "The approvals tab shows role bundles awaiting a decision."
-        }
+        },
+        "detailRoutes": [
+          "/operations/register-records/authorization-roles/[recordId]",
+          "/operations/register-records/authorization-role-versions/[recordId]",
+          "/operations/register-records/authorization-assignments/[recordId]",
+          "/operations/register-records/authorization-approvals/[recordId]",
+          "/operations/register-records/authorization-capabilities/[recordId]",
+          "/operations/register-records/authorization-sync-events/[recordId]"
+        ]
       },
       {
         "id": "audit",
@@ -79,9 +104,17 @@
         "path": "/operations/core",
         "steps": [
           "Open the sign-in or activity register in Core Identity.",
-          "Locate the user, time and record. Review the event outcome before changing any access."
+          "Locate the user, time and record. Review the event outcome before changing any access.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "You can identify the event and the affected record for follow-up."
+        "outcome": "You can identify the event and the affected record for follow-up.",
+        "detailRoutes": [
+          "/operations/register-records/audit-events/[recordId]",
+          "/operations/register-records/login-events/[recordId]",
+          "/operations/register-records/workflow-tasks/[recordId]",
+          "/operations/register-records/workflow-instances/[recordId]",
+          "/operations/register-records/workflow-decisions/[recordId]"
+        ]
       },
       {
         "id": "assignment",
@@ -124,9 +157,14 @@
         "path": "/operations/academic-structure",
         "steps": [
           "Create the required hierarchy levels before creating the named units.",
-          "Add the parent unit, then its children. Check the resulting tree and which units may own Modules or programmes."
+          "Add the parent unit, then its children. Check the resulting tree and which units may own Modules or programmes.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The unit is under the intended parent and is available for its approved purpose."
+        "outcome": "The unit is under the intended parent and is available for its approved purpose.",
+        "detailRoutes": [
+          "/operations/register-records/academic-units/[recordId]",
+          "/operations/register-records/academic-unit-types/[recordId]"
+        ]
       },
       {
         "id": "imports",
@@ -142,9 +180,15 @@
         "id": "programmes",
         "title": "Set up programme levels, types and programmes",
         "path": "/operations/programmes",
+        "detailRoutes": [
+          "/operations/records/programmes/[recordId]",
+          "/operations/register-records/programme-levels/[recordId]",
+          "/operations/register-records/programme-types/[recordId]"
+        ],
         "steps": [
           "Check that the academic owner, programme level and award type are available.",
-          "Create the programme with its approved code, duration and owner. Prepare its curriculum before activation."
+          "Create the programme with its approved code, duration and owner. Prepare its curriculum before activation.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The programme appears under the correct owner with its current status."
       },
@@ -152,6 +196,7 @@
         "id": "modules",
         "title": "Create and activate a Module",
         "path": "/operations/modules",
+        "detailRoutes": ["/operations/records/modules/[recordId]"],
         "steps": [
           "Choose an active academic owner that may own Modules.",
           "Enter the Module code, name, level, credits and description. Review the draft and activate it when ready."
@@ -164,9 +209,14 @@
         "path": "/operations/curriculum",
         "steps": [
           "Choose the programme and its curriculum version. Check the intended year and semester structure.",
-          "Place the required and elective Modules, review the version and complete its approval and activation steps."
+          "Place the required and elective Modules, review the version and complete its approval and activation steps.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The approved version contains the expected Modules in the right study periods."
+        "outcome": "The approved version contains the expected Modules in the right study periods.",
+        "detailRoutes": [
+          "/operations/register-records/programme-versions/[recordId]",
+          "/operations/register-records/curriculum-modules/[recordId]"
+        ]
       },
       {
         "id": "academic-rules",
@@ -174,9 +224,14 @@
         "path": "/operations/academic-registration-rules",
         "steps": [
           "Select the programme, curriculum version and period where the rule applies.",
-          "Add the Module requirement or offering policy, check its scope and activate the approved configuration."
+          "Add the Module requirement or offering policy, check its scope and activate the approved configuration.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The intended rule is active for the chosen curriculum and period."
+        "outcome": "The intended rule is active for the chosen curriculum and period.",
+        "detailRoutes": [
+          "/operations/register-records/module-requirements/[recordId]",
+          "/operations/register-records/module-offering-policies/[recordId]"
+        ]
       }
     ],
     "guides": [
@@ -201,9 +256,16 @@
         "path": "/operations/academic-calendar",
         "steps": [
           "Check the date range and the institution's approved period types.",
-          "Create the academic year and periods with their correct dates. Review their status before using them for an intake."
+          "Create the academic year and periods with their correct dates. Review their status before using them for an intake.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The calendar lists the year and the expected periods and dates."
+        "outcome": "The calendar lists the year and the expected periods and dates.",
+        "detailRoutes": [
+          "/operations/register-records/academic-years/[recordId]",
+          "/operations/register-records/academic-period-types/[recordId]",
+          "/operations/register-records/academic-periods/[recordId]",
+          "/operations/register-records/intakes/[recordId]"
+        ]
       },
       {
         "id": "routes",
@@ -211,9 +273,15 @@
         "path": "/operations/application-types",
         "steps": [
           "Open the application type and check its sections, programme mappings and any approved application fee.",
-          "Search by programme code or name, tick the matches, review Show selected only and save. Activate the route when its setup is complete."
+          "Search by programme code or name, tick the matches, review Show selected only and save. Activate the route when its setup is complete.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "Reopening the route shows the intended programmes, sections, status and fee configuration."
+        "outcome": "Reopening the route shows the intended programmes, sections, status and fee configuration.",
+        "detailRoutes": [
+          "/operations/register-records/application-types/[recordId]",
+          "/operations/register-records/application-type-sections/[recordId]",
+          "/operations/register-records/application-document-requirements/[recordId]"
+        ]
       },
       {
         "id": "intake",
@@ -242,10 +310,17 @@
         "path": "/operations/programme-requirements",
         "steps": [
           "Choose the programme, route and intake scope. Review the existing approved version before adding a new one.",
-          "Enter the subject and alternative qualification rules, review the version and complete approval."
+          "Enter the subject and alternative qualification rules, review the version and complete approval.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The correct approved version applies to applications in the selected scope.",
-        "detailRoutes": ["/operations/programme-requirements/[requirementSetId]"]
+        "detailRoutes": [
+          "/operations/programme-requirements/[requirementSetId]",
+          "/operations/register-records/admission-requirement-sets/[recordId]",
+          "/operations/register-records/admission-subject-requirements/[recordId]",
+          "/operations/register-records/admission-qualification-groups/[recordId]",
+          "/operations/register-records/admission-qualification-items/[recordId]"
+        ]
       }
     ],
     "guides": [
@@ -464,9 +539,11 @@
         "path": "/operations/applicants",
         "steps": [
           "Search the applicant register using the details you are authorised to use.",
-          "Open the profile, check the identifying details and select the relevant application number."
+          "Open the profile, check the identifying details and select the relevant application number.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The correct application is open, with its current status and evidence."
+        "outcome": "The correct application is open, with its current status and evidence.",
+        "detailRoutes": ["/operations/register-records/applicants/[recordId]"]
       },
       {
         "id": "case",
@@ -474,10 +551,14 @@
         "path": "/operations/admissions",
         "steps": [
           "Find the application in its current stage and open its case record.",
-          "Review its owner, history and pending action. Use the available assignment or reassignment action with the required reason."
+          "Review its owner, history and pending action. Use the available assignment or reassignment action with the required reason.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "Refresh the queue and check the assigned owner and recorded history.",
-        "detailRoutes": ["/operations/admissions/[applicationId]"]
+        "detailRoutes": [
+          "/operations/admissions/[applicationId]",
+          "/operations/register-records/applications/[recordId]"
+        ]
       },
       {
         "id": "verification",
@@ -505,9 +586,14 @@
         "path": "/operations/admission-correction-reviews",
         "steps": [
           "Open the correction request and identify the original field or evidence.",
-          "Compare the submitted change and reason with the application, then record the authorised decision."
+          "Compare the submitted change and reason with the application, then record the authorised decision.",
+          "Use View record details and audit beside a correction, then choose Details or Audit."
         ],
-        "outcome": "The correction history shows the decision on that request."
+        "outcome": "The correction history shows the decision on that request.",
+        "detailRoutes": [
+          "/operations/register-records/registry-corrections/[recordId]",
+          "/operations/register-records/finance-corrections/[recordId]"
+        ]
       },
       {
         "id": "eligibility",
@@ -565,9 +651,11 @@
         "path": "/operations/admissions-offers",
         "steps": [
           "Find the approved decision and check its offer details and conditions.",
-          "Generate the official offer document, review it and use the publication action when authorised."
+          "Generate the official offer document, review it and use the publication action when authorised.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The applicant can see the published offer and its stored document."
+        "outcome": "The applicant can see the published offer and its stored document.",
+        "detailRoutes": ["/operations/register-records/admission-offers/[recordId]"]
       },
       {
         "id": "move-intake",
@@ -641,9 +729,16 @@
         "path": "/operations/finance-fees",
         "steps": [
           "Check the applicable fee type, student scope, currency and dates.",
-          "Prepare the fee, line definition or discount. Have an authorised independent reviewer approve it before use."
+          "Prepare the fee, line definition or discount. Have an authorised independent reviewer approve it before use.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The approved configuration is effective for the intended application or student group."
+        "outcome": "The approved configuration is effective for the intended application or student group.",
+        "detailRoutes": [
+          "/operations/register-records/fee-catalogues/[recordId]",
+          "/operations/register-records/fee-rules/[recordId]",
+          "/operations/register-records/fee-structures/[recordId]",
+          "/operations/register-records/student-discount-rules/[recordId]"
+        ]
       },
       {
         "id": "payments",
@@ -651,14 +746,19 @@
         "path": "/operations/application-fee-payments",
         "steps": [
           "Find the application's exact fee reference and compare the amount and currency with the payment evidence.",
-          "For a bank payment enter the statement details. For an uncertain EcoCash transaction use the provider status check and reconcile the existing reference."
+          "For a bank payment enter the statement details. For an uncertain EcoCash transaction use the provider status check and reconcile the existing reference.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The correct application shows its cleared payment and associated evidence.",
         "illustration": {
           "file": "fee-search.jpg",
           "alt": "Application fee payment register with the reference lookup field",
           "caption": "Locate the existing fee reference before entering payment evidence."
-        }
+        },
+        "detailRoutes": [
+          "/operations/register-records/application-payment-references/[recordId]",
+          "/operations/register-records/ecocash-attempts/[recordId]"
+        ]
       },
       {
         "id": "collections",
@@ -666,9 +766,16 @@
         "path": "/operations/finance-collections",
         "steps": [
           "Match the payer, reference, amount and currency to provider or bank evidence.",
-          "Capture the payment once, apply the effective rate when required and perform the available reconciliation and allocation steps."
+          "Capture the payment once, apply the effective rate when required and perform the available reconciliation and allocation steps.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The collection register and account reflect the reconciled amount and reference."
+        "outcome": "The collection register and account reflect the reconciled amount and reference.",
+        "detailRoutes": [
+          "/operations/register-records/student-payments/[recordId]",
+          "/operations/register-records/payment-allocations/[recordId]",
+          "/operations/register-records/exchange-rates/[recordId]",
+          "/operations/register-records/payment-receipts/[recordId]"
+        ]
       },
       {
         "id": "rates",
@@ -686,9 +793,15 @@
         "path": "/operations/finance-billing",
         "steps": [
           "Check the billing policy, student, period and charges before selecting invoice lines.",
-          "Have the authorised reviewer approve the charge events. Select compatible approved lines, review the total and post the invoice once."
+          "Have the authorised reviewer approve the charge events. Select compatible approved lines, review the total and post the invoice once.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "A posted invoice identifies the selected charges and can be traced in the student's account."
+        "outcome": "A posted invoice identifies the selected charges and can be traced in the student's account.",
+        "detailRoutes": [
+          "/operations/register-records/billing-events/[recordId]",
+          "/operations/register-records/billing-policies/[recordId]",
+          "/operations/register-records/invoices/[recordId]"
+        ]
       },
       {
         "id": "accounts",
@@ -696,9 +809,11 @@
         "path": "/operations/finance-accounts",
         "steps": [
           "Locate the student account and confirm the identifying details.",
-          "Read the chronological entries and match invoices, receipts, allocations and corrections using their references."
+          "Read the chronological entries and match invoices, receipts, allocations and corrections using their references.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The balance is explained by the recorded entries or a specific discrepancy is ready for investigation."
+        "outcome": "The balance is explained by the recorded entries or a specific discrepancy is ready for investigation.",
+        "detailRoutes": ["/operations/register-records/student-finance-accounts/[recordId]"]
       },
       {
         "id": "credits",
@@ -706,9 +821,15 @@
         "path": "/operations/finance-corrections",
         "steps": [
           "Select the posted invoice, affected lines, quantities and correction reason.",
-          "Prepare the credit note and submit it for independent verification and posting."
+          "Prepare the credit note and submit it for independent verification and posting.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The original invoice remains visible and a separate posted credit appears in the account."
+        "outcome": "The original invoice remains visible and a separate posted credit appears in the account.",
+        "detailRoutes": [
+          "/operations/register-records/credit-notes/[recordId]",
+          "/operations/register-records/allocation-reversals/[recordId]",
+          "/operations/register-records/payment-reversals/[recordId]"
+        ]
       },
       {
         "id": "clearance",
@@ -716,9 +837,11 @@
         "path": "/operations/finance-clearance-policies",
         "steps": [
           "Choose the academic period and check the policy criteria and effective dates.",
-          "Prepare the policy, review its scope and activate it when authorised. Retire it when superseded."
+          "Prepare the policy, review its scope and activate it when authorised. Retire it when superseded.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The correct policy is active for the registration period."
+        "outcome": "The correct policy is active for the registration period.",
+        "detailRoutes": ["/operations/register-records/clearance-policies/[recordId]"]
       },
       {
         "id": "fee-waiver",
@@ -753,9 +876,14 @@
         "path": "/operations/student-conversions",
         "steps": [
           "Find the accepted offer and check the conversion status and failed step, if any.",
-          "Review the linked provisioning results. Use Retry provisioning only after resolving the stated cause."
+          "Review the linked provisioning results. Use Retry provisioning only after resolving the stated cause.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The conversion shows the linked student and completion of the required provisioning steps."
+        "outcome": "The conversion shows the linked student and completion of the required provisioning steps.",
+        "detailRoutes": [
+          "/operations/register-records/student-conversions/[recordId]",
+          "/operations/register-records/returning-student-reviews/[recordId]"
+        ]
       },
       {
         "id": "register",
@@ -763,9 +891,14 @@
         "path": "/operations/student-registrations",
         "steps": [
           "Choose the enrolment, open academic period, year and semester. Check the approved curriculum load.",
-          "Review compulsory and elective Modules, complete the required academic approval and refresh Finance clearance before completing registration."
+          "Review compulsory and elective Modules, complete the required academic approval and refresh Finance clearance before completing registration.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The period registration is confirmed with the intended Modules and credits."
+        "outcome": "The period registration is confirmed with the intended Modules and credits.",
+        "detailRoutes": [
+          "/operations/register-records/student-registrations/[recordId]",
+          "/operations/register-records/registered-modules/[recordId]"
+        ]
       },
       {
         "id": "windows",
@@ -773,14 +906,19 @@
         "path": "/operations/registration-governance",
         "steps": [
           "Check the academic period, applicable scope and opening and closing dates.",
-          "Create and activate the window. For an exception, submit an override with evidence and obtain the required decision."
+          "Create and activate the window. For an exception, submit an override with evidence and obtain the required decision.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The active window or approved override applies to the intended student and period.",
         "illustration": {
           "file": "registration-policy.jpg",
           "alt": "Registration policy page with Create window and Request override controls",
           "caption": "Window setup and exception requests have separate actions."
-        }
+        },
+        "detailRoutes": [
+          "/operations/register-records/registration-windows/[recordId]",
+          "/operations/register-records/registration-overrides/[recordId]"
+        ]
       },
       {
         "id": "changes",
@@ -788,9 +926,15 @@
         "path": "/operations/registration-changes",
         "steps": [
           "Locate the existing registration and check the proposed change against its approved scope.",
-          "Submit the amendment or transfer with its reason. An authorised reviewer checks the evidence and decides it."
+          "Submit the amendment or transfer with its reason. An authorised reviewer checks the evidence and decides it.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The change request shows its decision and the affected registration reflects approved changes."
+        "outcome": "The change request shows its decision and the affected registration reflects approved changes.",
+        "detailRoutes": [
+          "/operations/register-records/registration-amendments/[recordId]",
+          "/operations/register-records/programme-transfers/[recordId]",
+          "/operations/register-records/programme-transfer-decisions/[recordId]"
+        ]
       },
       {
         "id": "records",
@@ -798,9 +942,16 @@
         "path": "/operations/students",
         "steps": [
           "Find the correct student in the register and check the current status, type and effective dates.",
-          "Submit a status or type change with the dates, reason and evidence. Have the authorised reviewer approve or reject it."
+          "Submit a status or type change with the dates, reason and evidence. Have the authorised reviewer approve or reject it.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The decision is recorded and the student's effective details reflect the approved change."
+        "outcome": "The decision is recorded and the student's effective details reflect the approved change.",
+        "detailRoutes": [
+          "/operations/register-records/student-identity-cards/[recordId]",
+          "/operations/register-records/students/[recordId]",
+          "/operations/register-records/student-enrolments/[recordId]",
+          "/operations/register-records/student-lifecycle-requests/[recordId]"
+        ]
       },
       {
         "id": "cards",
@@ -896,9 +1047,15 @@
         "path": "/operations/assessment-schemes",
         "steps": [
           "Choose the Module offering, period and confirmed roster.",
-          "Prepare a scheme version with its component weights, maxima and capture windows. Review and approve the draft."
+          "Prepare a scheme version with its component weights, maxima and capture windows. Review and approve the draft.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The offering shows the approved version and expected components."
+        "outcome": "The offering shows the approved version and expected components.",
+        "detailRoutes": [
+          "/operations/register-records/assessment-offerings/[recordId]",
+          "/operations/register-records/assessment-schemes/[recordId]",
+          "/operations/register-records/assessment-components/[recordId]"
+        ]
       },
       {
         "id": "marks",
@@ -906,9 +1063,11 @@
         "path": "/operations/assessment-capture",
         "steps": [
           "Select the offering and assessment component. Confirm the roster and open capture window.",
-          "Enter scores against the correct students, save captured marks and submit when ready. Run aggregate calculation when the required inputs are complete."
+          "Enter scores against the correct students, save captured marks and submit when ready. Run aggregate calculation when the required inputs are complete.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The submitted scores and resulting calculation are available for review."
+        "outcome": "The submitted scores and resulting calculation are available for review.",
+        "detailRoutes": ["/operations/register-records/assessment-roster-entries/[recordId]"]
       },
       {
         "id": "amend",
@@ -916,9 +1075,11 @@
         "path": "/operations/assessment-amendments",
         "steps": [
           "Open the submitted amendment and compare the original mark, proposed revision and evidence.",
-          "An independent reviewer approves the new revision or rejects the request with a reason."
+          "An independent reviewer approves the new revision or rejects the request with a reason.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The amendment has a recorded decision and preserves the original evidence."
+        "outcome": "The amendment has a recorded decision and preserves the original evidence.",
+        "detailRoutes": ["/operations/register-records/mark-amendments/[recordId]"]
       },
       {
         "id": "grades",
@@ -926,9 +1087,14 @@
         "path": "/operations/grading-schemes",
         "steps": [
           "Check the grading scheme code, version and proposed grade bands.",
-          "Create the scheme and review the bands before submitting the approved configuration for use."
+          "Create the scheme and review the bands before submitting the approved configuration for use.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The approved version is available to the result workflow."
+        "outcome": "The approved version is available to the result workflow.",
+        "detailRoutes": [
+          "/operations/register-records/grading-schemes/[recordId]",
+          "/operations/register-records/grading-bands/[recordId]"
+        ]
       },
       {
         "id": "board",
@@ -936,9 +1102,14 @@
         "path": "/operations/result-batches",
         "steps": [
           "Choose the completed calculation and approved grading scheme and verify the batch scope.",
-          "Create the batch and follow the board review, approval and publication actions shown for its stage, using separate authorised actors where required."
+          "Create the batch and follow the board review, approval and publication actions shown for its stage, using separate authorised actors where required.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The batch shows its release status and retained decision evidence."
+        "outcome": "The batch shows its release status and retained decision evidence.",
+        "detailRoutes": [
+          "/operations/register-records/result-batches/[recordId]",
+          "/operations/register-records/module-results/[recordId]"
+        ]
       },
       {
         "id": "result-correction",
@@ -946,9 +1117,14 @@
         "path": "/operations/result-corrections",
         "steps": [
           "Find the student's current published result and check its supporting evidence.",
-          "Raise a correction against that result and send it through the independent decision steps."
+          "Raise a correction against that result and send it through the independent decision steps.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "An approved correction is traceable to the original published result."
+        "outcome": "An approved correction is traceable to the original published result.",
+        "detailRoutes": [
+          "/operations/register-records/published-results/[recordId]",
+          "/operations/register-records/result-amendments/[recordId]"
+        ]
       },
       {
         "id": "rules",
@@ -956,9 +1132,14 @@
         "path": "/operations/progression-rules",
         "steps": [
           "Select the programme and check the applicable academic scope.",
-          "Create a versioned rule set with its outcomes and thresholds, then have the authorised person approve it."
+          "Create a versioned rule set with its outcomes and thresholds, then have the authorised person approve it.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The approved rule set is available for the intended programme."
+        "outcome": "The approved rule set is available for the intended programme.",
+        "detailRoutes": [
+          "/operations/register-records/progression-rule-sets/[recordId]",
+          "/operations/register-records/progression-rule-outcomes/[recordId]"
+        ]
       },
       {
         "id": "standing",
@@ -966,9 +1147,11 @@
         "path": "/operations/progression-decisions",
         "steps": [
           "Choose the complete published results and the applicable approved rule.",
-          "Calculate the decision, inspect the evidence and obtain the required independent approval or rejection."
+          "Calculate the decision, inspect the evidence and obtain the required independent approval or rejection.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The decision register records the student's standing and supporting rule."
+        "outcome": "The decision register records the student's standing and supporting rule.",
+        "detailRoutes": ["/operations/register-records/progression-decisions/[recordId]"]
       }
     ],
     "guides": [],
@@ -990,7 +1173,15 @@
           "Identify the academic period, exam session and approved venue types.",
           "Enter venues and capacity, then add the Module requirements and complete the required setup approvals."
         ],
-        "outcome": "Approved inputs are available for a timetable run."
+        "outcome": "Approved inputs are available for a timetable run.",
+        "detailRoutes": [
+          "/operations/register-records/exam-venue-types/[recordId]",
+          "/operations/register-records/exam-sessions/[recordId]",
+          "/operations/register-records/exam-session-slots/[recordId]",
+          "/operations/register-records/exam-venues/[recordId]",
+          "/operations/register-records/exam-venue-availability/[recordId]",
+          "/operations/register-records/module-exam-requirements/[recordId]"
+        ]
       },
       {
         "id": "timetable",
@@ -998,9 +1189,15 @@
         "path": "/operations/exam-timetables",
         "steps": [
           "Confirm the exam session has approved venues and Module requirements.",
-          "Generate a run, review its allocations and conflicts and obtain approval. Publish the approved run when ready."
+          "Generate a run, review its allocations and conflicts and obtain approval. Publish the approved run when ready.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The run is published with the intended venue and Module allocations."
+        "outcome": "The run is published with the intended venue and Module allocations.",
+        "detailRoutes": [
+          "/operations/register-records/exam-timetable-runs/[recordId]",
+          "/operations/register-records/exam-timetable-entries/[recordId]",
+          "/operations/register-records/exam-timetable-venue-allocations/[recordId]"
+        ]
       },
       {
         "id": "attendance",
@@ -1008,9 +1205,15 @@
         "path": "/operations/exam-invigilation",
         "steps": [
           "Choose the published room roster and open the attendance register.",
-          "Mark each candidate present, absent or excused. Record and resolve incidents, then close the reconciled register."
+          "Mark each candidate present, absent or excused. Record and resolve incidents, then close the reconciled register.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The closed register retains attendance decisions and incident evidence."
+        "outcome": "The closed register retains attendance decisions and incident evidence.",
+        "detailRoutes": [
+          "/operations/register-records/exam-attendance-sessions/[recordId]",
+          "/operations/register-records/exam-attendance-records/[recordId]",
+          "/operations/register-records/exam-incidents/[recordId]"
+        ]
       }
     ],
     "guides": [],
@@ -1030,9 +1233,17 @@
         "path": "/operations/accommodation",
         "steps": [
           "Check the hierarchy of premises, halls, rooms and beds before accepting applications.",
-          "Create the required inventory and application period. Review active status, room types and available capacity."
+          "Create the required inventory and application period. Review active status, room types and available capacity.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The intended rooms and beds are available for the appropriate period."
+        "outcome": "The intended rooms and beds are available for the appropriate period.",
+        "detailRoutes": [
+          "/operations/register-records/accommodation-premises/[recordId]",
+          "/operations/register-records/accommodation-room-types/[recordId]",
+          "/operations/register-records/residence-halls/[recordId]",
+          "/operations/register-records/accommodation-rooms/[recordId]",
+          "/operations/register-records/accommodation-application-periods/[recordId]"
+        ]
       },
       {
         "id": "application",
@@ -1040,9 +1251,17 @@
         "path": "/operations/accommodation-operations",
         "steps": [
           "Select the open application period and confirmed student registration.",
-          "Submit the application with its room preference. Evaluate the evidence and record the outcome and priority score."
+          "Submit the application with its room preference. Evaluate the evidence and record the outcome and priority score.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The application or prioritised wait-list shows the recorded decision."
+        "outcome": "The application or prioritised wait-list shows the recorded decision.",
+        "detailRoutes": [
+          "/operations/register-records/accommodation-applications/[recordId]",
+          "/operations/register-records/accommodation-waitlist/[recordId]",
+          "/operations/register-records/room-allocations/[recordId]",
+          "/operations/register-records/accommodation-rates/[recordId]",
+          "/operations/register-records/allocation-events/[recordId]"
+        ]
       },
       {
         "id": "pricing",
@@ -1082,9 +1301,19 @@
         "path": "/operations/dining",
         "steps": [
           "Check the dining hall and the meal or plan the institution will offer.",
-          "Configure the hall, meal options, service times and routing rules for the intended groups."
+          "Configure the hall, meal options, service times and routing rules for the intended groups.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The dining setup register shows the available service and its schedule."
+        "outcome": "The dining setup register shows the available service and its schedule.",
+        "detailRoutes": [
+          "/operations/register-records/dining-halls/[recordId]",
+          "/operations/register-records/meal-options/[recordId]",
+          "/operations/register-records/meal-service-times/[recordId]",
+          "/operations/register-records/dining-plans/[recordId]",
+          "/operations/register-records/dining-plan-meals/[recordId]",
+          "/operations/register-records/dining-hall-assignment-rules/[recordId]",
+          "/operations/register-records/dining-attendants/[recordId]"
+        ]
       },
       {
         "id": "assignments",
@@ -1092,9 +1321,17 @@
         "path": "/operations/dining-operations",
         "steps": [
           "Choose a confirmed student registration and check the plan, hall and effective dates.",
-          "Prepare and activate the dining assignment. Record applicable dietary requirements and keep their effective state current."
+          "Prepare and activate the dining assignment. Record applicable dietary requirements and keep their effective state current.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The active assignment and dietary controls appear against the correct student."
+        "outcome": "The active assignment and dietary controls appear against the correct student.",
+        "detailRoutes": [
+          "/operations/register-records/student-dining-assignments/[recordId]",
+          "/operations/register-records/dietary-requirements/[recordId]",
+          "/operations/register-records/meal-service-sessions/[recordId]",
+          "/operations/register-records/meal-attendance-events/[recordId]",
+          "/operations/register-records/dining-workflow-events/[recordId]"
+        ]
       },
       {
         "id": "sessions",
@@ -1124,9 +1361,14 @@
         "path": "/operations/documents",
         "steps": [
           "Check the expected owner, document type and requirement before uploading evidence.",
-          "Review the current version and record its verification decision. For an official output, locate the generated document and open its stored file."
+          "Review the current version and record its verification decision. For an official output, locate the generated document and open its stored file.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The evidence has a recorded status and the official file can be retrieved against its source record."
+        "outcome": "The evidence has a recorded status and the official file can be retrieved against its source record.",
+        "detailRoutes": [
+          "/operations/register-records/official-documents/[recordId]",
+          "/operations/register-records/uploaded-documents/[recordId]"
+        ]
       },
       {
         "id": "admissions-reports",
@@ -1150,9 +1392,11 @@
         "path": "/operations/registration-reports",
         "steps": [
           "Choose the report, academic period and programme, unit or Module filters.",
-          "Apply the filters, check the result and generate the required available export format."
+          "Apply the filters, check the result and generate the required available export format.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The generated report matches the period and scope shown on screen."
+        "outcome": "The generated report matches the period and scope shown on screen.",
+        "detailRoutes": ["/operations/register-records/registration-report-requests/[recordId]"]
       },
       {
         "id": "dashboard",
@@ -1201,6 +1445,10 @@
         "id": "publication",
         "title": "Publish a notice, event, campaign or news item",
         "path": "/operations/communications",
+        "detailRoutes": [
+          "/operations/records/communications/[recordId]",
+          "/operations/records/[kind]/[recordId]"
+        ],
         "steps": [
           "Choose the content type and audience. Draft the public text, effective dates and any required details.",
           "Preview the item, send it through the available review steps and publish when authorised. Use the publication controls to withdraw outdated information.",
@@ -1214,9 +1462,19 @@
         "path": "/operations/notifications",
         "steps": [
           "Choose the intended event, audience and delivery channel.",
-          "Prepare the template with its supported fields and review its active status. Record consent preferences against the correct recipient and channel."
+          "Prepare the template with its supported fields and review its active status. Record consent preferences against the correct recipient and channel.",
+          "Use View record details and audit beside a record, then choose Details or Audit."
         ],
-        "outcome": "The active template and current consent determine eligible delivery."
+        "outcome": "The active template and current consent determine eligible delivery.",
+        "detailRoutes": [
+          "/operations/register-records/notification-requests/[recordId]",
+          "/operations/register-records/notification-event-inbox/[recordId]",
+          "/operations/register-records/notification-templates/[recordId]",
+          "/operations/register-records/notification-consents/[recordId]",
+          "/operations/register-records/notification-delivery-attempts/[recordId]",
+          "/operations/register-records/notification-provider-callbacks/[recordId]",
+          "/operations/register-records/in-app-notifications/[recordId]"
+        ]
       },
       {
         "id": "delivery",

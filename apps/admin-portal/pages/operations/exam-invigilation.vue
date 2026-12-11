@@ -380,6 +380,10 @@ function incidentColour(severity: ExamIncidentSeverity) {
                 <div>
                   <p class="font-mono text-xs text-primary">
                     {{ operation.runNumber }}
+                    <EmhareCompactRecordLink
+                      kind="exam-attendance-sessions"
+                      :record-id="operation.attendanceSession?.id"
+                    />
                   </p>
                   <h2 class="mt-1 text-lg font-semibold">
                     {{ operation.moduleCode }} · {{ operation.moduleName }}
@@ -479,6 +483,10 @@ function incidentColour(severity: ExamIncidentSeverity) {
                         >
                           <td class="px-3 py-3 font-mono">
                             {{ record.seatNumber }}
+                            <EmhareCompactRecordLink
+                              kind="exam-attendance-records"
+                              :record-id="record.id"
+                            />
                           </td>
                           <td class="px-3 py-3 font-medium">
                             {{ record.studentNumber }}
@@ -559,6 +567,10 @@ function incidentColour(severity: ExamIncidentSeverity) {
                           <div>
                             <p class="font-mono text-xs text-primary">
                               {{ incident.incidentNumber }}
+                              <EmhareCompactRecordLink
+                                kind="exam-incidents"
+                                :record-id="incident.id"
+                              />
                             </p>
                             <p class="mt-1 font-medium">
                               {{ title(incident.incidentType)

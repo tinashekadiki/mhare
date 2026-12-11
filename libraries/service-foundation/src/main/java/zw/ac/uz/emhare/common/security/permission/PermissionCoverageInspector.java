@@ -67,6 +67,17 @@ public final class PermissionCoverageInspector {
       if (!AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)) {
         continue;
       }
+      DeclaresPermissions declared =
+          AnnotatedElementUtils.findMergedAnnotation(method, DeclaresPermissions.class);
+      if (declared != null
+          && declared.existingOnly()
+          && !AnnotatedElementUtils.hasAnnotation(method, PreAuthorize.class)) {
+        violations.add(
+            controller.getSimpleName()
+                + "."
+                + method.getName()
+                + ": add @PreAuthorize to enforce the existing permissions.");
+      }
       if (!decided(method)) {
         violations.add(
             controller.getSimpleName()
@@ -134,11 +145,17 @@ public final class PermissionCoverageInspector {
       if (AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)
           && (AnnotatedElementUtils.hasAnnotation(method, RequiresPermission.class)
               || AnnotatedElementUtils.hasAnnotation(method, ScopedPermission.class)
-              || AnnotatedElementUtils.hasAnnotation(method, DeclaresPermissions.class))) {
+              || declaresAssignablePermissions(method))) {
         return true;
       }
     }
     return false;
+  }
+
+  private static boolean declaresAssignablePermissions(Method method) {
+    DeclaresPermissions declared =
+        AnnotatedElementUtils.findMergedAnnotation(method, DeclaresPermissions.class);
+    return declared != null && !declared.existingOnly();
   }
 
   private static boolean decided(Method method) {

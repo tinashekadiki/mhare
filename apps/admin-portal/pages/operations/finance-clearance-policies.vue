@@ -211,6 +211,7 @@ function statusTone(status: string) {
               <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-muted">
                   {{ policy.code }}
+                  <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id" />
                 </p>
                 <h2 class="mt-1 text-base font-semibold text-highlighted">{{ policy.name }}</h2>
               </div>

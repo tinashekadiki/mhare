@@ -16,6 +16,8 @@ const props = withDefaults(
     total: number;
     state: EmhareDataTableState;
     rowKey?: string;
+    recordKind?: string;
+    recordColumn?: string;
     loading?: boolean;
     error?: string;
     rowActions?: EmhareDataTableAction[];
@@ -382,6 +384,11 @@ function rowActionItems(row: TableRow) {
                 >
                   <span>{{ cellValue(row, column) }}</span>
                 </slot>
+                <EmhareCompactRecordLink
+                  v-if="recordKind && column.key === recordColumn"
+                  :kind="recordKind"
+                  :record-id="rowId(row)"
+                />
               </td>
               <td v-if="rowActions.length" class="p-3 text-right">
                 <UDropdownMenu :items="rowActionItems(row)">

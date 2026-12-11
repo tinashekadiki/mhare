@@ -180,6 +180,7 @@ public final class CommunicationApiModels {
       PublicationStatus publicationStatus,
       UUID publicationId,
       Long publicationExpectedVersion,
+      Instant publicationStartsAt,
       Instant publicationEndsAt) {
     public static EditorialItemResponse from(EditorialItemView view) {
       return new EditorialItemResponse(
@@ -197,6 +198,7 @@ public final class CommunicationApiModels {
           view.publicationStatus(),
           view.publicationId(),
           view.publicationExpectedVersion(),
+          view.publicationStartsAt(),
           view.publicationEndsAt());
     }
   }

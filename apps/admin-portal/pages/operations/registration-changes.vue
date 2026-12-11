@@ -397,6 +397,7 @@ function formatDate(value: string) {
             <div>
               <p class="font-medium">
                 {{ item.registrationNumber }} · Amendment {{ item.amendmentNumber }}
+                <EmhareCompactRecordLink kind="registration-amendments" :record-id="item.id" />
               </p>
               <p class="text-sm text-muted">{{ item.reason }}</p>
             </div>
@@ -481,7 +482,10 @@ function formatDate(value: string) {
             class="grid gap-3 rounded-xl border border-muted bg-default p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center"
           >
             <div>
-              <p class="font-medium">{{ item.studentNumber }}</p>
+              <p class="font-medium">
+                {{ item.studentNumber
+                }}<EmhareCompactRecordLink kind="programme-transfers" :record-id="item.id" />
+              </p>
               <p class="text-sm">{{ item.sourceProgrammeCode }} → {{ item.targetProgrammeCode }}</p>
               <p class="text-xs text-muted">
                 Effective {{ formatDate(item.effectiveDate) }} · {{ title(item.transferKind) }}
@@ -527,7 +531,13 @@ function formatDate(value: string) {
                 :key="decisionItem.id"
                 class="rounded-lg bg-muted/40 px-3 py-2"
               >
-                <p class="text-xs font-medium">{{ title(decisionItem.decisionStage) }}</p>
+                <p class="text-xs font-medium">
+                  {{ title(decisionItem.decisionStage)
+                  }}<EmhareCompactRecordLink
+                    kind="programme-transfer-decisions"
+                    :record-id="decisionItem.id"
+                  />
+                </p>
                 <p class="text-xs text-muted">{{ title(decisionItem.status) }}</p>
               </li>
             </ol>

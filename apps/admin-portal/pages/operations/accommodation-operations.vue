@@ -750,6 +750,8 @@ function tone(status: string) {
               @click="openCreate('application')"
           /></template>
           <EmharePaginatedTable
+            record-kind="accommodation-applications"
+            record-column="applicationNumber"
             :data="register.applications"
             :columns="applicationColumns"
             :loading="loading"
@@ -792,6 +794,8 @@ function tone(status: string) {
           :record-count="register.waitlistEntries.length"
         >
           <EmharePaginatedTable
+            record-kind="accommodation-waitlist"
+            record-column="waitlistPosition"
             :data="register.waitlistEntries"
             :columns="waitlistColumns"
             :loading="loading"
@@ -826,6 +830,8 @@ function tone(status: string) {
               @click="openCreate('allocation')"
           /></template>
           <EmharePaginatedTable
+            record-kind="room-allocations"
+            record-column="allocationNumber"
             :data="register.allocations"
             :columns="allocationColumns"
             :loading="loading"
@@ -917,7 +923,13 @@ function tone(status: string) {
               ]"
               @click="openCreate('rate')"
           /></template>
-          <EmharePaginatedTable :data="register.rates" :columns="rateColumns" :loading="loading">
+          <EmharePaginatedTable
+            record-kind="accommodation-rates"
+            record-column="applicationPeriodCode"
+            :data="register.rates"
+            :columns="rateColumns"
+            :loading="loading"
+          >
             <template #indicativeTransactionAmount-cell="{ row }"
               ><div>
                 <p>
@@ -979,7 +991,11 @@ function tone(status: string) {
           title="Immutable allocation history"
           description="Append-only evidence for proposals, approvals, occupancy changes, and endings."
           :record-count="register.allocationEvents.length"
-          ><EmharePaginatedTable :data="register.allocationEvents" :columns="eventColumns"
+          ><EmharePaginatedTable
+            record-kind="allocation-events"
+            record-column="occurredAt"
+            :data="register.allocationEvents"
+            :columns="eventColumns"
             ><template #occurredAt-cell="{ row }">{{
               formatDate(row.original.occurredAt)
             }}</template

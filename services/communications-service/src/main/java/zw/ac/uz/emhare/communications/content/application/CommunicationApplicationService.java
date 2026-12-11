@@ -1,5 +1,7 @@
 package zw.ac.uz.emhare.communications.content.application;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.CategoryView;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.EditorialDetailView;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.EditorialItemView;
@@ -61,6 +64,8 @@ import zw.ac.uz.emhare.communications.media.infrastructure.CommunicationMediaSto
  */
 @Service
 public class CommunicationApplicationService {
+
+  @PersistenceContext private EntityManager entityManager;
 
   private final CommunicationCategoryRepository categoryRepository;
   private final CommunicationItemRepository itemRepository;
@@ -209,6 +214,81 @@ public class CommunicationApplicationService {
         version.getHeroMediaAssetId(),
         version.getExternalUrl(),
         occurrence == null ? null : eventView(occurrence));
+  }
+
+  @Transactional(readOnly = true)
+  public RecordAuditView audit(UUID itemId) {
+    var item = requiredItem(itemId);
+    var history =
+        new java.util.ArrayList<>(
+            RecordAuditView.revisions(
+                entityManager,
+                CommunicationItemVersion.class,
+                "itemId",
+                itemId,
+                "Article version",
+                version ->
+                    List.of(
+                        new RecordAuditView.Field("Title", version.getTitle()),
+                        new RecordAuditView.Field("Summary", version.getSummary()),
+                        new RecordAuditView.Field(
+                            "Article content", version.getStructuredContent()),
+                        new RecordAuditView.Field("Cover image", version.getHeroMediaAssetId()),
+                        new RecordAuditView.Field("Destination", version.getExternalUrl()))));
+    history.addAll(
+        RecordAuditView.revisions(
+            entityManager,
+            CommunicationPublication.class,
+            "itemId",
+            itemId,
+            "Publication",
+            publication ->
+                List.of(
+                    new RecordAuditView.Field("Publication status", publication.getStatus()),
+                    new RecordAuditView.Field("Publish from", publication.getPublishFrom()),
+                    new RecordAuditView.Field("Publish until", publication.getPublishUntil()),
+                    new RecordAuditView.Field(
+                        "Withdrawal reason", publication.getWithdrawalReason()))));
+    workflowEventRepository.findAllByItemIdOrderByOccurredAtDesc(itemId).stream()
+        .filter(event -> !List.of("DRAFT_CREATED", "DRAFT_EDITED").contains(event.getEventType()))
+        .forEach(
+            event ->
+                history.add(
+                    new RecordAuditView.Entry(
+                        event.getOccurredAt(),
+                        event.getActorUserId(),
+                        event.getEventType(),
+                        event.getReason(),
+                        java.util.Objects.equals(event.getFromStatus(), event.getToStatus())
+                            ? List.of()
+                            : List.of(
+                                new RecordAuditView.Change(
+                                    "Workflow status",
+                                    java.util.Objects.toString(event.getFromStatus(), null),
+                                    event.getToStatus().name())))));
+    return RecordAuditView.of(item, history);
+  }
+
+  @Transactional
+  public void discardDraft(UUID itemId, long expectedVersion, UUID actor) {
+    var item = lockItemForPublication(itemId);
+    var version =
+        versionRepository
+            .findTopByItemIdOrderByVersionNumberDesc(itemId)
+            .orElseThrow(
+                () -> new CommunicationNotFoundException("Communication version was not found."));
+    if (version.getVersion() != expectedVersion) {
+      throw new IllegalStateException("The draft changed. Refresh the item before deleting it.");
+    }
+    if (version.getWorkflowStatus() != WorkflowStatus.DRAFT
+        || version.getVersionNumber() != 1
+        || publicationRepository.findByVersionId(version.getId()).isPresent()) {
+      throw new IllegalStateException("Only an unpublished first draft can be deleted.");
+    }
+    recordWorkflow(
+        version, "DRAFT_DISCARDED", WorkflowStatus.DRAFT, WorkflowStatus.DRAFT, actor, null);
+    version.markDeleted(actor);
+    item.markDeleted(actor);
   }
 
   @Transactional
@@ -651,6 +731,7 @@ public class CommunicationApplicationService {
         publication.map(value -> value.effectiveStatus(clock.instant())).orElse(null),
         publication.map(CommunicationPublication::getId).orElse(null),
         publication.map(CommunicationPublication::getVersion).orElse(null),
+        publication.map(CommunicationPublication::getPublishFrom).orElse(null),
         publication.map(CommunicationPublication::getPublishUntil).orElse(null));
   }
 

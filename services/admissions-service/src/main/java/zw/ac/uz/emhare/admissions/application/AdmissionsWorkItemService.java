@@ -144,17 +144,9 @@ public class AdmissionsWorkItemService {
 
   @Transactional
   public WorkItemCase get(UUID applicationId, CoreCurrentUserProfile profile) {
-    Application application =
-        applicationRepository
-            .findById(applicationId)
-            .orElseThrow(() -> new IllegalArgumentException("Application not found."));
-    AcademicReview review =
-        reviewRepository
-            .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
-            .stream()
-            .findFirst()
-            .orElse(null);
-    requireCaseScope(profile, application, review);
+    var readableCase = requireReadableCase(applicationId, profile);
+    Application application = readableCase.application();
+    AcademicReview review = readableCase.review();
     AcademicRecommendation recommendation =
         review == null
             ? null
@@ -403,6 +395,23 @@ public class AdmissionsWorkItemService {
     }
     return List.copyOf(actions);
   }
+
+  public ReadableCase requireReadableCase(UUID applicationId, CoreCurrentUserProfile profile) {
+    Application application =
+        applicationRepository
+            .findById(applicationId)
+            .orElseThrow(() -> new IllegalArgumentException("Application not found."));
+    AcademicReview review =
+        reviewRepository
+            .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
+            .stream()
+            .findFirst()
+            .orElse(null);
+    requireCaseScope(profile, application, review);
+    return new ReadableCase(application, review);
+  }
+
+  public record ReadableCase(Application application, AcademicReview review) {}
 
   private void requireCaseScope(
       CoreCurrentUserProfile profile, Application application, AcademicReview review) {

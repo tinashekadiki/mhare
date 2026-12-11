@@ -314,6 +314,7 @@ function date(value: string) {
                       <p class="mt-1 text-xs text-muted">
                         {{ date(note.creditNoteDate) }}
                       </p>
+                      <EmhareCompactRecordLink kind="credit-notes" :record-id="note.id" />
                     </td>
                     <td class="px-4 py-3 font-medium">
                       {{ note.invoiceNumber }}
@@ -379,6 +380,10 @@ function date(value: string) {
                   <div>
                     <p class="font-mono text-xs text-primary">
                       {{ allocation.reversalNumber }}
+                      <EmhareCompactRecordLink
+                        kind="allocation-reversals"
+                        :record-id="allocation.reversalId"
+                      />
                     </p>
                     <p class="mt-1 font-medium">
                       {{ allocation.paymentNumber }} →
@@ -410,6 +415,10 @@ function date(value: string) {
                   <div>
                     <p class="font-mono text-xs text-primary">
                       {{ payment.paymentNumber }}
+                      <EmhareCompactRecordLink
+                        kind="payment-reversals"
+                        :record-id="payment.reversalId"
+                      />
                     </p>
                     <p class="mt-1 font-medium">{{ payment.payerName }}</p>
                     <p class="text-xs text-muted">Original receipt {{ payment.receiptNumber }}</p>

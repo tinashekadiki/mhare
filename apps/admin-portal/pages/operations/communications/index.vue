@@ -104,7 +104,11 @@ const heroImageUrl = computed(() =>
   form.heroMediaAssetId ? publicCommunications.mediaUrl(form.heroMediaAssetId) : "",
 );
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  const editId = new URLSearchParams(window.location.search).get("edit");
+  if (editId) await openItem(editId);
+});
 
 async function load(page = currentPage.value - 1) {
   loading.value = true;
@@ -168,11 +172,11 @@ function closeEditor() {
   selected.value = null;
 }
 
-async function openItem(item: EditorialCommunicationItem) {
+async function openItem(item: EditorialCommunicationItem | string) {
   loading.value = true;
   try {
     const detail = await api.request<EditorialCommunicationDetail>(
-      `/api/communications/editorial/items/${item.itemId}`,
+      `/api/communications/editorial/items/${encodeURIComponent(typeof item === "string" ? item : item.itemId)}`,
     );
     selected.value = detail;
     creating.value = false;
@@ -556,7 +560,11 @@ function statusTone(status: string) {
                 <tbody class="divide-y divide-default">
                   <tr v-for="item in queue.items" :key="item.itemId" class="hover:bg-uzazure-50/60">
                     <td class="px-5 py-4">
-                      <p class="font-semibold text-highlighted">{{ item.title }}</p>
+                      <NuxtLink
+                        :to="'/operations/records/communications/' + item.itemId"
+                        class="font-semibold text-primary underline-offset-4 hover:underline"
+                        >{{ item.title }}</NuxtLink
+                      >
                       <p class="mt-1 text-xs text-muted">
                         /{{ item.slug }} · version {{ item.versionNumber }}
                       </p>

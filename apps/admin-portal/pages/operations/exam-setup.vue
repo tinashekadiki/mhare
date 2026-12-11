@@ -22,17 +22,9 @@ const register = ref<ExamSetupRegister>({
 const academic = ref<AcademicSetupOverview | null>(null);
 const loading = ref(false);
 const saving = ref(false);
-const activeDataset = ref<
-  "sessions" | "venues" | "venue-types" | "requirements"
->("sessions");
+const activeDataset = ref<"sessions" | "venues" | "venue-types" | "requirements">("sessions");
 const modal = ref<
-  | "venueType"
-  | "venue"
-  | "session"
-  | "slot"
-  | "availability"
-  | "requirement"
-  | null
+  "venueType" | "venue" | "session" | "slot" | "availability" | "requirement" | null
 >(null);
 const selectedSession = ref<ExamSessionSummary | null>(null);
 const selectedVenue = ref<ExamVenueSummary | null>(null);
@@ -72,8 +64,9 @@ const requirementForm = reactive({
 
 const openPeriods = computed(
   () =>
-    academic.value?.academicPeriods.filter((item) => item.status === "OPEN" && academicPeriodContext.matchesAcademicPeriod(item)) ??
-    [],
+    academic.value?.academicPeriods.filter(
+      (item) => item.status === "OPEN" && academicPeriodContext.matchesAcademicPeriod(item),
+    ) ?? [],
 );
 const periodItems = computed(() =>
   openPeriods.value.map((item) => ({
@@ -92,19 +85,13 @@ const venueTypeItems = computed(() =>
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const approvedSessions = computed(
-  () =>
-    register.value.sessions.filter((item) => item.status === "APPROVED").length,
+  () => register.value.sessions.filter((item) => item.status === "APPROVED").length,
 );
 const approvedRequirements = computed(
-  () =>
-    register.value.requirements.filter((item) => item.status === "APPROVED")
-      .length,
+  () => register.value.requirements.filter((item) => item.status === "APPROVED").length,
 );
 const availableCapacity = computed(() =>
-  register.value.venues.reduce(
-    (sum, item) => sum + item.examinationCapacity,
-    0,
-  ),
+  register.value.venues.reduce((sum, item) => sum + item.examinationCapacity, 0),
 );
 const datasetTabs = computed(() => [
   {
@@ -144,8 +131,12 @@ async function load() {
     ]);
     register.value = {
       ...registerResponse,
-      sessions: registerResponse.sessions.filter(session => academicPeriodContext.matchesAcademicPeriod(session)),
-      requirements: registerResponse.requirements.filter(requirement => academicPeriodContext.matchesAcademicPeriod(requirement))
+      sessions: registerResponse.sessions.filter((session) =>
+        academicPeriodContext.matchesAcademicPeriod(session),
+      ),
+      requirements: registerResponse.requirements.filter((requirement) =>
+        academicPeriodContext.matchesAcademicPeriod(requirement),
+      ),
     };
     academic.value = academicResponse;
   } catch (error) {
@@ -154,11 +145,7 @@ async function load() {
     loading.value = false;
   }
 }
-async function save(
-  path: string,
-  body: Record<string, unknown>,
-  success: string,
-) {
+async function save(path: string, body: Record<string, unknown>, success: string) {
   saving.value = true;
   try {
     await api.request(path, { method: "POST", body });
@@ -166,10 +153,7 @@ async function save(
     await load();
     toast.add({ title: success, color: "success" });
   } catch (error) {
-    await showError(
-      `${success} could not be completed`,
-      api.errorMessage(error),
-    );
+    await showError(`${success} could not be completed`, api.errorMessage(error));
   } finally {
     saving.value = false;
   }
@@ -181,22 +165,14 @@ function selectedModule(id: string) {
   return academic.value?.modules.find((item) => item.id === id);
 }
 async function createVenueType() {
-  await save(
-    "/api/exams/setup/venue-types",
-    venueTypeForm,
-    "Venue type created",
-  );
+  await save("/api/exams/setup/venue-types", venueTypeForm, "Venue type created");
 }
 async function createVenue() {
   await save("/api/exams/setup/venues", venueForm, "Exam venue created");
 }
 async function createSession() {
   const period = selectedPeriod(sessionForm.academicPeriodId);
-  if (!period)
-    return showError(
-      "Academic period required",
-      "Select an open academic period.",
-    );
+  if (!period) return showError("Academic period required", "Select an open academic period.");
   await save(
     "/api/exams/setup/sessions",
     { ...sessionForm, academicPeriodCode: period.code },
@@ -264,10 +240,7 @@ async function approve(
   item: ExamSessionSummary | ExamRequirementSummary,
 ) {
   const result = await Swal.fire({
-    title:
-      kind === "sessions"
-        ? "Approve exam session?"
-        : "Approve Module exam requirement?",
+    title: kind === "sessions" ? "Approve exam session?" : "Approve Module exam requirement?",
     text:
       kind === "sessions"
         ? "Approval locks the session window and slot plan for timetable generation."
@@ -278,8 +251,7 @@ async function approve(
     showCancelButton: true,
     confirmButtonText: "Record approval",
     confirmButtonColor: "#006633",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "An approval reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "An approval reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   await save(
@@ -365,7 +337,11 @@ function formatTime(value: string) {
             label="New venue"
             icon="i-lucide-building-2"
             guidance-title="Exam venue setup required"
-            :guidance-instructions="register.venueTypes.length ? [] : ['Create an active exam venue type before creating a venue.']"
+            :guidance-instructions="
+              register.venueTypes.length
+                ? []
+                : ['Create an active exam venue type before creating a venue.']
+            "
             @click="modal = 'venue'"
           />
           <UButton
@@ -409,6 +385,7 @@ function formatTime(value: string) {
                   >
                     <td class="px-4 py-3 font-mono text-xs text-primary">
                       {{ venueType.code }}
+                      <EmhareCompactRecordLink kind="exam-venue-types" :record-id="venueType.id" />
                     </td>
                     <td class="px-4 py-3 font-medium">{{ venueType.name }}</td>
                     <td class="px-4 py-3 text-muted">
@@ -432,64 +409,56 @@ function formatTime(value: string) {
             </div>
           </EmharePaginatedCollection>
         </EmhareRegisterPanel>
-        <div
-          v-else-if="activeDataset === 'sessions' || activeDataset === 'venues'"
-        >
+        <div v-else-if="activeDataset === 'sessions' || activeDataset === 'venues'">
           <section v-if="activeDataset === 'sessions'" class="space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-semibold">Sessions and slots</h2>
-              <span class="text-xs text-muted"
-                >{{ register.sessions.length }} records</span
-              >
+              <span class="text-xs text-muted">{{ register.sessions.length }} records</span>
             </div>
             <EmharePaginatedCollection
               v-slot="{ items: paginatedSessions }"
               :items="register.sessions"
             >
               <div class="space-y-3">
-                <UCard
-                  v-for="session in paginatedSessions"
-                  :key="session.id"
-                  :ui="{ body: 'p-4' }"
+                <UCard v-for="session in paginatedSessions" :key="session.id" :ui="{ body: 'p-4' }"
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
                         {{ session.academicPeriodCode }} · {{ session.code }}
+                        <EmhareCompactRecordLink kind="exam-sessions" :record-id="session.id" />
                       </p>
                       <h3 class="mt-1 font-semibold">{{ session.name }}</h3>
                       <p class="mt-1 text-sm text-muted">
-                        {{ formatDate(session.startsOn) }} –
-                        {{ formatDate(session.endsOn) }} ·
+                        {{ formatDate(session.startsOn) }} – {{ formatDate(session.endsOn) }} ·
                         {{ session.assessmentType.replaceAll("_", " ") }}
                       </p>
                     </div>
                     <UBadge
                       :label="session.status"
-                      :color="
-                        session.status === 'APPROVED' ? 'success' : 'warning'
-                      "
+                      :color="session.status === 'APPROVED' ? 'success' : 'warning'"
                       variant="subtle"
                     />
                   </div>
-                  <EmharePaginatedCollection :items="session.slots" :initial-page-size="5" v-slot="{ items: paginatedSlots }">
-                  <div class="mt-3 space-y-2">
-                    <div
-                      v-for="slot in paginatedSlots"
-                      :key="slot.id"
-                      class="flex items-center justify-between rounded-md border border-muted px-3 py-2 text-sm"
-                    >
-                      <span class="font-medium">{{ slot.code }}</span
-                      ><span class="text-muted"
-                        >{{ formatTime(slot.startsAt) }} –
-                        {{ formatTime(slot.endsAt) }}</span
-                      >
-                    </div>
-                  </div>
-                  </EmharePaginatedCollection>
-                  <div
-                    v-if="session.status === 'DRAFT'"
-                    class="mt-4 flex gap-2"
+                  <EmharePaginatedCollection
+                    :items="session.slots"
+                    :initial-page-size="5"
+                    v-slot="{ items: paginatedSlots }"
                   >
+                    <div class="mt-3 space-y-2">
+                      <div
+                        v-for="slot in paginatedSlots"
+                        :key="slot.id"
+                        class="flex items-center justify-between rounded-md border border-muted px-3 py-2 text-sm"
+                      >
+                        <EmhareCompactRecordLink kind="exam-session-slots" :record-id="slot.id" />
+                        <span class="font-medium">{{ slot.code }}</span
+                        ><span class="text-muted"
+                          >{{ formatTime(slot.startsAt) }} – {{ formatTime(slot.endsAt) }}</span
+                        >
+                      </div>
+                    </div>
+                  </EmharePaginatedCollection>
+                  <div v-if="session.status === 'DRAFT'" class="mt-4 flex gap-2">
                     <UButton
                       label="Add slot"
                       icon="i-lucide-clock-3"
@@ -500,7 +469,11 @@ function formatTime(value: string) {
                       label="Approve session"
                       icon="i-lucide-badge-check"
                       guidance-title="Exam session cannot be approved yet"
-                      :guidance-instructions="session.slots.length ? [] : ['Add at least one exam slot before approving this session.']"
+                      :guidance-instructions="
+                        session.slots.length
+                          ? []
+                          : ['Add at least one exam slot before approving this session.']
+                      "
                       @click="approve('sessions', session)"
                     /></div
                 ></UCard>
@@ -517,23 +490,16 @@ function formatTime(value: string) {
           <section v-else class="space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-semibold">Venues and availability</h2>
-              <span class="text-xs text-muted"
-                >{{ register.venues.length }} records</span
-              >
+              <span class="text-xs text-muted">{{ register.venues.length }} records</span>
             </div>
-            <EmharePaginatedCollection
-              v-slot="{ items: paginatedVenues }"
-              :items="register.venues"
-            >
+            <EmharePaginatedCollection v-slot="{ items: paginatedVenues }" :items="register.venues">
               <div class="space-y-3">
-                <UCard
-                  v-for="venue in paginatedVenues"
-                  :key="venue.id"
-                  :ui="{ body: 'p-4' }"
+                <UCard v-for="venue in paginatedVenues" :key="venue.id" :ui="{ body: 'p-4' }"
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
                         {{ venue.code }} · {{ venue.venueTypeCode }}
+                        <EmhareCompactRecordLink kind="exam-venues" :record-id="venue.id" />
                       </p>
                       <h3 class="mt-1 font-semibold">{{ venue.name }}</h3>
                       <p class="mt-1 text-sm text-muted">
@@ -547,16 +513,21 @@ function formatTime(value: string) {
                       variant="subtle"
                     />
                   </div>
-                  <EmharePaginatedCollection :items="venue.availability" :initial-page-size="5" v-slot="{ items: paginatedAvailabilityWindows }">
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    <UBadge
-                      v-for="window in paginatedAvailabilityWindows"
-                      :key="window.id"
-                      :label="`${formatTime(window.availableFrom)} – ${formatTime(window.availableUntil)}`"
-                      color="neutral"
-                      variant="outline"
-                    />
-                  </div>
+                  <EmharePaginatedCollection
+                    :items="venue.availability"
+                    :initial-page-size="5"
+                    v-slot="{ items: paginatedAvailabilityWindows }"
+                  >
+                    <div class="mt-3 flex flex-wrap gap-2">
+                      <template v-for="window in paginatedAvailabilityWindows" :key="window.id"
+                        ><UBadge
+                          :label="`${formatTime(window.availableFrom)} – ${formatTime(window.availableUntil)}`"
+                          color="neutral"
+                          variant="outline" /><EmhareCompactRecordLink
+                          kind="exam-venue-availability"
+                          :record-id="window.id"
+                      /></template>
+                    </div>
                   </EmharePaginatedCollection>
                   <UButton
                     class="mt-3"
@@ -579,9 +550,7 @@ function formatTime(value: string) {
           </section>
         </div>
         <section v-else class="space-y-3">
-          <h2 class="text-base font-semibold">
-            Versioned Module exam requirements
-          </h2>
+          <h2 class="text-base font-semibold">Versioned Module exam requirements</h2>
           <EmharePaginatedCollection
             v-slot="{ items: paginatedRequirements }"
             :items="register.requirements"
@@ -596,6 +565,10 @@ function formatTime(value: string) {
                     <p class="text-xs font-medium text-primary">
                       {{ requirement.moduleCode }} · version
                       {{ requirement.requirementVersion }}
+                      <EmhareCompactRecordLink
+                        kind="module-exam-requirements"
+                        :record-id="requirement.id"
+                      />
                     </p>
                     <h3 class="mt-1 font-semibold">
                       {{ requirement.moduleName }}
@@ -603,10 +576,7 @@ function formatTime(value: string) {
                     <p class="mt-1 text-sm text-muted">
                       {{ requirement.durationMinutes }} min +
                       {{ requirement.readingTimeMinutes }} min reading ·
-                      {{
-                        requirement.requiredVenueTypeCode ||
-                        "Any certified venue"
-                      }}
+                      {{ requirement.requiredVenueTypeCode || "Any certified venue" }}
                     </p>
                   </div>
                   <UBadge
@@ -652,10 +622,7 @@ function formatTime(value: string) {
           ><UTextarea v-model="venueTypeForm.description" class="w-full"
         /></UFormField></div></template
     ><template #footer
-      ><UButton
-        label="Create venue type"
-        :loading="saving"
-        @click="createVenueType" /></template
+      ><UButton label="Create venue type" :loading="saving" @click="createVenueType" /></template
   ></EmhareRecordDrawer>
   <EmhareRecordDrawer
     :open="modal === 'venue'"
@@ -679,10 +646,8 @@ function formatTime(value: string) {
           ><UInput v-model="venueForm.name" class="w-full" /></UFormField
         ><UFormField label="Campus" required
           ><UInput v-model="venueForm.campusName" class="w-full" /></UFormField
-        ><UFormField label="Building"
-          ><UInput v-model="venueForm.buildingName" /></UFormField
-        ><UFormField label="Room"
-          ><UInput v-model="venueForm.roomName" /></UFormField
+        ><UFormField label="Building"><UInput v-model="venueForm.buildingName" /></UFormField
+        ><UFormField label="Room"><UInput v-model="venueForm.roomName" /></UFormField
         ><UFormField label="Certified exam capacity" required
           ><UInput
             v-model.number="venueForm.examinationCapacity"
@@ -692,10 +657,7 @@ function formatTime(value: string) {
           ><UInput v-model="venueForm.accessibilityNotes"
         /></UFormField></div></template
     ><template #footer
-      ><UButton
-        label="Create venue"
-        :loading="saving"
-        @click="createVenue" /></template
+      ><UButton label="Create venue" :loading="saving" @click="createVenue" /></template
   ></EmhareRecordDrawer>
   <EmhareRecordDrawer
     :open="modal === 'session'"
@@ -708,25 +670,15 @@ function formatTime(value: string) {
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Open academic period" required
-          ><USelect
-            v-model="sessionForm.academicPeriodId"
-            :items="periodItems"
-            class="w-full"
+          ><USelect v-model="sessionForm.academicPeriodId" :items="periodItems" class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Code" required
-            ><UInput v-model="sessionForm.code" /></UFormField
-          ><UFormField label="Name" required
-            ><UInput v-model="sessionForm.name" /></UFormField
+          <UFormField label="Code" required><UInput v-model="sessionForm.code" /></UFormField
+          ><UFormField label="Name" required><UInput v-model="sessionForm.name" /></UFormField
           ><UFormField label="Assessment type"
             ><USelect
               v-model="sessionForm.assessmentType"
-              :items="[
-                'FINAL_EXAM',
-                'SUPPLEMENTARY',
-                'DEFERRED',
-                'SPECIAL',
-              ]" /></UFormField
+              :items="['FINAL_EXAM', 'SUPPLEMENTARY', 'DEFERRED', 'SPECIAL']" /></UFormField
           ><span /><UFormField label="Starts on"
             ><UInput v-model="sessionForm.startsOn" type="date" /></UFormField
           ><UFormField label="Ends on"
@@ -734,10 +686,7 @@ function formatTime(value: string) {
           /></UFormField>
         </div></div></template
     ><template #footer
-      ><UButton
-        label="Create draft session"
-        :loading="saving"
-        @click="createSession" /></template
+      ><UButton label="Create draft session" :loading="saving" @click="createSession" /></template
   ></EmhareRecordDrawer>
   <EmhareRecordDrawer
     :open="modal === 'slot'"
@@ -749,17 +698,13 @@ function formatTime(value: string) {
     "
     ><template #body
       ><div class="space-y-4">
-        <UFormField label="Slot code" required
-          ><UInput v-model="slotForm.code" /></UFormField
+        <UFormField label="Slot code" required><UInput v-model="slotForm.code" /></UFormField
         ><UFormField label="Starts at" required
-          ><UInput
-            v-model="slotForm.startsAt"
-            type="datetime-local" /></UFormField
+          ><UInput v-model="slotForm.startsAt" type="datetime-local" /></UFormField
         ><UFormField label="Ends at" required
           ><UInput v-model="slotForm.endsAt" type="datetime-local"
         /></UFormField></div></template
-    ><template #footer
-      ><UButton label="Add slot" :loading="saving" @click="addSlot" /></template
+    ><template #footer><UButton label="Add slot" :loading="saving" @click="addSlot" /></template
   ></EmhareRecordDrawer>
   <EmhareRecordDrawer
     :open="modal === 'availability'"
@@ -772,21 +717,14 @@ function formatTime(value: string) {
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Available from" required
-          ><UInput
-            v-model="availabilityForm.availableFrom"
-            type="datetime-local" /></UFormField
+          ><UInput v-model="availabilityForm.availableFrom" type="datetime-local" /></UFormField
         ><UFormField label="Available until" required
-          ><UInput
-            v-model="availabilityForm.availableUntil"
-            type="datetime-local" /></UFormField
+          ><UInput v-model="availabilityForm.availableUntil" type="datetime-local" /></UFormField
         ><UFormField label="Notes"
           ><UTextarea v-model="availabilityForm.notes"
         /></UFormField></div></template
     ><template #footer
-      ><UButton
-        label="Add availability"
-        :loading="saving"
-        @click="addAvailability" /></template
+      ><UButton label="Add availability" :loading="saving" @click="addAvailability" /></template
   ></EmhareRecordDrawer>
   <EmhareRecordDrawer
     :open="modal === 'requirement'"

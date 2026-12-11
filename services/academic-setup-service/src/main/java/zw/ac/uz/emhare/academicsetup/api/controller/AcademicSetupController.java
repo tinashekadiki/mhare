@@ -65,6 +65,7 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeV
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationCatalogue;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.application.CurriculumModuleAmendmentService;
+import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
@@ -387,6 +388,30 @@ public class AcademicSetupController {
   public ProgrammeSummary updateProgramme(
       @PathVariable UUID programmeId, @Valid @RequestBody UpdateProgramme request) {
     return academicSetupService.updateProgramme(programmeId, request);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
+  @GetMapping("/programmes/{programmeId}")
+  public ProgrammeSummary programmeDetail(@PathVariable UUID programmeId) {
+    return academicSetupService.programmeDetail(programmeId);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
+  @GetMapping("/programmes/{programmeId}/audit")
+  public RecordAuditView programmeAudit(@PathVariable UUID programmeId) {
+    return academicSetupService.programmeAudit(programmeId);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
+  @GetMapping("/modules/{moduleId}")
+  public AcademicModuleSummary moduleDetail(@PathVariable UUID moduleId) {
+    return academicSetupService.moduleDetail(moduleId);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
+  @GetMapping("/modules/{moduleId}/audit")
+  public RecordAuditView moduleAudit(@PathVariable UUID moduleId) {
+    return academicSetupService.moduleAudit(moduleId);
   }
 
   @PreAuthorize("isAuthenticated()")

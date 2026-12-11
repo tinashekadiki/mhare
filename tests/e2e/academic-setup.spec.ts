@@ -1058,6 +1058,27 @@ test.describe("Academic Setup operational UI", () => {
       const academicYearRowBeforeValidation = page
         .getByRole("row")
         .filter({ hasText: fixture.academicYearName });
+      await expect(
+        academicYearRowBeforeValidation.getByRole("button", { name: "Edit" }),
+      ).toBeVisible();
+      await academicYearRowBeforeValidation
+        .getByRole("link", { name: "View record details and audit" })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: fixture.academicYearName, level: 1, exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Record information" }).getByText("Start date"),
+      ).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("academic-year-compact-details.png") });
+      await page.getByRole("tab", { name: "Audit", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Audit history" })).toBeVisible();
+      await expect(page.getByText("Created", { exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("academic-year-compact-audit.png") });
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Audit history" })).toBeVisible();
+      await page.getByRole("link", { name: "Back to Academic calendar" }).click();
+      await page.getByRole("tab", { name: /Academic years/ }).click();
       await academicYearRowBeforeValidation.getByRole("button", { name: "Edit" }).click();
       const editAcademicYearDrawer = page.getByRole("dialog", { name: "Edit academic year" });
       await expect(editAcademicYearDrawer).toBeVisible();
@@ -1439,6 +1460,15 @@ test.describe("Academic Setup operational UI", () => {
       expect(moduleActivateResponse.ok()).toBeTruthy();
       await expect(page.getByText("Module activated", { exact: true })).toBeVisible();
       await expect(moduleRow.getByText("ACTIVE", { exact: true })).toBeVisible();
+      await moduleRow.getByRole("link", { name: moduleName }).click();
+      await expect(page.getByRole("heading", { name: moduleName, level: 1 })).toBeVisible();
+      await page.getByRole("tab", { name: "Audit" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Module updated", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Module created", exact: true }),
+      ).toBeVisible();
 
       // --- Programme reference data: levels and types ---
       await page.goto("/operations/programmes");
@@ -1511,6 +1541,13 @@ test.describe("Academic Setup operational UI", () => {
       expect(programmeResponse.ok()).toBeTruthy();
       created.programmeId = (await programmeResponse.json()).id;
       await expect(page.getByText("Programme created in draft", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: programmeName, exact: true }).click();
+      await expect(page.getByRole("heading", { name: programmeName, level: 1 })).toBeVisible();
+      await page.getByRole("tab", { name: "Audit" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Programme created", exact: true }),
+      ).toBeVisible();
+      await page.getByRole("link", { name: "Back to programmes" }).click();
       const programmeRow = page.getByRole("row").filter({ hasText: programmeCode });
       await expect(programmeRow).toBeVisible();
       await expect(programmeRow.getByText("DRAFT", { exact: true })).toBeVisible();

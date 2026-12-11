@@ -426,6 +426,7 @@ export interface FinanceStudentPaymentSummary {
   reconciledAt?: string | null;
   inSuspense: boolean;
   reversed: boolean;
+  reversalId?: string | null;
   receiptNumber?: string | null;
   version: number;
 }
@@ -455,6 +456,7 @@ export interface FinancePaymentAllocationSummary {
   allocatedByUserId: string;
   allocatedAt: string;
   reversed: boolean;
+  reversalId?: string | null;
   reversalNumber?: string | null;
   version: number;
 }

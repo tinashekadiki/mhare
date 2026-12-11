@@ -68,7 +68,9 @@ async function verify() {
       :key="item.id"
       class="flex flex-wrap items-center justify-between gap-2"
     >
-      <span>{{ item.applicationNumber }} · {{ item.applicantName }} · {{ item.programmeName }}</span
+      <span
+        >{{ item.applicationNumber }} · {{ item.applicantName }} · {{ item.programmeName
+        }}<EmhareCompactRecordLink kind="returning-student-reviews" :record-id="item.id" /></span
       ><UButton label="Review identity" variant="outline" @click="inspect(item)" />
     </div>
     <form v-if="selected" class="space-y-2" @submit.prevent="verify">

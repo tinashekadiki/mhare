@@ -232,6 +232,22 @@ class CommunicationHttpWorkflowIntegrationTest {
     mockMvc
         .perform(get("/api/communications/public/items/open-day-integration"))
         .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                    "/api/communications/editorial/items/{itemId}", itemId)
+                .with(author())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0}"))
+        .andExpect(status().isConflict());
+    mockMvc
+        .perform(get("/api/communications/editorial/items/{itemId}/audit", itemId).with(author()))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath(
+                "$.entries[*].action",
+                org.hamcrest.Matchers.hasItems(
+                    "Publication updated", "Article version created", "APPROVED")));
     String reinstateUrl = "/api/communications/editorial/publications/{publicationId}/reinstate";
     String restoreRequest =
         """
@@ -412,6 +428,31 @@ class CommunicationHttpWorkflowIntegrationTest {
                 .content(draftWithoutSlug))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.slug").value("cafe-research-showcase-2"));
+  }
+
+  @Test
+  void readsRecordHistoryAndDiscardsOnlyAnEligibleDraft() throws Exception {
+    JsonNode draft = createSimpleDraft("NEWS", "compact-record-preview", null);
+    String itemId = draft.path("itemId").asText();
+    String record = "/api/communications/editorial/items/{itemId}";
+    mockMvc.perform(get(record + "/audit", itemId)).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(get(record + "/audit", itemId).with(author()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.createdAt").isNotEmpty())
+        .andExpect(jsonPath("$.entries[0].action").value("Article version created"));
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
+                    record, itemId)
+                .with(author())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(expectedVersion(draft)))
+        .andExpect(status().isNoContent());
+    mockMvc.perform(get(record, itemId).with(author())).andExpect(status().isNotFound());
+    mockMvc
+        .perform(get("/api/communications/public/items/compact-record-preview"))
+        .andExpect(status().isNotFound());
   }
 
   private JsonNode createSimpleDraft(String kind, String slug, String externalUrl)

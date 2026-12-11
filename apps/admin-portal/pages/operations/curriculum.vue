@@ -554,7 +554,11 @@ function versionTone(status: string) {
               <div>
                 <div class="flex items-center gap-2">
                   <h2 class="font-semibold text-highlighted">
-                    Version {{ selectedVersion.versionCode }}
+                    Version {{ selectedVersion.versionCode
+                    }}<EmhareCompactRecordLink
+                      kind="programme-versions"
+                      :record-id="selectedVersion.id"
+                    />
                   </h2>
                   <EmhareStatusPill
                     :label="selectedVersion.status"
@@ -642,6 +646,8 @@ function versionTone(status: string) {
               </div></template
             >
             <EmharePaginatedTable
+              record-kind="curriculum-modules"
+              record-column="moduleName"
               :data="curriculumModules"
               :columns="curriculumColumns"
               :loading="loadingDetail"

@@ -103,6 +103,39 @@ class PermissionManifestAndCoverageTest {
             "Renamed: @PermissionGroup FINANCE_FEE_STRUCTURES is named \"Fee structures\" elsewhere.");
   }
 
+  @Test
+  void reusesAnExistingPermissionWithoutRedefiningItsManifestOrAssignability() throws Exception {
+    Map<String, PermissionManifest.Permission> permissions = new LinkedHashMap<>();
+    PermissionManifestScanner.collect(
+        ReusedPermission.class.getDeclaredMethod("details"), permissions);
+    assertThat(permissions).isEmpty();
+    PermissionManifestScanner.collect(
+        Annotated.class.getDeclaredMethod("recommend"),
+        PermissionManifestScanner.group(Annotated.class),
+        permissions);
+    assertThat(permissions.get("ADMISSIONS_UNIT_RECOMMEND").allowedScopeTypes())
+        .containsExactly("ACADEMIC_UNIT");
+    assertThat(
+            PermissionCoverageInspector.groupViolations(
+                ReusedPermission.class, "FINANCE", new HashMap<>()))
+        .isEmpty();
+    assertThat(PermissionCoverageInspector.violations(ReusedPermission.class))
+        .containsExactly(
+            "ReusedPermission.unsecured: add @PreAuthorize to enforce the existing permissions.");
+  }
+
+  @RestController
+  static class ReusedPermission {
+    @GetMapping("/structures/details")
+    @DeclaresPermissions(existingOnly = true, value = "ADMISSIONS_UNIT_RECOMMEND")
+    @PreAuthorize("hasAuthority('PERM_ADMISSIONS_UNIT_RECOMMEND')")
+    void details() {}
+
+    @GetMapping("/structures/unsecured")
+    @DeclaresPermissions(existingOnly = true, value = "ADMISSIONS_UNIT_RECOMMEND")
+    void unsecured() {}
+  }
+
   @RestController
   @PermissionGroup(code = "FINANCE_FEE_STRUCTURES", name = "Fee structures")
   static class Annotated {

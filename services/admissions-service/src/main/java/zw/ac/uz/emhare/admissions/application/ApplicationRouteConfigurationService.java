@@ -397,7 +397,8 @@ public class ApplicationRouteConfigurationService {
         sections.stream()
             .map(
                 section ->
-                    new ApplicationStartOptionsSummary.ApplicationSectionOption(
+                    new ApplicationRouteConfigurationSummary.SectionSummary(
+                        section.getId(),
                         section.getSectionCode(),
                         section.getSectionName(),
                         section.isRequired(),
@@ -429,6 +430,7 @@ public class ApplicationRouteConfigurationService {
             .map(
                 document ->
                     new ApplicationRouteConfigurationSummary.DocumentRequirementSummary(
+                        document.getId(),
                         document.getRequirementCode(),
                         document.getRequirementName(),
                         document.isRequired(),

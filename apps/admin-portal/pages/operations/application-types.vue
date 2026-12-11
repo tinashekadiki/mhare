@@ -15,6 +15,7 @@ type RouteProgrammeMapping = {
 };
 
 type RouteSectionConfiguration = {
+  id?: string;
   code: string;
   name: string;
   required: boolean;
@@ -24,6 +25,7 @@ type RouteSectionConfiguration = {
 };
 
 type RouteDocumentConfiguration = {
+  id?: string;
   code: string;
   name: string;
   required: boolean;
@@ -612,6 +614,8 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
           </template>
           <UCard :ui="{ body: 'p-0' }">
             <EmharePaginatedTable
+              record-kind="application-types"
+              record-column="name"
               :data="filteredApplicationTypes"
               :columns="columns"
               :loading="loading"
@@ -951,7 +955,11 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
             >
               <div>
                 <p class="text-sm font-medium text-highlighted">
-                  {{ section.name }}
+                  {{ section.name
+                  }}<EmhareCompactRecordLink
+                    kind="application-type-sections"
+                    :record-id="section.id"
+                  />
                 </p>
                 <p
                   v-if="
@@ -1022,6 +1030,13 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
               class="grid gap-3 rounded-lg border border-muted p-3 lg:grid-cols-2 lg:items-end"
             >
               <UFormField label="Document code" required>
+                <template #label>
+                  Document code
+                  <EmhareCompactRecordLink
+                    kind="application-document-requirements"
+                    :record-id="document.id"
+                  />
+                </template>
                 <UInput
                   v-model="document.code"
                   class="w-full font-mono"

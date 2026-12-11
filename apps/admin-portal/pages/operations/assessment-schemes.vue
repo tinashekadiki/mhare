@@ -38,15 +38,13 @@ const sourceItems = computed(() =>
 );
 const approvedCount = computed(
   () =>
-    offerings.value.filter((item) =>
-      item.schemes.some((scheme) => scheme.status === "APPROVED"),
-    ).length,
+    offerings.value.filter((item) => item.schemes.some((scheme) => scheme.status === "APPROVED"))
+      .length,
 );
 const draftCount = computed(
   () =>
-    offerings.value.filter((item) =>
-      item.schemes.some((scheme) => scheme.status === "DRAFT"),
-    ).length,
+    offerings.value.filter((item) => item.schemes.some((scheme) => scheme.status === "DRAFT"))
+      .length,
 );
 
 onMounted(loadWorkspace);
@@ -77,9 +75,7 @@ function newComponent(
   };
 }
 function localDateTime(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 function totalWeight() {
   return components.value.reduce(
@@ -92,20 +88,17 @@ async function loadWorkspace() {
   loading.value = true;
   try {
     const [offeringResponse, rosterSourceResponse] = await Promise.all([
-      api.request<AssessmentOfferingSummary[]>(
-        "/api/assessment-results/offerings",
-      ),
-      api.request<AssessmentRosterSource[]>(
-        "/api/assessment-results/roster-sources",
-      ),
+      api.request<AssessmentOfferingSummary[]>("/api/assessment-results/offerings"),
+      api.request<AssessmentRosterSource[]>("/api/assessment-results/roster-sources"),
     ]);
-    offerings.value = offeringResponse.filter(offering => academicPeriodContext.matchesAcademicPeriod(offering));
-    rosterSources.value = rosterSourceResponse.filter(source => academicPeriodContext.matchesAcademicPeriod(source));
-  } catch (error) {
-    await showError(
-      "Assessment setup could not be loaded",
-      api.errorMessage(error),
+    offerings.value = offeringResponse.filter((offering) =>
+      academicPeriodContext.matchesAcademicPeriod(offering),
     );
+    rosterSources.value = rosterSourceResponse.filter((source) =>
+      academicPeriodContext.matchesAcademicPeriod(source),
+    );
+  } catch (error) {
+    await showError("Assessment setup could not be loaded", api.errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -113,9 +106,7 @@ async function loadWorkspace() {
 
 async function createOffering() {
   const source = availableSources.value.find(
-    (item) =>
-      `${item.moduleId}:${item.academicPeriodId}` ===
-      selectedRosterSourceKey.value,
+    (item) => `${item.moduleId}:${item.academicPeriodId}` === selectedRosterSourceKey.value,
   );
   const instructorUserId = auth.currentUserProfile.value?.user.id;
   if (!source || !instructorUserId)
@@ -141,10 +132,7 @@ async function createOffering() {
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Module offering could not be created",
-      api.errorMessage(error),
-    );
+    await showError("Module offering could not be created", api.errorMessage(error));
   } finally {
     saving.value = false;
   }
@@ -162,26 +150,20 @@ function openScheme(offering: AssessmentOfferingSummary) {
 
 async function createScheme() {
   if (!selectedOffering.value || totalWeight() !== 100)
-    return showError(
-      "Weights must total 100%",
-      `Current total is ${totalWeight()}%.`,
-    );
+    return showError("Weights must total 100%", `Current total is ${totalWeight()}%.`);
   saving.value = true;
   try {
-    await api.request(
-      `/api/assessment-results/offerings/${selectedOffering.value.id}/schemes`,
-      {
-        method: "POST",
-        body: {
-          name: schemeName.value,
-          components: components.value.map((component) => ({
-            ...component,
-            captureOpensAt: new Date(component.captureOpensAt).toISOString(),
-            captureClosesAt: new Date(component.captureClosesAt).toISOString(),
-          })),
-        },
+    await api.request(`/api/assessment-results/offerings/${selectedOffering.value.id}/schemes`, {
+      method: "POST",
+      body: {
+        name: schemeName.value,
+        components: components.value.map((component) => ({
+          ...component,
+          captureOpensAt: new Date(component.captureOpensAt).toISOString(),
+          captureClosesAt: new Date(component.captureClosesAt).toISOString(),
+        })),
       },
-    );
+    });
     schemeModalOpen.value = false;
     await loadWorkspace();
     toast.add({
@@ -190,10 +172,7 @@ async function createScheme() {
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Assessment scheme could not be created",
-      api.errorMessage(error),
-    );
+    await showError("Assessment scheme could not be created", api.errorMessage(error));
   } finally {
     saving.value = false;
   }
@@ -212,8 +191,7 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
     showCancelButton: true,
     confirmButtonText: "Approve scheme",
     confirmButtonColor: "#006633",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "An approval reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "An approval reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   try {
@@ -228,10 +206,7 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Scheme approval could not be recorded",
-      api.errorMessage(error),
-    );
+    await showError("Scheme approval could not be recorded", api.errorMessage(error));
   }
 }
 </script>
@@ -278,20 +253,14 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
             <p class="mt-2 text-2xl font-semibold">{{ draftCount }}</p></UCard
           >
         </section>
-        <EmharePaginatedCollection
-          :items="offerings"
-          v-slot="{ items: paginatedOfferings }"
-        >
+        <EmharePaginatedCollection :items="offerings" v-slot="{ items: paginatedOfferings }">
           <div class="grid gap-4 xl:grid-cols-2">
-            <UCard
-              v-for="offering in paginatedOfferings"
-              :key="offering.id"
-              :ui="{ body: 'p-4' }"
-            >
+            <UCard v-for="offering in paginatedOfferings" :key="offering.id" :ui="{ body: 'p-4' }">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="text-xs font-medium text-primary">
                     {{ offering.academicPeriodCode }}
+                    <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id" />
                   </p>
                   <h2 class="mt-1 text-base font-semibold">
                     {{ offering.moduleCode }} · {{ offering.moduleName }}
@@ -308,49 +277,58 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                   variant="subtle"
                 />
               </div>
-              <EmharePaginatedCollection v-if="offering.schemes.length" :items="offering.schemes" :initial-page-size="5" v-slot="{ items: paginatedSchemes }">
-              <div class="mt-4 space-y-3">
-                <div
-                  v-for="scheme in paginatedSchemes"
-                  :key="scheme.id"
-                  class="rounded-md border border-muted p-3"
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <p class="font-medium">
-                      v{{ scheme.schemeVersion }} · {{ scheme.name }}
-                    </p>
-                    <UBadge
-                      :label="scheme.status"
-                      :color="
-                        scheme.status === 'APPROVED'
-                          ? 'success'
-                          : scheme.status === 'DRAFT'
-                            ? 'warning'
-                            : 'neutral'
-                      "
-                      variant="subtle"
-                    />
+              <EmharePaginatedCollection
+                v-if="offering.schemes.length"
+                :items="offering.schemes"
+                :initial-page-size="5"
+                v-slot="{ items: paginatedSchemes }"
+              >
+                <div class="mt-4 space-y-3">
+                  <div
+                    v-for="scheme in paginatedSchemes"
+                    :key="scheme.id"
+                    class="rounded-md border border-muted p-3"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="font-medium">
+                        v{{ scheme.schemeVersion }} · {{ scheme.name }}
+                        <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id" />
+                      </p>
+                      <UBadge
+                        :label="scheme.status"
+                        :color="
+                          scheme.status === 'APPROVED'
+                            ? 'success'
+                            : scheme.status === 'DRAFT'
+                              ? 'warning'
+                              : 'neutral'
+                        "
+                        variant="subtle"
+                      />
+                    </div>
+                    <EmharePaginatedCollection
+                      :items="scheme.components"
+                      :initial-page-size="5"
+                      v-slot="{ items: paginatedComponents }"
+                    >
+                      <div class="mt-2 flex flex-wrap gap-2">
+                        <template v-for="component in paginatedComponents" :key="component.id"
+                          ><UBadge
+                            :label="`${component.code} ${component.weightPercent}%`"
+                            color="neutral"
+                            variant="outline" /><EmhareCompactRecordLink
+                            kind="assessment-components"
+                            :record-id="component.id"
+                        /></template>
+                      </div>
+                    </EmharePaginatedCollection>
                   </div>
-                  <EmharePaginatedCollection :items="scheme.components" :initial-page-size="5" v-slot="{ items: paginatedComponents }">
-                  <div class="mt-2 flex flex-wrap gap-2">
-                    <UBadge
-                      v-for="component in paginatedComponents"
-                      :key="component.id"
-                      :label="`${component.code} ${component.weightPercent}%`"
-                      color="neutral"
-                      variant="outline"
-                    />
-                  </div>
-                  </EmharePaginatedCollection>
                 </div>
-              </div>
               </EmharePaginatedCollection>
               <div class="mt-4 flex gap-2">
                 <UButton
                   v-if="
-                    !offering.schemes.some(
-                      (s: AssessmentSchemeSummary) => s.status === 'DRAFT',
-                    )
+                    !offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')
                   "
                   label="New scheme version"
                   icon="i-lucide-list-plus"
@@ -358,11 +336,7 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                   variant="outline"
                   @click="openScheme(offering)"
                 /><UButton
-                  v-if="
-                    offering.schemes.some(
-                      (s: AssessmentSchemeSummary) => s.status === 'DRAFT',
-                    )
-                  "
+                  v-if="offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
                   label="Approve draft"
                   icon="i-lucide-badge-check"
                   @click="approveScheme(offering)"
@@ -411,7 +385,11 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
           label="Create offering"
           :loading="saving"
           guidance-title="Confirmed roster required"
-          :guidance-instructions="selectedRosterSourceKey ? [] : ['Select the confirmed Module registration roster that will own this offering.']"
+          :guidance-instructions="
+            selectedRosterSourceKey
+              ? []
+              : ['Select the confirmed Module registration roster that will own this offering.']
+          "
           @click="createOffering"
         /></div></template
   ></EmhareRecordDrawer>
@@ -431,10 +409,8 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
           :key="index"
           class="grid gap-3 rounded-md border border-muted p-3 sm:grid-cols-2 xl:grid-cols-4"
         >
-          <UFormField label="Code"
-            ><UInput v-model="component.code" /></UFormField
-          ><UFormField label="Name"
-            ><UInput v-model="component.name" /></UFormField
+          <UFormField label="Code"><UInput v-model="component.code" /></UFormField
+          ><UFormField label="Name"><UInput v-model="component.name" /></UFormField
           ><UFormField label="Type"
             ><USelect
               v-model="component.componentType"
@@ -459,9 +435,7 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
               min="0.01"
               step="0.01" /></UFormField
           ><UFormField label="Capture opens"
-            ><UInput
-              v-model="component.captureOpensAt"
-              type="datetime-local" /></UFormField
+            ><UInput v-model="component.captureOpensAt" type="datetime-local" /></UFormField
           ><UFormField label="Capture closes"
             ><UInput v-model="component.captureClosesAt" type="datetime-local"
           /></UFormField>
@@ -472,7 +446,11 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
               color="error"
               variant="soft"
               guidance-title="Assessment component cannot be removed"
-              :guidance-instructions="components.length === 1 ? ['An assessment scheme must contain at least one component.'] : []"
+              :guidance-instructions="
+                components.length === 1
+                  ? ['An assessment scheme must contain at least one component.']
+                  : []
+              "
               @click="components.splice(index, 1)"
             />
           </div>
@@ -483,11 +461,7 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
             icon="i-lucide-plus"
             color="neutral"
             variant="outline"
-            @click="
-              components.push(
-                newComponent('', '', 'OTHER', 0, 100, components.length + 1),
-              )
-            "
+            @click="components.push(newComponent('', '', 'OTHER', 0, 100, components.length + 1))"
           /><UBadge
             :label="`Total weight ${totalWeight()}%`"
             :color="totalWeight() === 100 ? 'success' : 'error'"

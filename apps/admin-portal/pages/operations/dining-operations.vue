@@ -844,6 +844,8 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
               ]"
               @click="openCreate('assignment')" /></template
           ><EmharePaginatedTable
+            record-kind="student-dining-assignments"
+            record-column="assignmentNumber"
             :data="register.assignments"
             :columns="assignmentColumns"
             :loading="loading"
@@ -916,6 +918,8 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
               "
               @click="openCreate('dietary')" /></template
           ><EmharePaginatedTable
+            record-kind="dietary-requirements"
+            record-column="studentNumber"
             :data="register.dietaryRequirements"
             :columns="dietaryColumns"
             :loading="loading"
@@ -971,6 +975,8 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
               ]"
               @click="openCreate('session')" /></template
           ><EmharePaginatedTable
+            record-kind="meal-service-sessions"
+            record-column="sessionNumber"
             :data="register.sessions"
             :columns="sessionColumns"
             :loading="loading"
@@ -1022,6 +1028,8 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
               ]"
               @click="openCreate('attendance')" /></template
           ><EmharePaginatedTable
+            record-kind="meal-attendance-events"
+            record-column="eventNumber"
             :data="register.attendanceEvents"
             :columns="attendanceColumns"
             :loading="loading"
@@ -1071,6 +1079,8 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           description="State changes and their recorded decision evidence."
           :record-count="register.workflowEvents.length"
           ><EmharePaginatedTable
+            record-kind="dining-workflow-events"
+            record-column="occurredAt"
             :data="register.workflowEvents"
             :columns="workflowColumns"
             :loading="loading"

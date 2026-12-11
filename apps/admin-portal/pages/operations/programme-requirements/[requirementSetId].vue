@@ -300,7 +300,13 @@ function formatDate(value: string | null) {
               >
                 <div>
                   <p class="text-muted">Level</p>
-                  <p class="mt-1 font-medium">{{ formatLabel(rule.level) }}</p>
+                  <p class="mt-1 font-medium">
+                    {{ formatLabel(rule.level)
+                    }}<EmhareCompactRecordLink
+                      kind="admission-subject-requirements"
+                      :record-id="rule.id"
+                    />
+                  </p>
                 </div>
                 <div>
                   <p class="text-muted">Subject</p>
@@ -350,6 +356,10 @@ function formatDate(value: string | null) {
                 :key="group.id"
                 class="rounded-lg border border-muted p-4"
               >
+                <EmhareCompactRecordLink
+                  kind="admission-qualification-groups"
+                  :record-id="group.id"
+                />
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p class="font-mono text-xs text-muted">{{ group.code }}</p>
@@ -365,6 +375,10 @@ function formatDate(value: string | null) {
                     :key="item.id"
                     class="rounded-md bg-elevated p-3 text-sm"
                   >
+                    <EmhareCompactRecordLink
+                      kind="admission-qualification-items"
+                      :record-id="item.id"
+                    />
                     <p class="font-medium">{{ formatLabel(item.qualificationLevel) }}</p>
                     <p class="mt-1 text-muted">
                       Minimum count {{ item.minimumCount }} · Points

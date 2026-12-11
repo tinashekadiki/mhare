@@ -64,6 +64,32 @@ describe("Communications editor release-gate branches", () => {
     });
   });
 
+  it("opens the existing editor from a compact-details edit link", async () => {
+    const item = {
+      itemId: "item-1",
+      kind: "NEWS",
+      title: "Linked article",
+      slug: "linked-article",
+      workflowStatus: "DRAFT",
+      versionNumber: 1,
+      publicationId: null,
+    };
+    request.mockImplementation(async (url: string) => {
+      if (url.endsWith("/item-1")) return { item, structuredContent: [] };
+      if (url.endsWith("/categories")) return [];
+      return { items: [], page: 0, size: 10, totalItems: 0, totalPages: 0 };
+    });
+    window.history.replaceState({}, "", "?edit=item-1");
+    try {
+      const wrapper = await mountEditor();
+      expect(wrapper.text()).toContain("Content editor");
+      expect(request).toHaveBeenCalledWith("/api/communications/editorial/items/item-1");
+      wrapper.unmount();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
   it("offers reinstatement only for approved withdrawn content and restores its publication", async () => {
     const wrapper = await mountEditor();
     const editor = wrapper.vm as unknown as Record<string, any>;

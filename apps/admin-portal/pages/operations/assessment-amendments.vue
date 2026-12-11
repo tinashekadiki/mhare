@@ -8,32 +8,21 @@ const { showError } = useEmhareConfirm();
 const amendments = ref<MarkAmendmentSummary[]>([]);
 const loading = ref(false);
 const activeId = ref<string | null>(null);
-const pending = computed(() =>
-  amendments.value.filter((item) => item.status === "REQUESTED"),
-);
+const pending = computed(() => amendments.value.filter((item) => item.status === "REQUESTED"));
 onMounted(loadQueue);
 async function loadQueue() {
   loading.value = true;
   try {
     amendments.value = await api.request("/api/assessment-results/amendments");
   } catch (error) {
-    await showError(
-      "Amendment queue could not be loaded",
-      api.errorMessage(error),
-    );
+    await showError("Amendment queue could not be loaded", api.errorMessage(error));
   } finally {
     loading.value = false;
   }
 }
-async function decide(
-  item: MarkAmendmentSummary,
-  action: "approve" | "reject",
-) {
+async function decide(item: MarkAmendmentSummary, action: "approve" | "reject") {
   const result = await Swal.fire({
-    title:
-      action === "approve"
-        ? "Approve mark amendment?"
-        : "Reject mark amendment?",
+    title: action === "approve" ? "Approve mark amendment?" : "Reject mark amendment?",
     text:
       action === "approve"
         ? "Approval creates a new submitted revision and supersedes the original evidence."
@@ -43,22 +32,17 @@ async function decide(
     inputLabel: "Decision reason",
     inputPlaceholder: "Record the independent evidence reviewed.",
     showCancelButton: true,
-    confirmButtonText:
-      action === "approve" ? "Approve amendment" : "Reject amendment",
+    confirmButtonText: action === "approve" ? "Approve amendment" : "Reject amendment",
     confirmButtonColor: action === "approve" ? "#006633" : "#b42318",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "A decision reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "A decision reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   activeId.value = item.id;
   try {
-    await api.request(
-      `/api/assessment-results/amendments/${item.id}/${action}`,
-      {
-        method: "POST",
-        body: { expectedVersion: item.version, reason: result.value.trim() },
-      },
-    );
+    await api.request(`/api/assessment-results/amendments/${item.id}/${action}`, {
+      method: "POST",
+      body: { expectedVersion: item.version, reason: result.value.trim() },
+    });
     await loadQueue();
     toast.add({
       title: `Amendment ${action === "approve" ? "approved" : "rejected"}`,
@@ -69,10 +53,7 @@ async function decide(
       color: action === "approve" ? "success" : "warning",
     });
   } catch (error) {
-    await showError(
-      "Amendment decision could not be recorded",
-      api.errorMessage(error),
-    );
+    await showError("Amendment decision could not be recorded", api.errorMessage(error));
   } finally {
     activeId.value = null;
   }
@@ -114,63 +95,56 @@ async function decide(
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-success">Approved</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{
-                amendments.filter((item) => item.status === "APPROVED").length
-              }}
+              {{ amendments.filter((item) => item.status === "APPROVED").length }}
             </p></UCard
           >
         </section>
         <EmharePaginatedCollection :items="amendments" v-slot="{ items: paginatedAmendments }">
-        <div class="space-y-3">
-          <UCard v-for="item in paginatedAmendments" :key="item.id" :ui="{ body: 'p-4' }"
-            ><div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p class="text-xs text-muted">
-                  Requested {{ new Date(item.requestedAt).toLocaleString() }}
-                </p>
-                <h2 class="mt-1 font-semibold">
-                  {{ item.originalScore }} → {{ item.proposedScore }}
-                </h2>
-                <p class="mt-2 text-sm">{{ item.reason }}</p>
+          <div class="space-y-3">
+            <UCard v-for="item in paginatedAmendments" :key="item.id" :ui="{ body: 'p-4' }"
+              ><div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p class="text-xs text-muted">
+                    Requested {{ new Date(item.requestedAt).toLocaleString() }}
+                  </p>
+                  <h2 class="mt-1 font-semibold">
+                    {{ item.originalScore }} → {{ item.proposedScore }}
+                    <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id" />
+                  </h2>
+                  <p class="mt-2 text-sm">{{ item.reason }}</p>
+                </div>
+                <UBadge
+                  :label="item.status"
+                  :color="
+                    item.status === 'APPROVED'
+                      ? 'success'
+                      : item.status === 'REJECTED'
+                        ? 'error'
+                        : 'warning'
+                  "
+                  variant="subtle"
+                />
               </div>
-              <UBadge
-                :label="item.status"
-                :color="
-                  item.status === 'APPROVED'
-                    ? 'success'
-                    : item.status === 'REJECTED'
-                      ? 'error'
-                      : 'warning'
-                "
-                variant="subtle"
-              />
-            </div>
-            <div
-              v-if="item.status === 'REQUESTED'"
-              class="mt-4 flex justify-end gap-2"
+              <div v-if="item.status === 'REQUESTED'" class="mt-4 flex justify-end gap-2">
+                <UButton
+                  label="Reject"
+                  color="error"
+                  variant="soft"
+                  :loading="activeId === item.id"
+                  @click="decide(item, 'reject')"
+                /><UButton
+                  label="Approve new revision"
+                  icon="i-lucide-badge-check"
+                  :loading="activeId === item.id"
+                  @click="decide(item, 'approve')"
+                />
+              </div>
+              <p v-else-if="item.decisionReason" class="mt-3 rounded-md bg-elevated p-3 text-sm">
+                <span class="font-medium">Decision:</span>
+                {{ item.decisionReason }}
+              </p></UCard
             >
-              <UButton
-                label="Reject"
-                color="error"
-                variant="soft"
-                :loading="activeId === item.id"
-                @click="decide(item, 'reject')"
-              /><UButton
-                label="Approve new revision"
-                icon="i-lucide-badge-check"
-                :loading="activeId === item.id"
-                @click="decide(item, 'approve')"
-              />
-            </div>
-            <p
-              v-else-if="item.decisionReason"
-              class="mt-3 rounded-md bg-elevated p-3 text-sm"
-            >
-              <span class="font-medium">Decision:</span>
-              {{ item.decisionReason }}
-            </p></UCard
-          >
-        </div>
+          </div>
         </EmharePaginatedCollection>
         <UAlert
           v-if="!loading && !amendments.length"

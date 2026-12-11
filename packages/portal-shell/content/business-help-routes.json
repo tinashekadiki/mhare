@@ -25,28 +25,53 @@
     "topic": "access",
     "process": "users",
     "path": "/operations/core",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/platform-users/[recordId]",
+      "/operations/register-records/roles/[recordId]",
+      "/operations/register-records/role-permissions/[recordId]",
+      "/operations/register-records/permissions/[recordId]",
+      "/operations/register-records/user-role-assignments/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "access",
     "process": "lookups",
     "path": "/operations/core",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/qualification-subjects/[recordId]",
+      "/operations/register-records/qualification-grade-values/[recordId]",
+      "/operations/register-records/lookup-sets/[recordId]",
+      "/operations/register-records/lookup-values/[recordId]",
+      "/operations/register-records/countries/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "access",
     "process": "roles",
     "path": "/operations/authorization",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/authorization-roles/[recordId]",
+      "/operations/register-records/authorization-role-versions/[recordId]",
+      "/operations/register-records/authorization-assignments/[recordId]",
+      "/operations/register-records/authorization-approvals/[recordId]",
+      "/operations/register-records/authorization-capabilities/[recordId]",
+      "/operations/register-records/authorization-sync-events/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "access",
     "process": "audit",
     "path": "/operations/core",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/audit-events/[recordId]",
+      "/operations/register-records/login-events/[recordId]",
+      "/operations/register-records/workflow-tasks/[recordId]",
+      "/operations/register-records/workflow-instances/[recordId]",
+      "/operations/register-records/workflow-decisions/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -60,7 +85,10 @@
     "topic": "academic-setup",
     "process": "structure",
     "path": "/operations/academic-structure",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/academic-units/[recordId]",
+      "/operations/register-records/academic-unit-types/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -74,42 +102,61 @@
     "topic": "academic-setup",
     "process": "programmes",
     "path": "/operations/programmes",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/records/programmes/[recordId]",
+      "/operations/register-records/programme-levels/[recordId]",
+      "/operations/register-records/programme-types/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "academic-setup",
     "process": "modules",
     "path": "/operations/modules",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/records/modules/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "academic-setup",
     "process": "curriculum",
     "path": "/operations/curriculum",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/programme-versions/[recordId]",
+      "/operations/register-records/curriculum-modules/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "academic-setup",
     "process": "academic-rules",
     "path": "/operations/academic-registration-rules",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/module-requirements/[recordId]",
+      "/operations/register-records/module-offering-policies/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "intakes",
     "process": "calendar",
     "path": "/operations/academic-calendar",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/academic-years/[recordId]",
+      "/operations/register-records/academic-period-types/[recordId]",
+      "/operations/register-records/academic-periods/[recordId]",
+      "/operations/register-records/intakes/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "intakes",
     "process": "routes",
     "path": "/operations/application-types",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/application-types/[recordId]",
+      "/operations/register-records/application-type-sections/[recordId]",
+      "/operations/register-records/application-document-requirements/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -130,7 +177,13 @@
     "topic": "intakes",
     "process": "requirements",
     "path": "/operations/programme-requirements",
-    "detailRoutes": ["/operations/programme-requirements/[requirementSetId]"]
+    "detailRoutes": [
+      "/operations/programme-requirements/[requirementSetId]",
+      "/operations/register-records/admission-requirement-sets/[recordId]",
+      "/operations/register-records/admission-subject-requirements/[recordId]",
+      "/operations/register-records/admission-qualification-groups/[recordId]",
+      "/operations/register-records/admission-qualification-items/[recordId]"
+    ]
   },
   {
     "audience": "applicant",
@@ -235,14 +288,17 @@
     "topic": "admissions",
     "process": "applicant-register",
     "path": "/operations/applicants",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/applicants/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "admissions",
     "process": "case",
     "path": "/operations/admissions",
-    "detailRoutes": ["/operations/admissions/[applicationId]"]
+    "detailRoutes": [
+      "/operations/admissions/[applicationId]",
+      "/operations/register-records/applications/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -263,7 +319,10 @@
     "topic": "admissions",
     "process": "corrections",
     "path": "/operations/admission-correction-reviews",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/registry-corrections/[recordId]",
+      "/operations/register-records/finance-corrections/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -305,7 +364,7 @@
     "topic": "admissions",
     "process": "offers",
     "path": "/operations/admissions-offers",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/admission-offers/[recordId]"]
   },
   {
     "audience": "staff",
@@ -340,21 +399,34 @@
     "topic": "finance",
     "process": "fees",
     "path": "/operations/finance-fees",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/fee-catalogues/[recordId]",
+      "/operations/register-records/fee-rules/[recordId]",
+      "/operations/register-records/fee-structures/[recordId]",
+      "/operations/register-records/student-discount-rules/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "finance",
     "process": "payments",
     "path": "/operations/application-fee-payments",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/application-payment-references/[recordId]",
+      "/operations/register-records/ecocash-attempts/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "finance",
     "process": "collections",
     "path": "/operations/finance-collections",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/student-payments/[recordId]",
+      "/operations/register-records/payment-allocations/[recordId]",
+      "/operations/register-records/exchange-rates/[recordId]",
+      "/operations/register-records/payment-receipts/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -368,28 +440,36 @@
     "topic": "finance",
     "process": "billing",
     "path": "/operations/finance-billing",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/billing-events/[recordId]",
+      "/operations/register-records/billing-policies/[recordId]",
+      "/operations/register-records/invoices/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "finance",
     "process": "accounts",
     "path": "/operations/finance-accounts",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/student-finance-accounts/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "finance",
     "process": "credits",
     "path": "/operations/finance-corrections",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/credit-notes/[recordId]",
+      "/operations/register-records/allocation-reversals/[recordId]",
+      "/operations/register-records/payment-reversals/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "finance",
     "process": "clearance",
     "path": "/operations/finance-clearance-policies",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/clearance-policies/[recordId]"]
   },
   {
     "audience": "staff",
@@ -403,35 +483,53 @@
     "topic": "registration",
     "process": "conversion",
     "path": "/operations/student-conversions",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/student-conversions/[recordId]",
+      "/operations/register-records/returning-student-reviews/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "registration",
     "process": "register",
     "path": "/operations/student-registrations",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/student-registrations/[recordId]",
+      "/operations/register-records/registered-modules/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "registration",
     "process": "windows",
     "path": "/operations/registration-governance",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/registration-windows/[recordId]",
+      "/operations/register-records/registration-overrides/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "registration",
     "process": "changes",
     "path": "/operations/registration-changes",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/registration-amendments/[recordId]",
+      "/operations/register-records/programme-transfers/[recordId]",
+      "/operations/register-records/programme-transfer-decisions/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "registration",
     "process": "records",
     "path": "/operations/students",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/student-identity-cards/[recordId]",
+      "/operations/register-records/students/[recordId]",
+      "/operations/register-records/student-enrolments/[recordId]",
+      "/operations/register-records/student-lifecycle-requests/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -473,91 +571,134 @@
     "topic": "assessment",
     "process": "schemes",
     "path": "/operations/assessment-schemes",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/assessment-offerings/[recordId]",
+      "/operations/register-records/assessment-schemes/[recordId]",
+      "/operations/register-records/assessment-components/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "marks",
     "path": "/operations/assessment-capture",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/assessment-roster-entries/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "amend",
     "path": "/operations/assessment-amendments",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/mark-amendments/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "grades",
     "path": "/operations/grading-schemes",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/grading-schemes/[recordId]",
+      "/operations/register-records/grading-bands/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "board",
     "path": "/operations/result-batches",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/result-batches/[recordId]",
+      "/operations/register-records/module-results/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "result-correction",
     "path": "/operations/result-corrections",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/published-results/[recordId]",
+      "/operations/register-records/result-amendments/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "rules",
     "path": "/operations/progression-rules",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/progression-rule-sets/[recordId]",
+      "/operations/register-records/progression-rule-outcomes/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "assessment",
     "process": "standing",
     "path": "/operations/progression-decisions",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/progression-decisions/[recordId]"]
   },
   {
     "audience": "staff",
     "topic": "exams",
     "process": "setup",
     "path": "/operations/exam-setup",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/exam-venue-types/[recordId]",
+      "/operations/register-records/exam-sessions/[recordId]",
+      "/operations/register-records/exam-session-slots/[recordId]",
+      "/operations/register-records/exam-venues/[recordId]",
+      "/operations/register-records/exam-venue-availability/[recordId]",
+      "/operations/register-records/module-exam-requirements/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "exams",
     "process": "timetable",
     "path": "/operations/exam-timetables",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/exam-timetable-runs/[recordId]",
+      "/operations/register-records/exam-timetable-entries/[recordId]",
+      "/operations/register-records/exam-timetable-venue-allocations/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "exams",
     "process": "attendance",
     "path": "/operations/exam-invigilation",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/exam-attendance-sessions/[recordId]",
+      "/operations/register-records/exam-attendance-records/[recordId]",
+      "/operations/register-records/exam-incidents/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "residence",
     "process": "inventory",
     "path": "/operations/accommodation",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/accommodation-premises/[recordId]",
+      "/operations/register-records/accommodation-room-types/[recordId]",
+      "/operations/register-records/residence-halls/[recordId]",
+      "/operations/register-records/accommodation-rooms/[recordId]",
+      "/operations/register-records/accommodation-application-periods/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "residence",
     "process": "application",
     "path": "/operations/accommodation-operations",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/accommodation-applications/[recordId]",
+      "/operations/register-records/accommodation-waitlist/[recordId]",
+      "/operations/register-records/room-allocations/[recordId]",
+      "/operations/register-records/accommodation-rates/[recordId]",
+      "/operations/register-records/allocation-events/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -578,14 +719,28 @@
     "topic": "dining",
     "process": "setup",
     "path": "/operations/dining",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/dining-halls/[recordId]",
+      "/operations/register-records/meal-options/[recordId]",
+      "/operations/register-records/meal-service-times/[recordId]",
+      "/operations/register-records/dining-plans/[recordId]",
+      "/operations/register-records/dining-plan-meals/[recordId]",
+      "/operations/register-records/dining-hall-assignment-rules/[recordId]",
+      "/operations/register-records/dining-attendants/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "dining",
     "process": "assignments",
     "path": "/operations/dining-operations",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/student-dining-assignments/[recordId]",
+      "/operations/register-records/dietary-requirements/[recordId]",
+      "/operations/register-records/meal-service-sessions/[recordId]",
+      "/operations/register-records/meal-attendance-events/[recordId]",
+      "/operations/register-records/dining-workflow-events/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -599,7 +754,10 @@
     "topic": "reports",
     "process": "documents",
     "path": "/operations/documents",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/official-documents/[recordId]",
+      "/operations/register-records/uploaded-documents/[recordId]"
+    ]
   },
   {
     "audience": "staff",
@@ -613,7 +771,7 @@
     "topic": "reports",
     "process": "registration-reports",
     "path": "/operations/registration-reports",
-    "detailRoutes": []
+    "detailRoutes": ["/operations/register-records/registration-report-requests/[recordId]"]
   },
   {
     "audience": "staff",
@@ -634,14 +792,25 @@
     "topic": "communications",
     "process": "publication",
     "path": "/operations/communications",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/records/communications/[recordId]",
+      "/operations/records/[kind]/[recordId]"
+    ]
   },
   {
     "audience": "staff",
     "topic": "communications",
     "process": "templates",
     "path": "/operations/notifications",
-    "detailRoutes": []
+    "detailRoutes": [
+      "/operations/register-records/notification-requests/[recordId]",
+      "/operations/register-records/notification-event-inbox/[recordId]",
+      "/operations/register-records/notification-templates/[recordId]",
+      "/operations/register-records/notification-consents/[recordId]",
+      "/operations/register-records/notification-delivery-attempts/[recordId]",
+      "/operations/register-records/notification-provider-callbacks/[recordId]",
+      "/operations/register-records/in-app-notifications/[recordId]"
+    ]
   },
   {
     "audience": "staff",

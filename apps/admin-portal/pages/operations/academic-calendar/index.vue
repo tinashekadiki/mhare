@@ -590,6 +590,8 @@ function formatDate(value: string) {
           /></template>
           <div class="overflow-hidden rounded-md border border-muted">
             <EmharePaginatedTable
+              record-kind="academic-years"
+              record-column="name"
               :data="academicYears"
               :columns="yearColumns"
               :loading="academicSetup.loading.value"
@@ -654,6 +656,8 @@ function formatDate(value: string) {
           /></template>
           <div class="overflow-hidden rounded-md border border-muted">
             <EmharePaginatedTable
+              record-kind="academic-period-types"
+              record-column="name"
               :data="periodTypes"
               :columns="periodTypeColumns"
               :loading="academicSetup.loading.value"
@@ -703,6 +707,8 @@ function formatDate(value: string) {
           /></template>
           <div class="overflow-hidden rounded-md border border-muted">
             <EmharePaginatedTable
+              record-kind="academic-periods"
+              record-column="name"
               :data="academicPeriods"
               :columns="periodColumns"
               :loading="academicSetup.loading.value"
@@ -773,6 +779,8 @@ function formatDate(value: string) {
           /></template>
           <div class="overflow-hidden rounded-md border border-muted">
             <EmharePaginatedTable
+              record-kind="intakes"
+              record-column="name"
               :data="intakes"
               :columns="intakeColumns"
               :loading="academicSetup.loading.value"

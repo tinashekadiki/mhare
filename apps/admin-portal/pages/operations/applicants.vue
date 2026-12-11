@@ -424,6 +424,8 @@ async function printOfferLetter(offer: AdmissionOfferSummary) {
 
         <div class="overflow-hidden rounded-lg border border-muted bg-default">
           <EmharePaginatedTable
+            record-kind="applicants"
+            record-column="applicantNumber"
             :data="registerPage?.content ?? []"
             :columns="columns"
             :loading="loading"

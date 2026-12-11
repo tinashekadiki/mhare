@@ -61,10 +61,7 @@ async function load() {
   try {
     schemes.value = await api.request("/api/results/grading-schemes");
   } catch (error) {
-    await showError(
-      "Grading schemes could not be loaded",
-      api.errorMessage(error),
-    );
+    await showError("Grading schemes could not be loaded", api.errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -90,10 +87,7 @@ async function create() {
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Grading scheme could not be created",
-      api.errorMessage(error),
-    );
+    await showError("Grading scheme could not be created", api.errorMessage(error));
   } finally {
     saving.value = false;
   }
@@ -108,8 +102,7 @@ async function approve(scheme: GradingSchemeSummary) {
     showCancelButton: true,
     confirmButtonText: "Approve scheme",
     confirmButtonColor: "#006633",
-    inputValidator: (value) =>
-      value.trim() ? undefined : "An approval reason is required.",
+    inputValidator: (value) => (value.trim() ? undefined : "An approval reason is required."),
   });
   if (!result.isConfirmed || !result.value?.trim()) return;
   try {
@@ -124,10 +117,7 @@ async function approve(scheme: GradingSchemeSummary) {
       color: "success",
     });
   } catch (error) {
-    await showError(
-      "Grading scheme could not be approved",
-      api.errorMessage(error),
-    );
+    await showError("Grading scheme could not be approved", api.errorMessage(error));
   }
 }
 </script>
@@ -137,10 +127,7 @@ async function approve(scheme: GradingSchemeSummary) {
       ><UDashboardNavbar title="Grading scheme governance"
         ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
-          ><UButton
-            label="New grading scheme"
-            icon="i-lucide-plus"
-            @click="openCreate" /><UButton
+          ><UButton label="New grading scheme" icon="i-lucide-plus" @click="openCreate" /><UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
@@ -157,53 +144,58 @@ async function approve(scheme: GradingSchemeSummary) {
           description="Approved schemes must cover every two-decimal mark from 0.00 to 100.00 without gaps or overlaps. Approval locks the bands as result evidence."
         />
         <EmharePaginatedCollection :items="schemes" v-slot="{ items: paginatedSchemes }">
-        <div class="grid gap-4 xl:grid-cols-2">
-          <UCard
-            v-for="scheme in paginatedSchemes"
-            :key="scheme.id"
-            :ui="{ body: 'p-4' }"
-            ><div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-medium text-primary">
-                  {{ scheme.code }} · version {{ scheme.schemeVersion }}
-                </p>
-                <h2 class="mt-1 font-semibold">{{ scheme.name }}</h2>
+          <div class="grid gap-4 xl:grid-cols-2">
+            <UCard v-for="scheme in paginatedSchemes" :key="scheme.id" :ui="{ body: 'p-4' }"
+              ><div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="text-xs font-medium text-primary">
+                    {{ scheme.code }} · version {{ scheme.schemeVersion }}
+                    <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id" />
+                  </p>
+                  <h2 class="mt-1 font-semibold">{{ scheme.name }}</h2>
+                </div>
+                <UBadge
+                  :label="scheme.status"
+                  :color="
+                    scheme.status === 'APPROVED'
+                      ? 'success'
+                      : scheme.status === 'DRAFT'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+                />
               </div>
-              <UBadge
-                :label="scheme.status"
-                :color="
-                  scheme.status === 'APPROVED'
-                    ? 'success'
-                    : scheme.status === 'DRAFT'
-                      ? 'warning'
-                      : 'neutral'
-                "
-                variant="subtle"
-              />
-            </div>
-            <EmharePaginatedCollection :items="scheme.bands" :initial-page-size="5" v-slot="{ items: paginatedBands }">
-            <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <div
-                v-for="band in paginatedBands"
-                :key="band.id"
-                class="rounded-md border border-muted p-2"
+              <EmharePaginatedCollection
+                :items="scheme.bands"
+                :initial-page-size="5"
+                v-slot="{ items: paginatedBands }"
               >
-                <p class="font-semibold">{{ band.grade }}</p>
-                <p class="text-xs text-muted">
-                  {{ band.minimumMark }}–{{ band.maximumMark }} ·
-                  {{ band.remark }}
-                </p>
-              </div>
-            </div>
-            </EmharePaginatedCollection>
-            <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
-              <UButton
-                label="Approve scheme"
-                icon="i-lucide-badge-check"
-                @click="approve(scheme)"
-              /></div
-          ></UCard>
-        </div>
+                <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div
+                    v-for="band in paginatedBands"
+                    :key="band.id"
+                    class="rounded-md border border-muted p-2"
+                  >
+                    <p class="font-semibold">
+                      {{ band.grade
+                      }}<EmhareCompactRecordLink kind="grading-bands" :record-id="band.id" />
+                    </p>
+                    <p class="text-xs text-muted">
+                      {{ band.minimumMark }}–{{ band.maximumMark }} ·
+                      {{ band.remark }}
+                    </p>
+                  </div>
+                </div>
+              </EmharePaginatedCollection>
+              <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
+                <UButton
+                  label="Approve scheme"
+                  icon="i-lucide-badge-check"
+                  @click="approve(scheme)"
+                /></div
+            ></UCard>
+          </div>
         </EmharePaginatedCollection>
         <UAlert
           v-if="!loading && !schemes.length"
@@ -212,7 +204,8 @@ async function approve(scheme: GradingSchemeSummary) {
           title="No grading schemes"
           description="Create and approve the first institutional grading policy."
         /></div></template></UDashboardPanel
-  ><EmhareRecordDrawer presentation="page"
+  ><EmhareRecordDrawer
+    presentation="page"
     v-model:open="modalOpen"
     title="Create grading scheme"
     description="Define complete, non-overlapping bands"
@@ -220,11 +213,8 @@ async function approve(scheme: GradingSchemeSummary) {
     ><template #body
       ><div class="space-y-4">
         <div class="grid gap-3 sm:grid-cols-2">
-          <UFormField label="Code"
-            ><UInput v-model="form.code" class="w-full" /></UFormField
-          ><UFormField label="Name"
-            ><UInput v-model="form.name" class="w-full"
-          /></UFormField>
+          <UFormField label="Code"><UInput v-model="form.code" class="w-full" /></UFormField
+          ><UFormField label="Name"><UInput v-model="form.name" class="w-full" /></UFormField>
         </div>
         <div
           v-for="(band, index) in bands"
@@ -232,28 +222,21 @@ async function approve(scheme: GradingSchemeSummary) {
           class="grid gap-2 rounded-md border border-muted p-3 sm:grid-cols-3 xl:grid-cols-6"
         >
           <UFormField label="Minimum"
-            ><UInput
-              v-model.number="band.minimumMark"
-              type="number"
-              step="0.01" /></UFormField
+            ><UInput v-model.number="band.minimumMark" type="number" step="0.01" /></UFormField
           ><UFormField label="Maximum"
-            ><UInput
-              v-model.number="band.maximumMark"
-              type="number"
-              step="0.01" /></UFormField
+            ><UInput v-model.number="band.maximumMark" type="number" step="0.01" /></UFormField
           ><UFormField label="Grade"><UInput v-model="band.grade" /></UFormField
-          ><UFormField label="Remark"
-            ><UInput v-model="band.remark" /></UFormField
-          ><UFormField label="Passing"
-            ><USwitch v-model="band.passing"
-          /></UFormField>
+          ><UFormField label="Remark"><UInput v-model="band.remark" /></UFormField
+          ><UFormField label="Passing"><USwitch v-model="band.passing" /></UFormField>
           <div class="flex items-end">
             <EmhareGuidedActionButton
               label="Remove"
               color="error"
               variant="soft"
               guidance-title="Grade band cannot be removed"
-              :guidance-instructions="bands.length === 1 ? ['A grading scheme must retain at least one grade band.'] : []"
+              :guidance-instructions="
+                bands.length === 1 ? ['A grading scheme must retain at least one grade band.'] : []
+              "
               @click="bands.splice(index, 1)"
             />
           </div>
@@ -281,10 +264,6 @@ async function approve(scheme: GradingSchemeSummary) {
           color="neutral"
           variant="outline"
           @click="modalOpen = false"
-        /><UButton
-          label="Save draft"
-          :loading="saving"
-          @click="create"
-        /></div></template
+        /><UButton label="Save draft" :loading="saving" @click="create" /></div></template
   ></EmhareRecordDrawer>
 </template>

@@ -309,7 +309,13 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
             <UCard v-for="decision in paginatedDecisions" :key="decision.id" :ui="{ body: 'p-4' }">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p class="font-mono text-xs text-primary">{{ decision.decisionNumber }}</p>
+                  <p class="font-mono text-xs text-primary">
+                    {{ decision.decisionNumber
+                    }}<EmhareCompactRecordLink
+                      kind="progression-decisions"
+                      :record-id="decision.id"
+                    />
+                  </p>
                   <h2 class="mt-1 text-lg font-semibold">
                     {{ decision.studentNumber }} · {{ decision.decisionLabel }}
                   </h2>

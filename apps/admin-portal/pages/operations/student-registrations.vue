@@ -414,7 +414,10 @@ function statusTone(status: RegistrationStatus) {
                 v-for="registration in paginatedRegistrations"
                 :key="registration.id"
                 variant="outline"
-              >
+                ><EmhareCompactRecordLink
+                  kind="student-registrations"
+                  :record-id="registration.id"
+                />
                 <div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
@@ -449,7 +452,11 @@ function statusTone(status: RegistrationStatus) {
                         color="primary"
                         variant="subtle"
                       >
-                        {{ module.moduleCode }} · {{ module.creditValue }} credits
+                        {{ module.moduleCode }} ·
+                        {{ module.creditValue }} credits<EmhareCompactRecordLink
+                          kind="registered-modules"
+                          :record-id="module.id"
+                        />
                       </UBadge>
                     </div>
                   </div>

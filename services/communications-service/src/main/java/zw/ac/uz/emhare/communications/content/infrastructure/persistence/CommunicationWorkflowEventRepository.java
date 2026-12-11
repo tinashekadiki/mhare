@@ -10,4 +10,6 @@ public interface CommunicationWorkflowEventRepository
     extends JpaRepository<CommunicationWorkflowEvent, UUID> {
 
   List<CommunicationWorkflowEvent> findAllByVersionIdOrderByOccurredAtAsc(UUID versionId);
+
+  List<CommunicationWorkflowEvent> findAllByItemIdOrderByOccurredAtDesc(UUID itemId);
 }

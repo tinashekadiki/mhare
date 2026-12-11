@@ -19,7 +19,7 @@ public record ApplicationRouteConfigurationSummary(
     Integer fixedReferenceCount,
     int activeProgrammeCount,
     List<ProgrammeMappingSummary> programmes,
-    List<ApplicationStartOptionsSummary.ApplicationSectionOption> sections,
+    List<SectionSummary> sections,
     List<ApplicationStartOptionsSummary.ApplicationSectionOption> suggestedSections,
     int requiredDocumentCount,
     List<DocumentRequirementSummary> documents,
@@ -29,7 +29,17 @@ public record ApplicationRouteConfigurationSummary(
   public record ProgrammeMappingSummary(
       UUID programmeId, String programmeCode, String programmeName) {}
 
+  public record SectionSummary(
+      UUID id,
+      String code,
+      String name,
+      boolean required,
+      boolean repeatable,
+      int minimumRecords,
+      int sortOrder) {}
+
   public record DocumentRequirementSummary(
+      UUID id,
       String code,
       String name,
       boolean required,

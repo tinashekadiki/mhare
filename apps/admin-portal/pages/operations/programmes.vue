@@ -179,6 +179,9 @@ const datasetTabs = computed(() => [
 onMounted(async () => {
   try {
     await academicSetup.ensureOverview();
+    const editId = new URLSearchParams(window.location.search).get("edit");
+    const existing = programmes.value.find((programme) => programme.id === editId);
+    if (existing) editProgramme(existing);
   } catch {
     /* Render shared error. */
   }
@@ -530,7 +533,11 @@ function statusTone(status: string) {
             >
             <template #name-cell="{ row }"
               ><div>
-                <p class="font-medium text-highlighted">{{ row.original.name }}</p>
+                <NuxtLink
+                  :to="'/operations/records/programmes/' + row.original.id"
+                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  >{{ row.original.name }}</NuxtLink
+                >
                 <p class="text-xs text-muted">{{ row.original.awardName }}</p>
               </div></template
             >
@@ -610,7 +617,10 @@ function statusTone(status: string) {
                     :key="level.id"
                     class="border-t border-muted"
                   >
-                    <td class="px-4 py-3">{{ level.sortOrder }}</td>
+                    <td class="px-4 py-3">
+                      {{ level.sortOrder
+                      }}<EmhareCompactRecordLink kind="programme-levels" :record-id="level.id" />
+                    </td>
                     <td class="px-4 py-3 font-mono text-xs text-primary">{{ level.code }}</td>
                     <td class="px-4 py-3 font-medium">{{ level.name }}</td>
                     <td class="px-4 py-3">
@@ -664,6 +674,10 @@ function statusTone(status: string) {
                   >
                     <td class="px-4 py-3 font-mono text-xs text-primary">
                       {{ programmeType.code }}
+                      <EmhareCompactRecordLink
+                        kind="programme-types"
+                        :record-id="programmeType.id"
+                      />
                     </td>
                     <td class="px-4 py-3 font-medium">{{ programmeType.name }}</td>
                     <td class="px-4 py-3">

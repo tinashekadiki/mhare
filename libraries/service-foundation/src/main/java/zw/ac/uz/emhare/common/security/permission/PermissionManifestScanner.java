@@ -130,7 +130,7 @@ public class PermissionManifestScanner {
     }
     DeclaresPermissions declared =
         AnnotatedElementUtils.findMergedAnnotation(method, DeclaresPermissions.class);
-    if (declared != null) {
+    if (declared != null && !declared.existingOnly()) {
       for (String code : declared.value()) {
         permissions.putIfAbsent(
             code,
