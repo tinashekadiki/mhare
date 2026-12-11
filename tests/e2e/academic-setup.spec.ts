@@ -537,6 +537,60 @@ async function exposeFixtureProgrammeThroughApplicationTypes(
 }
 
 test.describe("Academic Setup operational UI", () => {
+  test("Academic Structure opens a curriculum through the authenticated catalogue", async ({
+    page,
+  }) => {
+    test.setTimeout(75_000);
+    let fixture: AcademicUiFixture | null = null;
+    try {
+      fixture = await createFixture();
+      await page.goto("/operations/academic-structure");
+      await loginWithKeycloak(page, fixture);
+
+      const hierarchy = page.getByRole("region", { name: "Academic unit tree" });
+      await hierarchy.getByRole("combobox", { name: "Rows per page" }).click();
+      await page.getByRole("option", { name: "100 per page", exact: true }).click();
+      const faculty = hierarchy.getByRole("row").filter({ hasText: `SCI_${fixture.codeSuffix}` });
+      await faculty.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
+      const departments = page.getByRole("region", { name: "Child academic units" });
+      await departments
+        .getByRole("button", { name: "Open Department of Computing", exact: true })
+        .click();
+      const programmes = page.getByRole("region", { name: "Programmes" });
+      const programmeId = fixture.programmeId;
+      const [versionsResponse] = await Promise.all([
+        page.waitForResponse((response) =>
+          response.url().endsWith(`/api/academic/programmes/${programmeId}/versions`),
+        ),
+        programmes
+          .getByRole("button", {
+            name: "Open Bachelor of Science in Information Technology",
+            exact: true,
+          })
+          .click(),
+      ]);
+      expect(versionsResponse.ok()).toBeTruthy();
+
+      const versions = page.getByRole("region", { name: "Curriculum versions" });
+      await expect(versions.getByText("No active curriculum versions.")).toBeVisible();
+      await versions.getByRole("tab", { name: "Inactive", exact: true }).click();
+      const versionCode = `${fixture.calendarYear}.1`;
+      const versionId = fixture.programmeVersionId;
+      const [curriculumResponse] = await Promise.all([
+        page.waitForResponse((response) =>
+          response.url().endsWith(`/api/academic/programme-versions/${versionId}/curriculum`),
+        ),
+        versions.getByRole("button", { name: `Open version ${versionCode}`, exact: true }).click(),
+      ]);
+      expect(curriculumResponse.ok()).toBeTruthy();
+      const curriculum = page.getByRole("dialog", { name: `Curriculum version ${versionCode}` });
+      await expect(curriculum.getByText("Programming Fundamentals")).toBeVisible();
+      await expect(curriculum.getByText("Year 1 · Semester 1")).toBeVisible();
+    } finally {
+      await cleanupFixture(fixture);
+    }
+  });
+
   test("guides intake creation through details, eligibility, and opening review", async ({
     page,
   }) => {

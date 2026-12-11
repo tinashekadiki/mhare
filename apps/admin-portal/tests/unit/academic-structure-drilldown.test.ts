@@ -1,0 +1,103 @@
+// Author: Tinashe K
+
+import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, ref } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import AcademicStructurePage from "../../pages/operations/academic-structure.vue";
+import { clickButton, operationalContext } from "../../../../tests/unit/support/operational-page";
+import { registerStubs } from "../../../../tests/unit/support/register-page";
+
+const programmeVersions = defineComponent({
+  props: ["programme"],
+  template: "<h2>Curriculum versions for {{ programme.name }}</h2>",
+});
+
+function unit(id: string, name: string, parentId: string | null) {
+  return {
+    id,
+    code: id,
+    name,
+    parentId,
+    academicUnitTypeId: parentId ? "DEPARTMENT" : "FACULTY",
+    academicUnitTypeCode: parentId ? "DEPARTMENT" : "FACULTY",
+    status: "ACTIVE",
+  };
+}
+
+function programme(id: string, name: string, owningAcademicUnitId: string) {
+  return { id, code: id, name, owningAcademicUnitId, status: "ACTIVE" };
+}
+
+describe("Academic Structure drill-down", () => {
+  it("browses direct child units and owned programmes and returns to each parent", async () => {
+    operationalContext();
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+    const overview = ref({
+      academicUnitTypes: [
+        { id: "FACULTY", name: "Faculty", leafAllowed: false, levelOrder: 1, status: "ACTIVE" },
+        {
+          id: "DEPARTMENT",
+          name: "Department",
+          leafAllowed: true,
+          levelOrder: 2,
+          status: "ACTIVE",
+        },
+      ],
+      academicUnits: [
+        unit("science", "Faculty of Science", null),
+        unit("arts", "Faculty of Arts", null),
+        unit("computing", "Computing Department", "science"),
+        unit("maths", "Mathematics Department", "science"),
+        unit("physics", "Physics Department", "science"),
+        unit("history", "History Department", "arts"),
+        unit("law", "Faculty of Law", null),
+      ],
+      programmes: [
+        programme("bsc", "Bachelor of Computing", "computing"),
+        { ...programme("bsc-old", "Former Computing Programme", "computing"), status: "INACTIVE" },
+        programme("bmath", "Bachelor of Mathematics", "maths"),
+        programme("ba", "Bachelor of History", "history"),
+      ],
+    });
+    vi.stubGlobal("useAcademicSetup", () => ({
+      overview,
+      loading: ref(false),
+      loadError: ref(""),
+      ensureOverview: vi.fn(),
+    }));
+    const wrapper = mount(AcademicStructurePage, {
+      global: {
+        stubs: { ...registerStubs, EmhareProgrammeCurriculumVersions: programmeVersions },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Open Faculty of Science"]').trigger("click");
+    expect(wrapper.text()).toContain("Faculty of Science");
+    expect(wrapper.text()).toContain("Computing Department");
+    expect(wrapper.text()).toContain("Mathematics Department");
+    expect(wrapper.text()).not.toContain("History Department");
+
+    await wrapper.get('button[aria-label="Open Computing Department"]').trigger("click");
+    expect(wrapper.text()).toContain("Bachelor of Computing");
+    expect(wrapper.text()).not.toContain("Bachelor of Mathematics");
+    expect(wrapper.text()).not.toContain("Bachelor of History");
+    expect(wrapper.get('[data-record-id="bsc-old"] [data-tone="neutral"]').text()).toBe("INACTIVE");
+
+    await wrapper.get('button[aria-label="Open Bachelor of Computing"]').trigger("click");
+    expect(wrapper.text()).toContain("Curriculum versions for Bachelor of Computing");
+
+    await clickButton(wrapper, "Computing Department");
+    expect(wrapper.text()).toContain("Bachelor of Computing");
+    await clickButton(wrapper, "Faculty of Science");
+    expect(wrapper.text()).toContain("Mathematics Department");
+    await wrapper.get('button[aria-label="Open Physics Department"]').trigger("click");
+    expect(wrapper.text()).toContain("This academic unit has no programmes.");
+    await clickButton(wrapper, "All academic units");
+    expect(wrapper.text()).toContain("Faculty of Arts");
+    await wrapper.get('button[aria-label="Open Faculty of Law"]').trigger("click");
+    expect(wrapper.text()).toContain("This academic unit has no child units.");
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+});

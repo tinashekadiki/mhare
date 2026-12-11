@@ -3,6 +3,7 @@ import type { TableColumn } from "@nuxt/ui";
 import type {
   AcademicUnitSummary,
   AcademicUnitTypeSummary,
+  ProgrammeSummary,
 } from "@emhare/portal-shell/types/academic";
 
 definePageMeta({ layout: "dashboard" });
@@ -15,6 +16,8 @@ const unitTypeModalOpen = ref(false);
 const academicUnitModalOpen = ref(false);
 const saving = ref(false);
 const activeDataset = ref("units");
+const openedUnitId = ref<string | null>(null);
+const openedProgrammeId = ref<string | null>(null);
 const unitTypeForm = reactive({
   id: null as string | null,
   code: "",
@@ -51,9 +54,17 @@ const unitColumns: TableColumn<AcademicUnitSummary & { depth: number; parentName
   { accessorKey: "status", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
+const programmeColumns: TableColumn<ProgrammeSummary>[] = [
+  { accessorKey: "code", header: "Code" },
+  { accessorKey: "name", header: "Programme" },
+  { accessorKey: "programmeLevelName", header: "Level" },
+  { accessorKey: "status", header: "Status" },
+  { id: "actions", header: "Actions" },
+];
 
 const unitTypes = computed(() => academicSetup.overview.value?.academicUnitTypes ?? []);
 const academicUnits = computed(() => academicSetup.overview.value?.academicUnits ?? []);
+const programmes = computed(() => academicSetup.overview.value?.programmes ?? []);
 const nextLevelOrder = computed(
   () => Math.max(0, ...unitTypes.value.map((unitType) => unitType.levelOrder)) + 1,
 );
@@ -82,6 +93,41 @@ const parentItems = computed(() => {
     .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id }));
 });
 const hierarchyRows = computed(() => buildHierarchyRows(academicUnits.value));
+const openedUnit = computed(() =>
+  academicUnits.value.find((unit) => unit.id === openedUnitId.value),
+);
+const unitBreadcrumbs = computed(() => {
+  const ancestors: AcademicUnitSummary[] = [];
+  let unit = openedUnit.value;
+  while (unit) {
+    ancestors.unshift(unit);
+    const parentId = unit.parentId;
+    unit = academicUnits.value.find((parent) => parent.id === parentId);
+  }
+  return ancestors;
+});
+const displayedUnitRows = computed(() =>
+  openedUnit.value
+    ? hierarchyRows.value.filter((unit) => unit.parentId === openedUnitId.value)
+    : hierarchyRows.value,
+);
+const ownedProgrammes = computed(() =>
+  openedUnit.value
+    ? programmes.value.filter((programme) => programme.owningAcademicUnitId === openedUnitId.value)
+    : [],
+);
+const openedProgramme = computed(() =>
+  ownedProgrammes.value.find((programme) => programme.id === openedProgrammeId.value),
+);
+const showProgrammes = computed(() => {
+  const unit = openedUnit.value;
+  if (!unit) return false;
+  return (
+    ownedProgrammes.value.length > 0 ||
+    (displayedUnitRows.value.length === 0 &&
+      unitTypes.value.some((type) => type.id === unit.academicUnitTypeId && type.leafAllowed))
+  );
+});
 const datasets = computed(() => [
   {
     label: "Academic units",
@@ -104,6 +150,11 @@ onMounted(async () => {
     // The shared error state is rendered below.
   }
 });
+
+function openUnit(unitId: string | null) {
+  openedUnitId.value = unitId;
+  openedProgrammeId.value = null;
+}
 
 function openAcademicUnitCreation() {
   Object.assign(academicUnitForm, {
@@ -360,14 +411,82 @@ bindCompactAction(
           variant="pill"
         />
 
+        <template v-if="activeDataset === 'units' && openedUnit">
+          <nav aria-label="Academic structure hierarchy" class="flex flex-wrap items-center gap-1">
+            <UButton
+              label="All academic units"
+              color="neutral"
+              variant="link"
+              @click="openUnit(null)"
+            />
+            <template v-for="unit in unitBreadcrumbs" :key="unit.id">
+              <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" aria-hidden="true" />
+              <UButton
+                :label="unit.name"
+                :aria-current="unit.id === openedUnit.id && !openedProgramme ? 'page' : undefined"
+                color="neutral"
+                variant="link"
+                @click="openUnit(unit.id)"
+              />
+            </template>
+            <template v-if="openedProgramme">
+              <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" aria-hidden="true" />
+              <span aria-current="page" class="px-1 text-sm font-medium text-highlighted">{{
+                openedProgramme.name
+              }}</span>
+            </template>
+          </nav>
+
+          <EmhareProgrammeCurriculumVersions
+            v-if="openedProgramme"
+            :key="openedProgramme.id"
+            :programme="openedProgramme"
+          />
+          <EmhareRegisterPanel
+            v-else-if="showProgrammes"
+            title="Programmes"
+            :record-count="ownedProgrammes.length"
+          >
+            <div class="overflow-hidden rounded-md border border-muted">
+              <EmharePaginatedTable
+                :key="openedUnit.id"
+                :data="ownedProgrammes"
+                :columns="programmeColumns"
+                :loading="academicSetup.loading.value"
+              >
+                <template #status-cell="{ row }"
+                  ><EmhareStatusPill
+                    :label="row.original.status"
+                    :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
+                /></template>
+                <template #actions-cell="{ row }">
+                  <UButton
+                    label="Open"
+                    :aria-label="`Open ${row.original.name}`"
+                    icon="i-lucide-arrow-right"
+                    color="primary"
+                    variant="ghost"
+                    @click="openedProgrammeId = row.original.id"
+                  />
+                </template>
+                <template #empty
+                  ><div class="py-10 text-center text-sm text-muted">
+                    This academic unit has no programmes.
+                  </div></template
+                >
+              </EmharePaginatedTable>
+            </div>
+          </EmhareRegisterPanel>
+        </template>
+
         <EmhareRegisterPanel
-          v-if="activeDataset === 'units'"
-          title="Academic unit tree"
-          description="Parent-child ownership used by programmes, Modules, roles, workflows, and reporting."
-          :record-count="academicUnits.length"
+          v-if="activeDataset === 'units' && !openedProgramme && !showProgrammes"
+          :title="openedUnit ? 'Child academic units' : 'Academic unit tree'"
+          :record-count="displayedUnitRows.length"
         >
           <template #actions>
             <EmhareGuidedActionButton
+              v-if="!openedUnit"
               label="Create academic unit"
               icon="i-lucide-plus"
               color="primary"
@@ -380,16 +499,17 @@ bindCompactAction(
           </template>
           <div class="overflow-hidden rounded-md border border-muted">
             <EmharePaginatedTable
+              :key="openedUnit?.id ?? 'tree'"
               record-kind="academic-units"
               record-column="name"
-              :data="hierarchyRows"
+              :data="displayedUnitRows"
               :columns="unitColumns"
               :loading="academicSetup.loading.value"
             >
               <template #name-cell="{ row }">
                 <div
                   class="flex items-center gap-2"
-                  :style="{ paddingLeft: `${row.original.depth * 20}px` }"
+                  :style="{ paddingLeft: `${openedUnit ? 0 : row.original.depth * 20}px` }"
                 >
                   <UIcon
                     :name="
@@ -405,19 +525,32 @@ bindCompactAction(
                   :label="row.original.status"
                   :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
               /></template>
-              <template #actions-cell="{ row }"
-                ><div class="flex justify-end">
+              <template #actions-cell="{ row }">
+                <div class="flex justify-end gap-1">
+                  <UButton
+                    label="Open"
+                    :aria-label="`Open ${row.original.name}`"
+                    icon="i-lucide-arrow-right"
+                    color="primary"
+                    variant="ghost"
+                    @click="openUnit(row.original.id)"
+                  />
                   <UButton
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"
                     variant="ghost"
                     @click="editAcademicUnit(row.original)"
-                  /></div
-              ></template>
+                  />
+                </div>
+              </template>
               <template #empty
                 ><div class="py-10 text-center text-sm text-muted">
-                  Create the first hierarchy level and academic unit.
+                  {{
+                    openedUnit
+                      ? "This academic unit has no child units."
+                      : "Create the first hierarchy level and academic unit."
+                  }}
                 </div></template
               >
             </EmharePaginatedTable>
