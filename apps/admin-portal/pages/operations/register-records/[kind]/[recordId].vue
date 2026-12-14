@@ -54,6 +54,25 @@ const workspaceLink = computed(() => {
   const base = workspacePaths[String(route.params.kind)];
   return base ? base + encodeURIComponent(recordId.value) : "";
 });
+const draftCurriculumImport = computed(() => {
+  if (
+    route.params.kind !== "programme-versions" ||
+    fact("Status") !== "DRAFT" ||
+    !auth.hasPermission("ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE")
+  )
+    return;
+  const programmeId = fact("Programme ID");
+  if (!programmeId) return;
+  return {
+    path: "/operations/catalogue-imports",
+    query: {
+      dataset: "curriculum-modules",
+      programmeId,
+      versionId: recordId.value,
+      from: "version-record",
+    },
+  };
+});
 const tab = computed(() => (route.query.tab === "audit" ? "audit" : "details"));
 const endpoint = computed(() =>
   readable.value && register.value
@@ -234,6 +253,18 @@ function selectTab(value: "details" | "audit") {
         @update:tab="selectTab"
       >
         <template #actions>
+          <EmhareAcademicUnitRecordActions
+            v-if="route.params.kind === 'academic-units'"
+            :unit-id="recordId"
+          />
+          <UButton
+            v-if="draftCurriculumImport"
+            label="Import curriculum Modules"
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="outline"
+            :to="draftCurriculumImport"
+          />
           <UButton
             v-if="applicantEditLink"
             :to="applicantEditLink"

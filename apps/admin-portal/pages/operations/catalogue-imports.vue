@@ -24,6 +24,7 @@ const requestedDataset = queryValue("dataset");
 const unitId = queryValue("unitId");
 const programmeId = queryValue("programmeId");
 const versionId = queryValue("versionId");
+const originatingScreen = queryValue("from");
 const hasEntityScope = Boolean(unitId || programmeId || versionId);
 const rootImport = requestedDataset === "units" && queryValue("root") === "1" && !hasEntityScope;
 const unitImport = Boolean(
@@ -83,18 +84,66 @@ const importTitle = computed(() => {
   return current.value ? `Import ${current.value.label.toLowerCase()}` : "Import records";
 });
 const base = useRuntimeConfig().app.baseURL.replace(/\/$/, "");
-const returnTo = computed(() => ({
-  path: register?.path ?? "/operations/academic-structure",
-  query: {
-    tab: register?.tab,
-    unitId: target.value?.unitId || unitId || undefined,
-    programmeId: programmeId || undefined,
-    versionId: versionId || undefined,
-    showDrafts:
-      requestedDataset === "programme-versions" && result.value?.mode === "APPLY" ? "1" : undefined,
-    refresh: result.value?.mode === "APPLY" ? "1" : undefined,
-  },
-}));
+const returnDestination = computed(() => {
+  const refresh = result.value?.mode === "APPLY" ? "1" : undefined;
+  const showDrafts = requestedDataset === "programme-versions" && refresh ? "1" : undefined;
+  if (unitImport && originatingScreen === "unit-record") {
+    return {
+      label: "Back to academic unit",
+      to: { path: `/operations/register-records/academic-units/${encodeURIComponent(unitId)}` },
+    };
+  }
+  if (
+    unitImport &&
+    (requestedDataset === "modules" || requestedDataset === "programmes") &&
+    originatingScreen === requestedDataset
+  ) {
+    return {
+      label: requestedDataset === "modules" ? "Back to Modules" : "Back to Programmes",
+      to: { path: `/operations/${requestedDataset}`, query: { unitId, refresh } },
+    };
+  }
+  if (programmeImport && originatingScreen === "curriculum") {
+    return {
+      label: "Back to Curriculum",
+      to: {
+        path: "/operations/curriculum",
+        query: { programmeId, versionId: versionId || undefined },
+      },
+    };
+  }
+  if (programmeImport && originatingScreen === "programme-record") {
+    return {
+      label: "Back to programme",
+      to: {
+        path: `/operations/records/programmes/${encodeURIComponent(programmeId)}`,
+        query: { versionId: versionId || undefined, showDrafts },
+      },
+    };
+  }
+  if (programmeImport && versionId && originatingScreen === "version-record") {
+    return {
+      label: "Back to programme version",
+      to: {
+        path: `/operations/register-records/programme-versions/${encodeURIComponent(versionId)}`,
+      },
+    };
+  }
+  return {
+    label: register ? `Back to ${register.label}` : "Back to Academic Structure",
+    to: {
+      path: register?.path ?? "/operations/academic-structure",
+      query: {
+        tab: register?.tab,
+        unitId: target.value?.unitId || unitId || undefined,
+        programmeId: programmeId || undefined,
+        versionId: versionId || undefined,
+        showDrafts,
+        refresh,
+      },
+    },
+  };
+});
 const exampleCsv = computed(() => {
   const template = current.value;
   if (!template || (!target.value && !rootImport)) return template?.exampleCsv ?? "";
@@ -235,8 +284,11 @@ async function run(mode: "PREVIEW" | "APPLY") {
           label="Reload templates"
           @click="loadTemplates"
         />
-        <NuxtLink :to="returnTo" class="inline-block font-medium text-primary underline">
-          {{ register ? `Back to ${register.label}` : "Back to Academic Structure" }}
+        <NuxtLink
+          :to="returnDestination.to"
+          class="inline-block font-medium text-primary underline"
+        >
+          {{ returnDestination.label }}
         </NuxtLink>
         <p v-if="templates.length && !current">
           This import dataset is unavailable for your staff role.

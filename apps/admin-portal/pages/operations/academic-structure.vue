@@ -197,6 +197,9 @@ onMounted(async () => {
         ownedProgrammes.value.find(({ id }) => id === query.get("programmeId"))?.id ?? null;
       initialVersionId.value = query.get("versionId") ?? "";
       showDraftVersions.value = query.get("showDrafts") === "1";
+      if (query.get("action") === "create-child" && canCreateChild.value) {
+        openAcademicUnitCreation();
+      }
     }
   } catch {
     // The shared error state is rendered below.

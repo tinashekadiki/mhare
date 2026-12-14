@@ -562,7 +562,11 @@ bindCompactAction(
               variant="outline"
               :to="{
                 path: '/operations/catalogue-imports',
-                query: { dataset: 'programme-versions', programmeId: selectedProgramme.id },
+                query: {
+                  dataset: 'programme-versions',
+                  programmeId: selectedProgramme.id,
+                  from: 'curriculum',
+                },
               }"
             />
           </div>
@@ -637,6 +641,7 @@ bindCompactAction(
                       dataset: 'curriculum-modules',
                       programmeId: selectedProgramme.id,
                       versionId: selectedVersion.id,
+                      from: 'curriculum',
                     },
                   }"
                 />

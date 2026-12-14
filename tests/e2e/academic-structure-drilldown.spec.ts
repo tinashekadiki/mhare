@@ -5,7 +5,7 @@ import { installStaffSession } from "./support/staff-session-fixture";
 test("Academic Structure browses the hierarchy and imports within a draft curriculum", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const staffId = "00000000-0000-4000-8000-000000000097";
   const catalogueRows = <T>(buildRow: (number: string) => T) =>
     Array.from({ length: 12 }, (_, index) => buildRow(String(index + 1).padStart(2, "0")));
@@ -56,6 +56,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
           "ACADEMIC_SETUP_UNIT_CREATE",
           "ACADEMIC_SETUP_MODULE_CREATE",
           "ACADEMIC_SETUP_PROGRAMME_CREATE",
+          "ACADEMIC_SETUP_PROGRAMME_READ",
           "ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
           "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
         ],
@@ -138,6 +139,39 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     });
   });
 
+  await page.route("**/api/academic/compact-records/academic-units/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    const title = id === "science" ? "Faculty of Science" : "Science Department 12";
+    return route.fulfill({
+      json: { details: { title, reference: id, facts: [{ label: "Status", value: "ACTIVE" }] } },
+    });
+  });
+  await page.route("**/api/academic/programmes/programme-12", (route) =>
+    route.fulfill({
+      json: {
+        ...programme("programme-12", "Science Programme 12", "department-12"),
+        awardName: "Science",
+        minimumDurationPeriods: 8,
+        maximumDurationPeriods: 12,
+      },
+    }),
+  );
+  await page.route("**/api/academic/compact-records/programme-versions/*", (route) => {
+    const draft = route.request().url().endsWith("/working");
+    return route.fulfill({
+      json: {
+        details: {
+          title: draft ? "Working" : "Approved 12",
+          reference: "programme-12",
+          facts: [
+            { label: "Status", value: draft ? "DRAFT" : "APPROVED" },
+            { label: "Programme ID", value: "programme-12" },
+          ],
+        },
+      },
+    });
+  });
+
   const scopedRequests: string[] = [];
   await page.route("**/api/academic/catalogue-imports/templates", (route) =>
     route.fulfill({
@@ -165,6 +199,72 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
       },
     });
   });
+
+  await page.goto("/operations/programmes");
+  await page.getByRole("button", { name: "Import programmes", exact: true }).click();
+  const programmeImport = page.getByRole("dialog", { name: "Import programmes" });
+  await programmeImport.getByRole("button", { name: "Owning academic unit" }).click();
+  await expect(page.getByRole("option", { name: "science · Faculty of Science" })).toHaveCount(0);
+  await page.getByRole("option", { name: "department-12 · Science Department 12" }).click();
+  await expect(programmeImport.getByRole("link", { name: "Continue to import" })).toHaveAttribute(
+    "href",
+    /dataset=programmes&unitId=department-12/,
+  );
+
+  await page.goto("/operations/modules");
+  await page.getByRole("button", { name: "Import Modules", exact: true }).click();
+  const moduleImport = page.getByRole("dialog", { name: "Import Modules" });
+  await moduleImport.getByRole("button", { name: "Owning academic unit" }).click();
+  await page.getByRole("option", { name: "history · History Department" }).click();
+  await expect(moduleImport.getByRole("link", { name: "Continue to import" })).toHaveAttribute(
+    "href",
+    /dataset=modules&unitId=history/,
+  );
+
+  await page.goto("/operations/register-records/academic-units/science");
+  await expect(page.getByRole("link", { name: "View departments" })).toHaveAttribute(
+    "href",
+    /academic-structure\?unitId=science/,
+  );
+  await expect(page.getByRole("link", { name: "Import departments" })).toHaveAttribute(
+    "href",
+    /dataset=units&unitId=science/,
+  );
+
+  await page.goto("/operations/register-records/academic-units/department-12");
+  await expect(page.getByRole("link", { name: "Import Modules" })).toHaveAttribute(
+    "href",
+    /dataset=modules&unitId=department-12/,
+  );
+  await expect(page.getByRole("link", { name: "Import programmes" })).toHaveAttribute(
+    "href",
+    /dataset=programmes&unitId=department-12/,
+  );
+  await expect(page.getByRole("link", { name: "New Module" })).toHaveAttribute(
+    "href",
+    /unitId=department-12&action=create/,
+  );
+
+  await page.goto("/operations/records/programmes/programme-12");
+  await expect(page.getByRole("link", { name: "Import versions" })).toHaveAttribute(
+    "href",
+    /dataset=programme-versions&programmeId=programme-12/,
+  );
+  await page.getByRole("tab", { name: "Draft", exact: true }).click();
+  await page.getByRole("button", { name: "Open version Working" }).click();
+  await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveAttribute(
+    "href",
+    /dataset=curriculum-modules&programmeId=programme-12&versionId=working/,
+  );
+
+  await page.goto("/operations/register-records/programme-versions/approved-12");
+  await expect(page.getByRole("heading", { name: "Approved 12" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveCount(0);
+  await page.goto("/operations/register-records/programme-versions/working");
+  await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveAttribute(
+    "href",
+    /dataset=curriculum-modules&programmeId=programme-12&versionId=working/,
+  );
 
   await page.goto("/operations/catalogue-imports");
   await expect(

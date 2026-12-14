@@ -92,6 +92,9 @@ const {
 
 const article = computed(() => (record.value && "item" in record.value ? record.value : null));
 const academic = computed(() => (record.value && !("item" in record.value) ? record.value : null));
+const programme = computed(() =>
+  academic.value && "awardName" in academic.value ? academic.value : null,
+);
 const categories = await useAsyncData(
   "compact-record-communications-categories",
   () =>
@@ -326,6 +329,15 @@ async function discardDraft() {
             @click="discardDraft"
           />
         </template>
+        <EmhareProgrammeCurriculumVersions
+          v-if="programme"
+          :programme="programme"
+          :initial-version-id="
+            typeof route.query.versionId === 'string' ? route.query.versionId : undefined
+          "
+          :show-drafts="route.query.showDrafts === '1'"
+          from-programme-record
+        />
         <section v-if="article" class="rounded-lg border border-default bg-default p-4">
           <h2 class="font-semibold text-highlighted">Article content</h2>
           <p class="my-3 text-sm text-muted">{{ article.item.summary }}</p>

@@ -114,6 +114,27 @@ describe("Compact register details", () => {
     );
   });
 
+  it("offers a scoped curriculum import only for a known draft and authorized staff", async () => {
+    route.params.kind = "programme-versions";
+    const versionRecord = (status: string, programmeId: string | null = "programme") => ({
+      details: {
+        ...details,
+        facts: [
+          { label: "Status", value: status },
+          { label: "Programme ID", value: programmeId },
+        ],
+      },
+    });
+    request.mockResolvedValue(versionRecord("DRAFT"));
+    expect((await open()).text()).not.toContain("Import curriculum Modules");
+    permissions = ["ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE"];
+    expect((await open()).text()).toContain("Import curriculum Modules");
+    request.mockResolvedValue(versionRecord("APPROVED"));
+    expect((await open()).text()).not.toContain("Import curriculum Modules");
+    request.mockResolvedValue(versionRecord("DRAFT", null));
+    expect((await open()).text()).not.toContain("Import curriculum Modules");
+  });
+
   it("links only to the actions allowed for the selected record", async () => {
     route.params.kind = "countries";
     permissions = ["CORE_REFERENCE_MANAGE"];

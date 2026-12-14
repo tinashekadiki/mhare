@@ -11,6 +11,7 @@ const props = defineProps<{
   programme: ProgrammeSummary;
   initialVersionId?: string;
   showDrafts?: boolean;
+  fromProgrammeRecord?: boolean;
 }>();
 const api = useEmhareApi();
 const { hasPermission } = useEmhareAuth();
@@ -124,7 +125,11 @@ watch(selectedVersion, async (version, _, onCleanup) => {
         variant="outline"
         :to="{
           path: '/operations/catalogue-imports',
-          query: { dataset: 'programme-versions', programmeId: programme.id },
+          query: {
+            dataset: 'programme-versions',
+            programmeId: programme.id,
+            from: fromProgrammeRecord ? 'programme-record' : undefined,
+          },
         }"
       />
       <UButton
@@ -242,6 +247,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
               dataset: 'curriculum-modules',
               programmeId: programme.id,
               versionId: selectedVersion.id,
+              from: fromProgrammeRecord ? 'programme-record' : undefined,
             },
           }"
         />

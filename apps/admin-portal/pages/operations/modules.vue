@@ -2,6 +2,8 @@
 import type { TableColumn } from "@nuxt/ui";
 import type { AcademicModuleSummary } from "@emhare/portal-shell/types/academic";
 
+import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
+
 definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
@@ -45,22 +47,7 @@ const modules = computed(() =>
     (module) => !requestedUnitId.value || module.owningAcademicUnitId === requestedUnitId.value,
   ),
 );
-const leafUnits = computed(() => {
-  const overview = academicSetup.overview.value;
-  if (!overview) return [];
-  const parentIds = new Set(overview.academicUnits.map((unit) => unit.parentId).filter(Boolean));
-  const leafTypeIds = new Set(
-    overview.academicUnitTypes.filter((type) => type.leafAllowed).map((type) => type.id),
-  );
-  return overview.academicUnits
-    .filter(
-      (unit) =>
-        unit.status === "ACTIVE" &&
-        leafTypeIds.has(unit.academicUnitTypeId) &&
-        !parentIds.has(unit.id),
-    )
-    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id }));
-});
+const leafUnits = computed(() => catalogueOwnerOptions(academicSetup.overview.value));
 const moduleOwnerGuidance = computed(() =>
   leafUnits.value.length
     ? []
@@ -90,9 +77,10 @@ const statusItems = [
 
 onMounted(async () => {
   try {
-    await academicSetup.ensureOverview();
     const query = new URLSearchParams(window.location.search);
     requestedUnitId.value = query.get("unitId") ?? "";
+    if (query.get("refresh") === "1") await academicSetup.loadOverview();
+    else await academicSetup.ensureOverview();
     const editId = query.get("edit");
     const existing = modules.value.find((module) => module.id === editId);
     if (existing) editModule(existing);
@@ -222,8 +210,12 @@ function statusTone(status: string) {
     <template #header>
       <UDashboardNavbar title="Module catalogue">
         <template #leading><UDashboardSidebarCollapse /></template>
-        <template #right
-          ><EmhareGuidedActionButton
+        <template #right>
+          <EmhareOwnedCatalogueImport
+            dataset="modules"
+            :owners="leafUnits"
+            :unit-id="requestedUnitId" />
+          <EmhareGuidedActionButton
             aria-label="New Module"
             label="New Module"
             icon="i-lucide-plus"
@@ -261,17 +253,6 @@ function statusTone(status: string) {
             :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
           />
           <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
-          <UButton
-            v-if="leafUnits.some(({ value }) => value === selectedOwner?.id)"
-            label="Import Modules"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-upload"
-            :to="{
-              path: '/operations/catalogue-imports',
-              query: { dataset: 'modules', unitId: selectedOwner.id },
-            }"
-          />
         </div>
 
         <div class="grid gap-3 sm:grid-cols-3">

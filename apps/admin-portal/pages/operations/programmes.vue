@@ -7,9 +7,12 @@ import type {
   ProgrammeTypeSummary,
 } from "@emhare/portal-shell/types/academic";
 
+import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
+
 definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
+const { hasPermission } = useEmhareAuth();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const { durationLabel, durationPeriodsFromYears, durationYearsFromPeriods } =
@@ -73,21 +76,7 @@ const activeLeafUnitTypes = computed(() =>
     (type) => type.status === "ACTIVE" && type.leafAllowed,
   ),
 );
-const leafUnits = computed(() => {
-  if (!overview.value) return [];
-  const parentIds = new Set(
-    overview.value.academicUnits.map((unit) => unit.parentId).filter(Boolean),
-  );
-  const leafTypeIds = new Set(activeLeafUnitTypes.value.map((type) => type.id));
-  return overview.value.academicUnits
-    .filter(
-      (unit) =>
-        unit.status === "ACTIVE" &&
-        leafTypeIds.has(unit.academicUnitTypeId) &&
-        !parentIds.has(unit.id),
-    )
-    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id }));
-});
+const leafUnits = computed(() => catalogueOwnerOptions(academicSetup.overview.value));
 const programmeLevelItems = computed(() =>
   programmeLevels.value
     .filter((level) => level.status === "ACTIVE")
@@ -547,7 +536,11 @@ bindCompactAction(
             class="min-w-0 flex-1"
           />
           <UButton
-            v-if="activeDataset !== 'programmes'"
+            v-if="
+              (activeDataset === 'levels' &&
+                hasPermission('ACADEMIC_SETUP_PROGRAMME_LEVEL_CREATE')) ||
+              (activeDataset === 'types' && hasPermission('ACADEMIC_SETUP_PROGRAMME_TYPE_CREATE'))
+            "
             :label="
               activeDataset === 'levels' ? 'Import programme levels' : 'Import programme types'
             "
@@ -561,16 +554,11 @@ bindCompactAction(
               },
             }"
           />
-          <UButton
-            v-else-if="selectedOwner && leafUnits.some(({ value }) => value === selectedOwner?.id)"
-            label="Import programmes"
-            icon="i-lucide-upload"
-            color="neutral"
-            variant="outline"
-            :to="{
-              path: '/operations/catalogue-imports',
-              query: { dataset: 'programmes', unitId: selectedOwner.id },
-            }"
+          <EmhareOwnedCatalogueImport
+            v-if="activeDataset === 'programmes'"
+            dataset="programmes"
+            :owners="leafUnits"
+            :unit-id="requestedUnitId"
           />
           <UButton
             v-if="activeDataset === 'programmes'"

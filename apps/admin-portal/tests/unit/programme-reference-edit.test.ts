@@ -34,6 +34,7 @@ describe("Programme reference editing", () => {
   beforeEach(() => {
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
     vi.clearAllMocks();
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
     vi.stubGlobal("useToast", () => ({ add: toastAdd }));
     vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction: vi.fn(), showError: vi.fn() }));
