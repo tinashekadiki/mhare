@@ -451,89 +451,22 @@ bindCompactAction(
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Programme catalogue">
-        <template #leading><UDashboardSidebarCollapse /></template>
-        <template #right>
+      <EmhareRegisterToolbar title="Programme catalogue">
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          aria-label="Search the current register"
+          placeholder="Search the current register"
+          class="min-w-44 grow sm:max-w-96"
+        />
+        <template #actions>
           <UButton
-            label="Refresh"
             icon="i-lucide-refresh-cw"
+            aria-label="Refresh"
             color="neutral"
             variant="outline"
             :loading="academicSetup.loading.value"
             @click="academicSetup.loadOverview"
-          />
-        </template>
-      </UDashboardNavbar>
-      <UDashboardToolbar
-        ><template #left
-          ><UInput
-            v-model="search"
-            icon="i-lucide-search"
-            placeholder="Search the current register"
-            class="w-full sm:w-96" /></template
-      ></UDashboardToolbar>
-    </template>
-
-    <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
-          <UButton
-            label="Back to Academic Structure"
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="link"
-            :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
-          />
-          <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
-        </div>
-
-        <div class="grid gap-3 sm:grid-cols-4">
-          <EmhareKpiCard
-            label="Programmes"
-            :value="programmes.length"
-            icon="i-lucide-graduation-cap"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active"
-            :value="programmes.filter((programme) => programme.status === 'ACTIVE').length"
-            icon="i-lucide-badge-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Programme levels"
-            :value="programmeLevels.length"
-            icon="i-lucide-layers"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Programme types"
-            :value="programmeTypes.length"
-            icon="i-lucide-tags"
-            tone="warning"
-          />
-        </div>
-        <UAlert
-          color="info"
-          variant="soft"
-          icon="i-lucide-history"
-          title="Version-controlled curricula"
-          description="A programme is the stable catalogue identity. Curriculum-changing decisions belong to approved programme versions and never overwrite history."
-        />
-        <UAlert
-          v-if="academicSetup.loadError.value"
-          color="error"
-          variant="soft"
-          icon="i-lucide-circle-alert"
-          title="Programme catalogue unavailable"
-          :description="academicSetup.loadError.value"
-        />
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <UTabs
-            v-model="activeDataset"
-            :items="datasetTabs"
-            value-key="value"
-            class="min-w-0 flex-1"
           />
           <UButton
             v-if="
@@ -578,6 +511,51 @@ bindCompactAction(
             icon="i-lucide-tags"
             @click="openReferenceModal('type')"
           />
+        </template>
+      </EmhareRegisterToolbar>
+    </template>
+
+    <template #body>
+      <div class="space-y-3 px-3 py-2 sm:px-6">
+        <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
+          <UButton
+            label="Back to Academic Structure"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="link"
+            :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
+          />
+          <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
+        </div>
+
+        <UAlert
+          v-if="academicSetup.loadError.value"
+          color="error"
+          variant="soft"
+          icon="i-lucide-circle-alert"
+          title="Programme catalogue unavailable"
+          :description="academicSetup.loadError.value"
+        />
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <UTabs v-model="activeDataset" :items="datasetTabs" value-key="value" class="min-w-0" />
+          <span v-if="activeDataset === 'programmes'" class="text-sm text-muted">
+            {{ programmes.filter((programme) => programme.status === "ACTIVE").length }} active
+          </span>
+          <UPopover>
+            <UButton
+              label="Curriculum rules"
+              icon="i-lucide-circle-help"
+              color="neutral"
+              variant="link"
+              class="sm:ms-auto"
+            />
+            <template #content>
+              <p class="max-w-xs p-3 text-sm text-muted">
+                Curriculum changes belong to approved programme versions. Earlier versions remain
+                available.
+              </p>
+            </template>
+          </UPopover>
         </div>
         <UAlert
           v-if="activeDataset === 'programmes' && missingProgrammePrerequisites.length"
@@ -592,6 +570,7 @@ bindCompactAction(
             :data="filteredProgrammes"
             :columns="columns"
             :loading="academicSetup.loading.value"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
             sticky
           >
             <template #code-cell="{ row }"
@@ -672,11 +651,11 @@ bindCompactAction(
               <table class="w-full min-w-[720px] text-left text-sm">
                 <thead class="bg-muted/40 text-xs uppercase text-muted">
                   <tr>
-                    <th class="px-4 py-3">Order</th>
-                    <th class="px-4 py-3">Code</th>
-                    <th class="px-4 py-3">Name</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3 text-right">Actions</th>
+                    <th class="px-3 py-2">Order</th>
+                    <th class="px-3 py-2">Code</th>
+                    <th class="px-3 py-2">Name</th>
+                    <th class="px-3 py-2">Status</th>
+                    <th class="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -685,17 +664,17 @@ bindCompactAction(
                     :key="level.id"
                     class="border-t border-muted"
                   >
-                    <td class="px-4 py-3">
+                    <td class="px-3 py-2">
                       <EmhareCompactRecordLink kind="programme-levels" :record-id="level.id">
                         {{ level.sortOrder }}
                       </EmhareCompactRecordLink>
                     </td>
-                    <td class="px-4 py-3 font-mono text-xs text-primary">{{ level.code }}</td>
-                    <td class="px-4 py-3 font-medium">{{ level.name }}</td>
-                    <td class="px-4 py-3">
+                    <td class="px-3 py-2 font-mono text-xs text-primary">{{ level.code }}</td>
+                    <td class="px-3 py-2 font-medium">{{ level.name }}</td>
+                    <td class="px-3 py-2">
                       <EmhareStatusPill :label="level.status" :tone="statusTone(level.status)" />
                     </td>
-                    <td class="px-4 py-3 text-right">
+                    <td class="px-3 py-2 text-right">
                       <UButton
                         label="Edit"
                         icon="i-lucide-pencil"
@@ -729,10 +708,10 @@ bindCompactAction(
               <table class="w-full min-w-[640px] text-left text-sm">
                 <thead class="bg-muted/40 text-xs uppercase text-muted">
                   <tr>
-                    <th class="px-4 py-3">Code</th>
-                    <th class="px-4 py-3">Name</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3 text-right">Actions</th>
+                    <th class="px-3 py-2">Code</th>
+                    <th class="px-3 py-2">Name</th>
+                    <th class="px-3 py-2">Status</th>
+                    <th class="px-3 py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -741,19 +720,19 @@ bindCompactAction(
                     :key="programmeType.id"
                     class="border-t border-muted"
                   >
-                    <td class="px-4 py-3 font-mono text-xs text-primary">
+                    <td class="px-3 py-2 font-mono text-xs text-primary">
                       <EmhareCompactRecordLink kind="programme-types" :record-id="programmeType.id">
                         {{ programmeType.code }}
                       </EmhareCompactRecordLink>
                     </td>
-                    <td class="px-4 py-3 font-medium">{{ programmeType.name }}</td>
-                    <td class="px-4 py-3">
+                    <td class="px-3 py-2 font-medium">{{ programmeType.name }}</td>
+                    <td class="px-3 py-2">
                       <EmhareStatusPill
                         :label="programmeType.status"
                         :tone="statusTone(programmeType.status)"
                       />
                     </td>
-                    <td class="px-4 py-3 text-right">
+                    <td class="px-3 py-2 text-right">
                       <UButton
                         label="Edit"
                         icon="i-lucide-pencil"

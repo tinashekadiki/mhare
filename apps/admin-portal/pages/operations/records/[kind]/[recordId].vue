@@ -7,7 +7,7 @@ import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 
 import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", breadcrumbLabel: "Record details" });
 
 const sources = {
   communications: {
@@ -241,7 +241,7 @@ async function discardDraft() {
 
 <template>
   <UDashboardPanel>
-    <template #header>
+    <template v-if="!record || !canRead" #header>
       <UDashboardNavbar>
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #title

@@ -35,18 +35,17 @@ const modules = ref<OperationalDashboardSnapshot[]>(
 );
 
 const accessRestricted = computed(() => route.query.access === "restricted");
-const displayModules = computed(() => {
-  const priority = ["documents", "student-records", "academic-setup", "admissions"];
-  // A module can still refuse a specific report (HTTP 403); hide it rather than show an error.
-  return [...modules.value.filter((module) => !module.forbidden)].sort((left, right) => {
-    const leftPriority = priority.indexOf(left.key);
-    const rightPriority = priority.indexOf(right.key);
-    if (leftPriority === -1 && rightPriority === -1) return 0;
-    if (leftPriority === -1) return 1;
-    if (rightPriority === -1) return -1;
-    return leftPriority - rightPriority;
-  });
-});
+const chartModuleKeys = ["documents", "student-records", "academic-setup", "admissions"];
+// A module can still refuse a specific report (HTTP 403).
+const displayModules = computed(() => modules.value.filter((module) => !module.forbidden));
+const chartModules = computed(() =>
+  displayModules.value
+    .filter((module) => chartModuleKeys.includes(module.key))
+    .sort((left, right) => chartModuleKeys.indexOf(left.key) - chartModuleKeys.indexOf(right.key)),
+);
+const summaryModules = computed(() =>
+  displayModules.value.filter((module) => !chartModuleKeys.includes(module.key)),
+);
 const availableModuleCount = computed(
   () => displayModules.value.filter((module) => module.available).length,
 );
@@ -156,24 +155,6 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
     { label: "Accepted", value: actionValue(module, "Accepted for conversion"), width: 46 },
   ];
 }
-
-function genericChartRows(module: OperationalDashboardSnapshot) {
-  const source = module.distribution.length ? module.distribution : moduleSummaryMetrics(module);
-  return source.slice(0, 3);
-}
-
-function moduleAccentClass(module: OperationalDashboardSnapshot) {
-  const accents: Partial<Record<OperationalDashboardSnapshot["key"], string>> = {
-    core: "bg-[#173e8f]",
-    finance: "bg-[#0f766e]",
-    "assessment-results": "bg-[#6d28d9]",
-    "exams-timetabling": "bg-[#2563eb]",
-    accommodation: "bg-[#059669]",
-    dining: "bg-[#ea8a16]",
-    notifications: "bg-[#0891b2]",
-  };
-  return accents[module.key] ?? "bg-[#173e8f]";
-}
 </script>
 
 <template>
@@ -181,17 +162,7 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
     <template #header>
       <UDashboardToolbar>
         <template #left>
-          <div class="flex items-center gap-3">
-            <span
-              class="grid size-9 place-items-center rounded-xl bg-[#062d65] text-white shadow-sm"
-            >
-              <UIcon name="i-lucide-chart-no-axes-combined" class="size-4" />
-            </span>
-            <div>
-              <p class="text-sm font-semibold text-[#10213d]">Operations intelligence</p>
-              <p class="text-xs text-[#64748b]">{{ refreshedAtLabel() }}</p>
-            </div>
-          </div>
+          <p class="text-xs font-medium text-muted">{{ refreshedAtLabel() }}</p>
         </template>
         <template #right>
           <UButton
@@ -210,7 +181,7 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
     <template #body>
       <UContainer
         data-testid="operations-dashboard-content"
-        class="min-h-full w-full max-w-none space-y-5 bg-[#f4f7fb] px-4 py-5 sm:px-6 lg:px-7 [--ui-primary:var(--ui-color-primary-800)]"
+        class="min-h-full w-full max-w-none space-y-4 bg-[#f4f7fb] px-3 py-3 sm:px-4 [--ui-primary:var(--ui-color-primary-800)]"
       >
         <h1 class="sr-only">Operations</h1>
         <UAlert
@@ -223,90 +194,41 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
         />
 
         <section
-          class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"
+          data-testid="operations-analytics-widget"
           aria-labelledby="operations-heading"
+          class="rounded-xl border border-[#dce4ef] bg-[#082f66] p-3 text-white"
         >
-          <div>
-            <p class="text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#2563eb]">
-              Executive overview
+          <div
+            data-testid="operations-executive-overview"
+            class="flex flex-wrap items-center gap-x-6 gap-y-2"
+          >
+            <h2 id="operations-heading" class="text-lg font-semibold">Institution pulse</h2>
+            <p class="text-sm">
+              <strong class="tabular-nums"
+                >{{ availableModuleCount }} of {{ displayModules.length }}</strong
+              >
+              services reporting
             </p>
-            <h2
-              id="operations-heading"
-              class="mt-1 text-2xl font-bold tracking-[-0.035em] text-[#0b1730] sm:text-3xl"
-            >
-              Institution pulse
-            </h2>
-            <p class="mt-1 max-w-2xl text-sm text-[#64748b]">
-              Live operational evidence across the university, organised for quick decisions and
-              direct action.
+            <p class="text-sm">
+              <strong class="tabular-nums">{{ attentionQueueCount }}</strong> open workload signals
             </p>
-          </div>
-          <div class="flex items-center gap-2 text-xs font-medium text-[#52627a]">
-            <span
-              class="size-2 rounded-full bg-[#10b981] shadow-[0_0_0_4px_rgba(16,185,129,0.12)]"
-            />
-            {{ availableModuleCount }} of {{ displayModules.length }} services reporting
+            <p class="text-sm">
+              <strong class="tabular-nums">{{ coveragePercentage }}%</strong> operational coverage
+            </p>
           </div>
         </section>
 
-        <section aria-label="Operational analytics">
-          <div class="grid auto-rows-fr gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <section v-if="chartModules.length" aria-label="Operational analytics">
+          <div class="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
             <article
-              data-testid="operations-analytics-widget"
-              data-testid-secondary="operations-executive-overview"
-              class="group relative flex min-h-[18rem] flex-col overflow-hidden rounded-2xl border border-[#dce4ef] bg-[#082f66] p-5 text-white shadow-[0_12px_32px_rgba(15,35,70,0.12)]"
-            >
-              <div data-testid="operations-executive-overview" class="contents">
-                <div
-                  class="absolute -right-14 -top-14 size-40 rounded-full border-[28px] border-white/5"
-                />
-                <div class="relative flex items-start justify-between">
-                  <div>
-                    <p class="text-[0.65rem] font-bold uppercase tracking-[0.2em] text-[#8fc2ff]">
-                      Live command view
-                    </p>
-                    <h3 class="mt-2 text-xl font-semibold">Institution pulse</h3>
-                  </div>
-                  <span
-                    class="grid size-10 place-items-center rounded-xl bg-white/10 text-[#f4a62a]"
-                  >
-                    <UIcon name="i-lucide-gauge" class="size-5" />
-                  </span>
-                </div>
-                <div class="relative mt-6 grid grid-cols-2 gap-3">
-                  <div class="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-                    <p class="text-3xl font-semibold tabular-nums">{{ availableModuleCount }}</p>
-                    <p class="mt-1 text-xs text-blue-100/75">Live services</p>
-                  </div>
-                  <div class="rounded-xl border border-white/10 bg-white/[0.07] p-3">
-                    <p class="text-3xl font-semibold tabular-nums">{{ attentionQueueCount }}</p>
-                    <p class="mt-1 text-xs text-blue-100/75">Open workload signals</p>
-                  </div>
-                </div>
-                <div class="relative mt-auto pt-5">
-                  <div class="mb-2 flex items-center justify-between text-xs">
-                    <span class="text-blue-100/75">Operational coverage</span>
-                    <span class="font-semibold">{{ coveragePercentage }}%</span>
-                  </div>
-                  <div class="h-2 overflow-hidden rounded-full bg-white/10">
-                    <div
-                      class="h-full rounded-full bg-gradient-to-r from-[#24c7a8] to-[#f4a62a] transition-all duration-700"
-                      :style="{ width: `${coveragePercentage}%` }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <article
-              v-for="module in displayModules"
+              v-for="module in chartModules"
               :key="module.key"
               data-testid="operations-analytics-widget"
-              class="group flex min-h-[18rem] flex-col overflow-hidden rounded-2xl border border-[#dce4ef] bg-white shadow-[0_8px_24px_rgba(15,35,70,0.055)] transition duration-200 hover:-translate-y-0.5 hover:border-[#c6d4e6] hover:shadow-[0_14px_30px_rgba(15,35,70,0.09)]"
+              class="group flex min-h-[14rem] flex-col overflow-hidden rounded-2xl border border-[#dce4ef] bg-white shadow-[0_8px_24px_rgba(15,35,70,0.055)] transition duration-200 hover:-translate-y-0.5 hover:border-[#c6d4e6] hover:shadow-[0_14px_30px_rgba(15,35,70,0.09)]"
             >
               <div
                 :data-testid="`operations-module-${module.key}`"
-                class="flex min-h-0 flex-1 flex-col p-5 pb-3"
+                class="flex min-h-0 flex-1 flex-col p-3"
               >
                 <header class="flex items-start gap-3">
                   <span
@@ -315,9 +237,6 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
                     <UIcon :name="module.icon" class="size-[1.15rem]" />
                   </span>
                   <div class="min-w-0 flex-1">
-                    <p class="text-[0.62rem] font-bold uppercase tracking-[0.18em] text-[#8290a6]">
-                      {{ module.shortLabel }}
-                    </p>
                     <h3
                       class="mt-0.5 line-clamp-2 text-[0.95rem] font-semibold leading-5 text-[#111c33]"
                     >
@@ -543,57 +462,12 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
                     </div>
                   </div>
                 </template>
-
-                <template v-else>
-                  <div class="mt-4 grid grid-cols-2 gap-3">
-                    <div
-                      v-for="metric in moduleSummaryMetrics(module)"
-                      :key="metric.label"
-                      data-testid="operations-summary-metric"
-                      class="rounded-xl bg-[#f7f9fc] p-3"
-                    >
-                      <p
-                        data-testid="operations-summary-value"
-                        class="text-2xl font-semibold tabular-nums text-[#111c33]"
-                      >
-                        {{ metric.value }}
-                      </p>
-                      <p
-                        data-testid="operations-summary-label"
-                        class="mt-0.5 truncate text-[0.68rem] text-[#718096]"
-                      >
-                        {{ metric.label }}
-                      </p>
-                    </div>
-                  </div>
-                  <div class="mt-4 space-y-2.5">
-                    <div
-                      v-for="row in genericChartRows(module)"
-                      :key="row.label"
-                      class="flex items-center gap-3"
-                    >
-                      <span class="w-20 truncate text-[0.65rem] font-medium text-[#718096]">{{
-                        row.label
-                      }}</span>
-                      <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eef2f7]">
-                        <div
-                          class="h-full rounded-full"
-                          :class="moduleAccentClass(module)"
-                          :style="{ width: `${barWidth(row.value, genericChartRows(module))}%` }"
-                        />
-                      </div>
-                      <span
-                        class="w-6 text-right text-[0.65rem] font-semibold tabular-nums text-[#52627a]"
-                        >{{ row.value }}</span
-                      >
-                    </div>
-                  </div>
-                </template>
               </div>
 
               <NuxtLink
                 :to="module.dashboardPath"
-                class="flex items-center justify-between border-t border-[#e8edf4] px-5 py-3 text-xs font-semibold text-[#173e8f] transition hover:bg-[#f7f9fc] hover:text-[#0b2e70]"
+                :aria-label="`Open ${module.label} dashboard`"
+                class="flex items-center justify-between border-t border-[#e8edf4] px-3 py-2 text-xs font-semibold text-[#173e8f] transition hover:bg-[#f7f9fc] hover:text-[#0b2e70]"
               >
                 <span>Open dashboard</span>
                 <UIcon
@@ -603,6 +477,53 @@ function moduleAccentClass(module: OperationalDashboardSnapshot) {
               </NuxtLink>
             </article>
           </div>
+        </section>
+        <section
+          v-if="summaryModules.length"
+          data-testid="operations-service-summaries"
+          aria-labelledby="operations-service-summary-heading"
+          class="rounded-xl border border-[#dce4ef] bg-default"
+        >
+          <h2 id="operations-service-summary-heading" class="px-3 py-2 font-semibold">
+            Service summaries
+          </h2>
+          <ul class="divide-y divide-default border-t border-default">
+            <li
+              v-for="module in summaryModules"
+              :key="module.key"
+              :data-testid="`operations-module-${module.key}`"
+              class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2"
+            >
+              <h3 class="flex min-w-44 flex-1 items-center gap-2 text-sm font-semibold">
+                <UIcon :name="module.icon" class="size-4 shrink-0 text-primary" />
+                {{ module.label }}
+              </h3>
+              <p v-if="loadingModuleKeys.has(module.key)" class="flex-1 text-sm text-muted">
+                Loading
+              </p>
+              <p v-else-if="!module.available" class="flex-1 text-sm text-error">
+                Unavailable <span v-if="module.errorMessage">· {{ module.errorMessage }}</span>
+              </p>
+              <dl v-else class="flex flex-[2] flex-wrap gap-x-4 gap-y-1 text-sm">
+                <div
+                  v-for="metric in moduleSummaryMetrics(module)"
+                  :key="metric.label"
+                  class="flex items-baseline gap-1"
+                >
+                  <dt class="text-muted">{{ metric.label }}</dt>
+                  <dd class="font-semibold tabular-nums">{{ metric.value }}</dd>
+                </div>
+              </dl>
+              <UButton
+                :to="module.dashboardPath"
+                :aria-label="`Open ${module.label} dashboard`"
+                label="Open dashboard"
+                trailing-icon="i-lucide-arrow-up-right"
+                color="primary"
+                variant="ghost"
+              />
+            </li>
+          </ul>
         </section>
       </UContainer>
     </template>

@@ -1,6 +1,6 @@
 // Author: Tinashe K
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, h, ref, Suspense } from "vue";
+import { computed, defineComponent, h, ref, Suspense, watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/register-records/[kind]/[recordId].vue";
 import { compactRegisters } from "../../utils/compact-registers";
@@ -12,6 +12,7 @@ const confirmAction = vi.fn();
 const notify = vi.fn();
 const navigateTo = vi.fn();
 const refresh = vi.fn();
+const recordNavigation = ref();
 let route: { params: { kind: string; recordId: string }; path: string; query: { tab?: string } };
 let allowed: boolean;
 let permissions: string[];
@@ -22,6 +23,8 @@ const details = {
   reference: "JAN",
   facts: [
     { label: "Name", value: "January intake" },
+    { label: "Code", value: "JAN" },
+    { label: "Status", value: "ACTIVE" },
     { label: "Ends", value: null },
   ],
 };
@@ -41,6 +44,7 @@ const stubs = {
     props: ["label", "to"],
     template: '<a v-if="to" :href="to">{{ label }}</a><button v-else>{{ label }}</button>',
   },
+  EmhareStatusPill: { props: ["label"], template: "<span>{{ label }}</span>" },
   USkeleton: { template: '<div aria-label="Loading record" />' },
   UAlert: { props: ["title"], template: "<p>{{ title }}</p>" },
   EmhareCompactRecordDetail: Layout,
@@ -78,6 +82,9 @@ beforeEach(() => {
   request.mockResolvedValue({ details, audit });
   vi.stubGlobal("computed", computed);
   vi.stubGlobal("ref", ref);
+  vi.stubGlobal("watch", watch);
+  recordNavigation.value = undefined;
+  vi.stubGlobal("useState", () => recordNavigation);
   vi.stubGlobal("useEmhareConfirm", () => ({ showError, confirmAction }));
   vi.stubGlobal("useToast", () => ({ add: notify }));
   vi.stubGlobal("definePageMeta", vi.fn());
@@ -102,6 +109,13 @@ describe("Compact register details", () => {
   it("opens one record with its existing workspace and loads revisions only on Audit", async () => {
     const wrapper = await open();
     expect(wrapper.get("h1").text()).toBe("January intake");
+    expect(wrapper.get("header").text()).toContain("ACTIVE");
+    const information = wrapper.get('[aria-label="Record information"]');
+    expect(information.text()).toContain("Ends");
+    expect(information.text()).not.toContain("ACTIVE");
+    expect(information.text()).not.toContain("January intake");
+    expect(information.text()).not.toContain("JAN");
+    expect(recordNavigation.value).toMatchObject({ label: "January intake", path: route.path });
     expect(wrapper.text()).toContain("—");
     expect(wrapper.get('a[href="/operations/academic-calendar/intakes/id"]').text()).toBe(
       "Open record workspace",
@@ -112,6 +126,8 @@ describe("Compact register details", () => {
       { path: route.path, query: { tab: "audit" } },
       { replace: true },
     );
+    wrapper.unmount();
+    expect(recordNavigation.value).toBeUndefined();
   });
 
   it("offers a scoped curriculum import only for a known draft and authorized staff", async () => {

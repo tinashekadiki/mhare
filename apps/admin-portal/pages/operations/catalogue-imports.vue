@@ -13,6 +13,7 @@ definePageMeta({
   layout: "dashboard",
   requiredAnyPermissions: catalogueImportPermissions,
   breadcrumbLabel: "Import records",
+  navigationSection: "/operations/academic-structure",
   key: (route) => route.fullPath,
 });
 const route = useRoute();
@@ -275,14 +276,13 @@ async function run(mode: "PREVIEW" | "APPLY") {
     ><template #body>
       <div
         data-testid="catalogue-import-workspace"
-        class="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6"
+        class="mx-auto w-full max-w-5xl space-y-3 p-3 sm:p-4"
       >
-        <header>
+        <header v-if="!ready" class="space-y-2 text-sm">
           <p v-if="!hasImportContext" class="text-muted">
             Open the register or academic unit where the records belong and select its import
             action.
           </p>
-          <p v-else class="text-muted">Preview the file before saving new records.</p>
           <a
             class="font-medium text-primary underline"
             :href="base + '/help?asset=college-setup-guide/guide.html'"
@@ -310,7 +310,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
         <p v-if="templates.length && !current">
           This import dataset is unavailable for your staff role.
         </p>
-        <section v-if="ready" class="space-y-4 rounded-lg border border-default p-4">
+        <section v-if="ready" class="space-y-3 rounded-lg border border-default p-4">
           <h2 class="text-lg font-semibold">1. Prepare the file</h2>
           <div v-if="target" class="rounded-md bg-elevated p-3 text-sm">
             <p class="font-semibold text-highlighted">{{ current?.label }} · {{ target.label }}</p>
@@ -324,12 +324,12 @@ async function run(mode: "PREVIEW" | "APPLY") {
           <p v-else-if="rootImport" class="text-sm text-muted">
             Leave <code>parentCode</code> blank for every top-level academic unit.
           </p>
-          <div v-if="current" class="space-y-3">
-            <p>
-              Download a template and fill in your records. Keep the header and column order. Use
-              one worksheet with up to 500 data rows. Use values only.
+          <div v-if="current" class="space-y-2">
+            <p class="text-sm text-muted">
+              Keep the template headers and column order. Use values only, with up to 500 data rows
+              in one worksheet.
             </p>
-            <div class="flex flex-wrap gap-4">
+            <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <a
                 class="font-medium text-primary underline"
                 :download="current.path + '.csv'"
@@ -340,6 +340,11 @@ async function run(mode: "PREVIEW" | "APPLY") {
                 :download="current.path + '.xlsx'"
                 :href="base + '/academic-import-templates/' + current.path + '.xlsx'"
                 >Download Excel template</a
+              >
+              <a
+                class="font-medium text-primary underline"
+                :href="base + '/help?asset=college-setup-guide/guide.html'"
+                >College setup and import guide</a
               >
             </div>
             <section class="mt-4 space-y-3 border-t border-default pt-4">

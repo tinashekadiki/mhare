@@ -6,6 +6,7 @@ import type {
   EmhareNavigationItem,
   EmhareNotification,
   EmhareQuickAction,
+  EmhareRecordNavigation,
 } from "../../types/emhare-ui";
 
 const props = withDefaults(
@@ -26,6 +27,7 @@ const props = withDefaults(
     /** When set, the user menu links to the signed-in user's own profile page. */
     profileTo?: string;
     requireAuthentication?: boolean;
+    compactNavigation?: boolean;
   }>(),
   {
     appName: "eMhare",
@@ -43,6 +45,7 @@ const props = withDefaults(
     userEmail: "",
     profileTo: undefined,
     requireAuthentication: true,
+    compactNavigation: false,
   },
 );
 
@@ -55,6 +58,14 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const auth = useEmhareAuth();
+const recordNavigation = useState<EmhareRecordNavigation | undefined>("emhare-record-navigation");
+const currentRecordNavigation = computed(() =>
+  recordNavigation.value?.path === route.path ? recordNavigation.value : undefined,
+);
+const navigationStorageKey = "emhare:staff-open-navigation";
+const expandedNavigationGroups = ref<string[]>();
+let rememberedNavigationGroups: string[] = [];
+
 const searchOpen = ref(false);
 const search = ref("");
 const selectedPeriodId = ref<string | undefined>();
@@ -93,19 +104,69 @@ const navigationItems = computed(() =>
         label: group.label,
         icon: group.icon,
         type: "trigger" as const,
-        defaultOpen: true,
+        value: group.label,
+        defaultOpen: !props.compactNavigation,
         children: items,
       },
     ];
   }),
 );
 
+const activeNavigationGroup = computed(() => {
+  const section = route.meta?.navigationSection;
+  const path =
+    currentRecordNavigation.value?.registerTo ??
+    (typeof section === "string" ? section : route.path);
+  const rankedMatches = props.navigationGroups.flatMap(({ label, items }) =>
+    items.flatMap(({ to }) => {
+      const itemPath = to?.split("?")[0];
+      return label && itemPath && (path === itemPath || path.startsWith(itemPath + "/"))
+        ? [{ label, length: itemPath.length }]
+        : [];
+    }),
+  );
+  return rankedMatches.sort((left, right) => right.length - left.length)[0]?.label;
+});
+
+function openCurrentNavigationGroup() {
+  if (!props.compactNavigation) return;
+  const activeGroup = activeNavigationGroup.value;
+  expandedNavigationGroups.value = activeGroup
+    ? [...new Set([...rememberedNavigationGroups, activeGroup])]
+    : rememberedNavigationGroups;
+}
+
+function rememberNavigationGroups(value: string | string[] | undefined) {
+  if (!props.compactNavigation || !Array.isArray(value)) return;
+  rememberedNavigationGroups = value.filter(
+    (name) =>
+      name !== activeNavigationGroup.value ||
+      rememberedNavigationGroups.includes(name) ||
+      !expandedNavigationGroups.value?.includes(name),
+  );
+  expandedNavigationGroups.value = value;
+  localStorage.setItem(navigationStorageKey, rememberedNavigationGroups.join("\n"));
+}
+
+watch([() => route.path, activeNavigationGroup], openCurrentNavigationGroup);
+
 const breadcrumbs = computed(() => {
+  const record = currentRecordNavigation.value;
+  if (record) {
+    return [
+      { label: "Operations", to: "/operations" },
+      { label: record.registerLabel, to: record.registerTo },
+      { label: record.label },
+    ];
+  }
   const segments = route.path.split("/").filter(Boolean);
   if (!segments.length) {
     return [{ label: "Home", to: "/" }];
   }
   const currentLabel = route.meta?.breadcrumbLabel;
+  if (segments[0] === "operations" && typeof currentLabel === "string") {
+    return [{ label: "Operations", to: "/operations" }, { label: currentLabel }];
+  }
   return segments.map((segment, index) => {
     if (index === segments.length - 1 && typeof currentLabel === "string") {
       return { label: currentLabel };
@@ -274,6 +335,12 @@ async function resolveAuthenticatedSession(returnTo = route.fullPath) {
 }
 
 onMounted(async () => {
+  if (props.compactNavigation) {
+    rememberedNavigationGroups = (localStorage.getItem(navigationStorageKey) ?? "")
+      .split("\n")
+      .filter(Boolean);
+    openCurrentNavigationGroup();
+  }
   await resolveAuthenticatedSession();
 });
 
@@ -336,7 +403,14 @@ function selectPeriod(period: EmhareAcademicPeriod) {
 
       <template #default="{ collapsed }">
         <div class="space-y-4">
-          <UNavigationMenu :collapsed="collapsed" :items="navigationItems" orientation="vertical" />
+          <UNavigationMenu
+            :collapsed="collapsed"
+            :items="navigationItems"
+            :model-value="expandedNavigationGroups"
+            :tooltip="collapsed"
+            orientation="vertical"
+            @update:model-value="rememberNavigationGroups"
+          />
         </div>
       </template>
 

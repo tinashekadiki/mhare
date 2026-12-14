@@ -1,6 +1,6 @@
 // Author: Tinashe K
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, h, ref, Suspense } from "vue";
+import { computed, defineComponent, h, ref, Suspense, watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/records/[kind]/[recordId].vue";
 import Layout from "../../../../packages/portal-shell/components/domain/EmhareCompactRecordDetail.vue";
@@ -115,6 +115,8 @@ beforeEach(() => {
   vi.stubGlobal("definePageMeta", vi.fn());
   vi.stubGlobal("computed", computed);
   vi.stubGlobal("ref", ref);
+  vi.stubGlobal("watch", watch);
+  vi.stubGlobal("useState", () => ref());
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: (error: Error) => error.message }));
   vi.stubGlobal("useEmhareAuth", () => ({

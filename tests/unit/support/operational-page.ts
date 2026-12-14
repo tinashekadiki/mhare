@@ -14,6 +14,7 @@ import {
   type Component,
 } from "vue";
 import { vi } from "vitest";
+import EmhareRegisterToolbar from "../../../packages/portal-shell/components/tables/EmhareRegisterToolbar.vue";
 import { useProgrammeStudyPeriod } from "../../../packages/portal-shell/composables/useProgrammeStudyPeriod";
 
 const Container = defineComponent({
@@ -58,6 +59,8 @@ const Alert = defineComponent({
 });
 
 export const operationalStubs = {
+  EmhareRegisterToolbar,
+  UPopover: Container,
   UTabs: defineComponent({
     props: ["modelValue", "items"],
     emits: ["update:modelValue"],

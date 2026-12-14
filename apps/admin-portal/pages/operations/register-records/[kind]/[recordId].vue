@@ -13,7 +13,7 @@ import { checkEcoCashPayment } from "../../../../utils/check-ecocash-payment";
 import { openRegisterDocument } from "../../../../utils/open-register-document";
 import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", breadcrumbLabel: "Record details" });
 
 interface CompactRegisterRecord {
   details: { title: string; reference: string; facts: { label: string; value: string | null }[] };
@@ -236,7 +236,7 @@ function selectTab(value: "details" | "audit") {
 
 <template>
   <UDashboardPanel>
-    <template #header>
+    <template v-if="!data || !readable" #header>
       <UDashboardNavbar :title="register?.label ?? 'Record details'">
         <template #leading><UDashboardSidebarCollapse /></template>
       </UDashboardNavbar>
@@ -246,6 +246,7 @@ function selectTab(value: "details" | "audit") {
         v-if="register && readable && data"
         :title="data.details.title"
         :reference="data.details.reference"
+        :status="fact('Status') ?? undefined"
         :register-label="register.label"
         :register-to="register.path"
         :tab="tab"

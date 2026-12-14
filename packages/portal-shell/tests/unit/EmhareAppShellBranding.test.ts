@@ -1,11 +1,13 @@
 // Author: Tinashe K
 
 import { config, flushPromises, shallowMount } from "@vue/test-utils";
-import { computed, defineComponent, h, nextTick, onMounted, ref, watch } from "vue";
+import { computed, defineComponent, h, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EmhareAppShell from "../../components/shell/EmhareAppShell.vue";
+import type { EmhareRecordNavigation } from "../../types/emhare-ui";
 
-Object.assign(globalThis, { computed, nextTick, onMounted, ref, watch });
+Object.assign(globalThis, { computed, nextTick, onMounted, reactive, ref, watch });
+vi.stubGlobal("useState", () => ref());
 vi.stubGlobal("navigateTo", vi.fn());
 vi.stubGlobal("useRoute", () => ({ path: "/operations", fullPath: "/operations" }));
 config.global.renderStubDefaultSlot = true;
@@ -25,7 +27,8 @@ describe("EmhareAppShell institution branding", () => {
       }
     }
     vi.unstubAllGlobals();
-    Object.assign(globalThis, { computed, nextTick, onMounted, ref, watch });
+    Object.assign(globalThis, { computed, nextTick, onMounted, reactive, ref, watch });
+    vi.stubGlobal("useState", () => ref());
     vi.stubGlobal("navigateTo", vi.fn());
     vi.stubGlobal("useRoute", () => ({ path: "/operations", fullPath: "/operations" }));
   });
@@ -139,5 +142,99 @@ describe("EmhareAppShell institution branding", () => {
 
     expect(document.documentElement.style.getPropertyValue("--color-uzazure-600")).toBe("#001f6e");
     expect(document.documentElement.style.getPropertyValue("--color-uzorange-500")).toBe("#cb920e");
+  });
+
+  it("opens the staff workspace group and remembers manually expanded groups", async () => {
+    const stayOpenKey = "emhare:staff-open-navigation";
+    localStorage.setItem(stayOpenKey, "Finance");
+    const route = reactive({
+      path: "/operations/programmes",
+      fullPath: "/operations/programmes",
+      meta: {} as Record<string, string>,
+    });
+    const navigation = ref<EmhareRecordNavigation>();
+    vi.stubGlobal("useRoute", () => route);
+    vi.stubGlobal("useState", () => navigation);
+    vi.stubGlobal("useEmhareAuth", () => ({
+      authenticated: ref(true),
+      currentUserProfile: ref(null),
+      loadUser: vi.fn(),
+      syncCoreUser: vi.fn(),
+    }));
+
+    const menu = defineComponent({
+      props: ["modelValue", "items"],
+      emits: ["update:modelValue"],
+      template: "<nav />",
+    });
+    const breadcrumb = defineComponent({ props: ["items"], template: "<nav />" });
+    const sidebar = defineComponent({
+      setup(_, { slots }) {
+        return () => h("div", slots.default?.({ collapsed: true }));
+      },
+    });
+    const wrapper = shallowMount(EmhareAppShell, {
+      props: {
+        requireAuthentication: false,
+        compactNavigation: true,
+        navigationGroups: [
+          {
+            label: "Academic Setup",
+            items: [{ label: "Programmes", to: "/operations/programmes?tab=types" }],
+          },
+          { label: "Finance", items: [{ label: "Finance", to: "/operations/finance" }] },
+          { label: "Admissions", items: [{ label: "Admissions", to: "/operations/admissions" }] },
+          { items: [{ label: "Operations", to: "/operations" }, { label: "Other" }] },
+        ],
+      },
+      global: {
+        stubs: { UDashboardSidebar: sidebar, UNavigationMenu: menu, UBreadcrumb: breadcrumb },
+      },
+    });
+    try {
+      await nextTick();
+      const navigationMenu = wrapper.getComponent(menu);
+      const crumbs = wrapper.getComponent(breadcrumb);
+      expect(navigationMenu.props("modelValue")).toEqual(["Finance", "Academic Setup"]);
+      navigationMenu.vm.$emit("update:modelValue", "Academic Setup");
+      expect(localStorage.getItem(stayOpenKey)).toBe("Finance");
+      navigationMenu.vm.$emit("update:modelValue", ["Finance", "Admissions", "Academic Setup"]);
+      expect(localStorage.getItem(stayOpenKey)).toBe("Finance\nAdmissions");
+
+      const recordPath = "/operations/records/programmes/record";
+      Object.assign(route, {
+        path: recordPath,
+        fullPath: recordPath,
+        meta: { breadcrumbLabel: "Record details" },
+      });
+      await nextTick();
+      expect(crumbs.props("items")).toEqual([
+        { label: "Operations", to: "/operations" },
+        { label: "Record details" },
+      ]);
+      navigation.value = {
+        path: recordPath,
+        label: "Example programme",
+        registerLabel: "Programmes",
+        registerTo: "/operations/programmes",
+      };
+      await nextTick();
+      expect(crumbs.props("items").at(-1)).toEqual({ label: "Example programme" });
+      expect(navigationMenu.props("modelValue")).toContain("Academic Setup");
+
+      Object.assign(route, {
+        path: "/operations/catalogue-imports",
+        fullPath: "/operations/catalogue-imports",
+        meta: { navigationSection: "/operations/programmes" },
+      });
+      await nextTick();
+      expect(navigationMenu.props("modelValue")).toContain("Academic Setup");
+      navigationMenu.vm.$emit("update:modelValue", ["Finance", "Admissions"]);
+      navigationMenu.vm.$emit("update:modelValue", ["Finance", "Admissions", "Academic Setup"]);
+      expect(localStorage.getItem(stayOpenKey)).toBe("Finance\nAdmissions\nAcademic Setup");
+    } finally {
+      wrapper.unmount();
+      localStorage.removeItem(stayOpenKey);
+    }
   });
 });

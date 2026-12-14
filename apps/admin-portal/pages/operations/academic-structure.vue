@@ -55,7 +55,6 @@ const unitColumns: TableColumn<AcademicUnitSummary & { depth: number; parentName
   { accessorKey: "code", header: "Code" },
   { accessorKey: "name", header: "Academic unit" },
   { accessorKey: "academicUnitTypeCode", header: "Type" },
-  { accessorKey: "parentName", header: "Parent" },
   { accessorKey: "status", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
@@ -425,35 +424,7 @@ bindCompactAction(
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <div class="grid gap-3 sm:grid-cols-3">
-          <EmhareKpiCard
-            label="Hierarchy levels"
-            :value="unitTypes.length"
-            icon="i-lucide-layers-3"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Academic units"
-            :value="academicUnits.length"
-            icon="i-lucide-building-2"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Leaf owners"
-            :value="unitTypes.filter((type) => type.leafAllowed).length"
-            icon="i-lucide-git-branch"
-            tone="warning"
-          />
-        </div>
-
-        <UAlert
-          color="info"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Governed hierarchy"
-          description="Unit types define hierarchy depth. Only active leaf-eligible units without children can own programmes or Modules."
-        />
+      <div class="space-y-3 p-3 sm:p-4">
         <UAlert
           v-if="academicSetup.loadError.value"
           color="error"
@@ -463,13 +434,34 @@ bindCompactAction(
           :description="academicSetup.loadError.value"
         />
 
-        <UTabs
-          v-model="activeDataset"
-          :items="datasets"
-          :content="false"
-          color="primary"
-          variant="pill"
-        />
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <UTabs
+            v-model="activeDataset"
+            :items="datasets"
+            :content="false"
+            color="primary"
+            variant="pill"
+          />
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm text-muted">
+              {{ unitTypes.filter((type) => type.leafAllowed).length }} owner-eligible levels
+            </span>
+            <UPopover>
+              <UButton
+                label="Hierarchy rules"
+                icon="i-lucide-info"
+                color="neutral"
+                variant="ghost"
+              />
+              <template #content>
+                <p class="max-w-xs p-3 text-sm text-muted">
+                  Unit types define hierarchy depth. Only active leaf-eligible units without
+                  children can own programmes or Modules.
+                </p>
+              </template>
+            </UPopover>
+          </div>
+        </div>
 
         <template v-if="activeDataset === 'units' && openedUnit">
           <nav aria-label="Academic structure hierarchy" class="flex flex-wrap items-center gap-1">
@@ -686,12 +678,21 @@ bindCompactAction(
               record-column="name"
               :data="displayedUnitRows"
               :columns="unitColumns"
+              :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
               :loading="academicSetup.loading.value"
             >
               <template #name-cell="{ row }">
+                <p
+                  v-if="!openedUnit && row.index === 0 && row.original.depth > 0"
+                  class="mb-1 text-xs text-muted"
+                >
+                  Under {{ row.original.parentName }}
+                </p>
                 <div
                   class="flex items-center gap-2"
-                  :style="{ paddingLeft: `${openedUnit ? 0 : row.original.depth * 20}px` }"
+                  :style="{
+                    paddingLeft: `${openedUnit ? 0 : Math.min(row.original.depth, 4) * 12}px`,
+                  }"
                 >
                   <UIcon
                     :name="

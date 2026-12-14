@@ -303,9 +303,9 @@ describe("useEmhareAuth path-scoped sessions", () => {
     try {
       const auth = useEmhareAuth();
       await auth.loadUser();
-      const onStorage = addListener.mock.calls.find(([name]) => name === "storage")?.[1] as (
-        event: StorageEvent,
-      ) => void;
+      const onStorage = addListener.mock.calls.find(
+        ([name]) => String(name) === "storage",
+      )?.[1] as (event: StorageEvent) => void;
       onStorage(new StorageEvent("storage", { key: "unrelated" }));
       onStorage(new StorageEvent("storage", { key: "emhare:explicitSignOut" }));
       expect(oidc.stopSilentRenew).not.toHaveBeenCalled();

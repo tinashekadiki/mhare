@@ -222,7 +222,10 @@ describe("Main Operations dashboard page", () => {
     expect(wrapper.findAll("h1")).toHaveLength(1);
     expect(wrapper.get("h1").text()).toBe("Operations");
     expect(wrapper.findAll('[data-testid^="operations-module-"]')).toHaveLength(11);
-    expect(wrapper.findAll('[data-testid="operations-analytics-widget"]')).toHaveLength(12);
+    expect(wrapper.findAll('[data-testid="operations-analytics-widget"]')).toHaveLength(5);
+    const summaries = wrapper.get('[data-testid="operations-service-summaries"]');
+    expect(summaries.findAll("li")).toHaveLength(7);
+    expect(summaries.get('[aria-label="Open Finance dashboard"]').text()).toBe("Open dashboard");
     expect(wrapper.get('[data-testid="operations-executive-overview"]').text()).toContain(
       "Institution pulse",
     );

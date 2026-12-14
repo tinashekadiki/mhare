@@ -143,7 +143,18 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     const title = id === "science" ? "Faculty of Science" : "Science Department 12";
     return route.fulfill({
-      json: { details: { title, reference: id, facts: [{ label: "Status", value: "ACTIVE" }] } },
+      json: {
+        details: {
+          title,
+          reference: id,
+          facts: [
+            { label: "Name", value: title },
+            { label: "Code", value: id },
+            { label: "Status", value: "ACTIVE" },
+            { label: "Type", value: id === "science" ? "Faculty" : "Department" },
+          ],
+        },
+      },
     });
   });
   await page.route("**/api/academic/programmes/programme-12", (route) =>
@@ -222,6 +233,20 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   );
 
   await page.goto("/operations/register-records/academic-units/science");
+  const recordHeading = page.getByRole("heading", { name: "Faculty of Science" });
+  await expect(recordHeading).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record information" })).toContainText("Type");
+  await expect(page.getByRole("region", { name: "Record information" })).not.toContainText(
+    "Status",
+  );
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
+    "Faculty of Science",
+  );
+  await page.getByRole("tab", { name: "Audit", exact: true }).click();
+  await expect(page).toHaveURL(/tab=audit/);
+  await expect(recordHeading).toBeVisible();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Record information" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View departments" })).toHaveAttribute(
     "href",
     /academic-structure\?unitId=science/,
@@ -278,6 +303,10 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     "href",
     /dataset=units&root=1/,
   );
+  await expect(page.getByRole("columnheader", { name: "Parent", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(page.getByText("Under Faculty of Science", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Page 1", exact: true }).click();
   await page.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
   const departments = page.getByRole("region", { name: "Child academic units" });
   await expect(departments.getByText("Page 1 of 2")).toBeVisible();

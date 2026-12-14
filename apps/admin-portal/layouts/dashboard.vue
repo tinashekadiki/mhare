@@ -695,6 +695,7 @@ onBeforeUnmount(() => {
 
 <template>
   <EmhareAppShell
+    compact-navigation
     :navigation-groups="visibleNavigationGroups"
     :quick-actions="visibleQuickActions"
     :academic-periods="academicPeriods"

@@ -157,8 +157,33 @@ function tone(value: string) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Admissions">
-        <template #right>
+      <EmhareRegisterToolbar title="Admissions">
+        <template #summary>
+          <span role="status" class="whitespace-nowrap text-sm text-muted">
+            {{ total }} {{ total === 1 ? "case" : "cases" }}
+          </span>
+        </template>
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          aria-label="Search applicant cases"
+          placeholder="Applicant, application number, email…"
+          class="min-w-48 grow"
+        />
+        <USelect
+          v-model="stage"
+          :items="stageOptions"
+          aria-label="Stage"
+          placeholder="All stages"
+          class="min-w-32 grow sm:grow-0"
+        />
+        <UInput
+          v-model="outcome"
+          aria-label="Outcome filter"
+          placeholder="Outcome filter"
+          class="min-w-32 grow sm:w-36 sm:grow-0"
+        />
+        <template #actions>
           <UButton
             v-if="auth.hasPermission('DOCUMENTS_OFFER_LETTER_EXPORT_READ')"
             label="Print offer letters"
@@ -175,26 +200,10 @@ function tone(value: string) {
             @click="load"
           />
         </template>
-      </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left
-          ><span class="text-sm text-muted">{{ total }} rolling applicant cases</span></template
-        >
-      </UDashboardToolbar>
+      </EmhareRegisterToolbar>
     </template>
     <template #body>
-      <div class="space-y-4 p-4 sm:p-6">
-        <div
-          class="grid gap-3 rounded-xl border border-muted bg-default p-4 md:grid-cols-[minmax(16rem,1fr)_14rem_14rem]"
-        >
-          <UInput
-            v-model="search"
-            icon="i-lucide-search"
-            placeholder="Applicant, application number, email…"
-          />
-          <USelect v-model="stage" :items="stageOptions" placeholder="All stages" />
-          <UInput v-model="outcome" placeholder="Outcome filter" />
-        </div>
+      <div class="space-y-3 px-3 py-2 sm:px-6">
         <UAlert
           v-if="errorMessage"
           color="error"
@@ -207,31 +216,33 @@ function tone(value: string) {
           :cases="selectedCases"
           @saved="load"
         />
-        <div class="overflow-x-auto rounded-xl border border-muted bg-default">
+        <div class="max-h-[65vh] overflow-auto rounded-lg border border-muted bg-default">
           <table class="min-w-full divide-y divide-muted text-sm">
-            <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
+            <thead
+              class="sticky top-0 z-10 bg-elevated text-left text-xs uppercase tracking-wide text-muted"
+            >
               <tr>
                 <th
                   v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')"
                   scope="col"
-                  class="px-3 py-3"
+                  class="px-3 py-2"
                 >
                   Select
                 </th>
-                <th class="px-4 py-3">Applicant</th>
-                <th class="px-4 py-3">Application</th>
-                <th class="px-4 py-3">Intake / type</th>
-                <th class="px-4 py-3">Programme</th>
-                <th class="px-4 py-3">Points</th>
-                <th class="px-4 py-3">Payment</th>
-                <th class="px-4 py-3">Stage</th>
-                <th class="px-4 py-3">Updated</th>
-                <th class="px-4 py-3"><span class="sr-only">Open</span></th>
+                <th class="px-3 py-2">Applicant</th>
+                <th class="px-3 py-2">Application</th>
+                <th class="px-3 py-2">Intake / type</th>
+                <th class="px-3 py-2">Programme</th>
+                <th class="px-3 py-2">Points</th>
+                <th class="px-3 py-2">Payment</th>
+                <th class="px-3 py-2">Stage</th>
+                <th class="px-3 py-2">Updated</th>
+                <th class="px-3 py-2"><span class="sr-only">Open</span></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-muted">
               <tr v-for="row in rows" :key="row.applicationId" class="hover:bg-elevated/40">
-                <td v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')" class="px-3 py-3">
+                <td v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')" class="px-3 py-2">
                   <input
                     v-model="selectedForMove"
                     type="checkbox"
@@ -239,11 +250,11 @@ function tone(value: string) {
                     :aria-label="'Select ' + row.applicationNumber + ' for intake move'"
                   />
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
                   <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <p class="font-mono text-highlighted">
                     <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
                       {{ row.applicationNumber }}
@@ -251,31 +262,31 @@ function tone(value: string) {
                   </p>
                   <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <p>{{ row.intakeCode }}</p>
                   <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <p>{{ row.programmeCode ?? "—" }}</p>
                   <p class="max-w-56 truncate text-xs text-muted">{{ row.programmeName }}</p>
                 </td>
-                <td class="px-4 py-3 tabular-nums">{{ row.points ?? "—" }}</td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2 tabular-nums">{{ row.points ?? "—" }}</td>
+                <td class="px-3 py-2">
                   <EmhareStatusPill
                     :label="format(row.paymentState)"
                     :tone="tone(row.paymentState)"
                   />
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <p class="font-medium">{{ format(row.stage) }}</p>
                   <p v-if="row.blockers.length" class="max-w-52 truncate text-xs text-warning">
                     {{ row.blockers[0] }}
                   </p>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-muted">
+                <td class="whitespace-nowrap px-3 py-2 text-muted">
                   {{ new Date(row.lastActivityAt).toLocaleDateString() }}
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2">
                   <UButton
                     label="Open"
                     icon="i-lucide-arrow-right"
@@ -287,7 +298,10 @@ function tone(value: string) {
                 </td>
               </tr>
               <tr v-if="!loading && !rows.length">
-                <td colspan="9" class="px-4 py-12 text-center text-muted">
+                <td
+                  :colspan="auth.hasPermission('ADMISSIONS_INTAKE_MOVE') ? 10 : 9"
+                  class="px-4 py-8 text-center text-muted"
+                >
                   No applicant cases match these filters.
                 </td>
               </tr>

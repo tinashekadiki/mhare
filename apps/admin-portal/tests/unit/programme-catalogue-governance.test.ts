@@ -163,8 +163,10 @@ describe("programme catalogue lifecycle and controlled references", () => {
       { ...overview.value!.programmes[0]!, id: "retired", status: "RETIRED" },
     );
     await render();
-    expect(wrapper.text()).toContain("Programmes: 4");
-    expect(wrapper.text()).toContain("Active: 1");
+    expect(wrapper.getComponent(operationalStubs.UTabs).props("items")).toContainEqual(
+      expect.objectContaining({ label: "Programmes", badge: 4 }),
+    );
+    expect(wrapper.text()).toContain("1 active");
     expect(wrapper.text()).toContain("4–6 years");
     expect(wrapper.findAll("button").filter((button) => button.text() === "Activate")).toHaveLength(
       1,
@@ -175,7 +177,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
         .find((button) => button.text() === "Curriculum")!
         .attributes("to"),
     ).toBe("/operations/curriculum?programmeId=programme");
-    await clickButton(wrapper, "Refresh");
+    await wrapper.get('button[aria-label="Refresh"]').trigger("click");
     expect(loadOverview).toHaveBeenCalledOnce();
   });
   it.each(["bsc", "computing", "department"])(

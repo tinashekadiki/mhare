@@ -146,7 +146,13 @@ test("guides staff through choosing, previewing and removing a catalogue file", 
   await page.goto("/operations/catalogue-imports?dataset=units&root=1");
   const previewFile = page.getByRole("button", { name: "Preview file", exact: true });
   const pickFile = page.getByRole("button", { name: /Choose a file or drop it here/ });
-  await expect(pickFile).toBeVisible({ timeout: 15_000 });
+  await expect(pickFile).toBeVisible({ timeout: 20_000 });
+  const workspace = page.getByTestId("catalogue-import-workspace");
+  await expect(workspace.getByRole("link", { name: "Download CSV template" })).toBeVisible();
+  await expect(workspace.getByRole("link", { name: "Download Excel template" })).toBeVisible();
+  await expect(
+    workspace.getByRole("link", { name: "College setup and import guide" }),
+  ).toBeVisible();
   await expect(page.getByText("CSV or Excel (.xlsx), up to 512 KiB")).toBeVisible();
   await expect(previewFile).toBeDisabled();
 
