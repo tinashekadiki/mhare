@@ -166,7 +166,18 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     });
   });
 
+  await page.goto("/operations/catalogue-imports");
+  await expect(
+    page.getByText("Open the register or academic unit", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Catalogue file")).toHaveCount(0);
+
   await page.goto("/operations/academic-structure");
+  await expect(page.getByRole("link", { name: "Catalogue imports", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Import top-level academic units" })).toHaveAttribute(
+    "href",
+    /dataset=units&root=1/,
+  );
   await page.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
   const departments = page.getByRole("region", { name: "Child academic units" });
   await expect(departments.getByText("Page 1 of 2")).toBeVisible();
@@ -208,6 +219,10 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   const programmes = page.getByRole("region", { name: "Programmes" });
   await expect(programmes.getByText("Page 1 of 2")).toBeVisible();
   await expect(programmes.getByText("Unrelated Programme")).toHaveCount(0);
+  await expect(programmes.getByRole("link", { name: "Import programmes" })).toHaveAttribute(
+    "href",
+    /dataset=programmes&unitId=department-12/,
+  );
   await programmes.getByRole("button", { name: "Page 2", exact: true }).click();
   await programmes.getByRole("button", { name: "Open Science Programme 12", exact: true }).click();
 

@@ -87,6 +87,39 @@ class CatalogueImportScopeTest {
     verify(writer, times(2)).create(eq(dataset), any(), eq(matchingScope));
   }
 
+  @Test
+  void rootUnitImportsRejectRowsWithParentsAndBindThePreviewToRootScope() {
+    when(transactionManager.getTransaction(any()))
+        .thenAnswer(call -> new SimpleTransactionStatus());
+    try (var factory = Validation.buildDefaultValidatorFactory()) {
+      var writer = new CatalogueRowWriter(setup, lookup, factory.getValidator());
+      var importer = new CatalogueImportService(transactionManager, writer);
+      var dataset = CatalogueDataset.UNITS;
+      assertThatThrownBy(
+              () ->
+                  importer.process(
+                      dataset,
+                      "units.csv",
+                      bytes(dataset, "CHO,Chemistry,DEPT,SCI,,"),
+                      PREVIEW,
+                      "",
+                      null,
+                      true))
+          .hasMessageContaining("Row 2")
+          .hasMessageContaining("parentCode must be blank");
+      verifyNoInteractions(setup);
+
+      when(lookup.byCode(AcademicUnitType.class, "FACULTY")).thenReturn(UUID.randomUUID());
+      byte[] rootFile = bytes(dataset, "SCI,Science,FACULTY,,,");
+      var preview = importer.process(dataset, "units.csv", rootFile, PREVIEW, "", null, true);
+      assertThatThrownBy(
+              () -> importer.process(dataset, "units.csv", rootFile, APPLY, preview.digest()))
+          .hasMessageContaining("Preview");
+      importer.process(dataset, "units.csv", rootFile, APPLY, preview.digest(), null, true);
+      verify(setup, times(2)).createAcademicUnit(any());
+    }
+  }
+
   private static byte[] bytes(CatalogueDataset dataset, String row) {
     return (String.join(",", dataset.template.columns()) + "\n" + row + "\n")
         .getBytes(StandardCharsets.UTF_8);

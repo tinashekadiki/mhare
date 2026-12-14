@@ -51,9 +51,10 @@ public class CatalogueImportController {
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
       @RequestParam(defaultValue = "") String expectedDigest,
-      @RequestParam(required = false) UUID scopeId)
+      @RequestParam(required = false) UUID scopeId,
+      @RequestParam(defaultValue = "false") boolean rootOnly)
       throws IOException {
-    return process(CatalogueDataset.UNITS, file, mode, expectedDigest, scopeId);
+    return process(CatalogueDataset.UNITS, file, mode, expectedDigest, scopeId, rootOnly);
   }
 
   @PostMapping(value = "/programme-levels", consumes = "multipart/form-data")
@@ -141,9 +142,26 @@ public class CatalogueImportController {
   private Result process(
       CatalogueDataset dataset, MultipartFile file, Mode mode, String expectedDigest, UUID scopeId)
       throws IOException {
+    return process(dataset, file, mode, expectedDigest, scopeId, false);
+  }
+
+  private Result process(
+      CatalogueDataset dataset,
+      MultipartFile file,
+      Mode mode,
+      String expectedDigest,
+      UUID scopeId,
+      boolean rootOnly)
+      throws IOException {
     if (file.getSize() > 512 * 1024)
       throw new IllegalArgumentException("Maximum file size is 512 KiB.");
     return imports.process(
-        dataset, file.getOriginalFilename(), file.getBytes(), mode, expectedDigest, scopeId);
+        dataset,
+        file.getOriginalFilename(),
+        file.getBytes(),
+        mode,
+        expectedDigest,
+        scopeId,
+        rootOnly);
   }
 }

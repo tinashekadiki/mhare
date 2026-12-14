@@ -231,7 +231,27 @@ describe("useOperationsAccess", () => {
           { to: "/operations/academic-registration-rules" },
         ])
         .map((item) => item.to),
-    ).toEqual(["/operations/programmes", "/operations/academic-registration-rules"]);
+    ).toEqual([
+      "/operations/academic-structure",
+      "/operations/programmes",
+      "/operations/academic-registration-rules",
+    ]);
+  });
+
+  it.each([
+    "ACADEMIC_SETUP_MODULE_CREATE",
+    "ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
+    "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+  ])("lets catalogue creators reach the academic unit context with %s", (capability) => {
+    permissions.value = [capability];
+    const access = useOperationsAccess();
+    expect(access.canAccessNavigationItem("/operations/academic-structure")).toBe(true);
+    expect(sidebarPaths).not.toContain("/operations/catalogue-imports");
+  });
+
+  it("lets version creators reach the curriculum form from a programme", () => {
+    permissions.value = ["ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE"];
+    expect(useOperationsAccess().canAccessNavigationItem("/operations/curriculum")).toBe(true);
   });
 
   it("applies a page's rule to its sub-pages", () => {

@@ -12,6 +12,7 @@ import {
 definePageMeta({
   layout: "dashboard",
   requiredAnyPermissions: catalogueImportPermissions,
+  breadcrumbLabel: "Import records",
   key: (route) => route.fullPath,
 });
 const route = useRoute();
@@ -23,12 +24,39 @@ const requestedDataset = queryValue("dataset");
 const unitId = queryValue("unitId");
 const programmeId = queryValue("programmeId");
 const versionId = queryValue("versionId");
-const scoped = Boolean(unitId || programmeId || versionId);
+const hasEntityScope = Boolean(unitId || programmeId || versionId);
+const rootImport = requestedDataset === "units" && queryValue("root") === "1" && !hasEntityScope;
+const unitImport = Boolean(
+  unitId &&
+  !programmeId &&
+  !versionId &&
+  ["units", "modules", "programmes"].includes(requestedDataset),
+);
+const programmeImport = Boolean(
+  !unitId &&
+  programmeId &&
+  ((requestedDataset === "programme-versions" && !versionId) ||
+    (requestedDataset === "curriculum-modules" && versionId)),
+);
+const registerImports: Record<string, { label: string; path: string; tab: string }> = {
+  "unit-types": {
+    label: "Hierarchy levels",
+    path: "/operations/academic-structure",
+    tab: "unit-types",
+  },
+  "programme-levels": { label: "Programme levels", path: "/operations/programmes", tab: "levels" },
+  "programme-types": { label: "Programme types", path: "/operations/programmes", tab: "types" },
+};
+const register =
+  !hasEntityScope && Object.hasOwn(registerImports, requestedDataset)
+    ? registerImports[requestedDataset]
+    : undefined;
+const hasImportContext = rootImport || unitImport || programmeImport || Boolean(register);
+const requiresTarget = unitImport || programmeImport;
 const api = useEmhareApi(),
   auth = useEmhareAuth(),
   { confirmAction } = useEmhareConfirm();
 const templates = ref<CatalogueTemplate[]>([]),
-  selectedPath = ref(""),
   file = ref<File>(),
   result = ref<CatalogueImportResult>(),
   busy = ref(false),
@@ -40,12 +68,25 @@ interface CatalogueImportTarget {
   unitId: string;
 }
 const target = ref<CatalogueImportTarget>();
-const available = computed(() => templates.value.filter((t) => auth.hasPermission(t.permission)));
-const current = computed(() => available.value.find((t) => t.path === selectedPath.value));
+const current = computed(() =>
+  templates.value.find(
+    (template) => template.path === requestedDataset && auth.hasPermission(template.permission),
+  ),
+);
+const ready = computed(() => current.value && (!requiresTarget || target.value));
+const importTitle = computed(() => {
+  if (rootImport) return "Import top-level academic units";
+  if (unitImport && requestedDataset === "units") return "Import child units";
+  if (!hasImportContext) return "Choose an import destination";
+  if (requestedDataset === "modules") return "Import Modules";
+  if (requestedDataset === "curriculum-modules") return "Import curriculum Modules";
+  return current.value ? `Import ${current.value.label.toLowerCase()}` : "Import records";
+});
 const base = useRuntimeConfig().app.baseURL.replace(/\/$/, "");
 const returnTo = computed(() => ({
-  path: "/operations/academic-structure",
+  path: register?.path ?? "/operations/academic-structure",
   query: {
+    tab: register?.tab,
     unitId: target.value?.unitId || unitId || undefined,
     programmeId: programmeId || undefined,
     versionId: versionId || undefined,
@@ -56,8 +97,8 @@ const returnTo = computed(() => ({
 }));
 const exampleCsv = computed(() => {
   const template = current.value;
-  if (!template || !target.value) return template?.exampleCsv ?? "";
-  const fields = target.value.fields;
+  if (!template || (!target.value && !rootImport)) return template?.exampleCsv ?? "";
+  const fields = target.value?.fields ?? {};
   return (
     template.columns.join(",") +
     "\r\n" +
@@ -68,12 +109,7 @@ const exampleCsv = computed(() => {
 
 async function loadTarget(): Promise<CatalogueImportTarget> {
   const overview = await api.request<AcademicSetupOverview>("/api/academic/overview");
-  if (
-    ["units", "modules", "programmes"].includes(requestedDataset) &&
-    unitId &&
-    !programmeId &&
-    !versionId
-  ) {
+  if (unitImport) {
     const unit = overview.academicUnits.find(({ id }) => id === unitId);
     if (!unit) throw new Error("The selected academic unit could not be found.");
     const parent = overview.academicUnits.find(({ id }) => id === unit.parentId);
@@ -84,11 +120,7 @@ async function loadTarget(): Promise<CatalogueImportTarget> {
       fields: { [requestedDataset === "units" ? "parentCode" : "ownerCode"]: unit.code },
     };
   }
-  if (
-    !unitId &&
-    programmeId &&
-    (requestedDataset === "programme-versions" || requestedDataset === "curriculum-modules")
-  ) {
+  if (programmeImport) {
     const programme = overview.programmes.find(({ id }) => id === programmeId);
     if (!programme) throw new Error("The selected programme could not be found.");
     const label = `${programme.name} (${programme.code})`;
@@ -118,6 +150,7 @@ async function loadTarget(): Promise<CatalogueImportTarget> {
   throw new Error("The selected dataset and import target do not match.");
 }
 async function loadTemplates() {
+  if (!hasImportContext) return;
   busy.value = true;
   message.value = "";
   target.value = undefined;
@@ -125,11 +158,7 @@ async function loadTemplates() {
     templates.value = await api.request<CatalogueTemplate[]>(
       "/api/academic/catalogue-imports/templates",
     );
-    const requestedTemplate = available.value.find(({ path }) => path === requestedDataset);
-    selectedPath.value = scoped
-      ? (requestedTemplate?.path ?? "")
-      : (requestedTemplate?.path ?? available.value[0]?.path ?? "");
-    if (scoped && requestedTemplate) target.value = await loadTarget();
+    if (requiresTarget && current.value) target.value = await loadTarget();
   } catch (e) {
     message.value = api.errorMessage(e);
   } finally {
@@ -137,18 +166,13 @@ async function loadTemplates() {
   }
 }
 onMounted(loadTemplates);
-function reset() {
-  file.value = undefined;
-  result.value = undefined;
-  message.value = "";
-}
 function selectFile(event: Event) {
   file.value = (event.target as HTMLInputElement).files?.[0];
   result.value = undefined;
   message.value = "";
 }
 async function run(mode: "PREVIEW" | "APPLY") {
-  if (!current.value || !file.value || busy.value || (scoped && !target.value)) return;
+  if (!current.value || !ready.value || !file.value || busy.value) return;
   const preview = result.value;
   busy.value = true;
   message.value = "";
@@ -167,6 +191,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
     form.append("file", file.value);
     form.append("mode", mode);
     if (target.value) form.append("scopeId", target.value.id);
+    if (rootImport) form.append("rootOnly", "true");
     if (mode === "APPLY" && preview) form.append("expectedDigest", preview.digest);
     result.value = await api.request<CatalogueImportResult>(
       "/api/academic/catalogue-imports/" + current.value.path,
@@ -183,7 +208,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
 <template>
   <UDashboardPanel
     ><template #header
-      ><UDashboardNavbar title="Academic catalogue imports"
+      ><UDashboardNavbar :title="importTitle"
         ><template #leading><UDashboardSidebarCollapse /></template></UDashboardNavbar></template
     ><template #body>
       <div
@@ -191,11 +216,11 @@ async function run(mode: "PREVIEW" | "APPLY") {
         class="mx-auto w-full max-w-5xl space-y-5 p-4 sm:p-6"
       >
         <header>
-          <h2 class="text-2xl font-semibold text-highlighted">Import college records</h2>
-          <p class="mt-1 text-muted">
-            Create academic records from a CSV file or Excel workbook. Preview before saving.
-            Existing records are never replaced.
+          <p v-if="!hasImportContext" class="text-muted">
+            Open the register or academic unit where the records belong and select its import
+            action.
           </p>
+          <p v-else class="text-muted">Preview the file before saving new records.</p>
           <a
             class="font-medium text-primary underline"
             :href="base + '/help?asset=college-setup-guide/guide.html'"
@@ -206,28 +231,17 @@ async function run(mode: "PREVIEW" | "APPLY") {
           {{ message }}
         </p>
         <UButton
-          v-if="!templates.length && !busy"
+          v-if="hasImportContext && message && !ready && !busy"
           label="Reload templates"
           @click="loadTemplates"
         />
-        <NuxtLink
-          v-if="scoped || requestedDataset === 'units'"
-          :to="returnTo"
-          class="inline-block font-medium text-primary underline"
-        >
-          Back to Academic Structure
+        <NuxtLink :to="returnTo" class="inline-block font-medium text-primary underline">
+          {{ register ? `Back to ${register.label}` : "Back to Academic Structure" }}
         </NuxtLink>
-        <p v-if="templates.length && (scoped ? !current : !available.length)">
-          {{
-            scoped
-              ? "This import dataset is unavailable for your staff role."
-              : "Your staff role has no catalogue creation permissions."
-          }}
+        <p v-if="templates.length && !current">
+          This import dataset is unavailable for your staff role.
         </p>
-        <section
-          v-if="available.length && (!scoped || target)"
-          class="space-y-4 rounded-lg border border-default p-4"
-        >
+        <section v-if="ready" class="space-y-4 rounded-lg border border-default p-4">
           <h2 class="text-lg font-semibold">1. Prepare the file</h2>
           <div v-if="target" class="rounded-md bg-elevated p-3 text-sm">
             <p class="font-semibold text-highlighted">{{ current?.label }} · {{ target.label }}</p>
@@ -238,22 +252,13 @@ async function run(mode: "PREVIEW" | "APPLY") {
               </template>
             </p>
           </div>
-          <label v-else class="block"
-            >Dataset
-            <select
-              v-model="selectedPath"
-              :disabled="busy"
-              class="ml-2 rounded border border-default bg-default p-2"
-              @change="reset"
-            >
-              <option v-for="t in available" :key="t.path" :value="t.path">{{ t.label }}</option>
-            </select></label
-          >
+          <p v-else-if="rootImport" class="text-sm text-muted">
+            Leave <code>parentCode</code> blank for every top-level academic unit.
+          </p>
           <div v-if="current" class="space-y-3">
             <p>
               Download a template and fill in your records. Keep the header and column order. Use
-              one worksheet, up to 500 data rows and 512 KiB. Use values only. Enter parent units
-              before their children.
+              one worksheet, up to 500 data rows and 512 KiB. Use values only.
             </p>
             <div class="flex flex-wrap gap-4">
               <a
@@ -272,7 +277,6 @@ async function run(mode: "PREVIEW" | "APPLY") {
             <label class="block"
               >Catalogue file
               <input
-                :key="selectedPath"
                 type="file"
                 accept=".csv,.xlsx"
                 :disabled="busy"

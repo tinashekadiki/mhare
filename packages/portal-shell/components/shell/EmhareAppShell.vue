@@ -105,13 +105,19 @@ const breadcrumbs = computed(() => {
   if (!segments.length) {
     return [{ label: "Home", to: "/" }];
   }
-  return segments.map((segment, index) => ({
-    label: segment
-      .split("-")
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" "),
-    to: `/${segments.slice(0, index + 1).join("/")}`,
-  }));
+  const currentLabel = route.meta?.breadcrumbLabel;
+  return segments.map((segment, index) => {
+    if (index === segments.length - 1 && typeof currentLabel === "string") {
+      return { label: currentLabel };
+    }
+    return {
+      label: segment
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" "),
+      to: `/${segments.slice(0, index + 1).join("/")}`,
+    };
+  });
 });
 
 const searchableItems = computed(() =>

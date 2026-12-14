@@ -341,12 +341,12 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 
 ### Bulk entry for college setup
 
-Open **Staff → Academic Setup → Catalogue imports** to enter new academic records from Excel or UTF-8 CSV. For illustrated instructions, download links for all eight templates, worked examples and common validation errors, see the [College setup and academic catalogue imports guide on shared TEST](https://events.uz.ac.zw/mhare/staff/college-setup-guide/guide.html).
+Use the import action on the destination register under **Staff → Academic Setup** to enter new academic records from Excel or UTF-8 CSV. For illustrated instructions, download links for all eight templates, worked examples and common validation errors, see the [College setup and academic catalogue imports guide on shared TEST](https://events.uz.ac.zw/mhare/staff/college-setup-guide/guide.html).
 
-1. Define the institution's hierarchy levels. Create the named academic units from the top down. A college is an academic unit at the configured level. The legal institution profile is maintained under **Core Identity**.
-2. Create programme levels and types. Import Modules and programmes using their owning leaf unit codes. Use the existing catalogue forms when correcting a record.
+1. Define the institution's hierarchy levels. Import top-level units from the academic unit tree, then open each parent to import its child units. A college is an academic unit at the configured level. The legal institution profile is maintained under **Core Identity**.
+2. Create programme levels and types. Open the owning department or other eligible leaf unit to import its Modules and programmes. Use the existing catalogue forms when correcting a record.
 3. Activate Modules intended for use. Create a draft programme version and attach its curriculum Modules. Review and approve the curriculum and activate the programme through the normal workflows.
-4. For each file, select the matching dataset, download the template and replace the sample rows. Select **Preview file** and review the count and sample. Select **Import records** and confirm. Look up an imported code in the catalogue before moving to the next dataset. A validation failure identifies the row and saves no part of the file. If the connection drops during confirmation, check the catalogue before retrying.
+4. For each file, download the template from the destination and complete it using that destination’s codes. Select **Preview file** and review the count and sample. Select **Import records** and confirm. Look up an imported code in the catalogue before moving to the next dataset. A validation failure identifies the row and saves no part of the file. If the connection drops during confirmation, check the catalogue before retrying.
 
 Each dataset requires its existing create permission. Preparing the catalogue does not publish an admissions intake or register students. Complete intake, admissions and finance setup separately as described below.
 

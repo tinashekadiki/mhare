@@ -65,7 +65,27 @@ describe("Academic catalogue imports", () => {
     }))
       vi.stubGlobal(name, val);
   });
-  it("shows only permitted formats, previews a file and confirms the same digest", async () => {
+  it("keeps direct visits from opening a universal importer", async () => {
+    request.mockResolvedValue(templates);
+    const w = render();
+    await flushPromises();
+    expect(w.find("select").exists()).toBe(false);
+    expect(w.find("input").exists()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(w.text()).toContain("Open the register");
+  });
+
+  it("requires a parent or owner for departmental datasets", async () => {
+    routeQuery = { dataset: "modules" };
+    request.mockResolvedValue(templates);
+    const w = render();
+    await flushPromises();
+    expect(w.find("input").exists()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("previews and applies a top-level unit file with the same root scope and digest", async () => {
+    routeQuery = { dataset: "units", root: "1" };
     request
       .mockResolvedValueOnce(templates)
       .mockResolvedValueOnce(preview)
@@ -82,6 +102,7 @@ describe("Academic catalogue imports", () => {
     expect(w.text()).toContain("No records were saved");
     expect(w.text()).toContain("Alpha");
     expect(request.mock.calls[1]?.[1]?.body.get("mode")).toBe("PREVIEW");
+    expect(request.mock.calls[1]?.[1]?.body.get("rootOnly")).toBe("true");
     confirmAction.mockResolvedValueOnce(false);
     await button(w, "Import records").trigger("click");
     await flushPromises();
@@ -91,6 +112,7 @@ describe("Academic catalogue imports", () => {
     await flushPromises();
     expect(w.text()).toContain("Import complete");
     expect(request.mock.calls[2]?.[1]?.body.get("expectedDigest")).toBe("123");
+    expect(request.mock.calls[2]?.[1]?.body.get("rootOnly")).toBe("true");
     expect(w.findAll("button").some((b) => b.text() === "Import records")).toBe(false);
   });
   it("keeps a scoped import on the requested dataset and sends the same scope to preview and apply", async () => {
@@ -117,7 +139,8 @@ describe("Academic catalogue imports", () => {
     expect(request.mock.calls[3]?.[1]?.body.get("scopeId")).toBe("computing");
     expect(request.mock.calls[3]?.[1]?.body.get("expectedDigest")).toBe("123");
   });
-  it("clears stale previews after a changed dataset, file or failed validation", async () => {
+  it("clears stale previews after a changed file or failed validation", async () => {
+    routeQuery = { dataset: "units", root: "1" };
     request
       .mockResolvedValueOnce(templates)
       .mockResolvedValueOnce(preview)
@@ -127,9 +150,8 @@ describe("Academic catalogue imports", () => {
     await file(w);
     await button(w, "Preview file").trigger("click");
     await flushPromises();
-    await w.get("select").setValue("modules");
-    expect(w.text()).not.toContain("Preview complete");
     await file(w);
+    expect(w.text()).not.toContain("Preview complete");
     await button(w, "Preview file").trigger("click");
     await flushPromises();
     expect(w.get("[role=alert]").text()).toContain("unknown owner");
@@ -137,6 +159,7 @@ describe("Academic catalogue imports", () => {
     expect(w.find("[role=alert]").exists()).toBe(false);
   });
   it("recovers from template lookup failure and explains missing permissions", async () => {
+    routeQuery = { dataset: "units", root: "1" };
     request
       .mockRejectedValueOnce(new Error("Service unavailable"))
       .mockResolvedValueOnce(templates);
@@ -146,7 +169,7 @@ describe("Academic catalogue imports", () => {
     expect(w.text()).toContain("Service unavailable");
     await button(w, "Reload templates").trigger("click");
     await flushPromises();
-    expect(w.text()).toContain("no catalogue creation permissions");
+    expect(w.text()).toContain("unavailable for your staff role");
     expect(w.find("input").exists()).toBe(false);
   });
 });

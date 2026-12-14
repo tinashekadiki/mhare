@@ -132,6 +132,10 @@ export function operationalContext() {
   vi.stubGlobal("navigateTo", navigateTo);
   vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: (error: Error) => error.message }));
   vi.stubGlobal("useToast", () => ({ add: notify }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: () => true,
+    hasPermissionPrefix: () => true,
+  }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
   vi.stubGlobal("useAcademicPeriodContext", () => ({
     selectedAcademicPeriodId,

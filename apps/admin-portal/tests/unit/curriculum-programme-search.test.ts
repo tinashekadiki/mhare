@@ -57,6 +57,7 @@ describe("Curriculum programme search", () => {
       }),
       ensureOverview: vi.fn(),
     }));
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
     vi.stubGlobal("useEmhareApi", () => ({
       request: vi.fn(async () => []),
       errorMessage: vi.fn(),

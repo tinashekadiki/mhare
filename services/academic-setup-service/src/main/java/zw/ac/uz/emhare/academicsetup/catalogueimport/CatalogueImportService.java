@@ -45,14 +45,33 @@ public class CatalogueImportService {
       Mode mode,
       String expectedDigest,
       UUID scopeId) {
+    return process(dataset, filename, file, mode, expectedDigest, scopeId, false);
+  }
+
+  public Result process(
+      CatalogueDataset dataset,
+      String filename,
+      byte[] file,
+      Mode mode,
+      String expectedDigest,
+      UUID scopeId,
+      boolean rootOnly) {
+    if (rootOnly && (dataset != CatalogueDataset.UNITS || scopeId != null)) {
+      throw new IllegalArgumentException(
+          "Select either top-level academic units or a specific parent.");
+    }
     var rows = CatalogueFileReader.read(filename, file, dataset.template.columns());
-    String digest = digest(dataset, file, scopeId);
+    String digest = digest(dataset, file, scopeId, rootOnly);
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
       throw new IllegalArgumentException("Preview this file and dataset again before importing.");
     return transactions.execute(
         status -> {
           for (var row : rows) {
             try {
+              if (rootOnly && row.optional("parentCode") != null) {
+                throw new IllegalArgumentException(
+                    "parentCode must be blank for top-level academic units.");
+              }
               writer.create(dataset, row, scopeId);
             } catch (IllegalArgumentException | IllegalStateException e) {
               throw new IllegalArgumentException("Row " + row.number() + ": " + e.getMessage(), e);
@@ -67,12 +86,12 @@ public class CatalogueImportService {
         });
   }
 
-  private static String digest(CatalogueDataset dataset, byte[] bytes, UUID scopeId) {
-    var prefix =
-        (scopeId == null
-                ? dataset.name() + "\n"
-                : "SCOPED\n" + dataset.name() + "\n" + scopeId + "\n")
-            .getBytes(StandardCharsets.UTF_8);
+  private static String digest(
+      CatalogueDataset dataset, byte[] bytes, UUID scopeId, boolean rootOnly) {
+    String prefixText = dataset.name() + "\n";
+    if (rootOnly) prefixText = "ROOT\n" + prefixText;
+    else if (scopeId != null) prefixText = "SCOPED\n" + prefixText + scopeId + "\n";
+    var prefix = prefixText.getBytes(StandardCharsets.UTF_8);
     var input = Arrays.copyOf(prefix, prefix.length + bytes.length);
     System.arraycopy(bytes, 0, input, prefix.length, bytes.length);
     return HexFormat.of().formatHex(org.apache.commons.codec.digest.DigestUtils.sha256(input));

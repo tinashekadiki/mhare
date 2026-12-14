@@ -187,8 +187,11 @@ const datasetTabs = computed(() => [
 
 onMounted(async () => {
   try {
-    await academicSetup.ensureOverview();
     const query = new URLSearchParams(window.location.search);
+    const tab = query.get("tab");
+    if (tab === "types" || tab === "levels") activeDataset.value = tab;
+    if (query.get("refresh") === "1") await academicSetup.loadOverview();
+    else await academicSetup.ensureOverview();
     requestedUnitId.value = query.get("unitId") ?? "";
     const editId = query.get("edit");
     const existing = programmes.value.find((programme) => programme.id === editId);
@@ -542,6 +545,32 @@ bindCompactAction(
             :items="datasetTabs"
             value-key="value"
             class="min-w-0 flex-1"
+          />
+          <UButton
+            v-if="activeDataset !== 'programmes'"
+            :label="
+              activeDataset === 'levels' ? 'Import programme levels' : 'Import programme types'
+            "
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="outline"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: {
+                dataset: activeDataset === 'levels' ? 'programme-levels' : 'programme-types',
+              },
+            }"
+          />
+          <UButton
+            v-else-if="selectedOwner && leafUnits.some(({ value }) => value === selectedOwner?.id)"
+            label="Import programmes"
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="outline"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: { dataset: 'programmes', unitId: selectedOwner.id },
+            }"
           />
           <UButton
             v-if="activeDataset === 'programmes'"

@@ -261,6 +261,17 @@ function statusTone(status: string) {
             :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
           />
           <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
+          <UButton
+            v-if="leafUnits.some(({ value }) => value === selectedOwner?.id)"
+            label="Import Modules"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-upload"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: { dataset: 'modules', unitId: selectedOwner.id },
+            }"
+          />
         </div>
 
         <div class="grid gap-3 sm:grid-cols-3">

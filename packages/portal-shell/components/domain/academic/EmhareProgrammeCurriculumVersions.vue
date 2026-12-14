@@ -13,6 +13,7 @@ const props = defineProps<{
   showDrafts?: boolean;
 }>();
 const api = useEmhareApi();
+const { hasPermission } = useEmhareAuth();
 const { studyPeriodLabel } = useProgrammeStudyPeriod();
 
 const versionTabs = [
@@ -116,6 +117,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
   >
     <template #actions>
       <UButton
+        v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
         label="Import versions"
         icon="i-lucide-upload"
         color="neutral"
@@ -126,6 +128,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
         }"
       />
       <UButton
+        v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
         label="New version"
         icon="i-lucide-plus"
         :to="{
@@ -225,7 +228,10 @@ watch(selectedVersion, async (version, _, onCleanup) => {
     <template #footer>
       <div class="flex min-w-0 flex-wrap gap-2">
         <UButton
-          v-if="selectedVersion?.status === 'DRAFT'"
+          v-if="
+            selectedVersion?.status === 'DRAFT' &&
+            hasPermission('ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE')
+          "
           label="Import curriculum Modules"
           icon="i-lucide-upload"
           color="neutral"

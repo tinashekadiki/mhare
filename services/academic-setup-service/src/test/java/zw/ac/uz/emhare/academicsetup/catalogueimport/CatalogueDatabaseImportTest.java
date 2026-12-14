@@ -139,7 +139,7 @@ class CatalogueDatabaseImportTest {
       throws IOException {
     return switch (dataset) {
       case UNIT_TYPES -> controller.unitTypes(file, mode, digest);
-      case UNITS -> controller.units(file, mode, digest, scopeId);
+      case UNITS -> controller.units(file, mode, digest, scopeId, false);
       case PROGRAMME_LEVELS -> controller.programmeLevels(file, mode, digest);
       case PROGRAMME_TYPES -> controller.programmeTypes(file, mode, digest);
       case MODULES -> controller.modules(file, mode, digest, scopeId);

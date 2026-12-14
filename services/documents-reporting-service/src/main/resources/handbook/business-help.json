@@ -171,7 +171,7 @@
         "title": "Import a catalogue from Excel or CSV",
         "path": "/operations/catalogue-imports",
         "steps": [
-          "Choose the dataset and download its own template. Create referenced parents or codes first.",
+          "Open the destination register and download its import template. Create its referenced parents or codes first.",
           "Upload the completed file, preview the rows, resolve every validation error and preview again. Import the validated file once."
         ],
         "outcome": "The import result and destination register show the expected codes."

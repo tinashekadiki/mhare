@@ -15,7 +15,7 @@
         Build the academic unit tree, register Modules and programmes, and assemble a curriculum
         that can be approved for use.
       </p>
-      <a href="../operations/catalogue-imports/">Open Catalogue imports</a>
+      <a href="../operations/academic-structure/">Open Academic Structure</a>
     </header>
     <main>
       <nav aria-label="Contents" id="contents">
@@ -40,10 +40,8 @@
         </figure>
         <p>
           To enter records individually, use <strong>Create unit type</strong> and
-          <strong>Create academic unit</strong>. To enter multiple records, use
-          <a href="../operations/catalogue-imports/">Catalogue imports</a>. Each dataset needs the
-          same create permission as its individual form. If a dataset is missing, ask an access
-          administrator to check your role.
+          <strong>Create academic unit</strong>. To enter multiple records, use the import action
+          in the destination register. Each import uses the create permission for that record type.
         </p>
         <p>
           The legal institution name, crest and registrar are in
@@ -56,7 +54,7 @@
         <small>02 · Files and dependencies</small>
         <h2>Prepare one file per dataset</h2>
         <p>
-          Choose a dataset in the import screen and download its CSV or Excel template. The links
+          Open the destination’s import action and download its CSV or Excel template. The links
           below open the same Excel examples. Replace all sample rows with your own records.
           Existing reference records may be used by code without importing them again.
         </p>
@@ -72,9 +70,9 @@
           <li>
             <a href="../academic-import-templates/units.xlsx">Academic units · Excel template</a>
             <p>
-              Add the named college first, followed by its children. Use the parent’s code in
-              parentCode. Only the top level may have a blank parent. Legacy mapping columns may be
-              blank.
+              Import top-level units with blank parentCode values. Then open each existing parent
+              and import its direct children using that parent’s code. Legacy mapping columns may
+              be blank.
             </p>
           </li>
           <li>
@@ -143,8 +141,9 @@
         <h2>Preview, import and verify</h2>
         <ol>
           <li>
-            Open <strong>Academic Setup → Catalogue imports</strong>, select the dataset and choose
-            your file.
+            Open the destination in <strong>Academic Setup</strong> and select its import action.
+            Open a faculty for child units, an eligible department for Modules or programmes,
+            a programme for versions, or a draft curriculum version for curriculum Modules.
           </li>
           <li>
             Select <strong>Preview file</strong>. The service validates every row against existing

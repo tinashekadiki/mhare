@@ -29,6 +29,10 @@ describe("Academic structure hierarchy-level editing", () => {
   const errorMessage = vi.fn(() => "The hierarchy level changed elsewhere.");
 
   beforeEach(() => {
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: () => true,
+      hasPermissionPrefix: () => true,
+    }));
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
     vi.clearAllMocks();
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage }));

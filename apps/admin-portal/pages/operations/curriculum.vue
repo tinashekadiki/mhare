@@ -11,6 +11,7 @@ definePageMeta({ layout: "dashboard" });
 
 const route = useRoute();
 const api = useEmhareApi();
+const { hasPermission } = useEmhareAuth();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const {
@@ -554,6 +555,7 @@ bindCompactAction(
               }"
             />
             <UButton
+              v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
               label="Import versions"
               icon="i-lucide-upload"
               color="neutral"
@@ -621,7 +623,10 @@ bindCompactAction(
               </div>
               <div class="flex flex-wrap gap-2">
                 <UButton
-                  v-if="selectedVersion.status === 'DRAFT'"
+                  v-if="
+                    selectedVersion.status === 'DRAFT' &&
+                    hasPermission('ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE')
+                  "
                   label="Import curriculum Modules"
                   icon="i-lucide-upload"
                   color="neutral"

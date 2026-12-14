@@ -11,6 +11,7 @@ definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
 const toast = useToast();
+const { hasPermission, hasPermissionPrefix } = useEmhareAuth();
 const { showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 const unitTypeModalOpen = ref(false);
@@ -146,6 +147,7 @@ const childUnitType = computed(() => {
 });
 const canCreateChild = computed(() =>
   Boolean(
+    hasPermission("ACADEMIC_SETUP_UNIT_CREATE") &&
     openedUnit.value?.status === "ACTIVE" &&
     childUnitType.value &&
     !ownedProgrammes.value.length &&
@@ -185,6 +187,7 @@ const datasets = computed(() => [
 onMounted(async () => {
   try {
     const query = new URLSearchParams(window.location.search);
+    if (query.get("tab") === "unit-types") activeDataset.value = "unit-types";
     if (query.get("refresh") === "1") await academicSetup.loadOverview();
     else await academicSetup.ensureOverview();
     const unit = academicUnits.value.find(({ id }) => id === query.get("unitId"));
@@ -505,6 +508,7 @@ bindCompactAction(
           >
             <template v-if="canOwnCatalogue" #actions>
               <UButton
+                v-if="hasPermissionPrefix('ACADEMIC_SETUP_PROGRAMME_')"
                 label="Programme catalogue"
                 icon="i-lucide-graduation-cap"
                 color="neutral"
@@ -512,6 +516,7 @@ bindCompactAction(
                 :to="{ path: '/operations/programmes', query: { unitId: openedUnit.id } }"
               />
               <UButton
+                v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_CREATE')"
                 label="Import programmes"
                 icon="i-lucide-upload"
                 color="neutral"
@@ -522,6 +527,7 @@ bindCompactAction(
                 }"
               />
               <UButton
+                v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_CREATE')"
                 label="New programme"
                 icon="i-lucide-plus"
                 :to="{
@@ -567,6 +573,7 @@ bindCompactAction(
           >
             <template v-if="canOwnCatalogue" #actions>
               <UButton
+                v-if="hasPermissionPrefix('ACADEMIC_SETUP_MODULE_')"
                 label="Module catalogue"
                 icon="i-lucide-book-open"
                 color="neutral"
@@ -574,6 +581,7 @@ bindCompactAction(
                 :to="{ path: '/operations/modules', query: { unitId: openedUnit.id } }"
               />
               <UButton
+                v-if="hasPermission('ACADEMIC_SETUP_MODULE_CREATE')"
                 label="Import Modules"
                 icon="i-lucide-upload"
                 color="neutral"
@@ -584,6 +592,7 @@ bindCompactAction(
                 }"
               />
               <UButton
+                v-if="hasPermission('ACADEMIC_SETUP_MODULE_CREATE')"
                 label="New Module"
                 icon="i-lucide-plus"
                 :to="{
@@ -607,6 +616,7 @@ bindCompactAction(
               <template #actions-cell="{ row }">
                 <UButton
                   label="Open"
+                  v-if="hasPermission('ACADEMIC_SETUP_MODULE_UPDATE')"
                   :aria-label="`Open ${row.original.name}`"
                   icon="i-lucide-arrow-right"
                   variant="ghost"
@@ -636,14 +646,16 @@ bindCompactAction(
         >
           <template #actions>
             <UButton
-              v-if="!openedUnit || canCreateChild"
-              :label="openedUnit ? 'Import child units' : 'Import academic units'"
+              v-if="(!openedUnit && hasPermission('ACADEMIC_SETUP_UNIT_CREATE')) || canCreateChild"
+              :label="openedUnit ? 'Import child units' : 'Import top-level academic units'"
               icon="i-lucide-upload"
               color="neutral"
               variant="outline"
               :to="{
                 path: '/operations/catalogue-imports',
-                query: { dataset: 'units', unitId: openedUnit?.id },
+                query: openedUnit
+                  ? { dataset: 'units', unitId: openedUnit.id }
+                  : { dataset: 'units', root: '1' },
               }"
             />
             <UButton
@@ -653,7 +665,7 @@ bindCompactAction(
               @click="openAcademicUnitCreation"
             />
             <EmhareGuidedActionButton
-              v-if="!openedUnit"
+              v-if="!openedUnit && hasPermission('ACADEMIC_SETUP_UNIT_CREATE')"
               label="Create academic unit"
               icon="i-lucide-plus"
               color="primary"
@@ -703,6 +715,7 @@ bindCompactAction(
                     @click="openUnit(row.original.id)"
                   />
                   <UButton
+                    v-if="hasPermission('ACADEMIC_SETUP_UNIT_UPDATE')"
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"
@@ -732,6 +745,15 @@ bindCompactAction(
         >
           <template #actions>
             <UButton
+              v-if="hasPermission('ACADEMIC_SETUP_UNIT_TYPE_CREATE')"
+              label="Import hierarchy levels"
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="outline"
+              :to="{ path: '/operations/catalogue-imports', query: { dataset: 'unit-types' } }"
+            />
+            <UButton
+              v-if="hasPermission('ACADEMIC_SETUP_UNIT_TYPE_CREATE')"
               label="Create unit type"
               icon="i-lucide-plus"
               color="primary"
@@ -760,6 +782,7 @@ bindCompactAction(
               <template #actions-cell="{ row }">
                 <div class="flex justify-end">
                   <UButton
+                    v-if="hasPermission('ACADEMIC_SETUP_UNIT_TYPE_UPDATE')"
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"

@@ -31,15 +31,10 @@ test("imports a catalogue file with a real staff login and verifies the saved re
     const officer = await kit.createUser("catalogue", "system-admin");
     const api = await kit.apiFor(officer);
     try {
-      await page.goto(admin + "/operations/catalogue-imports");
+      await page.goto(admin + "/operations/programmes?tab=types");
       await page.locator("#username").fill(officer.username);
       await page.locator("#password").fill(uatPassword);
       await page.locator("#kc-login").click();
-      const menu = page.getByRole("link", { name: "Catalogue imports", exact: true });
-      const heading = page.getByRole("heading", {
-        name: "Academic catalogue imports",
-        exact: true,
-      });
       // A fresh staff login can return to the dashboard, on desktop or in the collapsed mobile layout.
       await page.waitForURL(admin + "/**");
       await expect
@@ -50,12 +45,12 @@ test("imports a catalogue file with a real staff login and verifies the saved re
             ),
         )
         .toBeTruthy();
-      if (!(await heading.isVisible())) {
-        if (await menu.isVisible()) await menu.click();
-        else await page.goto(admin + "/operations/catalogue-imports");
-      }
-      await expect(heading).toBeVisible();
-      await page.getByLabel("Dataset").selectOption("programme-types");
+      await page.goto(admin + "/operations/programmes?tab=types");
+      await page.getByRole("link", { name: "Import programme types", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Import programme types", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Dataset")).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Download Excel template" })).toHaveAttribute(
         "href",
         /programme-types\.xlsx$/,

@@ -151,7 +151,15 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
     permissionPrefixes: ["ACADEMIC_SETUP_", "ACADEMIC_REGISTRATION_RULE_"],
   },
   "/operations/catalogue-imports": { permissions: catalogueImportPermissions },
-  "/operations/academic-structure": { permissionPrefixes: ["ACADEMIC_SETUP_UNIT_"] },
+  "/operations/academic-structure": {
+    permissionPrefixes: ["ACADEMIC_SETUP_UNIT_"],
+    permissions: [
+      "ACADEMIC_SETUP_MODULE_CREATE",
+      "ACADEMIC_SETUP_PROGRAMME_CREATE",
+      "ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
+      "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+    ],
+  },
   "/operations/academic-calendar": {
     permissionPrefixes: [
       "ACADEMIC_SETUP_YEAR_",
@@ -161,7 +169,9 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   },
   "/operations/programmes": { permissionPrefixes: ["ACADEMIC_SETUP_PROGRAMME_"] },
   "/operations/modules": { permissionPrefixes: ["ACADEMIC_SETUP_MODULE_"] },
-  "/operations/curriculum": { permissionPrefixes: ["ACADEMIC_SETUP_CURRICULUM_MODULE_"] },
+  "/operations/curriculum": {
+    permissionPrefixes: ["ACADEMIC_SETUP_CURRICULUM_MODULE_", "ACADEMIC_SETUP_PROGRAMME_VERSION_"],
+  },
   "/operations/academic-registration-rules": {
     permissionPrefixes: ["ACADEMIC_REGISTRATION_RULE_"],
   },
