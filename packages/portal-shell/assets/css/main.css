@@ -1,7 +1,15 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+/* Author: Tinashe K */
 @theme static {
+  --color-emhare-navy: #082f66;
+  --color-emhare-canvas: #f4f7fb;
+  --color-emhare-border: #dce4ef;
+  --color-emhare-ink: #10213d;
+  --color-emhare-icon: #eaf0fb;
+  --shadow-emhare-panel: 0 2px 10px rgb(15 35 70 / 0.055);
+
   --color-uzazure-50: #f0f2f6;
   --color-uzazure-100: #dee2ec;
   --color-uzazure-200: #b8c0d6;
@@ -51,6 +59,22 @@
   --color-uzgold-950: #392006;
 }
 
+@utility emhare-panel {
+  border: 1px solid var(--color-emhare-border);
+  border-radius: var(--radius-xl);
+  background-color: var(--ui-bg);
+  box-shadow: var(--shadow-emhare-panel);
+}
+
+@utility emhare-icon-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-emhare-icon);
+  color: var(--ui-color-primary-700);
+}
+
 html,
 body,
 #__nuxt {
@@ -59,7 +83,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--ui-bg);
+  background: var(--color-emhare-canvas);
   color: var(--ui-text);
 }
 

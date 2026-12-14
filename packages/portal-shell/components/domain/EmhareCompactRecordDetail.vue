@@ -61,9 +61,7 @@ function selectTab(value: string | number) {
         icon="i-lucide-arrow-left"
       />
     </nav>
-    <header
-      class="rounded-lg border border-default border-t-2 border-t-uzorange-500 bg-default p-3"
-    >
+    <header class="emhare-panel border-t-2 border-t-uzorange-500 p-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0 flex-1 basis-64">
           <h1 class="text-xl font-semibold text-highlighted">{{ props.title }}</h1>
@@ -92,7 +90,7 @@ function selectTab(value: string | number) {
           <section
             v-if="displayedFacts.length"
             aria-label="Record information"
-            class="rounded-lg border border-default bg-default p-3"
+            class="emhare-panel p-3"
           >
             <h2 class="mb-2 text-sm font-semibold text-highlighted">Record information</h2>
             <dl class="grid grid-cols-2 gap-x-4 gap-y-2 lg:grid-cols-4">

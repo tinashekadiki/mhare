@@ -390,8 +390,16 @@ function selectPeriod(period: EmhareAcademicPeriod) {
 </script>
 
 <template>
-  <UDashboardGroup>
-    <UDashboardSidebar collapsible resizable>
+  <UDashboardGroup class="bg-emhare-canvas">
+    <UDashboardSidebar
+      collapsible
+      resizable
+      :ui="{
+        root: 'border-emhare-border bg-default',
+        header: 'border-b border-emhare-border',
+        content: 'bg-default',
+      }"
+    >
       <template #header="{ collapsed }">
         <EmhareProductBrand
           class="min-h-14 px-2"
@@ -408,6 +416,7 @@ function selectPeriod(period: EmhareAcademicPeriod) {
             :items="navigationItems"
             :model-value="expandedNavigationGroups"
             :tooltip="collapsed"
+            :ui="{ linkLabel: 'overflow-visible text-clip whitespace-normal leading-snug' }"
             orientation="vertical"
             @update:model-value="rememberNavigationGroups"
           />
@@ -428,11 +437,15 @@ function selectPeriod(period: EmhareAcademicPeriod) {
     </UDashboardSidebar>
 
     <div class="relative flex min-w-0 flex-1 flex-col">
-      <header class="sticky top-0 z-20 border-b border-muted bg-default/95 backdrop-blur">
+      <header class="sticky top-0 z-20 border-b border-emhare-border bg-default/95 backdrop-blur">
         <div class="flex min-h-14 flex-wrap items-center gap-2 px-4">
           <UDashboardSidebarToggle class="lg:hidden" />
           <UDashboardSidebarCollapse class="hidden lg:inline-flex" />
-          <UBreadcrumb :items="breadcrumbs" class="min-w-0 flex-1" />
+          <UBreadcrumb
+            :items="breadcrumbs"
+            :ui="{ item: 'hidden last:flex sm:flex', separator: 'hidden sm:flex' }"
+            class="min-w-0 flex-1"
+          />
 
           <UBadge
             :color="resolvedEnvironment.tone ?? 'neutral'"
@@ -453,19 +466,28 @@ function selectPeriod(period: EmhareAcademicPeriod) {
               color="neutral"
               variant="ghost"
               aria-label="Academic period switcher"
+              :ui="{ label: 'hidden sm:inline' }"
             />
           </UDropdownMenu>
 
           <UButton
             icon="i-lucide-search"
             label="Search"
+            aria-label="Search"
+            :ui="{ label: 'hidden sm:inline' }"
             color="neutral"
             variant="ghost"
             @click="searchOpen = true"
           />
 
           <UDropdownMenu :items="quickActionItems">
-            <UButton icon="i-lucide-plus" label="Quick actions" color="primary" />
+            <UButton
+              icon="i-lucide-plus"
+              label="Quick actions"
+              aria-label="Quick actions"
+              :ui="{ label: 'hidden sm:inline' }"
+              color="primary"
+            />
           </UDropdownMenu>
 
           <UDropdownMenu :items="notificationItems">
@@ -480,7 +502,7 @@ function selectPeriod(period: EmhareAcademicPeriod) {
         </div>
       </header>
 
-      <div class="relative flex min-h-0 flex-1">
+      <div data-emhare-workspace class="relative flex min-h-0 flex-1 bg-emhare-canvas">
         <div id="emhare-route-content" class="contents">
           <slot />
         </div>

@@ -7,10 +7,10 @@ defineEmits<{
 </script>
 
 <template>
-  <main class="bg-white text-slate-900">
+  <main class="bg-emhare-canvas text-emhare-ink">
     <section
       id="admissions"
-      class="border-b border-slate-200 bg-uzorange-50"
+      class="border-b border-emhare-border"
       aria-labelledby="admissions-heading"
     >
       <div
@@ -29,7 +29,7 @@ defineEmits<{
           <button
             type="button"
             data-testid="create-applicant-account"
-            class="mt-7 inline-flex min-h-12 items-center justify-center gap-5 rounded-sm bg-uzazure-700 px-6 py-3 text-sm font-bold text-white hover:bg-uzazure-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-700"
+            class="mt-7 inline-flex min-h-12 items-center justify-center gap-5 rounded-lg bg-uzazure-700 px-6 py-3 text-sm font-bold text-white hover:bg-uzazure-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-700"
             @click="$emit('create-account')"
           >
             Create account <UIcon name="i-lucide-arrow-right" class="size-4" />
@@ -37,7 +37,7 @@ defineEmits<{
         </div>
 
         <aside
-          class="border-t-4 border-uzorange-500 bg-uzazure-800 p-6 text-white sm:p-8"
+          class="rounded-xl border-t-4 border-uzorange-500 bg-emhare-navy p-6 text-white shadow-emhare-panel sm:p-8"
           aria-labelledby="returning-applicant-heading"
         >
           <h2 id="returning-applicant-heading" class="font-serif text-3xl leading-tight">
@@ -63,7 +63,7 @@ defineEmits<{
           <button
             type="button"
             data-testid="applicant-sign-in"
-            class="mt-7 flex min-h-12 w-full items-center justify-between gap-3 rounded-sm bg-white px-4 py-3 text-sm font-bold text-uzazure-800 hover:bg-uzorange-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            class="mt-7 flex min-h-12 w-full items-center justify-between gap-3 rounded-lg bg-white px-4 py-3 text-sm font-bold text-uzazure-800 hover:bg-uzorange-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             @click="$emit('sign-in')"
           >
             Sign in <UIcon name="i-lucide-arrow-right" class="size-4" />
@@ -124,7 +124,7 @@ defineEmits<{
 
       <section
         id="before-you-apply"
-        class="self-start border border-slate-200 bg-slate-50 p-6 sm:p-7"
+        class="emhare-panel self-start p-6 sm:p-7"
         aria-labelledby="preparation-heading"
       >
         <h2 id="preparation-heading" class="font-serif text-3xl text-uzazure-800">

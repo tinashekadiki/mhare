@@ -189,8 +189,8 @@ describe("applicant home authenticated workspace", () => {
     const starts = wrapper
       .findAll("button")
       .filter((button) => button.text() === "Start application");
-    expect(starts).toHaveLength(2);
-    expect(starts.every((button) => button.attributes("to") === "/applications/new")).toBe(true);
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.attributes("to")).toBe("/applications/new");
     applications = [applicationFixture()];
     await refresh();
     expect(wrapper.text()).toContain("APP-001");

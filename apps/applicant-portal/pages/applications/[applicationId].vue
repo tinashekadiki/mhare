@@ -2164,7 +2164,7 @@ function formatStatus(value: string) {
 </script>
 
 <template>
-  <div class="applicant-workspace min-h-screen bg-muted/30">
+  <div class="applicant-workspace min-h-screen bg-emhare-canvas">
     <EmhareTopNav
       :breadcrumbs="[
         { label: 'Applications', to: '/' },
@@ -2273,10 +2273,7 @@ function formatStatus(value: string) {
           />
         </aside>
 
-        <section
-          id="application-section-editor"
-          class="min-w-0 overflow-hidden rounded-lg border border-default bg-default"
-        >
+        <section id="application-section-editor" class="emhare-panel min-w-0 overflow-hidden">
           <div
             class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-5 sm:px-8"
           >

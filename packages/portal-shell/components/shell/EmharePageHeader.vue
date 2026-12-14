@@ -1,18 +1,22 @@
 <script setup lang="ts">
 defineProps<{
-  title: string
-  description?: string
-  badge?: string
-  icon?: string
-}>()
+  title: string;
+  description?: string;
+  badge?: string;
+  icon?: string;
+}>();
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 border-b border-muted px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+  <div
+    class="emhare-panel flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+  >
     <div class="min-w-0">
       <div class="flex items-center gap-2">
-        <UIcon v-if="icon" :name="icon" class="size-5 text-primary" />
-        <h1 class="truncate text-xl font-semibold text-highlighted">
+        <span v-if="icon" class="emhare-icon-tile size-9">
+          <UIcon :name="icon" class="size-5" />
+        </span>
+        <h1 class="min-w-0 text-xl font-semibold text-emhare-ink">
           {{ title }}
         </h1>
         <UBadge v-if="badge" color="primary" variant="soft" :label="badge" />
@@ -26,4 +30,3 @@ defineProps<{
     </div>
   </div>
 </template>
-

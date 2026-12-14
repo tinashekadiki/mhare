@@ -703,9 +703,9 @@ function formatDate(value?: string | null) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-default">
+  <div class="min-h-screen bg-emhare-canvas">
     <div id="emhare-route-content" class="contents">
-      <header class="border-b border-muted bg-elevated/70">
+      <header class="border-b border-emhare-border bg-default">
         <UContainer class="flex min-h-16 items-center justify-between gap-4 py-3">
           <EmhareProductBrand label="eMhare Student" description="Academic self-service" />
           <div class="flex items-center gap-3">
@@ -807,8 +807,10 @@ function formatDate(value?: string | null) {
               />
             </div>
 
-            <div class="rounded-md border border-muted bg-elevated/35 p-1">
+            <div class="emhare-panel overflow-x-auto p-1">
               <UTabs
+                class="min-w-max"
+                :ui="{ label: 'whitespace-nowrap', trigger: 'shrink-0' }"
                 v-model="activeSection"
                 :items="sectionItems"
                 :content="false"

@@ -405,6 +405,11 @@ describe("Shared operational dashboard presentation", () => {
     expect(wrapper.text()).toContain("Current position");
     expect(wrapper.text()).toContain("Continue the work");
     expect(wrapper.text()).toContain("Unrated payments");
+    const workload = wrapper.get('[aria-labelledby="module-workload-heading"]');
+    expect(workload.findAll("li")).toHaveLength(financeSnapshot.actions.length);
+    expect(workload.get('[aria-label="Open queue for Unrated payments"]').text()).toBe(
+      "Open queue",
+    );
     expect(wrapper.text()).toContain("Reconciled");
     expect(wrapper.findAll("[style]").map((element) => element.attributes("style"))).toEqual(
       expect.arrayContaining([expect.stringContaining("100%"), expect.stringContaining("0%")]),

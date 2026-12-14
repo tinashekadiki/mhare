@@ -457,7 +457,7 @@ function formatDate(value: string) {
         </button>
       </template>
     </EmharePublicGatewayHeader>
-    <header v-else class="border-b border-muted">
+    <header v-else class="border-b border-emhare-border bg-default">
       <UContainer class="flex h-16 items-center justify-between">
         <EmhareProductBrand label="eMhare" description="Admissions" />
         <div class="flex items-center gap-2">
@@ -493,21 +493,10 @@ function formatDate(value: string) {
     />
 
     <UContainer v-else class="py-8 sm:py-10">
-      <div class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="text-xs font-semibold tracking-wide text-primary uppercase">Welcome back</p>
-          <h1 class="mt-1 text-2xl font-bold tracking-tight text-highlighted sm:text-3xl">
-            {{ auth.displayName.value }}
-          </h1>
-        </div>
-        <UButton
-          v-if="!loadingApplications && applicationListLoaded && !applications.length"
-          icon="i-lucide-plus"
-          label="Start application"
-          color="primary"
-          size="lg"
-          to="/applications/new"
-        />
+      <div class="emhare-panel mb-6 px-4 py-3 sm:px-5">
+        <h1 class="text-2xl font-bold tracking-tight text-emhare-ink">
+          {{ auth.displayName.value }}
+        </h1>
       </div>
 
       <UAlert

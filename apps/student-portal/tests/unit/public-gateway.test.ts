@@ -131,7 +131,7 @@ describe("student public gateway", () => {
     expect(wrapper.get('a[href="/applicant"]').text()).toContain("Applicants");
     expect(wrapper.get('a[href="/student"]').text()).toContain("Students");
     expect(wrapper.get('a[href="/staff"]').text()).toContain("Staff & Faculty");
-    expect(wrapper.find(".bg-uzazure-700").exists()).toBe(true);
+    expect(wrapper.get("#portal-access").classes()).toContain("bg-emhare-navy");
     expect(wrapper.find(".bg-uzorange-500").exists()).toBe(true);
     expect(wrapper.get("#notices .grid.gap-4").classes()).not.toContain("md:grid-cols-2");
     expect(wrapper.get('[data-testid="gateway-slider"]').text()).toContain(

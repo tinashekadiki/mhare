@@ -37,7 +37,7 @@ function formatDate(value: string) {
 <template>
   <a
     :href="route"
-    class="group flex h-full flex-col overflow-hidden border border-slate-200 bg-white shadow-sm transition duration-200 hover:border-uzazure-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-uzazure-600"
+    class="emhare-panel group flex h-full flex-col overflow-hidden transition-colors hover:border-uzazure-300 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-uzazure-600"
     :class="compact ? 'min-h-40' : 'min-h-52'"
   >
     <img

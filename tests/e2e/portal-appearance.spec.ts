@@ -1,0 +1,145 @@
+// Author: Tinashe K
+import { expect, test, type Page } from "@playwright/test";
+import { installStaffSession } from "./support/staff-session-fixture";
+
+const applicantUrl = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+const studentUrl = process.env.STUDENT_PORTAL_URL ?? "http://localhost:3002";
+const dashboardNavy = "rgb(8, 47, 102)";
+const workspaceCanvas = "rgb(244, 247, 251)";
+
+async function installPortalProfile(page: Page, role: string, realmRoles: string[] = [role]) {
+  const profileId = `operations-style-${role}`;
+  await page.route("**/api/**", (route) => route.fulfill({ json: [] }));
+  await installStaffSession(page, profileId, `operations-style-${role}@example.test`);
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: profileId, displayName: `Operations style ${role}` },
+        realmRoles,
+        roleAssignments: [],
+        effectivePermissionCodes: [],
+        operationalAccess: role === "staff",
+      },
+    }),
+  );
+}
+
+test("staff workspaces carry the Operations canvas and register treatment", async ({
+  page,
+}, testInfo) => {
+  await installPortalProfile(page, "staff", ["system-admin"]);
+  await page.route("**/api/academic/overview", (route) =>
+    route.fulfill({ json: { academicPeriods: [], academicYears: [] } }),
+  );
+  await page.route("**/api/admissions/work-items?**", (route) =>
+    route.fulfill({ json: { content: [], totalElements: 0, totalPages: 0 } }),
+  );
+
+  await page.goto("/operations");
+  const pulse = page.getByRole("region", { name: "Institution pulse" });
+  await expect(pulse).toHaveCSS("background-color", dashboardNavy, { timeout: 20_000 });
+  await page.goto("/operations/admissions");
+  const controls = page.getByRole("region", { name: "Admissions controls" });
+  await expect(controls).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator("[data-emhare-workspace]")).toHaveCSS(
+    "background-color",
+    workspaceCanvas,
+  );
+  await expect(page.getByRole("columnheader", { name: "Stage", exact: true })).toBeVisible();
+  await expect(page.getByText("No applicant cases match these filters.")).toBeVisible();
+  await expect(page.getByText("Admissions unavailable", { exact: true })).toHaveCount(0);
+  await expect(controls.getByRole("combobox", { name: "Stage" })).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("staff-register.png") });
+});
+
+test("applicant and student entry pages use the same navy and card surfaces", async ({
+  page,
+}, testInfo) => {
+  await page.route("**/api/communications/public/home", (route) =>
+    route.fulfill({
+      json: {
+        urgentNotices: [],
+        importantLinks: [],
+        featuredCampaign: null,
+        upcomingEvents: [],
+        latestNews: [],
+      },
+    }),
+  );
+  await page.goto(applicantUrl);
+  const continuation = page.getByRole("complementary", { name: "Continue your application" });
+  await expect(continuation).toHaveCSS("background-color", dashboardNavy);
+  await expect(continuation.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Before you apply" })).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+
+  await page.screenshot({ path: testInfo.outputPath("applicant-entry.png") });
+  await page.goto(studentUrl);
+  const gateway = page.getByRole("region", { name: "Choose your portal" });
+  await expect(gateway).toHaveCSS("background-color", dashboardNavy);
+  for (const portal of ["Student", "Applicant", "Staff"]) {
+    await expect(gateway.getByRole("link", { name: new RegExp(portal, "i") })).toBeVisible();
+  }
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+    .toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("student-gateway.png") });
+});
+
+test("signed-in applicant and student workspaces retain their primary actions", async ({
+  page,
+}, testInfo) => {
+  await installPortalProfile(page, "applicant");
+  await page.goto(applicantUrl);
+  await expect(page.getByRole("heading", { name: "Operations style applicant" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole("link", { name: "Start application", exact: true })).toHaveAttribute(
+    "href",
+    "/applications/new",
+  );
+  await expect(page.locator("body")).toHaveCSS("background-color", workspaceCanvas);
+  await page.screenshot({ path: testInfo.outputPath("applicant-workspace.png") });
+
+  const studentPage = await page.context().newPage();
+  await installPortalProfile(studentPage, "student");
+  await studentPage.route("**/api/student-records/me", (route) =>
+    route.fulfill({
+      json: {
+        id: "example-student",
+        studentNumber: "STU-123",
+        firstName: "Sample",
+        lastName: "Student",
+        primaryEmail: "sample@example.test",
+        status: "ACTIVE",
+        programmeEnrolments: [],
+      },
+    }),
+  );
+  await studentPage.route("**/api/academic/overview", (route) =>
+    route.fulfill({ json: { academicPeriods: [], academicYears: [] } }),
+  );
+  await studentPage.goto(studentUrl.replace(/\/$/, "") + "/student");
+  await expect(
+    studentPage.getByRole("heading", { name: "Student workspace", exact: true }),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(
+    studentPage.getByRole("main").getByText("STU-123", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    studentPage.getByRole("button", { name: "Start registration", exact: true }),
+  ).toBeVisible();
+  await expect(studentPage.locator("body")).toHaveCSS("background-color", workspaceCanvas);
+  await studentPage.screenshot({ path: testInfo.outputPath("student-workspace.png") });
+  const modulesTab = studentPage.getByRole("tab", { name: "My Modules", exact: true });
+  await modulesTab.click();
+  await expect(modulesTab).toHaveAttribute("aria-selected", "true");
+  const tabLabel = modulesTab.getByText("My Modules", { exact: true });
+  await expect
+    .poll(() => tabLabel.evaluate((element) => element.scrollWidth - element.clientWidth))
+    .toBeLessThanOrEqual(1);
+});

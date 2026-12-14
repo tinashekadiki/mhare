@@ -105,17 +105,17 @@ function communicationHref(item: PublicCommunicationItem) {
 </script>
 
 <template>
-  <div class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-950">
+  <div class="min-h-screen overflow-x-hidden bg-emhare-canvas text-emhare-ink">
     <EmharePublicGatewayHeader />
 
     <main>
       <section
         id="portal-access"
-        class="border-b border-slate-200 bg-white"
+        class="border-t border-white/15 bg-emhare-navy text-white"
         aria-labelledby="portal-access-heading"
       >
         <div class="mx-auto max-w-7xl px-5 py-7 sm:px-8 sm:py-8">
-          <h1 id="portal-access-heading" class="text-2xl font-black tracking-tight">
+          <h1 id="portal-access-heading" class="text-2xl font-semibold tracking-tight">
             Choose your portal
           </h1>
           <div class="mt-5 grid gap-4 md:grid-cols-3">
@@ -160,7 +160,7 @@ function communicationHref(item: PublicCommunicationItem) {
         <div
           v-if="pending || home?.urgentNotices.length"
           id="notices"
-          class="border border-slate-200 bg-white"
+          class="emhare-panel overflow-hidden"
           aria-labelledby="notices-heading"
         >
           <div class="flex items-center gap-3 bg-uzorange-500 px-5 py-3 text-slate-950">
@@ -189,10 +189,10 @@ function communicationHref(item: PublicCommunicationItem) {
         <aside
           v-if="home?.importantLinks.length"
           id="services"
-          class="border border-slate-200 bg-white"
+          class="emhare-panel overflow-hidden"
           aria-labelledby="services-heading"
         >
-          <div class="bg-uzazure-700 px-5 py-3 text-white">
+          <div class="bg-emhare-navy px-5 py-3 text-white">
             <h2 id="services-heading" class="text-lg font-black">Important links</h2>
           </div>
           <ul class="divide-y divide-slate-200">

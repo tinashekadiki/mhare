@@ -10,7 +10,7 @@ import { contextualHelpDestination } from "./utils/business-help";
     </NuxtLayout>
     <footer
       v-if="$router.hasRoute('help')"
-      class="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-slate-200 bg-white px-5 py-4 text-sm"
+      class="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-emhare-border bg-default px-5 py-3 text-sm"
     >
       <NuxtLink to="/help" class="font-semibold text-uzazure-800 underline"
         >Business process help</NuxtLink

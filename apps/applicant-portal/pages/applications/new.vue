@@ -38,7 +38,7 @@ const navigationSteps = computed(() =>
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900">
+  <div class="min-h-screen bg-emhare-canvas text-emhare-ink">
     <EmhareTopNav :breadcrumbs="[{ label: 'Applications', to: '/' }, { label: 'New application' }]">
       <template #actions>
         <UButton
@@ -69,7 +69,7 @@ const navigationSteps = computed(() =>
         class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8"
       >
         <aside class="min-w-0 lg:sticky lg:top-20 lg:self-start">
-          <div class="mb-4 rounded-lg border border-slate-200 bg-white p-4">
+          <div class="mb-4 emhare-panel p-4">
             <div class="flex items-center justify-between text-sm">
               <span class="font-semibold text-slate-700">Progress</span>
               <span class="font-semibold text-uzazure-700"
@@ -103,10 +103,7 @@ const navigationSteps = computed(() =>
             title="Application options unavailable"
             :description="pageError"
           />
-          <section
-            id="application-step-editor"
-            class="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white"
-          >
+          <section id="application-step-editor" class="emhare-panel min-w-0 overflow-hidden">
             <div class="border-b border-slate-200 px-6 py-5 sm:px-8">
               <h1 class="text-xl font-semibold text-slate-900">{{ activeStartStepTitle }}</h1>
             </div>

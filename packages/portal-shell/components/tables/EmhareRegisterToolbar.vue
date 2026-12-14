@@ -6,13 +6,13 @@ defineProps<{ title: string }>();
 <template>
   <section
     :aria-label="title + ' controls'"
-    class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-default bg-default px-4 py-2.5 sm:px-6"
+    class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-emhare-border bg-default px-4 py-2.5 sm:px-6"
   >
-    <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-      <h1 class="text-base font-semibold text-highlighted">{{ title }}</h1>
+    <div class="flex w-full min-w-0 flex-wrap items-baseline sm:w-auto gap-x-2 gap-y-1">
+      <h1 class="text-base font-semibold text-emhare-ink">{{ title }}</h1>
       <slot name="summary" />
     </div>
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+    <div class="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-1">
       <slot />
     </div>
     <div class="flex flex-wrap items-center gap-2">

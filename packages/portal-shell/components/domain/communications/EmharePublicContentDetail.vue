@@ -29,7 +29,7 @@ function formatDate(value: string) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#f6f4ee] text-slate-950">
+  <div class="min-h-screen bg-emhare-canvas text-emhare-ink">
     <EmharePublicGatewayHeader />
     <main>
       <div v-if="pending" class="mx-auto max-w-4xl px-5 py-20 sm:px-8">

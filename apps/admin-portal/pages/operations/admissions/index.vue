@@ -168,20 +168,20 @@ function tone(value: string) {
           icon="i-lucide-search"
           aria-label="Search applicant cases"
           placeholder="Applicant, application number, email…"
-          class="min-w-48 grow"
+          class="min-w-0 grow basis-full sm:min-w-48 sm:basis-auto"
         />
         <USelect
           v-model="stage"
           :items="stageOptions"
           aria-label="Stage"
           placeholder="All stages"
-          class="min-w-32 grow sm:grow-0"
+          class="min-w-0 flex-1 sm:min-w-32 sm:flex-none"
         />
         <UInput
           v-model="outcome"
           aria-label="Outcome filter"
           placeholder="Outcome filter"
-          class="min-w-32 grow sm:w-36 sm:grow-0"
+          class="min-w-0 flex-1 sm:w-36 sm:min-w-32 sm:flex-none"
         />
         <template #actions>
           <UButton
@@ -300,7 +300,7 @@ function tone(value: string) {
               <tr v-if="!loading && !rows.length">
                 <td
                   :colspan="auth.hasPermission('ADMISSIONS_INTAKE_MOVE') ? 10 : 9"
-                  class="px-4 py-8 text-center text-muted"
+                  class="px-4 py-8 text-left text-muted lg:text-center"
                 >
                   No applicant cases match these filters.
                 </td>

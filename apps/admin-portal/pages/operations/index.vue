@@ -181,7 +181,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
     <template #body>
       <UContainer
         data-testid="operations-dashboard-content"
-        class="min-h-full w-full max-w-none space-y-4 bg-[#f4f7fb] px-3 py-3 sm:px-4 [--ui-primary:var(--ui-color-primary-800)]"
+        class="min-h-full w-full max-w-none space-y-4 bg-emhare-canvas px-3 py-3 sm:px-4 [--ui-primary:var(--ui-color-primary-800)]"
       >
         <h1 class="sr-only">Operations</h1>
         <UAlert
@@ -196,7 +196,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
         <section
           data-testid="operations-analytics-widget"
           aria-labelledby="operations-heading"
-          class="rounded-xl border border-[#dce4ef] bg-[#082f66] p-3 text-white"
+          class="rounded-xl bg-emhare-navy p-3 text-white"
         >
           <div
             data-testid="operations-executive-overview"
@@ -224,21 +224,19 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
               v-for="module in chartModules"
               :key="module.key"
               data-testid="operations-analytics-widget"
-              class="group flex min-h-[14rem] flex-col overflow-hidden rounded-2xl border border-[#dce4ef] bg-white shadow-[0_8px_24px_rgba(15,35,70,0.055)] transition duration-200 hover:-translate-y-0.5 hover:border-[#c6d4e6] hover:shadow-[0_14px_30px_rgba(15,35,70,0.09)]"
+              class="group flex min-h-[14rem] flex-col overflow-hidden emhare-panel transition duration-200 hover:-translate-y-0.5 hover:border-[#c6d4e6] hover:shadow-[0_14px_30px_rgba(15,35,70,0.09)]"
             >
               <div
                 :data-testid="`operations-module-${module.key}`"
                 class="flex min-h-0 flex-1 flex-col p-3"
               >
                 <header class="flex items-start gap-3">
-                  <span
-                    class="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eff4ff] text-[#173e8f]"
-                  >
+                  <span class="emhare-icon-tile size-10">
                     <UIcon :name="module.icon" class="size-[1.15rem]" />
                   </span>
                   <div class="min-w-0 flex-1">
                     <h3
-                      class="mt-0.5 line-clamp-2 text-[0.95rem] font-semibold leading-5 text-[#111c33]"
+                      class="mt-0.5 line-clamp-2 text-[0.95rem] font-semibold leading-5 text-emhare-ink"
                     >
                       {{ module.label }}
                     </h3>
@@ -314,7 +312,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
                     </div>
                     <div class="min-w-0 flex-1 space-y-3">
                       <div>
-                        <p class="text-2xl font-semibold tabular-nums text-[#111c33]">
+                        <p class="text-2xl font-semibold tabular-nums text-emhare-ink">
                           {{ metricValue(module, "Uploaded evidence") }}
                         </p>
                         <p class="text-xs text-[#718096]">Uploaded evidence</p>
@@ -335,7 +333,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
                   <div data-testid="registration-trend-chart" class="mt-4 flex flex-1 flex-col">
                     <div class="flex items-end justify-between">
                       <div>
-                        <p class="text-2xl font-semibold tabular-nums text-[#111c33]">
+                        <p class="text-2xl font-semibold tabular-nums text-emhare-ink">
                           {{ metricValue(module, "Registration records") }}
                         </p>
                         <p class="text-xs text-[#718096]">Registration records</p>
@@ -400,7 +398,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
                           >
                           <span
                             data-testid="operations-summary-value"
-                            class="font-semibold tabular-nums text-[#111c33]"
+                            class="font-semibold tabular-nums text-emhare-ink"
                             >{{ metric.value }}</span
                           >
                         </div>
@@ -426,7 +424,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
                   <div data-testid="admissions-conversion-funnel" class="mt-4 flex flex-1 flex-col">
                     <div class="mb-3 flex items-end justify-between">
                       <div>
-                        <p class="text-2xl font-semibold tabular-nums text-[#111c33]">
+                        <p class="text-2xl font-semibold tabular-nums text-emhare-ink">
                           {{ metricValue(module, "Applications") }}
                         </p>
                         <p class="text-xs text-[#718096]">Applications in pipeline</p>
@@ -482,7 +480,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
           v-if="summaryModules.length"
           data-testid="operations-service-summaries"
           aria-labelledby="operations-service-summary-heading"
-          class="rounded-xl border border-[#dce4ef] bg-default"
+          class="emhare-panel"
         >
           <h2 id="operations-service-summary-heading" class="px-3 py-2 font-semibold">
             Service summaries

@@ -23,7 +23,7 @@ const officialUniversityLogoPath = mountedPublicPath(
 
 <template>
   <header class="bg-white text-slate-900" @keydown.esc="menuOpen = false">
-    <div class="h-1.5 bg-uzazure-700" />
+    <div class="h-1.5 bg-emhare-navy" />
     <div class="mx-auto flex max-w-7xl items-center gap-4 px-5 py-4 sm:px-8">
       <NuxtLink
         to="/"
@@ -44,7 +44,7 @@ const officialUniversityLogoPath = mountedPublicPath(
       </NuxtLink>
       <button
         type="button"
-        class="grid size-11 place-items-center rounded-sm border border-slate-300 text-uzazure-700 md:hidden"
+        class="grid size-11 place-items-center rounded-lg border border-emhare-border text-emhare-navy md:hidden"
         aria-label="Toggle public navigation"
         :aria-expanded="menuOpen"
         @click="menuOpen = !menuOpen"
@@ -52,7 +52,7 @@ const officialUniversityLogoPath = mountedPublicPath(
         <UIcon name="i-lucide-menu" class="size-5" />
       </button>
     </div>
-    <div class="bg-uzazure-700 text-white shadow-sm">
+    <div class="bg-emhare-navy text-white shadow-emhare-panel">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between px-5 sm:px-8">
         <nav class="hidden items-center text-sm font-bold md:flex" aria-label="Public gateway">
           <a

@@ -310,7 +310,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
         <p v-if="templates.length && !current">
           This import dataset is unavailable for your staff role.
         </p>
-        <section v-if="ready" class="space-y-3 rounded-lg border border-default p-4">
+        <section v-if="ready" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">1. Prepare the file</h2>
           <div v-if="target" class="rounded-md bg-elevated p-3 text-sm">
             <p class="font-semibold text-highlighted">{{ current?.label }} · {{ target.label }}</p>
@@ -394,11 +394,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
             </section>
           </div>
         </section>
-        <section
-          v-if="result && current"
-          aria-live="polite"
-          class="space-y-3 rounded-lg border border-default p-4"
-        >
+        <section v-if="result && current" aria-live="polite" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">
             {{ result.mode === "PREVIEW" ? "Preview complete" : "Import complete" }}
           </h2>
