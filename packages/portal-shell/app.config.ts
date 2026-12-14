@@ -27,7 +27,10 @@ export default defineAppConfig({
       },
     },
     dashboardPanel: {
-      slots: { body: "min-w-0 gap-4 p-3 sm:p-4" },
+      slots: {
+        root: "[[data-emhare-workspace]_&]:min-h-0",
+        body: "min-h-0 min-w-0 gap-4 p-3 sm:p-4",
+      },
     },
     dashboardNavbar: {
       slots: {
