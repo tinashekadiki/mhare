@@ -16,13 +16,9 @@ onMounted(async () => {
     inferPortalKind(window.location),
     window.location,
   );
-  const user = await auth.loadUser();
-  if (user) {
-    await auth.syncCoreUser();
+  if (await auth.requireUser(returnTo)) {
     await navigateTo(returnTo, { replace: true, external: Boolean(publicMountPath()) });
-    return;
   }
-  await auth.login(returnTo);
 });
 </script>
 

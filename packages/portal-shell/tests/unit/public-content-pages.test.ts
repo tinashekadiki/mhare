@@ -9,6 +9,7 @@ const home = vi.fn();
 const item = vi.fn();
 const loadUser = vi.fn();
 const syncCoreUser = vi.fn();
+const requireUser = vi.fn();
 const login = vi.fn();
 const navigateTo = vi.fn();
 
@@ -48,7 +49,7 @@ vi.stubGlobal(
   "createError",
   (details: { statusMessage: string }) => new Error(details.statusMessage),
 );
-vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login }));
+vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login, requireUser }));
 vi.stubGlobal("usePublicCommunications", () => ({
   home,
   item,
@@ -211,21 +212,22 @@ describe("public content pages", () => {
 describe("authentication redirect page", () => {
   it("continues an existing session to the stored safe path", async () => {
     localStorage.setItem("emhare:returnTo", "/student/records");
-    loadUser.mockResolvedValue({ access_token: "token" });
+    requireUser.mockResolvedValue(true);
     const RedirectPage = (await import("../../pages/auth/redirect.vue")).default;
     mount(RedirectPage, { global: { stubs: commonStubs } });
     await flushPromises();
-    expect(syncCoreUser).toHaveBeenCalled();
+    expect(requireUser).toHaveBeenCalledWith("/student/records");
     expect(navigateTo).toHaveBeenCalledWith("/student/records", { replace: true, external: false });
   });
 
-  it("starts login when there is no reusable session", async () => {
+  it("lets the session guard handle sign-in when there is no reusable session", async () => {
     localStorage.clear();
-    loadUser.mockResolvedValue(null);
+    requireUser.mockResolvedValue(false);
     const RedirectPage = (await import("../../pages/auth/redirect.vue")).default;
     mount(RedirectPage, { global: { stubs: commonStubs } });
     await flushPromises();
-    expect(login).toHaveBeenCalledWith("/");
+    expect(requireUser).toHaveBeenCalledWith("/");
+    expect(login).not.toHaveBeenCalled();
   });
 });
 
@@ -247,7 +249,7 @@ describe("mounted sign-in returns", () => {
         expect(handleCallback).toHaveBeenCalledOnce();
         expect(navigateTo).toHaveBeenCalledWith(target, { replace: true, external: true });
       } finally {
-        vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login }));
+        vi.stubGlobal("useEmhareAuth", () => ({ loadUser, syncCoreUser, login, requireUser }));
       }
     },
   );
@@ -261,14 +263,39 @@ describe("mounted sign-in returns", () => {
       const query = existing ? {} : { returnTo: target };
       vi.stubGlobal("useRoute", () => ({ query }));
       localStorage.setItem("emhare:returnTo", target);
-      loadUser.mockResolvedValue(existing ? {} : null);
+      requireUser.mockResolvedValue(existing);
       const page = (await import("../../../../apps/applicant-portal/pages/auth/redirect.vue"))
         .default;
       const wrapper = mount(page, { global: { stubs: commonStubs } });
       await flushPromises();
       if (existing)
         expect(navigateTo).toHaveBeenCalledWith(target, { replace: true, external: true });
-      else expect(login).toHaveBeenCalledWith(target);
+      else expect(navigateTo).not.toHaveBeenCalled();
+      expect(requireUser).toHaveBeenCalledWith(target);
+      wrapper.unmount();
+    },
+  );
+});
+
+describe("signed-out page", () => {
+  it.each([undefined, "/mhare/staff/operations/core"])(
+    "waits for deliberate sign-in before passing the return path %s",
+    async (returnTo) => {
+      vi.clearAllMocks();
+      vi.stubGlobal("useRoute", () => ({ query: { returnTo } }));
+      const SignedOutPage = (await import("../../pages/auth/signed-out.vue")).default;
+      const wrapper = mount(SignedOutPage, {
+        global: {
+          stubs: {
+            UContainer: { template: "<main><slot /></main>" },
+            UButton: { template: "<button><slot /></button>" },
+          },
+        },
+      });
+      expect(wrapper.text()).toContain("You’re signed out");
+      expect(login).not.toHaveBeenCalled();
+      await wrapper.get("button").trigger("click");
+      expect(login).toHaveBeenCalledWith(returnTo ?? "/");
       wrapper.unmount();
     },
   );

@@ -663,7 +663,12 @@ let profileRefreshTimer: ReturnType<typeof setInterval> | undefined;
 async function refreshAccessProfile() {
   if (Date.now() - lastProfileRefreshAt < minimumProfileRefreshGapMs) return;
   lastProfileRefreshAt = Date.now();
-  await auth.syncCoreUser().catch(() => undefined);
+  const profile = await auth.syncCoreUser().catch(() => undefined);
+  if (profile === null) {
+    await auth.requireUser();
+    return;
+  }
+  if (!profile) return;
   if (!auth.operationalAccess.value) {
     auth.redirectToAssignedPortal();
     return;

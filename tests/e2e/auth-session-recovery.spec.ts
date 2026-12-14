@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { installStaffSession } from "./support/staff-session-fixture";
 
 const issuer =
   process.env.NUXT_PUBLIC_OIDC_ISSUER ??
@@ -104,4 +105,79 @@ test.describe("Authentication session recovery", () => {
     await expect(page.getByRole("heading", { name: /sign in to your account/i })).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
+});
+
+const staffProfile = {
+  user: {
+    id: "00000000-0000-4000-8000-000000000001",
+    keycloakUserId: "staff-session-test",
+    username: "staff-session-test",
+    email: "staff-session@example.test",
+    displayName: "Session Test Staff",
+    status: "ACTIVE",
+  },
+  realmRoles: ["system-admin"],
+  roleAssignments: [],
+  effectivePermissionCodes: [],
+  operationalAccess: true,
+};
+
+async function mockStaffSession(page: Page, profileStatus: () => number = () => 200) {
+  await page.route("**/api/**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({ status: profileStatus(), json: staffProfile }),
+  );
+  await installStaffSession(page, staffProfile.user.keycloakUserId, staffProfile.user.email);
+}
+
+test("keeps an explicitly signed-out staff portal signed out even with an existing SSO session", async ({
+  page,
+  isMobile,
+}) => {
+  await mockStaffSession(page);
+  await page.route("**/protocol/openid-connect/logout?**", (route) =>
+    route.fulfill({ status: 302, headers: { Location: new URL("/", page.url()).href } }),
+  );
+  const authorizationCalls: URL[] = [];
+  await page.route("**/protocol/openid-connect/auth?**", (route) => {
+    authorizationCalls.push(new URL(route.request().url()));
+    return route.fulfill({ contentType: "text/html", body: "<h1>Keycloak sign-in</h1>" });
+  });
+
+  await page.goto("/operations");
+  if (isMobile) await page.getByRole("button", { name: "Open sidebar" }).click();
+  await page.getByRole("button", { name: "Session Test Staff" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/auth\/signed-out/);
+  await expect(page.getByRole("heading", { name: "You’re signed out" })).toBeVisible();
+
+  await page.goto("/operations/core");
+  await expect(page.getByRole("heading", { name: "You’re signed out" })).toBeVisible();
+  expect(authorizationCalls).toEqual([]);
+
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Keycloak sign-in" })).toBeVisible();
+  expect(authorizationCalls).toHaveLength(1);
+  expect(authorizationCalls[0]?.searchParams.get("prompt")).toBe("login");
+  expect(authorizationCalls[0]?.searchParams.get("redirect_uri")).toContain("/auth/callback");
+});
+
+test("recovers in the staff portal when an idle access check gets a 401", async ({ page }) => {
+  let profileStatus = 200;
+  await page.clock.install();
+  await mockStaffSession(page, () => profileStatus);
+  await page.route("**/protocol/openid-connect/auth?**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Staff sign-in recovery</h1>" }),
+  );
+
+  await page.goto("/operations");
+  await expect(page.getByRole("heading", { name: "Operations", exact: true })).toBeVisible();
+  profileStatus = 401;
+  await page.clock.runFor(121_000);
+
+  await expect(page.getByRole("heading", { name: "Staff sign-in recovery" })).toBeVisible();
+  const recoveryUrl = new URL(page.url());
+  expect(recoveryUrl.searchParams.get("redirect_uri")).toBe(
+    new URL("/auth/callback", process.env.ADMIN_PORTAL_URL).href,
+  );
 });

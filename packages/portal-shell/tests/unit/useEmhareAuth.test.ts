@@ -10,6 +10,10 @@ const oidc = vi.hoisted(() => ({
   getUser: vi.fn(),
   removeUser: vi.fn(),
   signinRedirect: vi.fn(),
+  signinSilent: vi.fn(),
+  events: { addUserLoaded: vi.fn() },
+  startSilentRenew: vi.fn(),
+  stopSilentRenew: vi.fn(),
   signinCallback: vi.fn(),
   signoutRedirect: vi.fn(),
 }));
@@ -69,6 +73,7 @@ function profile(overrides: Record<string, unknown> = {}) {
 
 describe("useEmhareAuth path-scoped sessions", () => {
   beforeEach(() => {
+    vi.resetModules();
     state.clear();
     vi.clearAllMocks();
     (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
@@ -154,6 +159,228 @@ describe("useEmhareAuth path-scoped sessions", () => {
 
     await auth.logout();
     expect(oidc.signoutRedirect).toHaveBeenCalled();
+  });
+
+  it("uses the refreshed access token for the staff profile request", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    await auth.loadUser();
+
+    const renewed = user({ access_token: "renewed-access-token" });
+    const onUserLoaded = oidc.events.addUserLoaded.mock.calls.at(-1)?.[0];
+    onUserLoaded?.(renewed);
+
+    await auth.syncCoreUser();
+    expect(fetch.mock.lastCall?.[1].headers.Authorization).toBe("Bearer renewed-access-token");
+  });
+
+  it("renews a sleeping tab's expired access token using the existing refresh token", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    oidc.currentUser = user({ expired: true, refresh_token: "still-valid-refresh-token" });
+    const renewed = user({ access_token: "renewed-access-token" });
+    oidc.signinSilent.mockResolvedValueOnce(renewed);
+
+    await expect(auth.loadUser()).resolves.toEqual(renewed);
+    expect(oidc.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("blocks automatic sign-in while explicit sign-out is navigating to Keycloak", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    await auth.loadUser();
+    let completeSignOut!: () => void;
+    oidc.signoutRedirect.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        completeSignOut = resolve;
+      }),
+    );
+
+    const signOut = auth.logout();
+    try {
+      await auth.restartLogin("/student/records");
+      await auth.logout();
+      await expect(auth.requireUser()).resolves.toBe(false);
+      expect(oidc.signoutRedirect).toHaveBeenCalledOnce();
+      expect(oidc.signinRedirect).not.toHaveBeenCalled();
+      expect(oidc.removeUser).not.toHaveBeenCalled();
+      expect(auth.accessToken.value).toBeNull();
+    } finally {
+      completeSignOut();
+      await signOut;
+    }
+  });
+
+  it("requires a fresh sign-in after a browser reload following sign-out", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    localStorage.setItem("emhare:explicitSignOut", "previous-sign-out");
+
+    try {
+      await expect(auth.requireUser("/student/records?year=2026")).resolves.toBe(false);
+      expect(replace).toHaveBeenCalledWith(
+        "/auth/signed-out?returnTo=%2Fstudent%2Frecords%3Fyear%3D2026",
+      );
+      expect(oidc.getUser).not.toHaveBeenCalled();
+      expect(oidc.signinRedirect).not.toHaveBeenCalled();
+      await expect(auth.handleCallback()).resolves.toBe("/auth/signed-out?returnTo=%2Fstudent");
+      expect(oidc.signinCallback).not.toHaveBeenCalled();
+
+      await auth.login("/student/records?year=2026");
+      expect(oidc.signinRedirect).toHaveBeenCalledWith({
+        prompt: "login",
+        state: { returnTo: "/student/records?year=2026", signOutMarker: "previous-sign-out" },
+      });
+      expect(localStorage.getItem("emhare:explicitSignOut")).toBe("previous-sign-out");
+
+      oidc.callbackUser = user({
+        state: { returnTo: "/student/records?year=2026", signOutMarker: "previous-sign-out" },
+      });
+      await expect(auth.handleCallback()).resolves.toBe("/student/records?year=2026");
+      expect(auth.authenticated.value).toBe(true);
+      expect(localStorage.getItem("emhare:explicitSignOut")).toBeNull();
+      expect(oidc.startSilentRenew).toHaveBeenCalledOnce();
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
+  it("rejects a callback started before the browser signed out again", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    localStorage.setItem("emhare:explicitSignOut", "new-sign-out");
+    sessionStorage.setItem("emhare:reauthentication", "new-sign-out");
+    oidc.callbackUser = user({ state: { returnTo: "/student", signOutMarker: "old-sign-out" } });
+
+    await expect(auth.handleCallback()).resolves.toBe("/auth/signed-out?returnTo=%2Fstudent");
+    expect(oidc.removeUser).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("emhare:explicitSignOut")).toBe("new-sign-out");
+    expect(auth.authenticated.value).toBe(false);
+  });
+
+  it.each([true, false])(
+    "handles a concurrent refresh in another tab, usable token=%s",
+    async (usable) => {
+      const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+      const auth = useEmhareAuth();
+      const expired = user({ expired: true, refresh_token: "rotated-refresh-token" });
+      const renewed = user({ access_token: "renewed-in-other-tab" });
+      oidc.getUser.mockResolvedValueOnce(expired).mockResolvedValueOnce(usable ? renewed : expired);
+      oidc.signinSilent.mockRejectedValueOnce(new Error("Refresh token already used"));
+
+      await expect(auth.loadUser()).resolves.toEqual(usable ? renewed : null);
+      expect(oidc.removeUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores a profile response and a token renewal that finish after sign-out", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    await auth.loadUser();
+    let sendProfile!: (value: ReturnType<typeof profile>) => void;
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise<ReturnType<typeof profile>>((resolve) => {
+          sendProfile = resolve;
+        }),
+    );
+    const pendingProfile = auth.syncCoreUser();
+
+    await auth.logout();
+    oidc.events.addUserLoaded.mock.calls.at(-1)?.[0](user({ access_token: "late-token" }));
+    sendProfile(profile());
+
+    expect(await pendingProfile).toBeNull();
+    expect(auth.currentUserProfile.value).toBeNull();
+    expect(auth.accessToken.value).toBeNull();
+  });
+
+  it("ends the session in another open tab when the sign-out marker changes", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const addListener = vi.spyOn(window, "addEventListener");
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    try {
+      const auth = useEmhareAuth();
+      await auth.loadUser();
+      const onStorage = addListener.mock.calls.find(([name]) => name === "storage")?.[1] as (
+        event: StorageEvent,
+      ) => void;
+      onStorage(new StorageEvent("storage", { key: "unrelated" }));
+      onStorage(new StorageEvent("storage", { key: "emhare:explicitSignOut" }));
+      expect(oidc.stopSilentRenew).not.toHaveBeenCalled();
+      expect(auth.authenticated.value).toBe(true);
+
+      onStorage(new StorageEvent("storage", { key: "emhare:explicitSignOut", newValue: "logout" }));
+      expect(oidc.stopSilentRenew).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledWith("/auth/signed-out?returnTo=%2Fstudent");
+      expect(auth.authenticated.value).toBe(false);
+
+      replace.mockClear();
+      onStorage(new StorageEvent("storage", { key: "emhare:explicitSignOut", newValue: "again" }));
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      addListener.mockRestore();
+      replace.mockRestore();
+    }
+  });
+
+  it("keeps the browser signed out when Keycloak's logout endpoint is unavailable", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    try {
+      const auth = useEmhareAuth();
+      await auth.loadUser();
+      oidc.signoutRedirect.mockRejectedValueOnce(new Error("Keycloak unavailable"));
+      await auth.logout();
+      expect(oidc.removeUser).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledWith("/auth/signed-out?returnTo=%2Fstudent");
+      await expect(auth.loadUser()).resolves.toBeNull();
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
+  it("uses the current staff route for guarded navigation after sign-out", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+    try {
+      const auth = useEmhareAuth();
+      localStorage.setItem("emhare:explicitSignOut", "sign-out");
+      await expect(auth.requireUser()).resolves.toBe(false);
+      expect(replace).toHaveBeenCalledWith("/auth/signed-out?returnTo=%2Fstudent");
+      await auth.signup("/student");
+      expect(oidc.signinRedirect).toHaveBeenCalledWith({
+        prompt: "create",
+        state: { returnTo: "/student", signOutMarker: "sign-out" },
+      });
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
+  it("starts recovery when Core rejects a cached identity on a protected route", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    fetch.mockRejectedValueOnce({ statusCode: 401 });
+    await expect(auth.requireUser("/student/records")).resolves.toBe(false);
+    expect(oidc.signinRedirect).toHaveBeenCalledWith({ state: "/student/records" });
+  });
+
+  it("keeps a renewed session when a profile request sent with the old token returns 401", async () => {
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    const auth = useEmhareAuth();
+    const renewed = user({ access_token: "renewed-token" });
+    oidc.currentUser = user({ expired: true, refresh_token: "refresh-token" });
+    auth.oidcUser.value = oidc.currentUser;
+    auth.currentUserProfile.value = profile();
+    oidc.signinSilent.mockResolvedValueOnce(renewed);
+    fetch.mockImplementationOnce(async () => {
+      auth.oidcUser.value = user({ access_token: "newer-token" });
+      throw { statusCode: 401 };
+    });
+    await expect(auth.syncCoreUser()).resolves.toEqual(profile());
+    expect(oidc.removeUser).not.toHaveBeenCalled();
   });
 
   it("recovers an already-completed OIDC callback from the established session", async () => {

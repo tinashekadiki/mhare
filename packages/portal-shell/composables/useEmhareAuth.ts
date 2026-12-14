@@ -1,6 +1,6 @@
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import { gatewayFetch } from "@emhare/portal-shell/utils/gateway";
-import type { User, UserManager, UserManagerSettings } from "oidc-client-ts";
+import type { SigninRedirectArgs, User, UserManager, UserManagerSettings } from "oidc-client-ts";
 import {
   inferPortalKind,
   portalCallbackPath,
@@ -52,7 +52,13 @@ const OPERATIONAL_REALM_ROLES = new Set([
 ]);
 const SELF_SERVICE_ROLE_CODES = new Set(["APPLICANT", "STUDENT"]);
 
-let authUserManager: UserManager | undefined;
+const RETURN_PATH_KEY = "emhare:returnTo";
+const SIGN_OUT_KEY = "emhare:explicitSignOut";
+const REAUTHENTICATION_KEY = "emhare:reauthentication";
+
+let authUserManager: Promise<UserManager> | undefined;
+let sessionRenewal: Promise<User | null> | undefined;
+let signOutPending = false;
 let signInRedirectPromise: Promise<void> | undefined;
 let signInCallbackPromise: Promise<User | null> | undefined;
 let rejectedSessionRecoveryPromise: Promise<void> | undefined;
@@ -122,10 +128,7 @@ function browserOrigin() {
   return window.location.origin;
 }
 
-async function userManager() {
-  if (authUserManager) {
-    return authUserManager;
-  }
+async function createUserManager() {
   const { UserManager, WebStorageStateStore } = await import("oidc-client-ts");
   const origin = browserOrigin();
   const portalKind = inferPortalKind(window.location);
@@ -136,11 +139,32 @@ async function userManager() {
     post_logout_redirect_uri: origin + mountedPublicPath("/"),
     response_type: "code",
     scope: "openid profile email",
-    automaticSilentRenew: true,
+    automaticSilentRenew: !localStorage.getItem(SIGN_OUT_KEY),
     userStore: new WebStorageStateStore({ store: window.localStorage }),
   };
-  authUserManager = new UserManager(settings);
-  return authUserManager;
+  return new UserManager(settings);
+}
+
+function signedOutPath(returnTo?: string) {
+  const location = window.location;
+  const portalKind = inferPortalKind(location);
+  const path = portalCallbackPath(portalKind, location).replace(/callback$/, "signed-out");
+  const target = sanitizePortalReturnPath(returnTo, location.origin, portalKind, location);
+  return `${path}?${new URLSearchParams({ returnTo: target })}`;
+}
+
+function renewExpiredSession(manager: UserManager) {
+  sessionRenewal ??= manager
+    .signinSilent()
+    .catch(async () => {
+      // Another tab can rotate the refresh token while this request is in flight.
+      const latestUser = await manager.getUser();
+      return latestUser?.expired ? null : latestUser;
+    })
+    .finally(() => {
+      sessionRenewal = undefined;
+    });
+  return sessionRenewal;
 }
 
 export function useEmhareAuth() {
@@ -234,42 +258,90 @@ export function useEmhareAuth() {
     window.location.replace(assignedSelfServicePortalUrl());
   }
 
+  function clearSessionState() {
+    currentUserProfile.value = null;
+    oidcUser.value = null;
+  }
+
+  function userManager() {
+    authUserManager ??= createUserManager().then((manager) => {
+      manager.events.addUserLoaded((user) => {
+        if (!localStorage.getItem(SIGN_OUT_KEY)) {
+          oidcUser.value = user;
+        }
+      });
+      window.addEventListener("storage", (event) => {
+        if (event.key !== SIGN_OUT_KEY || !event.newValue) return;
+        manager.stopSilentRenew();
+        const wasSignedIn = Boolean(oidcUser.value);
+        clearSessionState();
+        if (wasSignedIn) {
+          window.location.replace(signedOutPath(window.location.pathname + window.location.search));
+        }
+      });
+      return manager;
+    });
+    return authUserManager;
+  }
+
   async function loadUser() {
-    if (import.meta.server) {
+    if (import.meta.server) return null;
+    if (localStorage.getItem(SIGN_OUT_KEY)) {
+      clearSessionState();
       return null;
     }
     const manager = await userManager();
-    oidcUser.value = await manager.getUser();
-    if (oidcUser.value?.expired) {
-      await manager.removeUser();
-      oidcUser.value = null;
-      currentUserProfile.value = null;
+    let user = await manager.getUser();
+    if (user?.expired && user.refresh_token && !localStorage.getItem(SIGN_OUT_KEY)) {
+      user = await renewExpiredSession(manager);
     }
-    return oidcUser.value;
+    if (!user || user.expired || localStorage.getItem(SIGN_OUT_KEY)) {
+      clearSessionState();
+      return null;
+    }
+    oidcUser.value = user;
+    return user;
   }
 
-  async function login(returnTo?: string) {
-    if (import.meta.server) {
+  async function beginSignIn(returnTo?: string, intent?: "login" | "create") {
+    if (import.meta.server) return;
+    const signOutMarker = localStorage.getItem(SIGN_OUT_KEY);
+    if (signOutMarker && !intent) {
+      if (!signOutPending) {
+        window.location.replace(
+          signedOutPath(returnTo || window.location.pathname + window.location.search),
+        );
+      }
       return;
     }
+
     if (!signInRedirectPromise) {
       signInRedirectPromise = (async () => {
-        const portalKind = inferPortalKind(window.location);
-        const requestedTargetPath = returnTo || window.location.pathname + window.location.search;
-        const existingTargetPath = localStorage.getItem("emhare:returnTo");
+        const location = window.location;
+        const portalKind = inferPortalKind(location);
+        const requestedTarget = returnTo || location.pathname + location.search;
+        const previousTarget = localStorage.getItem(RETURN_PATH_KEY);
         const candidate =
-          requestedTargetPath === "/" && existingTargetPath
-            ? existingTargetPath
-            : requestedTargetPath;
+          requestedTarget === "/" && previousTarget ? previousTarget : requestedTarget;
         const targetPath = sanitizePortalReturnPath(
           candidate,
-          window.location.origin,
+          location.origin,
           portalKind,
-          window.location,
+          location,
         );
-        sessionStorage.setItem("emhare:returnTo", targetPath);
-        localStorage.setItem("emhare:returnTo", targetPath);
-        await (await userManager()).signinRedirect({ state: targetPath });
+        const manager = await userManager();
+        if (signOutMarker !== localStorage.getItem(SIGN_OUT_KEY) || signOutPending) return;
+
+        const args: SigninRedirectArgs = { state: targetPath };
+        if (intent === "create") args.prompt = "create";
+        if (signOutMarker) {
+          sessionStorage.setItem(REAUTHENTICATION_KEY, signOutMarker);
+          args.state = { returnTo: targetPath, signOutMarker };
+          if (intent === "login") args.prompt = "login";
+        }
+        sessionStorage.setItem(RETURN_PATH_KEY, targetPath);
+        localStorage.setItem(RETURN_PATH_KEY, targetPath);
+        await manager.signinRedirect(args);
       })();
     }
     try {
@@ -279,57 +351,47 @@ export function useEmhareAuth() {
     }
   }
 
-  async function signup(returnTo?: string) {
-    if (import.meta.server) {
-      return;
-    }
-    const portalKind = inferPortalKind(window.location);
-    const requestedTargetPath = returnTo || window.location.pathname + window.location.search;
-    const existingTargetPath = localStorage.getItem("emhare:returnTo");
-    const candidate =
-      requestedTargetPath === "/" && existingTargetPath ? existingTargetPath : requestedTargetPath;
-    const targetPath = sanitizePortalReturnPath(
-      candidate,
-      window.location.origin,
-      portalKind,
-      window.location,
-    );
-    sessionStorage.setItem("emhare:returnTo", targetPath);
-    localStorage.setItem("emhare:returnTo", targetPath);
-    await (
-      await userManager()
-    ).signinRedirect({
-      state: targetPath,
-      prompt: "create",
-    });
+  function login(returnTo?: string) {
+    return beginSignIn(returnTo, "login");
+  }
+
+  function signup(returnTo?: string) {
+    return beginSignIn(returnTo, "create");
   }
 
   async function logout() {
-    if (import.meta.server) {
-      return;
+    if (import.meta.server || signOutPending) return;
+    signOutPending = true;
+    localStorage.setItem(SIGN_OUT_KEY, crypto.randomUUID());
+    localStorage.removeItem(RETURN_PATH_KEY);
+    sessionStorage.removeItem(RETURN_PATH_KEY);
+    sessionStorage.removeItem(REAUTHENTICATION_KEY);
+    const idToken = oidcUser.value?.id_token;
+    clearSessionState();
+    const manager = await userManager();
+    manager.stopSilentRenew();
+    try {
+      await manager.signoutRedirect({ id_token_hint: idToken });
+    } catch {
+      await manager.removeUser();
+      window.location.replace(signedOutPath("/"));
+    } finally {
+      signOutPending = false;
     }
-    currentUserProfile.value = null;
-    oidcUser.value = null;
-    await (await userManager()).signoutRedirect();
   }
 
   async function discardRejectedSession() {
-    currentUserProfile.value = null;
-    oidcUser.value = null;
-    if (import.meta.server) {
-      return;
-    }
+    if (import.meta.server || localStorage.getItem(SIGN_OUT_KEY)) return;
+    clearSessionState();
     await (await userManager()).removeUser();
   }
 
   async function restartLogin(returnTo?: string) {
-    if (import.meta.server) {
-      return;
-    }
+    if (import.meta.server || localStorage.getItem(SIGN_OUT_KEY)) return;
     if (!rejectedSessionRecoveryPromise) {
       rejectedSessionRecoveryPromise = (async () => {
         await discardRejectedSession();
-        await login(returnTo);
+        await beginSignIn(returnTo);
       })();
     }
     try {
@@ -343,25 +405,45 @@ export function useEmhareAuth() {
     if (import.meta.server) {
       return "/";
     }
+    const signOutMarker = localStorage.getItem(SIGN_OUT_KEY);
+    if (signOutMarker && sessionStorage.getItem(REAUTHENTICATION_KEY) !== signOutMarker) {
+      return signedOutPath();
+    }
     loading.value = true;
     try {
-      oidcUser.value = await completeSignInCallback(await userManager());
-      const callbackState = typeof oidcUser.value?.state === "string" ? oidcUser.value.state : null;
+      const manager = await userManager();
+      const user = await completeSignInCallback(manager);
+      const latestSignOutMarker = localStorage.getItem(SIGN_OUT_KEY);
+      const callbackState = user?.state as
+        string | { returnTo?: string; signOutMarker?: string } | undefined;
+      if (latestSignOutMarker) {
+        if (
+          typeof callbackState !== "object" ||
+          callbackState.signOutMarker !== latestSignOutMarker
+        ) {
+          await manager.removeUser();
+          return signedOutPath();
+        }
+        localStorage.removeItem(SIGN_OUT_KEY);
+        sessionStorage.removeItem(REAUTHENTICATION_KEY);
+        manager.startSilentRenew();
+      }
+      oidcUser.value = user;
       const returnTo = sanitizePortalReturnPath(
-        callbackState ||
-          sessionStorage.getItem("emhare:returnTo") ||
-          localStorage.getItem("emhare:returnTo"),
+        (typeof callbackState === "string" ? callbackState : callbackState?.returnTo) ||
+          sessionStorage.getItem(RETURN_PATH_KEY) ||
+          localStorage.getItem(RETURN_PATH_KEY),
         window.location.origin,
         inferPortalKind(window.location),
         window.location,
       );
       const currentProfile = await syncCoreUser();
       if (!currentProfile) {
-        await login(returnTo);
+        await beginSignIn(returnTo);
         return returnTo;
       }
-      sessionStorage.removeItem("emhare:returnTo");
-      localStorage.removeItem("emhare:returnTo");
+      sessionStorage.removeItem(RETURN_PATH_KEY);
+      localStorage.removeItem(RETURN_PATH_KEY);
       return returnTo;
     } finally {
       loading.value = false;
@@ -369,21 +451,25 @@ export function useEmhareAuth() {
   }
 
   async function syncCoreUser() {
-    if (!accessToken.value) {
+    if (oidcUser.value?.expired) await loadUser();
+    const token = accessToken.value;
+    if (!token) {
       currentUserProfile.value = null;
       return null;
     }
     try {
       const profile = await gatewayFetch<CoreCurrentUserProfile>("/api/core/me", {
-        headers: { Authorization: `Bearer ${accessToken.value}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (!profile?.user || !Array.isArray(profile.roleAssignments)) {
         throw new Error("The profile service returned an invalid user profile.");
       }
+      if (!oidcUser.value || localStorage.getItem(SIGN_OUT_KEY)) return null;
       currentUserProfile.value = profile;
       return currentUserProfile.value;
     } catch (error) {
       if (httpStatus(error) === 401) {
+        if (token !== accessToken.value) return currentUserProfile.value;
         await discardRejectedSession();
         return null;
       }
@@ -394,13 +480,13 @@ export function useEmhareAuth() {
   async function requireUser(returnTo?: string) {
     const user = await loadUser();
     if (!user) {
-      await login(returnTo);
+      await beginSignIn(returnTo);
       return false;
     }
     if (!currentUserProfile.value) {
       const currentProfile = await syncCoreUser();
       if (!currentProfile) {
-        await login(returnTo);
+        await beginSignIn(returnTo);
         return false;
       }
     }
