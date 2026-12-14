@@ -3,6 +3,7 @@ package zw.ac.uz.emhare.common.persistence;
 import jakarta.persistence.EntityManager;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
@@ -24,7 +25,15 @@ public interface CompactRecord {
 
   record Details(String title, String reference, List<Fact> facts) {}
 
-  record Result(Details details, RecordAuditView audit) {}
+  record Result(Details details, RecordAuditView audit, Map<String, String> actionFacts) {
+    public Result(Details details, RecordAuditView audit) {
+      this(details, audit, Map.of());
+    }
+
+    public Result withActionFacts(Map<String, String> facts) {
+      return new Result(details, audit, facts);
+    }
+  }
 
   static <T extends AuditableEntity> Field<T> field(String label, Function<T, ?> getter) {
     return new Field<>(label, getter);

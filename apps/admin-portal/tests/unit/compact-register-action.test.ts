@@ -115,3 +115,41 @@ describe("record-specific register actions", () => {
     expect(edit).toHaveBeenCalledTimes(1);
   });
 });
+
+it("rechecks platform permission and the current status before an existing workflow opens", async () => {
+  const approve = vi.fn();
+  scope.run(() =>
+    useCompactRegisterAction().bindWorkflow("billing-events", () => records.value, { approve }),
+  );
+  for (const invalidQuery of [
+    { recordKind: "billing-events", recordId: "wrong", recordAction: "publish" },
+    { recordKind: "billing-events", recordId: ["row"], recordAction: "approve" },
+    { recordKind: "billing-events", recordId: "row", recordAction: ["approve"] },
+  ]) {
+    route.query = invalidQuery;
+    await flushPromises();
+  }
+  route.query = { recordKind: "billing-events", recordId: "row", recordAction: "approve" };
+  records.value = [{ id: "row", status: "APPROVED" }];
+  hasPermission.mockReturnValue(false);
+  await flushPromises();
+  expect(approve).not.toHaveBeenCalled();
+  expect(showError).not.toHaveBeenCalled();
+
+  hasPermission.mockReturnValue(true);
+  route.query = { ...route.query };
+  records.value = [{ id: "row", status: "INVOICED" }];
+  await flushPromises();
+  expect(approve).not.toHaveBeenCalled();
+  expect(showError).toHaveBeenCalledWith(
+    "Record action is unavailable",
+    expect.stringContaining("changed"),
+  );
+
+  approve.mockRejectedValue(new Error("Failed to open"));
+  route.query = { recordKind: "billing-events", recordId: "row", recordAction: "approve" };
+  records.value = [{ id: "row", status: "PENDING_APPROVAL" }];
+  await flushPromises();
+  expect(approve).toHaveBeenCalledOnce();
+  expect(showError).toHaveBeenLastCalledWith("Record action could not be opened", "Failed to open");
+});

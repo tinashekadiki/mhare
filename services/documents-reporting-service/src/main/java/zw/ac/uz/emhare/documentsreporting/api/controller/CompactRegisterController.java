@@ -32,6 +32,7 @@ public class CompactRegisterController {
                   "Official document",
                   field("Document number", GeneratedDocument::getDocumentNumber),
                   field("Status", GeneratedDocument::getStatus),
+                  field("Retry available", GeneratedDocument::canRetry),
                   field("Generated at", GeneratedDocument::getGeneratedAt),
                   field("Student number", GeneratedDocument::getStudentNumber),
                   field("Programme name", GeneratedDocument::getProgrammeName),
@@ -74,7 +75,14 @@ public class CompactRegisterController {
       @PathVariable String kind,
       @PathVariable UUID id,
       @RequestParam(defaultValue = "false") boolean audit) {
-    if ("uploaded-documents".equals(kind)) uploads.document(id);
+    if ("uploaded-documents".equals(kind)) {
+      uploads.document(id);
+      var result = RECORDS.get(kind).read(entityManager, id, audit);
+      return audit
+          ? result
+          : result.withActionFacts(
+              Map.of("Review available", Boolean.toString(uploads.reviewAvailable(id))));
+    }
     return RECORDS.get(kind).read(entityManager, id, audit);
   }
 }

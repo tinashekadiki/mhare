@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ExamSetupPage from "../../pages/operations/exam-setup.vue";
@@ -81,6 +82,7 @@ const academic = {
   ],
 };
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   installRegisterPeriodContext(context.selectedAcademicPeriodId);
@@ -379,4 +381,29 @@ describe("exam setup workspace", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(writes()).toHaveLength(0);
   });
+});
+
+it.each([
+  ["exam-sessions", "session", "add-slot"],
+  ["exam-venues", "venue", "add-availability"],
+  ["exam-sessions", "session", "approve"],
+  ["module-exam-requirements", "requirement", "approve"],
+])("hands %s %s to its existing %s action", async (kind, id, action) => {
+  confirm.mockResolvedValue({ isConfirmed: false });
+  const route = compactRecordActionRoute(kind!, id!, undefined, action);
+  await render();
+  expect(route.query).not.toHaveProperty("recordAction");
+  if (action === "approve") expect(confirm).toHaveBeenCalledOnce();
+  expect(writes()).toHaveLength(0);
+});
+
+it("preserves the exam session's existing slot prerequisite", async () => {
+  register.sessions = [{ ...session, slots: [] }];
+  compactRecordActionRoute("exam-sessions", "session", undefined, "approve");
+  await render();
+  expect(context.showError).toHaveBeenCalledWith(
+    "Exam session cannot be approved yet",
+    expect.stringContaining("Add at least one"),
+  );
+  expect(confirm).not.toHaveBeenCalled();
 });

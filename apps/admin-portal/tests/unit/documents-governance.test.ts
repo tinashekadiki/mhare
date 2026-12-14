@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DocumentsPage from "../../pages/operations/documents.vue";
@@ -62,6 +63,7 @@ const record = (overrides: Partial<OfficialDocumentSummary> = {}): OfficialDocum
   ...overrides,
 });
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   installRegisterPeriodContext(context.selectedAcademicPeriodId);
@@ -397,4 +399,23 @@ describe("governed document workspace", () => {
     expect(context.request).toHaveBeenCalledTimes(2);
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
+});
+
+it("opens the selected evidence's existing review from Compact", async () => {
+  const route = compactRecordActionRoute("uploaded-documents", "evidence", undefined, "review");
+  await render();
+  expect(wrapper.text()).toContain("Review uploaded document");
+  expect(route.query).not.toHaveProperty("recordAction");
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("requires confirmation before retrying the selected failed document", async () => {
+  official = [record({ status: "FAILED", retryAvailable: true })];
+  confirm.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute("official-documents", "official", undefined, "retry");
+  await render();
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Retry official document generation?" }),
+  );
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

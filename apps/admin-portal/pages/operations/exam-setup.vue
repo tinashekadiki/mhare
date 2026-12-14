@@ -271,6 +271,49 @@ function formatTime(value: string) {
     timeStyle: "short",
   }).format(new Date(value));
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "exam-sessions",
+  () => register.value.sessions,
+  {
+    "add-slot": openSlot,
+    approve: async (record) => {
+      if (record.slots.length) await approve("sessions", record);
+      else
+        await showError(
+          "Exam session cannot be approved yet",
+          "Add at least one exam slot before approving this session.",
+        );
+    },
+  },
+  undefined,
+  () => {
+    activeDataset.value = "sessions";
+  },
+);
+bindWorkflow(
+  "exam-venues",
+  () => register.value.venues,
+  {
+    "add-availability": openAvailability,
+  },
+  undefined,
+  () => {
+    activeDataset.value = "venues";
+  },
+);
+bindWorkflow(
+  "module-exam-requirements",
+  () => register.value.requirements,
+  {
+    approve: (record) => approve("requirements", record),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "requirements";
+  },
+);
 </script>
 
 <template>

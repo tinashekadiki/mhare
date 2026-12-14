@@ -504,7 +504,7 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
         : "neutral";
 }
 
-const { bind: bindCompactAction } = useCompactRegisterAction();
+const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "notification-templates",
   () => register.value.templates,
@@ -519,6 +519,40 @@ bindCompactAction(
   { edit: editConsent },
   () => {
     activeDataset.value = "consents";
+  },
+);
+
+bindWorkflow(
+  "notification-templates",
+  () => register.value.templates,
+  {
+    activate: (record) => transitionTemplate(record, "ACTIVE"),
+    retire: (record) => transitionTemplate(record, "RETIRED"),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "templates";
+  },
+);
+bindWorkflow(
+  "notification-requests",
+  () => register.value.requests,
+  {
+    retry: (record) => requestAction(record, "retry"),
+    cancel: (record) => requestAction(record, "cancel"),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "requests";
+  },
+);
+bindWorkflow(
+  "notification-event-inbox",
+  () => register.value.eventInbox,
+  { retry: retryEvent },
+  undefined,
+  () => {
+    activeDataset.value = "inbox";
   },
 );
 </script>

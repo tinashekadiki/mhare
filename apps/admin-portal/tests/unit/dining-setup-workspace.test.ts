@@ -135,7 +135,7 @@ function diningFixture() {
   };
 }
 beforeEach(() => {
-  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   setup = diningFixture();
@@ -422,4 +422,15 @@ it.each([
   wrapper = await mountCampusPage(DiningPage);
   expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   expect(route.query).not.toHaveProperty("recordAction");
+});
+
+it.each([
+  ["plan", "activate"],
+  ["active", "retire"],
+])("opens the existing dining confirmation for %s", async (id, action) => {
+  vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: false } as never);
+  compactRecordActionRoute("dining-plans", id!, undefined, action);
+  wrapper = await mountCampusPage(DiningPage);
+  expect(Swal.fire).toHaveBeenCalledOnce();
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

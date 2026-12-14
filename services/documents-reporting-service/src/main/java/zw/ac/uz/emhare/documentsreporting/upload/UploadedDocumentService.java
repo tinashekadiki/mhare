@@ -287,6 +287,15 @@ public class UploadedDocumentService {
   }
 
   @Transactional(readOnly = true)
+  public boolean reviewAvailable(UUID documentId) {
+    UploadedDocument document = requireDocument(documentId);
+    EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
+    return document.getVerificationStatus() == UploadedDocument.VerificationStatus.PENDING
+        && !document.getUploadedByUserId().equals(requireActorUserId(user))
+        && canVerifyEvidence(document, user);
+  }
+
+  @Transactional(readOnly = true)
   public UploadedDocumentDownload download(UUID documentId, String dispositionValue) {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
     UploadedDocument document = requireDocument(documentId);

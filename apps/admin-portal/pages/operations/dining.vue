@@ -500,7 +500,7 @@ function dayLabel(day: number) {
   return ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day] ?? "Unknown";
 }
 
-const { bind: bindCompactAction } = useCompactRegisterAction();
+const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "dining-halls",
   () => register.value.diningHalls,
@@ -539,6 +539,19 @@ bindCompactAction(
   { edit: (row) => openEdit("attendant", row) },
   () => {
     activeDataset.value = "attendants";
+  },
+);
+
+bindWorkflow(
+  "dining-plans",
+  () => register.value.diningPlans,
+  {
+    activate: (record) => transitionPlan(record, "ACTIVE"),
+    retire: (record) => transitionPlan(record, "RETIRED"),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "plans";
   },
 );
 </script>

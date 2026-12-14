@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
@@ -55,6 +56,7 @@ const run = (status: string) => ({
 });
 let runs: ReturnType<typeof run>[];
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   runs = ["GENERATED", "REVIEWED", "APPROVED", "PUBLISHED", "REJECTED"].map(run);
@@ -202,3 +204,14 @@ describe("Exam timetable governance", () => {
     expect(wrapper.text()).toContain("RUN-GENERATED");
   });
 });
+
+it.each(transitions)(
+  "opens the existing timetable %s control for its exact run",
+  async ({ status, action }) => {
+    fire.mockResolvedValue({ isConfirmed: false } as never);
+    compactRecordActionRoute("exam-timetable-runs", status, undefined, action);
+    await render();
+    expect(fire).toHaveBeenCalledOnce();
+    expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+  },
+);

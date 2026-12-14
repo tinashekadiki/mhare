@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
@@ -51,6 +52,7 @@ let policies: ReturnType<typeof policy>[];
 let invoices: Record<string, unknown>[];
 let catalogues: Record<string, unknown>[];
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   events = [
@@ -350,4 +352,26 @@ describe("Finance billing workspace", () => {
       expect(context.notify).not.toHaveBeenCalled();
     },
   );
+});
+
+it.each([
+  ["billing-events", "pending", "approve", "Approve billing event?"],
+  ["billing-events", "pending", "reject", "Reject billing event?"],
+  ["billing-policies", "draft", "activate", "Activate billing policy?"],
+  ["billing-policies", "active", "retire", "Retire billing policy?"],
+])("opens the existing confirmation for %s %s %s", async (kind, id, action, title) => {
+  policies = policies.map((item) => ({ ...item, id: item.status.toLowerCase() }));
+  fire.mockResolvedValue({ isConfirmed: false } as never);
+  compactRecordActionRoute(kind!, id!, undefined, action);
+  await render();
+  expect(fire).toHaveBeenCalledWith(expect.objectContaining({ title }));
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("prepares an invoice from the chosen approved event", async () => {
+  const approvedEvent = events.find((item) => item.status === "APPROVED")!;
+  compactRecordActionRoute("billing-events", approvedEvent.id, undefined, "prepare-invoice");
+  await render();
+  expect(wrapper.text()).toContain("Post invoice");
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

@@ -48,6 +48,8 @@ const attempt = {
   state: "PENDING",
 };
 beforeEach(() => {
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   checker = false;
   vi.resetAllMocks();
 });
@@ -126,4 +128,17 @@ it("requires matching statement evidence, respects cancellation and posts the or
     .trigger("click");
   await flushPromises();
   expect(view.text()).toContain("PF-1 · reconciliation required");
+});
+
+it("opens the selected reference for bank reconciliation without submitting any payment", async () => {
+  checker = true;
+  vi.stubGlobal("useRoute", () => ({ query: { reference: fee.reference } }));
+  request.mockResolvedValueOnce([]).mockResolvedValueOnce(fee);
+  const view = mount(FeeOperations, { global });
+  await flushPromises();
+  expect(view.text()).toContain("Reconcile a bank payment");
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/finance/application-payment-references/lookup?reference=PF-1",
+  );
+  expect(confirmAction).not.toHaveBeenCalled();
 });

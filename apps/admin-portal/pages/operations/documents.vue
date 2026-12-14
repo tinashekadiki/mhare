@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import Swal from "sweetalert2";
+import { openRegisterDocument } from "../../utils/open-register-document";
 import type {
   GeneratedDocumentStatus,
-  OfficialDocumentDownload,
   OfficialDocumentSummary,
-  UploadedDocumentDownload,
   UploadedDocumentSummary,
   UploadedDocumentVerificationStatus,
 } from "@emhare/portal-shell/types/documents";
@@ -364,10 +363,7 @@ async function recordVerificationDecision() {
 async function openUploadedDocument(document: UploadedDocumentSummary) {
   downloadingDocumentId.value = document.id;
   try {
-    const download = await api.request<UploadedDocumentDownload>(
-      `/api/documents/uploads/${document.id}/download`,
-    );
-    openDownload(download.downloadUrl);
+    await openRegisterDocument(api.request, document.id, true);
   } catch (error) {
     await showError("Uploaded document could not be opened", api.errorMessage(error));
   } finally {
@@ -386,23 +382,12 @@ async function openOfficialDocument(document: OfficialDocumentSummary) {
   }
   downloadingDocumentId.value = document.id;
   try {
-    const download = await api.request<OfficialDocumentDownload>(
-      `/api/documents/${document.id}/download`,
-    );
-    openDownload(download.downloadUrl);
+    await openRegisterDocument(api.request, document.id, false);
   } catch (error) {
     await showError("Official document could not be opened", api.errorMessage(error));
   } finally {
     downloadingDocumentId.value = null;
   }
-}
-
-function openDownload(downloadUrl: string) {
-  const link = window.document.createElement("a");
-  link.href = downloadUrl;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.click();
 }
 
 async function retry(document: OfficialDocumentSummary) {
@@ -481,6 +466,28 @@ function formatBytes(value?: number | null) {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   return `${(value / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "uploaded-documents",
+  () => uploadedDocuments.value,
+  {
+    review: openVerificationDrawer,
+  },
+  (record) => ({ "Review available": String(record.verificationStatus === "PENDING") }),
+  () => {
+    activeTab.value = "uploaded";
+  },
+);
+bindWorkflow(
+  "official-documents",
+  () => officialDocuments.value,
+  { retry },
+  (record) => ({ Status: record.status, "Retry available": String(record.retryAvailable) }),
+  () => {
+    activeTab.value = "official";
+  },
+);
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +170,7 @@ const academic = () => ({
 });
 let overview: ReturnType<typeof ref<ReturnType<typeof academic> | null>>;
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   catalogues = [catalogue()];
@@ -740,4 +742,55 @@ describe("complete schedules and governed student discounts", () => {
     await clickButton(wrapper, "Student discounts");
     expect(wrapper.text()).toContain("No student discounts configured");
   });
+});
+
+it.each([
+  ["fee-structures", "structure", "activate", "DRAFT", "Activate complete fee structure?"],
+  ["fee-structures", "structure", "retire", "ACTIVE", "Retire fee structure?"],
+  ["fee-catalogues", "catalogue", "activate", "DRAFT", "Activate fee definition?"],
+  ["fee-rules", "rule", "rate", "PENDING_RATE", "Apply effective exchange rate?"],
+  ["fee-rules", "rule", "approve", "DRAFT", "Approve effective price?"],
+  ["fee-rules", "rule", "retire", "APPROVED", "Retire effective price?"],
+  ["student-discount-rules", "discount", "activate", "DRAFT", "Activate student discount?"],
+  ["student-discount-rules", "discount", "retire", "ACTIVE", "Retire student discount?"],
+])("defers %s %s %s until its existing confirmation", async (kind, id, action, status, title) => {
+  if (kind === "fee-structures") structures = [structure({ status: status as never })];
+  if (kind === "fee-catalogues") catalogues = [catalogue({ status: status as never })];
+  if (kind === "fee-rules")
+    catalogues = [catalogue({ rules: [rule({ status: status as never })] })];
+  if (kind === "student-discount-rules") discounts = [discount({ status: status as never })];
+  confirm.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute(kind!, id!, undefined, action);
+  await render();
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title }));
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("opens Add price with the chosen fee definition", async () => {
+  compactRecordActionRoute("fee-catalogues", "catalogue", undefined, "add-price");
+  await render();
+  expect(wrapper.text()).toContain("Add effective price · TUITION");
+});
+
+it("opens an academic fee structure in its existing register tab", async () => {
+  structures = [structure({ feeContext: "ACADEMIC" })];
+  confirm.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute("fee-structures", "structure", undefined, "activate");
+  await render();
+  expect(wrapper.text()).toContain("Undergraduate schedule");
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Activate complete fee structure?" }),
+  );
+});
+
+it("applies the effective exchange rate only after confirming the fee price", async () => {
+  const price = rule({ status: "PENDING_RATE" });
+  catalogues = [catalogue({ rules: [price] })];
+  confirm.mockResolvedValue({ isConfirmed: true });
+  compactRecordActionRoute("fee-rules", price.id, undefined, "rate");
+  await render();
+  expect(context.request).toHaveBeenCalledWith(
+    `/api/finance/fee-catalogues/rules/${price.id}/rate?expectedVersion=${price.version}`,
+    { method: "POST" },
+  );
 });

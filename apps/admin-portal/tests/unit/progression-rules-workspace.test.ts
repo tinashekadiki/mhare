@@ -28,6 +28,7 @@ const threshold = {
   fallbackOutcome: false,
 };
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   rosters = [

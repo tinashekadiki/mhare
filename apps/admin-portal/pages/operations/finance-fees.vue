@@ -796,6 +796,69 @@ function toggleStructureDetails(structureId: string, open: boolean) {
     ? [...new Set([...expandedStructureIds.value, structureId])]
     : expandedStructureIds.value.filter((id) => id !== structureId);
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "fee-structures",
+  () => structureRegister.value.structures,
+  {
+    activate: (record) => moveStructure(record, "activate"),
+    retire: (record) => moveStructure(record, "retire"),
+  },
+  (record) => ({
+    Status: record.status,
+    "Has unrated lines": String(structureHasUnratedLines(record)),
+  }),
+  (record) => {
+    activeRegisterTab.value =
+      record.feeContext === "APPLICATION" ? "application-fees" : "structures";
+  },
+);
+bindWorkflow(
+  "fee-catalogues",
+  () => register.value.catalogues,
+  {
+    activate: (record) => moveCatalogue(record, "activate"),
+    "add-price": openRuleModal,
+  },
+  undefined,
+  () => {
+    activeRegisterTab.value = "line-items";
+  },
+);
+bindWorkflow(
+  "fee-rules",
+  () => register.value.catalogues.flatMap((catalogue) => catalogue.rules),
+  {
+    rate: async (record) => {
+      const result = await Swal.fire({
+        title: "Apply effective exchange rate?",
+        text: "Use the approved exchange rate effective for this fee price.",
+        showCancelButton: true,
+        confirmButtonText: "Apply rate",
+      });
+      if (result.isConfirmed) await rateRule(record);
+    },
+    approve: (record) => moveRule(record, "approve"),
+    retire: (record) => moveRule(record, "retire"),
+  },
+  undefined,
+  () => {
+    activeRegisterTab.value = "line-items";
+  },
+);
+bindWorkflow(
+  "student-discount-rules",
+  () => discountRegister.value.discounts,
+  {
+    activate: (record) => moveDiscount(record, "activate"),
+    retire: (record) => moveDiscount(record, "retire"),
+  },
+  undefined,
+  () => {
+    activeRegisterTab.value = "discounts";
+  },
+);
 </script>
 
 <template>

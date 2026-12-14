@@ -278,6 +278,20 @@ class UploadedDocumentGovernanceTest {
   }
 
   @Test
+  void compactReviewRequiresAnIndependentAuthorizedVerifierAndPendingEvidence() {
+    setPermission("ADMISSIONS_APPLICATION_REVIEW");
+    assertThat(service.reviewAvailable(document.getId())).isFalse();
+    user = user(UUID.randomUUID(), "admissions-officer");
+    assertThat(service.reviewAvailable(document.getId())).isTrue();
+    setPermission("DOCUMENTS_OFFICIAL_READ");
+    assertThat(service.reviewAvailable(document.getId())).isFalse();
+    setPermission("ADMISSIONS_APPLICATION_REVIEW");
+    document.reject(UUID.randomUUID(), "Identity is unreadable", 0, NOW);
+    assertThat(service.reviewAvailable(document.getId())).isFalse();
+    verifyNoInteractions(outbox);
+  }
+
+  @Test
   void foreignApplicantCannotReadDownloadReplaceOrVerifyAnotherApplicantsDocument() {
     user = user(UUID.randomUUID(), "applicant");
     assertThatThrownBy(() -> service.document(document.getId()))

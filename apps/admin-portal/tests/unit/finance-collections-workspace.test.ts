@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,6 +109,7 @@ const invoice: FinanceInvoiceSummary = {
   lines: [],
 };
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Independently verified  " });
@@ -523,4 +525,39 @@ describe("cash collection workflow", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(writes()).toHaveLength(0);
   });
+});
+
+it.each([
+  ["exchange-rates", "rate", "approve", "Approve exchange rate?"],
+  ["exchange-rates", "rate", "retire", "Retire exchange rate?"],
+  ["student-payments", "payment", "rate", "Apply effective exchange rate?"],
+  ["student-payments", "payment", "reconcile", "Reconcile payment?"],
+  ["student-payments", "payment", "reject", "Reject payment evidence?"],
+  ["student-payments", "payment", "reverse", "Reverse reconciled payment?"],
+  ["payment-allocations", "allocation", "reverse", "Reverse allocation?"],
+])("defers %s %s %s until the operator confirms", async (kind, id, action, title) => {
+  if (kind === "exchange-rates" && action === "retire")
+    register.exchangeRates = [rate({ status: "ACTIVE" })];
+  if (kind === "student-payments" && action === "rate")
+    register.payments = [payment({ ratingStatus: "UNRATED" })];
+  if (kind === "student-payments" && action === "reverse")
+    register.payments = [payment({ reconciliationStatus: "RECONCILED" })];
+  confirm.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute(kind!, id!, undefined, action);
+  await render();
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title }));
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it.each([
+  ["resolve-suspense", true, "Resolve suspense"],
+  ["allocate", false, "Allocate to invoice"],
+])("opens the existing %s form from a selected payment", async (action, inSuspense, label) => {
+  register.payments = [
+    payment({ reconciliationStatus: "RECONCILED", inSuspense: Boolean(inSuspense) }),
+  ];
+  compactRecordActionRoute("student-payments", "payment", undefined, String(action));
+  await render();
+  expect(wrapper.text()).toContain(label);
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

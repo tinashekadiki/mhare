@@ -283,6 +283,36 @@ function statusColour(status: string) {
         ? "error"
         : "neutral";
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "billing-events",
+  () => register.value.billingEvents,
+  {
+    approve: (record) => decideEvent(record, "approve"),
+    reject: (record) => decideEvent(record, "reject"),
+    "prepare-invoice": (record) => {
+      selectedEventIds.value = [record.id];
+      openInvoice();
+    },
+  },
+  undefined,
+  () => {
+    activeDataset.value = "events";
+  },
+);
+bindWorkflow(
+  "billing-policies",
+  () => register.value.billingPolicies,
+  {
+    activate: (record) => movePolicy(record, "activate"),
+    retire: (record) => movePolicy(record, "retire"),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "policies";
+  },
+);
 </script>
 
 <template>

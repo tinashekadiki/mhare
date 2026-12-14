@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CorrectionsPage from "../../pages/operations/finance-corrections.vue";
@@ -22,6 +23,7 @@ const invoice = {
   lines: [{ id: "line", lineNumber: 1, feeCode: "TUITION", transactionAmount: 100 }],
 };
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   collections = {
@@ -234,4 +236,12 @@ describe("finance correction workspace", () => {
     expect(context.notify).not.toHaveBeenCalled();
     if (action === "create") expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   });
+});
+
+it("opens the existing posting confirmation for the selected draft credit", async () => {
+  fire.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute("credit-notes", "credit", undefined, "post");
+  wrapper = await renderOperationalPage(CorrectionsPage);
+  expect(fire).toHaveBeenCalledOnce();
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

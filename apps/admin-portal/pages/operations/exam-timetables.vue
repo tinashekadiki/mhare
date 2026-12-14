@@ -169,6 +169,19 @@ function timestamp(value: string) {
     new Date(value),
   );
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "exam-timetable-runs",
+  () => runs.value,
+  {
+    review: (record) => move(record, "review"),
+    approve: (record) => move(record, "approve"),
+    publish: (record) => move(record, "publish"),
+    reject: (record) => move(record, "reject"),
+  },
+  undefined,
+);
 </script>
 
 <template>

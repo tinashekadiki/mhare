@@ -105,3 +105,195 @@ test("opens a country by name and routes Edit and Delete to the existing workflo
     await kit.close();
   }
 });
+
+test("opens existing Finance, Documents and Registration actions for the selected records", async ({
+  page,
+}) => {
+  test.setTimeout(75_000);
+  const eventId = randomUUID();
+  const attemptId = randomUUID();
+  const registrationId = randomUUID();
+  const documentId = randomUUID();
+  const writes: string[] = [];
+  const issuer = (process.env.KEYCLOAK_URL ?? "http://localhost:8099") + "/realms/emhare";
+  await page.addInitScript(
+    ({ issuer, operator }) => {
+      localStorage.setItem(
+        `oidc.user:${issuer}:emhare-web`,
+        JSON.stringify({
+          access_token: "compact-actions-browser-fixture",
+          token_type: "Bearer",
+          expires_at: Math.floor(Date.now() / 1000) + 600,
+          profile: { sub: operator },
+        }),
+      );
+    },
+    { issuer, operator: randomUUID() },
+  );
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 403, json: { detail: "Unavailable to the browser fixture" } }),
+  );
+  await page.route("**/api/finance/fee-catalogues", (route) =>
+    route.fulfill({ json: { catalogues: [] } }),
+  );
+  await page.route("**/api/documents", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: randomUUID(), displayName: "Compact operator", status: "ACTIVE" },
+        realmRoles: ["system-admin"],
+        roleAssignments: [],
+        effectivePermissionCodes: [],
+        operationalAccess: true,
+      },
+    }),
+  );
+
+  await page.route("**/api/finance/billing**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().url());
+    return route.fulfill({
+      json: {
+        invoices: [],
+        billingPolicies: [],
+        billingEvents: [
+          {
+            id: eventId,
+            eventNumber: "EV-COMPACT",
+            sourceService: "REGISTRATION",
+            sourceEventType: "REGISTRATION_CONFIRMED",
+            description: "Selected finance event",
+            studentNumber: "R-COMPACT",
+            status: "PENDING_APPROVAL",
+            transactionAmount: 12,
+            transactionCurrencyCode: "USD",
+            baseAmount: 12,
+            version: 4,
+          },
+        ],
+      },
+    });
+  });
+  await page.route(`**/api/finance/compact-records/billing-events/${eventId}`, (route) =>
+    route.fulfill({
+      json: {
+        details: {
+          title: "Selected finance event",
+          reference: "EV-COMPACT",
+          facts: [{ label: "Status", value: "PENDING_APPROVAL" }],
+        },
+        audit: null,
+      },
+    }),
+  );
+  await page.route(`**/api/finance/compact-records/ecocash-attempts/${attemptId}`, (route) =>
+    route.fulfill({
+      json: {
+        details: {
+          title: "EcoCash payment attempt",
+          reference: "REF-COMPACT",
+          facts: [{ label: "State", value: "PENDING" }],
+        },
+        audit: null,
+      },
+    }),
+  );
+  await page.route(
+    `**/api/finance/application-payment-references/ecocash-reconciliation/${attemptId}/check`,
+    (route) => {
+      writes.push(route.request().url());
+      return route.fulfill({ json: { state: "CONFIRMED" } });
+    },
+  );
+  await page.route("**/api/documents/uploads**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().url());
+    return route.fulfill({
+      json: [
+        {
+          id: documentId,
+          documentTypeCode: "TRANSCRIPT",
+          originalFileName: "selected-transcript.pdf",
+          ownerType: "APPLICATION",
+          ownerId: randomUUID(),
+          fileSizeBytes: 512,
+          version: 7,
+          uploadedAt: "2026-12-01T08:00:00Z",
+          verificationStatus: "PENDING",
+        },
+      ],
+    });
+  });
+  await page.route(`**/api/documents/compact-records/uploaded-documents/${documentId}`, (route) =>
+    route.fulfill({
+      json: {
+        details: { title: "selected-transcript.pdf", reference: "TRANSCRIPT", facts: [] },
+        audit: null,
+        actionFacts: { "Review available": "true" },
+      },
+    }),
+  );
+  await page.route("**/api/academic/overview", (route) =>
+    route.fulfill({ json: { academicYears: [], academicPeriods: [], programmes: [] } }),
+  );
+  await page.route("**/api/student-records/conversions", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/student-records/registrations**", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().url());
+    return route.fulfill({
+      json: [
+        {
+          id: registrationId,
+          studentName: "Compact registration student",
+          studentNumber: "R-REG-COMPACT",
+          programmeCode: "COMPACT",
+          programmePeriodNumber: 1,
+          academicPeriodCode: "TEST-S1",
+          registrationType: "NORMAL",
+          status: "DRAFT",
+          modules: [],
+          totalCredits: 12,
+          financialClearanceRequestSequence: 1,
+          version: 4,
+        },
+      ],
+    });
+  });
+  await page.route(
+    `**/api/student-records/compact-records/student-registrations/${registrationId}`,
+    (route) =>
+      route.fulfill({
+        json: {
+          details: {
+            title: "Compact registration student",
+            reference: "R-REG-COMPACT",
+            facts: [
+              { label: "Status", value: "DRAFT" },
+              { label: "Finance clearance requested", value: "true" },
+            ],
+          },
+          audit: null,
+        },
+      }),
+  );
+
+  await page.goto(`/operations/register-records/billing-events/${eventId}`);
+  await page.getByRole("link", { name: "Approve", exact: true }).click();
+  const approval = page.getByRole("dialog", { name: "Approve billing event?" });
+  await expect(approval).toBeVisible();
+  await approval.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/operations/register-records/ecocash-attempts/${attemptId}`);
+  await page.getByRole("button", { name: "Check with EcoCash", exact: true }).click();
+  const settlementCheck = page.getByRole("dialog", { name: "Check this payment with EcoCash?" });
+  await expect(settlementCheck).toBeVisible();
+  await settlementCheck.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/operations/register-records/uploaded-documents/${documentId}`);
+  await page.getByRole("link", { name: "Review decision", exact: true }).click();
+  const review = page.getByRole("region", { name: "Review uploaded document" });
+  await expect(review).toContainText("selected-transcript.pdf");
+  await page.goto(`/operations/register-records/student-registrations/${registrationId}`);
+  await page.getByRole("link", { name: "Complete registration", exact: true }).click();
+  const complete = page.getByRole("dialog", { name: "Complete student registration?" });
+  await expect(complete).toBeVisible();
+  await complete.getByRole("button", { name: "Cancel" }).click();
+  await expect(writes).toEqual([]);
+});

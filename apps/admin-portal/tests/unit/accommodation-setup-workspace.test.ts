@@ -131,7 +131,7 @@ function accommodationFixture() {
   };
 }
 beforeEach(() => {
-  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   setup = accommodationFixture();
@@ -411,4 +411,17 @@ it.each([
   wrapper = await mountCampusPage(AccommodationPage);
   expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   expect(route.query).not.toHaveProperty("recordAction");
+});
+
+it("hands the desired application period transition to its existing confirmation", async () => {
+  vi.mocked(Swal.fire).mockResolvedValue({ isConfirmed: false } as never);
+  compactRecordActionRoute(
+    "accommodation-application-periods",
+    "period",
+    undefined,
+    "open-applications",
+  );
+  wrapper = await mountCampusPage(AccommodationPage);
+  expect(Swal.fire).toHaveBeenCalledOnce();
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

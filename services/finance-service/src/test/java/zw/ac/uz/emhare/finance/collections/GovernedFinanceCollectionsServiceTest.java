@@ -90,6 +90,29 @@ class GovernedFinanceCollectionsServiceTest {
   private FinanceCreditNote credit;
   private ExchangeRate exchangeRate;
 
+  @Test
+  void actionFactsUseCurrentEvidenceWithoutTakingTheWriteLock() {
+    var payment = mock(StudentAccountPayment.class);
+    when(payments.findById(PAYMENT)).thenReturn(Optional.of(payment));
+    when(payment.getId()).thenReturn(PAYMENT);
+    assertEquals(
+        Map.of("Reversed", "false", "In suspense", "true"), service.paymentActionFacts(PAYMENT));
+    when(payment.getStudentFinanceAccount()).thenReturn(account);
+    when(paymentReversals.findByPaymentIdAndDeletedAtIsNull(PAYMENT))
+        .thenReturn(Optional.of(mock(StudentPaymentReversal.class)));
+    assertEquals(
+        Map.of("Reversed", "true", "In suspense", "false"), service.paymentActionFacts(PAYMENT));
+    assertFalse(service.allocationReversed(ALLOCATION));
+    when(allocationReversals.findByAllocationIdAndDeletedAtIsNull(ALLOCATION))
+        .thenReturn(Optional.of(mock(StudentPaymentAllocationReversal.class)));
+    assertTrue(service.allocationReversed(ALLOCATION));
+    assertThrows(
+        IllegalArgumentException.class, () -> service.paymentActionFacts(UUID.randomUUID()));
+    when(payment.getDeletedAt()).thenReturn(NOW);
+    assertThrows(IllegalArgumentException.class, () -> service.paymentActionFacts(PAYMENT));
+    verify(payments, never()).findLockedById(PAYMENT);
+  }
+
   @BeforeEach
   void setUp() {
     when(account.getId()).thenReturn(ACCOUNT);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { checkEcoCashPayment } from "../../utils/check-ecocash-payment";
 definePageMeta({ layout: "dashboard" });
 type FeeReference = {
   id: string;
@@ -22,6 +23,7 @@ type MobileAttempt = {
   state: string;
 };
 const api = useEmhareApi();
+const route = useRoute();
 const auth = useEmhareAuth();
 const { confirmAction, showError } = useEmhareConfirm();
 const canConfirm = computed(() => auth.hasPermission("FINANCE_APPLICATION_PAYMENT_CONFIRM"));
@@ -59,7 +61,14 @@ async function run(action: () => Promise<void>) {
     busy.value = false;
   }
 }
-onMounted(() => run(() => loadPage(0)));
+onMounted(async () => {
+  await run(() => loadPage(0));
+  const reference = route.query.reference;
+  if (typeof reference === "string" && reference.trim()) {
+    referenceCode.value = reference;
+    await lookup();
+  }
+});
 function lookup() {
   return run(async () => {
     selected.value = null;
@@ -106,12 +115,9 @@ function confirmBankPayment() {
 function checkAttempt(attempt: MobileAttempt) {
   return run(async () => {
     if (!canConfirm.value) return;
-    const result = await api.request<{ state: string }>(
-      path + "/ecocash-reconciliation/" + attempt.id + "/check",
-      { method: "POST" },
-    );
+    const state = await checkEcoCashPayment(api.request, attempt.id);
     await loadPage(page.value);
-    message.value = attempt.reference + " · " + result.state.replaceAll("_", " ").toLowerCase();
+    message.value = attempt.reference + " · " + state;
   });
 }
 </script>

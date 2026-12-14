@@ -120,6 +120,9 @@ async function approve(scheme: GradingSchemeSummary) {
     await showError("Grading scheme could not be approved", api.errorMessage(error));
   }
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow("grading-schemes", () => schemes.value, { approve }, undefined);
 </script>
 <template>
   <UDashboardPanel

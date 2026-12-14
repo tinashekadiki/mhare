@@ -204,6 +204,17 @@ function date(value: string) {
     timeStyle: value.includes("T") ? "short" : undefined,
   }).format(new Date(value));
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "credit-notes",
+  () => collections.value.creditNotes,
+  { post: postCredit },
+  undefined,
+  () => {
+    activeDataset.value = "credit-notes";
+  },
+);
 </script>
 
 <template>

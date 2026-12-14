@@ -45,6 +45,7 @@ async function render() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   for (const [name, value] of Object.entries({ computed, onMounted, reactive, ref }))
     vi.stubGlobal(name, value);

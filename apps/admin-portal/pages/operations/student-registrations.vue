@@ -103,18 +103,21 @@ const electiveModules = computed(
     registrationCatalogue.value?.modules.filter((module) => module.moduleType !== "COMPULSORY") ??
     [],
 );
+const periodRegistrations = computed(() =>
+  registrations.value.filter(academicPeriodContext.matchesAcademicPeriod),
+);
 const filteredRegistrations = computed(() =>
-  registrations.value.filter(
+  periodRegistrations.value.filter(
     (registration) => activeFilter.value === "ALL" || registration.status === activeFilter.value,
   ),
 );
 const totals = computed(() => ({
-  total: registrations.value.length,
-  draft: registrations.value.filter((item) => item.status === "DRAFT").length,
-  pending: registrations.value.filter((item) =>
+  total: periodRegistrations.value.length,
+  draft: periodRegistrations.value.filter((item) => item.status === "DRAFT").length,
+  pending: periodRegistrations.value.filter((item) =>
     ["SUBMITTED", "ACADEMIC_APPROVED"].includes(item.status),
   ).length,
-  confirmed: registrations.value.filter((item) => item.status === "CONFIRMED").length,
+  confirmed: periodRegistrations.value.filter((item) => item.status === "CONFIRMED").length,
 }));
 
 watch(
@@ -142,9 +145,7 @@ async function loadWorkspace() {
       api.request<StudentConversionSummary[]>("/api/student-records/conversions"),
       api.request<AcademicSetupOverview>("/api/academic/overview"),
     ]);
-    registrations.value = registrationData.filter((registration) =>
-      academicPeriodContext.matchesAcademicPeriod(registration),
-    );
+    registrations.value = registrationData;
     conversions.value = conversionData;
     academicOverview.value = academicData;
   } catch (error) {
@@ -311,6 +312,28 @@ function statusTone(status: RegistrationStatus) {
   if (status === "ACADEMIC_APPROVED") return "warning" as const;
   return status === "SUBMITTED" ? ("info" as const) : ("neutral" as const);
 }
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "student-registrations",
+  () => registrations.value,
+  {
+    complete: (record) => moveRegistration(record, "complete"),
+    reject: (record) => moveRegistration(record, "reject"),
+    "refresh-clearance": async (record) => {
+      const response = await Swal.fire({
+        title: "Refresh Finance clearance?",
+        text: "Finance will evaluate the current account balance against its active policy.",
+        showCancelButton: true,
+        confirmButtonText: "Refresh clearance",
+      });
+      if (response.isConfirmed) await refreshFinancialClearance(record);
+    },
+  },
+  (record) => ({
+    Status: record.status,
+    "Finance clearance requested": String(record.financialClearanceRequestSequence > 0),
+  }),
+);
 </script>
 
 <template>

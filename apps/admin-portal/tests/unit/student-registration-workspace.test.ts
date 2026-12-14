@@ -2,6 +2,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref, watch } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import StudentRegistrations from "../../pages/operations/student-registrations.vue";
 import { useProgrammeStudyPeriod } from "../../../../packages/portal-shell/composables/useProgrammeStudyPeriod";
 import type {
@@ -220,6 +221,7 @@ async function prepareDraft() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bindWorkflow: vi.fn() }));
   selectedAcademicPeriodId.value = "current-period";
   registrationRecords = [
     registration("draft"),
@@ -484,4 +486,37 @@ describe("student registration workspace controls", () => {
     ).toBe("false");
     expect(notify).not.toHaveBeenCalled();
   });
+});
+
+it.each([
+  ["draft", "complete", "Complete student registration?"],
+  ["academic", "reject", "Reject registration?"],
+  ["draft", "refresh-clearance", "Refresh Finance clearance?"],
+])("opens the existing %s registration action %s from Details", async (id, action, title) => {
+  registrationRecords[0]!.financialClearanceRequestSequence = 1;
+  fire.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute("student-registrations", id, undefined, action);
+  await render();
+  expect(fire).toHaveBeenCalledWith(expect.objectContaining({ title }));
+  expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+});
+
+it("only refreshes the selected registration after confirmation", async () => {
+  registrationRecords[0]!.financialClearanceRequestSequence = 1;
+  fire.mockResolvedValue({ isConfirmed: true });
+  compactRecordActionRoute("student-registrations", "draft", undefined, "refresh-clearance");
+  await render();
+  expect(request).toHaveBeenCalledWith(
+    "/api/student-records/registrations/draft/refresh-financial-clearance",
+    { method: "POST" },
+  );
+});
+
+it("opens an eligible registration from another period without changing the displayed register filter", async () => {
+  registrationRecords.push(registration("previous", "SUBMITTED", "other-period"));
+  fire.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute("student-registrations", "previous", undefined, "reject");
+  await render();
+  expect(fire).toHaveBeenCalledWith(expect.objectContaining({ title: "Reject registration?" }));
+  expect(wrapper.text()).not.toContain("R-previous");
 });

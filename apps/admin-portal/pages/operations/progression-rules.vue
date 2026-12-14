@@ -214,6 +214,9 @@ function thresholdLabel(outcome: ProgressionRuleSetSummary["outcomes"][number]) 
 function shortId(value: string) {
   return value.slice(0, 8);
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefined);
 </script>
 
 <template>

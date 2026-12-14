@@ -21,7 +21,9 @@ import zw.ac.uz.emhare.finance.catalogue.domain.model.FinanceFeeCatalogue;
 import zw.ac.uz.emhare.finance.catalogue.domain.model.FinanceFeeRule;
 import zw.ac.uz.emhare.finance.catalogue.domain.model.FinanceFeeStructure;
 import zw.ac.uz.emhare.finance.catalogue.domain.model.FinanceStudentDiscountRule;
+import zw.ac.uz.emhare.finance.catalogue.infrastructure.persistence.FinanceFeeRuleRepository;
 import zw.ac.uz.emhare.finance.clearance.domain.model.StudentFinancialClearancePolicy;
+import zw.ac.uz.emhare.finance.collections.GovernedFinanceCollectionsService;
 import zw.ac.uz.emhare.finance.collections.domain.model.FinanceCreditNote;
 import zw.ac.uz.emhare.finance.collections.domain.model.StudentAccountPayment;
 import zw.ac.uz.emhare.finance.collections.domain.model.StudentPaymentAllocation;
@@ -188,6 +190,7 @@ public class CompactRegisterController {
                   "Exchange rate",
                   field("Rate to base", ExchangeRate::getRateToBase),
                   field("Source currency code", ExchangeRate::getSourceCurrencyCode),
+                  field("Status", ExchangeRate::getStatus),
                   field("Base currency code", ExchangeRate::getBaseCurrencyCode),
                   field("Effective from", ExchangeRate::getEffectiveFrom),
                   field("Effective to", ExchangeRate::getEffectiveTo),
@@ -283,8 +286,16 @@ public class CompactRegisterController {
 
   private final EntityManager entityManager;
 
-  public CompactRegisterController(EntityManager entityManager) {
+  private final FinanceFeeRuleRepository feeRules;
+  private final GovernedFinanceCollectionsService collections;
+
+  public CompactRegisterController(
+      EntityManager entityManager,
+      FinanceFeeRuleRepository feeRules,
+      GovernedFinanceCollectionsService collections) {
     this.entityManager = entityManager;
+    this.feeRules = feeRules;
+    this.collections = collections;
   }
 
   @PreAuthorize("hasAnyAuthority('PERM_FINANCE_FEE_CATALOGUE_READ')")
@@ -308,7 +319,12 @@ public class CompactRegisterController {
       @PathVariable String kind,
       @PathVariable UUID id,
       @RequestParam(defaultValue = "false") boolean audit) {
-    return RECORDS.get(kind).read(entityManager, id, audit);
+    var result = RECORDS.get(kind).read(entityManager, id, audit);
+    if (audit) return result;
+    boolean unrated =
+        feeRules.findAllByFeeStructureIdAndDeletedAtIsNullOrderByStructureLineNumberAsc(id).stream()
+            .anyMatch(rule -> rule.getRatingStatus() == FinanceFeeRule.RatingStatus.UNRATED);
+    return result.withActionFacts(Map.of("Has unrated lines", Boolean.toString(unrated)));
   }
 
   @PreAuthorize("hasAnyAuthority('PERM_FINANCE_STUDENT_DISCOUNT_READ')")
@@ -345,7 +361,15 @@ public class CompactRegisterController {
       @PathVariable String kind,
       @PathVariable UUID id,
       @RequestParam(defaultValue = "false") boolean audit) {
-    return RECORDS.get(kind).read(entityManager, id, audit);
+    var result = RECORDS.get(kind).read(entityManager, id, audit);
+    if (audit) return result;
+    return switch (kind) {
+      case "student-payments" -> result.withActionFacts(collections.paymentActionFacts(id));
+      case "payment-allocations" ->
+          result.withActionFacts(
+              Map.of("Reversed", Boolean.toString(collections.allocationReversed(id))));
+      default -> result;
+    };
   }
 
   @PreAuthorize("hasAnyAuthority('PERM_FINANCE_STUDENT_ACCOUNT_READ')")

@@ -7,6 +7,9 @@ import { compactRegisters } from "../../utils/compact-registers";
 import Layout from "../../../../packages/portal-shell/components/domain/EmhareCompactRecordDetail.vue";
 
 const request = vi.fn();
+const showError = vi.fn();
+const confirmAction = vi.fn();
+const notify = vi.fn();
 const navigateTo = vi.fn();
 const refresh = vi.fn();
 let route: { params: { kind: string; recordId: string }; path: string; query: { tab?: string } };
@@ -74,12 +77,15 @@ beforeEach(() => {
   loading = false;
   request.mockResolvedValue({ details, audit });
   vi.stubGlobal("computed", computed);
+  vi.stubGlobal("ref", ref);
+  vi.stubGlobal("useEmhareConfirm", () => ({ showError, confirmAction }));
+  vi.stubGlobal("useToast", () => ({ add: notify }));
   vi.stubGlobal("definePageMeta", vi.fn());
   vi.stubGlobal("useRoute", () => route);
   vi.stubGlobal("useEmhareAuth", () => ({
     hasPermission: (code: string) => permissions.includes(code),
   }));
-  vi.stubGlobal("useEmhareApi", () => ({ request }));
+  vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
   vi.stubGlobal("useOperationsAccess", () => ({ canAccessNavigationItem: () => allowed }));
   vi.stubGlobal("navigateTo", navigateTo);
   vi.stubGlobal("useAsyncData", async (_key: unknown, fetchResult: () => Promise<unknown>) => {
@@ -117,6 +123,59 @@ describe("Compact register details", () => {
 
     permissions = [];
     expect((await open()).text()).not.toContain("Delete");
+  });
+
+  it("opens signed evidence from Details and reports a download failure", async () => {
+    route.params.kind = "uploaded-documents";
+    const clickDownload = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    request
+      .mockResolvedValueOnce({ details, audit })
+      .mockResolvedValueOnce({ downloadUrl: "https://storage.example.test/evidence" });
+    const wrapper = await open();
+    const button = wrapper.findAll("button").find((entry) => entry.text() === "Open evidence")!;
+    await button.trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenLastCalledWith("/api/documents/uploads/id/download");
+    expect(clickDownload).toHaveBeenCalledOnce();
+    request.mockRejectedValueOnce(new Error("Denied"));
+    await button.trigger("click");
+    await flushPromises();
+    expect(showError).toHaveBeenCalledWith("Document could not be opened", "Error: Denied");
+    clickDownload.mockRestore();
+  });
+
+  it.each([
+    [
+      "fee-structures",
+      "FINANCE_FEE_STRUCTURE_APPROVE",
+      [
+        { label: "Status", value: "ACTIVE" },
+        { label: "Fee context", value: "APPLICATION" },
+      ],
+      "Link to application types",
+    ],
+    [
+      "application-payment-references",
+      "FINANCE_APPLICATION_PAYMENT_CONFIRM",
+      [
+        { label: "Status", value: "PENDING" },
+        { label: "Reference", value: "FEE-001" },
+      ],
+      "Reconcile bank payment",
+    ],
+    [
+      "billing-events",
+      "FINANCE_BILLING_EVENT_APPROVE",
+      [{ label: "Status", value: "PENDING_APPROVAL" }],
+      "Approve",
+    ],
+  ] as const)("offers the existing action for %s", async (kind, permission, facts, label) => {
+    route.params.kind = kind;
+    permissions = [permission];
+    request.mockResolvedValueOnce({ details: { ...details, facts }, audit });
+    expect((await open()).findAll("a").some((link) => link.text() === label)).toBe(true);
   });
 
   it.each([
@@ -223,4 +282,51 @@ describe("Compact register details", () => {
       expect(register.path).toMatch(/^\/operations\//);
     }
   });
+});
+
+it("checks the selected pending EcoCash attempt only on explicit confirmation", async () => {
+  route.params.kind = "ecocash-attempts";
+  permissions = ["FINANCE_APPLICATION_PAYMENT_CONFIRM"];
+  request.mockResolvedValueOnce({
+    details: { ...details, facts: [{ label: "State", value: "PENDING" }] },
+    audit,
+  });
+  const wrapper = await open();
+  const check = wrapper.findAll("button").find((button) => button.text() === "Check with EcoCash");
+  expect(check).toBeDefined();
+
+  confirmAction.mockResolvedValueOnce(false);
+  await check!.trigger("click");
+  await flushPromises();
+  expect(request).toHaveBeenCalledTimes(1);
+
+  confirmAction.mockResolvedValueOnce(true);
+  request.mockResolvedValueOnce({ state: "CONFIRMED" });
+  await check!.trigger("click");
+  await flushPromises();
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/finance/application-payment-references/ecocash-reconciliation/id/check",
+    { method: "POST" },
+  );
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ description: "confirmed" }));
+
+  confirmAction.mockResolvedValueOnce(true);
+  request.mockRejectedValueOnce(new Error("Provider unavailable"));
+  await check!.trigger("click");
+  await flushPromises();
+  expect(showError).toHaveBeenCalledWith(
+    "EcoCash attempt could not be checked",
+    expect.stringContaining("Provider unavailable"),
+  );
+});
+
+it("does not offer provider reconciliation for completed attempts", async () => {
+  route.params.kind = "ecocash-attempts";
+  permissions = ["FINANCE_APPLICATION_PAYMENT_CONFIRM"];
+  request.mockResolvedValueOnce({
+    details: { ...details, facts: [{ label: "State", value: "CONFIRMED" }] },
+    audit,
+  });
+  expect((await open()).text()).not.toContain("Check with EcoCash");
 });

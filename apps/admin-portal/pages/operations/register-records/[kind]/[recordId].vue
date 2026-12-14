@@ -1,9 +1,16 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import { compactRegisters } from "../../../../utils/compact-registers";
-import { compactActionRule, type CompactAction } from "../../../../utils/compact-register-actions";
+import {
+  compactActionRule,
+  compactWorkflowActions,
+  type CompactAction,
+  type CompactWorkflowAction,
+} from "../../../../utils/compact-register-actions";
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 
+import { checkEcoCashPayment } from "../../../../utils/check-ecocash-payment";
+import { openRegisterDocument } from "../../../../utils/open-register-document";
 import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 
 definePageMeta({ layout: "dashboard" });
@@ -11,12 +18,16 @@ definePageMeta({ layout: "dashboard" });
 interface CompactRegisterRecord {
   details: { title: string; reference: string; facts: { label: string; value: string | null }[] };
   audit: RecordAudit | null;
+  actionFacts?: Record<string, string>;
 }
 
 const route = useRoute();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
 const access = useOperationsAccess();
+const { confirmAction, showError } = useEmhareConfirm();
+const toast = useToast();
+const actionBusy = ref(false);
 const register = computed(() => compactRegisters.get(String(route.params.kind)));
 const recordId = computed(() => String(route.params.recordId));
 const readable = computed(
@@ -129,6 +140,73 @@ const recordActions = computed(() => {
     ];
   });
 });
+const workflowActions = computed(() =>
+  compactWorkflowActions(
+    String(route.params.kind),
+    {
+      ...Object.fromEntries(recordFacts.value.map(({ label, value }) => [label, value])),
+      ...data.value?.actionFacts,
+    },
+    auth.hasPermission,
+  ),
+);
+function workflowTarget(actionId: string) {
+  if (actionId === "application-types") return "/operations/application-types";
+  if (actionId === "bank-reconciliation") {
+    return {
+      path: "/operations/application-fee-payments",
+      query: { reference: fact("Reference") },
+    };
+  }
+  return {
+    path: register.value!.path,
+    query: {
+      recordKind: String(route.params.kind),
+      recordId: recordId.value,
+      recordAction: actionId,
+    },
+  };
+}
+async function openDocument() {
+  actionBusy.value = true;
+  try {
+    await openRegisterDocument(
+      api.request,
+      recordId.value,
+      route.params.kind === "uploaded-documents",
+    );
+  } catch (error) {
+    await showError("Document could not be opened", api.errorMessage(error));
+  } finally {
+    actionBusy.value = false;
+  }
+}
+async function checkEcoCashAttempt() {
+  actionBusy.value = true;
+  try {
+    const attemptId = recordId.value;
+    const confirmed = await confirmAction({
+      title: "Check this payment with EcoCash?",
+      text: "A confirmed provider result can reconcile the payment against the application fee.",
+      confirmButtonText: "Check with EcoCash",
+    });
+    if (!confirmed) return;
+    const state = await checkEcoCashPayment(api.request, attemptId);
+    toast.add({ title: "EcoCash payment status", description: state });
+    await refresh();
+  } catch (error) {
+    await showError("EcoCash attempt could not be checked", api.errorMessage(error));
+  } finally {
+    actionBusy.value = false;
+  }
+}
+const recordCommands = {
+  download: openDocument,
+  "check-ecocash": checkEcoCashAttempt,
+};
+function recordCommand(mode: CompactWorkflowAction["mode"]) {
+  return mode && recordCommands[mode];
+}
 function selectTab(value: "details" | "audit") {
   return navigateTo(
     { path: route.path, query: value === "audit" ? { tab: "audit" } : {} },
@@ -170,6 +248,18 @@ function selectTab(value: "details" | "audit") {
             :color="action === 'delete' ? 'error' : 'primary'"
             :variant="action === 'delete' ? 'outline' : 'solid'"
             :icon="action === 'delete' ? 'i-lucide-trash-2' : 'i-lucide-pencil'"
+          />
+          <UButton
+            v-for="action in workflowActions"
+            :key="action.id"
+            :label="action.label"
+            :to="recordCommand(action.mode) ? undefined : workflowTarget(action.id)"
+            :loading="Boolean(recordCommand(action.mode)) && actionBusy"
+            :color="
+              ['reverse', 'reject', 'cancel', 'retire'].includes(action.id) ? 'error' : 'primary'
+            "
+            variant="outline"
+            @click="recordCommand(action.mode)?.()"
           />
           <UButton
             v-if="workspaceLink"

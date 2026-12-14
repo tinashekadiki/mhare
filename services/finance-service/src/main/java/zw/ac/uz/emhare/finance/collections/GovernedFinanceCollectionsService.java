@@ -515,6 +515,25 @@ public class GovernedFinanceCollectionsService {
     return creditNoteView(creditNoteRepository.saveAndFlush(note));
   }
 
+  @Transactional(readOnly = true)
+  public Map<String, String> paymentActionFacts(UUID id) {
+    var payment =
+        paymentRepository
+            .findById(id)
+            .filter(item -> item.getDeletedAt() == null)
+            .orElseThrow(() -> new IllegalArgumentException("Student payment was not found."));
+    return Map.of(
+        "Reversed",
+            Boolean.toString(
+                paymentReversalRepository.findByPaymentIdAndDeletedAtIsNull(id).isPresent()),
+        "In suspense", Boolean.toString(effectiveAccount(payment) == null));
+  }
+
+  @Transactional(readOnly = true)
+  public boolean allocationReversed(UUID id) {
+    return allocationReversalRepository.findByAllocationIdAndDeletedAtIsNull(id).isPresent();
+  }
+
   private StudentAccountPayment requirePayment(UUID id) {
     return paymentRepository
         .findLockedById(id)

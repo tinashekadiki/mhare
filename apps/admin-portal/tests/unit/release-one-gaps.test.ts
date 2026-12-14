@@ -78,7 +78,7 @@ function oversizedSidepanelForms(): string[] {
 
 describe("Release 1 Core and Admissions operator usability", () => {
   beforeEach(() => {
-    vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
     vi.clearAllMocks();
     vi.stubGlobal("useEmhareAuth", () => ({
       hasPermission: vi.fn(() => true),

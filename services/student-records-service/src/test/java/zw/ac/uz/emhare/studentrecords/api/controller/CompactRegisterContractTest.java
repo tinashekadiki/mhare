@@ -1,10 +1,14 @@
 package zw.ac.uz.emhare.studentrecords.api.controller;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import zw.ac.uz.emhare.common.persistence.CompactRecord;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ReturningStudentReview;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentConversionRequest;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
@@ -47,5 +51,27 @@ class CompactRegisterContractTest {
             Map.entry("programme-transfers", ProgrammeTransferRequest.class),
             Map.entry("programme-transfer-decisions", ProgrammeTransferDecision.class),
             Map.entry("registration-report-requests", RegistrationReportRequest.class)));
+  }
+
+  @Test
+  void detailsReportWhetherFinanceClearanceHasBeenRequested() {
+    UUID id = UUID.randomUUID();
+    EntityManager manager = mock(EntityManager.class);
+    var registration = mock(RegistrationSession.class);
+    when(manager.find(RegistrationSession.class, id)).thenReturn(registration);
+    when(registration.getFinancialClearanceRequestSequence()).thenReturn(0, 1);
+    var controller = new CompactRegisterController(manager);
+    assertTrue(
+        controller
+            .readStudentRegistrations("student-registrations", id, false)
+            .details()
+            .facts()
+            .contains(new CompactRecord.Fact("Finance clearance requested", "false")));
+    assertTrue(
+        controller
+            .readStudentRegistrations("student-registrations", id, false)
+            .details()
+            .facts()
+            .contains(new CompactRecord.Fact("Finance clearance requested", "true")));
   }
 }

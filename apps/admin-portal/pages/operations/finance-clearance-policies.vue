@@ -160,6 +160,17 @@ function statusTone(status: string) {
   if (status === "DRAFT") return "info" as const;
   return "neutral" as const;
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "clearance-policies",
+  () => policies.value,
+  {
+    activate: (record) => decide(record, "activate"),
+    retire: (record) => decide(record, "retire"),
+  },
+  undefined,
+);
 </script>
 
 <template>

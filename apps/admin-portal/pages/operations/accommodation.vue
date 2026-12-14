@@ -468,7 +468,7 @@ function statusTone(value: string) {
         : "neutral";
 }
 
-const { bind: bindCompactAction } = useCompactRegisterAction();
+const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "accommodation-premises",
   () => register.value.premises,
@@ -505,6 +505,21 @@ bindCompactAction(
   "accommodation-application-periods",
   () => register.value.applicationPeriods,
   { edit: (row) => openEdit("application-period", row) },
+  () => {
+    activeDataset.value = "application-periods";
+  },
+);
+
+bindWorkflow(
+  "accommodation-application-periods",
+  () => register.value.applicationPeriods,
+  {
+    "open-applications": transitionPeriod,
+    "close-applications": transitionPeriod,
+    "activate-allocation": transitionPeriod,
+    "close-period": transitionPeriod,
+  },
+  undefined,
   () => {
     activeDataset.value = "application-periods";
   },

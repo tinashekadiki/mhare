@@ -58,6 +58,17 @@ async function decide(item: MarkAmendmentSummary, action: "approve" | "reject") 
     activeId.value = null;
   }
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "mark-amendments",
+  () => amendments.value,
+  {
+    approve: (record) => decide(record, "approve"),
+    reject: (record) => decide(record, "reject"),
+  },
+  undefined,
+);
 </script>
 <template>
   <UDashboardPanel

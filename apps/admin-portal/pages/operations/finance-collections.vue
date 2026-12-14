@@ -461,6 +461,52 @@ function statusColour(value: string) {
         ? "warning"
         : "neutral";
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "exchange-rates",
+  () => register.value.exchangeRates,
+  {
+    approve: (record) => moveRate(record, "approve"),
+    retire: (record) => moveRate(record, "retire"),
+  },
+  undefined,
+  () => {
+    activeDataset.value = "rates";
+  },
+);
+bindWorkflow(
+  "student-payments",
+  () => register.value.payments,
+  {
+    rate: applyRate,
+    reconcile: (record) => decidePayment(record, "reconcile"),
+    reject: (record) => decidePayment(record, "reject"),
+    "resolve-suspense": openSuspense,
+    allocate: openAllocation,
+    reverse: reversePayment,
+  },
+  (record) => ({
+    "Reconciliation status": record.reconciliationStatus,
+    "Rating status": record.ratingStatus,
+    "In suspense": String(record.inSuspense),
+    Reversed: String(record.reversed),
+  }),
+  () => {
+    activeDataset.value = "payments";
+  },
+);
+bindWorkflow(
+  "payment-allocations",
+  () => register.value.allocations,
+  {
+    reverse: reverseAllocation,
+  },
+  (record) => ({ Reversed: String(record.reversed) }),
+  () => {
+    activeDataset.value = "allocations";
+  },
+);
 </script>
 
 <template>

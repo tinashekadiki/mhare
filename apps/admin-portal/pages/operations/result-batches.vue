@@ -156,6 +156,19 @@ async function move(batch: ResultBatchSummary) {
     await showError("Result decision could not be recorded", api.errorMessage(error));
   }
 }
+
+const { bindWorkflow } = useCompactRegisterAction();
+bindWorkflow(
+  "result-batches",
+  () => batches.value,
+  {
+    submit: move,
+    moderate: move,
+    approve: move,
+    publish: move,
+  },
+  undefined,
+);
 </script>
 <template>
   <UDashboardPanel

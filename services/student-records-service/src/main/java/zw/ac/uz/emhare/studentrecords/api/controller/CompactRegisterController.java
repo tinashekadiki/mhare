@@ -118,6 +118,9 @@ public class CompactRegisterController {
                   "Student registration",
                   field("Status", RegistrationSession::getStatus),
                   field("Registration number", RegistrationSession::getRegistrationNumber),
+                  field(
+                      "Finance clearance requested",
+                      registration -> registration.getFinancialClearanceRequestSequence() > 0),
                   field("Academic period code", RegistrationSession::getAcademicPeriodCode),
                   field("Academic period name", RegistrationSession::getAcademicPeriodName),
                   field(

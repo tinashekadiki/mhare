@@ -128,7 +128,7 @@ const event = (
   ...overrides,
 });
 beforeEach(() => {
-  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+  vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
   confirm.mockResolvedValue({ isConfirmed: true, value: "Investigated and authorised" });
@@ -574,4 +574,23 @@ it.each([
   await render();
   expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   expect(route.query).not.toHaveProperty("recordAction");
+});
+
+it.each([
+  ["notification-templates", "template", "activate", "DRAFT"],
+  ["notification-templates", "template", "retire", "ACTIVE"],
+  ["notification-requests", "request", "retry", "FAILED"],
+  ["notification-requests", "request", "cancel", "SUPPRESSED"],
+  ["notification-event-inbox", "event", "retry", "DEAD"],
+])("opens %s %s %s safely from Compact", async (kind, id, action, state) => {
+  if (kind === "notification-templates")
+    register.templates = [template({ status: state as never })];
+  if (kind === "notification-requests") register.requests = [request({ status: state as never })];
+  if (kind === "notification-event-inbox")
+    register.eventInbox = [event({ status: state as never })];
+  confirm.mockResolvedValue({ isConfirmed: false });
+  compactRecordActionRoute(kind!, id!, undefined, action);
+  await render();
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(writes()).toHaveLength(0);
 });
