@@ -12,8 +12,10 @@ function signIn() {
 </script>
 
 <template>
-  <UContainer class="py-12">
-    <h1 class="text-2xl font-semibold text-highlighted">You’re signed out</h1>
-    <UButton class="mt-4" color="primary" @click="signIn">Sign in</UButton>
-  </UContainer>
+  <EmhareAuthPanel
+    title="You’re signed out"
+    description="Sign in to return to your eMhare workspace."
+  >
+    <UButton color="primary" icon="i-lucide-log-in" @click="signIn">Sign in</UButton>
+  </EmhareAuthPanel>
 </template>

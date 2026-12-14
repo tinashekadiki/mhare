@@ -172,15 +172,15 @@ function updateOpen(open: boolean) {
     <section
       ref="workspaceElement"
       data-emhare-form-presentation="page"
-      class="pointer-events-auto flex h-full min-h-0 w-full flex-col bg-default"
+      class="pointer-events-auto flex h-full min-h-0 w-full flex-col bg-emhare-canvas"
       role="region"
       :aria-labelledby="workspaceTitleId"
       :aria-describedby="description ? workspaceDescriptionId : undefined"
     >
-      <header class="shrink-0 border-b border-muted bg-elevated/60">
+      <header class="emhare-workspace-masthead shrink-0">
         <UContainer
           :class="workspaceWidthClass"
-          class="flex w-full items-start gap-4 py-4 sm:items-center sm:py-5"
+          class="flex w-full items-start gap-3 py-3 sm:items-center"
         >
           <UButton
             :label="showBack ? backLabel : 'Back'"
@@ -197,7 +197,7 @@ function updateOpen(open: boolean) {
             </p>
             <h1
               :id="workspaceTitleId"
-              class="mt-1 text-xl font-semibold text-highlighted sm:text-2xl"
+              class="mt-1 text-xl font-semibold text-emhare-ink sm:text-2xl"
             >
               {{ title }}
             </h1>
@@ -222,7 +222,7 @@ function updateOpen(open: boolean) {
         </UContainer>
       </main>
 
-      <footer class="shrink-0 border-t border-muted bg-default">
+      <footer class="shrink-0 border-t border-emhare-border bg-default">
         <UContainer :class="workspaceWidthClass" class="w-full py-4">
           <slot name="footer">
             <div

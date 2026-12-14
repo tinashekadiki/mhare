@@ -23,10 +23,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="grid min-h-screen place-items-center bg-default px-6">
-    <div class="text-center">
-      <UIcon name="i-lucide-shield-check" class="mx-auto size-10 text-primary" />
-      <p class="mt-4 text-sm font-medium text-highlighted">Redirecting to sign in</p>
-    </div>
-  </main>
+  <EmhareAuthPanel
+    title="Redirecting to sign in"
+    description="Your secure sign-in page is opening."
+  />
 </template>

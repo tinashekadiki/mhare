@@ -122,9 +122,13 @@ function checkAttempt(attempt: MobileAttempt) {
 }
 </script>
 <template>
-  <main class="space-y-6">
-    <h1 class="text-2xl font-semibold">Application fee payments</h1>
-    <section class="space-y-3 rounded-lg border border-default p-4">
+  <main class="min-w-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
+    <h1
+      class="emhare-workspace-masthead rounded-lg px-4 py-3 text-xl font-semibold text-emhare-ink"
+    >
+      Application fee payments
+    </h1>
+    <section class="emhare-panel space-y-3 p-4">
       <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookup">
         <EmhareFormField
           v-model="referenceCode"
@@ -164,7 +168,7 @@ function checkAttempt(attempt: MobileAttempt) {
         </form>
       </div>
     </section>
-    <section class="space-y-3 rounded-lg border border-default p-4">
+    <section class="emhare-panel space-y-3 p-4">
       <div class="flex items-center justify-between">
         <h2 class="font-semibold">EcoCash payments awaiting reconciliation</h2>
         <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(() => loadPage(0))" />

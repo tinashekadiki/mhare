@@ -7,11 +7,15 @@ useHead({ title: "Business process help · eMhare" });
 </script>
 
 <template>
-  <EmhareHelpLibrary
-    audience="staff"
-    :topic-id="String(route.query.topic ?? '')"
-    :portal-base="portalBase"
-    :asset="String(route.query.asset ?? '')"
-    :fragment="route.hash"
-  />
+  <UDashboardPanel>
+    <template #body>
+      <EmhareHelpLibrary
+        audience="staff"
+        :topic-id="String(route.query.topic ?? '')"
+        :portal-base="portalBase"
+        :asset="String(route.query.asset ?? '')"
+        :fragment="route.hash"
+      />
+    </template>
+  </UDashboardPanel>
 </template>

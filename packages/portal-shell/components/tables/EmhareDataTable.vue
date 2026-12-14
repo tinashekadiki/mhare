@@ -222,16 +222,13 @@ function rowActionItems(row: TableRow) {
 </script>
 
 <template>
-  <div
-    class="overflow-hidden rounded-md border border-muted bg-default"
-    data-emhare-paginated-table
-  >
-    <div class="flex flex-wrap items-center gap-2 border-b border-muted p-3">
+  <div class="emhare-panel min-w-0 overflow-hidden" data-emhare-paginated-table>
+    <div class="flex flex-wrap items-center gap-2 border-b border-emhare-border px-3 py-2">
       <UInput
         :model-value="state.search"
         icon="i-lucide-search"
         placeholder="Search"
-        class="min-w-56 flex-1"
+        class="min-w-0 grow basis-full sm:min-w-56 sm:basis-auto"
         @update:model-value="setSearch(String($event ?? ''))"
       />
 
@@ -283,7 +280,7 @@ function rowActionItems(row: TableRow) {
 
     <div class="max-w-full overflow-auto">
       <table class="w-full min-w-max text-sm">
-        <thead class="sticky top-0 z-10 bg-elevated text-left text-muted">
+        <thead class="sticky top-0 z-10 bg-emhare-canvas text-left text-emhare-ink">
           <tr>
             <th class="w-10 p-3">
               <UCheckbox
@@ -431,7 +428,7 @@ function rowActionItems(row: TableRow) {
     </div>
 
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-muted p-3 text-sm text-muted"
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-emhare-border px-3 py-2 text-sm text-muted"
       data-emhare-pagination
     >
       <span

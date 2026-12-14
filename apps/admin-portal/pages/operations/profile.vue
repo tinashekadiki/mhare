@@ -143,7 +143,7 @@ function roleDates(assignment: ProfileRoleAssignment) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardToolbar>
+      <UDashboardToolbar class="emhare-workspace-masthead">
         <template #left>
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-circle-user-round" class="size-5 text-muted" />

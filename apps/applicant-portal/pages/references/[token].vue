@@ -94,20 +94,15 @@ async function submitReference() {
 </script>
 
 <template>
-  <main
-    class="min-h-screen bg-gradient-to-b from-primary-50 to-white px-4 py-8 dark:from-primary-950 dark:to-neutral-950 sm:py-12"
-  >
+  <main class="min-h-screen bg-emhare-canvas px-4 py-5 sm:py-8">
     <div class="mx-auto max-w-3xl space-y-5">
-      <header class="flex items-center gap-3">
-        <div
-          class="flex size-11 items-center justify-center rounded-xl bg-primary text-lg font-bold text-white"
-        >
-          e
-        </div>
-        <div>
-          <p class="text-sm font-semibold text-primary">eMhare Admissions</p>
-          <h1 class="text-2xl font-bold text-highlighted">Confidential reference</h1>
-        </div>
+      <header class="emhare-page-banner flex items-center gap-3 px-4 py-3">
+        <UIcon
+          name="i-lucide-shield-check"
+          class="size-6 shrink-0 text-uzorange-300"
+          aria-hidden="true"
+        />
+        <h1 class="text-xl font-semibold">Confidential reference</h1>
       </header>
 
       <UCard v-if="loading">

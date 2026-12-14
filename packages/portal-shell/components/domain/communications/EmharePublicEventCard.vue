@@ -32,7 +32,9 @@ function eventTime() {
   <article
     class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-4 border-b border-slate-200 bg-white py-5 first:pt-0 last:border-b-0 last:pb-0"
   >
-    <div class="grid h-[4.5rem] place-items-center bg-uzorange-500 text-center text-slate-950">
+    <div
+      class="grid h-[4.5rem] place-items-center rounded-lg bg-uzorange-100 text-center text-uzazure-950"
+    >
       <div>
         <span class="block text-[0.65rem] font-extrabold tracking-[0.18em]">{{
           dateParts.month
@@ -49,7 +51,7 @@ function eventTime() {
           {{ item.title }}
         </NuxtLink>
       </h3>
-      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-600">
+      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-600">
         <span class="inline-flex items-center gap-1.5"
           ><UIcon name="i-lucide-clock-3" class="size-4 text-uzazure-700" />{{ eventTime() }}</span
         >
@@ -59,7 +61,7 @@ function eventTime() {
           }}</span
         >
       </div>
-      <div class="mt-4 flex flex-wrap gap-3">
+      <div class="mt-3 flex flex-wrap gap-3">
         <NuxtLink :to="`/events/${item.slug}`" class="text-sm font-bold text-uzazure-700"
           >Event details</NuxtLink
         >

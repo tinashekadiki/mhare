@@ -88,13 +88,16 @@ watch(
 </script>
 <template>
   <div v-if="loading" role="status" class="mx-auto max-w-5xl p-6">Opening signed-in help…</div>
-  <section v-else-if="error" class="mx-auto max-w-5xl space-y-3 p-6">
+  <section
+    v-else-if="error"
+    class="emhare-panel mx-auto my-5 w-[calc(100%-2rem)] max-w-5xl space-y-3 p-4"
+  >
     <h1 class="text-2xl font-bold">Guide unavailable</h1>
     <p role="alert">{{ error }}</p>
     <button type="button" class="rounded border px-3 py-2" @click="retry++">Try again</button>
     <NuxtLink to="/help" class="text-primary underline">All help topics</NuxtLink>
   </section>
-  <main v-else-if="asset" class="mx-auto w-full max-w-6xl p-3">
+  <main v-else-if="asset" class="emhare-panel mx-auto my-4 w-[calc(100%-2rem)] max-w-6xl p-3">
     <NuxtLink to="/help" class="font-semibold text-primary underline">All help topics</NuxtLink>
     <template v-if="asset.endsWith('.pdf')"
       ><h1 class="my-3 text-xl font-bold">Printable guide</h1>

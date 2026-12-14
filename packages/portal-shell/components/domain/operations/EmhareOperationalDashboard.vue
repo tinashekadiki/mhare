@@ -15,7 +15,7 @@ const maximumDistributionValue = computed(() =>
   <div class="space-y-4">
     <section aria-labelledby="module-snapshot-heading" class="space-y-3">
       <div
-        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl bg-emhare-navy px-4 py-3 text-white"
+        class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 emhare-page-banner px-4 py-3"
       >
         <h2 id="module-snapshot-heading" class="text-lg font-semibold">Module snapshot</h2>
         <p class="max-w-2xl text-sm leading-5 text-blue-100">{{ snapshot.scopeNote }}</p>
@@ -41,7 +41,7 @@ const maximumDistributionValue = computed(() =>
         <li
           v-for="action in snapshot.actions"
           :key="`${action.label}-${action.to}`"
-          class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2"
+          class="emhare-workload-row"
         >
           <span class="emhare-icon-tile size-9">
             <UIcon :name="action.icon" class="size-4" />

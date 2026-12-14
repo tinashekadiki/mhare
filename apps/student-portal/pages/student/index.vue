@@ -703,7 +703,7 @@ function formatDate(value?: string | null) {
 </script>
 
 <template>
-  <div class="min-h-screen bg-emhare-canvas">
+  <div data-emhare-workspace class="min-h-screen bg-emhare-canvas">
     <div id="emhare-route-content" class="contents">
       <header class="border-b border-emhare-border bg-default">
         <UContainer class="flex min-h-16 items-center justify-between gap-4 py-3">

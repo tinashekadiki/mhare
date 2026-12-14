@@ -1,20 +1,23 @@
 <script setup lang="ts">
-withDefaults(defineProps<{
-  title: string
-  description?: string
-  recordCount?: number
-}>(), {
-  description: undefined,
-  recordCount: undefined
-})
+withDefaults(
+  defineProps<{
+    title: string;
+    description?: string;
+    recordCount?: number;
+  }>(),
+  {
+    description: undefined,
+    recordCount: undefined,
+  },
+);
 </script>
 
 <template>
-  <section class="space-y-3" :aria-label="title">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <section class="min-w-0 space-y-2" :aria-label="title">
+    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 sm:items-center">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-base font-semibold text-highlighted">
+          <h2 class="text-base font-semibold text-emhare-ink">
             {{ title }}
           </h2>
           <UBadge
@@ -29,7 +32,7 @@ withDefaults(defineProps<{
           {{ description }}
         </p>
       </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </div>

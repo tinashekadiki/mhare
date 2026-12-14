@@ -66,6 +66,26 @@
   box-shadow: var(--shadow-emhare-panel);
 }
 
+@utility emhare-workspace-masthead {
+  border-inline-start: 3px solid var(--color-emhare-navy);
+  border-block-end: 1px solid var(--color-emhare-border);
+  background-color: var(--ui-bg);
+}
+
+@utility emhare-page-banner {
+  border-radius: var(--radius-xl);
+  background-color: var(--color-emhare-navy);
+  color: white;
+}
+
+@utility emhare-workload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 1rem;
+}
+
 @utility emhare-icon-tile {
   display: grid;
   place-items: center;
@@ -85,6 +105,17 @@ body {
   margin: 0;
   background: var(--color-emhare-canvas);
   color: var(--ui-text);
+}
+
+@layer utilities {
+  [data-emhare-workspace] :where(table) > thead {
+    background-color: var(--color-emhare-canvas);
+    color: var(--color-emhare-ink);
+  }
+
+  [data-emhare-workspace] :where(table) > thead > tr > th {
+    border-block-end: 1px solid var(--color-emhare-border);
+  }
 }
 
 /* Keep desktop registers dense while making every operational control safe to tap. */

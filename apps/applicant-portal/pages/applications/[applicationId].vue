@@ -2164,7 +2164,7 @@ function formatStatus(value: string) {
 </script>
 
 <template>
-  <div class="applicant-workspace min-h-screen bg-emhare-canvas">
+  <div data-emhare-workspace class="applicant-workspace min-h-screen bg-emhare-canvas">
     <EmhareTopNav
       :breadcrumbs="[
         { label: 'Applications', to: '/' },

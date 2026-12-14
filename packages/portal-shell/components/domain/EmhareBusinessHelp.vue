@@ -33,7 +33,7 @@ const results = computed(() =>
 </script>
 
 <template>
-  <main class="mx-auto w-full max-w-5xl space-y-7 px-4 py-8 text-slate-900 sm:px-8">
+  <main class="mx-auto w-full max-w-5xl space-y-5 px-4 py-5 text-emhare-ink sm:px-6">
     <nav
       aria-label="Help navigation"
       class="flex flex-wrap items-center gap-4 text-sm font-semibold text-uzazure-800"
@@ -42,12 +42,13 @@ const results = computed(() =>
       <NuxtLink v-if="topicId" to="/help" class="underline">All help topics</NuxtLink>
     </nav>
     <template v-if="!topicId">
-      <header class="space-y-3 border-l-4 border-uzorange-500 pl-4">
-        <p class="text-sm font-semibold text-uzazure-800">University of Zimbabwe · eMhare</p>
-        <h1 class="text-3xl font-bold tracking-tight text-uzazure-900">Business process help</h1>
-        <p>Find the steps for a task and check how to tell when it is complete.</p>
+      <header class="emhare-page-banner space-y-2 px-4 py-4 sm:px-5">
+        <h1 class="text-2xl font-semibold tracking-tight">Business process help</h1>
+        <p class="text-sm text-blue-100">
+          Find the steps for a task and check how to tell when it is complete.
+        </p>
       </header>
-      <div class="space-y-2">
+      <div class="emhare-panel space-y-2 p-4">
         <label for="business-help-search" class="block font-semibold">Search processes</label>
         <div class="flex gap-2">
           <input
@@ -55,7 +56,7 @@ const results = computed(() =>
             v-model="query"
             type="search"
             placeholder="Search by task or business topic"
-            class="min-w-0 flex-1 rounded-md border border-slate-400 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-uzazure-700"
+            class="min-w-0 flex-1 rounded-lg border border-emhare-border bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-uzazure-700"
           />
           <button
             v-if="words.length"
@@ -87,12 +88,7 @@ const results = computed(() =>
         </ul>
       </section>
       <section v-else aria-label="Business topics" class="grid gap-3 sm:grid-cols-2">
-        <article
-          v-for="area in topics"
-          :key="area.id"
-          data-help-topic
-          class="rounded-lg border border-slate-200 bg-white p-4"
-        >
+        <article v-for="area in topics" :key="area.id" data-help-topic class="emhare-panel p-4">
           <h2>
             <NuxtLink
               :to="'/help?topic=' + area.id"
@@ -108,20 +104,15 @@ const results = computed(() =>
       </section>
     </template>
     <template v-else-if="topic">
-      <header class="space-y-2 border-l-4 border-uzorange-500 pl-4">
-        <p class="text-sm font-semibold text-uzazure-800">Business process help</p>
-        <h1 class="text-3xl font-bold tracking-tight text-uzazure-900">{{ topic.title }}</h1>
-        <p>{{ topic.summary }}</p>
-        <p class="text-sm text-slate-600">
+      <header class="emhare-page-banner space-y-2 px-4 py-4 sm:px-5">
+        <h1 class="text-2xl font-semibold tracking-tight">{{ topic.title }}</h1>
+        <p class="text-sm text-blue-100">{{ topic.summary }}</p>
+        <p class="text-sm text-blue-100">
           Responsible team · {{ topic.owner }}<br />Content last checked ·
           <time :datetime="topic.reviewedOn">{{ topic.reviewedOn }}</time>
         </p>
       </header>
-      <nav
-        id="process-list"
-        aria-label="Processes in this topic"
-        class="rounded-lg border border-slate-200 p-4"
-      >
+      <nav id="process-list" aria-label="Processes in this topic" class="emhare-panel p-4">
         <h2 class="font-bold">On this page</h2>
         <ul class="mt-2 space-y-2">
           <li v-for="process in topic.processes" :key="process.id">
@@ -144,7 +135,7 @@ const results = computed(() =>
         :id="process.id"
         :key="process.id"
         tabindex="-1"
-        class="scroll-mt-6 space-y-3 border-t border-slate-200 pt-5"
+        class="emhare-panel scroll-mt-6 space-y-3 p-4 sm:p-5"
       >
         <h2 class="text-xl font-bold text-uzazure-900">{{ process.title }}</h2>
         <ol class="list-decimal space-y-1.5 pl-6">

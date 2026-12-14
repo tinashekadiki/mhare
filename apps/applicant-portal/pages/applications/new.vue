@@ -38,7 +38,7 @@ const navigationSteps = computed(() =>
 </script>
 
 <template>
-  <div class="min-h-screen bg-emhare-canvas text-emhare-ink">
+  <div data-emhare-workspace class="min-h-screen bg-emhare-canvas text-emhare-ink">
     <EmhareTopNav :breadcrumbs="[{ label: 'Applications', to: '/' }, { label: 'New application' }]">
       <template #actions>
         <UButton

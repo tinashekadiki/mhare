@@ -89,7 +89,7 @@ watch(
 </script>
 
 <template>
-  <div class="min-w-0 overflow-hidden" data-emhare-paginated-table>
+  <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
     <UTable v-bind="$attrs" :data="paginatedData" :columns="columns" :loading="loading">
       <template v-for="slotName in tableSlotNames()" #[slotName]="slotProperties">
         <EmhareCompactRecordLink
@@ -108,7 +108,7 @@ watch(
     </UTable>
 
     <div
-      class="flex flex-wrap items-center justify-between gap-3 border-t border-muted px-3 py-3 text-sm text-muted"
+      class="flex flex-wrap items-center justify-between gap-2 border-t border-emhare-border px-3 py-2 text-sm text-muted"
       data-emhare-pagination
     >
       <span>

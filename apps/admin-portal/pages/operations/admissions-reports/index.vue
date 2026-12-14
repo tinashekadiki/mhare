@@ -91,7 +91,7 @@ function formatColor(format: string) {
     <template #body>
       <UContainer
         data-testid="admissions-reports-content"
-        class="w-full max-w-none space-y-6 py-4 sm:py-6 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
+        class="w-full max-w-none space-y-4 py-3 sm:py-4 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
       >
         <UAlert
           v-if="errorMessage"
@@ -133,7 +133,7 @@ function formatColor(format: string) {
             :title="reportDefinition.title"
             :description="reportDefinition.description"
             variant="outline"
-            class="min-h-72"
+            class="min-h-60"
             :ui="{
               container: 'p-5 sm:p-5',
               wrapper: 'h-full items-stretch',

@@ -22,7 +22,13 @@ describe("Portal help entry points", () => {
       for (const topic of [undefined, "intakes"]) {
         vi.stubGlobal("useRoute", () => ({ query: { topic, asset: topic }, hash: "" }));
         const wrapper = mount(page, {
-          global: { components: { EmhareHelpLibrary: Help }, stubs: { EmhareHelpLibrary: true } },
+          global: {
+            components: { EmhareHelpLibrary: Help },
+            stubs: {
+              UDashboardPanel: { template: "<section><slot name='body' /></section>" },
+              EmhareHelpLibrary: true,
+            },
+          },
         });
         expect(wrapper.getComponent(Help).props()).toMatchObject({
           audience,

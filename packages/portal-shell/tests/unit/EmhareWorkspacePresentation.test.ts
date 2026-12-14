@@ -4,6 +4,10 @@ import { computed } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import EmhareKpiCard from "../../components/display/EmhareKpiCard.vue";
 import EmharePageHeader from "../../components/shell/EmharePageHeader.vue";
+import EmhareAuthPanel from "../../components/shell/EmhareAuthPanel.vue";
+import EmhareRegisterPanel from "../../components/tables/EmhareRegisterPanel.vue";
+import EmhareFormSection from "../../components/forms/EmhareFormSection.vue";
+import EmhareFeedbackState from "../../components/feedback/EmhareFeedbackState.vue";
 import EmhareTopNav from "../../components/shell/EmhareTopNav.vue";
 
 const stubs = {
@@ -72,5 +76,60 @@ describe("Shared workspace presentation", () => {
     expect(navigation.get("nav a").text()).toBe("Applications");
     expect(navigation.get("nav").text()).toContain("APP-2026-001");
     expect(navigation.get("button").text()).toBe("Return to applications");
+  });
+
+  it("keeps register totals by the heading and leaves register actions available", async () => {
+    const register = mount(EmhareRegisterPanel, {
+      props: {
+        title: "Module register",
+        description: "Approved and draft Modules",
+        recordCount: 0,
+      },
+      slots: { actions: "<button>New Module</button>", default: "<p>Register rows</p>" },
+      global: { stubs },
+    });
+
+    expect(register.get("section").attributes("aria-label")).toBe("Module register");
+    expect(register.get("h2").text()).toBe("Module register");
+    expect(register.text()).toContain("0");
+    expect(register.get("button").text()).toBe("New Module");
+    await register.setProps({ recordCount: undefined, description: undefined });
+    expect(register.text()).toContain("Register rows");
+    expect(register.text()).not.toContain("Approved and draft Modules");
+  });
+
+  it("renders the styled authentication state with a clear action", () => {
+    const panel = mount(EmhareAuthPanel, {
+      props: { title: "You’re signed out", description: "Return to your workspace." },
+      slots: { default: "<button>Sign in</button>" },
+      global: { stubs },
+    });
+    expect(panel.get("h1").text()).toBe("You’re signed out");
+    expect(panel.get("section").attributes("aria-labelledby")).toBe("auth-panel-title");
+    expect(panel.get("button").text()).toBe("Sign in");
+  });
+
+  it("keeps form fields and retry controls visible inside shared panels", async () => {
+    const form = mount(EmhareFormSection, {
+      props: { title: "Student details", icon: "i-lucide-id-card", description: "Registry record" },
+      slots: { default: "<label>Student number <input /></label>" },
+      global: { stubs },
+    });
+    expect(form.get("h2").text()).toBe("Student details");
+    expect(form.get("label").text()).toBe("Student number");
+    expect(form.get("[data-icon]").attributes("data-icon")).toBe("i-lucide-id-card");
+    await form.setProps({ icon: undefined, description: undefined });
+    expect(form.find("[data-icon]").exists()).toBe(false);
+
+    vi.stubGlobal("computed", computed);
+    const feedback = mount(EmhareFeedbackState, {
+      props: { state: "error", title: "Register unavailable", description: "Try refreshing." },
+      slots: { default: "<button>Try again</button>" },
+      global: { stubs },
+    });
+    expect(feedback.text()).toContain("Register unavailable");
+    expect(feedback.get("button").text()).toBe("Try again");
+    await feedback.setProps({ state: "loading", description: undefined });
+    expect(feedback.get("[data-icon]").classes()).toContain("animate-spin");
   });
 });

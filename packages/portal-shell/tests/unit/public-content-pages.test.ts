@@ -3,6 +3,7 @@
 import { flushPromises, mount, shallowMount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import EmhareAuthPanel from "../../components/shell/EmhareAuthPanel.vue";
 
 const recordAuthenticatedRead = vi.fn();
 const home = vi.fn();
@@ -287,7 +288,8 @@ describe("signed-out page", () => {
       const wrapper = mount(SignedOutPage, {
         global: {
           stubs: {
-            UContainer: { template: "<main><slot /></main>" },
+            EmhareAuthPanel,
+            UIcon: true,
             UButton: { template: "<button><slot /></button>" },
           },
         },

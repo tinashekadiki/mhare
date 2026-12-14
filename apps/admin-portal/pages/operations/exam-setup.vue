@@ -404,7 +404,7 @@ bindWorkflow(
           v-if="activeDataset === 'venue-types'"
           title="Venue types"
           description="Govern reusable examination venue classifications before certifying individual venues."
-          :count="register.venueTypes.length"
+          :record-count="register.venueTypes.length"
         >
           <EmharePaginatedCollection
             v-slot="{ items: paginatedVenueTypes }"

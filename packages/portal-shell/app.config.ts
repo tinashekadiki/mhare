@@ -26,10 +26,14 @@ export default defineAppConfig({
         footer: "px-4 py-3 sm:px-4",
       },
     },
+    dashboardPanel: {
+      slots: { body: "min-w-0 gap-4 p-3 sm:p-4" },
+    },
     dashboardNavbar: {
       slots: {
-        root: "bg-default border-emhare-border",
-        title: "text-emhare-ink",
+        root: "emhare-workspace-masthead h-auto min-h-12 flex-wrap gap-2 py-2",
+        title: "whitespace-normal font-semibold text-emhare-ink",
+        right: "min-w-0 max-w-full flex-wrap justify-end",
       },
     },
     dashboardToolbar: {
@@ -37,6 +41,22 @@ export default defineAppConfig({
     },
     table: {
       slots: { thead: "bg-emhare-canvas", th: "text-emhare-ink" },
+    },
+    modal: {
+      slots: {
+        header: "bg-default border-emhare-border py-3",
+        body: "bg-emhare-canvas",
+        footer: "bg-default py-3",
+        title: "text-emhare-ink",
+      },
+    },
+    slideover: {
+      slots: {
+        header: "emhare-workspace-masthead py-3",
+        body: "bg-emhare-canvas",
+        footer: "bg-default py-3",
+        title: "text-emhare-ink",
+      },
     },
     input: {
       slots: { base: "rounded-lg" },

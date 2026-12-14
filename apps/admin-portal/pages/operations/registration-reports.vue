@@ -280,12 +280,10 @@ function statusTone(status: string) {
           icon="i-lucide-triangle-alert"
           :description="loadError"
         />
-        <section
-          class="min-w-0 overflow-hidden rounded-xl border border-default bg-default shadow-sm"
-        >
+        <section class="emhare-panel min-w-0 overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full min-w-max border-collapse text-left text-sm">
-              <thead class="bg-emerald-900 text-white">
+              <thead class="bg-emhare-canvas text-emhare-ink">
                 <tr>
                   <th
                     v-for="column in report.columns"

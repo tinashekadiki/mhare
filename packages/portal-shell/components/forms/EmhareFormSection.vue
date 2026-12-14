@@ -1,17 +1,19 @@
 <script setup lang="ts">
 defineProps<{
-  title: string
-  description?: string
-  icon?: string
-}>()
+  title: string;
+  description?: string;
+  icon?: string;
+}>();
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="emhare-panel space-y-4 p-4">
     <div class="flex items-start gap-3">
-      <UIcon v-if="icon" :name="icon" class="mt-0.5 size-5 text-primary" />
+      <span v-if="icon" class="emhare-icon-tile size-9">
+        <UIcon :name="icon" class="size-4" />
+      </span>
       <div>
-        <h2 class="text-base font-semibold text-highlighted">
+        <h2 class="text-base font-semibold text-emhare-ink">
           {{ title }}
         </h2>
         <p v-if="description" class="mt-1 text-sm text-muted">
@@ -24,4 +26,3 @@ defineProps<{
     </div>
   </section>
 </template>
-

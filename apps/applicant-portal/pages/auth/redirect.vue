@@ -23,15 +23,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="grid min-h-screen place-items-center bg-default px-6">
-    <div class="text-center">
-      <div
-        class="mx-auto grid size-11 place-items-center rounded-xl bg-primary text-lg font-bold text-inverted"
-      >
-        e
-      </div>
-      <p class="mt-5 text-sm font-medium text-highlighted">Taking you to sign in</p>
-      <p class="mt-1 text-xs text-muted">eMhare Admissions</p>
-    </div>
-  </main>
+  <EmhareAuthPanel
+    title="Taking you to sign in"
+    description="Your eMhare Admissions sign-in page is opening."
+  />
 </template>

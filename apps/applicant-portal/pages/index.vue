@@ -430,7 +430,7 @@ function formatDate(value: string) {
 </script>
 
 <template>
-  <div>
+  <div data-emhare-workspace>
     <EmharePublicGatewayHeader
       v-if="!auth.authenticated.value"
       :navigation-items="[

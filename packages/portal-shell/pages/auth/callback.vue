@@ -8,13 +8,8 @@ await navigateTo(targetPath, { replace: true, external: Boolean(publicMountPath(
 </script>
 
 <template>
-  <UContainer class="py-10">
-    <UAlert
-      color="primary"
-      variant="soft"
-      icon="i-lucide-shield-check"
-      title="Completing sign in"
-      description="Your secure session is being established."
-    />
-  </UContainer>
+  <EmhareAuthPanel
+    title="Completing sign in"
+    description="Your secure session is being established."
+  />
 </template>

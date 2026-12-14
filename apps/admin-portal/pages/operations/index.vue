@@ -160,7 +160,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardToolbar>
+      <UDashboardToolbar class="emhare-workspace-masthead">
         <template #left>
           <p class="text-xs font-medium text-muted">{{ refreshedAtLabel() }}</p>
         </template>

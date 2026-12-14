@@ -641,7 +641,7 @@ bindCompactAction(
           v-else-if="activeDataset === 'levels'"
           title="Programme levels"
           description="Govern the ordered qualification levels used by programme records."
-          :count="programmeLevels.length"
+          :record-count="programmeLevels.length"
         >
           <EmharePaginatedCollection
             v-slot="{ items: paginatedLevels }"
@@ -698,7 +698,7 @@ bindCompactAction(
           v-else
           title="Programme types"
           description="Govern programme classifications used throughout academic setup and admissions."
-          :count="programmeTypes.length"
+          :record-count="programmeTypes.length"
         >
           <EmharePaginatedCollection
             v-slot="{ items: paginatedProgrammeTypes }"
