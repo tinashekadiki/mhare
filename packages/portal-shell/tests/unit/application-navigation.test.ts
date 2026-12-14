@@ -74,5 +74,6 @@ describe("applicant navigation components", () => {
     expect(wrapper.get("p").text()).toBe("1,2,3,4,5,6");
     await wrapper.setProps({ items: [] });
     expect(wrapper.get("p").text()).toBe("");
+    expect(wrapper.find("[data-emhare-pagination]").exists()).toBe(false);
   });
 });

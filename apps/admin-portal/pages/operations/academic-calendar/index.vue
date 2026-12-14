@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TableColumn } from "@nuxt/ui";
+import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import type {
   AcademicPeriodSummary,
   AcademicPeriodTypeSummary,
@@ -140,27 +141,24 @@ const periodTypeCodeLocked = computed(() =>
     academicPeriods.value.some((period) => period.academicPeriodTypeId === periodTypeForm.id),
   ),
 );
-const datasets = computed(() => [
+const datasets = [
   {
     label: "Academic years",
     value: "years",
     icon: "i-lucide-calendar-range",
-    badge: academicYears.value.length,
   },
   {
     label: "Period types",
     value: "period-types",
     icon: "i-lucide-tag",
-    badge: periodTypes.value.length,
   },
   {
     label: "Academic periods",
     value: "periods",
     icon: "i-lucide-calendar-days",
-    badge: academicPeriods.value.length,
   },
-  { label: "Intakes", value: "intakes", icon: "i-lucide-log-in", badge: intakes.value.length },
-]);
+  { label: "Intakes", value: "intakes", icon: "i-lucide-log-in" },
+];
 const academicPeriodGuidance = computed(() => {
   const instructions: string[] = [];
   if (!academicYears.value.length)
@@ -555,43 +553,22 @@ bindCompactAction(
           />
         </template>
       </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left
-          ><span class="text-sm text-muted"
-            >Shared dates for Admissions, Registration, Finance, Exams, and Accommodation</span
-          ></template
-        >
-      </UDashboardToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <div class="grid gap-3 sm:grid-cols-4">
-          <EmhareKpiCard
-            label="Academic years"
-            :value="academicYears.length"
-            icon="i-lucide-calendar-range"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Open years"
-            :value="academicYears.filter((year) => year.status === 'OPEN').length"
-            icon="i-lucide-calendar-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Academic periods"
-            :value="academicPeriods.length"
-            icon="i-lucide-calendar-days"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Intakes"
-            :value="intakes.length"
-            icon="i-lucide-log-in"
-            tone="warning"
-          />
-        </div>
+      <div class="space-y-3">
+        <EmhareWorkspaceSummary
+          title="Calendar overview"
+          :metrics="[
+            { label: 'Academic years', value: academicYears.length },
+            {
+              label: 'Open years',
+              value: academicYears.filter((year) => year.status === 'OPEN').length,
+            },
+            { label: 'Academic periods', value: academicPeriods.length },
+            { label: 'Intakes', value: intakes.length },
+          ]"
+        />
         <UAlert
           v-if="academicSetup.loadError.value"
           color="error"
@@ -606,13 +583,19 @@ bindCompactAction(
           :items="datasets"
           :content="false"
           color="primary"
-          variant="pill"
+          aria-label="Calendar registers"
+          :ui="{
+            list: 'emhare-panel grid grid-cols-2 gap-1 bg-default sm:grid-cols-4',
+            indicator: 'hidden',
+            trigger: 'min-h-9 data-[state=active]:bg-emhare-navy data-[state=active]:text-white',
+            label: 'whitespace-normal text-center',
+          }"
         />
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'years'"
           title="Academic years"
-          description="Lifecycle control for institution-wide operational dates."
+          framed
           :record-count="academicYears.length"
         >
           <template #actions
@@ -622,63 +605,59 @@ bindCompactAction(
               color="primary"
               @click="createAcademicYear"
           /></template>
-          <div class="overflow-hidden rounded-md border border-muted">
-            <EmharePaginatedTable
-              record-kind="academic-years"
-              record-column="name"
-              :data="academicYears"
-              :columns="yearColumns"
-              :loading="academicSetup.loading.value"
+          <EmharePaginatedTable
+            record-kind="academic-years"
+            record-column="name"
+            :data="academicYears"
+            :columns="yearColumns"
+            :loading="academicSetup.loading.value"
+          >
+            <template #startDate-cell="{ row }">{{ formatDate(row.original.startDate) }}</template>
+            <template #endDate-cell="{ row }">{{ formatDate(row.original.endDate) }}</template>
+            <template #status-cell="{ row }"
+              ><EmhareStatusPill
+                :label="row.original.status"
+                :tone="calendarTone(row.original.status)"
+            /></template>
+            <template #actions-cell="{ row }">
+              <div class="flex justify-end gap-1">
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  @click="editAcademicYear(row.original)"
+                />
+                <UButton
+                  v-if="row.original.status === 'DRAFT'"
+                  label="Open"
+                  color="primary"
+                  variant="ghost"
+                  :loading="activeYearActionId === row.original.id"
+                  @click="changeAcademicYearStatus(row.original, 'open')"
+                />
+                <UButton
+                  v-else-if="row.original.status === 'OPEN'"
+                  label="Close"
+                  color="warning"
+                  variant="ghost"
+                  :loading="activeYearActionId === row.original.id"
+                  @click="changeAcademicYearStatus(row.original, 'close')"
+                />
+              </div>
+            </template>
+            <template #empty
+              ><div class="px-4 py-6 text-center text-sm text-muted">
+                Create an academic year to begin calendar setup.
+              </div></template
             >
-              <template #startDate-cell="{ row }">{{
-                formatDate(row.original.startDate)
-              }}</template>
-              <template #endDate-cell="{ row }">{{ formatDate(row.original.endDate) }}</template>
-              <template #status-cell="{ row }"
-                ><EmhareStatusPill
-                  :label="row.original.status"
-                  :tone="calendarTone(row.original.status)"
-              /></template>
-              <template #actions-cell="{ row }">
-                <div class="flex justify-end gap-1">
-                  <UButton
-                    label="Edit"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    @click="editAcademicYear(row.original)"
-                  />
-                  <UButton
-                    v-if="row.original.status === 'DRAFT'"
-                    label="Open"
-                    color="primary"
-                    variant="ghost"
-                    :loading="activeYearActionId === row.original.id"
-                    @click="changeAcademicYearStatus(row.original, 'open')"
-                  />
-                  <UButton
-                    v-else-if="row.original.status === 'OPEN'"
-                    label="Close"
-                    color="warning"
-                    variant="ghost"
-                    :loading="activeYearActionId === row.original.id"
-                    @click="changeAcademicYearStatus(row.original, 'close')"
-                  />
-                </div>
-              </template>
-              <template #empty
-                ><div class="py-10 text-center text-sm text-muted">
-                  Create an academic year to begin calendar setup.
-                </div></template
-              >
-            </EmharePaginatedTable>
-          </div>
+          </EmharePaginatedTable>
         </EmhareRegisterPanel>
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'period-types'"
           title="Academic period types"
-          description="Controlled definitions such as semester, term, block, and session."
+          framed
           :record-count="periodTypes.length"
         >
           <template #actions
@@ -688,42 +667,40 @@ bindCompactAction(
               color="primary"
               @click="createPeriodType"
           /></template>
-          <div class="overflow-hidden rounded-md border border-muted">
-            <EmharePaginatedTable
-              record-kind="academic-period-types"
-              record-column="name"
-              :data="periodTypes"
-              :columns="periodTypeColumns"
-              :loading="academicSetup.loading.value"
+          <EmharePaginatedTable
+            record-kind="academic-period-types"
+            record-column="name"
+            :data="periodTypes"
+            :columns="periodTypeColumns"
+            :loading="academicSetup.loading.value"
+          >
+            <template #status-cell="{ row }"
+              ><EmhareStatusPill
+                :label="row.original.status"
+                :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
+            /></template>
+            <template #actions-cell="{ row }"
+              ><div class="flex justify-end">
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  @click="editPeriodType(row.original)"
+                /></div
+            ></template>
+            <template #empty
+              ><div class="px-4 py-6 text-center text-sm text-muted">
+                Create a period type before adding academic periods.
+              </div></template
             >
-              <template #status-cell="{ row }"
-                ><EmhareStatusPill
-                  :label="row.original.status"
-                  :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
-              /></template>
-              <template #actions-cell="{ row }"
-                ><div class="flex justify-end">
-                  <UButton
-                    label="Edit"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    @click="editPeriodType(row.original)"
-                  /></div
-              ></template>
-              <template #empty
-                ><div class="py-10 text-center text-sm text-muted">
-                  Create a period type before adding academic periods.
-                </div></template
-              >
-            </EmharePaginatedTable>
-          </div>
+          </EmharePaginatedTable>
         </EmhareRegisterPanel>
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'periods'"
           title="Academic periods"
-          description="Periods must remain within their academic year."
+          framed
           :record-count="academicPeriods.length"
         >
           <template #actions
@@ -739,65 +716,63 @@ bindCompactAction(
               @guidance-action="activeDataset = !academicYears.length ? 'years' : 'period-types'"
               @click="createAcademicPeriod"
           /></template>
-          <div class="overflow-hidden rounded-md border border-muted">
-            <EmharePaginatedTable
-              record-kind="academic-periods"
-              record-column="name"
-              :data="academicPeriods"
-              :columns="periodColumns"
-              :loading="academicSetup.loading.value"
+          <EmharePaginatedTable
+            record-kind="academic-periods"
+            record-column="name"
+            :data="academicPeriods"
+            :columns="periodColumns"
+            :loading="academicSetup.loading.value"
+          >
+            <template #startDate-cell="{ row }"
+              ><span class="whitespace-nowrap"
+                >{{ formatDate(row.original.startDate) }} –
+                {{ formatDate(row.original.endDate) }}</span
+              ></template
             >
-              <template #startDate-cell="{ row }"
-                ><span class="whitespace-nowrap"
-                  >{{ formatDate(row.original.startDate) }} –
-                  {{ formatDate(row.original.endDate) }}</span
-                ></template
-              >
-              <template #status-cell="{ row }"
-                ><EmhareStatusPill
-                  :label="row.original.status"
-                  :tone="calendarTone(row.original.status)"
-              /></template>
-              <template #actions-cell="{ row }">
-                <div class="flex justify-end gap-1">
-                  <UButton
-                    label="Edit"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    @click="editAcademicPeriod(row.original)"
-                  />
-                  <UButton
-                    v-if="row.original.status === 'DRAFT'"
-                    label="Open"
-                    color="primary"
-                    variant="ghost"
-                    :loading="activeCalendarActionKey === `periods-${row.original.id}`"
-                    @click="changeCalendarRecordStatus(row.original, 'periods', 'open')"
-                  />
-                  <UButton
-                    v-else-if="row.original.status === 'OPEN'"
-                    label="Close"
-                    color="warning"
-                    variant="ghost"
-                    :loading="activeCalendarActionKey === `periods-${row.original.id}`"
-                    @click="changeCalendarRecordStatus(row.original, 'periods', 'close')"
-                  />
-                </div>
-              </template>
-              <template #empty
-                ><div class="py-8 text-center text-sm text-muted">
-                  No academic periods configured.
-                </div></template
-              >
-            </EmharePaginatedTable>
-          </div>
+            <template #status-cell="{ row }"
+              ><EmhareStatusPill
+                :label="row.original.status"
+                :tone="calendarTone(row.original.status)"
+            /></template>
+            <template #actions-cell="{ row }">
+              <div class="flex justify-end gap-1">
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  @click="editAcademicPeriod(row.original)"
+                />
+                <UButton
+                  v-if="row.original.status === 'DRAFT'"
+                  label="Open"
+                  color="primary"
+                  variant="ghost"
+                  :loading="activeCalendarActionKey === `periods-${row.original.id}`"
+                  @click="changeCalendarRecordStatus(row.original, 'periods', 'open')"
+                />
+                <UButton
+                  v-else-if="row.original.status === 'OPEN'"
+                  label="Close"
+                  color="warning"
+                  variant="ghost"
+                  :loading="activeCalendarActionKey === `periods-${row.original.id}`"
+                  @click="changeCalendarRecordStatus(row.original, 'periods', 'close')"
+                />
+              </div>
+            </template>
+            <template #empty
+              ><div class="px-4 py-6 text-center text-sm text-muted">
+                No academic periods configured.
+              </div></template
+            >
+          </EmharePaginatedTable>
         </EmhareRegisterPanel>
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'intakes'"
           title="Intakes"
-          description="Admission entry cohorts linked to the shared calendar."
+          framed
           :record-count="intakes.length"
         >
           <template #actions
@@ -811,69 +786,67 @@ bindCompactAction(
               @guidance-action="handleIntakeGuidanceAction"
               @click="createIntake"
           /></template>
-          <div class="overflow-hidden rounded-md border border-muted">
-            <EmharePaginatedTable
-              record-kind="intakes"
-              record-column="name"
-              :data="intakes"
-              :columns="intakeColumns"
-              :loading="academicSetup.loading.value"
+          <EmharePaginatedTable
+            record-kind="intakes"
+            record-column="name"
+            :data="intakes"
+            :columns="intakeColumns"
+            :loading="academicSetup.loading.value"
+          >
+            <template #startsOn-cell="{ row }"
+              ><span class="whitespace-nowrap"
+                >{{ formatDate(row.original.startsOn) }} –
+                {{ formatDate(row.original.endsOn) }}</span
+              ></template
             >
-              <template #startsOn-cell="{ row }"
-                ><span class="whitespace-nowrap"
-                  >{{ formatDate(row.original.startsOn) }} –
-                  {{ formatDate(row.original.endsOn) }}</span
-                ></template
-              >
-              <template #eligibility-cell="{ row }">
-                <div class="min-w-48">
-                  <p class="font-medium text-highlighted">
-                    {{ row.original.programmeLevels.length }} Programme Level{{
-                      row.original.programmeLevels.length === 1 ? "" : "s"
-                    }}
-                  </p>
-                  <p class="text-xs text-muted">
-                    {{
-                      row.original.allProgrammesInSelectedLevels
-                        ? "All active Programmes in selected levels"
-                        : `${row.original.specificProgrammes.length} specific Programme${row.original.specificProgrammes.length === 1 ? "" : "s"}`
-                    }}
-                  </p>
-                </div>
-              </template>
-              <template #status-cell="{ row }"
-                ><EmhareStatusPill
-                  :label="row.original.status"
-                  :tone="calendarTone(row.original.status)"
-              /></template>
-              <template #actions-cell="{ row }">
-                <div class="flex justify-end gap-1">
-                  <UButton
-                    :label="row.original.status === 'DRAFT' ? 'Continue setup' : 'Edit'"
-                    :icon="
-                      row.original.status === 'DRAFT' ? 'i-lucide-list-checks' : 'i-lucide-pencil'
-                    "
-                    color="neutral"
-                    variant="ghost"
-                    @click="editIntake(row.original)"
-                  />
-                  <UButton
-                    v-if="row.original.status === 'OPEN'"
-                    label="Close"
-                    color="warning"
-                    variant="ghost"
-                    :loading="activeCalendarActionKey === `intakes-${row.original.id}`"
-                    @click="changeCalendarRecordStatus(row.original, 'intakes', 'close')"
-                  />
-                </div>
-              </template>
-              <template #empty
-                ><div class="py-8 text-center text-sm text-muted">
-                  No intakes configured.
-                </div></template
-              >
-            </EmharePaginatedTable>
-          </div>
+            <template #eligibility-cell="{ row }">
+              <div class="min-w-48">
+                <p class="font-medium text-highlighted">
+                  {{ row.original.programmeLevels.length }} Programme Level{{
+                    row.original.programmeLevels.length === 1 ? "" : "s"
+                  }}
+                </p>
+                <p class="text-xs text-muted">
+                  {{
+                    row.original.allProgrammesInSelectedLevels
+                      ? "All active Programmes in selected levels"
+                      : `${row.original.specificProgrammes.length} specific Programme${row.original.specificProgrammes.length === 1 ? "" : "s"}`
+                  }}
+                </p>
+              </div>
+            </template>
+            <template #status-cell="{ row }"
+              ><EmhareStatusPill
+                :label="row.original.status"
+                :tone="calendarTone(row.original.status)"
+            /></template>
+            <template #actions-cell="{ row }">
+              <div class="flex justify-end gap-1">
+                <UButton
+                  :label="row.original.status === 'DRAFT' ? 'Continue setup' : 'Edit'"
+                  :icon="
+                    row.original.status === 'DRAFT' ? 'i-lucide-list-checks' : 'i-lucide-pencil'
+                  "
+                  color="neutral"
+                  variant="ghost"
+                  @click="editIntake(row.original)"
+                />
+                <UButton
+                  v-if="row.original.status === 'OPEN'"
+                  label="Close"
+                  color="warning"
+                  variant="ghost"
+                  :loading="activeCalendarActionKey === `intakes-${row.original.id}`"
+                  @click="changeCalendarRecordStatus(row.original, 'intakes', 'close')"
+                />
+              </div>
+            </template>
+            <template #empty
+              ><div class="px-4 py-6 text-center text-sm text-muted">
+                No intakes configured.
+              </div></template
+            >
+          </EmharePaginatedTable>
         </EmhareRegisterPanel>
       </div>
     </template>

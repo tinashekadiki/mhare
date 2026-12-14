@@ -276,21 +276,16 @@ function title(value: string) {
       </UDashboardNavbar>
     </template>
     <template #body>
-      <div class="flex w-full max-w-none flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8">
-        <section>
-          <p class="text-xs font-semibold uppercase tracking-wide text-primary">
-            Academic authority
-          </p>
-          <h1 class="mt-1 text-2xl font-semibold text-highlighted">
-            Registration eligibility catalogue
-          </h1>
-          <p class="mt-2 max-w-4xl text-sm text-muted">
+      <div class="min-w-0 space-y-3">
+        <section class="emhare-page-banner space-y-1 px-4 py-3">
+          <h2 class="text-base font-semibold">Registration eligibility catalogue</h2>
+          <p class="max-w-4xl text-sm text-white/90">
             Academic Setup owns prerequisites, corequisites, timetable slots and Module capacity.
             Draft changes require independent activation before Student Records can enforce them.
           </p>
         </section>
 
-        <section class="grid gap-4 rounded-xl border border-muted bg-default p-4 md:grid-cols-3">
+        <section class="emhare-panel grid gap-3 p-4 md:grid-cols-3">
           <UFormField label="Programme">
             <USelect
               v-model="selectedProgrammeId"
@@ -307,7 +302,7 @@ function title(value: string) {
           </UFormField>
         </section>
 
-        <section class="overflow-hidden rounded-xl border border-muted bg-default">
+        <section class="emhare-panel overflow-hidden">
           <div class="border-b border-muted p-4">
             <h2 class="font-semibold text-highlighted">Prerequisites and corequisites</h2>
             <p class="text-sm text-muted">
@@ -368,7 +363,7 @@ function title(value: string) {
           </div>
         </section>
 
-        <section class="overflow-hidden rounded-xl border border-muted bg-default">
+        <section class="emhare-panel overflow-hidden">
           <div class="border-b border-muted p-4">
             <h2 class="font-semibold text-highlighted">Module offering capacity and timetable</h2>
             <p class="text-sm text-muted">

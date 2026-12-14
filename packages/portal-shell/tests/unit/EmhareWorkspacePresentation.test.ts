@@ -93,7 +93,9 @@ describe("Shared workspace presentation", () => {
     expect(register.get("h2").text()).toBe("Module register");
     expect(register.text()).toContain("0");
     expect(register.get("button").text()).toBe("New Module");
-    await register.setProps({ recordCount: undefined, description: undefined });
+    await register.setProps({ recordCount: undefined, description: undefined, framed: true });
+    expect(register.get("section").classes()).toContain("emhare-panel");
+    expect(register.get("header").classes()).toContain("border-emhare-border");
     expect(register.text()).toContain("Register rows");
     expect(register.text()).not.toContain("Approved and draft Modules");
   });

@@ -43,15 +43,13 @@ watch(pageSize, () => {
   <div class="min-w-0" data-emhare-paginated-collection>
     <slot :items="paginatedItems" :page="page" :page-size="pageSize" :total="items.length" />
     <div
-      v-if="showPagination"
+      v-if="showPagination && items.length"
       class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-3 text-sm text-muted"
       data-emhare-pagination
     >
       <span>
-        {{ items.length ? (page - 1) * pageSize + 1 : 0 }}–{{
-          Math.min(page * pageSize, items.length)
-        }}
-        of {{ items.length }} records · Page {{ page }} of {{ pageCount }}
+        {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, items.length) }} of
+        {{ items.length }} records · Page {{ page }} of {{ pageCount }}
       </span>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <select

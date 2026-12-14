@@ -428,6 +428,7 @@ function rowActionItems(row: TableRow) {
     </div>
 
     <div
+      v-if="total || selectedKeys.length"
       class="flex flex-wrap items-center justify-between gap-2 border-t border-emhare-border px-3 py-2 text-sm text-muted"
       data-emhare-pagination
     >

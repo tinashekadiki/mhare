@@ -108,11 +108,12 @@ watch(
     </UTable>
 
     <div
+      v-if="totalRecordCount"
       class="flex flex-wrap items-center justify-between gap-2 border-t border-emhare-border px-3 py-2 text-sm text-muted"
       data-emhare-pagination
     >
       <span>
-        {{ totalRecordCount ? (currentPage - 1) * currentPageSize + 1 : 0 }}–{{
+        {{ (currentPage - 1) * currentPageSize + 1 }}–{{
           Math.min(currentPage * currentPageSize, totalRecordCount)
         }}
         of {{ totalRecordCount }} records · Page {{ currentPage }} of {{ pageCount }}

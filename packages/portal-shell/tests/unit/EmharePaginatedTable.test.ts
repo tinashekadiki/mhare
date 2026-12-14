@@ -65,6 +65,15 @@ it("preserves a customized register cell and adds its record link", () => {
   expect(table.findAll("a")).toHaveLength(1);
 });
 
+it("shows pagination only when the register contains records", async () => {
+  const table = render({ data: [] });
+  expect(table.find("[data-emhare-pagination]").exists()).toBe(false);
+  await table.setProps({ data: rows });
+  expect(table.get("[data-emhare-pagination]").text()).toContain("1–1 of 1");
+  await table.setProps({ manualPagination: true, data: [], totalRecords: 20, page: 2 });
+  expect(table.find("[data-emhare-pagination]").exists()).toBe(true);
+});
+
 it("does not create a link without a persisted record ID", () => {
   const link = mount(EmhareCompactRecordLink, { props: { kind: "programmes" } });
   expect(link.find("a").exists()).toBe(false);

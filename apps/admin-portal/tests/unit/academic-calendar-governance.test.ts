@@ -160,8 +160,14 @@ describe("academic calendar governance", () => {
       { ...year, id: "archived", status: "ARCHIVED" },
     ];
     await render();
-    expect(wrapper.text()).toContain("Academic years: 4");
-    expect(wrapper.text()).toContain("Open years: 1");
+    const summary = wrapper.get('[aria-label="Calendar overview"]');
+    expect(summary.findAll("dt").map((term) => term.text())).toEqual([
+      "Academic years",
+      "Open years",
+      "Academic periods",
+      "Intakes",
+    ]);
+    expect(summary.findAll("dd").map((value) => value.text())).toEqual(["4", "1", "1", "1"]);
     expect(rowButtons().filter((label) => label === "Open")).toHaveLength(1);
     expect(rowButtons().filter((label) => label === "Close")).toHaveLength(1);
     await clickButton(wrapper, "Refresh");

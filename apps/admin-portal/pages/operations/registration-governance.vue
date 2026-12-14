@@ -383,7 +383,7 @@ function formatDate(value: string) {
       </UDashboardNavbar>
     </template>
     <template #body>
-      <div class="mx-auto flex w-full max-w-none flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -391,16 +391,15 @@ function formatDate(value: string) {
           title="Registration governance unavailable"
           :description="loadError"
         />
-        <section>
-          <p class="text-xs font-semibold uppercase tracking-wide text-primary">Policy timing</p>
-          <h1 class="mt-1 text-2xl font-semibold text-highlighted">Registration windows</h1>
-          <p class="mt-2 max-w-4xl text-sm text-muted">
+        <section class="emhare-page-banner space-y-1 px-4 py-3">
+          <h2 class="text-base font-semibold">Registration windows</h2>
+          <p class="max-w-4xl text-sm text-white/90">
             The most specific active window wins. Equally specific overlapping windows fail closed,
             and a creator cannot activate the same policy.
           </p>
         </section>
 
-        <section class="overflow-hidden rounded-xl border border-muted bg-default">
+        <section class="emhare-panel overflow-hidden">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-muted text-sm">
               <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
@@ -530,7 +529,7 @@ function formatDate(value: string) {
         </section>
         <section
           v-if="canRequestOverrides || canApproveOverrides"
-          class="overflow-hidden rounded-xl border border-muted bg-default"
+          class="emhare-panel overflow-hidden"
         >
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-muted text-sm">

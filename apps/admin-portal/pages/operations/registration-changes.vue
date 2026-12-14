@@ -370,7 +370,7 @@ function formatDate(value: string) {
           /> </template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="flex w-full max-w-none flex-col gap-8 px-4 py-5 sm:px-6 lg:px-8">
+      ><div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -378,12 +378,9 @@ function formatDate(value: string) {
           title="Registration changes unavailable"
           :description="loadError"
         />
-        <section>
-          <p class="text-xs font-semibold uppercase tracking-wide text-primary">
-            Immutable corrections
-          </p>
-          <h1 class="mt-1 text-2xl font-semibold">Registration amendments</h1>
-          <p class="mt-2 text-sm text-muted">
+        <section class="emhare-page-banner space-y-1 px-4 py-3">
+          <h2 class="text-base font-semibold">Registration amendments</h2>
+          <p class="text-sm text-white/90">
             Confirmed registrations remain unchanged. Each row preserves the before and proposed
             Module snapshots.
           </p>
@@ -392,7 +389,7 @@ function formatDate(value: string) {
           <article
             v-for="item in amendments.content"
             :key="item.id"
-            class="grid gap-3 rounded-xl border border-muted bg-default p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center"
+            class="emhare-panel grid min-w-0 gap-3 p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center"
           >
             <div>
               <p class="font-medium">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import type {
   AcademicYearSummary,
   IntakeSummary,
@@ -633,65 +634,19 @@ function formatDate(value: string) {
         />
       </div>
 
-      <div v-else class="min-h-full bg-default p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28">
-        <div class="mx-auto max-w-[96rem] space-y-6">
-          <header
-            class="relative overflow-hidden rounded-2xl bg-uzazure-800 px-6 py-7 text-white shadow-sm sm:px-8 lg:px-10"
-          >
-            <div
-              class="absolute inset-y-0 right-0 hidden w-[34rem] opacity-20 lg:block"
-              aria-hidden="true"
-            >
-              <div
-                class="absolute right-20 top-[-8rem] size-80 rounded-full border border-uzgold-300/70"
-              />
-              <div
-                class="absolute right-[-3rem] top-[-3rem] size-64 rounded-full border border-white/30"
-              />
-              <div class="absolute bottom-[-7rem] right-52 size-52 rounded-full bg-uzgold-300/20" />
-            </div>
-            <div class="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-end">
-              <div>
-                <p class="text-xs font-bold uppercase tracking-[0.22em] text-uzgold-300">
-                  University admissions opening
-                </p>
-                <h1
-                  class="mt-3 max-w-3xl font-serif text-3xl font-semibold leading-tight sm:text-4xl"
-                >
-                  {{ intakeForm.id ? `Complete ${intakeForm.name}` : "Create and open an intake" }}
-                </h1>
-                <p class="mt-3 max-w-2xl text-sm leading-6 text-white/75 sm:text-base">
-                  Configure the calendar window, Programme catalogue, applicant routes, fees, and
-                  planning quotas in one governed workspace.
-                </p>
-              </div>
-              <div
-                class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/15 bg-white/15"
-              >
-                <div class="bg-uzazure-800/80 p-4">
-                  <p class="text-[0.68rem] font-bold uppercase tracking-wider text-white/55">
-                    Current stage
-                  </p>
-                  <p class="mt-1 text-lg font-semibold">{{ setupStep }} of 5</p>
-                </div>
-                <div class="bg-uzazure-800/80 p-4">
-                  <p class="text-[0.68rem] font-bold uppercase tracking-wider text-white/55">
-                    Draft state
-                  </p>
-                  <p class="mt-1 text-lg font-semibold">
-                    {{ intakeForm.id ? "Saved" : "Not saved" }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </header>
+      <div v-else class="min-h-full pb-28">
+        <div class="space-y-4">
+          <EmhareWorkspaceSummary
+            :title="intakeForm.id ? `Complete ${intakeForm.name}` : 'Create and open an intake'"
+            :metrics="[
+              { label: 'Current stage', value: `${setupStep} of 5` },
+              { label: 'Draft', value: intakeForm.id ? 'Saved' : 'Not saved' },
+            ]"
+          />
 
-          <div class="grid gap-6 xl:grid-cols-[18rem_minmax(0,1fr)] xl:items-start">
+          <div class="grid gap-4 xl:grid-cols-[16rem_minmax(0,1fr)] xl:items-start">
             <aside class="xl:sticky xl:top-6">
-              <nav
-                aria-label="Intake setup progress"
-                class="overflow-hidden rounded-xl border border-muted bg-default shadow-sm"
-              >
+              <nav aria-label="Intake setup progress" class="emhare-panel overflow-hidden">
                 <div class="border-b border-muted bg-elevated px-5 py-4">
                   <p class="text-xs font-bold uppercase tracking-[0.16em] text-primary">
                     Opening sequence
@@ -766,9 +721,7 @@ function formatDate(value: string) {
               </div>
             </aside>
 
-            <main
-              class="min-w-0 overflow-hidden rounded-xl border border-muted bg-default shadow-sm"
-            >
+            <main class="emhare-panel min-w-0 overflow-hidden">
               <div class="border-b border-muted px-5 py-5 sm:px-7 lg:px-9">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                   <div>

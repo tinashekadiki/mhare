@@ -47,7 +47,7 @@ function formatDate(value: string) {
         />
         <NuxtLink
           to="/"
-          class="mt-6 inline-flex items-center gap-2 font-semibold text-white underline-offset-4 hover:underline"
+          class="mt-6 inline-flex items-center gap-2 font-semibold text-emhare-ink underline-offset-4 hover:underline"
           ><UIcon name="i-lucide-arrow-left" class="size-4" />Return to eMhare</NuxtLink
         >
       </div>

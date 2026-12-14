@@ -148,8 +148,13 @@ test.describe("single public eMhare gateway", () => {
       }),
     );
     await page.route("**/api/communications/public/items/*", (route) => {
-      const item = route.request().url().includes("open-day-2026") ? event : news;
-      return route.fulfill({ contentType: "application/json", body: JSON.stringify(item) });
+      const slug = new URL(route.request().url()).pathname.split("/").at(-1);
+      const item = [event, news, secondNews, thirdNews, notice, campaign].find(
+        (publication) => publication.slug === slug,
+      );
+      return item
+        ? route.fulfill({ json: item })
+        : route.fulfill({ status: 404, json: { detail: "Public item not found" } });
     });
   });
 
@@ -248,5 +253,29 @@ test.describe("single public eMhare gateway", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+
+  test("public news, notices, and campaigns use the shared content layout", async ({ page }) => {
+    for (const [kind, item] of [
+      ["news", news],
+      ["notices", notice],
+      ["campaigns", campaign],
+    ] as const) {
+      await page.goto(`${studentPortalUrl}/${kind}/${item.slug}`);
+      await expect(page.getByRole("heading", { name: item.title, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Public gateway" })).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+        .toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("an unavailable public item keeps the return link readable", async ({ page }) => {
+    await page.goto(`${studentPortalUrl}/news/unavailable-story`);
+    await expect(page.getByText("This public item is unavailable", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to eMhare" })).toHaveCSS(
+      "color",
+      "rgb(16, 33, 61)",
+    );
   });
 });

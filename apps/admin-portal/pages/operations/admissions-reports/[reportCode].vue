@@ -208,14 +208,13 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
       </UDashboardNavbar>
       <UDashboardToolbar v-if="report">
         <template #left>
-          <UBadge color="primary" variant="soft" :label="report.definition.family" />
           <span class="text-sm text-muted">{{ report.definition.formats.join(" · ") }}</span>
         </template>
       </UDashboardToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="min-w-0 space-y-3">
         <div v-if="loading && !report" class="space-y-3">
           <USkeleton class="h-24" />
           <USkeleton class="h-72" />
@@ -237,19 +236,19 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
         />
 
         <template v-if="report">
-          <section aria-labelledby="report-description-heading">
-            <p class="text-xs font-semibold uppercase tracking-wide text-primary">
+          <section
+            aria-labelledby="report-description-heading"
+            class="emhare-page-banner space-y-1 px-4 py-3"
+          >
+            <h2 id="report-description-heading" class="text-base font-semibold">
               {{ report.definition.family }}
-            </p>
-            <h1 id="report-description-heading" class="mt-1 text-xl font-semibold text-highlighted">
-              {{ report.definition.title }}
-            </h1>
-            <p class="mt-1 max-w-4xl text-sm text-muted">{{ report.definition.description }}</p>
+            </h2>
+            <p class="max-w-4xl text-sm text-white/90">{{ report.definition.description }}</p>
           </section>
 
           <section
             aria-label="Report filters"
-            class="grid gap-3 rounded-xl border border-muted bg-default p-4 sm:grid-cols-2 xl:grid-cols-6"
+            class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
           >
             <UFormField label="Intake">
               <USelect
@@ -314,7 +313,7 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
             <div
               v-for="metric in report.metrics"
               :key="metric.label"
-              class="rounded-xl border border-muted bg-default p-4"
+              class="emhare-panel px-4 py-2.5"
             >
               <p class="text-xs text-muted">{{ metric.label }}</p>
               <p class="mt-1 text-2xl font-semibold tabular-nums text-highlighted">
@@ -334,7 +333,7 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
           <section
             v-if="report.chart.length"
             aria-labelledby="visual-summary-heading"
-            class="rounded-xl border border-muted bg-default p-4"
+            class="emhare-panel p-4"
           >
             <h2 id="visual-summary-heading" class="font-semibold text-highlighted">
               Visual summary

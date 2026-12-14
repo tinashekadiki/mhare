@@ -226,8 +226,8 @@ function statusTone(status: string) {
       </UDashboardNavbar>
     </template>
     <template #body>
-      <div class="flex w-full max-w-none flex-col gap-6 p-4 sm:p-6">
-        <section class="rounded-xl border border-default bg-default p-4 shadow-sm">
+      <div class="min-w-0 space-y-3">
+        <section class="emhare-panel min-w-0 p-4">
           <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <UFormField label="Report"
               ><USelect v-model="filters.reportType" class="w-full" :items="reportTypeItems"
@@ -252,9 +252,9 @@ function statusTone(status: string) {
               {{ report.totalElements.toLocaleString() }} matching records · page {{ page + 1 }} of
               {{ totalPages }}
             </p>
-            <div class="flex items-end gap-2">
-              <UFormField label="Export format"
-                ><USelect v-model="filters.outputFormat" class="w-44" :items="formatItems"
+            <div class="flex min-w-0 flex-wrap items-end gap-2">
+              <UFormField label="Export format" class="w-full sm:w-44"
+                ><USelect v-model="filters.outputFormat" class="w-full" :items="formatItems"
               /></UFormField>
               <UButton
                 label="Apply filters"
@@ -339,8 +339,8 @@ function statusTone(status: string) {
           </div>
         </section>
 
-        <section class="rounded-xl border border-default bg-default p-4 shadow-sm">
-          <div class="flex items-center justify-between gap-3">
+        <section class="emhare-panel min-w-0 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-semibold text-highlighted">Generated exports</h2>
               <p class="text-sm text-muted">

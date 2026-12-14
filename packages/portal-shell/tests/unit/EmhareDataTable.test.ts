@@ -96,6 +96,13 @@ afterEach(() => {
 });
 
 describe("shared operational data table", () => {
+  it("keeps selection accessible when a filter removes all rows", async () => {
+    render({ rows: [], total: 0 });
+    expect(wrapper.find("[data-emhare-pagination]").exists()).toBe(false);
+    await wrapper.setProps({ state: { page: 1, pageSize: 10, selectedKeys: ["first"] } });
+    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("1 selected");
+  });
+
   it("shows default columns, totals and server pagination without exposing hidden fields", () => {
     render();
     expect(wrapper.findAll("thead th").map((item) => item.text())).toEqual([
@@ -247,7 +254,7 @@ describe("shared operational data table", () => {
       state: { page: 1, pageSize: 10, visibleColumns: [] },
     });
     expect(wrapper.text()).toContain("No records found");
-    expect(wrapper.text()).toContain("Page 1 of 1");
+    expect(wrapper.find("[data-emhare-pagination]").exists()).toBe(false);
     expect(
       (wrapper.get('input[aria-label="Select all rows"]').element as HTMLInputElement).checked,
     ).toBe(false);

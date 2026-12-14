@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import Swal from "sweetalert2";
 import type { AcademicSetupOverview } from "@emhare/portal-shell/types/academic";
 import type {
@@ -331,7 +332,16 @@ bindWorkflow(
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="space-y-5 p-4 sm:p-6">
+      ><div class="space-y-3">
+        <EmhareWorkspaceSummary
+          title="Exam setup overview"
+          :metrics="[
+            { label: 'Certified venues', value: register.venues.length },
+            { label: 'Exam capacity', value: availableCapacity },
+            { label: 'Approved sessions', value: approvedSessions },
+            { label: 'Approved requirements', value: approvedRequirements },
+          ]"
+        />
         <UAlert
           color="primary"
           variant="soft"
@@ -339,35 +349,19 @@ bindWorkflow(
           title="Approved inputs before scheduling"
           description="Define certified venue capacity and availability, bounded session slots, and versioned Module duration requirements. Timetable generation cannot use drafts or undocumented capacity."
         />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Certified venues</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ register.venues.length }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Exam capacity</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ availableCapacity }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Approved sessions</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ approvedSessions }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Approved requirements</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ approvedRequirements }}
-            </p></UCard
-          >
-        </section>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UTabs
             v-model="activeDataset"
             :items="datasetTabs"
             value-key="value"
-            class="min-w-0 flex-1"
+            :content="false"
+            class="w-full min-w-0 md:flex-1"
+            :ui="{
+              list: 'emhare-panel grid grid-cols-2 gap-1 bg-default sm:grid-cols-4',
+              indicator: 'hidden',
+              trigger: 'min-h-9 data-[state=active]:bg-emhare-navy data-[state=active]:text-white',
+              label: 'whitespace-normal text-center',
+            }"
           />
           <UButton
             v-if="activeDataset === 'sessions'"
@@ -404,6 +398,7 @@ bindWorkflow(
           v-if="activeDataset === 'venue-types'"
           title="Venue types"
           description="Govern reusable examination venue classifications before certifying individual venues."
+          framed
           :record-count="register.venueTypes.length"
         >
           <EmharePaginatedCollection

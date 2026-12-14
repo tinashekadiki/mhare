@@ -20,6 +20,10 @@ describe("Admissions operational report page", () => {
   const DefaultSlotStub = defineComponent({
     template: "<div><slot /></div>",
   });
+  const DashboardNavbarStub = defineComponent({
+    props: ["title"],
+    template: '<header><slot name="leading" /><h1>{{ title }}</h1><slot name="right" /></header>',
+  });
   const NamedSlotsStub = defineComponent({
     template:
       '<section><slot name="leading" /><slot name="left" /><slot name="right" /><slot /></section>',
@@ -94,7 +98,7 @@ describe("Admissions operational report page", () => {
       global: {
         stubs: {
           UDashboardPanel: DashboardPanelStub,
-          UDashboardNavbar: NamedSlotsStub,
+          UDashboardNavbar: DashboardNavbarStub,
           UDashboardToolbar: NamedSlotsStub,
           UFormField: DefaultSlotStub,
           UButton: ButtonStub,
@@ -141,7 +145,9 @@ describe("Admissions operational report page", () => {
 
     expect(request).toHaveBeenCalledWith("/api/admissions/reports/filter-options");
     expect(request).toHaveBeenCalledWith("/api/admissions/reports/APPLICATION_DEMAND");
-    expect(wrapper.text()).toContain("Programme and academic-unit demand");
+    expect(wrapper.findAll("h1").map((heading) => heading.text())).toEqual([
+      "Programme and academic-unit demand",
+    ]);
     expect(wrapper.text()).toContain("HCS · Computer Science");
     expect(wrapper.text()).toContain("Visual summary");
     expect(wrapper.get("a").attributes("href")).toBe("/operations/admissions-reports");
