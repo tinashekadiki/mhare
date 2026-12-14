@@ -6,6 +6,7 @@ import type {
   ProgrammeSummary,
   ProgrammeVersionSummary,
 } from "../../../types/academic";
+import { openCurriculumVersionUpdates } from "../../../utils/curriculum-version-updates";
 
 const props = defineProps<{
   programme: ProgrammeSummary;
@@ -43,12 +44,18 @@ const activeTab = ref(props.showDrafts ? "draft" : "active");
 const versions = ref<ProgrammeVersionSummary[]>([]);
 const versionsLoading = ref(true);
 const versionsError = ref("");
-const selectedVersion = ref<ProgrammeVersionSummary | null>(null);
+const selectedVersionId = ref("");
+const selectedVersion = computed(() =>
+  versions.value.find(({ id }) => id === selectedVersionId.value),
+);
 const curriculumModules = ref<CurriculumModuleSummary[]>([]);
 const curriculumLoading = ref(false);
 const curriculumError = ref("");
 const effectiveDateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" });
 const effectiveDate = ref(effectiveDateFormatter.format(new Date()));
+let versionsLoaded = false;
+let versionsRequest: AbortController | undefined;
+let versionUpdates: BroadcastChannel | undefined;
 
 function versionTab(version: ProgrammeVersionSummary) {
   if (version.status === "DRAFT") return "draft";
@@ -63,51 +70,73 @@ const displayedVersions = computed(() =>
 );
 
 async function loadVersions() {
-  versionsLoading.value = true;
+  versionsRequest?.abort();
+  const request = new AbortController();
+  versionsRequest = request;
+  versionsLoading.value = !versionsLoaded;
   versionsError.value = "";
   try {
-    versions.value = await api.request<ProgrammeVersionSummary[]>(
+    const currentVersions = await api.request<ProgrammeVersionSummary[]>(
       `/api/academic/programmes/${props.programme.id}/versions`,
+      { signal: request.signal, cache: "no-store" },
     );
+    if (request.signal.aborted) return;
+    versions.value = currentVersions;
     effectiveDate.value = effectiveDateFormatter.format(new Date());
-    if (props.initialVersionId) {
-      const initialVersion = versions.value.find(({ id }) => id === props.initialVersionId);
+    if (!versionsLoaded && props.initialVersionId) {
+      const initialVersion = currentVersions.find(({ id }) => id === props.initialVersionId);
       if (initialVersion) {
         activeTab.value = versionTab(initialVersion);
-        selectedVersion.value = initialVersion;
+        selectedVersionId.value = initialVersion.id;
       }
     }
+    versionsLoaded = true;
   } catch (error) {
-    versionsError.value = api.errorMessage(error, "Curriculum versions could not be loaded.");
+    if (!request.signal.aborted)
+      versionsError.value = api.errorMessage(error, "Curriculum versions could not be loaded.");
   } finally {
-    versionsLoading.value = false;
+    if (!request.signal.aborted) versionsLoading.value = false;
   }
 }
 
-onMounted(loadVersions);
-
-watch(selectedVersion, async (version, _, onCleanup) => {
-  curriculumModules.value = [];
-  curriculumError.value = "";
-  curriculumLoading.value = Boolean(version);
-  if (!version) return;
-
-  const requestController = new AbortController();
-  onCleanup(() => requestController.abort());
-  try {
-    const modules = await api.request<CurriculumModuleSummary[]>(
-      `/api/academic/programme-versions/${version.id}/curriculum`,
-      { signal: requestController.signal },
-    );
-    if (!requestController.signal.aborted) curriculumModules.value = modules;
-  } catch (error) {
-    if (!requestController.signal.aborted) {
-      curriculumError.value = api.errorMessage(error, "Curriculum Modules could not be loaded.");
-    }
-  } finally {
-    if (!requestController.signal.aborted) curriculumLoading.value = false;
-  }
+onMounted(() => {
+  versionUpdates = openCurriculumVersionUpdates(props.programme.id);
+  versionUpdates?.addEventListener("message", loadVersions);
+  window.addEventListener("focus", loadVersions);
+  void loadVersions();
 });
+
+onBeforeUnmount(() => {
+  window.removeEventListener("focus", loadVersions);
+  versionUpdates?.close();
+  versionsRequest?.abort();
+});
+
+watch(
+  () => selectedVersion.value?.id,
+  async (versionId, _, onCleanup) => {
+    curriculumModules.value = [];
+    curriculumError.value = "";
+    curriculumLoading.value = Boolean(versionId);
+    if (!versionId) return;
+
+    const requestController = new AbortController();
+    onCleanup(() => requestController.abort());
+    try {
+      const modules = await api.request<CurriculumModuleSummary[]>(
+        `/api/academic/programme-versions/${versionId}/curriculum`,
+        { signal: requestController.signal },
+      );
+      if (!requestController.signal.aborted) curriculumModules.value = modules;
+    } catch (error) {
+      if (!requestController.signal.aborted) {
+        curriculumError.value = api.errorMessage(error, "Curriculum Modules could not be loaded.");
+      }
+    } finally {
+      if (!requestController.signal.aborted) curriculumLoading.value = false;
+    }
+  },
+);
 </script>
 
 <template>
@@ -174,7 +203,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
               icon="i-lucide-arrow-right"
               color="primary"
               variant="ghost"
-              @click="selectedVersion = row.original"
+              @click="selectedVersionId = row.original.id"
             />
           </template>
           <template #empty>
@@ -194,7 +223,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
       selectedVersion ? `Curriculum version ${selectedVersion.versionCode}` : 'Curriculum version'
     "
     :description="programme.name"
-    @close="selectedVersion = null"
+    @close="selectedVersionId = ''"
   >
     <template #body>
       <div v-if="selectedVersion" class="space-y-4">
@@ -263,7 +292,7 @@ watch(selectedVersion, async (version, _, onCleanup) => {
           label="Back to versions"
           color="neutral"
           variant="outline"
-          @click="selectedVersion = null"
+          @click="selectedVersionId = ''"
         />
       </div>
     </template>

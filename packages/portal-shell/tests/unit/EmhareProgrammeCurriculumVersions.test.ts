@@ -5,6 +5,7 @@ import { defineComponent } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EmhareProgrammeCurriculumVersions from "../../components/domain/academic/EmhareProgrammeCurriculumVersions.vue";
 import type { ProgrammeSummary } from "../../types/academic";
+import { notifyCurriculumVersionApproved } from "../../utils/curriculum-version-updates";
 import { clickButton, operationalContext } from "../../../../tests/unit/support/operational-page";
 import { registerStubs } from "../../../../tests/unit/support/register-page";
 
@@ -26,9 +27,9 @@ const version = {
 const versionsPath = "/api/academic/programmes/computing/versions";
 const curriculumPath = (id: string) => `/api/academic/programme-versions/${id}/curriculum`;
 
-function render() {
+function render(initialVersionId?: string) {
   return mount(EmhareProgrammeCurriculumVersions, {
-    props: { programme },
+    props: { programme, initialVersionId },
     global: {
       stubs: {
         ...registerStubs,
@@ -76,7 +77,10 @@ describe("Programme curriculum versions", () => {
     const wrapper = render();
     await flushPromises();
 
-    expect(request).toHaveBeenCalledWith(versionsPath);
+    expect(request).toHaveBeenCalledWith(versionsPath, {
+      cache: "no-store",
+      signal: expect.any(AbortSignal),
+    });
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
     ).toEqual(["current", "ends-today"]);
@@ -134,6 +138,75 @@ describe("Programme curriculum versions", () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it("refreshes a version approved elsewhere when the existing window regains focus", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    const { request } = operationalContext();
+    request.mockResolvedValueOnce([{ ...version, status: "DRAFT" }]);
+    const wrapper = render();
+    await flushPromises();
+    expect(wrapper.text()).toContain("No active curriculum versions.");
+
+    request.mockResolvedValue([version]);
+    notifyCurriculumVersionApproved(programme.id);
+    window.dispatchEvent(new Event("focus"));
+    await flushPromises();
+
+    expect(wrapper.find('[data-record-id="current"]').exists()).toBe(true);
+    wrapper.unmount();
+    window.dispatchEvent(new Event("focus"));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an approval notification without reopening the selected curriculum version", async () => {
+    const { request } = operationalContext();
+    request.mockResolvedValueOnce([{ ...version, status: "DRAFT" }]).mockResolvedValueOnce([]);
+    const wrapper = render(version.id);
+    await flushPromises();
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Curriculum version Current");
+    expect(wrapper.find('[data-record-id="current"]').exists()).toBe(true);
+
+    request.mockResolvedValue([version]);
+    notifyCurriculumVersionApproved(programme.id);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    await flushPromises();
+
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Curriculum version Current");
+    expect(wrapper.text()).toContain("No draft curriculum versions.");
+    await clickButton(wrapper, "Back to versions");
+    await clickButton(wrapper, "Active");
+    expect(wrapper.find('[data-record-id="current"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it.each(["resolves", "rejects"])(
+    "ignores an older version request that %s after refresh",
+    async (outcome) => {
+      const { request } = operationalContext();
+      let finishOldRequest = () => {};
+      request
+        .mockReturnValueOnce(
+          new Promise((resolve, reject) => {
+            finishOldRequest = () =>
+              outcome === "resolves"
+                ? resolve([{ ...version, status: "DRAFT" }])
+                : reject(new Error("Obsolete request failed"));
+          }),
+        )
+        .mockResolvedValueOnce([version]);
+      const wrapper = render("unknown-version");
+
+      window.dispatchEvent(new Event("focus"));
+      await flushPromises();
+      finishOldRequest();
+      await flushPromises();
+
+      expect(request.mock.calls[0]?.[1].signal.aborted).toBe(true);
+      expect(wrapper.find('[data-record-id="current"]').exists()).toBe(true);
+      expect(wrapper.text()).not.toContain("Obsolete request failed");
+      wrapper.unmount();
+    },
+  );
 
   it("discards a version's Module response after closing it and opening another", async () => {
     const { request } = operationalContext();

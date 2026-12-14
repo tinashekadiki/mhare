@@ -6,6 +6,7 @@ import type {
   CurriculumModuleUsageSummary,
   ProgrammeVersionSummary,
 } from "@emhare/portal-shell/types/academic";
+import { notifyCurriculumVersionApproved } from "@emhare/portal-shell/utils/curriculum-version-updates";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -408,6 +409,7 @@ async function approveVersion(version: ProgrammeVersionSummary) {
       method: "POST",
       body: { expectedVersion: version.version },
     });
+    notifyCurriculumVersionApproved(version.programmeId);
     await refreshSelectedVersion();
     toast.add({
       title: "Curriculum version approved",
