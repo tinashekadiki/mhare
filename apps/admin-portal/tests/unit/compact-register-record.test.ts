@@ -106,6 +106,58 @@ beforeEach(() => {
 });
 
 describe("Compact register details", () => {
+  it.each([
+    ["academic-units", "/operations/academic-structure?status=deleted", undefined],
+    [
+      "curriculum-modules",
+      "/operations/curriculum?status=deleted&programmeId=programme&versionId=version",
+      undefined,
+    ],
+    ["curriculum-modules", "/operations/curriculum?status=deleted&programmeId=&versionId=", null],
+    ["countries", "/operations/core?status=deleted&reference=countries", undefined],
+    [
+      "lookup-values",
+      "/operations/core?status=deleted&reference=lookup-values&lookupSetId=set",
+      undefined,
+    ],
+    ["lookup-values", "/operations/core?status=deleted&reference=lookup-values&lookupSetId=", null],
+  ])(
+    "keeps a deleted %s record read-only and preserves its register context",
+    async (kind, back, missing) => {
+      route.params.kind = kind;
+      route.query = { includeDeleted: "true", tab: "audit" };
+      request.mockResolvedValue({
+        details: {
+          ...details,
+          deleted: true,
+          facts: [
+            { label: "Programme ID", value: missing === null ? null : "programme" },
+            { label: "Programme version ID", value: missing === null ? null : "version" },
+            { label: "Lookup set ID", value: missing === null ? null : "set" },
+          ],
+        },
+        audit,
+      });
+      const wrapper = await open();
+      expect(wrapper.get("header").text()).toContain("Deleted");
+      expect(wrapper.get('nav[aria-label="Record navigation"] a').attributes("href")).toBe(back);
+      expect(wrapper.text()).not.toContain("Edit");
+      expect(wrapper.findAll("a").some((link) => link.text() === "Delete")).toBe(false);
+      expect(request).toHaveBeenCalledWith(
+        expect.stringContaining("?includeDeleted=true&audit=true"),
+      );
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Details")!
+        .trigger("click");
+      expect(navigateTo).toHaveBeenCalledWith(
+        { path: route.path, query: { includeDeleted: "true", tab: undefined } },
+        { replace: true },
+      );
+      wrapper.unmount();
+    },
+  );
+
   it("opens one record with its existing workspace and loads revisions only on Audit", async () => {
     const wrapper = await open();
     expect(wrapper.get("h1").text()).toBe("January intake");

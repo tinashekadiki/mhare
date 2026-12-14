@@ -120,7 +120,12 @@ afterEach(() => {
 async function render(tab?: string) {
   wrapper = mount(ProgrammePage, {
     global: {
-      stubs: { ...registerStubs, EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer },
+      stubs: {
+        ...registerStubs,
+        EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
+        EmhareDeletedRegisterPanel: { props: ["title"], template: "<p>{{ title }}</p>" },
+        EmhareRecordStatusSelect: true,
+      },
     },
   });
   await flushPromises();
@@ -143,6 +148,19 @@ async function fillProgramme() {
     await setField(wrapper, label, value);
 }
 describe("programme catalogue lifecycle and controlled references", () => {
+  it("opens the deleted programmes register from an archived record", async () => {
+    const priorUrl = window.location.href;
+    window.history.replaceState(null, "", "?status=deleted");
+    context.request.mockResolvedValue([]);
+    try {
+      await render();
+      expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/deleted");
+      expect(wrapper.text()).toContain("Deleted programmes");
+    } finally {
+      window.history.replaceState(null, "", priorUrl);
+    }
+  });
+
   it("opens the existing editor from a compact-details edit link", async () => {
     window.history.replaceState({}, "", "?edit=programme");
     try {

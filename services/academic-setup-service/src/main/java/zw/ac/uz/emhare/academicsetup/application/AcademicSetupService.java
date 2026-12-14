@@ -217,8 +217,7 @@ public class AcademicSetupService {
         "Academic unit code already exists.");
     AcademicUnitType unitType = requireAcademicUnitType(command.academicUnitTypeId());
     requireActive(unitType.getStatus(), "Academic unit type");
-    AcademicUnit parent =
-        command.parentId() == null ? null : requireAcademicUnit(command.parentId());
+    AcademicUnit parent = command.parentId() == null ? null : lockAcademicUnit(command.parentId());
     if (parent == null && unitType.getLevelOrder() != 1) {
       throw new IllegalArgumentException(
           "Only a level-one academic unit can be created without a parent.");
@@ -525,7 +524,8 @@ public class AcademicSetupService {
     } catch (org.springframework.web.client.RestClientException
         | org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException exception) {
       throw new zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException(
-          "Admissions readiness could not be checked. Retry opening the intake when Admissions and Finance are available.",
+          "Admissions readiness could not be checked. Retry opening the intake when Admissions and"
+              + " Finance are available.",
           exception);
     }
     if (blockers == null)
@@ -952,7 +952,7 @@ public class AcademicSetupService {
   }
 
   private AcademicUnit requireLeafOwner(UUID academicUnitId) {
-    AcademicUnit owner = requireAcademicUnit(academicUnitId);
+    AcademicUnit owner = lockAcademicUnit(academicUnitId);
     requireActive(owner.getStatus(), "Academic unit");
     if (!owner.getAcademicUnitType().isLeafAllowed()) {
       throw new IllegalArgumentException(
@@ -974,6 +974,13 @@ public class AcademicSetupService {
   private AcademicUnit requireAcademicUnit(UUID id) {
     return academicUnitRepository
         .findById(id)
+        .filter(unit -> !unit.isDeleted())
+        .orElseThrow(() -> new IllegalArgumentException("Academic unit was not found."));
+  }
+
+  private AcademicUnit lockAcademicUnit(UUID id) {
+    return academicUnitRepository
+        .findByIdAndDeletedAtIsNull(id)
         .orElseThrow(() -> new IllegalArgumentException("Academic unit was not found."));
   }
 
@@ -1016,12 +1023,14 @@ public class AcademicSetupService {
   private Programme requireProgramme(UUID id) {
     return programmeRepository
         .findById(id)
+        .filter(programme -> !programme.isDeleted())
         .orElseThrow(() -> new IllegalArgumentException("Programme was not found."));
   }
 
   private ProgrammeVersion requireProgrammeVersion(UUID id) {
     return programmeVersionRepository
         .findById(id)
+        .filter(version -> !version.getProgramme().isDeleted())
         .orElseThrow(() -> new IllegalArgumentException("Programme version was not found."));
   }
 
@@ -1041,13 +1050,15 @@ public class AcademicSetupService {
   private void requireAmendableCurriculum(ProgrammeVersion programmeVersion) {
     if (programmeVersion.getStatus() != ProgrammeVersionStatus.DRAFT) {
       throw new IllegalStateException(
-          "Only a draft programme version can be amended. Create a new version to change an approved curriculum.");
+          "Only a draft programme version can be amended. Create a new version to change an"
+              + " approved curriculum.");
     }
   }
 
   private AcademicModule requireAcademicModule(UUID id) {
     return academicModuleRepository
         .findById(id)
+        .filter(module -> !module.isDeleted())
         .orElseThrow(() -> new IllegalArgumentException("Module was not found."));
   }
 

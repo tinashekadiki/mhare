@@ -1,5 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.rbac;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +14,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.coreidentity.rbac.application.command.*;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Country;
@@ -45,6 +48,8 @@ public class CoreIdentityService {
       "{\"primaryColor\":\"#001f6e\",\"secondaryColor\":\"#cb920e\"}";
 
   private static final Set<String> SELF_SERVICE_ROLE_CODES = Set.of("APPLICANT", "STUDENT");
+
+  @PersistenceContext private EntityManager entityManager;
 
   private final InstitutionProfileRepository institutionProfileRepository;
   private final PlatformUserRepository platformUserRepository;
@@ -581,6 +586,16 @@ public class CoreIdentityService {
         .toList();
   }
 
+  @Transactional(readOnly = true)
+  public List<CountrySummary> listDeletedCountries() {
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            countryRepository.findByDeletedAtIsNotNullOrderByNameAsc().stream()
+                .map(CountrySummary::from)
+                .toList());
+  }
+
   @Transactional
   public CountrySummary upsertCountry(UpsertCountryCommand command) {
     Country country =
@@ -613,6 +628,16 @@ public class CoreIdentityService {
         .toList();
   }
 
+  @Transactional(readOnly = true)
+  public List<LookupSetSummary> listDeletedLookupSets() {
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            lookupSetRepository.findByDeletedAtIsNotNullOrderByCodeAsc().stream()
+                .map(LookupSetSummary::from)
+                .toList());
+  }
+
   @Transactional
   public LookupSetSummary upsertLookupSet(UpsertLookupSetCommand command) {
     LookupSet lookupSet =
@@ -642,6 +667,18 @@ public class CoreIdentityService {
         .stream()
         .map(LookupValueSummary::from)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<LookupValueSummary> listDeletedLookupValues(UUID lookupSetId) {
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            lookupValueRepository
+                .findByLookupSetIdAndDeletedAtIsNotNullOrderBySortOrderAscNameAsc(lookupSetId)
+                .stream()
+                .map(LookupValueSummary::from)
+                .toList());
   }
 
   @Transactional

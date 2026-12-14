@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,7 @@ import zw.ac.uz.emhare.coreidentity.audit.CoreOperationalReport;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationCurrentUserProfileService;
 import zw.ac.uz.emhare.coreidentity.rbac.*;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PermissionCategory;
+import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Country;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.RoleScope;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.UserStatus;
 
@@ -100,6 +103,34 @@ class CoreIdentityControllerTest {
         .thenReturn(Map.of(actorId, "Test Operator"));
     assertThat(controller.auditActors(List.of(actorId)))
         .containsExactlyEntriesOf(Map.of(actorId, "Test Operator"));
+  }
+
+  @Test
+  void referenceRegistersUseTheDeletedQueriesOnlyWhenRequested() {
+    UUID lookupSetId = UUID.randomUUID();
+    controller.listCountries(false);
+    controller.listCountries(true);
+    controller.listLookupSets(false);
+    controller.listLookupSets(true);
+    controller.listLookupValues(lookupSetId, false);
+    controller.listLookupValues(lookupSetId, true);
+    verify(coreIdentityService).listCountries();
+    verify(coreIdentityService).listDeletedCountries();
+    verify(coreIdentityService).listLookupSets();
+    verify(coreIdentityService).listDeletedLookupSets();
+    verify(coreIdentityService).listLookupValues(lookupSetId);
+    verify(coreIdentityService).listDeletedLookupValues(lookupSetId);
+  }
+
+  @Test
+  void readsCountryRegisterDetailsWithExplicitVisibility() {
+    EntityManager manager = mock(EntityManager.class);
+    UUID countryId = UUID.randomUUID();
+    Country record = new Country("ZW", "ZWE", "Zimbabwe", "Zimbabwean");
+    when(manager.find(Country.class, countryId)).thenReturn(record);
+    var result =
+        new CompactRegisterController(manager).readLookupSets("countries", countryId, false, false);
+    assertThat(result.details().title()).isEqualTo("Zimbabwe");
   }
 
   @Test

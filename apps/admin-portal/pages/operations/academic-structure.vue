@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import type { TableColumn } from "@nuxt/ui";
 import type {
   AcademicModuleSummary,
@@ -12,7 +13,7 @@ definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const toast = useToast();
 const { hasPermission, hasPermissionPrefix } = useEmhareAuth();
-const { showError } = useEmhareConfirm();
+const { confirmAction, showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 const unitTypeModalOpen = ref(false);
 const academicUnitModalOpen = ref(false);
@@ -23,6 +24,17 @@ const openedUnitId = ref<string | null>(null);
 const openedProgrammeId = ref<string | null>(null);
 const initialVersionId = ref("");
 const showDraftVersions = ref(false);
+const {
+  status: unitStatus,
+  rows: deletedUnits,
+  loading: deletedUnitsLoading,
+  error: deletedUnitsError,
+  refresh: refreshDeletedUnits,
+} = useDeletedRegisterRecords<AcademicUnitSummary>(
+  "/api/academic/units?deletedOnly=true",
+  api.request,
+  api.errorMessage,
+);
 const unitTypeForm = reactive({
   id: null as string | null,
   code: "",
@@ -58,6 +70,12 @@ const unitColumns: TableColumn<AcademicUnitSummary & { depth: number; parentName
   { accessorKey: "status", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
+const deletedUnitColumns = unitColumns.filter((column) => column.id !== "actions");
+const canReadDeletedUnits = computed(() =>
+  ["ACADEMIC_SETUP_UNIT_CREATE", "ACADEMIC_SETUP_UNIT_UPDATE", "ACADEMIC_SETUP_UNIT_DELETE"].some(
+    hasPermission,
+  ),
+);
 const programmeColumns: TableColumn<ProgrammeSummary>[] = [
   { accessorKey: "code", header: "Code" },
   { accessorKey: "name", header: "Programme" },
@@ -187,6 +205,8 @@ onMounted(async () => {
   try {
     const query = new URLSearchParams(window.location.search);
     if (query.get("tab") === "unit-types") activeDataset.value = "unit-types";
+    if (query.get("status") === "deleted" && canReadDeletedUnits.value)
+      unitStatus.value = "deleted";
     if (query.get("refresh") === "1") await academicSetup.loadOverview();
     else await academicSetup.ensureOverview();
     const unit = academicUnits.value.find(({ id }) => id === query.get("unitId"));
@@ -356,6 +376,47 @@ async function saveAcademicUnit() {
   }
 }
 
+async function deleteAcademicUnit(unit: AcademicUnitSummary) {
+  const endpoint = `/api/academic/units/${encodeURIComponent(unit.id)}`;
+  try {
+    const impact = await api.request<{
+      childUnits: number;
+      programmes: number;
+      modules: number;
+      revision: string;
+    }>(endpoint + "/deletion-preview");
+    const related = impact.childUnits + impact.programmes + impact.modules;
+    const totals = [
+      `${impact.childUnits} child ${impact.childUnits === 1 ? "unit" : "units"}`,
+      `${impact.programmes} ${impact.programmes === 1 ? "programme" : "programmes"}`,
+      `${impact.modules} ${impact.modules === 1 ? "Module" : "Modules"}`,
+    ].join(", ");
+    const confirmed = await confirmAction({
+      title: `Delete ${unit.name}?`,
+      text: related
+        ? `This will also delete ${related} related ${related === 1 ? "record" : "records"} (${totals}). Deleted records remain available for audit.`
+        : "No related records will be deleted. This unit will remain available for audit.",
+      confirmButtonText: "Delete academic unit",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    await api.request(endpoint, {
+      method: "DELETE",
+      query: { expectedRevision: impact.revision },
+    });
+    if (openedUnitId.value === unit.id) openUnit(null);
+    await academicSetup.loadOverview();
+    refreshDeletedUnits();
+    toast.add({
+      title: "Academic unit deleted",
+      description: related ? `${totals} also deleted.` : undefined,
+      color: "success",
+    });
+  } catch (error) {
+    await showError("Academic unit could not be deleted", api.errorMessage(error));
+  }
+}
+
 function buildHierarchyRows(units: AcademicUnitSummary[]) {
   const byParent = new Map<string | null, AcademicUnitSummary[]>();
   for (const unit of units) {
@@ -390,9 +451,10 @@ const { bind: bindCompactAction } = useCompactRegisterAction();
 bindCompactAction(
   "academic-units",
   () => academicUnits.value,
-  { edit: editAcademicUnit },
+  { edit: editAcademicUnit, delete: deleteAcademicUnit },
   () => {
     activeDataset.value = "units";
+    unitStatus.value = "current";
   },
 );
 bindCompactAction(
@@ -443,6 +505,10 @@ bindCompactAction(
             variant="pill"
           />
           <div class="flex flex-wrap items-center gap-2">
+            <EmhareRecordStatusSelect
+              v-if="activeDataset === 'units' && canReadDeletedUnits"
+              v-model="unitStatus"
+            />
             <span class="text-sm text-muted">
               {{ unitTypes.filter((type) => type.leafAllowed).length }} owner-eligible levels
             </span>
@@ -463,7 +529,7 @@ bindCompactAction(
           </div>
         </div>
 
-        <template v-if="activeDataset === 'units' && openedUnit">
+        <template v-if="activeDataset === 'units' && unitStatus !== 'deleted' && openedUnit">
           <nav aria-label="Academic structure hierarchy" class="flex flex-wrap items-center gap-1">
             <UButton
               label="All academic units"
@@ -633,6 +699,7 @@ bindCompactAction(
         <EmhareRegisterPanel
           v-if="
             activeDataset === 'units' &&
+            unitStatus !== 'deleted' &&
             !openedProgramme &&
             (!openedUnit || !showProgrammes || canCreateChild || displayedUnitRows.length)
           "
@@ -726,6 +793,15 @@ bindCompactAction(
                     variant="ghost"
                     @click="editAcademicUnit(row.original)"
                   />
+                  <UButton
+                    v-if="hasPermission('ACADEMIC_SETUP_UNIT_DELETE')"
+                    label="Delete"
+                    :aria-label="`Delete ${row.original.name}`"
+                    icon="i-lucide-trash-2"
+                    color="error"
+                    variant="ghost"
+                    @click="deleteAcademicUnit(row.original)"
+                  />
                 </div>
               </template>
               <template #empty
@@ -740,6 +816,16 @@ bindCompactAction(
             </EmharePaginatedTable>
           </div>
         </EmhareRegisterPanel>
+
+        <EmhareDeletedRegisterPanel
+          v-if="activeDataset === 'units' && unitStatus !== 'current'"
+          title="Deleted academic units"
+          kind="academic-units"
+          :rows="deletedUnits"
+          :columns="deletedUnitColumns"
+          :loading="deletedUnitsLoading"
+          :error="deletedUnitsError"
+        />
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'unit-types'"

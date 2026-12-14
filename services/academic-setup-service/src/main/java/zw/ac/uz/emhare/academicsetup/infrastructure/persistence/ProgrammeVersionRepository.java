@@ -23,6 +23,7 @@ public interface ProgrammeVersionRepository extends JpaRepository<ProgrammeVersi
             join fetch programmeVersion.programme programme
             join fetch programme.owningAcademicUnit owningAcademicUnit
             where programme.status = AcademicOfferingStatus.ACTIVE
+              and programme.deletedAt is null
               and programmeVersion.status = ProgrammeVersionStatus.APPROVED
               and programmeVersion.effectiveFrom <= :effectiveDate
               and (programmeVersion.effectiveTo is null or programmeVersion.effectiveTo >= :effectiveDate)

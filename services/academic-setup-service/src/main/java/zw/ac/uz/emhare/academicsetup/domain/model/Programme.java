@@ -11,15 +11,18 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.Locale;
 import java.util.Objects;
-import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Filter;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
 /** @author Tinashe K */
 @Audited
 @Entity
 @Table(name = "programmes")
-@SQLRestriction("deleted_at IS NULL")
+@Filter(name = DeletedRecords.REGISTER_FILTER)
+@DynamicUpdate
 public class Programme extends AuditableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

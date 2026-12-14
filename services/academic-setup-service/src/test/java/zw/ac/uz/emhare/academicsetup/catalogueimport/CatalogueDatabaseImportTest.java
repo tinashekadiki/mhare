@@ -5,6 +5,7 @@ import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueDataset.*;
 import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.Mode.*;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.LocalDate;
@@ -19,17 +20,31 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController;
 import zw.ac.uz.emhare.academicsetup.api.controller.CatalogueImportController;
 import zw.ac.uz.emhare.academicsetup.api.controller.CompactRegisterController;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.AddCurriculumModule;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicModule;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicUnit;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicUnitType;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicYear;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgramme;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeLevel;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeType;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeVersion;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicUnit;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
+import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleType;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
@@ -65,8 +80,167 @@ class CatalogueDatabaseImportTest {
   @Autowired CatalogueImportController controller;
   @Autowired JdbcTemplate db;
   @Autowired AcademicSetupService setup;
+  @Autowired AcademicSetupController academic;
   @Autowired CompactRegisterController register;
   @Autowired CatalogueCodeLookup lookup;
+
+  @Test
+  void previewsAndSoftDeletesAnEntireAcademicBranchWithAudit() {
+    var actor = UUID.randomUUID();
+    var jwt =
+        Jwt.withTokenValue("test-token").header("alg", "none").subject(actor.toString()).build();
+    var permissionCodes =
+        List.of(
+            "ACADEMIC_SETUP_UNIT_DELETE",
+            "ACADEMIC_SETUP_PROGRAMME_READ",
+            "ACADEMIC_SETUP_MODULE_READ",
+            "ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ");
+    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+    try {
+      var types = setup.overview().academicUnitTypes();
+      var rootType =
+          types.stream()
+              .filter(type -> type.levelOrder() == 1)
+              .findFirst()
+              .orElseGet(
+                  () ->
+                      setup.createAcademicUnitType(
+                          new CreateAcademicUnitType("CASCADE_FAC", "Faculty", 1, false)));
+      var leafType =
+          types.stream()
+              .filter(type -> type.levelOrder() == 2 && type.leafAllowed())
+              .findFirst()
+              .orElseGet(
+                  () ->
+                      setup.createAcademicUnitType(
+                          new CreateAcademicUnitType("CASCADE_DEPT", "Department", 2, true)));
+      var root =
+          setup.createAcademicUnit(
+              new CreateAcademicUnit(
+                  rootType.id(), null, "CASCADE_FAC", "Cascade faculty", null, null));
+      var child =
+          setup.createAcademicUnit(
+              new CreateAcademicUnit(
+                  leafType.id(), root.id(), "CASCADE_DEPT", "Cascade department", null, null));
+      var unaffected =
+          setup.createAcademicUnit(
+              new CreateAcademicUnit(
+                  rootType.id(), null, "CASCADE_KEEP", "Unaffected faculty", null, null));
+      var levels = setup.overview().programmeLevels();
+      var programmeLevel =
+          levels.isEmpty()
+              ? setup.createProgrammeLevel(
+                  new CreateProgrammeLevel("CASCADE_LEVEL", "Cascade level", 1))
+              : levels.getFirst();
+      var programmeType =
+          setup.createProgrammeType(new CreateProgrammeType("CASCADE_TYPE", "Cascade degree"));
+      var programme =
+          setup.createProgramme(
+              new CreateProgramme(
+                  child.id(),
+                  programmeType.id(),
+                  programmeLevel.id(),
+                  "CAS1",
+                  "Cascade programme",
+                  "Degree",
+                  6,
+                  8,
+                  null));
+      assertThatThrownBy(() -> academic.previewAcademicUnitDeletion(root.id()))
+          .isInstanceOf(AccessDeniedException.class);
+      SecurityContextHolder.getContext()
+          .setAuthentication(
+              new JwtAuthenticationToken(
+                  jwt,
+                  permissionCodes.stream()
+                      .map(code -> new SimpleGrantedAuthority("PERM_" + code))
+                      .toList()));
+
+      var preview = academic.previewAcademicUnitDeletion(root.id());
+      assertThat(preview.childUnits()).isEqualTo(1);
+      assertThat(preview.programmes()).isEqualTo(1);
+      assertThat(preview.modules()).isZero();
+      var module =
+          setup.createAcademicModule(
+              new CreateAcademicModule(
+                  child.id(), "CAS101", "Cascade Module", "Test module", BigDecimal.TEN, 1, null));
+      setup.activateAcademicModule(module.id(), module.version());
+      var version =
+          setup.createProgrammeVersion(
+              programme.id(),
+              new CreateProgrammeVersion("CASCADE_V1", LocalDate.of(2199, 1, 1), null));
+      var placement =
+          setup.addCurriculumModule(
+              version.id(),
+              new AddCurriculumModule(
+                  module.id(), 1, CurriculumModuleType.COMPULSORY, BigDecimal.TEN, null, 1, null));
+      var deletionOperator = SecurityContextHolder.getContext().getAuthentication();
+      var checker =
+          Jwt.withTokenValue("test-checker").header("alg", "none")
+              .subject(UUID.randomUUID().toString()).build();
+      SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(checker));
+      setup.approveProgrammeVersion(version.id(), version.version());
+      SecurityContextHolder.getContext().setAuthentication(deletionOperator);
+      assertThatThrownBy(() -> academic.deleteAcademicUnit(root.id(), preview.revision()))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("changed");
+      var updatedPreview = academic.previewAcademicUnitDeletion(root.id());
+      assertThat(updatedPreview.modules()).isEqualTo(1);
+      assertThat(
+              academic
+                  .deleteAcademicUnit(root.id(), updatedPreview.revision())
+                  .getStatusCode()
+                  .value())
+          .isEqualTo(204);
+
+      var overview = setup.overview();
+      assertThat(overview.academicUnits())
+          .extracting(value -> value.id())
+          .contains(unaffected.id())
+          .doesNotContain(root.id(), child.id());
+      assertThat(overview.programmes())
+          .extracting(value -> value.id())
+          .doesNotContain(programme.id());
+      assertThat(overview.modules()).extracting(value -> value.id()).doesNotContain(module.id());
+      assertThat(academic.listAcademicUnits(true))
+          .extracting(value -> value.id())
+          .contains(root.id(), child.id());
+      assertThat(academic.deletedProgrammes())
+          .extracting(value -> value.id())
+          .contains(programme.id());
+      assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
+      assertThat(academic.deletedCurriculumModules(version.id())).isEmpty();
+      assertThat(register.readCurriculumModules("curriculum-modules", placement.id(), false, false).details().deleted()).isFalse();
+      assertThatThrownBy(() -> academic.previewAcademicUnitDeletion(root.id()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> setup.programmeDetail(programme.id()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> setup.moduleDetail(module.id()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> setup.programmeVersions(programme.id()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> setup.updateAcademicUnit(root.id(), new UpdateAcademicUnit("Changed", null, null, 0L)))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> setup.approveProgrammeVersion(version.id(), 0))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(
+              () -> register.readAcademicUnits("academic-units", root.id(), false, false))
+          .isInstanceOf(ResponseStatusException.class);
+      var record = register.readAcademicUnits("academic-units", root.id(), true, true);
+      assertThat(record.details().deleted()).isTrue();
+      assertThat(record.audit().entries().getFirst().action()).isEqualTo("Academic unit deleted");
+      assertThat(record.audit().entries().getFirst().actor()).isEqualTo(actor);
+      assertThat(register.readProgramme(programme.id(), false, true).details().deleted()).isTrue();
+      assertThat(register.readModule(module.id(), false, true).details().deleted()).isTrue();
+      assertThat(setup.curriculum(version.id()))
+          .extracting(value -> value.id())
+          .containsExactly(placement.id());
+      assertThat(db.queryForObject("select status from programme_versions where id = ?", String.class, version.id()))
+          .isEqualTo("APPROVED");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
 
   @Test
   void allowsOnlyAcademicCalendarStaffAndReturnsStoredRevisionChanges() {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import Swal from "sweetalert2";
 import type { TableColumn } from "@nuxt/ui";
 import type {
@@ -24,6 +25,22 @@ const selectedOwner = computed(() =>
   academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
 );
 const activeDataset = ref<"programmes" | "levels" | "types">("programmes");
+const {
+  status: archiveStatus,
+  rows: deletedProgrammes,
+  loading: archiveLoading,
+  error: archiveError,
+} = useDeletedRegisterRecords<ProgrammeSummary>(
+  "/api/academic/programmes/deleted",
+  api.request,
+  api.errorMessage,
+);
+const archivedProgrammeColumns = [
+  { accessorKey: "code", header: "Programme code" },
+  { accessorKey: "name", header: "Programme" },
+  { accessorKey: "owningAcademicUnitName", header: "Owner" },
+  { accessorKey: "status", header: "Status" },
+];
 const programmeModalOpen = ref(false);
 const referenceModalOpen = ref(false);
 const referenceKind = ref<"level" | "type">("level");
@@ -177,6 +194,9 @@ const datasetTabs = computed(() => [
 onMounted(async () => {
   try {
     const query = new URLSearchParams(window.location.search);
+    if (query.get("status") === "deleted" && hasPermission("ACADEMIC_SETUP_PROGRAMME_READ")) {
+      archiveStatus.value = "deleted";
+    }
     const tab = query.get("tab");
     if (tab === "types" || tab === "levels") activeDataset.value = tab;
     if (query.get("refresh") === "1") await academicSetup.loadOverview();
@@ -538,6 +558,10 @@ bindCompactAction(
         />
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <UTabs v-model="activeDataset" :items="datasetTabs" value-key="value" class="min-w-0" />
+          <EmhareRecordStatusSelect
+            v-if="activeDataset === 'programmes' && hasPermission('ACADEMIC_SETUP_PROGRAMME_READ')"
+            v-model="archiveStatus"
+          />
           <span v-if="activeDataset === 'programmes'" class="text-sm text-muted">
             {{ programmes.filter((programme) => programme.status === "ACTIVE").length }} active
           </span>
@@ -565,7 +589,10 @@ bindCompactAction(
           title="Programme setup required"
           :description="programmeCreationGuidance"
         />
-        <UCard v-if="activeDataset === 'programmes'" :ui="{ body: 'p-0' }">
+        <UCard
+          v-if="activeDataset === 'programmes' && archiveStatus !== 'deleted'"
+          :ui="{ body: 'p-0' }"
+        >
           <EmharePaginatedTable
             :data="filteredProgrammes"
             :columns="columns"
@@ -637,8 +664,17 @@ bindCompactAction(
             >
           </EmharePaginatedTable>
         </UCard>
+        <EmhareDeletedRegisterPanel
+          v-if="activeDataset === 'programmes' && archiveStatus !== 'current'"
+          title="Deleted programmes"
+          kind="programmes"
+          :rows="deletedProgrammes"
+          :columns="archivedProgrammeColumns"
+          :loading="archiveLoading"
+          :error="archiveError"
+        />
         <EmhareRegisterPanel
-          v-else-if="activeDataset === 'levels'"
+          v-if="activeDataset === 'levels'"
           title="Programme levels"
           description="Govern the ordered qualification levels used by programme records."
           :record-count="programmeLevels.length"

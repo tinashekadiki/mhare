@@ -25,7 +25,7 @@ describe("Module catalogue editing", () => {
     version: 3,
   };
 
-  const request = vi.fn(async () => undefined);
+  const request = vi.fn<(...argumentsList: unknown[]) => Promise<unknown>>();
   const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
   const loading = ref(false);
@@ -51,6 +51,7 @@ describe("Module catalogue editing", () => {
     loading.value = false;
     loadError.value = "";
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
     vi.stubGlobal("useToast", () => ({ add: toastAdd }));
     vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction: vi.fn(), showError: vi.fn() }));
     vi.stubGlobal("navigateTo", vi.fn());
@@ -61,6 +62,30 @@ describe("Module catalogue editing", () => {
       ensureOverview: vi.fn(async () => undefined),
       loadOverview,
     }));
+  });
+
+  it("defaults to current Modules and opens the archive explicitly from a deleted record", async () => {
+    const priorUrl = window.location.href;
+    window.history.replaceState(null, "", "?status=deleted");
+    request.mockResolvedValue([]);
+    const ModulePage = (await import("../../pages/operations/modules.vue")).default;
+    const wrapper = shallowMount(ModulePage);
+    const viewModel = wrapper.vm as unknown as { statusFilter: string };
+    try {
+      await flushPromises();
+      expect(viewModel.statusFilter).toBe("DELETED");
+      expect(request).toHaveBeenCalledWith("/api/academic/modules/deleted");
+      viewModel.statusFilter = "ALL_WITH_DELETED";
+      await flushPromises();
+      expect(request).toHaveBeenCalledTimes(2);
+      viewModel.statusFilter = "ACTIVE";
+      await flushPromises();
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      wrapper.unmount();
+      window.history.replaceState(null, "", priorUrl);
+      request.mockImplementation(async () => undefined);
+    }
   });
 
   async function renderRegister() {

@@ -37,6 +37,13 @@ afterEach(() => {
 });
 
 describe("record-specific register actions", () => {
+  it("requires the dedicated delete permission for academic units", () => {
+    expect(compactActionRule("academic-units", "delete")).toEqual({
+      permission: "ACADEMIC_SETUP_UNIT_DELETE",
+      label: "Delete",
+    });
+  });
+
   it("waits for the exact record, selects its dataset, and consumes only the action query", async () => {
     const edit = vi.fn();
     const prepare = vi.fn();

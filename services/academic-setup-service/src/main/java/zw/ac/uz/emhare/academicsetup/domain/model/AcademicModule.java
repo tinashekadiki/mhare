@@ -11,15 +11,18 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.Locale;
-import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Filter;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
 /** @author Tinashe K */
 @Audited
 @Entity
 @Table(name = "modules")
-@SQLRestriction("deleted_at IS NULL")
+@Filter(name = DeletedRecords.REGISTER_FILTER)
+@DynamicUpdate
 public class AcademicModule extends AuditableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

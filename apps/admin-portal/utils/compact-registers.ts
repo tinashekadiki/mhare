@@ -16,8 +16,9 @@ const registerGroups = [
     label: "Programmes",
     register: "programmes",
     service: "academic",
-    kinds: ["programme-levels", "programme-types"],
+    kinds: ["programmes", "programme-levels", "programme-types"],
   },
+  { label: "Modules", register: "modules", service: "academic", kinds: ["modules"] },
   {
     label: "Curriculum",
     register: "curriculum",

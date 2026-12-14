@@ -17,4 +17,6 @@ public interface CountryRepository extends JpaRepository<Country, UUID> {
     Optional<Country> findByIso2Code(String iso2Code);
 
     List<Country> findByDeletedAtIsNullOrderByNameAsc();
+
+    List<Country> findByDeletedAtIsNotNullOrderByNameAsc();
 }

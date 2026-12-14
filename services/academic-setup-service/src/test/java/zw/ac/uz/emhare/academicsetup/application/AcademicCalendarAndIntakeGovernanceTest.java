@@ -242,7 +242,8 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
     year.open(0);
     assertEquals(
         CalendarStatus.OPEN,
-        new zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController(service, null)
+        new zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController(
+                service, null, query, null)
             .openIntake(created.id(), new VersionedAction(0L), "Bearer staff-test-token")
             .status());
     assertThrows(

@@ -7,14 +7,15 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.Filter;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 import zw.ac.uz.emhare.coreidentity.rbac.*;
 
 @Audited
 @Entity
-@SQLRestriction("deleted_at IS NULL")
+@Filter(name = DeletedRecords.FILTER)
 @Table(
     name = "lookup_values",
     uniqueConstraints =

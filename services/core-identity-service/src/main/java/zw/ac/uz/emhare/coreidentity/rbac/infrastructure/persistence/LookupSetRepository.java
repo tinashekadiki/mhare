@@ -17,4 +17,6 @@ public interface LookupSetRepository extends JpaRepository<LookupSet, UUID> {
     Optional<LookupSet> findByCode(String code);
 
     List<LookupSet> findByDeletedAtIsNullOrderByCodeAsc();
+
+    List<LookupSet> findByDeletedAtIsNotNullOrderByCodeAsc();
 }

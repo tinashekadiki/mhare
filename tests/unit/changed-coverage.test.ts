@@ -249,7 +249,9 @@ describe("coverage report parsing", () => {
     const coverage = parseJacocoXml(
       `<?xml version="1.0"?>
 <report name="example">
+  <package name="example/empty"/>
   <package name="example/domain">
+    <sourcefile name="Repository.java"/>
     <sourcefile name="Rule.java">
       <line nr="10" mi="0" ci="4" mb="0" cb="2"/>
       <line nr="11" mi="3" ci="0" mb="1" cb="1"/>
@@ -257,6 +259,9 @@ describe("coverage report parsing", () => {
   </package>
 </report>`,
       "services/example",
+    );
+    expect(coverage.has("services/example/src/main/java/example/domain/Repository.java")).toBe(
+      false,
     );
 
     expect(

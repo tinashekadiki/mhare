@@ -119,6 +119,8 @@ async function render() {
         ...registerStubs,
         EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
         EmhareGuidedActionButton: Guidance,
+        EmhareDeletedRegisterPanel: { props: ["title"], template: "<p>{{ title }}</p>" },
+        EmhareRecordStatusSelect: true,
       },
     },
   });
@@ -132,6 +134,15 @@ async function submit(id: string) {
   await flushPromises();
 }
 describe("curriculum versions and guarded Module amendments", () => {
+  it("opens deleted placements only when the version and Deleted view are selected", async () => {
+    query = { programmeId: "programme", versionId: "version", status: "deleted" };
+    await render();
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/academic/programme-versions/version/curriculum/deleted",
+    );
+    expect(wrapper.text()).toContain("Deleted curriculum Modules");
+  });
+
   it("finds placements by Module code or name without changing the version totals", async () => {
     placements.push({
       ...basePlacement,

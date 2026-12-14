@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 // Author: Tinashe K
 import Swal from "sweetalert2";
 import type { TableColumn } from "@nuxt/ui";
@@ -29,6 +30,34 @@ const selectedProgrammeId = ref(
   typeof route.query.programmeId === "string" ? route.query.programmeId : "",
 );
 const selectedVersionId = ref("");
+const canReadDeletedPlacements = computed(() =>
+  [
+    "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+    "ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE",
+    "ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE",
+    "ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ",
+  ].some(hasPermission),
+);
+const {
+  status: placementStatus,
+  rows: deletedPlacements,
+  loading: archiveLoading,
+  error: archiveError,
+  refresh: refreshDeletedPlacements,
+} = useDeletedRegisterRecords<CurriculumModuleSummary>(
+  () =>
+    selectedVersionId.value
+      ? `/api/academic/programme-versions/${encodeURIComponent(selectedVersionId.value)}/curriculum/deleted`
+      : "",
+  api.request,
+  api.errorMessage,
+);
+const archivedPlacementColumns = [
+  { accessorKey: "moduleCode", header: "Module code" },
+  { accessorKey: "moduleName", header: "Module" },
+  { accessorKey: "moduleType", header: "Type" },
+  { accessorKey: "status", header: "Status" },
+];
 const programmeVersions = ref<ProgrammeVersionSummary[]>([]);
 const curriculumModules = ref<CurriculumModuleSummary[]>([]);
 const modulePlacementSearch = ref("");
@@ -143,6 +172,9 @@ const versionStatusItems = computed(() =>
 
 onMounted(async () => {
   try {
+    if (route.query.status === "deleted" && canReadDeletedPlacements.value) {
+      placementStatus.value = "deleted";
+    }
     await academicSetup.ensureOverview();
     if (!selectedProgrammeId.value && programmes.value.length)
       selectedProgrammeId.value = programmes.value[0]!.id;
@@ -400,6 +432,7 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
       },
     );
     await refreshSelectedVersion();
+    refreshDeletedPlacements();
     toast.add({
       title: "Curriculum Module removed",
       description: curriculumModule.moduleCode,
@@ -709,6 +742,10 @@ bindCompactAction(
                     {{ totalCredits.toFixed(2) }}
                   </p>
                 </div>
+                <EmhareRecordStatusSelect
+                  v-if="canReadDeletedPlacements"
+                  v-model="placementStatus"
+                />
                 <UInput
                   v-model="modulePlacementSearch"
                   type="search"
@@ -720,6 +757,7 @@ bindCompactAction(
               </div>
             </template>
             <EmharePaginatedTable
+              v-if="placementStatus !== 'deleted'"
               record-kind="curriculum-modules"
               record-column="moduleName"
               :data="filteredCurriculumModules"
@@ -786,6 +824,16 @@ bindCompactAction(
                 </div>
               </template>
             </EmharePaginatedTable>
+            <EmhareDeletedRegisterPanel
+              v-if="placementStatus !== 'current'"
+              title="Deleted curriculum Modules"
+              kind="curriculum-modules"
+              record-column="moduleName"
+              :rows="deletedPlacements"
+              :columns="archivedPlacementColumns"
+              :loading="archiveLoading"
+              :error="archiveError"
+            />
           </UCard>
           <USkeleton v-else-if="loadingDetail" class="h-40 w-full rounded-xl" />
           <UCard v-else>

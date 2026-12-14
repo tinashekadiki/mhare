@@ -8,6 +8,7 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.envers.Audited;
 import org.springframework.data.annotation.CreatedBy;
@@ -18,6 +19,15 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Audited
 @MappedSuperclass
+@FilterDef(
+    name = DeletedRecords.FILTER,
+    defaultCondition = "deleted_at is null",
+    autoEnabled = true,
+    applyToLoadByKey = true)
+@FilterDef(
+    name = DeletedRecords.REGISTER_FILTER,
+    defaultCondition = "deleted_at is null",
+    autoEnabled = true)
 @EntityListeners(AuditingEntityListener.class)
 public abstract class AuditableEntity {
 
@@ -90,7 +100,11 @@ public abstract class AuditableEntity {
     }
 
     public void markDeleted(UUID actorUserId) {
-        deletedAt = Instant.now();
+        markDeleted(actorUserId, Instant.now());
+    }
+
+    public void markDeleted(UUID actorUserId, Instant occurredAt) {
+        deletedAt = occurredAt;
         deletedByUserId = actorUserId;
     }
 }

@@ -17,13 +17,17 @@ import org.springframework.web.server.ResponseStatusException;
  * @author Tinashe K
  */
 public interface CompactRecord {
-  Result read(EntityManager manager, UUID id, boolean includeAudit);
+  default Result read(EntityManager manager, UUID id, boolean includeAudit) {
+    return read(manager, id, includeAudit, false);
+  }
+
+  Result read(EntityManager manager, UUID id, boolean includeAudit, boolean includeDeleted);
 
   record Field<T>(String label, Function<T, ?> getter) {}
 
   record Fact(String label, String value) {}
 
-  record Details(String title, String reference, List<Fact> facts) {}
+  record Details(String title, String reference, List<Fact> facts, boolean deleted) {}
 
   record Result(Details details, RecordAuditView audit, Map<String, String> actionFacts) {
     public Result(Details details, RecordAuditView audit) {
@@ -57,20 +61,30 @@ public interface CompactRecord {
                     field -> new RecordAuditView.Field(field.label(), field.getter().apply(record)))
                 .toList();
 
-    return (manager, id, includeAudit) -> {
-      T record = manager.find(type, id);
-      if (record == null || record.getDeletedAt() != null) {
+    return (manager, id, includeAudit, includeDeleted) -> {
+      T record =
+          includeDeleted
+              ? DeletedRecords.include(manager, () -> manager.find(type, id))
+              : manager.find(type, id);
+      if (record == null || (record.isDeleted() && !includeDeleted)) {
         throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Record unavailable");
       }
       var facts =
           snapshot.apply(record).stream()
-              .map(field -> new Fact(field.label(), Objects.toString(field.value(), null)))
+              .map(
+                  field ->
+                      new Fact(
+                          record.isDeleted() && field.label().equals("Status")
+                              ? "Status before deletion"
+                              : field.label(),
+                          Objects.toString(field.value(), null)))
               .toList();
       var details =
           new Details(
               display(facts.getFirst().value(), label),
               display(facts.get(1).value(), id.toString()),
-              facts);
+              facts,
+              record.isDeleted());
       var audit =
           includeAudit
               ? RecordAuditView.of(

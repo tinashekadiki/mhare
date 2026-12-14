@@ -614,8 +614,11 @@ public class CoreIdentityController {
       name = "Manage reference data",
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/countries")
-  public java.util.List<CountrySummary> listCountries() {
-    return coreIdentityService.listCountries();
+  public java.util.List<CountrySummary> listCountries(
+      @RequestParam(defaultValue = "false") boolean deletedOnly) {
+    return deletedOnly
+        ? coreIdentityService.listDeletedCountries()
+        : coreIdentityService.listCountries();
   }
 
   @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
@@ -671,8 +674,11 @@ public class CoreIdentityController {
       name = "Manage reference data",
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/lookup-sets")
-  public java.util.List<LookupSetSummary> listLookupSets() {
-    return coreIdentityService.listLookupSets();
+  public java.util.List<LookupSetSummary> listLookupSets(
+      @RequestParam(defaultValue = "false") boolean deletedOnly) {
+    return deletedOnly
+        ? coreIdentityService.listDeletedLookupSets()
+        : coreIdentityService.listLookupSets();
   }
 
   @RequiresPermission(
@@ -722,8 +728,11 @@ public class CoreIdentityController {
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/lookup-sets/{lookupSetId}/values")
   public java.util.List<LookupValueSummary> listLookupValues(
-      @PathVariable("lookupSetId") UUID lookupSetId) {
-    return coreIdentityService.listLookupValues(lookupSetId);
+      @PathVariable("lookupSetId") UUID lookupSetId,
+      @RequestParam(defaultValue = "false") boolean deletedOnly) {
+    return deletedOnly
+        ? coreIdentityService.listDeletedLookupValues(lookupSetId)
+        : coreIdentityService.listLookupValues(lookupSetId);
   }
 
   @RequiresPermission(

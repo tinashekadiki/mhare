@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 // Author: Tinashe K
 import type { TableColumn } from "@nuxt/ui";
 import type { AcademicModuleSummary } from "@emhare/portal-shell/types/academic";
@@ -12,12 +13,33 @@ const api = useEmhareApi();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
+const { hasPermission } = useEmhareAuth();
 const search = ref("");
 const requestedUnitId = ref("");
 const selectedOwner = computed(() =>
   academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
 );
 const statusFilter = ref("ALL");
+const {
+  status: archiveStatus,
+  rows: deletedModules,
+  loading: archiveLoading,
+  error: archiveError,
+} = useDeletedRegisterRecords<AcademicModuleSummary>(
+  "/api/academic/modules/deleted",
+  api.request,
+  api.errorMessage,
+);
+const archivedModuleColumns = [
+  { accessorKey: "code", header: "Module code" },
+  { accessorKey: "name", header: "Module" },
+  { accessorKey: "owningAcademicUnitName", header: "Owner" },
+  { accessorKey: "status", header: "Status" },
+];
+watch(statusFilter, (value) => {
+  archiveStatus.value =
+    value === "DELETED" ? "deleted" : value === "ALL_WITH_DELETED" ? "all" : "current";
+});
 const moduleModalOpen = ref(false);
 const saving = ref(false);
 const activeModuleId = ref<string | null>(null);
@@ -71,21 +93,32 @@ const filteredModules = computed(() =>
         `${module.code} ${module.name} ${module.owningAcademicUnitName}`
           .toLowerCase()
           .includes(query)) &&
-      (statusFilter.value === "ALL" || module.status === statusFilter.value)
+      (statusFilter.value === "ALL" ||
+        statusFilter.value === "ALL_WITH_DELETED" ||
+        module.status === statusFilter.value)
     );
   }),
 );
-const statusItems = [
+const statusItems = computed(() => [
   { label: "All statuses", value: "ALL" },
   { label: "Draft", value: "DRAFT" },
   { label: "Active", value: "ACTIVE" },
   { label: "Inactive", value: "INACTIVE" },
   { label: "Retired", value: "RETIRED" },
-];
+  ...(hasPermission("ACADEMIC_SETUP_MODULE_READ")
+    ? [
+        { label: "Deleted", value: "DELETED" },
+        { label: "All including deleted", value: "ALL_WITH_DELETED" },
+      ]
+    : []),
+]);
 
 onMounted(async () => {
   try {
     const query = new URLSearchParams(window.location.search);
+    if (query.get("status") === "deleted" && hasPermission("ACADEMIC_SETUP_MODULE_READ")) {
+      statusFilter.value = "DELETED";
+    }
     requestedUnitId.value = query.get("unitId") ?? "";
     if (query.get("refresh") === "1") await academicSetup.loadOverview();
     else await academicSetup.ensureOverview();
@@ -316,7 +349,7 @@ function statusTone(status: string) {
           title="Module catalogue unavailable"
           :description="academicSetup.loadError.value"
         />
-        <UCard :ui="{ body: 'p-0' }">
+        <UCard v-if="archiveStatus !== 'deleted'" :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
             :data="filteredModules"
             :columns="columns"
@@ -374,6 +407,15 @@ function statusTone(status: string) {
             >
           </EmharePaginatedTable>
         </UCard>
+        <EmhareDeletedRegisterPanel
+          v-if="archiveStatus !== 'current'"
+          title="Deleted Modules"
+          kind="modules"
+          :rows="deletedModules"
+          :columns="archivedModuleColumns"
+          :loading="archiveLoading"
+          :error="archiveError"
+        />
       </div>
     </template>
   </UDashboardPanel>

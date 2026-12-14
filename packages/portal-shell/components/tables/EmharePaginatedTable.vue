@@ -95,6 +95,7 @@ watch(
         <EmhareCompactRecordLink
           :kind="slotName === recordSlot ? recordKind : undefined"
           :record-id="slotProperties?.row?.original.id"
+          :deleted="slotProperties?.row?.original.deleted === true"
         >
           <slot :name="slotName" v-bind="slotProperties ?? {}">
             <FlexRender

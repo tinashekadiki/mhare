@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicPeriod;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicPeriodType;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
@@ -21,11 +22,13 @@ import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleRequirement;
 import zw.ac.uz.emhare.academicsetup.domain.model.Intake;
 import zw.ac.uz.emhare.academicsetup.domain.model.ModuleOfferingPolicy;
+import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeLevel;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeType;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
 import zw.ac.uz.emhare.common.persistence.CompactRecord;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Details and recorded revisions for the service's administrative registers. @author Tinashe K */
 @RestController
@@ -34,6 +37,28 @@ import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 public class CompactRegisterController {
   private static final Map<String, CompactRecord> RECORDS =
       Map.ofEntries(
+          Map.entry(
+              "programmes",
+              CompactRecord.of(
+                  Programme.class,
+                  "Programme",
+                  field("Name", Programme::getName),
+                  field("Code", Programme::getCode),
+                  field("Status", Programme::getStatus),
+                  field(
+                      "Owning academic unit",
+                      programme -> programme.getOwningAcademicUnit().getName()),
+                  field("Award", Programme::getAwardName))),
+          Map.entry(
+              "modules",
+              CompactRecord.of(
+                  AcademicModule.class,
+                  "Module",
+                  field("Name", AcademicModule::getName),
+                  field("Code", AcademicModule::getCode),
+                  field("Status", AcademicModule::getStatus),
+                  field("Owning academic unit", module -> module.getOwningAcademicUnit().getName()),
+                  field("Credits", AcademicModule::getCreditValue))),
           Map.entry(
               "academic-units",
               CompactRecord.of(
@@ -170,13 +195,34 @@ public class CompactRegisterController {
     this.entityManager = entityManager;
   }
 
+  @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
+  @GetMapping("/programmes/{id}")
+  public CompactRecord.Result readProgramme(
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean audit,
+      @RequestParam(defaultValue = "false") boolean includeDeleted) {
+    return RECORDS.get("programmes").read(entityManager, id, audit, includeDeleted);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
+  @GetMapping("/modules/{id}")
+  public CompactRecord.Result readModule(
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "false") boolean audit,
+      @RequestParam(defaultValue = "false") boolean includeDeleted) {
+    return RECORDS.get("modules").read(entityManager, id, audit, includeDeleted);
+  }
+
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ACADEMIC_SETUP_UNIT_CREATE', 'PERM_ACADEMIC_SETUP_UNIT_UPDATE', 'PERM_ACADEMIC_SETUP_UNIT_TYPE_CREATE', 'PERM_ACADEMIC_SETUP_UNIT_TYPE_UPDATE')")
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_UNIT_CREATE', 'PERM_ACADEMIC_SETUP_UNIT_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_UNIT_DELETE', 'PERM_ACADEMIC_SETUP_UNIT_TYPE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_UNIT_TYPE_UPDATE')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {
         "ACADEMIC_SETUP_UNIT_CREATE",
         "ACADEMIC_SETUP_UNIT_UPDATE",
+        "ACADEMIC_SETUP_UNIT_DELETE",
         "ACADEMIC_SETUP_UNIT_TYPE_CREATE",
         "ACADEMIC_SETUP_UNIT_TYPE_UPDATE"
       })
@@ -184,12 +230,19 @@ public class CompactRegisterController {
   public CompactRecord.Result readAcademicUnits(
       @PathVariable String kind,
       @PathVariable UUID id,
-      @RequestParam(defaultValue = "false") boolean audit) {
-    return RECORDS.get(kind).read(entityManager, id, audit);
+      @RequestParam(defaultValue = "false") boolean audit,
+      @RequestParam(defaultValue = "false") boolean includeDeleted) {
+    return RECORDS.get(kind).read(entityManager, id, audit, includeDeleted);
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ACADEMIC_SETUP_YEAR_CLOSE', 'PERM_ACADEMIC_SETUP_YEAR_CREATE', 'PERM_ACADEMIC_SETUP_YEAR_OPEN', 'PERM_ACADEMIC_SETUP_YEAR_UPDATE', 'PERM_ACADEMIC_SETUP_PERIOD_CLOSE', 'PERM_ACADEMIC_SETUP_PERIOD_CREATE', 'PERM_ACADEMIC_SETUP_PERIOD_OPEN', 'PERM_ACADEMIC_SETUP_PERIOD_TYPE_CREATE', 'PERM_ACADEMIC_SETUP_PERIOD_TYPE_UPDATE', 'PERM_ACADEMIC_SETUP_PERIOD_UPDATE', 'PERM_ACADEMIC_SETUP_INTAKE_CLOSE', 'PERM_ACADEMIC_SETUP_INTAKE_CREATE', 'PERM_ACADEMIC_SETUP_INTAKE_OPEN', 'PERM_ACADEMIC_SETUP_INTAKE_UPDATE')")
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_YEAR_CLOSE', 'PERM_ACADEMIC_SETUP_YEAR_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_YEAR_OPEN', 'PERM_ACADEMIC_SETUP_YEAR_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_PERIOD_CLOSE', 'PERM_ACADEMIC_SETUP_PERIOD_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PERIOD_OPEN', 'PERM_ACADEMIC_SETUP_PERIOD_TYPE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PERIOD_TYPE_UPDATE', 'PERM_ACADEMIC_SETUP_PERIOD_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_INTAKE_CLOSE', 'PERM_ACADEMIC_SETUP_INTAKE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_INTAKE_OPEN', 'PERM_ACADEMIC_SETUP_INTAKE_UPDATE')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {
@@ -217,7 +270,16 @@ public class CompactRegisterController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ACADEMIC_SETUP_PROGRAMME_ACTIVATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_CREATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_ENTRY_OPTION_CONFIGURE', 'PERM_ACADEMIC_SETUP_PROGRAMME_LEVEL_CREATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_LEVEL_UPDATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_READ', 'PERM_ACADEMIC_SETUP_PROGRAMME_TYPE_CREATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_TYPE_UPDATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_UPDATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_APPROVE', 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_RETIRE')")
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_PROGRAMME_ACTIVATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_ENTRY_OPTION_CONFIGURE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_LEVEL_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_LEVEL_UPDATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_READ',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_TYPE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_TYPE_UPDATE', 'PERM_ACADEMIC_SETUP_PROGRAMME_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_APPROVE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_PROGRAMME_VERSION_RETIRE')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {
@@ -243,7 +305,10 @@ public class CompactRegisterController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE', 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE', 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE', 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ')")
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {
@@ -256,8 +321,9 @@ public class CompactRegisterController {
   public CompactRecord.Result readCurriculumModules(
       @PathVariable String kind,
       @PathVariable UUID id,
-      @RequestParam(defaultValue = "false") boolean audit) {
-    return RECORDS.get(kind).read(entityManager, id, audit);
+      @RequestParam(defaultValue = "false") boolean audit,
+      @RequestParam(defaultValue = "false") boolean includeDeleted) {
+    return RECORDS.get(kind).read(entityManager, id, audit, includeDeleted);
   }
 
   @PreAuthorize("hasAnyAuthority('PERM_ACADEMIC_REGISTRATION_RULE_READ')")

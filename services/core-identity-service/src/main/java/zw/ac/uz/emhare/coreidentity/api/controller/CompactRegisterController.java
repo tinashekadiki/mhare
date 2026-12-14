@@ -288,8 +288,9 @@ public class CompactRegisterController {
   public CompactRecord.Result readLookupSets(
       @PathVariable String kind,
       @PathVariable UUID id,
-      @RequestParam(defaultValue = "false") boolean audit) {
-    return RECORDS.get(kind).read(entityManager, id, audit);
+      @RequestParam(defaultValue = "false") boolean audit,
+      @RequestParam(defaultValue = "false") boolean includeDeleted) {
+    return RECORDS.get(kind).read(entityManager, id, audit, includeDeleted);
   }
 
   @PreAuthorize("hasAnyAuthority('PERM_CORE_AUDIT_READ')")
@@ -354,7 +355,8 @@ public class CompactRegisterController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE', 'PERM_CORE_AUTHORIZATION_ASSIGN', 'PERM_CORE_AUTHORIZATION_SYNC')")
+      "hasAnyAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE', 'PERM_CORE_AUTHORIZATION_ASSIGN',"
+          + " 'PERM_CORE_AUTHORIZATION_SYNC')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {

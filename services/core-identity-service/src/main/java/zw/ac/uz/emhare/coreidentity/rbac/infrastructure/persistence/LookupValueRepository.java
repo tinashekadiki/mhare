@@ -18,4 +18,6 @@ public interface LookupValueRepository extends JpaRepository<LookupValue, UUID> 
     Optional<LookupValue> findByLookupSetAndCode(LookupSet lookupSet, String code);
 
     List<LookupValue> findByLookupSetIdAndDeletedAtIsNullOrderBySortOrderAscNameAsc(UUID lookupSetId);
+
+    List<LookupValue> findByLookupSetIdAndDeletedAtIsNotNullOrderBySortOrderAscNameAsc(UUID lookupSetId);
 }

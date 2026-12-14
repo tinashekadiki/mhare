@@ -55,6 +55,8 @@ class CurriculumModuleAmendmentServiceTest {
         curriculumModuleId = UUID.randomUUID();
         when(programmeVersion.getId()).thenReturn(programmeVersionId);
         when(programmeVersion.getStatus()).thenReturn(ProgrammeVersionStatus.APPROVED);
+        when(programmeVersion.getProgramme()).thenReturn(
+                org.mockito.Mockito.mock(zw.ac.uz.emhare.academicsetup.domain.model.Programme.class));
         curriculumModule = new CurriculumModule(
                 programmeVersion,
                 academicModule,

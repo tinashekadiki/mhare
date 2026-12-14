@@ -37,6 +37,7 @@ const editPermissions: Record<string, string> = {
 };
 
 const deleteRules: Record<string, ActionRule> = {
+  "academic-units": { permission: "ACADEMIC_SETUP_UNIT_DELETE", label: "Delete" },
   "curriculum-modules": {
     permission: "ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE",
     label: "Remove",

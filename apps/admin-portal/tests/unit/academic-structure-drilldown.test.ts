@@ -100,4 +100,40 @@ describe("Academic Structure drill-down", () => {
     wrapper.unmount();
     vi.unstubAllGlobals();
   });
+
+  it("returns from a deleted unit to the deleted register without mixing in current units", async () => {
+    const context = operationalContext();
+    context.request.mockResolvedValue([unit("deleted", "Deleted Faculty", null)]);
+    const priorUrl = window.location.href;
+    window.history.replaceState(null, "", "?status=deleted");
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+    vi.stubGlobal("useAcademicSetup", () => ({
+      overview: ref({ academicUnits: [unit("current", "Current Faculty", null)] }),
+      loading: ref(false),
+      loadError: ref(""),
+      ensureOverview: vi.fn(),
+    }));
+    const wrapper = mount(AcademicStructurePage, {
+      global: {
+        stubs: {
+          ...registerStubs,
+          EmhareDeletedRegisterPanel: {
+            props: ["rows"],
+            template: '<p v-for="row in rows" :key="row.id">{{ row.name }}</p>',
+          },
+          EmhareRecordStatusSelect: true,
+        },
+      },
+    });
+    try {
+      await flushPromises();
+      expect(context.request).toHaveBeenCalledWith("/api/academic/units?deletedOnly=true");
+      expect(wrapper.text()).toContain("Deleted Faculty");
+      expect(wrapper.text()).not.toContain("Current Faculty");
+    } finally {
+      wrapper.unmount();
+      window.history.replaceState(null, "", priorUrl);
+      vi.unstubAllGlobals();
+    }
+  });
 });

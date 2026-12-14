@@ -418,12 +418,12 @@ function ensureFileCoverage(coverageByFile, filePath) {
 export function parseJacocoXml(xmlText, modulePath) {
   const coverageByFile = new Map();
   for (const packageMatch of xmlText.matchAll(
-    /<package\s+name="([^"]*)"[^>]*>([\s\S]*?)<\/package>/g,
+    /<package\s+name="([^"]*)"[^>]*(?<!\/)>([\s\S]*?)<\/package>/g,
   )) {
     const packageName = decodeXml(packageMatch[1]);
     const packageBody = packageMatch[2];
     for (const sourceMatch of packageBody.matchAll(
-      /<sourcefile\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/sourcefile>/g,
+      /<sourcefile\s+name="([^"]+)"[^>]*(?<!\/)>([\s\S]*?)<\/sourcefile>/g,
     )) {
       const sourceName = decodeXml(sourceMatch[1]);
       const filePath = normalizePath(

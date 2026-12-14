@@ -22,10 +22,11 @@ describe("Academic structure hierarchy-level editing", () => {
     version: 4,
   };
 
-  const request = vi.fn(async () => undefined);
+  const request = vi.fn<(...argumentsList: unknown[]) => Promise<unknown>>();
   const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
   const showError = vi.fn(async () => undefined);
+  const confirmAction = vi.fn<() => Promise<boolean>>();
   const errorMessage = vi.fn(() => "The hierarchy level changed elsewhere.");
 
   beforeEach(() => {
@@ -37,7 +38,7 @@ describe("Academic structure hierarchy-level editing", () => {
     vi.clearAllMocks();
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage }));
     vi.stubGlobal("useToast", () => ({ add: toastAdd }));
-    vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
+    vi.stubGlobal("useEmhareConfirm", () => ({ showError, confirmAction }));
     vi.stubGlobal("useAcademicSetup", () => ({
       overview: ref({ academicUnitTypes: [unitType], academicUnits: [] }),
       loading: ref(false),
@@ -45,6 +46,66 @@ describe("Academic structure hierarchy-level editing", () => {
       ensureOverview: vi.fn(async () => undefined),
       loadOverview,
     }));
+  });
+
+  it.each([
+    [0, 0, 0, true],
+    [1, 1, 1, false],
+    [2, 2, 2, true],
+  ])(
+    "previews %s child units, %s programmes and %s Modules before deletion",
+    async (childUnits, programmes, modules, confirmed) => {
+      const AcademicStructurePage = (await import("../../pages/operations/academic-structure.vue"))
+        .default;
+      const wrapper = shallowMount(AcademicStructurePage);
+      const viewModel = wrapper.vm as unknown as {
+        deleteAcademicUnit: (record: Pick<AcademicUnitSummary, "id" | "name">) => Promise<void>;
+      };
+      request.mockResolvedValueOnce({ childUnits, programmes, modules, revision: "reviewed" });
+      confirmAction.mockResolvedValueOnce(confirmed);
+      await viewModel.deleteAcademicUnit({ id: "faculty-1", name: "Test faculty" });
+      expect(request).toHaveBeenNthCalledWith(1, "/api/academic/units/faculty-1/deletion-preview");
+      expect(confirmAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Delete Test faculty?",
+          text: expect.stringContaining(
+            childUnits
+              ? `${childUnits + programmes + modules} related records`
+              : "No related records",
+          ),
+        }),
+      );
+      if (confirmed) {
+        expect(request).toHaveBeenNthCalledWith(2, "/api/academic/units/faculty-1", {
+          method: "DELETE",
+          query: { expectedRevision: "reviewed" },
+        });
+        expect(loadOverview).toHaveBeenCalledOnce();
+      } else {
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+      wrapper.unmount();
+    },
+  );
+
+  it("shows a stale preview error without refreshing or reporting success", async () => {
+    const AcademicStructurePage = (await import("../../pages/operations/academic-structure.vue"))
+      .default;
+    const wrapper = shallowMount(AcademicStructurePage);
+    const viewModel = wrapper.vm as unknown as {
+      deleteAcademicUnit: (record: Pick<AcademicUnitSummary, "id" | "name">) => Promise<void>;
+    };
+    request.mockResolvedValueOnce({ childUnits: 0, programmes: 0, modules: 1, revision: "stale" });
+    request.mockRejectedValueOnce(new Error("Deletion preview changed"));
+    confirmAction.mockResolvedValueOnce(true);
+    await viewModel.deleteAcademicUnit({ id: "faculty-1", name: "Test faculty" });
+    expect(showError).toHaveBeenCalledWith(
+      "Academic unit could not be deleted",
+      "The hierarchy level changed elsewhere.",
+    );
+    expect(loadOverview).not.toHaveBeenCalled();
+    expect(toastAdd).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 
   it("prefills the selected level and sends an optimistic PUT update", async () => {

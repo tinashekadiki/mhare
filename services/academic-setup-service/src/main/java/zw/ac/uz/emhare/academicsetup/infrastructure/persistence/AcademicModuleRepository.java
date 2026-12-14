@@ -15,4 +15,8 @@ public interface AcademicModuleRepository extends JpaRepository<AcademicModule, 
     boolean existsByCodeIgnoreCaseAndIdNot(String code, UUID id);
     boolean existsByOwningAcademicUnitId(UUID academicUnitId);
     boolean existsByOwningAcademicUnitAcademicUnitTypeId(UUID academicUnitTypeId);
+
+    List<AcademicModule> findAllByOwningAcademicUnitIdInOrderById(List<UUID> unitIds);
+
+    List<AcademicModule> findAllByDeletedAtIsNotNullOrderByCodeAsc();
 }

@@ -14,4 +14,8 @@ public interface ProgrammeRepository extends JpaRepository<Programme, UUID> {
     boolean existsByCodeIgnoreCase(String code);
     boolean existsByOwningAcademicUnitId(UUID academicUnitId);
     boolean existsByOwningAcademicUnitAcademicUnitTypeId(UUID academicUnitTypeId);
+
+    List<Programme> findAllByOwningAcademicUnitIdInOrderById(List<UUID> unitIds);
+
+    List<Programme> findAllByDeletedAtIsNotNullOrderByCodeAsc();
 }

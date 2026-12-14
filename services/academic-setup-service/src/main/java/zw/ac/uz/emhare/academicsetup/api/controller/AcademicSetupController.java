@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,9 +64,12 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeS
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeTypeSummary;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.ProgrammeVersionSummary;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationCatalogue;
+import zw.ac.uz.emhare.academicsetup.application.AcademicCatalogueQueryService;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
+import zw.ac.uz.emhare.academicsetup.application.AcademicUnitDeletionService;
 import zw.ac.uz.emhare.academicsetup.application.CurriculumModuleAmendmentService;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
+import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
@@ -83,12 +87,18 @@ public class AcademicSetupController {
 
   private final AcademicSetupService academicSetupService;
   private final CurriculumModuleAmendmentService curriculumModuleAmendmentService;
+  private final AcademicCatalogueQueryService academicCatalogueQueryService;
+  private final AcademicUnitDeletionService academicUnitDeletionService;
 
   public AcademicSetupController(
       AcademicSetupService academicSetupService,
-      CurriculumModuleAmendmentService curriculumModuleAmendmentService) {
+      CurriculumModuleAmendmentService curriculumModuleAmendmentService,
+      AcademicCatalogueQueryService academicCatalogueQueryService,
+      AcademicUnitDeletionService academicUnitDeletionService) {
     this.academicSetupService = academicSetupService;
     this.curriculumModuleAmendmentService = curriculumModuleAmendmentService;
+    this.academicCatalogueQueryService = academicCatalogueQueryService;
+    this.academicUnitDeletionService = academicUnitDeletionService;
   }
 
   @PreAuthorize("isAuthenticated()")
@@ -173,6 +183,43 @@ public class AcademicSetupController {
   public AcademicUnitSummary updateAcademicUnit(
       @PathVariable UUID academicUnitId, @Valid @RequestBody UpdateAcademicUnit request) {
     return academicSetupService.updateAcademicUnit(academicUnitId, request);
+  }
+
+  @RequiresPermission(
+      value = "ACADEMIC_SETUP_UNIT_DELETE",
+      name = "Delete academic unit and its catalogue",
+      risk = PermissionRisk.ELEVATED)
+  @GetMapping("/units/{academicUnitId}/deletion-preview")
+  public AcademicUnitDeletionService.Impact previewAcademicUnitDeletion(
+      @PathVariable UUID academicUnitId) {
+    return academicUnitDeletionService.preview(academicUnitId);
+  }
+
+  @RequiresPermission(
+      value = "ACADEMIC_SETUP_UNIT_DELETE",
+      name = "Delete academic unit and its catalogue",
+      risk = PermissionRisk.ELEVATED)
+  @DeleteMapping("/units/{academicUnitId}")
+  public ResponseEntity<Void> deleteAcademicUnit(
+      @PathVariable UUID academicUnitId, @RequestParam String expectedRevision) {
+    academicUnitDeletionService.delete(academicUnitId, expectedRevision);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_UNIT_CREATE', 'PERM_ACADEMIC_SETUP_UNIT_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_UNIT_DELETE')")
+  @DeclaresPermissions(
+      existingOnly = true,
+      value = {
+        "ACADEMIC_SETUP_UNIT_CREATE",
+        "ACADEMIC_SETUP_UNIT_UPDATE",
+        "ACADEMIC_SETUP_UNIT_DELETE"
+      })
+  @GetMapping("/units")
+  public List<AcademicUnitSummary> listAcademicUnits(
+      @RequestParam(defaultValue = "false") boolean deletedOnly) {
+    return academicCatalogueQueryService.academicUnits(deletedOnly);
   }
 
   @RequiresPermission(
@@ -397,6 +444,12 @@ public class AcademicSetupController {
   }
 
   @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
+  @GetMapping("/programmes/deleted")
+  public List<ProgrammeSummary> deletedProgrammes() {
+    return academicCatalogueQueryService.deletedProgrammes();
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
   @GetMapping("/programmes/{programmeId}/audit")
   public RecordAuditView programmeAudit(@PathVariable UUID programmeId) {
     return academicSetupService.programmeAudit(programmeId);
@@ -406,6 +459,12 @@ public class AcademicSetupController {
   @GetMapping("/modules/{moduleId}")
   public AcademicModuleSummary moduleDetail(@PathVariable UUID moduleId) {
     return academicSetupService.moduleDetail(moduleId);
+  }
+
+  @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
+  @GetMapping("/modules/deleted")
+  public List<AcademicModuleSummary> deletedModules() {
+    return academicCatalogueQueryService.deletedModules();
   }
 
   @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
@@ -500,6 +559,25 @@ public class AcademicSetupController {
   @GetMapping("/programme-versions/{programmeVersionId}/curriculum")
   public List<CurriculumModuleSummary> curriculum(@PathVariable UUID programmeVersionId) {
     return academicSetupService.curriculum(programmeVersionId);
+  }
+
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE',"
+          + " 'PERM_ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ')")
+  @DeclaresPermissions(
+      existingOnly = true,
+      value = {
+        "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+        "ACADEMIC_SETUP_CURRICULUM_MODULE_UPDATE",
+        "ACADEMIC_SETUP_CURRICULUM_MODULE_DELETE",
+        "ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ"
+      })
+  @GetMapping("/programme-versions/{programmeVersionId}/curriculum/deleted")
+  public List<CurriculumModuleSummary> deletedCurriculumModules(
+      @PathVariable UUID programmeVersionId) {
+    return academicCatalogueQueryService.deletedCurriculumModules(programmeVersionId);
   }
 
   @RequiresPermission(

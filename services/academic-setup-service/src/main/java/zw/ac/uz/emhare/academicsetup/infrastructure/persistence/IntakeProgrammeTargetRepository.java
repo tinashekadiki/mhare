@@ -12,6 +12,13 @@ import org.springframework.data.jpa.repository.Query;
 /** @author Tinashe K */
 public interface IntakeProgrammeTargetRepository extends JpaRepository<IntakeProgrammeTarget, UUID> {
 
+    // Preserve explicitly configured eligibility even when a target programme is deleted.
+    @Query(value = """
+            select programme_id from intake_programme_targets
+            where intake_id = :intakeId and deleted_at is null
+            """, nativeQuery = true)
+    List<UUID> findConfiguredProgrammeIds(UUID intakeId);
+
     @Query("""
             select target
             from IntakeProgrammeTarget target

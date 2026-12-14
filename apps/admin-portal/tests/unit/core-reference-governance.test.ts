@@ -202,6 +202,11 @@ async function render() {
         ...operationalStubs,
         UDashboardToolbar: defineComponent({ template: '<nav><slot name="left"/></nav>' }),
         EmhareRegisterPanel: Register,
+        EmhareDeletedRegisterPanel: {
+          props: ["title", "rows"],
+          template: "<div>{{title}} {{rows.length}}</div>",
+        },
+        EmhareRecordStatusSelect: true,
         EmhareDataTable: Table,
         EmhareFormField: Field,
         EmhareRecordDrawer: Drawer,
@@ -290,6 +295,27 @@ const datasets = [
 const editableDatasets = datasets.filter((scenario) => scenario.tab !== "RBAC");
 
 describe("Core reference and access governance", () => {
+  it.each([
+    ["countries", "", "/api/core/countries?deletedOnly=true", "Deleted countries"],
+    ["lookup-sets", "", "/api/core/lookup-sets?deletedOnly=true", "Deleted lookup sets"],
+    [
+      "lookup-values",
+      "&lookupSetId=set",
+      "/api/core/lookup-sets/set/values?deletedOnly=true",
+      "Deleted lookup values",
+    ],
+  ])("opens deleted %s explicitly from a record", async (kind, scope, path, title) => {
+    const priorUrl = window.location.href;
+    window.history.replaceState(null, "", `?status=deleted&reference=${kind}${scope}`);
+    try {
+      await render();
+      expect(context.request).toHaveBeenCalledWith(path);
+      expect(wrapper.text()).toContain(title);
+    } finally {
+      window.history.replaceState(null, "", priorUrl);
+    }
+  });
+
   it.each(editableDatasets)(
     "creates $dataset through its public form and correct service boundary",
     async (scenario) => {

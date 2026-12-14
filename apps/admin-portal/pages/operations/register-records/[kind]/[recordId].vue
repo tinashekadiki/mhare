@@ -16,7 +16,12 @@ import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 definePageMeta({ layout: "dashboard", breadcrumbLabel: "Record details" });
 
 interface CompactRegisterRecord {
-  details: { title: string; reference: string; facts: { label: string; value: string | null }[] };
+  details: {
+    title: string;
+    reference: string;
+    deleted?: boolean;
+    facts: { label: string; value: string | null }[];
+  };
   audit: RecordAudit | null;
   actionFacts?: Record<string, string>;
 }
@@ -30,6 +35,8 @@ const toast = useToast();
 const actionBusy = ref(false);
 const register = computed(() => compactRegisters.get(String(route.params.kind)));
 const recordId = computed(() => String(route.params.recordId));
+const includeDeleted = computed(() => route.query.includeDeleted === "true");
+const deleted = computed(() => data.value?.details.deleted === true);
 const readable = computed(
   () => register.value && access.canAccessNavigationItem(register.value.path),
 );
@@ -40,6 +47,21 @@ const workspacePaths: Record<string, string> = {
 };
 const recordFacts = computed(() => data.value?.details.facts ?? []);
 const fact = (label: string) => recordFacts.value.find((item) => item.label === label)?.value;
+const registerBackTarget = computed(() => {
+  const path = register.value?.path ?? "/operations";
+  if (!deleted.value) return path;
+  const query = new URLSearchParams({ status: "deleted" });
+  const kind = String(route.params.kind);
+  if (kind === "curriculum-modules") {
+    query.set("programmeId", fact("Programme ID") ?? "");
+    query.set("versionId", fact("Programme version ID") ?? "");
+  }
+  if (["lookup-sets", "lookup-values", "countries"].includes(kind)) {
+    query.set("reference", kind);
+    if (kind === "lookup-values") query.set("lookupSetId", fact("Lookup set ID") ?? "");
+  }
+  return path + "?" + query.toString();
+});
 const workspaceLink = computed(() => {
   const kind = String(route.params.kind);
   if (kind === "applicants") {
@@ -76,7 +98,7 @@ const draftCurriculumImport = computed(() => {
 const tab = computed(() => (route.query.tab === "audit" ? "audit" : "details"));
 const endpoint = computed(() =>
   readable.value && register.value
-    ? `${register.value.api}/${encodeURIComponent(recordId.value)}`
+    ? `${register.value.api}/${encodeURIComponent(recordId.value)}${includeDeleted.value ? "?includeDeleted=true" : ""}`
     : "",
 );
 const { data, pending, error, refresh } = await useAsyncData<CompactRegisterRecord | null>(
@@ -95,7 +117,7 @@ const {
   async () => {
     if (!endpoint.value || tab.value !== "audit") return null;
     const { audit: history } = await api.request<CompactRegisterRecord>(
-      endpoint.value + "?audit=true",
+      endpoint.value + (includeDeleted.value ? "&audit=true" : "?audit=true"),
     );
     if (!history) return null;
     const actorNames = await resolveAuditActorNames(history, {
@@ -128,7 +150,7 @@ const applicantEditLink = computed(() =>
     : undefined,
 );
 const recordActions = computed(() => {
-  if (!register.value || !data.value) return [];
+  if (!register.value || !data.value || deleted.value) return [];
   const kind = String(route.params.kind);
   const status = fact("Status");
   const scope = fact("Lookup set ID");
@@ -160,14 +182,16 @@ const recordActions = computed(() => {
   });
 });
 const workflowActions = computed(() =>
-  compactWorkflowActions(
-    String(route.params.kind),
-    {
-      ...Object.fromEntries(recordFacts.value.map(({ label, value }) => [label, value])),
-      ...data.value?.actionFacts,
-    },
-    auth.hasPermission,
-  ),
+  deleted.value
+    ? []
+    : compactWorkflowActions(
+        String(route.params.kind),
+        {
+          ...Object.fromEntries(recordFacts.value.map(({ label, value }) => [label, value])),
+          ...data.value?.actionFacts,
+        },
+        auth.hasPermission,
+      ),
 );
 function workflowTarget(actionId: string) {
   if (actionId === "application-types") return "/operations/application-types";
@@ -227,10 +251,8 @@ function recordCommand(mode: CompactWorkflowAction["mode"]) {
   return mode && recordCommands[mode];
 }
 function selectTab(value: "details" | "audit") {
-  return navigateTo(
-    { path: route.path, query: value === "audit" ? { tab: "audit" } : {} },
-    { replace: true },
-  );
+  const query = { ...route.query, tab: value === "audit" ? "audit" : undefined };
+  return navigateTo({ path: route.path, query }, { replace: true });
 }
 </script>
 
@@ -246,14 +268,14 @@ function selectTab(value: "details" | "audit") {
         v-if="register && readable && data"
         :title="data.details.title"
         :reference="data.details.reference"
-        :status="fact('Status') ?? undefined"
+        :status="deleted ? 'Deleted' : (fact('Status') ?? undefined)"
         :register-label="register.label"
-        :register-to="register.path"
+        :register-to="registerBackTarget"
         :tab="tab"
         :facts="facts"
         @update:tab="selectTab"
       >
-        <template #actions>
+        <template v-if="!deleted" #actions>
           <EmhareAcademicUnitRecordActions
             v-if="route.params.kind === 'academic-units'"
             :unit-id="recordId"

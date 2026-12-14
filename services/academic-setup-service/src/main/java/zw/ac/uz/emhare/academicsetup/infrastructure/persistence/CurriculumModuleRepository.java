@@ -15,4 +15,6 @@ public interface CurriculumModuleRepository extends JpaRepository<CurriculumModu
     boolean existsByProgrammeVersionIdAndAcademicModuleId(UUID programmeVersionId, UUID academicModuleId);
     boolean existsByProgrammeVersionIdAndSortOrder(UUID programmeVersionId, int sortOrder);
     boolean existsByProgrammeVersionIdAndSortOrderAndIdNot(UUID programmeVersionId, int sortOrder, UUID curriculumModuleId);
+
+    List<CurriculumModule> findAllByProgrammeVersionIdAndDeletedAtIsNotNullOrderByPeriodNumberAscSortOrderAsc(UUID programmeVersionId);
 }

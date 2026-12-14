@@ -68,6 +68,9 @@ public class CurriculumModuleAmendmentService {
         if (!curriculumModule.getProgrammeVersion().getId().equals(programmeVersionId)) {
             throw new IllegalArgumentException("Curriculum Module does not belong to the selected programme version.");
         }
+        if (curriculumModule.getProgrammeVersion().getProgramme().isDeleted()) {
+            throw new IllegalStateException("A deleted programme's curriculum cannot be amended.");
+        }
         if (curriculumModule.getProgrammeVersion().getStatus() == ProgrammeVersionStatus.RETIRED) {
             throw new IllegalStateException("A retired programme version cannot be amended.");
         }

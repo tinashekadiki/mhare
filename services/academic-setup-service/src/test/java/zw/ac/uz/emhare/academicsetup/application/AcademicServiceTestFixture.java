@@ -131,6 +131,11 @@ abstract class AcademicServiceTestFixture {
     when(units.saveAndFlush(any())).thenAnswer(inv -> save(inv.getArgument(0), storedUnits));
     when(units.findById(any()))
         .thenAnswer(inv -> Optional.ofNullable(storedUnits.get(inv.getArgument(0))));
+    when(units.findByIdAndDeletedAtIsNull(any()))
+        .thenAnswer(
+            inv ->
+                Optional.ofNullable(storedUnits.get(inv.getArgument(0)))
+                    .filter(unit -> !unit.isDeleted()));
     when(units.findAllByOrderByNameAsc()).thenAnswer(inv -> List.copyOf(storedUnits.values()));
     when(years.saveAndFlush(any())).thenAnswer(inv -> save(inv.getArgument(0), storedYears));
     when(years.findById(any()))
@@ -260,6 +265,16 @@ abstract class AcademicServiceTestFixture {
     when(intakeProgrammes.findAllWithProgrammes())
         .thenAnswer(
             inv -> storedIntakeProgrammes.stream().filter(value -> !value.isDeleted()).toList());
+    when(intakeProgrammes.findConfiguredProgrammeIds(any()))
+        .thenAnswer(
+            inv ->
+                storedIntakeProgrammes.stream()
+                    .filter(
+                        value ->
+                            !value.isDeleted()
+                                && value.getIntake().getId().equals(inv.getArgument(0)))
+                    .map(value -> value.getProgramme().getId())
+                    .toList());
     unitType = save(new AcademicUnitType("SCHOOL", "School", 1, true), storedUnitTypes);
     owner = save(new AcademicUnit(unitType, null, "SCI", "Science", null, null), storedUnits);
     level = save(new ProgrammeLevel("UG", "Undergraduate", 1), storedLevels);

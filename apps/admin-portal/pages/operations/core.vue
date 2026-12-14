@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import { admissionsTaskPermissions } from "../../composables/useOperationsAccess";
 import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
 
@@ -712,6 +713,50 @@ const selectedUser = computed(() => users.value.find((user) => user.id === selec
 const countryLookupSelected = computed(
   () => selectedLookupSetId.value === countryReferenceSelectionId,
 );
+const referenceArchive = computed(() => {
+  if (activeTab.value !== "reference") return undefined;
+  if (activeReferenceDataset.value === "lookup-sets") {
+    return {
+      kind: "lookup-sets",
+      title: "Deleted lookup sets",
+      path: "/api/core/lookup-sets?deletedOnly=true",
+    };
+  }
+  if (activeReferenceDataset.value !== "lookup-values") return undefined;
+  if (countryLookupSelected.value) {
+    return {
+      kind: "countries",
+      title: "Deleted countries",
+      path: "/api/core/countries?deletedOnly=true",
+    };
+  }
+  if (!selectedLookupSetId.value) return undefined;
+  return {
+    kind: "lookup-values",
+    title: "Deleted lookup values",
+    path: `/api/core/lookup-sets/${encodeURIComponent(selectedLookupSetId.value)}/values?deletedOnly=true`,
+  };
+});
+const {
+  status: referenceStatus,
+  rows: deletedReferenceRecords,
+  loading: referenceArchiveLoading,
+  error: referenceArchiveError,
+  refresh: refreshReferenceArchive,
+} = useDeletedRegisterRecords<Country | LookupSet | LookupValue>(
+  () => referenceArchive.value?.path ?? "",
+  api.request,
+  api.errorMessage,
+);
+const referenceArchiveColumns = computed(() => [
+  ...(referenceArchive.value?.kind === "countries"
+    ? countryColumns
+    : referenceArchive.value?.kind === "lookup-sets"
+      ? lookupSetColumns
+      : lookupValueColumns.filter(({ key }) => key !== "active")
+  ).map(({ key, label }) => ({ accessorKey: key, header: label })),
+  { accessorKey: "status", header: "Status" },
+]);
 const selectedLookupSet = computed(() => {
   if (countryLookupSelected.value) {
     return {
@@ -1014,7 +1059,24 @@ const drawerSubmitDisabled = computed(() => {
   }
 });
 
-onMounted(loadCoreData);
+onMounted(() => {
+  const query = new URLSearchParams(window.location.search);
+  const reference = query.get("reference");
+  if (
+    query.get("status") === "deleted" &&
+    auth.hasPermission("CORE_REFERENCE_MANAGE") &&
+    (reference === "countries" || reference === "lookup-sets" || reference === "lookup-values")
+  ) {
+    activeReferenceDataset.value = reference === "lookup-sets" ? "lookup-sets" : "lookup-values";
+    selectedLookupSetId.value = query.get("lookupSetId") || countryReferenceSelectionId;
+    referenceStatus.value = "deleted";
+    if (activeTab.value !== "reference") {
+      activeTab.value = "reference";
+      return;
+    }
+  }
+  void loadCoreData();
+});
 
 onBeforeUnmount(() => {
   revokeProfileLogoPreview();
@@ -2254,6 +2316,7 @@ async function deleteCountry(row: Record<string, unknown>) {
   }
   await api.request(`/api/core/countries/${row.id}`, { method: "DELETE" });
   await loadCoreData();
+  refreshReferenceArchive();
 }
 
 function resetCountryForm() {
@@ -2295,6 +2358,7 @@ async function deleteLookupSet(row: Record<string, unknown>) {
   }
   await api.request(`/api/core/lookup-sets/${row.id}`, { method: "DELETE" });
   await loadCoreData();
+  refreshReferenceArchive();
 }
 
 function resetLookupSetForm() {
@@ -2365,6 +2429,7 @@ async function deleteLookupValue(row: Record<string, unknown>) {
   lookupValues.value = await api.request<LookupValue[]>(
     `/api/core/lookup-sets/${selectedLookupSetId.value}/values`,
   );
+  refreshReferenceArchive();
 }
 
 function resetLookupValueForm() {
@@ -2962,16 +3027,19 @@ bindCompactAction(
         </section>
 
         <section v-if="activeTab === 'reference'" class="space-y-4">
-          <UTabs
-            v-model="activeReferenceDataset"
-            :items="referenceDatasets"
-            :content="false"
-            color="primary"
-            variant="pill"
-          />
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <UTabs
+              v-model="activeReferenceDataset"
+              :items="referenceDatasets"
+              :content="false"
+              color="primary"
+              variant="pill"
+            />
+            <EmhareRecordStatusSelect v-if="referenceArchive" v-model="referenceStatus" />
+          </div>
 
           <EmhareRegisterPanel
-            v-if="activeReferenceDataset === 'lookup-sets'"
+            v-if="activeReferenceDataset === 'lookup-sets' && referenceStatus !== 'deleted'"
             title="Lookup sets"
             description="Governed collections used by operational forms and validation rules."
             :record-count="lookupSets.length"
@@ -3025,7 +3093,7 @@ bindCompactAction(
             "
             :record-count="countryLookupSelected ? countries.length : lookupValues.length"
           >
-            <template #actions>
+            <template v-if="referenceStatus !== 'deleted'" #actions>
               <EmhareGuidedActionButton
                 icon="i-lucide-plus"
                 :label="countryLookupSelected ? 'Create country' : 'Create lookup value'"
@@ -3051,7 +3119,7 @@ bindCompactAction(
             <EmhareDataTable
               record-kind="countries"
               record-column="name"
-              v-if="countryLookupSelected"
+              v-if="countryLookupSelected && referenceStatus !== 'deleted'"
               :columns="countryColumns"
               :rows="
                 tableRows(countries as unknown as Record<string, unknown>[], countryTableState)
@@ -3076,7 +3144,7 @@ bindCompactAction(
             <EmhareDataTable
               record-kind="lookup-values"
               record-column="name"
-              v-else
+              v-else-if="referenceStatus !== 'deleted'"
               :columns="lookupValueColumns"
               :rows="
                 tableRows(
@@ -3117,6 +3185,16 @@ bindCompactAction(
               </template>
             </EmhareDataTable>
           </EmhareRegisterPanel>
+
+          <EmhareDeletedRegisterPanel
+            v-if="referenceArchive && referenceStatus !== 'current'"
+            :title="referenceArchive.title"
+            :kind="referenceArchive.kind"
+            :rows="deletedReferenceRecords"
+            :columns="referenceArchiveColumns"
+            :loading="referenceArchiveLoading"
+            :error="referenceArchiveError"
+          />
 
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'o-level-subjects'"

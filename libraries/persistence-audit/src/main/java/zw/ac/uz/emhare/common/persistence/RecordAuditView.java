@@ -62,7 +62,8 @@ public record RecordAuditView(
       T snapshot = type.cast(revision[0]);
       EmhareRevisionEntity metadata = (EmhareRevisionEntity) revision[1];
       boolean created = revision[2] == RevisionType.ADD;
-      List<Field> current = fields.apply(snapshot);
+      List<Field> current = new ArrayList<>(fields.apply(snapshot));
+      current.add(new Field("Deleted at", snapshot.getDeletedAt()));
       List<Field> prior = previous.put(snapshot.getId(), current);
       List<Change> changes = prior == null ? List.of() : differences(prior, current);
       if (created || !changes.isEmpty()) {
@@ -70,7 +71,13 @@ public record RecordAuditView(
             new Entry(
                 Instant.ofEpochMilli(metadata.getTimestamp()),
                 metadata.getActorUserId(),
-                recordLabel + (created ? " created" : " updated"),
+                recordLabel
+                    + (created
+                        ? " created"
+                        : changes.stream().anyMatch(change -> change.field().equals("Deleted at"))
+                                && snapshot.isDeleted()
+                            ? " deleted"
+                            : " updated"),
                 metadata.getReason(),
                 changes));
       }

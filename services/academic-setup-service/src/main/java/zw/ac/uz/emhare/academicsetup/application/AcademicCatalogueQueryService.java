@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.academicsetup.application;
 
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AcademicSetupOverview;
+import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AcademicUnitSummary;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsCatalogue;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsIntakeOption;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsProgrammeOption;
@@ -9,6 +10,8 @@ import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.Pro
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationCatalogue;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.RegistrationModuleOption;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -50,6 +53,7 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRe
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeVersionRepository;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
 /**
  * Read-only academic catalogues consumed by Admissions, Registration, and setup screens. @author
@@ -58,6 +62,8 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeVersion
 @Service
 @Transactional(readOnly = true)
 public class AcademicCatalogueQueryService {
+
+  @PersistenceContext private EntityManager entityManager;
 
   private final AcademicUnitTypeRepository academicUnitTypeRepository;
   private final AcademicUnitRepository academicUnitRepository;
@@ -135,9 +141,7 @@ public class AcademicCatalogueQueryService {
         academicUnitTypeRepository.findAllByOrderByLevelOrderAsc().stream()
             .map(AcademicSetupSummaryMapper::unitType)
             .toList(),
-        academicUnitRepository.findAllByOrderByNameAsc().stream()
-            .map(AcademicSetupSummaryMapper::unit)
-            .toList(),
+        academicUnits(false),
         academicYearRepository.findAllByOrderByStartDateDesc().stream()
             .map(AcademicSetupSummaryMapper::year)
             .toList(),
@@ -169,6 +173,38 @@ public class AcademicCatalogueQueryService {
             .toList());
   }
 
+  public List<AcademicUnitSummary> academicUnits(boolean deletedOnly) {
+    if (!deletedOnly) {
+      return academicUnitRepository.findAllByOrderByNameAsc().stream()
+          .map(AcademicSetupSummaryMapper::unit)
+          .toList();
+    }
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            academicUnitRepository.findAllByDeletedAtIsNotNullOrderByNameAsc().stream()
+                .map(AcademicSetupSummaryMapper::unit)
+                .toList());
+  }
+
+  public List<AcademicSetupResponses.ProgrammeSummary> deletedProgrammes() {
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            programmeRepository.findAllByDeletedAtIsNotNullOrderByCodeAsc().stream()
+                .map(AcademicSetupSummaryMapper::programme)
+                .toList());
+  }
+
+  public List<AcademicSetupResponses.AcademicModuleSummary> deletedModules() {
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            academicModuleRepository.findAllByDeletedAtIsNotNullOrderByCodeAsc().stream()
+                .map(AcademicSetupSummaryMapper::module)
+                .toList());
+  }
+
   public List<ProgrammeVersionSummary> programmeVersions(UUID programmeId) {
     requireProgramme(programmeId);
     return programmeVersionRepository
@@ -185,6 +221,19 @@ public class AcademicCatalogueQueryService {
         .stream()
         .map(AcademicSetupSummaryMapper::curriculumModule)
         .toList();
+  }
+
+  public List<CurriculumModuleSummary> deletedCurriculumModules(UUID programmeVersionId) {
+    requireProgrammeVersion(programmeVersionId);
+    return DeletedRecords.include(
+        entityManager,
+        () ->
+            curriculumModuleRepository
+                .findAllByProgrammeVersionIdAndDeletedAtIsNotNullOrderByPeriodNumberAscSortOrderAsc(
+                    programmeVersionId)
+                .stream()
+                .map(AcademicSetupSummaryMapper::curriculumModule)
+                .toList());
   }
 
   public AdmissionsCatalogue admissionsCatalogue(UUID academicYearId, UUID intakeId) {
@@ -207,9 +256,7 @@ public class AcademicCatalogueQueryService {
       throw new IllegalStateException("Intake programme eligibility is not configured.");
     }
     Set<UUID> specificProgrammeIds =
-        intakeProgrammeTargetRepository.findAllByIntakeIdWithProgrammes(intakeId).stream()
-            .map(target -> target.getProgramme().getId())
-            .collect(Collectors.toSet());
+        Set.copyOf(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intakeId));
     List<AdmissionsProgrammeOption> programmes =
         programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()).stream()
             .filter(
@@ -372,9 +419,7 @@ public class AcademicCatalogueQueryService {
             .collect(Collectors.toSet());
     if (programmeLevelIds.isEmpty()) return List.of();
     Set<UUID> specificProgrammeIds =
-        intakeProgrammeTargetRepository.findAllByIntakeIdWithProgrammes(intake.getId()).stream()
-            .map(target -> target.getProgramme().getId())
-            .collect(Collectors.toSet());
+        Set.copyOf(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intake.getId()));
     return programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()).stream()
         .filter(
             version ->
@@ -462,6 +507,7 @@ public class AcademicCatalogueQueryService {
   private Programme requireProgramme(UUID id) {
     return programmeRepository
         .findById(id)
+        .filter(programme -> !programme.isDeleted())
         .orElseThrow(() -> new IllegalArgumentException("Programme not found."));
   }
 

@@ -7,6 +7,8 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.Filter;
+import org.hibernate.Session;
 import org.hibernate.envers.AuditReader;
 import org.hibernate.envers.AuditReaderFactory;
 import org.hibernate.envers.query.AuditQuery;
@@ -55,6 +57,22 @@ class CompactRecordTest {
 
     ReflectionTestUtils.setField(sample, "deletedAt", Instant.now());
     assertThrows(ResponseStatusException.class, () -> definition.read(manager, id, true));
+  }
+
+  @Test
+  void explicitlyReadsADeletedRecordAndRestoresTheSessionFilterAfterFailure() {
+    Session session = mock(Session.class);
+    when(manager.unwrap(Session.class)).thenReturn(session);
+    when(session.getEnabledFilter(DeletedRecords.FILTER)).thenReturn(mock(Filter.class));
+    Sample deleted = new Sample("Historical year", "2027");
+    deleted.markDeleted(UUID.randomUUID());
+    when(manager.find(Sample.class, id)).thenReturn(deleted).thenThrow(IllegalStateException.class);
+
+    assertTrue(definition.read(manager, id, false, true).details().deleted());
+    assertThrows(IllegalStateException.class, () -> definition.read(manager, id, false, true));
+    verify(session, times(2)).disableFilter(DeletedRecords.FILTER);
+    verify(session, times(2)).enableFilter(DeletedRecords.FILTER);
+    verify(session, never()).enableFilter(DeletedRecords.REGISTER_FILTER);
   }
 
   @Test

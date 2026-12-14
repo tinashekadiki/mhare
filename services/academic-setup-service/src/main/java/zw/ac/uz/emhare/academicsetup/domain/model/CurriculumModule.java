@@ -10,15 +10,16 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
-import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.Filter;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
 /** @author Tinashe K */
 @Audited
 @Entity
 @Table(name = "curriculum_modules")
-@SQLRestriction("deleted_at IS NULL")
+@Filter(name = DeletedRecords.FILTER)
 public class CurriculumModule extends AuditableEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
