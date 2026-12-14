@@ -31,15 +31,29 @@ public class CatalogueImportService {
 
   public Result process(
       CatalogueDataset dataset, String filename, byte[] file, Mode mode, String expectedDigest) {
+    return process(dataset, filename, file, mode, expectedDigest, null);
+  }
+
+  /**
+   * scopeId identifies the parent unit, owning unit, programme, or draft version, as appropriate to
+   * the dataset. A scoped preview cannot be applied under a different scope.
+   */
+  public Result process(
+      CatalogueDataset dataset,
+      String filename,
+      byte[] file,
+      Mode mode,
+      String expectedDigest,
+      UUID scopeId) {
     var rows = CatalogueFileReader.read(filename, file, dataset.template.columns());
-    String digest = digest(dataset, file);
+    String digest = digest(dataset, file, scopeId);
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
       throw new IllegalArgumentException("Preview this file and dataset again before importing.");
     return transactions.execute(
         status -> {
           for (var row : rows) {
             try {
-              writer.create(dataset, row);
+              writer.create(dataset, row, scopeId);
             } catch (IllegalArgumentException | IllegalStateException e) {
               throw new IllegalArgumentException("Row " + row.number() + ": " + e.getMessage(), e);
             } catch (DataIntegrityViolationException e) {
@@ -53,15 +67,14 @@ public class CatalogueImportService {
         });
   }
 
-  private static String digest(CatalogueDataset dataset, byte[] bytes) {
-    return java.util.HexFormat.of()
-        .formatHex(org.apache.commons.codec.digest.DigestUtils.sha256(concatenate(dataset, bytes)));
-  }
-
-  private static byte[] concatenate(CatalogueDataset dataset, byte[] bytes) {
-    var prefix = (dataset.name() + "\n").getBytes(StandardCharsets.UTF_8);
+  private static String digest(CatalogueDataset dataset, byte[] bytes, UUID scopeId) {
+    var prefix =
+        (scopeId == null
+                ? dataset.name() + "\n"
+                : "SCOPED\n" + dataset.name() + "\n" + scopeId + "\n")
+            .getBytes(StandardCharsets.UTF_8);
     var input = Arrays.copyOf(prefix, prefix.length + bytes.length);
     System.arraycopy(bytes, 0, input, prefix.length, bytes.length);
-    return input;
+    return HexFormat.of().formatHex(org.apache.commons.codec.digest.DigestUtils.sha256(input));
   }
 }

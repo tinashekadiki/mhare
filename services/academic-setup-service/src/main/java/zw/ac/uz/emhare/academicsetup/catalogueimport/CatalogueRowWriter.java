@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.academicsetup.catalogueimport;
 
 import jakarta.validation.Validator;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.*;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
@@ -34,7 +35,7 @@ class CatalogueRowWriter {
     return command;
   }
 
-  void create(CatalogueDataset dataset, CatalogueRow row) {
+  void create(CatalogueDataset dataset, CatalogueRow row, UUID scopeId) {
     String code = row.text("code"), name = row.text("name");
     switch (dataset) {
       case UNIT_TYPES ->
@@ -47,9 +48,12 @@ class CatalogueRowWriter {
               checked(
                   new CreateAcademicUnit(
                       codes.byCode(AcademicUnitType.class, row.text("unitTypeCode")),
-                      row.optional("parentCode") == null
-                          ? null
-                          : codes.byCode(AcademicUnit.class, row.text("parentCode")),
+                      withinScope(
+                          scopeId,
+                          row.optional("parentCode") == null
+                              ? null
+                              : codes.byCode(AcademicUnit.class, row.text("parentCode")),
+                          "parentCode"),
                       code,
                       name,
                       row.optional("legacyFacultyCode"),
@@ -63,7 +67,10 @@ class CatalogueRowWriter {
           setup.createAcademicModule(
               checked(
                   new CreateAcademicModule(
-                      codes.byCode(AcademicUnit.class, row.text("ownerCode")),
+                      withinScope(
+                          scopeId,
+                          codes.byCode(AcademicUnit.class, row.text("ownerCode")),
+                          "ownerCode"),
                       code,
                       name,
                       row.text("description"),
@@ -74,7 +81,10 @@ class CatalogueRowWriter {
           setup.createProgramme(
               checked(
                   new CreateProgramme(
-                      codes.byCode(AcademicUnit.class, row.text("ownerCode")),
+                      withinScope(
+                          scopeId,
+                          codes.byCode(AcademicUnit.class, row.text("ownerCode")),
+                          "ownerCode"),
                       codes.byCode(ProgrammeType.class, row.text("typeCode")),
                       codes.byCode(ProgrammeLevel.class, row.text("levelCode")),
                       code,
@@ -85,7 +95,10 @@ class CatalogueRowWriter {
                       row.optional("legacyProgrammeCode"))));
       case VERSIONS ->
           setup.createProgrammeVersion(
-              codes.byCode(Programme.class, row.text("programmeCode")),
+              withinScope(
+                  scopeId,
+                  codes.byCode(Programme.class, row.text("programmeCode")),
+                  "programmeCode"),
               checked(
                   new CreateProgrammeVersion(
                       row.text("versionCode"),
@@ -93,7 +106,10 @@ class CatalogueRowWriter {
                       row.optional("effectiveTo") == null ? null : row.date("effectiveTo"))));
       case PLACEMENTS ->
           setup.addCurriculumModule(
-              codes.draftVersion(row.text("programmeCode"), row.text("versionCode")),
+              withinScope(
+                  scopeId,
+                  codes.draftVersion(row.text("programmeCode"), row.text("versionCode")),
+                  "programmeCode and versionCode"),
               checked(
                   new AddCurriculumModule(
                       codes.byCode(AcademicModule.class, row.text("moduleCode")),
@@ -106,6 +122,13 @@ class CatalogueRowWriter {
                       row.integer("sortOrder"),
                       "Imported from the academic catalogue file.")));
     }
+  }
+
+  private UUID withinScope(UUID selectedId, UUID rowId, String columns) {
+    if (selectedId != null && !selectedId.equals(rowId)) {
+      throw new IllegalArgumentException(columns + " must match the selected import target.");
+    }
+    return rowId;
   }
 
   private CurriculumModuleType moduleType(String value) {

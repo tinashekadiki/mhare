@@ -1,0 +1,94 @@
+package zw.ac.uz.emhare.academicsetup.catalogueimport;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.Mode.*;
+
+import jakarta.validation.Validation;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
+import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
+import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnitType;
+import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
+
+/**
+ * @author Tinashe K
+ */
+class CatalogueImportScopeTest {
+  private final UUID matchingScope = UUID.randomUUID();
+  private final UUID wrongScope = UUID.randomUUID();
+  private final AcademicSetupService setup = mock(AcademicSetupService.class);
+  private final CatalogueCodeLookup lookup = mock(CatalogueCodeLookup.class);
+  private final PlatformTransactionManager transactionManager =
+      mock(PlatformTransactionManager.class);
+
+  static Stream<Arguments> contextualFiles() {
+    return Stream.of(
+        Arguments.of(
+            CatalogueDataset.UNITS, "CHO,Department of Chemistry,DEPT,SCI,,", "parentCode"),
+        Arguments.of(CatalogueDataset.MODULES, "BIO101,Biology,BIO,Foundations,12,1,", "ownerCode"),
+        Arguments.of(
+            CatalogueDataset.PROGRAMMES, "BSBIO,Biology,BIO,BSC,UG,Biology,6,8,", "ownerCode"),
+        Arguments.of(CatalogueDataset.VERSIONS, "BSBIO,2027.1,2027-01-01,", "programmeCode"),
+        Arguments.of(
+            CatalogueDataset.PLACEMENTS,
+            "BSBIO,2027.1,BIO101,1,COMPULSORY,12,50,1",
+            "programmeCode and versionCode"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("contextualFiles")
+  void rejectsRowsThatResolveToAnEntityOutsideTheSelectedScope(
+      CatalogueDataset dataset, String row, String scopeColumn) {
+    when(lookup.byCode(AcademicUnitType.class, "DEPT")).thenReturn(UUID.randomUUID());
+    when(lookup.byCode(AcademicUnit.class, "SCI")).thenReturn(matchingScope);
+    when(lookup.byCode(AcademicUnit.class, "BIO")).thenReturn(matchingScope);
+    when(lookup.byCode(Programme.class, "BSBIO")).thenReturn(matchingScope);
+    when(lookup.draftVersion("BSBIO", "2027.1")).thenReturn(matchingScope);
+    when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+
+    try (var validatorFactory = Validation.buildDefaultValidatorFactory()) {
+      var writer = new CatalogueRowWriter(setup, lookup, validatorFactory.getValidator());
+      var importer = new CatalogueImportService(transactionManager, writer);
+      assertThatThrownBy(
+              () ->
+                  importer.process(
+                      dataset, "scope.csv", bytes(dataset, row), PREVIEW, "", wrongScope))
+          .hasMessageContaining("Row 2")
+          .hasMessageContaining(scopeColumn);
+      verifyNoInteractions(setup);
+    }
+  }
+
+  @Test
+  void previewDigestIsOnlyUsableWithTheSameScope() {
+    var dataset = CatalogueDataset.MODULES;
+    byte[] file = bytes(dataset, "BIO101,Biology,BIO,Foundations,12,1,");
+    when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+
+    var writer = mock(CatalogueRowWriter.class);
+    var importer = new CatalogueImportService(transactionManager, writer);
+    var preview = importer.process(dataset, "scope.csv", file, PREVIEW, "", matchingScope);
+    assertThatThrownBy(
+            () -> importer.process(dataset, "scope.csv", file, APPLY, preview.digest(), wrongScope))
+        .hasMessageContaining("Preview");
+    assertThatThrownBy(() -> importer.process(dataset, "scope.csv", file, APPLY, preview.digest()))
+        .hasMessageContaining("Preview");
+    importer.process(dataset, "scope.csv", file, APPLY, preview.digest(), matchingScope);
+    verify(writer, times(2)).create(eq(dataset), any(), eq(matchingScope));
+  }
+
+  private static byte[] bytes(CatalogueDataset dataset, String row) {
+    return (String.join(",", dataset.template.columns()) + "\n" + row + "\n")
+        .getBytes(StandardCharsets.UTF_8);
+  }
+}

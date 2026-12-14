@@ -39,7 +39,7 @@ public class CatalogueImportController {
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
       @RequestParam(defaultValue = "") String expectedDigest)
       throws IOException {
-    return process(CatalogueDataset.UNIT_TYPES, file, mode, expectedDigest);
+    return process(CatalogueDataset.UNIT_TYPES, file, mode, expectedDigest, null);
   }
 
   @PostMapping(value = "/units", consumes = "multipart/form-data")
@@ -50,9 +50,10 @@ public class CatalogueImportController {
   public Result units(
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
-      @RequestParam(defaultValue = "") String expectedDigest)
+      @RequestParam(defaultValue = "") String expectedDigest,
+      @RequestParam(required = false) UUID scopeId)
       throws IOException {
-    return process(CatalogueDataset.UNITS, file, mode, expectedDigest);
+    return process(CatalogueDataset.UNITS, file, mode, expectedDigest, scopeId);
   }
 
   @PostMapping(value = "/programme-levels", consumes = "multipart/form-data")
@@ -65,7 +66,7 @@ public class CatalogueImportController {
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
       @RequestParam(defaultValue = "") String expectedDigest)
       throws IOException {
-    return process(CatalogueDataset.PROGRAMME_LEVELS, file, mode, expectedDigest);
+    return process(CatalogueDataset.PROGRAMME_LEVELS, file, mode, expectedDigest, null);
   }
 
   @PostMapping(value = "/programme-types", consumes = "multipart/form-data")
@@ -78,7 +79,7 @@ public class CatalogueImportController {
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
       @RequestParam(defaultValue = "") String expectedDigest)
       throws IOException {
-    return process(CatalogueDataset.PROGRAMME_TYPES, file, mode, expectedDigest);
+    return process(CatalogueDataset.PROGRAMME_TYPES, file, mode, expectedDigest, null);
   }
 
   @PostMapping(value = "/modules", consumes = "multipart/form-data")
@@ -89,9 +90,10 @@ public class CatalogueImportController {
   public Result modules(
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
-      @RequestParam(defaultValue = "") String expectedDigest)
+      @RequestParam(defaultValue = "") String expectedDigest,
+      @RequestParam(required = false) UUID scopeId)
       throws IOException {
-    return process(CatalogueDataset.MODULES, file, mode, expectedDigest);
+    return process(CatalogueDataset.MODULES, file, mode, expectedDigest, scopeId);
   }
 
   @PostMapping(value = "/programmes", consumes = "multipart/form-data")
@@ -102,9 +104,10 @@ public class CatalogueImportController {
   public Result programmes(
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
-      @RequestParam(defaultValue = "") String expectedDigest)
+      @RequestParam(defaultValue = "") String expectedDigest,
+      @RequestParam(required = false) UUID scopeId)
       throws IOException {
-    return process(CatalogueDataset.PROGRAMMES, file, mode, expectedDigest);
+    return process(CatalogueDataset.PROGRAMMES, file, mode, expectedDigest, scopeId);
   }
 
   @PostMapping(value = "/programme-versions", consumes = "multipart/form-data")
@@ -115,9 +118,10 @@ public class CatalogueImportController {
   public Result versions(
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
-      @RequestParam(defaultValue = "") String expectedDigest)
+      @RequestParam(defaultValue = "") String expectedDigest,
+      @RequestParam(required = false) UUID scopeId)
       throws IOException {
-    return process(CatalogueDataset.VERSIONS, file, mode, expectedDigest);
+    return process(CatalogueDataset.VERSIONS, file, mode, expectedDigest, scopeId);
   }
 
   @PostMapping(value = "/curriculum-modules", consumes = "multipart/form-data")
@@ -128,17 +132,18 @@ public class CatalogueImportController {
   public Result placements(
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
-      @RequestParam(defaultValue = "") String expectedDigest)
+      @RequestParam(defaultValue = "") String expectedDigest,
+      @RequestParam(required = false) UUID scopeId)
       throws IOException {
-    return process(CatalogueDataset.PLACEMENTS, file, mode, expectedDigest);
+    return process(CatalogueDataset.PLACEMENTS, file, mode, expectedDigest, scopeId);
   }
 
   private Result process(
-      CatalogueDataset dataset, MultipartFile file, Mode mode, String expectedDigest)
+      CatalogueDataset dataset, MultipartFile file, Mode mode, String expectedDigest, UUID scopeId)
       throws IOException {
     if (file.getSize() > 512 * 1024)
       throw new IllegalArgumentException("Maximum file size is 512 KiB.");
     return imports.process(
-        dataset, file.getOriginalFilename(), file.getBytes(), mode, expectedDigest);
+        dataset, file.getOriginalFilename(), file.getBytes(), mode, expectedDigest, scopeId);
   }
 }

@@ -83,7 +83,7 @@ describe("Programme curriculum versions", () => {
     await clickButton(wrapper, "Inactive");
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
-    ).toEqual(["expired", "future", "draft", "retired"]);
+    ).toEqual(["expired", "future", "retired"]);
 
     await wrapper.get('button[aria-label="Open version Retired"]').trigger("click");
     await flushPromises();
@@ -125,10 +125,11 @@ describe("Programme curriculum versions", () => {
     const wrapper = render();
     await flushPromises();
     expect(wrapper.text()).toContain("No active curriculum versions.");
-    await clickButton(wrapper, "Inactive");
+    await clickButton(wrapper, "Draft");
     await wrapper.get('button[aria-label="Open version Current"]').trigger("click");
     await flushPromises();
     expect(wrapper.get('[role="dialog"]').text()).toContain("No Modules in this version.");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Import curriculum Modules");
     await clickButton(wrapper, "Close dialog");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();

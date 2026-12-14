@@ -9,6 +9,10 @@ const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 const search = ref("");
+const requestedUnitId = ref("");
+const selectedOwner = computed(() =>
+  academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
+);
 const statusFilter = ref("ALL");
 const moduleModalOpen = ref(false);
 const saving = ref(false);
@@ -36,7 +40,11 @@ const columns: TableColumn<AcademicModuleSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
-const modules = computed(() => academicSetup.overview.value?.modules ?? []);
+const modules = computed(() =>
+  (academicSetup.overview.value?.modules ?? []).filter(
+    (module) => !requestedUnitId.value || module.owningAcademicUnitId === requestedUnitId.value,
+  ),
+);
 const leafUnits = computed(() => {
   const overview = academicSetup.overview.value;
   if (!overview) return [];
@@ -83,19 +91,29 @@ const statusItems = [
 onMounted(async () => {
   try {
     await academicSetup.ensureOverview();
-    const editId = new URLSearchParams(window.location.search).get("edit");
+    const query = new URLSearchParams(window.location.search);
+    requestedUnitId.value = query.get("unitId") ?? "";
+    const editId = query.get("edit");
     const existing = modules.value.find((module) => module.id === editId);
     if (existing) editModule(existing);
+    else if (query.get("action") === "create") openModuleCreation();
   } catch {
     /* Render shared error. */
   }
 });
 
 function openModuleCreation() {
+  if (
+    requestedUnitId.value &&
+    !leafUnits.value.some(({ value }) => value === requestedUnitId.value)
+  ) {
+    void showError("Module owner unavailable", "Select an active academic unit without children.");
+    return;
+  }
   Object.assign(moduleForm, {
     id: null,
     status: "DRAFT",
-    owningAcademicUnitId: leafUnits.value[0]?.value ?? "",
+    owningAcademicUnitId: requestedUnitId.value || (leafUnits.value[0]?.value ?? ""),
     code: "",
     name: "",
     description: "",
@@ -234,6 +252,17 @@ function statusTone(status: string) {
 
     <template #body>
       <div class="space-y-5 p-4 sm:p-6">
+        <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
+          <UButton
+            label="Back to Academic Structure"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="link"
+            :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
+          />
+          <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
+        </div>
+
         <div class="grid gap-3 sm:grid-cols-3">
           <EmhareKpiCard
             label="Modules"
@@ -362,7 +391,7 @@ function statusTone(status: string) {
             :items="leafUnits"
             value-key="value"
             class="w-full"
-            :disabled="Boolean(moduleForm.id && moduleForm.status !== 'DRAFT')"
+            :disabled="Boolean(moduleForm.id ? moduleForm.status !== 'DRAFT' : requestedUnitId)"
         /></UFormField>
         <UFormField label="Module code" required
           ><UInput

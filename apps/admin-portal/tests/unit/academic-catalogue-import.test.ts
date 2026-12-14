@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { computed, ref, onMounted } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/catalogue-imports.vue";
+let routeQuery: Record<string, string> = {};
 const request = vi.fn(),
   confirmAction = vi.fn(),
   hasPermission = vi.fn();
@@ -49,6 +50,7 @@ async function file(w: Wrapper, present = true) {
 describe("Academic catalogue imports", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    routeQuery = {};
     hasPermission.mockReturnValue(true);
     for (const [name, val] of Object.entries({
       ref,
@@ -56,6 +58,7 @@ describe("Academic catalogue imports", () => {
       onMounted,
       definePageMeta: vi.fn(),
       useRuntimeConfig: () => ({ app: { baseURL: "/mhare/staff/" } }),
+      useRoute: () => ({ query: routeQuery }),
       useEmhareApi: () => ({ request, errorMessage: (e: Error) => e.message }),
       useEmhareAuth: () => ({ hasPermission }),
       useEmhareConfirm: () => ({ confirmAction }),
@@ -89,6 +92,30 @@ describe("Academic catalogue imports", () => {
     expect(w.text()).toContain("Import complete");
     expect(request.mock.calls[2]?.[1]?.body.get("expectedDigest")).toBe("123");
     expect(w.findAll("button").some((b) => b.text() === "Import records")).toBe(false);
+  });
+  it("keeps a scoped import on the requested dataset and sends the same scope to preview and apply", async () => {
+    routeQuery = { dataset: "modules", unitId: "computing" };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce({
+        academicUnits: [{ id: "computing", code: "COMP", name: "Computing", parentId: null }],
+      })
+      .mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...preview, mode: "APPLY" });
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("COMP");
+    expect(w.find("select").exists()).toBe(false);
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[2]?.[0]).toBe("/api/academic/catalogue-imports/modules");
+    expect(request.mock.calls[2]?.[1]?.body.get("scopeId")).toBe("computing");
+    confirmAction.mockResolvedValueOnce(true);
+    await button(w, "Import records").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[3]?.[1]?.body.get("scopeId")).toBe("computing");
+    expect(request.mock.calls[3]?.[1]?.body.get("expectedDigest")).toBe("123");
   });
   it("clears stale previews after a changed dataset, file or failed validation", async () => {
     request

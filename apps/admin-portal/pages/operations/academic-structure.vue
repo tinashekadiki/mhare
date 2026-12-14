@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from "@nuxt/ui";
 import type {
+  AcademicModuleSummary,
   AcademicUnitSummary,
   AcademicUnitTypeSummary,
   ProgrammeSummary,
@@ -15,9 +16,12 @@ const academicSetup = useAcademicSetup();
 const unitTypeModalOpen = ref(false);
 const academicUnitModalOpen = ref(false);
 const saving = ref(false);
+const creationParentId = ref<string | null>(null);
 const activeDataset = ref("units");
 const openedUnitId = ref<string | null>(null);
 const openedProgrammeId = ref<string | null>(null);
+const initialVersionId = ref("");
+const showDraftVersions = ref(false);
 const unitTypeForm = reactive({
   id: null as string | null,
   code: "",
@@ -62,9 +66,18 @@ const programmeColumns: TableColumn<ProgrammeSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
+const moduleColumns: TableColumn<AcademicModuleSummary>[] = [
+  { accessorKey: "code", header: "Code" },
+  { accessorKey: "name", header: "Module" },
+  { accessorKey: "creditValue", header: "Credits" },
+  { accessorKey: "status", header: "Status" },
+  { id: "actions", header: "Actions" },
+];
+
 const unitTypes = computed(() => academicSetup.overview.value?.academicUnitTypes ?? []);
 const academicUnits = computed(() => academicSetup.overview.value?.academicUnits ?? []);
 const programmes = computed(() => academicSetup.overview.value?.programmes ?? []);
+const modules = computed(() => academicSetup.overview.value?.modules ?? []);
 const nextLevelOrder = computed(
   () => Math.max(0, ...unitTypes.value.map((unitType) => unitType.levelOrder)) + 1,
 );
@@ -116,17 +129,43 @@ const ownedProgrammes = computed(() =>
     ? programmes.value.filter((programme) => programme.owningAcademicUnitId === openedUnitId.value)
     : [],
 );
+const ownedModules = computed(() =>
+  openedUnit.value
+    ? modules.value.filter((module) => module.owningAcademicUnitId === openedUnitId.value)
+    : [],
+);
+const openedUnitType = computed(() =>
+  unitTypes.value.find(({ id }) => id === openedUnit.value?.academicUnitTypeId),
+);
+const childUnitType = computed(() => {
+  const openedLevel = openedUnitType.value?.levelOrder;
+  if (openedLevel === undefined) return;
+  return unitTypes.value.find(
+    (type) => type.status === "ACTIVE" && type.levelOrder === openedLevel + 1,
+  );
+});
+const canCreateChild = computed(() =>
+  Boolean(
+    openedUnit.value?.status === "ACTIVE" &&
+    childUnitType.value &&
+    !ownedProgrammes.value.length &&
+    !ownedModules.value.length,
+  ),
+);
+const canOwnCatalogue = computed(
+  () =>
+    openedUnit.value?.status === "ACTIVE" &&
+    openedUnitType.value?.status === "ACTIVE" &&
+    Boolean(openedUnitType.value?.leafAllowed) &&
+    displayedUnitRows.value.length === 0,
+);
 const openedProgramme = computed(() =>
   ownedProgrammes.value.find((programme) => programme.id === openedProgrammeId.value),
 );
 const showProgrammes = computed(() => {
   const unit = openedUnit.value;
   if (!unit) return false;
-  return (
-    ownedProgrammes.value.length > 0 ||
-    (displayedUnitRows.value.length === 0 &&
-      unitTypes.value.some((type) => type.id === unit.academicUnitTypeId && type.leafAllowed))
-  );
+  return ownedProgrammes.value.length > 0 || canOwnCatalogue.value;
 });
 const datasets = computed(() => [
   {
@@ -145,7 +184,17 @@ const datasets = computed(() => [
 
 onMounted(async () => {
   try {
-    await academicSetup.ensureOverview();
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("refresh") === "1") await academicSetup.loadOverview();
+    else await academicSetup.ensureOverview();
+    const unit = academicUnits.value.find(({ id }) => id === query.get("unitId"));
+    if (unit) {
+      openUnit(unit.id);
+      openedProgrammeId.value =
+        ownedProgrammes.value.find(({ id }) => id === query.get("programmeId"))?.id ?? null;
+      initialVersionId.value = query.get("versionId") ?? "";
+      showDraftVersions.value = query.get("showDrafts") === "1";
+    }
   } catch {
     // The shared error state is rendered below.
   }
@@ -154,13 +203,17 @@ onMounted(async () => {
 function openUnit(unitId: string | null) {
   openedUnitId.value = unitId;
   openedProgrammeId.value = null;
+  initialVersionId.value = "";
+  showDraftVersions.value = false;
 }
 
 function openAcademicUnitCreation() {
+  const parent = openedUnit.value;
+  creationParentId.value = parent?.id ?? null;
   Object.assign(academicUnitForm, {
     id: null,
-    academicUnitTypeId: unitTypes.value[0]?.id ?? "",
-    parentId: "",
+    academicUnitTypeId: (parent ? childUnitType.value : unitTypes.value[0])?.id ?? "",
+    parentId: parent?.id ?? "",
     code: "",
     name: "",
     legacyFacultyCode: "",
@@ -173,7 +226,7 @@ function openAcademicUnitCreation() {
 watch(
   () => academicUnitForm.academicUnitTypeId,
   () => {
-    academicUnitForm.parentId = "";
+    if (!creationParentId.value && !academicUnitForm.id) academicUnitForm.parentId = "";
   },
 );
 
@@ -242,6 +295,7 @@ async function saveUnitType() {
 }
 
 function editAcademicUnit(academicUnit: AcademicUnitSummary) {
+  creationParentId.value = null;
   Object.assign(academicUnitForm, {
     id: academicUnit.id,
     academicUnitTypeId: academicUnit.academicUnitTypeId,
@@ -441,12 +495,41 @@ bindCompactAction(
             v-if="openedProgramme"
             :key="openedProgramme.id"
             :programme="openedProgramme"
+            :initial-version-id="initialVersionId"
+            :show-drafts="showDraftVersions"
           />
           <EmhareRegisterPanel
-            v-else-if="showProgrammes"
+            v-if="!openedProgramme && showProgrammes"
             title="Programmes"
             :record-count="ownedProgrammes.length"
           >
+            <template v-if="canOwnCatalogue" #actions>
+              <UButton
+                label="Programme catalogue"
+                icon="i-lucide-graduation-cap"
+                color="neutral"
+                variant="ghost"
+                :to="{ path: '/operations/programmes', query: { unitId: openedUnit.id } }"
+              />
+              <UButton
+                label="Import programmes"
+                icon="i-lucide-upload"
+                color="neutral"
+                variant="outline"
+                :to="{
+                  path: '/operations/catalogue-imports',
+                  query: { dataset: 'programmes', unitId: openedUnit.id },
+                }"
+              />
+              <UButton
+                label="New programme"
+                icon="i-lucide-plus"
+                :to="{
+                  path: '/operations/programmes',
+                  query: { unitId: openedUnit.id, action: 'create' },
+                }"
+              />
+            </template>
             <div class="overflow-hidden rounded-md border border-muted">
               <EmharePaginatedTable
                 :key="openedUnit.id"
@@ -477,14 +560,98 @@ bindCompactAction(
               </EmharePaginatedTable>
             </div>
           </EmhareRegisterPanel>
+          <EmhareRegisterPanel
+            v-if="!openedProgramme && (canOwnCatalogue || ownedModules.length)"
+            title="Modules"
+            :record-count="ownedModules.length"
+          >
+            <template v-if="canOwnCatalogue" #actions>
+              <UButton
+                label="Module catalogue"
+                icon="i-lucide-book-open"
+                color="neutral"
+                variant="ghost"
+                :to="{ path: '/operations/modules', query: { unitId: openedUnit.id } }"
+              />
+              <UButton
+                label="Import Modules"
+                icon="i-lucide-upload"
+                color="neutral"
+                variant="outline"
+                :to="{
+                  path: '/operations/catalogue-imports',
+                  query: { dataset: 'modules', unitId: openedUnit.id },
+                }"
+              />
+              <UButton
+                label="New Module"
+                icon="i-lucide-plus"
+                :to="{
+                  path: '/operations/modules',
+                  query: { unitId: openedUnit.id, action: 'create' },
+                }"
+              />
+            </template>
+            <EmharePaginatedTable
+              :key="openedUnit.id"
+              :data="ownedModules"
+              :columns="moduleColumns"
+              :loading="academicSetup.loading.value"
+            >
+              <template #status-cell="{ row }">
+                <EmhareStatusPill
+                  :label="row.original.status"
+                  :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
+                />
+              </template>
+              <template #actions-cell="{ row }">
+                <UButton
+                  label="Open"
+                  :aria-label="`Open ${row.original.name}`"
+                  icon="i-lucide-arrow-right"
+                  variant="ghost"
+                  :to="{
+                    path: '/operations/modules',
+                    query: { unitId: openedUnit.id, edit: row.original.id },
+                  }"
+                />
+              </template>
+              <template #empty>
+                <div class="py-10 text-center text-sm text-muted">
+                  This academic unit has no Modules.
+                </div>
+              </template>
+            </EmharePaginatedTable>
+          </EmhareRegisterPanel>
         </template>
 
         <EmhareRegisterPanel
-          v-if="activeDataset === 'units' && !openedProgramme && !showProgrammes"
+          v-if="
+            activeDataset === 'units' &&
+            !openedProgramme &&
+            (!openedUnit || !showProgrammes || canCreateChild || displayedUnitRows.length)
+          "
           :title="openedUnit ? 'Child academic units' : 'Academic unit tree'"
           :record-count="displayedUnitRows.length"
         >
           <template #actions>
+            <UButton
+              v-if="!openedUnit || canCreateChild"
+              :label="openedUnit ? 'Import child units' : 'Import academic units'"
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="outline"
+              :to="{
+                path: '/operations/catalogue-imports',
+                query: { dataset: 'units', unitId: openedUnit?.id },
+              }"
+            />
+            <UButton
+              v-if="canCreateChild"
+              :label="`New ${childUnitType?.name ?? 'child unit'}`"
+              icon="i-lucide-plus"
+              @click="openAcademicUnitCreation"
+            />
             <EmhareGuidedActionButton
               v-if="!openedUnit"
               label="Create academic unit"
@@ -687,7 +854,7 @@ bindCompactAction(
             :items="unitTypeItems"
             value-key="value"
             class="w-full"
-            :disabled="Boolean(academicUnitForm.id)"
+            :disabled="Boolean(academicUnitForm.id || creationParentId)"
         /></UFormField>
         <UFormField v-if="(selectedUnitType?.levelOrder ?? 1) > 1" label="Parent unit" required
           ><USelect
@@ -696,7 +863,7 @@ bindCompactAction(
             value-key="value"
             class="w-full"
             placeholder="Select parent"
-            :disabled="Boolean(academicUnitForm.id)"
+            :disabled="Boolean(academicUnitForm.id || creationParentId)"
         /></UFormField>
         <UFormField label="Code" required
           ><UInput

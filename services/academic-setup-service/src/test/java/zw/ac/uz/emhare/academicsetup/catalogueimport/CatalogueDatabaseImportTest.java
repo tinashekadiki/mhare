@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueDataset.*;
 import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.Mode.*;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.LocalDate;
@@ -28,6 +29,7 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcade
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
+import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
@@ -110,39 +112,41 @@ class CatalogueDatabaseImportTest {
     return db.queryForObject("select count(*) from " + table, Integer.class);
   }
 
-  CatalogueImportService.Result importFile(CatalogueDataset dataset, byte[] bytes, String extension)
-      throws Exception {
-    var file =
-        new MockMultipartFile("file", "example." + extension, "application/octet-stream", bytes);
+  CatalogueImportService.Result importFile(CatalogueDataset dataset, byte[] bytes, UUID scopeId)
+      throws IOException {
+    var file = new MockMultipartFile("file", "example.xlsx", "application/octet-stream", bytes);
     SecurityContextHolder.getContext()
         .setAuthentication(
             new UsernamePasswordAuthenticationToken(
                 "test-staff",
                 "",
                 List.of(new SimpleGrantedAuthority("PERM_" + dataset.template.permission()))));
-    var method =
-        CatalogueImportController.class.getMethod(
-            switch (dataset) {
-              case UNIT_TYPES -> "unitTypes";
-              case UNITS -> "units";
-              case PROGRAMME_LEVELS -> "programmeLevels";
-              case PROGRAMME_TYPES -> "programmeTypes";
-              case MODULES -> "modules";
-              case PROGRAMMES -> "programmes";
-              case VERSIONS -> "versions";
-              case PLACEMENTS -> "placements";
-            },
-            org.springframework.web.multipart.MultipartFile.class,
-            CatalogueImportService.Mode.class,
-            String.class);
     try {
-      var preview = (CatalogueImportService.Result) method.invoke(controller, file, PREVIEW, "");
+      var preview = submit(dataset, file, PREVIEW, "", scopeId);
       assertThat(preview.mode()).isEqualTo(PREVIEW);
-      return (CatalogueImportService.Result)
-          method.invoke(controller, file, APPLY, preview.digest());
+      return submit(dataset, file, APPLY, preview.digest(), scopeId);
     } finally {
       SecurityContextHolder.clearContext();
     }
+  }
+
+  private CatalogueImportService.Result submit(
+      CatalogueDataset dataset,
+      MockMultipartFile file,
+      CatalogueImportService.Mode mode,
+      String digest,
+      UUID scopeId)
+      throws IOException {
+    return switch (dataset) {
+      case UNIT_TYPES -> controller.unitTypes(file, mode, digest);
+      case UNITS -> controller.units(file, mode, digest, scopeId);
+      case PROGRAMME_LEVELS -> controller.programmeLevels(file, mode, digest);
+      case PROGRAMME_TYPES -> controller.programmeTypes(file, mode, digest);
+      case MODULES -> controller.modules(file, mode, digest, scopeId);
+      case PROGRAMMES -> controller.programmes(file, mode, digest, scopeId);
+      case VERSIONS -> controller.versions(file, mode, digest, scopeId);
+      case PLACEMENTS -> controller.placements(file, mode, digest, scopeId);
+    };
   }
 
   @Test
@@ -164,7 +168,14 @@ class CatalogueDatabaseImportTest {
             .hasMessageContaining("active Module");
         setup.activateAcademicModule(lookup.byCode(AcademicModule.class, "bio101"), 0);
       }
-      assertThat(importFile(dataset, bytes, "xlsx").rowCount()).isEqualTo(manual.size());
+      UUID scopeId =
+          switch (dataset) {
+            case MODULES, PROGRAMMES -> lookup.byCode(AcademicUnit.class, "BIO");
+            case VERSIONS -> lookup.byCode(Programme.class, "BSBIO");
+            case PLACEMENTS -> lookup.draftVersion("BSBIO", "2027.1");
+            default -> null;
+          };
+      assertThat(importFile(dataset, bytes, scopeId).rowCount()).isEqualTo(manual.size());
     }
     assertThat(count("academic_units")).isEqualTo(2);
     assertThat(count("academic_units_aud")).isEqualTo(2);
@@ -187,6 +198,13 @@ class CatalogueDatabaseImportTest {
             () -> imports.process(UNITS, "same.csv", csv(UNITS.template.exampleCsv()), PREVIEW, ""))
         .hasMessageContaining("Row 2")
         .hasMessageContaining("already exists");
+    UUID facultyId = lookup.byCode(AcademicUnit.class, "SCI");
+    assertThatThrownBy(
+            () ->
+                imports.process(
+                    MODULES, "t.csv", csv(MODULES.template.exampleCsv()), PREVIEW, "", facultyId))
+        .hasMessageContaining("Row 2")
+        .hasMessageContaining("ownerCode");
     assertThatThrownBy(() -> lookup.draftVersion("BSBIO", "missing"))
         .hasMessageContaining("No draft");
   }
@@ -264,12 +282,12 @@ class CatalogueDatabaseImportTest {
     try {
       assertThat(controller.templates()).hasSize(8);
       var file = new MockMultipartFile("file", new byte[0]);
-      assertThatThrownBy(() -> controller.programmes(file, PREVIEW, ""))
+      assertThatThrownBy(() -> controller.programmes(file, PREVIEW, "", null))
           .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
       assertThatThrownBy(
               () ->
                   controller.modules(
-                      new MockMultipartFile("file", new byte[512 * 1024 + 1]), PREVIEW, ""))
+                      new MockMultipartFile("file", new byte[512 * 1024 + 1]), PREVIEW, "", null))
           .hasMessageContaining("512 KiB");
     } finally {
       SecurityContextHolder.clearContext();

@@ -7,12 +7,17 @@ import type {
   ProgrammeVersionSummary,
 } from "../../../types/academic";
 
-const props = defineProps<{ programme: ProgrammeSummary }>();
+const props = defineProps<{
+  programme: ProgrammeSummary;
+  initialVersionId?: string;
+  showDrafts?: boolean;
+}>();
 const api = useEmhareApi();
 const { studyPeriodLabel } = useProgrammeStudyPeriod();
 
 const versionTabs = [
   { label: "Active", value: "active" },
+  { label: "Draft", value: "draft" },
   { label: "Inactive", value: "inactive" },
 ];
 const versionColumns: TableColumn<ProgrammeVersionSummary>[] = [
@@ -32,7 +37,7 @@ const moduleColumns: TableColumn<CurriculumModuleSummary>[] = [
   { accessorKey: "minimumMarkRequired", header: "Pass mark" },
 ];
 
-const activeTab = ref("active");
+const activeTab = ref(props.showDrafts ? "draft" : "active");
 const versions = ref<ProgrammeVersionSummary[]>([]);
 const versionsLoading = ref(true);
 const versionsError = ref("");
@@ -43,14 +48,16 @@ const curriculumError = ref("");
 const effectiveDateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" });
 const effectiveDate = ref(effectiveDateFormatter.format(new Date()));
 
+function versionTab(version: ProgrammeVersionSummary) {
+  if (version.status === "DRAFT") return "draft";
+  const isActive =
+    version.status === "APPROVED" &&
+    version.effectiveFrom <= effectiveDate.value &&
+    (!version.effectiveTo || version.effectiveTo >= effectiveDate.value);
+  return isActive ? "active" : "inactive";
+}
 const displayedVersions = computed(() =>
-  versions.value.filter((version) => {
-    const isActive =
-      version.status === "APPROVED" &&
-      version.effectiveFrom <= effectiveDate.value &&
-      (!version.effectiveTo || version.effectiveTo >= effectiveDate.value);
-    return isActive === (activeTab.value === "active");
-  }),
+  versions.value.filter((version) => versionTab(version) === activeTab.value),
 );
 
 async function loadVersions() {
@@ -61,6 +68,13 @@ async function loadVersions() {
       `/api/academic/programmes/${props.programme.id}/versions`,
     );
     effectiveDate.value = effectiveDateFormatter.format(new Date());
+    if (props.initialVersionId) {
+      const initialVersion = versions.value.find(({ id }) => id === props.initialVersionId);
+      if (initialVersion) {
+        activeTab.value = versionTab(initialVersion);
+        selectedVersion.value = initialVersion;
+      }
+    }
   } catch (error) {
     versionsError.value = api.errorMessage(error, "Curriculum versions could not be loaded.");
   } finally {
@@ -100,6 +114,26 @@ watch(selectedVersion, async (version, _, onCleanup) => {
     :description="`${programme.code} · ${programme.name}`"
     :record-count="versions.length"
   >
+    <template #actions>
+      <UButton
+        label="Import versions"
+        icon="i-lucide-upload"
+        color="neutral"
+        variant="outline"
+        :to="{
+          path: '/operations/catalogue-imports',
+          query: { dataset: 'programme-versions', programmeId: programme.id },
+        }"
+      />
+      <UButton
+        label="New version"
+        icon="i-lucide-plus"
+        :to="{
+          path: '/operations/curriculum',
+          query: { programmeId: programme.id, action: 'create-version' },
+        }"
+      />
+    </template>
     <UAlert
       v-if="versionsError"
       title="Curriculum versions unavailable"
@@ -189,12 +223,37 @@ watch(selectedVersion, async (version, _, onCleanup) => {
       </div>
     </template>
     <template #footer>
-      <UButton
-        label="Back to versions"
-        color="neutral"
-        variant="outline"
-        @click="selectedVersion = null"
-      />
+      <div class="flex min-w-0 flex-wrap gap-2">
+        <UButton
+          v-if="selectedVersion?.status === 'DRAFT'"
+          label="Import curriculum Modules"
+          icon="i-lucide-upload"
+          color="neutral"
+          variant="outline"
+          :to="{
+            path: '/operations/catalogue-imports',
+            query: {
+              dataset: 'curriculum-modules',
+              programmeId: programme.id,
+              versionId: selectedVersion.id,
+            },
+          }"
+        />
+        <UButton
+          v-if="selectedVersion"
+          label="Open curriculum workspace"
+          :to="{
+            path: '/operations/curriculum',
+            query: { programmeId: programme.id, versionId: selectedVersion.id },
+          }"
+        />
+        <UButton
+          label="Back to versions"
+          color="neutral"
+          variant="outline"
+          @click="selectedVersion = null"
+        />
+      </div>
     </template>
   </EmhareRecordDrawer>
 </template>

@@ -16,6 +16,10 @@ const { durationLabel, durationPeriodsFromYears, durationYearsFromPeriods } =
   useProgrammeStudyPeriod();
 const academicSetup = useAcademicSetup();
 const search = ref("");
+const requestedUnitId = ref("");
+const selectedOwner = computed(() =>
+  academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
+);
 const activeDataset = ref<"programmes" | "levels" | "types">("programmes");
 const programmeModalOpen = ref(false);
 const referenceModalOpen = ref(false);
@@ -56,7 +60,12 @@ const columns: TableColumn<ProgrammeSummary>[] = [
 ];
 
 const overview = computed(() => academicSetup.overview.value);
-const programmes = computed(() => overview.value?.programmes ?? []);
+const programmes = computed(() =>
+  (overview.value?.programmes ?? []).filter(
+    (programme) =>
+      !requestedUnitId.value || programme.owningAcademicUnitId === requestedUnitId.value,
+  ),
+);
 const programmeLevels = computed(() => overview.value?.programmeLevels ?? []);
 const programmeTypes = computed(() => overview.value?.programmeTypes ?? []);
 const activeLeafUnitTypes = computed(() =>
@@ -179,9 +188,12 @@ const datasetTabs = computed(() => [
 onMounted(async () => {
   try {
     await academicSetup.ensureOverview();
-    const editId = new URLSearchParams(window.location.search).get("edit");
+    const query = new URLSearchParams(window.location.search);
+    requestedUnitId.value = query.get("unitId") ?? "";
+    const editId = query.get("edit");
     const existing = programmes.value.find((programme) => programme.id === editId);
     if (existing) editProgramme(existing);
+    else if (query.get("action") === "create") await startProgrammeCreation();
   } catch {
     /* Render shared error. */
   }
@@ -191,7 +203,7 @@ function initialiseProgrammeForm() {
   Object.assign(programmeForm, {
     id: null,
     status: "DRAFT",
-    owningAcademicUnitId: leafUnits.value[0]?.value ?? "",
+    owningAcademicUnitId: requestedUnitId.value || (leafUnits.value[0]?.value ?? ""),
     programmeTypeId: programmeTypeItems.value[0]?.value ?? "",
     programmeLevelId: programmeLevelItems.value[0]?.value ?? "",
     code: "",
@@ -207,6 +219,16 @@ function initialiseProgrammeForm() {
 }
 
 async function startProgrammeCreation() {
+  if (
+    requestedUnitId.value &&
+    !leafUnits.value.some(({ value }) => value === requestedUnitId.value)
+  ) {
+    await showError(
+      "Programme owner unavailable",
+      "Select an active academic unit without children.",
+    );
+    return;
+  }
   if (!overview.value) {
     await Swal.fire({
       title: "Programme setup is still loading",
@@ -462,6 +484,17 @@ bindCompactAction(
 
     <template #body>
       <div class="space-y-5 p-4 sm:p-6">
+        <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
+          <UButton
+            label="Back to Academic Structure"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="link"
+            :to="{ path: '/operations/academic-structure', query: { unitId: selectedOwner.id } }"
+          />
+          <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
+        </div>
+
         <div class="grid gap-3 sm:grid-cols-4">
           <EmhareKpiCard
             label="Programmes"
@@ -789,7 +822,9 @@ bindCompactAction(
             :items="leafUnits"
             value-key="value"
             class="w-full"
-            :disabled="Boolean(programmeForm.id && programmeForm.status !== 'DRAFT')"
+            :disabled="
+              Boolean(programmeForm.id ? programmeForm.status !== 'DRAFT' : requestedUnitId)
+            "
         /></UFormField>
         <UFormField label="Programme type" required
           ><USelect

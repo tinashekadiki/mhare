@@ -129,6 +129,9 @@ onMounted(async () => {
     await academicSetup.ensureOverview();
     if (!selectedProgrammeId.value && programmes.value.length)
       selectedProgrammeId.value = programmes.value[0]!.id;
+    if (route.query.action === "create-version" && selectedProgramme.value) {
+      versionModalOpen.value = true;
+    }
   } catch {
     // Render shared error.
   }
@@ -536,6 +539,31 @@ bindCompactAction(
         />
 
         <template v-if="selectedProgramme">
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              label="Back to programme in Academic Structure"
+              icon="i-lucide-arrow-left"
+              color="neutral"
+              variant="link"
+              :to="{
+                path: '/operations/academic-structure',
+                query: {
+                  unitId: selectedProgramme.owningAcademicUnitId,
+                  programmeId: selectedProgramme.id,
+                },
+              }"
+            />
+            <UButton
+              label="Import versions"
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="outline"
+              :to="{
+                path: '/operations/catalogue-imports',
+                query: { dataset: 'programme-versions', programmeId: selectedProgramme.id },
+              }"
+            />
+          </div>
           <div class="grid gap-3 sm:grid-cols-4">
             <EmhareKpiCard
               label="Programme"
@@ -592,6 +620,21 @@ bindCompactAction(
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">
+                <UButton
+                  v-if="selectedVersion.status === 'DRAFT'"
+                  label="Import curriculum Modules"
+                  icon="i-lucide-upload"
+                  color="neutral"
+                  variant="outline"
+                  :to="{
+                    path: '/operations/catalogue-imports',
+                    query: {
+                      dataset: 'curriculum-modules',
+                      programmeId: selectedProgramme.id,
+                      versionId: selectedVersion.id,
+                    },
+                  }"
+                />
                 <EmhareGuidedActionButton
                   v-if="selectedVersion.status === 'DRAFT'"
                   label="Add Module"

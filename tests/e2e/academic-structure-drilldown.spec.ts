@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
 
-test("Academic Structure paginates each level and opens active and inactive curricula", async ({
+test("Academic Structure browses the hierarchy and imports within a draft curriculum", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -51,7 +51,14 @@ test("Academic Structure paginates each level and opens active and inactive curr
         },
         realmRoles: [],
         roleAssignments: [],
-        effectivePermissionCodes: ["ACADEMIC_SETUP_UNIT_UPDATE"],
+        effectivePermissionCodes: [
+          "ACADEMIC_SETUP_UNIT_UPDATE",
+          "ACADEMIC_SETUP_UNIT_CREATE",
+          "ACADEMIC_SETUP_MODULE_CREATE",
+          "ACADEMIC_SETUP_PROGRAMME_CREATE",
+          "ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE",
+          "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+        ],
         operationalAccess: true,
       },
     }),
@@ -60,8 +67,14 @@ test("Academic Structure paginates each level and opens active and inactive curr
     route.fulfill({
       json: {
         academicUnitTypes: [
-          { id: "FACULTY", name: "Faculty", leafAllowed: false },
-          { id: "DEPARTMENT", name: "Department", leafAllowed: true },
+          { id: "FACULTY", name: "Faculty", leafAllowed: false, status: "ACTIVE", levelOrder: 1 },
+          {
+            id: "DEPARTMENT",
+            name: "Department",
+            leafAllowed: true,
+            status: "ACTIVE",
+            levelOrder: 2,
+          },
         ],
         academicUnits: [
           unit("science", "Faculty of Science"),
@@ -77,6 +90,22 @@ test("Academic Structure paginates each level and opens active and inactive curr
             programme(`programme-${number}`, `Science Programme ${number}`, "department-12"),
           ),
         ],
+        modules: [
+          {
+            id: "science-module",
+            code: "SCI101",
+            name: "Department Module",
+            owningAcademicUnitId: "department-12",
+            status: "ACTIVE",
+          },
+          {
+            id: "other-module",
+            code: "HIS101",
+            name: "Foreign Module",
+            owningAcademicUnitId: "history",
+            status: "ACTIVE",
+          },
+        ],
         academicYears: [],
         academicPeriods: [],
       },
@@ -87,6 +116,7 @@ test("Academic Structure paginates each level and opens active and inactive curr
       json: [
         ...catalogueRows((number) => version(`Approved ${number}`, "APPROVED")),
         ...catalogueRows((number) => version(`Historic ${number}`, "RETIRED")),
+        version("Working", "DRAFT"),
       ],
     }),
   );
@@ -108,16 +138,73 @@ test("Academic Structure paginates each level and opens active and inactive curr
     });
   });
 
+  const scopedRequests: string[] = [];
+  await page.route("**/api/academic/catalogue-imports/templates", (route) =>
+    route.fulfill({
+      json: [
+        {
+          path: "curriculum-modules",
+          label: "Curriculum Modules",
+          permission: "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
+          columns: ["programmeCode", "versionCode", "moduleCode"],
+          exampleCsv: "programmeCode,versionCode,moduleCode\nEX,2027,SCI101",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/academic/catalogue-imports/curriculum-modules", (route) => {
+    const payload = route.request().postData() ?? "";
+    scopedRequests.push(payload);
+    const mode = payload.includes("APPLY") ? "APPLY" : "PREVIEW";
+    return route.fulfill({
+      json: {
+        mode,
+        digest: "working-digest",
+        rowCount: 1,
+        sample: [{ programmeCode: "programme-12", versionCode: "Working", moduleCode: "SCI101" }],
+      },
+    });
+  });
+
   await page.goto("/operations/academic-structure");
   await page.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
   const departments = page.getByRole("region", { name: "Child academic units" });
   await expect(departments.getByText("Page 1 of 2")).toBeVisible();
   await expect(departments.getByText("History Department")).toHaveCount(0);
+  await expect(departments.getByRole("link", { name: "Import child units" })).toHaveAttribute(
+    "href",
+    /dataset=units&unitId=science/,
+  );
+  await departments.getByRole("button", { name: "New Department" }).click();
+  const childDrawer = page.getByRole("region", { name: "Create academic unit" });
+  const parent = childDrawer.getByRole("combobox", { name: /Parent unit/ });
+  await expect(parent).toContainText("science · Faculty of Science");
+  await expect(parent).toBeDisabled();
+  await childDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await departments.getByRole("button", { name: "Page 2", exact: true }).click();
   await departments
     .getByRole("button", { name: "Open Science Department 12", exact: true })
     .click();
 
+  const modules = page.getByRole("region", { name: "Modules", exact: true });
+  await expect(modules.getByText("Department Module")).toBeVisible();
+  await expect(modules.getByText("Foreign Module")).toHaveCount(0);
+  await expect(modules.getByRole("link", { name: "Import Modules" })).toHaveAttribute(
+    "href",
+    /dataset=modules&unitId=department-12/,
+  );
+  await expect(modules.getByRole("link", { name: "New Module" })).toHaveAttribute(
+    "href",
+    /unitId=department-12&action=create/,
+  );
+  await modules.getByRole("link", { name: "New Module" }).click();
+  const moduleCreation = page.getByRole("region", { name: "Create Module" });
+  const moduleOwner = moduleCreation.getByRole("combobox", { name: /Owning academic unit/ });
+  await expect(moduleOwner).toContainText("department-12 · Science Department 12");
+  await expect(moduleOwner).toBeDisabled();
+  await moduleCreation.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("link", { name: "Back to Academic Structure" }).click();
+  await expect(modules.getByText("Department Module")).toBeVisible();
   const programmes = page.getByRole("region", { name: "Programmes" });
   await expect(programmes.getByText("Page 1 of 2")).toBeVisible();
   await expect(programmes.getByText("Unrelated Programme")).toHaveCount(0);
@@ -131,6 +218,9 @@ test("Academic Structure paginates each level and opens active and inactive curr
   await versions.getByRole("button", { name: "Open version Approved 12", exact: true }).click();
   const activeVersion = page.getByRole("dialog", { name: "Curriculum version Approved 12" });
   await expect(activeVersion.getByText("Current Science Module")).toBeVisible();
+  await expect(activeVersion.getByRole("link", { name: "Import curriculum Modules" })).toHaveCount(
+    0,
+  );
   await activeVersion.getByRole("button", { name: "Back to versions" }).click();
 
   await versions.getByRole("tab", { name: "Inactive", exact: true }).click();
@@ -141,6 +231,35 @@ test("Academic Structure paginates each level and opens active and inactive curr
   const inactiveVersion = page.getByRole("dialog", { name: "Curriculum version Historic 12" });
   await expect(inactiveVersion.getByText("Historic Science Module")).toBeVisible();
   await inactiveVersion.getByRole("button", { name: "Back to versions" }).click();
+  await expect(versions.getByRole("link", { name: "Import versions" })).toHaveAttribute(
+    "href",
+    /dataset=programme-versions&programmeId=programme-12/,
+  );
+  await versions.getByRole("tab", { name: "Draft", exact: true }).click();
+  await versions.getByRole("button", { name: "Open version Working" }).click();
+  await page
+    .getByRole("dialog", { name: "Curriculum version Working" })
+    .getByRole("link", { name: "Import curriculum Modules" })
+    .click();
+  await expect(page.getByText("programmeCode=programme-12")).toBeVisible();
+  await expect(page.getByText("versionCode=Working")).toBeVisible();
+  await page.getByLabel("Catalogue file").setInputFiles({
+    name: "working.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("programmeCode,versionCode,moduleCode\nprogramme-12,Working,SCI101"),
+  });
+  await page.getByRole("button", { name: "Preview file" }).click();
+  await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
+  await page.getByRole("button", { name: "Import records" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+  expect(scopedRequests).toHaveLength(2);
+  for (const payload of scopedRequests) expect(payload).toMatch(/name="scopeId"\r?\n\r?\nworking/);
+  expect(scopedRequests[1]).toMatch(/name="expectedDigest"\r?\n\r?\nworking-digest/);
+  await page.getByRole("link", { name: "Back to Academic Structure" }).click();
+  const restoredVersion = page.getByRole("dialog", { name: "Curriculum version Working" });
+  await expect(restoredVersion).toBeVisible();
+  await restoredVersion.getByRole("button", { name: "Back to versions" }).click();
   await page.getByRole("button", { name: "Science Department 12", exact: true }).click();
   await expect(programmes.getByText("Page 1 of 2")).toBeVisible();
 });
