@@ -27,9 +27,19 @@ function render() {
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
         UDashboardNavbar: true,
         UDashboardSidebarCollapse: true,
+        NuxtLink: true,
+        UFormField: { template: "<div><slot /></div>" },
+        UFileUpload: {
+          props: ["modelValue", "label", "disabled"],
+          emits: ["update:modelValue"],
+          template: `<div>
+            <p>{{ label }}</p>
+            <input type="file" :disabled="disabled" @change="$emit('update:modelValue', $event.target.files[0] ?? null)" />
+          </div>`,
+        },
         UButton: {
-          props: ["label", "disabled"],
-          template: "<button :disabled='disabled'>{{label}}</button>",
+          props: ["label", "disabled", "loading"],
+          template: "<button :disabled='disabled' :aria-busy='loading'>{{label}}</button>",
         },
       },
     },
@@ -39,11 +49,11 @@ type Wrapper = ReturnType<typeof render>;
 function button(w: Wrapper, label: string) {
   return w.findAll("button").find((b) => b.text() === label)!;
 }
-async function file(w: Wrapper, present = true) {
+async function file(w: Wrapper, selectedFile: File | null = new File(["sample"], "units.csv")) {
   const field = w.get("input[type=file]");
   Object.defineProperty(field.element, "files", {
     configurable: true,
-    value: present ? [new File(["sample"], "units.csv")] : [],
+    value: selectedFile ? [selectedFile] : [],
   });
   await field.trigger("change");
 }
@@ -155,9 +165,65 @@ describe("Academic catalogue imports", () => {
     await button(w, "Preview file").trigger("click");
     await flushPromises();
     expect(w.get("[role=alert]").text()).toContain("unknown owner");
-    await file(w, false);
+    await file(w, null);
     expect(w.find("[role=alert]").exists()).toBe(false);
   });
+  it.each([
+    { name: "catalogue.pdf", bytes: 4, error: "Choose a CSV or Excel (.xlsx) file." },
+    {
+      name: "catalogue.xlsx",
+      bytes: 512 * 1024 + 1,
+      error: "Choose a file no larger than 512 KiB.",
+    },
+  ])(
+    "rejects $name before preview and clears the previous selection",
+    async ({ name, bytes, error }) => {
+      routeQuery = { dataset: "units", root: "1" };
+      request.mockResolvedValueOnce(templates).mockResolvedValueOnce(preview);
+      const w = render();
+      await flushPromises();
+      await file(w);
+      await button(w, "Preview file").trigger("click");
+      await flushPromises();
+      expect(w.text()).toContain("Preview complete");
+
+      await file(w, new File([new Uint8Array(bytes)], name));
+      expect(w.get("[role=alert]").text()).toBe(error);
+      expect(w.text()).not.toContain("Preview complete");
+      expect(button(w, "Preview file").attributes("disabled")).toBeDefined();
+      expect(request).toHaveBeenCalledTimes(2);
+
+      await file(w, new File(["sample"], "catalogue.XLSX"));
+      expect(w.find("[role=alert]").exists()).toBe(false);
+      expect(button(w, "Preview file").attributes("disabled")).toBeUndefined();
+    },
+  );
+
+  it("shows preview progress and keeps the selected file fixed until preview finishes", async () => {
+    routeQuery = { dataset: "units", root: "1" };
+    let finishPreview!: (value: typeof preview) => void;
+    request.mockResolvedValueOnce(templates).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishPreview = resolve;
+        }),
+    );
+    const w = render();
+    await flushPromises();
+
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    expect(button(w, "Preview file").attributes("aria-busy")).toBe("true");
+    expect(w.get("input[type=file]").attributes("disabled")).toBeDefined();
+    await file(w, new File(["replacement"], "replacement.csv"));
+    finishPreview(preview);
+    await flushPromises();
+
+    expect(button(w, "Preview file").attributes("aria-busy")).toBe("false");
+    expect(w.text()).toContain("Preview complete");
+    expect(request.mock.calls[1]?.[1]?.body.get("file").name).toBe("units.csv");
+  });
+
   it("recovers from template lookup failure and explains missing permissions", async () => {
     routeQuery = { dataset: "units", root: "1" };
     request

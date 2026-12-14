@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { installStaffSession } from "./support/staff-session-fixture";
 import {
   UatIdentityKit,
   executeSql,
@@ -99,4 +100,82 @@ test("imports a catalogue file with a real staff login and verifies the saved re
       await kit.close();
     }
   }
+});
+
+test("guides staff through choosing, previewing and removing a catalogue file", async ({
+  page,
+}) => {
+  const staffId = "catalogue-upload-staff";
+  await page.route("**/api/**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: staffId, displayName: "Catalogue staff" },
+        roleAssignments: [],
+        realmRoles: ["system-admin"],
+        effectivePermissionCodes: [],
+        operationalAccess: true,
+      },
+    }),
+  );
+  await installStaffSession(page, staffId, "catalogue-upload@example.test");
+  await page.route("**/api/academic/catalogue-imports/templates", (route) =>
+    route.fulfill({
+      json: [
+        {
+          path: "units",
+          label: "Academic units",
+          columns: ["code", "name"],
+          exampleCsv: "code,name\n",
+          permission: "ACADEMIC_SETUP_UNIT_MANAGE",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/academic/catalogue-imports/units", (route) =>
+    route.fulfill({
+      json: {
+        mode: "PREVIEW",
+        digest: "catalogue-preview",
+        rowCount: 1,
+        sample: [{ code: "SCI", name: "Science" }],
+      },
+    }),
+  );
+
+  await page.goto("/operations/catalogue-imports?dataset=units&root=1");
+  const previewFile = page.getByRole("button", { name: "Preview file", exact: true });
+  const pickFile = page.getByRole("button", { name: /Choose a file or drop it here/ });
+  await expect(pickFile).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("CSV or Excel (.xlsx), up to 512 KiB")).toBeVisible();
+  await expect(previewFile).toBeDisabled();
+
+  const invalidDrop = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["wrong format"], "catalogue.pdf", { type: "application/pdf" }));
+    return transfer;
+  });
+  await pickFile.dispatchEvent("drop", { dataTransfer: invalidDrop });
+  await expect(page.getByRole("alert")).toHaveText("Choose a CSV or Excel (.xlsx) file.");
+  await expect(previewFile).toBeDisabled();
+
+  const fileDialog = page.waitForEvent("filechooser");
+  await pickFile.press("Enter");
+  await (
+    await fileDialog
+  ).setFiles({
+    name: "academic-units.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("code,name\nSCI,Science\n"),
+  });
+  await expect(page.getByText("academic-units.csv", { exact: true })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(previewFile).toBeEnabled();
+  await previewFile.click();
+  await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Remove.*academic-units\.csv/i }).click();
+  await expect(pickFile).toBeVisible();
+  await expect(previewFile).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "Preview complete" })).toHaveCount(0);
 });

@@ -60,8 +60,10 @@ const api = useEmhareApi(),
 const templates = ref<CatalogueTemplate[]>([]),
   file = ref<File>(),
   result = ref<CatalogueImportResult>(),
-  busy = ref(false),
+  activeAction = ref<"LOAD" | "PREVIEW" | "APPLY">(),
   message = ref("");
+const busy = computed(() => Boolean(activeAction.value));
+const maxCatalogueFileBytes = 512 * 1024;
 interface CatalogueImportTarget {
   id: string;
   label: string;
@@ -200,7 +202,7 @@ async function loadTarget(): Promise<CatalogueImportTarget> {
 }
 async function loadTemplates() {
   if (!hasImportContext) return;
-  busy.value = true;
+  activeAction.value = "LOAD";
   message.value = "";
   target.value = undefined;
   try {
@@ -211,19 +213,30 @@ async function loadTemplates() {
   } catch (e) {
     message.value = api.errorMessage(e);
   } finally {
-    busy.value = false;
+    activeAction.value = undefined;
   }
 }
 onMounted(loadTemplates);
-function selectFile(event: Event) {
-  file.value = (event.target as HTMLInputElement).files?.[0];
+function selectFile(selectedFile: File | null | undefined) {
+  if (busy.value) return;
+  file.value = undefined;
   result.value = undefined;
   message.value = "";
+  if (!selectedFile) return;
+  if (!/\.(csv|xlsx)$/i.test(selectedFile.name)) {
+    message.value = "Choose a CSV or Excel (.xlsx) file.";
+    return;
+  }
+  if (selectedFile.size > maxCatalogueFileBytes) {
+    message.value = "Choose a file no larger than 512 KiB.";
+    return;
+  }
+  file.value = selectedFile;
 }
 async function run(mode: "PREVIEW" | "APPLY") {
   if (!current.value || !ready.value || !file.value || busy.value) return;
   const preview = result.value;
-  busy.value = true;
+  activeAction.value = mode;
   message.value = "";
   try {
     if (
@@ -250,7 +263,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
     result.value = undefined;
     message.value = api.errorMessage(e);
   } finally {
-    busy.value = false;
+    activeAction.value = undefined;
   }
 }
 </script>
@@ -276,7 +289,11 @@ async function run(mode: "PREVIEW" | "APPLY") {
             >College setup and import guide</a
           >
         </header>
-        <p v-if="message" role="alert" class="rounded border border-error/40 bg-error/5 p-3">
+        <p
+          v-if="message && !ready"
+          role="alert"
+          class="rounded border border-error/40 bg-error/5 p-3"
+        >
           {{ message }}
         </p>
         <UButton
@@ -310,7 +327,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
           <div v-if="current" class="space-y-3">
             <p>
               Download a template and fill in your records. Keep the header and column order. Use
-              one worksheet, up to 500 data rows and 512 KiB. Use values only.
+              one worksheet with up to 500 data rows. Use values only.
             </p>
             <div class="flex flex-wrap gap-4">
               <a
@@ -325,17 +342,51 @@ async function run(mode: "PREVIEW" | "APPLY") {
                 >Download Excel template</a
               >
             </div>
-            <h2 class="pt-2 text-lg font-semibold">2. Preview and import</h2>
-            <label class="block"
-              >Catalogue file
-              <input
-                type="file"
-                accept=".csv,.xlsx"
-                :disabled="busy"
-                class="block py-2"
-                @change="selectFile"
-            /></label>
-            <UButton label="Preview file" :disabled="busy || !file" @click="run('PREVIEW')" />
+            <section class="mt-4 space-y-3 border-t border-default pt-4">
+              <h2 class="text-lg font-semibold">2. Preview and import</h2>
+              <div class="max-w-xl space-y-3">
+                <UFormField label="Catalogue file" name="catalogueFile">
+                  <UFileUpload
+                    :model-value="file"
+                    :label="
+                      file
+                        ? 'Choose a replacement or drop it here'
+                        : 'Choose a file or drop it here'
+                    "
+                    description="CSV or Excel (.xlsx), up to 512 KiB"
+                    variant="area"
+                    layout="list"
+                    color="primary"
+                    accept=".csv,.xlsx"
+                    aria-label="Catalogue file"
+                    file-icon="i-lucide-file-spreadsheet"
+                    :file-image="false"
+                    :file-delete="{ disabled: busy }"
+                    :disabled="busy"
+                    reset
+                    :ui="{
+                      base: 'border-primary/40 bg-primary/5 p-2 hover:bg-primary/10',
+                      wrapper: 'py-2',
+                    }"
+                    @update:model-value="selectFile"
+                  />
+                </UFormField>
+                <p
+                  v-if="message"
+                  role="alert"
+                  class="rounded-md border border-error/40 bg-error/5 px-3 py-2 text-sm"
+                >
+                  {{ message }}
+                </p>
+                <UButton
+                  icon="i-lucide-eye"
+                  label="Preview file"
+                  :loading="activeAction === 'PREVIEW'"
+                  :disabled="busy || !file"
+                  @click="run('PREVIEW')"
+                />
+              </div>
+            </section>
           </div>
         </section>
         <section
@@ -372,6 +423,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
           <UButton
             v-if="result.mode === 'PREVIEW'"
             label="Import records"
+            :loading="activeAction === 'APPLY'"
             :disabled="busy"
             @click="run('APPLY')"
           />
