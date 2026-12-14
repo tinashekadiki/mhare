@@ -1,6 +1,8 @@
 <script setup lang="ts">
+// Author: Tinashe K
 import type { TableColumn } from "@nuxt/ui";
 import type { AcademicModuleSummary } from "@emhare/portal-shell/types/academic";
+import EmhareRegisterToolbar from "@emhare/portal-shell/components/tables/EmhareRegisterToolbar.vue";
 
 import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
 
@@ -46,6 +48,12 @@ const modules = computed(() =>
   (academicSetup.overview.value?.modules ?? []).filter(
     (module) => !requestedUnitId.value || module.owningAcademicUnitId === requestedUnitId.value,
   ),
+);
+const activeModuleCount = computed(
+  () => modules.value.filter((module) => module.status === "ACTIVE").length,
+);
+const draftModuleCount = computed(
+  () => modules.value.filter((module) => module.status === "DRAFT").length,
 );
 const leafUnits = computed(() => catalogueOwnerOptions(academicSetup.overview.value));
 const moduleOwnerGuidance = computed(() =>
@@ -208,42 +216,44 @@ function statusTone(status: string) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Module catalogue">
-        <template #leading><UDashboardSidebarCollapse /></template>
-        <template #right>
+      <EmhareRegisterToolbar title="Module catalogue">
+        <UInput
+          v-model="search"
+          type="search"
+          icon="i-lucide-search"
+          aria-label="Search Modules"
+          placeholder="Search code, Module, or owner"
+          class="min-w-44 grow sm:max-w-96"
+        />
+        <template #actions>
+          <UButton
+            icon="i-lucide-refresh-cw"
+            aria-label="Refresh"
+            color="neutral"
+            variant="outline"
+            :loading="academicSetup.loading.value"
+            @click="academicSetup.loadOverview"
+          />
           <EmhareOwnedCatalogueImport
             dataset="modules"
             :owners="leafUnits"
-            :unit-id="requestedUnitId" />
+            :unit-id="requestedUnitId"
+          />
           <EmhareGuidedActionButton
-            aria-label="New Module"
             label="New Module"
             icon="i-lucide-plus"
-            color="primary"
-            class="[&_[data-slot=label]]:hidden sm:[&_[data-slot=label]]:inline"
             guidance-title="Module owner setup required"
             :guidance-instructions="moduleOwnerGuidance"
             guidance-action-label="Open Academic structure"
             @guidance-action="navigateTo('/operations/academic-structure')"
             @click="openModuleCreation"
-        /></template>
-      </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left
-          ><UInput
-            v-model="search"
-            icon="i-lucide-search"
-            placeholder="Search code, Module, or owner"
-            class="w-full sm:w-96"
-        /></template>
-        <template #right
-          ><USelect v-model="statusFilter" :items="statusItems" value-key="value" class="w-44"
-        /></template>
-      </UDashboardToolbar>
+          />
+        </template>
+      </EmhareRegisterToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="space-y-3 px-3 py-2 sm:px-6">
         <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
           <UButton
             label="Back to Academic Structure"
@@ -255,33 +265,33 @@ function statusTone(status: string) {
           <span class="font-medium">{{ selectedOwner.code }} · {{ selectedOwner.name }}</span>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-3">
-          <EmhareKpiCard
-            label="Modules"
-            :value="modules.length"
-            icon="i-lucide-book-open"
-            tone="primary"
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <USelect
+            v-model="statusFilter"
+            :items="statusItems"
+            value-key="value"
+            aria-label="Module status"
+            class="w-full sm:w-40"
           />
-          <EmhareKpiCard
-            label="Active"
-            :value="modules.filter((module) => module.status === 'ACTIVE').length"
-            icon="i-lucide-badge-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Draft"
-            :value="modules.filter((module) => module.status === 'DRAFT').length"
-            icon="i-lucide-pencil-ruler"
-            tone="warning"
-          />
+          <p class="text-sm text-muted">
+            {{ activeModuleCount }} active · {{ draftModuleCount }} draft
+          </p>
+          <UPopover>
+            <UButton
+              label="Module rules"
+              icon="i-lucide-circle-help"
+              color="neutral"
+              variant="link"
+              class="sm:ms-auto"
+            />
+            <template #content>
+              <p class="max-w-xs p-3 text-sm text-muted">
+                Active Modules can be reused across programme versions. Placement and credit rules
+                are set in each curriculum.
+              </p>
+            </template>
+          </UPopover>
         </div>
-        <UAlert
-          color="info"
-          variant="soft"
-          icon="i-lucide-info"
-          title="Reusable Module catalogue"
-          description="Active Modules can be reused across programme versions. Curriculum placement and credit rules remain version-specific."
-        />
         <UAlert
           v-if="moduleOwnerGuidance.length && !academicSetup.loading.value"
           color="warning"
@@ -311,6 +321,7 @@ function statusTone(status: string) {
             :data="filteredModules"
             :columns="columns"
             :loading="academicSetup.loading.value"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
             sticky
           >
             <template #code-cell="{ row }"
@@ -325,7 +336,9 @@ function statusTone(status: string) {
                   class="font-medium text-primary underline-offset-4 hover:underline"
                   >{{ row.original.name }}</NuxtLink
                 >
-                <p class="max-w-md truncate text-xs text-muted">{{ row.original.description }}</p>
+                <p class="max-w-md truncate text-xs text-muted" :title="row.original.description">
+                  {{ row.original.description }}
+                </p>
               </div></template
             >
             <template #creditValue-cell="{ row }">{{
@@ -372,12 +385,12 @@ function statusTone(status: string) {
     :description="
       moduleForm.id
         ? 'Correct the reusable Module definition. Active ownership and codes remain locked.'
-        : 'Create a reusable Module definition in draft state.'
+        : undefined
     "
   >
     <template #body>
-      <form id="module-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="saveModule">
-        <UFormField label="Owning academic unit" required class="sm:col-span-2"
+      <form id="module-form" class="grid grid-cols-2 gap-3 sm:gap-4" @submit.prevent="saveModule">
+        <UFormField label="Owning academic unit" required class="col-span-2"
           ><USelect
             v-model="moduleForm.owningAcademicUnitId"
             :items="leafUnits"
@@ -400,10 +413,10 @@ function statusTone(status: string) {
             max="100"
             class="w-full"
         /></UFormField>
-        <UFormField label="Module name" required class="sm:col-span-2"
+        <UFormField label="Module name" required class="col-span-2"
           ><UInput v-model="moduleForm.name" class="w-full" placeholder="Programming Fundamentals"
         /></UFormField>
-        <UFormField label="Description" required class="sm:col-span-2"
+        <UFormField label="Description" required class="col-span-2"
           ><UTextarea v-model="moduleForm.description" class="w-full" :rows="3"
         /></UFormField>
         <UFormField label="Credit value" required
@@ -414,22 +427,27 @@ function statusTone(status: string) {
             step="0.01"
             class="w-full"
         /></UFormField>
-        <UFormField label="Legacy course code"
+        <UFormField label="Legacy code"
           ><UInput v-model="moduleForm.legacyCourseCode" class="w-full"
         /></UFormField>
       </form>
     </template>
-    <template #footer
-      ><UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="moduleModalOpen = false" /><UButton
-        type="submit"
-        form="module-form"
-        :label="moduleForm.id ? 'Save changes' : 'Create draft Module'"
-        icon="i-lucide-check"
-        :loading="saving"
-    /></template>
+    <template #footer>
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="outline"
+          @click="moduleModalOpen = false"
+        />
+        <UButton
+          type="submit"
+          form="module-form"
+          :label="moduleForm.id ? 'Save changes' : 'Create draft Module'"
+          icon="i-lucide-check"
+          :loading="saving"
+        />
+      </div>
+    </template>
   </EmhareRecordDrawer>
 </template>

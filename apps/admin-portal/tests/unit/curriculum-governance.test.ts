@@ -132,6 +132,30 @@ async function submit(id: string) {
   await flushPromises();
 }
 describe("curriculum versions and guarded Module amendments", () => {
+  it("finds placements by Module code or name without changing the version totals", async () => {
+    placements.push({
+      ...basePlacement,
+      id: "database-placement",
+      moduleId: "database",
+      moduleCode: "CSC201",
+      moduleName: "Database Systems",
+      creditValue: 18,
+    });
+    await render();
+    const search = wrapper.get('input[aria-label="Search curriculum Modules"]');
+    await search.setValue("  DATABASE ");
+    expect(
+      wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
+    ).toEqual(["database-placement"]);
+    expect(wrapper.text()).toContain("30.00");
+    await search.setValue("csc101");
+    expect(
+      wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
+    ).toEqual(["placement"]);
+    await search.setValue("no matching Module");
+    expect(wrapper.text()).toContain("No Modules match your search");
+  });
+
   it("loads the first programme by default and resolves the selected version and placement totals", async () => {
     await render();
     expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/programme/versions");
@@ -421,7 +445,7 @@ describe("curriculum versions and guarded Module amendments", () => {
   it("makes retired placements immutable and hides amendment/approval actions", async () => {
     versions[0]!.status = "RETIRED";
     await render();
-    expect(wrapper.text()).toContain("Immutable");
+    expect(wrapper.text()).toContain("Retired curriculum is read-only");
     for (const label of ["Edit", "Remove", "Add Module", "Approve curriculum", "Retire version"])
       expect(wrapper.findAll("button").some((button) => button.text() === label)).toBe(false);
   });

@@ -1744,7 +1744,10 @@ test.describe("Academic Setup operational UI", () => {
         page.getByText("Approved curriculum is immutable", { exact: true }),
       ).toBeVisible();
       const curriculumRow = page.getByRole("row").filter({ hasText: moduleCode });
-      await expect(curriculumRow.getByText("Immutable", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("Approved curriculum is immutable.", { exact: true }),
+      ).toBeVisible();
+      await expect(curriculumRow.getByRole("button", { name: /Edit|Remove/ })).toHaveCount(0);
       await expect(curriculumRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
       await expect(curriculumRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);

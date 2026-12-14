@@ -1,9 +1,11 @@
 // Author: Tinashe K
 
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { flushPromises, shallowMount } from "@vue/test-utils";
+import { flushPromises, mount, shallowMount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcademicModuleSummary } from "../../../../packages/portal-shell/types/academic";
+import { clickButton, operationalStubs } from "../../../../tests/unit/support/operational-page";
+import { registerStubs } from "../../../../tests/unit/support/register-page";
 
 Object.assign(globalThis, { computed, nextTick, onMounted, reactive, ref, watch });
 vi.stubGlobal("definePageMeta", vi.fn());
@@ -26,33 +28,103 @@ describe("Module catalogue editing", () => {
   const request = vi.fn(async () => undefined);
   const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
+  const loading = ref(false);
+  const loadError = ref("");
+  const owner = {
+    id: "unit-1",
+    code: "CS",
+    name: "Computer Science Department",
+    status: "ACTIVE",
+    academicUnitTypeId: "type-1",
+    parentId: null,
+  };
+  const overview = ref({
+    modules: [moduleRecord],
+    academicUnitTypes: [{ id: "type-1", status: "ACTIVE", leafAllowed: true }],
+    academicUnits: [owner],
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    overview.value.modules = [moduleRecord];
+    overview.value.academicUnits = [owner];
+    loading.value = false;
+    loadError.value = "";
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
     vi.stubGlobal("useToast", () => ({ add: toastAdd }));
     vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction: vi.fn(), showError: vi.fn() }));
     vi.stubGlobal("navigateTo", vi.fn());
     vi.stubGlobal("useAcademicSetup", () => ({
-      overview: ref({
-        modules: [moduleRecord],
-        academicUnitTypes: [{ id: "type-1", status: "ACTIVE", leafAllowed: true }],
-        academicUnits: [
-          {
-            id: "unit-1",
-            code: "CS",
-            name: "Computer Science Department",
-            status: "ACTIVE",
-            academicUnitTypeId: "type-1",
-            parentId: null,
-          },
-        ],
-      }),
-      loading: ref(false),
-      loadError: ref(null),
+      overview,
+      loading,
+      loadError,
       ensureOverview: vi.fn(async () => undefined),
       loadOverview,
     }));
+  });
+
+  async function renderRegister() {
+    const ModulePage = (await import("../../pages/operations/modules.vue")).default;
+    const wrapper = mount(ModulePage, {
+      global: {
+        stubs: {
+          ...registerStubs,
+          EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
+          EmhareOwnedCatalogueImport: true,
+          UPopover: { template: '<div><slot /><slot name="content" /></div>' },
+          NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+        },
+      },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+
+  it("renders the owner-scoped register and keeps status counts independent of filters", async () => {
+    overview.value.modules.push({
+      ...moduleRecord,
+      id: "module-2",
+      code: "CSC201",
+      name: "Databases",
+      status: "ACTIVE",
+    });
+    window.history.replaceState({}, "", "?unitId=unit-1");
+    const wrapper = await renderRegister();
+    try {
+      expect(wrapper.text()).toContain("Back to Academic Structure");
+      expect(wrapper.text()).toContain("1 active · 1 draft");
+      expect(wrapper.text()).toContain("Active Modules can be reused");
+      await wrapper.get('input[aria-label="Search Modules"]').setValue("databases");
+      expect(
+        wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
+      ).toEqual(["module-2"]);
+      await wrapper.get('select[aria-label="Module status"]').setValue("DRAFT");
+      expect(wrapper.text()).toContain("No Modules match this view");
+      expect(wrapper.text()).toContain("1 active · 1 draft");
+      await wrapper.get('button[aria-label="Refresh"]').trigger("click");
+      expect(loadOverview).toHaveBeenCalledOnce();
+      await clickButton(wrapper, "New Module");
+      expect(wrapper.get('[role="dialog"]').text()).toContain("Create Module");
+      expect(
+        wrapper.get('[data-label="Owning academic unit"] select').attributes("disabled"),
+      ).toBeDefined();
+    } finally {
+      wrapper.unmount();
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
+  it("shows missing-owner guidance after loading and surfaces catalogue errors", async () => {
+    overview.value.academicUnits = [];
+    loading.value = true;
+    const wrapper = await renderRegister();
+    expect(wrapper.text()).not.toContain("No eligible academic owner");
+    loading.value = false;
+    loadError.value = "Catalogue read failed";
+    await nextTick();
+    expect(wrapper.text()).toContain("No eligible academic owner");
+    expect(wrapper.text()).toContain("Catalogue read failed");
+    wrapper.unmount();
   });
 
   it("opens the existing Module editor from an edit link", async () => {
@@ -69,8 +141,7 @@ describe("Module catalogue editing", () => {
   });
 
   it("prefills a Module and sends the optimistic update payload", async () => {
-    const ModulePage = (await import("../../pages/operations/modules.vue")).default;
-    const wrapper = shallowMount(ModulePage);
+    const wrapper = await renderRegister();
     const viewModel = wrapper.vm as unknown as {
       moduleModalOpen: boolean;
       moduleForm: Record<string, unknown> & { name: string };

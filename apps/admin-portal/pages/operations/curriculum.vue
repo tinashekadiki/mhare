@@ -1,6 +1,8 @@
 <script setup lang="ts">
+// Author: Tinashe K
 import Swal from "sweetalert2";
 import type { TableColumn } from "@nuxt/ui";
+import EmhareRegisterToolbar from "@emhare/portal-shell/components/tables/EmhareRegisterToolbar.vue";
 import type {
   CurriculumModuleSummary,
   CurriculumModuleUsageSummary,
@@ -29,6 +31,7 @@ const selectedProgrammeId = ref(
 const selectedVersionId = ref("");
 const programmeVersions = ref<ProgrammeVersionSummary[]>([]);
 const curriculumModules = ref<CurriculumModuleSummary[]>([]);
+const modulePlacementSearch = ref("");
 const loadingDetail = ref(false);
 const saving = ref(false);
 const activeVersionActionId = ref<string | null>(null);
@@ -56,7 +59,6 @@ const curriculumColumns: TableColumn<CurriculumModuleSummary>[] = [
   { accessorKey: "moduleType", header: "Requirement" },
   { accessorKey: "creditValue", header: "Credits" },
   { accessorKey: "minimumMarkRequired", header: "Pass mark" },
-  { id: "actions", header: "Actions" },
 ];
 
 const curriculumDrawerTitle = computed(() =>
@@ -66,7 +68,7 @@ const curriculumDrawerTitle = computed(() =>
 );
 const curriculumDrawerDescription = computed(() =>
   curriculumDrawerMode.value === "add"
-    ? "Place an active Module in this governed programme version."
+    ? "Add an active Module to this programme version."
     : "Correct the study stage, requirement, credits, pass mark, or ordering with an audited reason.",
 );
 
@@ -87,6 +89,19 @@ const yearOfStudyOptions = computed(() =>
 const selectedVersion = computed(() =>
   programmeVersions.value.find((version) => version.id === selectedVersionId.value),
 );
+const visibleCurriculumColumns = computed<TableColumn<CurriculumModuleSummary>[]>(() =>
+  selectedVersion.value?.status === "DRAFT"
+    ? [...curriculumColumns, { id: "actions", header: "Actions" }]
+    : curriculumColumns,
+);
+const filteredCurriculumModules = computed(() => {
+  const query = modulePlacementSearch.value.trim().toLowerCase();
+  return query
+    ? curriculumModules.value.filter((item) =>
+        `${item.moduleCode} ${item.moduleName}`.toLowerCase().includes(query),
+      )
+    : curriculumModules.value;
+});
 const availableModuleItems = computed(() => {
   const attachedIds = new Set(curriculumModules.value.map((item) => item.moduleId));
   return modules.value
@@ -121,7 +136,7 @@ const totalCredits = computed(() =>
 );
 const versionStatusItems = computed(() =>
   programmeVersions.value.map((version) => ({
-    label: `${version.versionCode} · ${version.status} · ${version.curriculumModuleCount} Modules`,
+    label: `${version.versionCode} · ${version.status}`,
     value: version.id,
   })),
 );
@@ -152,6 +167,7 @@ watch(
 );
 
 watch(selectedVersionId, async (versionId) => {
+  modulePlacementSearch.value = "";
   curriculumModules.value = [];
   if (!versionId) return;
   await loadCurriculum(versionId);
@@ -482,48 +498,58 @@ bindCompactAction(
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Curriculum versions">
-        <template #leading><UDashboardSidebarCollapse /></template>
-        <template #right
-          ><EmhareGuidedActionButton
+      <EmhareRegisterToolbar title="Curriculum versions">
+        <USelectMenu
+          v-model="selectedProgrammeId"
+          :items="programmeItems"
+          value-key="value"
+          placeholder="Select programme"
+          aria-label="Programme"
+          :search-input="{ placeholder: 'Search programmes' }"
+          :title="selectedProgramme?.name"
+          class="min-w-0 basis-full sm:min-w-48 sm:flex-1 lg:max-w-md"
+        />
+        <USelect
+          v-model="selectedVersionId"
+          :items="versionStatusItems"
+          value-key="value"
+          placeholder="Select version"
+          aria-label="Curriculum version"
+          class="min-w-0 basis-full sm:w-44 sm:basis-auto"
+          :disabled="!programmeVersions.length"
+        />
+        <template #actions>
+          <UButton
+            v-if="selectedProgramme && hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
+            label="Import versions"
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="outline"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: {
+                dataset: 'programme-versions',
+                programmeId: selectedProgramme.id,
+                from: 'curriculum',
+              },
+            }"
+          />
+          <EmhareGuidedActionButton
             aria-label="New curriculum version"
             label="New version"
-            icon="i-lucide-git-branch-plus"
-            color="primary"
-            class="[&_[data-slot=label]]:hidden sm:[&_[data-slot=label]]:inline"
+            icon="i-lucide-plus"
             guidance-title="Curriculum version setup required"
             :guidance-instructions="newVersionGuidance"
             :guidance-action-label="!programmes.length ? 'Open Programmes' : undefined"
             @guidance-action="navigateTo('/operations/programmes')"
             @click="versionModalOpen = true"
-        /></template>
-      </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left
-          ><USelectMenu
-            v-model="selectedProgrammeId"
-            :items="programmeItems"
-            value-key="value"
-            placeholder="Select programme"
-            aria-label="Programme"
-            :search-input="{ placeholder: 'Search programmes' }"
-            class="w-full sm:w-[30rem]"
-        /></template>
-        <template #right
-          ><USelect
-            v-model="selectedVersionId"
-            :items="versionStatusItems"
-            value-key="value"
-            placeholder="Select version"
-            aria-label="Curriculum version"
-            class="w-72"
-            :disabled="!programmeVersions.length"
-        /></template>
-      </UDashboardToolbar>
+          />
+        </template>
+      </EmhareRegisterToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="space-y-3 px-3 py-2 sm:px-6">
         <UAlert
           v-if="academicSetup.loadError.value"
           color="error"
@@ -533,7 +559,7 @@ bindCompactAction(
           :description="academicSetup.loadError.value"
         />
         <UAlert
-          v-if="!programmes.length && !academicSetup.loading.value"
+          v-else-if="!programmes.length && !academicSetup.loading.value"
           color="warning"
           variant="soft"
           icon="i-lucide-graduation-cap"
@@ -542,186 +568,165 @@ bindCompactAction(
         />
 
         <template v-if="selectedProgramme">
-          <div class="flex flex-wrap gap-2">
-            <UButton
-              label="Back to programme in Academic Structure"
-              icon="i-lucide-arrow-left"
-              color="neutral"
-              variant="link"
-              :to="{
-                path: '/operations/academic-structure',
-                query: {
-                  unitId: selectedProgramme.owningAcademicUnitId,
-                  programmeId: selectedProgramme.id,
-                },
-              }"
-            />
-            <UButton
-              v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
-              label="Import versions"
-              icon="i-lucide-upload"
-              color="neutral"
-              variant="outline"
-              :to="{
-                path: '/operations/catalogue-imports',
-                query: {
-                  dataset: 'programme-versions',
-                  programmeId: selectedProgramme.id,
-                  from: 'curriculum',
-                },
-              }"
-            />
-          </div>
-          <div class="grid gap-3 sm:grid-cols-4">
-            <EmhareKpiCard
-              label="Programme"
-              :value="selectedProgramme.code"
-              :hint="selectedProgramme.name"
-              icon="i-lucide-graduation-cap"
-              tone="primary"
-            />
-            <EmhareKpiCard
-              label="Versions"
-              :value="programmeVersions.length"
-              icon="i-lucide-git-branch"
-              tone="primary"
-            />
-            <EmhareKpiCard
-              label="Curriculum Modules"
-              :value="curriculumModules.length"
-              icon="i-lucide-list-tree"
-              tone="success"
-            />
-            <EmhareKpiCard
-              label="Total credits"
-              :value="totalCredits.toFixed(2)"
-              icon="i-lucide-sigma"
-              tone="warning"
-            />
-          </div>
+          <UButton
+            label="Back to programme in Academic Structure"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="link"
+            :to="{
+              path: '/operations/academic-structure',
+              query: {
+                unitId: selectedProgramme.owningAcademicUnitId,
+                programmeId: selectedProgramme.id,
+              },
+            }"
+          />
 
-          <UCard v-if="selectedVersion" :ui="{ body: 'p-4' }">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <div class="flex items-center gap-2">
-                  <h2 class="font-semibold text-highlighted">
-                    <EmhareCompactRecordLink
-                      kind="programme-versions"
-                      :record-id="selectedVersion.id"
-                    >
-                      Version {{ selectedVersion.versionCode }}
-                    </EmhareCompactRecordLink>
-                  </h2>
-                  <EmhareStatusPill
-                    :label="selectedVersion.status"
-                    :tone="versionTone(selectedVersion.status)"
+          <UCard
+            v-if="selectedVersion"
+            as="section"
+            :ui="{ header: 'space-y-3', body: 'p-0' }"
+            aria-label="Selected curriculum version"
+          >
+            <template #header>
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h2 class="font-semibold text-emhare-ink">
+                      <EmhareCompactRecordLink
+                        kind="programme-versions"
+                        :record-id="selectedVersion.id"
+                      >
+                        Version {{ selectedVersion.versionCode }}
+                      </EmhareCompactRecordLink>
+                    </h2>
+                    <EmhareStatusPill
+                      :label="selectedVersion.status"
+                      :tone="versionTone(selectedVersion.status)"
+                    />
+                  </div>
+                  <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
+                    <p>
+                      Effective {{ selectedVersion.effectiveFrom
+                      }}<span v-if="selectedVersion.effectiveTo">
+                        to {{ selectedVersion.effectiveTo }}</span
+                      ><span v-else> with no scheduled end</span>
+                    </p>
+                    <p v-if="selectedVersion.approvedAt">
+                      Approved {{ new Date(selectedVersion.approvedAt).toLocaleString("en-ZW") }}
+                    </p>
+                  </div>
+                </div>
+                <div class="flex min-w-0 flex-wrap items-center gap-2">
+                  <UButton
+                    v-if="
+                      selectedVersion.status === 'DRAFT' &&
+                      hasPermission('ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE')
+                    "
+                    label="Import curriculum Modules"
+                    icon="i-lucide-upload"
+                    color="neutral"
+                    variant="outline"
+                    :to="{
+                      path: '/operations/catalogue-imports',
+                      query: {
+                        dataset: 'curriculum-modules',
+                        programmeId: selectedProgramme.id,
+                        versionId: selectedVersion.id,
+                        from: 'curriculum',
+                      },
+                    }"
+                  />
+                  <EmhareGuidedActionButton
+                    v-if="selectedVersion.status === 'DRAFT'"
+                    label="Add Module"
+                    icon="i-lucide-list-plus"
+                    color="neutral"
+                    variant="outline"
+                    guidance-title="Module setup required"
+                    :guidance-instructions="addModuleGuidance"
+                    guidance-action-label="Open Modules"
+                    @guidance-action="navigateTo('/operations/modules')"
+                    @click="openAddCurriculumModule"
+                  />
+                  <EmhareGuidedActionButton
+                    v-if="selectedVersion.status === 'DRAFT'"
+                    label="Approve curriculum"
+                    icon="i-lucide-shield-check"
+                    color="primary"
+                    guidance-title="Curriculum cannot be approved yet"
+                    :guidance-instructions="approveVersionGuidance"
+                    :loading="activeVersionActionId === selectedVersion.id"
+                    @click="approveVersion(selectedVersion)"
+                  />
+                  <UButton
+                    v-if="selectedVersion.status === 'APPROVED'"
+                    label="Retire version"
+                    icon="i-lucide-archive"
+                    color="warning"
+                    variant="outline"
+                    :loading="activeVersionActionId === selectedVersion.id"
+                    @click="retireVersion(selectedVersion)"
                   />
                 </div>
-                <p class="mt-1 text-sm text-muted">
-                  Effective {{ selectedVersion.effectiveFrom
-                  }}<span v-if="selectedVersion.effectiveTo">
-                    to {{ selectedVersion.effectiveTo }}</span
-                  ><span v-else> with no scheduled end</span>
-                </p>
-                <p v-if="selectedVersion.approvedAt" class="mt-1 text-xs text-muted">
-                  Approved {{ new Date(selectedVersion.approvedAt).toLocaleString("en-ZW") }}
-                </p>
               </div>
-              <div class="flex flex-wrap gap-2">
-                <UButton
-                  v-if="
-                    selectedVersion.status === 'DRAFT' &&
-                    hasPermission('ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE')
-                  "
-                  label="Import curriculum Modules"
-                  icon="i-lucide-upload"
-                  color="neutral"
-                  variant="outline"
-                  :to="{
-                    path: '/operations/catalogue-imports',
-                    query: {
-                      dataset: 'curriculum-modules',
-                      programmeId: selectedProgramme.id,
-                      versionId: selectedVersion.id,
-                      from: 'curriculum',
-                    },
-                  }"
-                />
-                <EmhareGuidedActionButton
-                  v-if="selectedVersion.status === 'DRAFT'"
-                  label="Add Module"
-                  icon="i-lucide-list-plus"
-                  color="neutral"
-                  variant="outline"
-                  guidance-title="Module setup required"
-                  :guidance-instructions="addModuleGuidance"
-                  guidance-action-label="Open Modules"
-                  @guidance-action="navigateTo('/operations/modules')"
-                  @click="openAddCurriculumModule"
-                />
-                <EmhareGuidedActionButton
-                  v-if="selectedVersion.status === 'DRAFT'"
-                  label="Approve curriculum"
-                  icon="i-lucide-shield-check"
-                  color="primary"
-                  guidance-title="Curriculum cannot be approved yet"
-                  :guidance-instructions="approveVersionGuidance"
-                  :loading="activeVersionActionId === selectedVersion.id"
-                  @click="approveVersion(selectedVersion)"
-                />
-                <UButton
-                  v-if="selectedVersion.status === 'APPROVED'"
-                  label="Retire version"
-                  icon="i-lucide-archive"
-                  color="warning"
-                  variant="outline"
-                  :loading="activeVersionActionId === selectedVersion.id"
-                  @click="retireVersion(selectedVersion)"
+              <div
+                v-if="selectedVersion.status !== 'DRAFT'"
+                class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-emhare-canvas px-3 py-2 text-sm text-emhare-ink"
+              >
+                <UIcon name="i-lucide-lock-keyhole" class="size-4 shrink-0" aria-hidden="true" />
+                <span class="font-medium">
+                  {{
+                    selectedVersion.status === "APPROVED"
+                      ? "Approved curriculum is immutable"
+                      : "Retired curriculum is read-only"
+                  }}.
+                </span>
+                <span class="text-muted">Create a new draft version to change Modules.</span>
+              </div>
+              <UAlert
+                v-else-if="addModuleGuidance.length && !loadingDetail"
+                color="warning"
+                variant="soft"
+                icon="i-lucide-list-plus"
+                title="No Module is currently available to add"
+                :description="addModuleGuidance[0]"
+                :actions="[
+                  {
+                    label: 'Open Modules',
+                    to: '/operations/modules',
+                    color: 'warning',
+                    variant: 'outline',
+                  },
+                ]"
+              />
+              <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div class="min-w-0">
+                  <h3 class="text-sm font-semibold text-emhare-ink">Curriculum Module placement</h3>
+                  <p class="text-sm text-muted">
+                    {{ curriculumModules.length }}
+                    {{ curriculumModules.length === 1 ? "Module" : "Modules" }} · Total credits:
+                    {{ totalCredits.toFixed(2) }}
+                  </p>
+                </div>
+                <UInput
+                  v-model="modulePlacementSearch"
+                  type="search"
+                  icon="i-lucide-search"
+                  aria-label="Search curriculum Modules"
+                  placeholder="Search curriculum Modules"
+                  class="w-full sm:w-64"
                 />
               </div>
-            </div>
-          </UCard>
-
-          <UAlert
-            v-if="selectedVersion?.status === 'APPROVED'"
-            color="success"
-            variant="soft"
-            icon="i-lucide-shield-check"
-            title="Approved curriculum is immutable"
-            description="Create a new draft version to add, amend, or remove Modules while preserving this approved academic record."
-          />
-          <UAlert
-            v-if="selectedVersion?.status === 'DRAFT' && addModuleGuidance.length"
-            color="warning"
-            variant="soft"
-            icon="i-lucide-list-plus"
-            title="No Module is currently available to add"
-            :description="addModuleGuidance[0]"
-            :actions="[
-              {
-                label: 'Open Modules',
-                to: '/operations/modules',
-                color: 'warning',
-                variant: 'outline',
-              },
-            ]"
-          />
-
-          <UCard :ui="{ body: 'p-0' }">
-            <template #header
-              ><div>
-                <h2 class="font-semibold text-highlighted">Curriculum Module placement</h2>
-                <p class="text-sm text-muted">
-                  Year, semester, requirement, credits, ordering, and minimum pass rules.
-                </p>
-              </div></template
-            >
+            </template>
             <EmharePaginatedTable
               record-kind="curriculum-modules"
               record-column="moduleName"
-              :data="curriculumModules"
-              :columns="curriculumColumns"
+              :data="filteredCurriculumModules"
+              :columns="visibleCurriculumColumns"
               :loading="loadingDetail"
+              :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+              aria-label="Curriculum Modules"
               sticky
             >
               <template #moduleCode-cell="{ row }"
@@ -748,7 +753,7 @@ bindCompactAction(
                   : `${Number(row.original.minimumMarkRequired).toFixed(2)}%`
               }}</template>
               <template #actions-cell="{ row }">
-                <div v-if="selectedVersion?.status === 'DRAFT'" class="flex justify-end gap-1">
+                <div class="flex justify-end gap-1">
                   <UButton
                     label="Edit"
                     icon="i-lucide-pencil"
@@ -764,21 +769,33 @@ bindCompactAction(
                     @click="removeCurriculumModule(row.original)"
                   />
                 </div>
-                <span v-else class="text-xs text-muted">Immutable</span>
               </template>
-              <template #empty
-                ><div class="py-12 text-center">
-                  <UIcon name="i-lucide-list-x" class="mx-auto size-8 text-muted" />
-                  <p class="mt-3 font-medium text-highlighted">No Modules in this version</p>
-                  <p class="mt-1 text-sm text-muted">
+              <template #empty>
+                <div class="px-4 py-8 text-center">
+                  <UIcon name="i-lucide-list-x" class="mx-auto size-7 text-muted" />
+                  <p class="mt-2 font-medium text-highlighted">
                     {{
-                      addModuleGuidance[0] ??
-                      "Add an active Module to this governed curriculum version."
+                      modulePlacementSearch.trim()
+                        ? "No Modules match your search"
+                        : "No Modules in this version"
                     }}
                   </p>
-                </div></template
-              >
+                  <p v-if="modulePlacementSearch.trim()" class="mt-1 text-sm text-muted">
+                    Try another Module code or name.
+                  </p>
+                </div>
+              </template>
             </EmharePaginatedTable>
+          </UCard>
+          <USkeleton v-else-if="loadingDetail" class="h-40 w-full rounded-xl" />
+          <UCard v-else>
+            <div class="px-4 py-7 text-center">
+              <UIcon name="i-lucide-git-branch" class="mx-auto size-7 text-muted" />
+              <h2 class="mt-2 font-semibold text-emhare-ink">No curriculum versions</h2>
+              <p class="mt-1 text-sm text-muted">
+                Create a draft version for this programme to add Modules.
+              </p>
+            </div>
           </UCard>
         </template>
       </div>
@@ -788,7 +805,7 @@ bindCompactAction(
   <EmhareRecordDrawer
     v-model:open="versionModalOpen"
     title="Create programme version"
-    description="Start a new governed curriculum lifecycle in draft."
+    description="Set the effective dates for the new draft curriculum."
   >
     <template #body
       ><form id="version-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="createVersion">
@@ -825,14 +842,10 @@ bindCompactAction(
     <template #body>
       <form
         id="curriculum-form"
-        class="grid gap-4 sm:grid-cols-2"
+        class="grid grid-cols-2 gap-3 sm:gap-4"
         @submit.prevent="saveCurriculumModule"
       >
-        <UFormField
-          v-if="curriculumDrawerMode === 'add'"
-          label="Module"
-          required
-          class="sm:col-span-2"
+        <UFormField v-if="curriculumDrawerMode === 'add'" label="Module" required class="col-span-2"
           ><USelect
             v-model="curriculumForm.moduleId"
             :items="availableModuleItems"
@@ -847,7 +860,7 @@ bindCompactAction(
           icon="i-lucide-book-open-check"
           :title="`${selectedCurriculumModule?.moduleCode} · ${selectedCurriculumModule?.moduleName}`"
           description="The Module identity remains fixed; amend its placement and academic rules below."
-          class="sm:col-span-2"
+          class="col-span-2"
         />
         <UFormField label="Year of study" required
           ><USelect
@@ -898,7 +911,7 @@ bindCompactAction(
           label="Amendment reason"
           description="Stored with the audited curriculum revision."
           required
-          class="sm:col-span-2"
+          class="col-span-2"
           ><UTextarea
             v-model="curriculumForm.changeReason"
             :rows="3"
@@ -909,18 +922,23 @@ bindCompactAction(
         /></UFormField>
       </form>
     </template>
-    <template #footer
-      ><UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="curriculumModalOpen = false" /><UButton
-        type="submit"
-        form="curriculum-form"
-        :label="curriculumDrawerMode === 'add' ? 'Add Module' : 'Save amendment'"
-        :icon="curriculumDrawerMode === 'add' ? 'i-lucide-list-plus' : 'i-lucide-save'"
-        :loading="saving"
-        :disabled="curriculumForm.changeReason.trim().length < 10"
-    /></template>
+    <template #footer>
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="outline"
+          @click="curriculumModalOpen = false"
+        />
+        <UButton
+          type="submit"
+          form="curriculum-form"
+          :label="curriculumDrawerMode === 'add' ? 'Add Module' : 'Save amendment'"
+          :icon="curriculumDrawerMode === 'add' ? 'i-lucide-list-plus' : 'i-lucide-save'"
+          :loading="saving"
+          :disabled="curriculumForm.changeReason.trim().length < 10"
+        />
+      </div>
+    </template>
   </EmhareRecordDrawer>
 </template>
