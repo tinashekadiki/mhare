@@ -65,8 +65,18 @@ async function installCatalogueFixture(page: Page) {
             status: "ACTIVE",
           },
         ],
-        programmeLevels: [],
-        programmeTypes: [],
+        programmeLevels: [
+          {
+            id: "catalogue-level",
+            code: "UG",
+            name: "Undergraduate",
+            sortOrder: 1,
+            status: "ACTIVE",
+          },
+        ],
+        programmeTypes: [
+          { id: "catalogue-type", code: "BD", name: "Bachelor's Degrees", status: "ACTIVE" },
+        ],
         academicYears: [],
         academicPeriods: [],
         programmes: [
@@ -133,6 +143,32 @@ async function expectNoHorizontalPageOverflow(page: Page) {
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
     .toBeLessThanOrEqual(1);
 }
+
+test("Programme catalogue shows only the selected register", async ({ page }) => {
+  await installCatalogueFixture(page);
+  await page.goto("./operations/programmes");
+
+  const currentProgrammes = page.getByRole("columnheader", { name: "Programme code", exact: true });
+  const levels = page.getByRole("region", { name: "Programme levels", exact: true });
+  const types = page.getByRole("region", { name: "Programme types", exact: true });
+  await expect(currentProgrammes).toBeVisible({ timeout: 20_000 });
+  await expect(levels).toHaveCount(0);
+  await expect(types).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Programme levels" }).click();
+  await expect(levels.getByText("Undergraduate", { exact: true })).toBeVisible();
+  await expect(currentProgrammes).toHaveCount(0);
+  await expect(types).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Programme types" }).click();
+  await expect(types.getByText("Bachelor's Degrees", { exact: true })).toBeVisible();
+  await expect(currentProgrammes).toHaveCount(0);
+  await expect(levels).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Programmes/ }).click();
+  await expect(currentProgrammes).toBeVisible();
+  await expect(types).toHaveCount(0);
+});
 
 test("Modules uses the Programme register toolbar and keeps search, filters and forms usable", async ({
   page,

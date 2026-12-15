@@ -148,6 +148,26 @@ async function fillProgramme() {
     await setField(wrapper, label, value);
 }
 describe("programme catalogue lifecycle and controlled references", () => {
+  it("shows each reference register only on its own tab", async () => {
+    overview.value!.programmes = [];
+    await render();
+    const registerHeadings = () => wrapper.findAll("h2").map((heading) => heading.text());
+
+    expect(wrapper.text()).toContain("No programmes configured");
+    expect(registerHeadings()).toEqual([]);
+
+    await clickButton(wrapper, "Programme levels");
+    expect(registerHeadings()).toEqual(["Programme levels"]);
+    expect(wrapper.text()).toContain("Undergraduate");
+
+    await clickButton(wrapper, "Programme types");
+    expect(registerHeadings()).toEqual(["Programme types"]);
+    expect(wrapper.text()).toContain("Degree");
+
+    await clickButton(wrapper, "Programmes");
+    expect(registerHeadings()).toEqual([]);
+  });
+
   it("opens the deleted programmes register from an archived record", async () => {
     const priorUrl = window.location.href;
     window.history.replaceState(null, "", "?status=deleted");
@@ -156,6 +176,9 @@ describe("programme catalogue lifecycle and controlled references", () => {
       await render();
       expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/deleted");
       expect(wrapper.text()).toContain("Deleted programmes");
+      expect(wrapper.findAll("h2").map((heading) => heading.text())).not.toContain(
+        "Programme types",
+      );
     } finally {
       window.history.replaceState(null, "", priorUrl);
     }

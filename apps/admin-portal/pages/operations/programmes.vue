@@ -731,7 +731,7 @@ bindCompactAction(
           </EmharePaginatedCollection>
         </EmhareRegisterPanel>
         <EmhareRegisterPanel
-          v-else
+          v-else-if="activeDataset === 'types'"
           title="Programme types"
           description="Govern programme classifications used throughout academic setup and admissions."
           :record-count="programmeTypes.length"
