@@ -99,6 +99,11 @@ public abstract class AuditableEntity {
         return deletedAt != null;
     }
 
+    protected void clearDeletionMetadata() {
+        deletedAt = null;
+        deletedByUserId = null;
+    }
+
     public void markDeleted(UUID actorUserId) {
         markDeleted(actorUserId, Instant.now());
     }

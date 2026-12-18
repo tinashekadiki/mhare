@@ -53,6 +53,7 @@ import zw.ac.uz.emhare.common.persistence.RecordAuditView;
  * Uses the deployed Flyway schema and the actual service, permission interceptor and
  * Envers. @author Tinashe K
  */
+@org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @Testcontainers
 @SpringBootTest(
     properties = {
@@ -76,6 +77,9 @@ class CatalogueDatabaseImportTest {
     registry.add("spring.datasource.password", database::getPassword);
   }
 
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  zw.ac.uz.emhare.academicsetup.integration.AcademicUnitUsageClient usage;
+
   @Autowired CatalogueImportService imports;
   @Autowired CatalogueImportController controller;
   @Autowired JdbcTemplate db;
@@ -91,6 +95,7 @@ class CatalogueDatabaseImportTest {
         Jwt.withTokenValue("test-token").header("alg", "none").subject(actor.toString()).build();
     var permissionCodes =
         List.of(
+            "ACADEMIC_SETUP_UNIT_UPDATE",
             "ACADEMIC_SETUP_UNIT_DELETE",
             "ACADEMIC_SETUP_PROGRAMME_READ",
             "ACADEMIC_SETUP_MODULE_READ",
@@ -126,6 +131,8 @@ class CatalogueDatabaseImportTest {
           setup.createAcademicUnit(
               new CreateAcademicUnit(
                   rootType.id(), null, "CASCADE_KEEP", "Unaffected faculty", null, null));
+      var linked = setup.createAcademicUnit(
+          new CreateAcademicUnit(leafType.id(), unaffected.id(), "LINKED", "Linked", null, null));
       var levels = setup.overview().programmeLevels();
       var programmeLevel =
           levels.isEmpty()
@@ -237,6 +244,36 @@ class CatalogueDatabaseImportTest {
           .containsExactly(placement.id());
       assertThat(db.queryForObject("select status from programme_versions where id = ?", String.class, version.id()))
           .isEqualTo("APPROVED");
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 1, "Bearer test"))
+          .hasMessageContaining("related");
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(child.id(), 1, "Bearer test"))
+          .hasMessageContaining("related");
+      assertThatThrownBy(() -> academic.restoreAcademicUnit(child.id(), 1))
+          .hasMessageContaining("parent");
+      assertThatThrownBy(() -> academic.restoreAcademicUnit(root.id(), 0))
+          .hasMessageContaining("changed");
+      var moved = academic.editDeletedAcademicUnit(child.id(), new UpdateAcademicUnit("Moved", null, null, 1, unaffected.id()));
+      assertThat(moved.parentId()).isEqualTo(unaffected.id());
+      assertThat(academic.listAcademicUnits(true)).extracting(value -> value.id()).contains(child.id());
+      academic.restoreAcademicUnit(child.id(), moved.version());
+      academic.restoreAcademicUnit(root.id(), 1);
+      var history = register.readAcademicUnits("academic-units", child.id(), true, false).audit().entries();
+      assertThat(history.getFirst().action()).isEqualTo("Academic unit restored");
+      assertThat(history.get(1).changes()).contains(new RecordAuditView.Change("Parent code", root.code(), unaffected.code()));
+      assertThat(academic.listAcademicUnits(false)).extracting(value -> value.id()).contains(child.id(), root.id());
+      assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 2, "Bearer test")).hasMessageContaining("Deleted");
+      var current = academic.updateAcademicUnit(child.id(), new UpdateAcademicUnit("Moved", null, null, moved.version()+1, root.id()));
+      assertThat(current.parentId()).isEqualTo(root.id());
+      assertThatThrownBy(() -> academic.updateAcademicUnit(root.id(), new UpdateAcademicUnit("Invalid", null, null, 2, child.id())))
+          .hasMessageContaining("immediately");
+      academic.deleteAcademicUnit(unaffected.id(), academic.previewAcademicUnitDeletion(unaffected.id()).revision());
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(unaffected.id(), 0, "Bearer test")).hasMessageContaining("changed");
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(linked.id(), 1, "Bearer test")).hasMessageContaining("parent");
+      academic.editDeletedAcademicUnit(linked.id(), new UpdateAcademicUnit("Linked", null, null, 1, root.id()));
+      academic.purgeAcademicUnit(unaffected.id(), 1, "Bearer test");
+      assertThat(academic.listAcademicUnits(true)).extracting(value -> value.id()).doesNotContain(unaffected.id());
+      assertThat(db.queryForObject("select count(*) from academic_units_aud where id = ? and revtype = 2", Integer.class, unaffected.id())).isOne();
     } finally {
       SecurityContextHolder.clearContext();
     }
@@ -324,6 +361,7 @@ class CatalogueDatabaseImportTest {
   }
 
   @Test
+  @org.junit.jupiter.api.Order(1) // The templates seed hierarchy levels used by the branch tests.
   void importsThePublishedTemplatesWithoutActivatingOrOverwritingExistingRecords()
       throws Exception {
     for (var dataset : CatalogueDataset.values()) {

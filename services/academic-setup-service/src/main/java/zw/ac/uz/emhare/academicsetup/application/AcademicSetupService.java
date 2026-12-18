@@ -216,23 +216,7 @@ public class AcademicSetupService {
         !academicUnitRepository.existsByCodeIgnoreCase(command.code()),
         "Academic unit code already exists.");
     AcademicUnitType unitType = requireAcademicUnitType(command.academicUnitTypeId());
-    requireActive(unitType.getStatus(), "Academic unit type");
-    AcademicUnit parent = command.parentId() == null ? null : lockAcademicUnit(command.parentId());
-    if (parent == null && unitType.getLevelOrder() != 1) {
-      throw new IllegalArgumentException(
-          "Only a level-one academic unit can be created without a parent.");
-    }
-    if (parent != null
-        && unitType.getLevelOrder() != parent.getAcademicUnitType().getLevelOrder() + 1) {
-      throw new IllegalArgumentException(
-          "Academic unit type must immediately follow the parent unit type.");
-    }
-    if (parent != null
-        && (programmeRepository.existsByOwningAcademicUnitId(parent.getId())
-            || academicModuleRepository.existsByOwningAcademicUnitId(parent.getId()))) {
-      throw new IllegalStateException(
-          "The selected parent already owns programmes or Modules and cannot receive child units.");
-    }
+    AcademicUnit parent = validateParent(unitType, command.parentId());
     return AcademicSetupSummaryMapper.unit(
         academicUnitRepository.saveAndFlush(
             new AcademicUnit(
@@ -245,8 +229,60 @@ public class AcademicSetupService {
   }
 
   public AcademicUnitSummary updateAcademicUnit(UUID academicUnitId, UpdateAcademicUnit command) {
-    AcademicUnit academicUnit = requireAcademicUnit(academicUnitId);
-    academicUnit.updateDescriptiveDetails(
+    return updateUnitDetails(lockAcademicUnit(academicUnitId), command);
+  }
+
+  public AcademicUnitSummary editDeletedAcademicUnit(UUID id, UpdateAcademicUnit command) {
+    return updateUnitDetails(
+        academicUnitRepository.requireDeleted(id, command.expectedVersion()), command);
+  }
+
+  public void restoreAcademicUnit(UUID id, long expectedVersion) {
+    AcademicUnit unit = academicUnitRepository.requireDeleted(id, expectedVersion);
+    validateParent(
+        unit.getAcademicUnitType(), unit.getParent() == null ? null : unit.getParent().getId());
+    unit.restore();
+  }
+
+  private AcademicUnit validateParent(AcademicUnitType unitType, UUID parentId) {
+    requireActive(unitType.getStatus(), "Academic unit type");
+    AcademicUnit parent =
+        parentId == null
+            ? null
+            : academicUnitRepository
+                .findByIdAndDeletedAtIsNull(parentId)
+                .orElseThrow(
+                    () ->
+                        new IllegalArgumentException(
+                            "Choose an active parent or restore the parent first."));
+    if (parent == null && unitType.getLevelOrder() != 1) {
+      throw new IllegalArgumentException(
+          "Only a level-one academic unit can be created without a parent.");
+    }
+    if (parent != null) requireActive(parent.getStatus(), "Parent unit");
+    if (parent != null
+        && unitType.getLevelOrder() != parent.getAcademicUnitType().getLevelOrder() + 1) {
+      throw new IllegalArgumentException(
+          "Academic unit type must immediately follow the parent unit type.");
+    }
+    if (parent != null
+        && (programmeRepository.existsByOwningAcademicUnitId(parent.getId())
+            || academicModuleRepository.existsByOwningAcademicUnitId(parent.getId()))) {
+      throw new IllegalStateException(
+          "The selected parent already owns programmes or Modules and cannot receive child units.");
+    }
+    return parent;
+  }
+
+  private AcademicUnitSummary updateUnitDetails(
+      AcademicUnit academicUnit, UpdateAcademicUnit command) {
+    // Older clients omit parentId when editing descriptive fields.
+    AcademicUnit parent =
+        command.parentId() == null
+            ? academicUnit.getParent()
+            : validateParent(academicUnit.getAcademicUnitType(), command.parentId());
+    academicUnit.updateDetails(
+        parent,
         command.name(),
         command.legacyFacultyCode(),
         command.legacyDepartmentCode(),
@@ -969,13 +1005,6 @@ public class AcademicSetupService {
     return academicUnitTypeRepository
         .findById(id)
         .orElseThrow(() -> new IllegalArgumentException("Academic unit type was not found."));
-  }
-
-  private AcademicUnit requireAcademicUnit(UUID id) {
-    return academicUnitRepository
-        .findById(id)
-        .filter(unit -> !unit.isDeleted())
-        .orElseThrow(() -> new IllegalArgumentException("Academic unit was not found."));
   }
 
   private AcademicUnit lockAcademicUnit(UUID id) {

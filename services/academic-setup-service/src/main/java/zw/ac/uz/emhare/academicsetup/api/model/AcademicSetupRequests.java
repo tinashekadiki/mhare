@@ -55,7 +55,11 @@ public final class AcademicSetupRequests {
             @NotBlank @Size(max = 180) String name,
             @Size(max = 50) String legacyFacultyCode,
             @Size(max = 50) String legacyDepartmentCode,
-            @Min(0) long expectedVersion) {
+            @Min(0) long expectedVersion,
+            UUID parentId) {
+        public UpdateAcademicUnit(String name, String faculty, String department, long version) {
+            this(name, faculty, department, version, null);
+        }
     }
 
     public record CreateAcademicYear(

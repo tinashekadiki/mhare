@@ -3,6 +3,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import EmhareDeletedRegisterPanel from "../../../../packages/portal-shell/components/tables/EmhareDeletedRegisterPanel.vue";
 import AcademicStructurePage from "../../pages/operations/academic-structure.vue";
 import { clickButton, operationalContext } from "../../../../tests/unit/support/operational-page";
 import { registerStubs } from "../../../../tests/unit/support/register-page";
@@ -103,7 +104,12 @@ describe("Academic Structure drill-down", () => {
 
   it("returns from a deleted unit to the deleted register without mixing in current units", async () => {
     const context = operationalContext();
-    context.request.mockResolvedValue([unit("deleted", "Deleted Faculty", null)]);
+    context.request.mockResolvedValue([
+      unit("deleted", "Deleted Faculty", null),
+      unit("child", "Deleted Department", "deleted"),
+    ]);
+    const confirmAction = vi.fn().mockResolvedValue(false);
+    vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction }));
     const priorUrl = window.location.href;
     window.history.replaceState(null, "", "?status=deleted");
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
@@ -117,10 +123,7 @@ describe("Academic Structure drill-down", () => {
       global: {
         stubs: {
           ...registerStubs,
-          EmhareDeletedRegisterPanel: {
-            props: ["rows"],
-            template: '<p v-for="row in rows" :key="row.id">{{ row.name }}</p>',
-          },
+          EmhareDeletedRegisterPanel,
           EmhareRecordStatusSelect: true,
         },
       },
@@ -130,6 +133,18 @@ describe("Academic Structure drill-down", () => {
       expect(context.request).toHaveBeenCalledWith("/api/academic/units?deletedOnly=true");
       expect(wrapper.text()).toContain("Deleted Faculty");
       expect(wrapper.text()).not.toContain("Current Faculty");
+      const actions = wrapper.get('[data-record-id="deleted"]').findAll("button");
+      expect(actions.map((button) => button.text())).toEqual([
+        "Restore",
+        "Edit",
+        "Permanently delete",
+      ]);
+      expect(wrapper.get('[data-record-id="child"]').text()).not.toContain("Permanently delete");
+      await actions[0]!.trigger("click");
+      await actions[2]!.trigger("click");
+      expect(confirmAction).toHaveBeenCalledTimes(2);
+      await actions[1]!.trigger("click");
+      expect(wrapper.text()).toContain("Edit academic unit");
     } finally {
       wrapper.unmount();
       window.history.replaceState(null, "", priorUrl);

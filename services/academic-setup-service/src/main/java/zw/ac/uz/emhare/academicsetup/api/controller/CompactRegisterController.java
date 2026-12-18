@@ -28,10 +28,12 @@ import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeType;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
 import zw.ac.uz.emhare.common.persistence.CompactRecord;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
+import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 
 /** Details and recorded revisions for the service's administrative registers. @author Tinashe K */
 @RestController
+@PermissionGroup(code = "ACADEMIC_SETUP", name = "Academic setup")
 @Transactional(readOnly = true)
 @RequestMapping("/api/academic/compact-records")
 public class CompactRegisterController {
@@ -67,6 +69,9 @@ public class CompactRegisterController {
                   field("Name", AcademicUnit::getName),
                   field("Code", AcademicUnit::getCode),
                   field("Status", AcademicUnit::getStatus),
+                  field(
+                      "Parent code",
+                      unit -> unit.getParent() == null ? null : unit.getParent().getCode()),
                   field("Legacy faculty code", AcademicUnit::getLegacyFacultyCode),
                   field("Legacy department code", AcademicUnit::getLegacyDepartmentCode))),
           Map.entry(

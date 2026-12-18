@@ -56,6 +56,14 @@ class FinanceCollectionsJpaValidationTest {
 
   @Autowired ApplicationContext applicationContext;
 
+  @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
+    var usage = new zw.ac.uz.emhare.finance.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+  }
+
   @Test
   void startsWithValidatedCollectionsMappings() {
     assertNotNull(applicationContext.getBean(GovernedFinanceCollectionsService.class));

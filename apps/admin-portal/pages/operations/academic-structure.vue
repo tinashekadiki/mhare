@@ -44,6 +44,7 @@ const unitTypeForm = reactive({
   expectedVersion: 0,
 });
 const academicUnitForm = reactive({
+  deleted: false,
   id: null as string | null,
   academicUnitTypeId: "",
   parentId: "",
@@ -70,7 +71,11 @@ const unitColumns: TableColumn<AcademicUnitSummary & { depth: number; parentName
   { accessorKey: "status", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
-const deletedUnitColumns = unitColumns.filter((column) => column.id !== "actions");
+const deletedUnitColumns = computed(() =>
+  hasPermission("ACADEMIC_SETUP_UNIT_UPDATE") || hasPermission("ACADEMIC_SETUP_UNIT_DELETE")
+    ? unitColumns
+    : unitColumns.filter((column) => column.id !== "actions"),
+);
 const canReadDeletedUnits = computed(() =>
   ["ACADEMIC_SETUP_UNIT_CREATE", "ACADEMIC_SETUP_UNIT_UPDATE", "ACADEMIC_SETUP_UNIT_DELETE"].some(
     hasPermission,
@@ -114,8 +119,12 @@ const selectedUnitType = computed(() =>
 );
 const parentItems = computed(() => {
   const requiredParentLevel = (selectedUnitType.value?.levelOrder ?? 1) - 1;
+  const owners = new Set([
+    ...programmes.value.map((item) => item.owningAcademicUnitId),
+    ...modules.value.map((item) => item.owningAcademicUnitId),
+  ]);
   return academicUnits.value
-    .filter((unit) => unit.status === "ACTIVE")
+    .filter((unit) => unit.status === "ACTIVE" && !owners.has(unit.id))
     .filter(
       (unit) =>
         unitTypes.value.find((type) => type.id === unit.academicUnitTypeId)?.levelOrder ===
@@ -236,6 +245,7 @@ function openAcademicUnitCreation() {
   const parent = openedUnit.value;
   creationParentId.value = parent?.id ?? null;
   Object.assign(academicUnitForm, {
+    deleted: false,
     id: null,
     academicUnitTypeId: (parent ? childUnitType.value : unitTypes.value[0])?.id ?? "",
     parentId: parent?.id ?? "",
@@ -319,9 +329,10 @@ async function saveUnitType() {
   }
 }
 
-function editAcademicUnit(academicUnit: AcademicUnitSummary) {
+function editAcademicUnit(academicUnit: AcademicUnitSummary & { deleted?: boolean }) {
   creationParentId.value = null;
   Object.assign(academicUnitForm, {
+    deleted: academicUnit.deleted === true,
     id: academicUnit.id,
     academicUnitTypeId: academicUnit.academicUnitTypeId,
     parentId: academicUnit.parentId ?? "",
@@ -339,11 +350,14 @@ async function saveAcademicUnit() {
   const editing = Boolean(academicUnitForm.id);
   try {
     await api.request(
-      editing ? `/api/academic/units/${academicUnitForm.id}` : "/api/academic/units",
+      editing
+        ? `/api/academic/units/${academicUnitForm.id}${academicUnitForm.deleted ? "/deleted" : ""}`
+        : "/api/academic/units",
       {
         method: editing ? "PUT" : "POST",
         body: editing
           ? {
+              ...(academicUnitForm.parentId && { parentId: academicUnitForm.parentId }),
               name: academicUnitForm.name,
               legacyFacultyCode: academicUnitForm.legacyFacultyCode || null,
               legacyDepartmentCode: academicUnitForm.legacyDepartmentCode || null,
@@ -360,6 +374,7 @@ async function saveAcademicUnit() {
       },
     );
     await academicSetup.loadOverview();
+    if (academicUnitForm.deleted) refreshDeletedUnits();
     academicUnitModalOpen.value = false;
     toast.add({
       title: `Academic unit ${editing ? "updated" : "created"}`,
@@ -369,6 +384,39 @@ async function saveAcademicUnit() {
   } catch (error) {
     await showError(
       `Academic unit could not be ${editing ? "updated" : "created"}`,
+      api.errorMessage(error),
+    );
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function changeDeletedUnit(unit: AcademicUnitSummary, action: "restore" | "permanent") {
+  const permanent = action === "permanent";
+  const confirmed = await confirmAction({
+    title: permanent ? `Permanently delete ${unit.name}?` : `Restore ${unit.name}?`,
+    text: permanent
+      ? "This cannot be undone. Related records, including deleted ones, will block removal."
+      : "Only this unit will be restored. Deleted child units, programmes and Modules will stay deleted.",
+    confirmButtonText: permanent ? "Permanently delete" : "Restore unit",
+    destructive: permanent,
+  });
+  if (!confirmed) return;
+  saving.value = true;
+  try {
+    await api.request(`/api/academic/units/${encodeURIComponent(unit.id)}/${action}`, {
+      method: permanent ? "DELETE" : "POST",
+      query: { expectedVersion: unit.version },
+    });
+    refreshDeletedUnits();
+    await academicSetup.loadOverview();
+    toast.add({
+      title: permanent ? "Academic unit permanently deleted" : "Academic unit restored",
+      color: "success",
+    });
+  } catch (error) {
+    await showError(
+      permanent ? "Permanent deletion blocked" : "Academic unit could not be restored",
       api.errorMessage(error),
     );
   } finally {
@@ -708,6 +756,17 @@ bindCompactAction(
         >
           <template #actions>
             <UButton
+              v-if="!openedUnit && hasPermission('ACADEMIC_SETUP_UNIT_CREATE')"
+              label="Import by parent code"
+              icon="i-lucide-network"
+              color="neutral"
+              variant="outline"
+              :to="{
+                path: '/operations/catalogue-imports',
+                query: { dataset: 'units', hierarchy: '1' },
+              }"
+            />
+            <UButton
               v-if="(!openedUnit && hasPermission('ACADEMIC_SETUP_UNIT_CREATE')) || canCreateChild"
               :label="openedUnit ? 'Import child units' : 'Import top-level academic units'"
               icon="i-lucide-upload"
@@ -825,7 +884,41 @@ bindCompactAction(
           :columns="deletedUnitColumns"
           :loading="deletedUnitsLoading"
           :error="deletedUnitsError"
-        />
+        >
+          <template #actions="{ record }">
+            <div class="flex flex-wrap gap-1">
+              <template v-if="hasPermission('ACADEMIC_SETUP_UNIT_UPDATE')">
+                <UButton
+                  label="Restore"
+                  icon="i-lucide-undo-2"
+                  size="sm"
+                  variant="soft"
+                  :disabled="saving"
+                  @click="changeDeletedUnit(record, 'restore')"
+                />
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  size="sm"
+                  color="neutral"
+                  variant="ghost"
+                  :disabled="saving"
+                  @click="editAcademicUnit(record)"
+                />
+              </template>
+              <UButton
+                v-if="!record.parentId && hasPermission('ACADEMIC_SETUP_UNIT_DELETE')"
+                label="Permanently delete"
+                icon="i-lucide-trash-2"
+                color="error"
+                size="sm"
+                variant="ghost"
+                :disabled="saving"
+                @click="changeDeletedUnit(record, 'permanent')"
+              />
+            </div>
+          </template>
+        </EmhareDeletedRegisterPanel>
 
         <EmhareRegisterPanel
           v-if="activeDataset === 'unit-types'"
@@ -951,7 +1044,9 @@ bindCompactAction(
     :title="academicUnitForm.id ? 'Edit academic unit' : 'Create academic unit'"
     :description="
       academicUnitForm.id
-        ? 'Correct descriptive details without changing the governed hierarchy identity.'
+        ? academicUnitForm.deleted
+          ? 'Saving changes keeps this unit deleted. Choose an active parent before restoring it.'
+          : 'Update the unit details or move it under another parent at the same level.'
         : 'Place the unit at a valid point in the governed hierarchy.'
     "
   >
@@ -976,7 +1071,7 @@ bindCompactAction(
             value-key="value"
             class="w-full"
             placeholder="Select parent"
-            :disabled="Boolean(academicUnitForm.id || creationParentId)"
+            :disabled="Boolean(creationParentId)"
         /></UFormField>
         <UFormField label="Code" required
           ><UInput

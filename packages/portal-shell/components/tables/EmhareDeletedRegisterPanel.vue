@@ -23,6 +23,9 @@ const props = defineProps<{
       :record-column="props.recordColumn ?? 'name'"
     >
       <template #status-cell><EmhareStatusPill label="Deleted" /></template>
+      <template v-if="$slots.actions" #actions-cell="{ row }">
+        <slot name="actions" :record="row.original" />
+      </template>
       <template #empty>
         <div class="py-8 text-center text-sm text-muted">No deleted records.</div>
       </template>

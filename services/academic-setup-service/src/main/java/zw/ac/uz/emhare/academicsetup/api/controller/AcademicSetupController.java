@@ -186,6 +186,40 @@ public class AcademicSetupController {
   }
 
   @RequiresPermission(
+      value = "ACADEMIC_SETUP_UNIT_UPDATE",
+      name = "Update academic unit",
+      risk = PermissionRisk.ELEVATED)
+  @PutMapping("/units/{academicUnitId}/deleted")
+  public AcademicUnitSummary editDeletedAcademicUnit(
+      @PathVariable UUID academicUnitId, @Valid @RequestBody UpdateAcademicUnit request) {
+    return academicSetupService.editDeletedAcademicUnit(academicUnitId, request);
+  }
+
+  @RequiresPermission(
+      value = "ACADEMIC_SETUP_UNIT_UPDATE",
+      name = "Update academic unit",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/units/{academicUnitId}/restore")
+  public ResponseEntity<Void> restoreAcademicUnit(
+      @PathVariable UUID academicUnitId, @RequestParam long expectedVersion) {
+    academicSetupService.restoreAcademicUnit(academicUnitId, expectedVersion);
+    return ResponseEntity.noContent().build();
+  }
+
+  @RequiresPermission(
+      value = "ACADEMIC_SETUP_UNIT_DELETE",
+      name = "Delete academic unit and its catalogue",
+      risk = PermissionRisk.ELEVATED)
+  @DeleteMapping("/units/{academicUnitId}/permanent")
+  public ResponseEntity<Void> purgeAcademicUnit(
+      @PathVariable UUID academicUnitId,
+      @RequestParam long expectedVersion,
+      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+    academicUnitDeletionService.purge(academicUnitId, expectedVersion, authorization);
+    return ResponseEntity.noContent().build();
+  }
+
+  @RequiresPermission(
       value = "ACADEMIC_SETUP_UNIT_DELETE",
       name = "Delete academic unit and its catalogue",
       risk = PermissionRisk.ELEVATED)

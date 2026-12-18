@@ -75,8 +75,7 @@ public record RecordAuditView(
                     + (created
                         ? " created"
                         : changes.stream().anyMatch(change -> change.field().equals("Deleted at"))
-                                && snapshot.isDeleted()
-                            ? " deleted"
+                            ? (snapshot.isDeleted() ? " deleted" : " restored")
                             : " updated"),
                 metadata.getReason(),
                 changes));

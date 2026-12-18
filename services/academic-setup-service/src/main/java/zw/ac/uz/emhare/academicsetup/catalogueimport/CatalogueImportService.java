@@ -61,6 +61,9 @@ public class CatalogueImportService {
           "Select either top-level academic units or a specific parent.");
     }
     var rows = CatalogueFileReader.read(filename, file, dataset.template.columns());
+    if (dataset == CatalogueDataset.UNITS && scopeId == null && !rootOnly) {
+      orderParentsFirst(rows);
+    }
     String digest = digest(dataset, file, scopeId, rootOnly);
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
       throw new IllegalArgumentException("Preview this file and dataset again before importing.");
@@ -84,6 +87,33 @@ public class CatalogueImportService {
           return new Result(
               mode, digest, rows.size(), rows.stream().limit(5).map(CatalogueRow::cells).toList());
         });
+  }
+
+  private static void orderParentsFirst(List<CatalogueRow> rows) {
+    Map<String, CatalogueRow> pending = new LinkedHashMap<>();
+    for (CatalogueRow row : rows) {
+      if (pending.put(row.text("code").toUpperCase(Locale.ROOT), row) != null) {
+        throw new IllegalArgumentException(
+            "Row " + row.number() + ": duplicate academic unit code.");
+      }
+    }
+    rows.clear();
+    while (!pending.isEmpty()) {
+      int before = pending.size();
+      for (var iterator = pending.values().iterator(); iterator.hasNext(); ) {
+        CatalogueRow row = iterator.next();
+        if (!pending.containsKey(row.text("parentCode").toUpperCase(Locale.ROOT))) {
+          rows.add(row);
+          iterator.remove();
+        }
+      }
+      if (pending.size() == before) {
+        throw new IllegalArgumentException(
+            "Row "
+                + pending.values().iterator().next().number()
+                + ": parentCode links form a cycle.");
+      }
+    }
   }
 
   private static String digest(

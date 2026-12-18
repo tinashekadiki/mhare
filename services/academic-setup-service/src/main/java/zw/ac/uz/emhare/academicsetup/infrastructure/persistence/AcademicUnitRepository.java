@@ -49,5 +49,32 @@ public interface AcademicUnitRepository extends JpaRepository<AcademicUnit, UUID
 
   boolean existsByAcademicUnitTypeId(UUID academicUnitTypeId);
 
+  // Deliberately include archived relationships, which the register filters hide.
+  @Query(
+      value =
+          """
+          select exists(select 1 from academic_units where parent_id = :id)
+              or exists(select 1 from programmes where owning_academic_unit_id = :id)
+              or exists(select 1 from modules where owning_academic_unit_id = :id)
+          """,
+      nativeQuery = true)
+  boolean hasRelatedRecords(UUID id);
+
+  @Query(
+      value = "select * from academic_units where id = :id and deleted_at is not null for update",
+      nativeQuery = true)
+  Optional<AcademicUnit> lockDeleted(UUID id);
+
+  default AcademicUnit requireDeleted(UUID id, long expectedVersion) {
+    AcademicUnit unit =
+        lockDeleted(id)
+            .orElseThrow(
+                () -> new IllegalArgumentException("Deleted academic unit was not found."));
+    if (unit.getVersion() != expectedVersion) {
+      throw new IllegalStateException("Academic unit changed. Refresh before retrying.");
+    }
+    return unit;
+  }
+
   boolean existsByParentId(UUID parentId);
 }

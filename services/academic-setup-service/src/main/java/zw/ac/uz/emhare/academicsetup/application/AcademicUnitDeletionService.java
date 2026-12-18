@@ -15,6 +15,7 @@ import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicModuleRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
+import zw.ac.uz.emhare.academicsetup.integration.AcademicUnitUsageClient;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 
@@ -26,13 +27,16 @@ public class AcademicUnitDeletionService {
   private final AcademicModuleRepository modules;
   private final EmhareCurrentUserResolver users;
   private final Clock clock;
+  private final AcademicUnitUsageClient usage;
 
   public AcademicUnitDeletionService(
       AcademicUnitRepository units,
       ProgrammeRepository programmes,
       AcademicModuleRepository modules,
       EmhareCurrentUserResolver users,
-      Clock clock) {
+      Clock clock,
+      AcademicUnitUsageClient usage) {
+    this.usage = usage;
     this.units = units;
     this.programmes = programmes;
     this.modules = modules;
@@ -63,6 +67,21 @@ public class AcademicUnitDeletionService {
     UUID actor = users.requireCurrentUser().auditUserId();
     var deletedAt = clock.instant();
     records.records().forEach(record -> record.markDeleted(actor, deletedAt));
+  }
+
+  @Transactional
+  public void purge(UUID id, long expectedVersion, String authorization) {
+    AcademicUnit unit = units.requireDeleted(id, expectedVersion);
+    if (unit.getParent() != null) {
+      throw new IllegalStateException("This unit is related to a parent academic unit.");
+    }
+    if (units.hasRelatedRecords(id)) {
+      throw new IllegalStateException(
+          "This unit has related child units, programmes or Modules, including deleted records.");
+    }
+    usage.requireUnreferenced(id, authorization);
+    units.delete(unit);
+    units.flush();
   }
 
   private List<UUID> branchIds(UUID rootId) {

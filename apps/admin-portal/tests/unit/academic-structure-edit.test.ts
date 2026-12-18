@@ -48,6 +48,93 @@ describe("Academic structure hierarchy-level editing", () => {
     }));
   });
 
+  it("offers only eligible parents and omits actions for create-only staff", async () => {
+    const faculty = {
+      id: "science",
+      code: "SCI",
+      name: "Science",
+      academicUnitTypeId: unitType.id,
+      status: "ACTIVE",
+    };
+    const department = { ...unitType, id: "department", levelOrder: 2 };
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: (permission: string) => permission.endsWith("_CREATE"),
+      hasPermissionPrefix: () => true,
+    }));
+    vi.stubGlobal("useAcademicSetup", () => ({
+      overview: ref({
+        academicUnitTypes: [unitType, department],
+        academicUnits: [
+          faculty,
+          { ...faculty, id: "disabled", status: "INACTIVE" },
+          { ...faculty, id: "owner" },
+          { ...faculty, id: "module-owner" },
+          { ...faculty, id: "leaf", academicUnitTypeId: department.id },
+        ],
+        programmes: [{ owningAcademicUnitId: "owner" }],
+        modules: [{ owningAcademicUnitId: "module-owner" }],
+      }),
+      loading: ref(false),
+      loadError: ref(null),
+      ensureOverview: vi.fn(),
+    }));
+    const page = (await import("../../pages/operations/academic-structure.vue")).default;
+    const wrapper = shallowMount(page);
+    const view = wrapper.vm as unknown as {
+      academicUnitForm: { academicUnitTypeId: string };
+      parentItems: { value: string }[];
+      deletedUnitColumns: { id?: string }[];
+    };
+    view.academicUnitForm.academicUnitTypeId = department.id;
+    expect(view.parentItems.map((item) => item.value)).toEqual(["science"]);
+    expect(view.deletedUnitColumns.some((column) => column.id === "actions")).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each(["restore", "permanent"] as const)(
+    "confirms %s and refreshes both lists",
+    async (action) => {
+      const page = (await import("../../pages/operations/academic-structure.vue")).default;
+      const wrapper = shallowMount(page);
+      const view = wrapper.vm as any;
+      const unit = { id: "old", name: "Old", version: 7 };
+      confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      await view.changeDeletedUnit(unit, action);
+      expect(request).not.toHaveBeenCalled();
+      await view.changeDeletedUnit(unit, action);
+      expect(request).toHaveBeenCalledWith(`/api/academic/units/old/${action}`, {
+        method: action === "restore" ? "POST" : "DELETE",
+        query: { expectedVersion: 7 },
+      });
+      expect(loadOverview).toHaveBeenCalledOnce();
+      request.mockRejectedValueOnce(new Error("blocked"));
+      confirmAction.mockResolvedValueOnce(true);
+      await view.changeDeletedUnit(unit, action);
+      expect(showError).toHaveBeenCalledOnce();
+      wrapper.unmount();
+    },
+  );
+
+  it.each([true, false])(
+    "moves an academic unit without changing deletion state %s",
+    async (deleted) => {
+      const page = (await import("../../pages/operations/academic-structure.vue")).default;
+      const wrapper = shallowMount(page);
+      const view = wrapper.vm as any;
+      view.editAcademicUnit({ id: "department", deleted, parentId: "old", version: 3 });
+      view.academicUnitForm.parentId = "new";
+      await view.saveAcademicUnit();
+      expect(request).toHaveBeenCalledWith(
+        "/api/academic/units/department" + (deleted ? "/deleted" : ""),
+        {
+          method: "PUT",
+          body: expect.objectContaining({ parentId: "new", expectedVersion: 3 }),
+        },
+      );
+      wrapper.unmount();
+    },
+  );
+
   it.each([
     [0, 0, 0, true],
     [1, 1, 1, false],

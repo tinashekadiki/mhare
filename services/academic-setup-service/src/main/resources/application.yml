@@ -14,6 +14,8 @@ spring:
         base-url: lb://assessment-results-service
       admissions:
         base-url: lb://admissions-service
+      finance:
+        base-url: lb://finance-service
       core-identity:
         base-url: lb://core-identity-service
   datasource:

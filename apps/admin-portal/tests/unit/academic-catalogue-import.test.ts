@@ -75,6 +75,20 @@ describe("Academic catalogue imports", () => {
     }))
       vi.stubGlobal(name, val);
   });
+  it("imports each unit by parentCode without a fixed parent", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1" };
+    request.mockResolvedValueOnce(templates).mockResolvedValueOnce(preview);
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("parentCode");
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    const form = request.mock.calls[1]![1].body;
+    expect(form.has("scopeId")).toBe(false);
+    expect(form.has("rootOnly")).toBe(false);
+  });
+
   it("keeps direct visits from opening a universal importer", async () => {
     request.mockResolvedValue(templates);
     const w = render();

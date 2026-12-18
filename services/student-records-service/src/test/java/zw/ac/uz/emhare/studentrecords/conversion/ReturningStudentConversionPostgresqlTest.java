@@ -82,6 +82,14 @@ class ReturningStudentConversionPostgresqlTest {
         previous);
   }
 
+  @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
+    var usage = new zw.ac.uz.emhare.studentrecords.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+  }
+
   @Test
   void reusesOneHistoricalIdentityAndRecordsTwoSeparateOffersAndEnrolments() {
     var firstOffer = offer(null);

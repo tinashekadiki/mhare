@@ -269,7 +269,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
     ReflectionTestUtils.setField(unitType, "id", UUID.randomUUID());
     AcademicUnit unit = new AcademicUnit(unitType, null, "SCI", "Science", "OLD-SCI", null);
     ReflectionTestUtils.setField(unit, "id", unitId);
-    when(academicUnitRepository.findById(unitId)).thenReturn(Optional.of(unit));
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(unitId)).thenReturn(Optional.of(unit));
     when(academicUnitRepository.saveAndFlush(unit)).thenReturn(unit);
 
     var result =
@@ -300,7 +300,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
             null);
     ReflectionTestUtils.setField(module, "id", moduleId);
     when(academicModuleRepository.findById(moduleId)).thenReturn(Optional.of(module));
-    when(academicUnitRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId())).thenReturn(Optional.of(owner));
     when(academicModuleRepository.saveAndFlush(module)).thenReturn(module);
 
     var result =
@@ -341,7 +341,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
     ReflectionTestUtils.setField(module, "id", moduleId);
     module.activate(0);
     when(academicModuleRepository.findById(moduleId)).thenReturn(Optional.of(module));
-    when(academicUnitRepository.findById(owner.getId())).thenReturn(Optional.of(owner));
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId())).thenReturn(Optional.of(owner));
 
     assertThatThrownBy(
             () ->
@@ -646,8 +646,8 @@ class AcademicSetupCalendarLifecycleServiceTest {
     when(intakeRepository.findById(intakeId)).thenReturn(Optional.of(intake));
     when(intakeProgrammeLevelTargetRepository.findAllByIntakeIdWithProgrammeLevels(intakeId))
         .thenReturn(java.util.List.of(new IntakeProgrammeLevelTarget(intake, programmeLevel)));
-    when(intakeProgrammeTargetRepository.findAllByIntakeIdWithProgrammes(intakeId))
-        .thenReturn(java.util.List.of(new IntakeProgrammeTarget(intake, selectedProgramme)));
+    when(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intakeId))
+        .thenReturn(java.util.List.of(selectedProgrammeId));
     when(programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()))
         .thenReturn(java.util.List.of(selectedVersion, excludedVersion));
 

@@ -95,7 +95,12 @@ public class AcademicUnit extends AuditableEntity {
         return legacyDepartmentCode;
     }
 
-    public void updateDescriptiveDetails(
+    public void restore() {
+        clearDeletionMetadata();
+    }
+
+    public void updateDetails(
+            AcademicUnit parent,
             String name,
             String legacyFacultyCode,
             String legacyDepartmentCode,
@@ -103,6 +108,7 @@ public class AcademicUnit extends AuditableEntity {
         if (getVersion() != expectedVersion) {
             throw new IllegalStateException("Academic unit was changed by another user. Refresh before retrying.");
         }
+        this.parent = parent;
         this.name = name.trim();
         this.legacyFacultyCode = trimToNull(legacyFacultyCode);
         this.legacyDepartmentCode = trimToNull(legacyDepartmentCode);

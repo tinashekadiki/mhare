@@ -13,7 +13,11 @@ const notify = vi.fn();
 const navigateTo = vi.fn();
 const refresh = vi.fn();
 const recordNavigation = ref();
-let route: { params: { kind: string; recordId: string }; path: string; query: { tab?: string } };
+let route: {
+  params: { kind: string; recordId: string };
+  path: string;
+  query: { tab?: string; includeDeleted?: string };
+};
 let allowed: boolean;
 let permissions: string[];
 let loading: boolean;

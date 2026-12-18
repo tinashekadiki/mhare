@@ -41,6 +41,10 @@ class RecordAuditViewTest {
     var published = new TestRecord(recordId, "Live");
     var deleted = new TestRecord(recordId, "Live");
     deleted.markDeleted(actor, createdAt.plusSeconds(3));
+    var restored = new TestRecord(recordId, "Live");
+    restored.markDeleted(actor, createdAt.plusSeconds(3));
+    restored.clearDeletionMetadata();
+    assertEquals(null, restored.getDeletedByUserId());
     when(query.getResultList())
         .thenReturn(
             List.of(
@@ -48,6 +52,7 @@ class RecordAuditViewTest {
                 revision(published, 1, RevisionType.MOD),
                 revision(published, 2, RevisionType.MOD),
                 revision(deleted, 3, RevisionType.MOD),
+                revision(restored, 4, RevisionType.MOD),
                 revision(
                     new TestRecord(UUID.randomUUID(), "Unknown earlier state"),
                     4,
@@ -67,18 +72,18 @@ class RecordAuditViewTest {
                       new RecordAuditView.Field("Code", "SET"),
                       new RecordAuditView.Field("Status", entry.status)));
       assertEquals(
-          List.of("Record created", "Record updated", "Record deleted"),
+          List.of("Record created", "Record updated", "Record deleted", "Record restored"),
           history.stream().map(RecordAuditView.Entry::action).toList());
       assertEquals(
           List.of(new RecordAuditView.Change("Status", "Draft", "Live")),
           history.get(1).changes());
       assertEquals(
           List.of(new RecordAuditView.Change("Deleted at", null, createdAt.plusSeconds(3).toString())),
-          history.getLast().changes());
+          history.get(2).changes());
       assertEquals(actor, history.getLast().actor());
 
       var withHistory = RecordAuditView.of(created, history);
-      assertEquals(createdAt.plusSeconds(3), withHistory.updatedAt());
+      assertEquals(createdAt.plusSeconds(4), withHistory.updatedAt());
       assertEquals(actor, withHistory.updatedBy());
       assertEquals(history.getLast(), withHistory.entries().getFirst());
       assertEquals(createdAt, RecordAuditView.of(created, List.of(history.getFirst())).updatedAt());

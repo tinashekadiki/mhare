@@ -95,6 +95,14 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @MockitoBean
   zw.ac.uz.emhare.admissions.integration.http.RegistryOwnershipHttpService registryOwnership;
 
+  @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
+    var usage = new zw.ac.uz.emhare.admissions.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+  }
+
   @Test
   void movesTheSameFeeFreeCaseOnceAndKeepsTheOldProgrammeChoice() {
     UUID origin = UUID.randomUUID(), destination = UUID.randomUUID(), year = UUID.randomUUID();

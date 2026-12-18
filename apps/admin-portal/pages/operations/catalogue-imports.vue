@@ -28,6 +28,8 @@ const versionId = queryValue("versionId");
 const originatingScreen = queryValue("from");
 const hasEntityScope = Boolean(unitId || programmeId || versionId);
 const rootImport = requestedDataset === "units" && queryValue("root") === "1" && !hasEntityScope;
+const hierarchyImport =
+  requestedDataset === "units" && queryValue("hierarchy") === "1" && !rootImport && !hasEntityScope;
 const unitImport = Boolean(
   unitId &&
   !programmeId &&
@@ -53,7 +55,8 @@ const register =
   !hasEntityScope && Object.hasOwn(registerImports, requestedDataset)
     ? registerImports[requestedDataset]
     : undefined;
-const hasImportContext = rootImport || unitImport || programmeImport || Boolean(register);
+const hasImportContext =
+  hierarchyImport || rootImport || unitImport || programmeImport || Boolean(register);
 const requiresTarget = unitImport || programmeImport;
 const api = useEmhareApi(),
   auth = useEmhareAuth(),
@@ -79,6 +82,7 @@ const current = computed(() =>
 );
 const ready = computed(() => current.value && (!requiresTarget || target.value));
 const importTitle = computed(() => {
+  if (hierarchyImport) return "Import by parent code";
   if (rootImport) return "Import top-level academic units";
   if (unitImport && requestedDataset === "units") return "Import child units";
   if (!hasImportContext) return "Choose an import destination";
@@ -321,6 +325,11 @@ async function run(mode: "PREVIEW" | "APPLY") {
               </template>
             </p>
           </div>
+          <p v-else-if="hierarchyImport" class="text-sm text-muted">
+            Enter each parent’s academic unit code in <code>parentCode</code>. The parent can
+            already exist or appear anywhere in this file. Leave the field blank for top-level units
+            only.
+          </p>
           <p v-else-if="rootImport" class="text-sm text-muted">
             Leave <code>parentCode</code> blank for every top-level academic unit.
           </p>

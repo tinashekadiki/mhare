@@ -14,7 +14,9 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitRepo
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 class AcademicUnitDeletionServiceTest {
   @Test
   void rejectsAChildAddedDuringLockAcquisition() {
@@ -22,7 +24,14 @@ class AcademicUnitDeletionServiceTest {
     var programmes = mock(ProgrammeRepository.class);
     var modules = mock(AcademicModuleRepository.class);
     var users = mock(EmhareCurrentUserResolver.class);
-    var service = new AcademicUnitDeletionService(units, programmes, modules, users, Clock.systemUTC());
+    var service =
+        new AcademicUnitDeletionService(
+            units,
+            programmes,
+            modules,
+            users,
+            Clock.systemUTC(),
+            mock(zw.ac.uz.emhare.academicsetup.integration.AcademicUnitUsageClient.class));
     UUID root = UUID.randomUUID();
     UUID child = UUID.randomUUID();
     when(units.findCurrentBranchIds(root)).thenReturn(List.of(root), List.of(root, child));

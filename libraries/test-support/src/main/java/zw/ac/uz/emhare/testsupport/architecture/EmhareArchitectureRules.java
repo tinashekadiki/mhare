@@ -12,9 +12,11 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.SQLRestriction;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
 /** Shared architecture rules for eMhare business services. @author Tinashe K */
 public final class EmhareArchitectureRules {
@@ -66,11 +68,20 @@ public final class EmhareArchitectureRules {
               @Override
               public void check(JavaClass entityClass, ConditionEvents events) {
                 if (!entityClass.isAnnotatedWith(SQLRestriction.class)) {
+                  if (entityClass.isAnnotatedWith(Filter.class)) {
+                    Filter filter = entityClass.getAnnotationOfType(Filter.class);
+                    if (filter.condition().isEmpty()
+                        && (DeletedRecords.FILTER.equals(filter.name())
+                            || DeletedRecords.REGISTER_FILTER.equals(filter.name()))) {
+                      return;
+                    }
+                  }
                   events.add(
                       SimpleConditionEvent.violated(
                           entityClass,
                           entityClass.getFullName()
-                              + " must declare @SQLRestriction(\"deleted_at IS NULL\")"));
+                              + " must declare @SQLRestriction(\"deleted_at IS NULL\") or a"
+                              + " standard DeletedRecords filter"));
                   return;
                 }
                 String restriction = entityClass.getAnnotationOfType(SQLRestriction.class).value();

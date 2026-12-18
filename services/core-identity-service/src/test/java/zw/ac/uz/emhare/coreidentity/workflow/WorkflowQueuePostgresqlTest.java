@@ -57,6 +57,14 @@ class WorkflowQueuePostgresqlTest {
   @Autowired EntityManager entityManager;
   private static final Instant NOW = Instant.parse("2026-08-30T10:00:00Z");
 
+  @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
+    var usage = new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+  }
+
   @Test
   void emptyAssignedQueueExecutesOnPostgresql() {
     assertThat(tasks.findAccessibleQueue(UUID.randomUUID(), List.of(WorkflowTaskStatus.OPEN), NOW))
@@ -91,6 +99,7 @@ class WorkflowQueuePostgresqlTest {
     var earlier = task(workflow, role, unit, NOW);
     task(workflow, role, UUID.randomUUID(), NOW.minusSeconds(60));
     entityManager.flush();
+    assertThat(new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase).referenced(unit)).isTrue();
     assertThat(tasks.findAccessibleQueue(user.getId(), List.of(WorkflowTaskStatus.OPEN), NOW))
         .containsExactly(earlier, later, undated);
   }

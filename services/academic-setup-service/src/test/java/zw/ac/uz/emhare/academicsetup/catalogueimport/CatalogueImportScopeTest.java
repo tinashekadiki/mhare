@@ -120,6 +120,44 @@ class CatalogueImportScopeTest {
     }
   }
 
+  @Test
+  void resolvesParentsBeforeChildrenRegardlessOfFileOrderAndRejectsCycles() {
+    when(transactionManager.getTransaction(any()))
+        .thenAnswer(call -> new SimpleTransactionStatus());
+    var writer = mock(CatalogueRowWriter.class);
+    var importer = new CatalogueImportService(transactionManager, writer);
+    var dataset = CatalogueDataset.UNITS;
+    importer.process(
+        dataset,
+        "units.csv",
+        bytes(dataset, "BIO,Biology,DEPT,sci,,\nSCI,Science,FACULTY,,,"),
+        PREVIEW,
+        "");
+    assertThatThrownBy(
+            () ->
+                importer.process(
+                    dataset,
+                    "units.csv",
+                    bytes(dataset, "BIO,Biology,DEPT,SCI,,\nbio,Duplicate,DEPT,SCI,,"),
+                    PREVIEW,
+                    ""))
+        .hasMessageContaining("Row 3")
+        .hasMessageContaining("duplicate");
+    var order = inOrder(writer);
+    order.verify(writer).create(eq(dataset), argThat(row -> row.number() == 3), isNull());
+    order.verify(writer).create(eq(dataset), argThat(row -> row.number() == 2), isNull());
+    assertThatThrownBy(
+            () ->
+                importer.process(
+                    dataset,
+                    "units.csv",
+                    bytes(dataset, "BIO,Biology,DEPT,SCI,,\nSCI,Science,FACULTY,BIO,,"),
+                    PREVIEW,
+                    ""))
+        .hasMessageContaining("Row 2")
+        .hasMessageContaining("cycle");
+  }
+
   private static byte[] bytes(CatalogueDataset dataset, String row) {
     return (String.join(",", dataset.template.columns()) + "\n" + row + "\n")
         .getBytes(StandardCharsets.UTF_8);

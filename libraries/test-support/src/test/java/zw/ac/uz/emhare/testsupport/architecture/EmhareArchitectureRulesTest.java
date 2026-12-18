@@ -12,6 +12,37 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 class EmhareArchitectureRulesTest {
 
   @Test
+  void acceptsOnlyUnmodifiedRegisterFiltersForDeletedRecordViews() {
+    var rule = EmhareArchitectureRules.auditableEntitiesMustEnforceSoftDelete();
+    var importer = new ClassFileImporter();
+    assertThat(
+            rule.evaluate(importer.importClasses(Filtered.class, FilteredRegister.class))
+                .hasViolation())
+        .isFalse();
+    assertThat(rule.evaluate(importer.importClasses(Overridden.class)).hasViolation()).isTrue();
+    assertThat(rule.evaluate(importer.importClasses(OtherFilter.class)).hasViolation()).isTrue();
+  }
+
+  @Entity
+  @org.hibernate.annotations.Filter(name = zw.ac.uz.emhare.common.persistence.DeletedRecords.FILTER)
+  private static class Filtered extends AuditableEntity {}
+
+  @Entity
+  @org.hibernate.annotations.Filter(
+      name = zw.ac.uz.emhare.common.persistence.DeletedRecords.REGISTER_FILTER)
+  private static class FilteredRegister extends AuditableEntity {}
+
+  @Entity
+  @org.hibernate.annotations.Filter(
+      name = zw.ac.uz.emhare.common.persistence.DeletedRecords.FILTER,
+      condition = "true")
+  private static class Overridden extends AuditableEntity {}
+
+  @Entity
+  @org.hibernate.annotations.Filter(name = "unrelated")
+  private static class OtherFilter extends AuditableEntity {}
+
+  @Test
   void acceptsTheCanonicalSoftDeleteRestriction() {
     var importedClasses = new ClassFileImporter().importClasses(CanonicalSoftDeleteEntity.class);
 
