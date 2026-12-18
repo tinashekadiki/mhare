@@ -366,7 +366,10 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Confirmed roster" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Confirmed roster"
             v-model="selectedRosterSourceKey"
             :items="sourceItems"
             class="w-full"

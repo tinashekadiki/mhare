@@ -673,7 +673,10 @@ function incidentColour(severity: ExamIncidentSeverity) {
       ><div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Candidate or room"
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Candidate or room"
               v-model="incidentForm.studentTimetableEntryId"
               :items="incidentCandidateItems"
               class="w-full" /></UFormField

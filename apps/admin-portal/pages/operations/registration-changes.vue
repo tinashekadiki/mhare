@@ -583,13 +583,19 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4">
         <UFormField label="Confirmed registration" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Confirmed registration"
             v-model="amendmentForm.registrationId"
             :items="registrationItems"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Proposed Modules" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Proposed Modules"
             v-model="amendmentForm.curriculumModuleIds"
             :items="moduleItems"
             multiple
@@ -619,19 +625,28 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Student enrolment" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Student enrolment"
             v-model="transferForm.programmeEnrolmentId"
             :items="enrolmentItems"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Target programme" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Target programme"
             v-model="transferForm.targetProgrammeId"
             :items="programmeItems"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Target version" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Target version"
             v-model="transferForm.targetProgrammeVersionId"
             :items="versionItems"
             class="w-full" /></UFormField

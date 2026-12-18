@@ -875,7 +875,9 @@ bindWorkflow(
 
     <div v-else-if="drawerMode === 'residence-hall'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Premise" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Premise"
           v-model="residenceHallForm.premiseId"
           :items="premiseItems"
           value-key="value"
@@ -905,14 +907,18 @@ bindWorkflow(
 
     <div v-else-if="drawerMode === 'room'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Residence hall" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Residence hall"
           v-model="roomForm.residenceHallId"
           :items="residenceHallItems"
           value-key="value"
           class="w-full"
       /></UFormField>
       <UFormField label="Room type" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Room type"
           v-model="roomForm.roomTypeId"
           :items="roomTypeItems"
           value-key="value"
@@ -949,7 +955,9 @@ bindWorkflow(
         class="sm:col-span-2"
       />
       <UFormField label="Academic period" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Academic period"
           v-model="applicationPeriodForm.academicPeriodId"
           :items="academicPeriodItems"
           value-key="value"

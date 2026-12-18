@@ -982,7 +982,9 @@ bindCompactAction(
           class="sm:col-span-2"
         />
         <UFormField label="Academic year" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Academic year"
             v-model="periodForm.academicYearId"
             :items="yearItems"
             value-key="value"
@@ -990,7 +992,9 @@ bindCompactAction(
             :disabled="Boolean(periodForm.id && periodForm.status !== 'DRAFT')"
         /></UFormField>
         <UFormField label="Period type" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Period type"
             v-model="periodForm.academicPeriodTypeId"
             :items="periodTypeItems"
             value-key="value"
@@ -1070,7 +1074,9 @@ bindCompactAction(
           class="sm:col-span-2"
         />
         <UFormField label="Academic year" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Academic year"
             v-model="intakeForm.academicYearId"
             :items="yearItems"
             value-key="value"

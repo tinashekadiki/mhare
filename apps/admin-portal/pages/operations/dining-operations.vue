@@ -1128,7 +1128,9 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         description="A second authorised operator must activate the prepared assignment."
         class="sm:col-span-2"
       /><UFormField label="Confirmed student registration" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Confirmed student registration"
           v-model="assignmentForm.studentId"
           :items="studentItems"
           value-key="value"
@@ -1141,13 +1143,17 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           class="w-full"
           placeholder="COHORT-A" /></UFormField
       ><UFormField label="Dining hall" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining hall"
           v-model="assignmentForm.diningHallId"
           :items="hallItems"
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Dining plan" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining plan"
           v-model="assignmentForm.diningPlanId"
           :items="planItems"
           value-key="value"
@@ -1169,7 +1175,9 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
     </div>
     <div v-else-if="drawerMode === 'dietary'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Confirmed student registration" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Confirmed student registration"
           v-model="dietaryForm.studentId"
           :items="studentItems"
           value-key="value"
@@ -1209,13 +1217,17 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         description="The operator who plans this session cannot open it."
         class="sm:col-span-2"
       /><UFormField label="Dining hall" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining hall"
           v-model="sessionForm.diningHallId"
           :items="hallItems"
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Meal option"
           v-model="sessionForm.mealOptionId"
           :items="mealItems"
           value-key="value"
@@ -1261,13 +1273,17 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
       />
       <div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Open meal session" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Open meal session"
             v-model="attendanceForm.sessionId"
             :items="openSessionItems"
             value-key="value"
             class="w-full" /></UFormField
         ><UFormField label="Confirmed student registration" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Confirmed student registration"
             v-model="attendanceForm.studentId"
             :items="studentItems"
             value-key="value"

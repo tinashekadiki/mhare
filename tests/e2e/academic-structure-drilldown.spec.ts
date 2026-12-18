@@ -55,6 +55,8 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         roleAssignments: [],
         effectivePermissionCodes: [
           "ACADEMIC_SETUP_UNIT_UPDATE",
+          "ACADEMIC_SETUP_PROGRAMME_UPDATE",
+          "ACADEMIC_SETUP_MODULE_UPDATE",
           "ACADEMIC_SETUP_UNIT_CREATE",
           "ACADEMIC_SETUP_MODULE_CREATE",
           "ACADEMIC_SETUP_PROGRAMME_CREATE",
@@ -434,7 +436,34 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     .getByRole("button", { name: "Open Science Department 27", exact: true })
     .click();
 
+  await page.getByRole("button", { name: "Change parent", exact: true }).click();
+  const editUnit = page.getByRole("region", { name: "Edit academic unit" });
+  const newParent = editUnit.getByRole("combobox", { name: /Parent unit/ });
+  const unitType = editUnit.getByRole("combobox", { name: "Unit type" });
+  const menuSearch = page.getByRole("listbox").getByRole("combobox", { expanded: true });
+  await unitType.click();
+  await menuSearch.fill("Facul");
+  await expect(page.getByRole("option", { name: /Department/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /Faculty/ }).click();
+  await expect(newParent).toHaveCount(0);
+  await unitType.click();
+  await page.getByRole("option", { name: /Department/ }).click();
+  await newParent.click();
+  await menuSearch.fill("Other");
+  await page.getByRole("option", { name: /Other Faculty/ }).click();
+  await expect(newParent).toContainText("Other Faculty");
+  await editUnit.getByRole("button", { name: "Cancel", exact: true }).click();
   const modules = page.getByRole("region", { name: "Modules", exact: true });
+  await modules.getByRole("link", { name: "Edit Department Module" }).click();
+  const editModule = page.getByRole("region", { name: "Edit Module", exact: true });
+  const nextOwner = editModule.getByRole("combobox", { name: /Owning academic unit/ });
+  await nextOwner.click();
+  await menuSearch.fill("History");
+  await expect(page.getByRole("option", { name: /Science Department/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /History Department/ }).click();
+  await expect(nextOwner).toContainText("History Department");
+  await editModule.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("link", { name: "Back to Academic Structure" }).click();
   await expect(modules.getByText("Department Module")).toBeVisible();
   await expect(modules.getByText("Foreign Module")).toHaveCount(0);
   await expect(modules.getByRole("link", { name: "Import Modules" })).toHaveAttribute(
@@ -460,6 +489,16 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     "href",
     /dataset=programmes&unitId=department-27/,
   );
+  await programmes.getByRole("link", { name: "Edit Science Programme 01", exact: true }).click();
+  const editProgramme = page.getByRole("region", { name: "Edit programme", exact: true });
+  const programmeOwner = editProgramme.getByRole("combobox", { name: /Owning academic unit/ });
+  await programmeOwner.click();
+  await menuSearch.fill("History");
+  await expect(page.getByRole("option", { name: /Science Department/ })).toHaveCount(0);
+  await page.getByRole("option", { name: /History Department/ }).click();
+  await expect(programmeOwner).toContainText("History Department");
+  await editProgramme.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("link", { name: "Back to Academic Structure" }).click();
   await programmes.getByRole("button", { name: "Page 2", exact: true }).click();
   await programmes.getByRole("button", { name: "Open Science Programme 27", exact: true }).click();
 

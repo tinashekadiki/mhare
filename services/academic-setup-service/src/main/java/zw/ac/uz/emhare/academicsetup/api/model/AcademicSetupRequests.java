@@ -53,7 +53,13 @@ public final class AcademicSetupRequests {
       @Size(max = 50) String legacyFacultyCode,
       @Size(max = 50) String legacyDepartmentCode,
       @Min(0) long expectedVersion,
-      UUID parentId) {
+      UUID parentId,
+      UUID academicUnitTypeId) {
+    public UpdateAcademicUnit(
+        String name, String faculty, String department, long version, UUID parentId) {
+      this(name, faculty, department, version, parentId, null);
+    }
+
     public UpdateAcademicUnit(String name, String faculty, String department, long version) {
       this(name, faculty, department, version, null);
     }

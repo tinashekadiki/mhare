@@ -1764,7 +1764,9 @@ bindWorkflow(
               label="Programme study level"
               description="The student's current year and semester"
               required
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
                 v-model="discountForm.programmeStudyLevel"
                 :items="programmeStudyLevelItems"
                 class="w-full"
@@ -1810,7 +1812,10 @@ bindWorkflow(
                 class="w-full"
                 @update:model-value="changeDiscountTarget" /></UFormField
             ><UFormField v-if="discountForm.targetType === 'FEE_LINE'" label="Fee line" required
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Fee line"
                 v-model="discountForm.feeCatalogueId"
                 :items="feeLineItems"
                 class="w-full"

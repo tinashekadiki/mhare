@@ -671,7 +671,9 @@ function statusTone(status: string) {
                     class="w-full"
                 /></UFormField>
                 <UFormField label="Category"
-                  ><USelect
+                  ><USelectMenu
+                    role="combobox"
+                    aria-label="Category"
                     v-model="form.categoryId"
                     :items="categoryItems"
                     value-key="value"

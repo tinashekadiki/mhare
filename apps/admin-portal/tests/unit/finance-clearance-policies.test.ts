@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +34,7 @@ async function render() {
         UFormField: defineComponent({ template: "<label><slot/></label>" }),
         UInput: true,
         USelect: true,
+        USelectMenu: operationalStubs.USelectMenu,
         EmhareRecordDrawer: defineComponent({
           props: ["open"],
           template: "<aside v-if='open'><slot name='body'/><slot name='footer'/></aside>",
@@ -108,6 +110,13 @@ describe("Finance registration clearance policies", () => {
 
     const wrapper = await render();
 
+    const view = wrapper.vm as unknown as Record<string, any>;
+    view.openDrawer();
+    await flushPromises();
+    await wrapper.get('[aria-label="Academic period"]').setValue("period-1");
+    expect(view.form.academicPeriodId).toBe("period-1");
+    view.drawerOpen = false;
+    await flushPromises();
     expect(wrapper.text()).toContain("Institution default");
     expect(wrapper.text()).toContain("2027-S1 · Semester 1");
     expect(wrapper.text()).toContain("unknown-period");

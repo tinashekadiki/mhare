@@ -165,6 +165,27 @@ describe("Module catalogue editing", () => {
     }
   });
 
+  it("changes the owner of an active Module while preserving its code", async () => {
+    overview.value.modules = [{ ...moduleRecord, status: "ACTIVE" }];
+    overview.value.academicUnits.push({ ...owner, id: "new", code: "IT", name: "IT" });
+    const wrapper = await renderRegister();
+    await clickButton(wrapper, "Edit");
+    const selector = wrapper.get('[data-label="Owning academic unit"] select');
+    expect(selector.attributes("disabled")).toBeUndefined();
+    await selector.setValue("new");
+    expect(wrapper.get('[data-label="Module code"] input').attributes("disabled")).toBeDefined();
+    await wrapper.get("#module-form").trigger("submit");
+    expect(request).toHaveBeenCalledWith("/api/academic/modules/module-1", {
+      method: "PUT",
+      body: expect.objectContaining({
+        owningAcademicUnitId: "new",
+        code: "CSC101",
+        expectedVersion: 3,
+      }),
+    });
+    wrapper.unmount();
+  });
+
   it("prefills a Module and sends the optimistic update payload", async () => {
     const wrapper = await renderRegister();
     const viewModel = wrapper.vm as unknown as {

@@ -401,7 +401,10 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Approved exam session" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Approved exam session"
             v-model="selectedSessionId"
             :items="sessionItems"
             class="w-full"

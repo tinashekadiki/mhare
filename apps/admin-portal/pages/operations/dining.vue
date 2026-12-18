@@ -958,13 +958,17 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'service-time'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining hall"
           v-model="serviceTimeForm.diningHallId"
           :items="hallItems"
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Meal option"
           v-model="serviceTimeForm.mealOptionId"
           :items="mealItems"
           value-key="value"
@@ -1004,7 +1008,9 @@ bindWorkflow(
       ><UFormField label="Name" required class="sm:col-span-2"
         ><UInput v-model="planForm.name" class="w-full" /></UFormField
       ><UFormField label="Finance fee" hint="Optional" class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Finance fee"
           v-model="planForm.financeFeeCatalogueId"
           :items="diningFeeItems"
           value-key="value"
@@ -1020,13 +1026,17 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'plan-meal'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Draft dining plan" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Draft dining plan"
           v-model="planMealForm.diningPlanId"
           :items="draftPlanItems"
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Meal option"
           v-model="planMealForm.mealOptionId"
           :items="mealItems"
           value-key="value"
@@ -1048,7 +1058,9 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'rule'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required class="sm:col-span-2"
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining hall"
           v-model="ruleForm.diningHallId"
           :items="hallItems"
           value-key="value"
@@ -1082,13 +1094,17 @@ bindWorkflow(
     </div>
     <div v-else class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Dining hall"
           v-model="attendantForm.diningHallId"
           :items="hallItems"
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Staff member" required
-        ><USelect
+        ><USelectMenu
+          role="combobox"
+          aria-label="Staff member"
           v-model="attendantForm.staffId"
           :items="staffItems"
           value-key="value"

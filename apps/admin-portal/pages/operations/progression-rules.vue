@@ -355,7 +355,14 @@ bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefin
       <div class="space-y-4">
         <div class="grid gap-3 md:grid-cols-3">
           <UFormField label="Programme scope" class="md:col-span-3">
-            <USelect v-model="form.rosterScopeId" :items="programmeScopeItems" class="w-full" />
+            <USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Programme scope"
+              v-model="form.rosterScopeId"
+              :items="programmeScopeItems"
+              class="w-full"
+            />
           </UFormField>
           <UFormField label="Rule code"
             ><UInput v-model="form.ruleCode" class="w-full"
@@ -421,7 +428,9 @@ bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefin
                 :disabled="outcome.fallbackOutcome"
             /></UFormField>
             <UFormField label="Next year and semester"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                aria-label="Next year and semester"
                 v-model="outcome.nextProgrammePeriodNumber"
                 :items="nextStudyPeriodItems"
                 value-key="value"

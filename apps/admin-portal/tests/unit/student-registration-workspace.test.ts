@@ -163,6 +163,7 @@ async function render() {
         UButton: Button,
         EmhareGuidedActionButton: Button,
         USelect: Select,
+        USelectMenu: Select,
         UAlert: Alert,
         UEmpty: Alert,
         UBadge: SlotContainer,

@@ -105,7 +105,13 @@ async function move() {
       </h3>
       <p class="text-sm">{{ cases.map((row) => row.applicationNumber).join(", ") }}</p>
       <UFormField label="Destination intake"
-        ><USelect v-model="destination" :items="options" placeholder="Select an open intake"
+        ><USelectMenu
+          role="combobox"
+          value-key="value"
+          aria-label="Destination intake"
+          v-model="destination"
+          :items="options"
+          placeholder="Select an open intake"
       /></UFormField>
       <EmhareFormField
         v-model="reason"

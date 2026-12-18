@@ -409,14 +409,20 @@ function tone(value: string) {
     <template #body>
       <div class="space-y-4">
         <UFormField label="Intake" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Intake"
             v-model="printIntakeId"
             :items="intakeOptions"
             class="w-full"
             @update:model-value="printCount = null"
         /></UFormField>
         <UFormField label="Programme" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Programme"
             v-model="printProgrammeId"
             :items="programmeOptions"
             class="w-full"

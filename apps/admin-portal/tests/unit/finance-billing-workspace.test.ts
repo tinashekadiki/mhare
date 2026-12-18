@@ -246,6 +246,7 @@ describe("Finance billing workspace", () => {
           .findAll("option")
           .map((option) => option.attributes("value")),
       ).toEqual(["", "fee"]);
+      await setField(wrapper, "Fee definition", "fee");
       await setField(wrapper, "Quantity basis", basis);
       if (basis === "FIXED") await setField(wrapper, "Fixed quantity", "2");
       else {

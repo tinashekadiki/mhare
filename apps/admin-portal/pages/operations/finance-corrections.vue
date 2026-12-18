@@ -460,7 +460,10 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-5">
         <UFormField label="Posted invoice" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Posted invoice"
             v-model="form.invoiceId"
             :items="invoiceItems"
             class="w-full"
@@ -500,7 +503,10 @@ bindWorkflow(
               class="grid gap-3 rounded-md bg-muted/30 p-3 sm:grid-cols-[1.4fr_0.7fr_0.7fr_1.5fr_auto]"
             >
               <UFormField label="Invoice line" required
-                ><USelect
+                ><USelectMenu
+                  role="combobox"
+                  value-key="value"
+                  aria-label="Invoice line"
                   v-model="line.invoiceLineId"
                   :items="invoiceLineItems"
                   class="w-full" /></UFormField

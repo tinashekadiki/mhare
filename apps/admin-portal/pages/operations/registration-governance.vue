@@ -647,7 +647,10 @@ function formatDate(value: string) {
         <UFormField label="Window code" required><UInput v-model="windowForm.code" /></UFormField
         ><UFormField label="Window name" required><UInput v-model="windowForm.name" /></UFormField
         ><UFormField label="Academic period" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Academic period"
             v-model="windowForm.academicPeriodId"
             :items="periodItems"
             class="w-full" /></UFormField
@@ -661,17 +664,26 @@ function formatDate(value: string) {
         ><UFormField label="Closes at" required
           ><UInput v-model="windowForm.closesAt" type="datetime-local" /></UFormField
         ><UFormField label="Programme level"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Programme level"
             v-model="windowForm.programmeLevelId"
             :items="levelItems"
             class="w-full" /></UFormField
         ><UFormField label="Academic unit"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Academic unit"
             v-model="windowForm.academicUnitId"
             :items="unitItems"
             class="w-full" /></UFormField
         ><UFormField label="Programme"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Programme"
             v-model="windowForm.programmeId"
             :items="programmeItems"
             class="w-full" /></UFormField
@@ -732,13 +744,19 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Student enrolment" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Student enrolment"
             v-model="overrideForm.conversionId"
             :items="conversionItems"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Academic period" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Academic period"
             v-model="overrideForm.academicPeriodId"
             :items="periodItems"
             class="w-full" /></UFormField

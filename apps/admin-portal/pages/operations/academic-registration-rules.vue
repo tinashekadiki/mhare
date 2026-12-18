@@ -287,7 +287,10 @@ function title(value: string) {
 
         <section class="emhare-panel grid gap-3 p-4 md:grid-cols-3">
           <UFormField label="Programme">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Programme"
               v-model="selectedProgrammeId"
               :items="programmeItems"
               searchable
@@ -295,10 +298,24 @@ function title(value: string) {
             />
           </UFormField>
           <UFormField label="Curriculum version">
-            <USelect v-model="selectedVersionId" :items="versionItems" class="w-full" />
+            <USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Curriculum version"
+              v-model="selectedVersionId"
+              :items="versionItems"
+              class="w-full"
+            />
           </UFormField>
           <UFormField label="Academic period">
-            <USelect v-model="selectedAcademicPeriodId" :items="periodItems" class="w-full" />
+            <USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Academic period"
+              v-model="selectedAcademicPeriodId"
+              :items="periodItems"
+              class="w-full"
+            />
           </UFormField>
         </section>
 
@@ -430,13 +447,19 @@ function title(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Module" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Module"
             v-model="requirementForm.curriculumModuleId"
             :items="moduleItems"
             class="w-full"
         /></UFormField>
         <UFormField label="Required Module" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Required Module"
             v-model="requirementForm.requiredCurriculumModuleId"
             :items="requiredModuleItems"
             class="w-full"
@@ -481,7 +504,13 @@ function title(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Module" required
-          ><USelect v-model="offeringForm.curriculumModuleId" :items="moduleItems" class="w-full"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Module"
+            v-model="offeringForm.curriculumModuleId"
+            :items="moduleItems"
+            class="w-full"
         /></UFormField>
         <UFormField label="Capacity"
           ><UInput

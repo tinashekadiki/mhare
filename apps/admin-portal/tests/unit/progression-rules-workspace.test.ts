@@ -120,6 +120,7 @@ describe("progression rule governance", () => {
   it("creates programme-version-owned rules with ordered editable outcomes", async () => {
     wrapper = await renderOperationalPage(RulesPage);
     await clickButton(wrapper, "New rule set");
+    await setField(wrapper, "Programme scope", "scope");
     await setField(wrapper, "Rule code", " NEW-RULE ");
     await setField(wrapper, "Rule name", " New policy ");
     await setField(wrapper, "Priority", "4");

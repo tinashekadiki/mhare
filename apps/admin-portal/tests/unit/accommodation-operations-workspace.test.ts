@@ -337,6 +337,7 @@ describe("Accommodation operations workspace", () => {
     async (optional) => {
       wrapper = await mountCampusPage(AccommodationOperationsPage);
       await clickButton(wrapper, "Submit application");
+      await setField(wrapper, "Programme", "programme");
       await setField(wrapper, "Confirmed student registration", "second-registration");
       expect(wrapper.get('[data-label="Student number"] input').element).toHaveProperty(
         "value",
@@ -384,6 +385,8 @@ describe("Accommodation operations workspace", () => {
       wrapper = await mountCampusPage(AccommodationOperationsPage);
       await clickButton(wrapper, "Rates");
       await clickButton(wrapper, "Prepare rate");
+      await setField(wrapper, "Room type", "type");
+      await setField(wrapper, "Finance accommodation fee", "fee");
       await setField(wrapper, "Version", "2");
       await setField(wrapper, "Transaction amount", "2500");
       await setField(wrapper, "Effective from", "2026-09-01T08:00");

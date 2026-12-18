@@ -539,7 +539,8 @@ function localDateTimeValue(date: Date) {
                 label="Applicant category"
                 description="Uses the same choices applicants select in the application portal."
               >
-                <USelect
+                <USelectMenu
+                  role="combobox"
                   v-model="form.applicantCategoryCode"
                   :items="applicantCategoryItems"
                   value-key="value"

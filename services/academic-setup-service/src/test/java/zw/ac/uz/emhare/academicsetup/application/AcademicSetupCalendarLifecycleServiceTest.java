@@ -28,7 +28,6 @@ import zw.ac.uz.emhare.academicsetup.domain.model.AcademicYear;
 import zw.ac.uz.emhare.academicsetup.domain.model.CalendarStatus;
 import zw.ac.uz.emhare.academicsetup.domain.model.Intake;
 import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeLevelTarget;
-import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeTarget;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeLevel;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeType;
@@ -300,7 +299,8 @@ class AcademicSetupCalendarLifecycleServiceTest {
             null);
     ReflectionTestUtils.setField(module, "id", moduleId);
     when(academicModuleRepository.findById(moduleId)).thenReturn(Optional.of(module));
-    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId())).thenReturn(Optional.of(owner));
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId()))
+        .thenReturn(Optional.of(owner));
     when(academicModuleRepository.saveAndFlush(module)).thenReturn(module);
 
     var result =
@@ -323,7 +323,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
   }
 
   @Test
-  void activeModuleRejectsIdentityChanges() {
+  void activeModuleAllowsOwnerChangeButRejectsCodeChanges() {
     UUID moduleId = UUID.randomUUID();
     AcademicUnitType unitType = new AcademicUnitType("DEPARTMENT", "Department", 1, true);
     ReflectionTestUtils.setField(unitType, "id", UUID.randomUUID());
@@ -341,8 +341,29 @@ class AcademicSetupCalendarLifecycleServiceTest {
     ReflectionTestUtils.setField(module, "id", moduleId);
     module.activate(0);
     when(academicModuleRepository.findById(moduleId)).thenReturn(Optional.of(module));
-    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId())).thenReturn(Optional.of(owner));
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId()))
+        .thenReturn(Optional.of(owner));
 
+    AcademicUnit other =
+        new AcademicUnit(unitType, null, "IT", "Information Technology", null, null);
+    ReflectionTestUtils.setField(other, "id", UUID.randomUUID());
+    when(academicUnitRepository.findByIdAndDeletedAtIsNull(other.getId()))
+        .thenReturn(Optional.of(other));
+    when(academicModuleRepository.saveAndFlush(module)).thenReturn(module);
+    var moved =
+        academicSetupService.updateAcademicModule(
+            moduleId,
+            new AcademicSetupRequests.UpdateAcademicModule(
+                other.getId(),
+                "CSC101",
+                "Communication Skills",
+                "Original description",
+                new BigDecimal("10.00"),
+                1,
+                null,
+                0));
+    assertThat(moved.owningAcademicUnitId()).isEqualTo(other.getId());
+    assertThat(module.getStatus().name()).isEqualTo("ACTIVE");
     assertThatThrownBy(
             () ->
                 academicSetupService.updateAcademicModule(
@@ -357,7 +378,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
                         null,
                         0)))
         .isInstanceOf(IllegalStateException.class)
-        .hasMessage("An active Module's code and owning academic unit cannot be changed.");
+        .hasMessage("Module code cannot change after activation.");
   }
 
   @Test

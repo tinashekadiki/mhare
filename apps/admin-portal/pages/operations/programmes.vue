@@ -860,29 +860,33 @@ bindCompactAction(
           color="info"
           variant="soft"
           icon="i-lucide-lock-keyhole"
-          title="Operational identity locked"
-          description="Owning academic unit and programme code cannot change after the programme leaves draft."
+          title="Programme code locked"
+          description="You can change the owning academic unit. The programme code stays the same after activation."
           class="sm:col-span-2"
         />
         <UFormField label="Owning academic unit" required class="sm:col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Owning academic unit"
             v-model="programmeForm.owningAcademicUnitId"
             :items="leafUnits"
             value-key="value"
             class="w-full"
-            :disabled="
-              Boolean(programmeForm.id ? programmeForm.status !== 'DRAFT' : requestedUnitId)
-            "
+            :disabled="Boolean(!programmeForm.id && requestedUnitId)"
         /></UFormField>
         <UFormField label="Programme type" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Programme type"
             v-model="programmeForm.programmeTypeId"
             :items="programmeTypeItems"
             value-key="value"
             class="w-full"
         /></UFormField>
         <UFormField label="Programme level" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Programme level"
             v-model="programmeForm.programmeLevelId"
             :items="programmeLevelItems"
             value-key="value"

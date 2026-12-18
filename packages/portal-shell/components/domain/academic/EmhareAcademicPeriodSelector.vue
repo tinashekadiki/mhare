@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import type { EmhareAcademicPeriod } from '../../../types/emhare-ui'
+import type { EmhareAcademicPeriod } from "../../../types/emhare-ui";
 
 defineProps<{
-  modelValue?: string
-  periods: EmhareAcademicPeriod[]
-  label?: string
-}>()
+  modelValue?: string;
+  periods: EmhareAcademicPeriod[];
+  label?: string;
+}>();
 
 defineEmits<{
-  'update:modelValue': [value: string]
-}>()
+  "update:modelValue": [value: string];
+}>();
 </script>
 
 <template>
   <UFormField :label="label ?? 'Academic period'">
-    <USelect
+    <USelectMenu
+      role="combobox"
+      :aria-label="label ?? 'Academic period'"
       :model-value="modelValue"
       :items="periods"
       value-key="id"
@@ -24,4 +26,3 @@ defineEmits<{
     />
   </UFormField>
 </template>
-

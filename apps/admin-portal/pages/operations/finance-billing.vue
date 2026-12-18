@@ -621,7 +621,13 @@ bindWorkflow(
         <UFormField label="Source event type" required
           ><UInput v-model="policyForm.sourceEventType" class="w-full" /></UFormField
         ><UFormField label="Fee definition" required
-          ><USelect v-model="policyForm.feeCatalogueId" :items="catalogueItems" class="w-full"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Fee definition"
+            v-model="policyForm.feeCatalogueId"
+            :items="catalogueItems"
+            class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-3">
           <UFormField label="Line basis" required

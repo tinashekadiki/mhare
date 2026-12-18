@@ -76,10 +76,14 @@ test("an intake officer reviews and moves selected cases, with a separate outcom
       .check({ timeout: 30000 });
   await page.getByRole("button", { name: "Move to another intake" }).click();
   await page.getByRole("combobox", { name: "Destination intake" }).click();
+  const intakeSearch = page.getByRole("listbox").getByRole("combobox", { expanded: true });
+  await intakeSearch.fill("Aug");
   await page.getByRole("option", { name: "August intake" }).click();
-  await page
-    .getByLabel("Authority and reason for the move")
-    .fill("Approved intake movement instruction");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  const reason = page.getByLabel("Authority and reason for the move");
+  await reason.click();
+  await reason.fill("Approved intake movement instruction");
+  await expect(reason).toHaveValue("Approved intake movement instruction");
   await page.getByRole("button", { name: "Review move" }).click();
   await page.getByRole("button", { name: "Move applications", exact: true }).click();
   await expect(page.getByText(/A01 · Moved/)).toBeVisible();

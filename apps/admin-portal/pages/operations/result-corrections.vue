@@ -478,7 +478,10 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
           :description="`${selectedPublishedResult.studentNumber} · ${selectedPublishedResult.moduleCode} · v${selectedPublishedResult.publicationVersion} remains permanent.`"
         />
         <UFormField label="Approved replacement result batch" required>
-          <USelect
+          <USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Approved replacement result batch"
             v-model="requestForm.replacementModuleResultId"
             :items="correctionSourceItems"
             class="w-full"

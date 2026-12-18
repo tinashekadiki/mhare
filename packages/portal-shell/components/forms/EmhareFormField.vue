@@ -186,21 +186,9 @@ function update(value: unknown) {
       @update:model-value="update"
     />
 
-    <USelect
-      v-else-if="type === 'select'"
-      :model-value="singleSelectModel"
-      :aria-label="label"
-      :items="fieldOptions"
-      value-key="value"
-      label-key="label"
-      :placeholder="selectPlaceholder"
-      :disabled="disabled"
-      class="w-full"
-      @update:model-value="update"
-    />
-
     <USelectMenu
-      v-else-if="type === 'searchable-select'"
+      v-else-if="type === 'select' || type === 'searchable-select'"
+      :role="type === 'select' ? 'combobox' : undefined"
       :model-value="singleSelectModel"
       :aria-label="label"
       :items="fieldOptions"

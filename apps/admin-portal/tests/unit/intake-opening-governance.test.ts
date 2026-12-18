@@ -11,11 +11,15 @@ import {
   setField,
 } from "../../../../tests/unit/support/operational-page";
 
-const MultiSelect = defineComponent({
-  props: ["modelValue", "items", "disabled"],
+const SelectMenu = defineComponent({
+  props: { modelValue: null, items: Array, disabled: Boolean, multiple: Boolean },
   emits: ["update:modelValue"],
   methods: {
     changed(event: Event) {
+      if (!this.multiple) {
+        this.$emit("update:modelValue", (event.target as HTMLSelectElement).value);
+        return;
+      }
       this.$emit(
         "update:modelValue",
         Array.from((event.target as HTMLSelectElement).selectedOptions, (option) => option.value),
@@ -23,7 +27,7 @@ const MultiSelect = defineComponent({
     },
   },
   template:
-    '<select multiple :disabled="disabled" :value="modelValue" @change="changed"><option v-for="item in items" :key="item.value" :value="item.value">{{item.label}}</option></select>',
+    '<select :multiple="multiple" :disabled="disabled" :value="modelValue" @change="changed"><option v-if="!multiple" value="">Choose</option><option v-for="item in items" :key="item.value" :value="item.value">{{item.label}}</option></select>',
 });
 const GuidedAction = defineComponent({
   props: ["label", "guidanceInstructions", "guidanceActionLabel"],
@@ -34,7 +38,7 @@ const GuidedAction = defineComponent({
 const stubs = {
   ...campusStubs,
   EmhareProgrammePicker,
-  USelectMenu: MultiSelect,
+  USelectMenu: SelectMenu,
   EmhareGuidedActionButton: GuidedAction,
   UDashboardToolbar: defineComponent({
     template: '<nav><slot name="left"/><slot name="right"/></nav>',

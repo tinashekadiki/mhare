@@ -542,7 +542,9 @@ bindWorkflow(
       <form id="student-registration-form" class="space-y-4" @submit.prevent="startRegistration">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Active student enrolment" required class="sm:col-span-2"
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              aria-label="Active student enrolment"
               v-model="registrationForm.conversionId"
               :items="candidateItems"
               value-key="value"
@@ -550,14 +552,18 @@ bindWorkflow(
               class="w-full"
           /></UFormField>
           <UFormField label="Open academic period" required
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              aria-label="Open academic period"
               v-model="registrationForm.academicPeriodId"
               :items="openPeriodItems"
               value-key="value"
               class="w-full"
           /></UFormField>
           <UFormField label="Year of study" required
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              aria-label="Year of study"
               v-model="registrationForm.yearOfStudy"
               :items="yearOfStudyOptions"
               value-key="value"

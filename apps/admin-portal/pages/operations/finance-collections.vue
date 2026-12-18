@@ -944,7 +944,10 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Student finance account"
             v-model="paymentForm.studentFinanceAccountId"
             :items="accountItems"
             class="w-full"
@@ -1015,7 +1018,10 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Student finance account"
             v-model="suspenseForm.studentFinanceAccountId"
             :items="accountItems"
             class="w-full" /></UFormField
@@ -1047,7 +1053,10 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Matching posted invoice" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Matching posted invoice"
             v-model="allocationForm.invoiceId"
             :items="invoiceItems"
             class="w-full" /></UFormField

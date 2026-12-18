@@ -759,7 +759,9 @@ function formatDate(value: string) {
                     required
                     class="md:col-span-2"
                   >
-                    <USelect
+                    <USelectMenu
+                      role="combobox"
+                      aria-label="Academic year"
                       v-model="intakeForm.academicYearId"
                       :items="yearItems"
                       value-key="value"

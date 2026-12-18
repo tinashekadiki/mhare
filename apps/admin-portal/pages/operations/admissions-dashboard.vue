@@ -319,7 +319,9 @@ function generatedAtLabel(value: string | undefined) {
           class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
         >
           <UFormField label="Intake">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Intake"
               v-model="filters.intakeId"
               data-testid="admissions-dashboard-intake-filter"
               :items="options(report?.filterOptions.intakes, 'All intakes')"
@@ -328,7 +330,9 @@ function generatedAtLabel(value: string | undefined) {
             />
           </UFormField>
           <UFormField label="Application route">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Application route"
               v-model="filters.applicationTypeId"
               :items="options(report?.filterOptions.applicationTypes, 'All routes')"
               value-key="value"
@@ -345,7 +349,9 @@ function generatedAtLabel(value: string | undefined) {
             />
           </UFormField>
           <UFormField label="Applicant category">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Applicant category"
               v-model="filters.categoryCode"
               :items="options(report?.filterOptions.categories, 'All categories')"
               value-key="value"
@@ -353,7 +359,9 @@ function generatedAtLabel(value: string | undefined) {
             />
           </UFormField>
           <UFormField label="Gender">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Gender"
               v-model="filters.genderCode"
               :items="options(report?.filterOptions.genders, 'All genders')"
               value-key="value"

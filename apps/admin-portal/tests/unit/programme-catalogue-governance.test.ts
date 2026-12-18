@@ -350,6 +350,12 @@ describe("programme catalogue lifecycle and controlled references", () => {
   it.each(["DRAFT", "ACTIVE"])(
     "edits %s programmes with appropriate identity locks and version evidence",
     async (status) => {
+      overview.value!.academicUnits.push({
+        ...overview.value!.academicUnits[1]!,
+        id: "maths",
+        name: "Mathematics",
+        code: "MATH",
+      });
       overview.value!.programmes[0]!.status = status;
       overview.value!.programmes[0]!.legacyProgrammeCode = "LEGACY";
       await render();
@@ -357,11 +363,13 @@ describe("programme catalogue lifecycle and controlled references", () => {
       expect(field("Minimum duration (years)").get("input").element.value).toBe("4");
       expect(field("Maximum duration (years)").get("input").element.value).toBe("6");
       expect(field("Legacy programme code").get("input").element.value).toBe("LEGACY");
-      for (const label of ["Programme code", "Owning academic unit"])
-        expect(field(label).get("input,select").attributes("disabled") !== undefined).toBe(
-          status !== "DRAFT",
-        );
-      if (status === "ACTIVE") expect(wrapper.text()).toContain("Operational identity locked");
+      expect(field("Programme code").get("input").attributes("disabled") !== undefined).toBe(
+        status !== "DRAFT",
+      );
+      const owner = field("Owning academic unit").get("select");
+      expect(owner.attributes("disabled")).toBeUndefined();
+      await owner.setValue("maths");
+      if (status === "ACTIVE") expect(wrapper.text()).toContain("Programme code locked");
       await setField(wrapper, "Programme name", "Revised Computing");
       await setField(wrapper, "Change reason", "Committee-approved correction");
       await submit();
@@ -370,6 +378,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
         body: expect.objectContaining({
           code: "BSC",
           name: "Revised Computing",
+          owningAcademicUnitId: "maths",
           changeReason: "Committee-approved correction",
           expectedVersion: 7,
           minimumDurationPeriods: 8,

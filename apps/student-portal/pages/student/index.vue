@@ -1353,7 +1353,9 @@ function formatDate(value?: string | null) {
 
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Programme enrolment" required class="sm:col-span-2">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Programme enrolment"
               v-model="registrationForm.programmeEnrolmentId"
               :items="programmeEnrolmentItems"
               value-key="value"
@@ -1361,7 +1363,9 @@ function formatDate(value?: string | null) {
             />
           </UFormField>
           <UFormField label="Academic period" required class="sm:col-span-2">
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Academic period"
               v-model="registrationForm.academicPeriodId"
               :items="academicPeriodItems"
               value-key="value"
@@ -1369,7 +1373,9 @@ function formatDate(value?: string | null) {
             />
           </UFormField>
           <UFormField label="Year of study" required>
-            <USelect
+            <USelectMenu
+              role="combobox"
+              aria-label="Year of study"
               v-model="registrationForm.yearOfStudy"
               :items="yearOfStudyOptions"
               value-key="value"

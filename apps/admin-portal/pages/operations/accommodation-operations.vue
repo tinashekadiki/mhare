@@ -1033,16 +1033,31 @@ function tone(status: string) {
       <div v-if="drawerMode === 'rate'" class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Application period" required
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Application period"
               v-model="rateForm.applicationPeriodId"
               :items="periodItems"
               class="w-full" /></UFormField
           ><UFormField label="Room type" required
-            ><USelect v-model="rateForm.roomTypeId" :items="roomTypeItems" class="w-full"
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Room type"
+              v-model="rateForm.roomTypeId"
+              :items="roomTypeItems"
+              class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Finance accommodation fee" required
-          ><USelect v-model="rateForm.financeFeeCatalogueId" :items="feeItems" class="w-full"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Finance accommodation fee"
+            v-model="rateForm.financeFeeCatalogueId"
+            :items="feeItems"
+            class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-3">
           <UFormField label="Version" required
@@ -1107,7 +1122,10 @@ function tone(status: string) {
       </div>
       <div v-if="drawerMode === 'application'" class="space-y-4">
         <UFormField label="Open application period" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Open application period"
             v-model="applicationForm.applicationPeriodId"
             :items="periodItems"
             class="w-full"
@@ -1146,7 +1164,13 @@ function tone(status: string) {
           /></UFormField>
         </div>
         <UFormField label="Programme" required
-          ><USelect v-model="applicationForm.programmeId" :items="programmeItems" class="w-full"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Programme"
+            v-model="applicationForm.programmeId"
+            :items="programmeItems"
+            class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Year of study" :description="selectedApplicationStudyStage" required
@@ -1162,7 +1186,10 @@ function tone(status: string) {
               :items="['PAID', 'WAIVED', 'PART_PAID', 'UNPAID', 'UNKNOWN']"
               class="w-full" /></UFormField
           ><UFormField label="Preferred room type"
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Preferred room type"
               v-model="applicationForm.preferredRoomTypeId"
               :items="roomTypeItems"
               class="w-full" /></UFormField
@@ -1214,19 +1241,28 @@ function tone(status: string) {
           title="Maker-checker proposal"
           description="Only a Sysadmin may approve their own proposed allocation. PostgreSQL locks the room while validating overlapping capacity."
         /><UFormField label="Eligible or waitlisted application" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Eligible or waitlisted application"
             v-model="allocationForm.applicationId"
             :items="eligibleApplicationItems"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Available room" required
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Available room"
               v-model="allocationForm.roomId"
               :items="roomItems"
               class="w-full" /></UFormField
           ><UFormField label="Active rated price" required
-            ><USelect
+            ><USelectMenu
+              role="combobox"
+              value-key="value"
+              aria-label="Active rated price"
               v-model="allocationForm.accommodationRateId"
               :items="activeRateItems"
               class="w-full" /></UFormField

@@ -80,6 +80,10 @@ describe("Academic Structure drill-down", () => {
     expect(wrapper.text()).not.toContain("History Department");
 
     await wrapper.get('button[aria-label="Open Computing Department"]').trigger("click");
+    await clickButton(wrapper, "Change parent");
+    expect(wrapper.vm).toMatchObject({
+      academicUnitForm: { id: "computing", parentId: "science" },
+    });
     expect(wrapper.text()).toContain("Bachelor of Computing");
     expect(wrapper.text()).not.toContain("Bachelor of Mathematics");
     expect(wrapper.text()).not.toContain("Bachelor of History");

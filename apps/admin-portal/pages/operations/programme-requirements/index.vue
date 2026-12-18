@@ -527,7 +527,9 @@ function formatDate(value: string | null) {
                   />
                 </UFormField>
                 <UFormField label="Application type" required>
-                  <USelect
+                  <USelectMenu
+                    role="combobox"
+                    aria-label="Application type"
                     v-model="requirementForm.applicationTypeId"
                     :items="applicationTypeItems"
                     value-key="value"
@@ -543,7 +545,9 @@ function formatDate(value: string | null) {
                     label="Apply requirement to all intakes"
                     aria-label="Apply requirement to all intakes"
                   />
-                  <USelect
+                  <USelectMenu
+                    role="combobox"
+                    aria-label="Intake scope"
                     v-if="!requirementForm.allIntakes"
                     v-model="requirementForm.intakeId"
                     :items="intakeItems"
@@ -560,7 +564,9 @@ function formatDate(value: string | null) {
                   label="Reuse approved unit criteria"
                   description="Copy an approved version, then adjust the programme rules below."
                 >
-                  <USelect
+                  <USelectMenu
+                    role="combobox"
+                    aria-label="Reuse approved unit criteria"
                     :model-value="requirementForm.criteriaSourceId || undefined"
                     :items="sourceVersions"
                     value-key="value"

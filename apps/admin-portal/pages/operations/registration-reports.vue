@@ -233,16 +233,40 @@ function statusTone(status: string) {
               ><USelect v-model="filters.reportType" class="w-full" :items="reportTypeItems"
             /></UFormField>
             <UFormField label="Academic period"
-              ><USelect v-model="filters.academicPeriodId" class="w-full" :items="periodItems"
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Academic period"
+                v-model="filters.academicPeriodId"
+                class="w-full"
+                :items="periodItems"
             /></UFormField>
             <UFormField label="Programme"
-              ><USelect v-model="filters.programmeId" class="w-full" :items="programmeItems"
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Programme"
+                v-model="filters.programmeId"
+                class="w-full"
+                :items="programmeItems"
             /></UFormField>
             <UFormField label="Academic unit"
-              ><USelect v-model="filters.academicUnitId" class="w-full" :items="unitItems"
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Academic unit"
+                v-model="filters.academicUnitId"
+                class="w-full"
+                :items="unitItems"
             /></UFormField>
             <UFormField v-if="filters.reportType === 'CLASS_LIST'" label="Module"
-              ><USelect v-model="filters.moduleId" class="w-full" :items="moduleItems"
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Module"
+                v-model="filters.moduleId"
+                class="w-full"
+                :items="moduleItems"
             /></UFormField>
           </div>
           <div

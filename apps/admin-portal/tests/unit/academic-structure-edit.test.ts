@@ -48,6 +48,28 @@ describe("Academic structure hierarchy-level editing", () => {
     }));
   });
 
+  it("changes a department to a root type without submitting its former parent", async () => {
+    const page = (await import("../../pages/operations/academic-structure.vue")).default;
+    const wrapper = shallowMount(page);
+    const view = wrapper.vm as any;
+    view.editAcademicUnit({
+      id: "maths",
+      name: "Maths",
+      parentId: "science",
+      academicUnitTypeId: "dept",
+      version: 7,
+    });
+    view.changeUnitType(unitType.id);
+    expect(view.academicUnitForm.parentId).toBe("");
+    await view.saveAcademicUnit();
+    expect(request).toHaveBeenCalledWith("/api/academic/units/maths", {
+      method: "PUT",
+      body: expect.objectContaining({ academicUnitTypeId: unitType.id, expectedVersion: 7 }),
+    });
+    expect(request.mock.calls[0]?.[1]).not.toHaveProperty("body.parentId");
+    wrapper.unmount();
+  });
+
   it("offers only eligible parents and omits actions for create-only staff", async () => {
     const faculty = {
       id: "science",

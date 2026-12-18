@@ -300,13 +300,19 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Completed calculation"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Completed calculation"
             v-model="form.calculationRunId"
             :items="calculationItems"
             class="w-full"
             placeholder="Select calculation run" /></UFormField
         ><UFormField label="Approved grading scheme"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Approved grading scheme"
             v-model="form.gradingSchemeId"
             :items="gradingItems"
             class="w-full"

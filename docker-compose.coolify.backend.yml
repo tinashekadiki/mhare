@@ -37,7 +37,6 @@ services:
     environment:
       <<: *service-environment
       SERVER_PORT: "8082"
-      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/events-test
       ACADEMIC_SETUP_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_academic_setup
 
   accommodation-service:

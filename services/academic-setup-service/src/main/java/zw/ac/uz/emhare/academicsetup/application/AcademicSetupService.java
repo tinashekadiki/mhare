@@ -257,7 +257,7 @@ public class AcademicSetupService {
                             "Choose an active parent or restore the parent first."));
     if (parent == null && unitType.getLevelOrder() != 1) {
       throw new IllegalArgumentException(
-          "Only a level-one academic unit can be created without a parent.");
+          "Choose a parent for this academic unit. Only a level-one unit can have no parent.");
     }
     if (parent != null) requireActive(parent.getStatus(), "Parent unit");
     if (parent != null
@@ -276,12 +276,33 @@ public class AcademicSetupService {
 
   private AcademicUnitSummary updateUnitDetails(
       AcademicUnit academicUnit, UpdateAcademicUnit command) {
-    // Older clients omit parentId when editing descriptive fields.
+    AcademicUnitType type = academicUnit.getAcademicUnitType();
+    UUID id = academicUnit.getId();
+    if (id.equals(command.parentId())) {
+      throw new IllegalArgumentException("An academic unit cannot be its own parent.");
+    }
+    boolean changingType =
+        command.academicUnitTypeId() != null && !command.academicUnitTypeId().equals(type.getId());
+    if (changingType) {
+      type = requireAcademicUnitType(command.academicUnitTypeId());
+      if (academicUnitRepository.existsByParentId(id)) {
+        throw new IllegalStateException(
+            "Move the child units before changing this unit's hierarchy level.");
+      }
+      if (!type.isLeafAllowed()
+          && (programmeRepository.existsByOwningAcademicUnitId(id)
+              || academicModuleRepository.existsByOwningAcademicUnitId(id))) {
+        throw new IllegalStateException(
+            "Move the programmes and Modules first. The selected unit type cannot own them.");
+      }
+    }
+    // Older clients omit parentId on descriptive edits. A new root type clears the old parent.
     AcademicUnit parent =
-        command.parentId() == null
-            ? academicUnit.getParent()
-            : validateParent(academicUnit.getAcademicUnitType(), command.parentId());
+        changingType || command.parentId() != null
+            ? validateParent(type, command.parentId())
+            : academicUnit.getParent();
     academicUnit.updateDetails(
+        type,
         parent,
         command.name(),
         command.legacyFacultyCode(),

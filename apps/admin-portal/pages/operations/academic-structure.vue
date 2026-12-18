@@ -43,6 +43,7 @@ const unitTypeForm = reactive({
   leafAllowed: false,
   expectedVersion: 0,
 });
+const originalUnitTypeId = ref("");
 const academicUnitForm = reactive({
   deleted: false,
   id: null as string | null,
@@ -129,7 +130,9 @@ const parentItems = computed(() => {
     ...modules.value.map((item) => item.owningAcademicUnitId),
   ]);
   const eligibleParents = academicUnits.value
-    .filter((unit) => unit.status === "ACTIVE" && !owners.has(unit.id))
+    .filter(
+      (unit) => unit.id !== academicUnitForm.id && unit.status === "ACTIVE" && !owners.has(unit.id),
+    )
     .filter(
       (unit) =>
         unitTypes.value.find((type) => type.id === unit.academicUnitTypeId)?.levelOrder ===
@@ -269,12 +272,10 @@ function openAcademicUnitCreation() {
   academicUnitModalOpen.value = true;
 }
 
-watch(
-  () => academicUnitForm.academicUnitTypeId,
-  () => {
-    if (!creationParentId.value && !academicUnitForm.id) academicUnitForm.parentId = "";
-  },
-);
+function changeUnitType(typeId: string) {
+  academicUnitForm.academicUnitTypeId = typeId;
+  academicUnitForm.parentId = "";
+}
 
 function createUnitType() {
   Object.assign(unitTypeForm, {
@@ -342,6 +343,7 @@ async function saveUnitType() {
 
 function editAcademicUnit(academicUnit: AcademicUnitSummary & { deleted?: boolean }) {
   creationParentId.value = null;
+  originalUnitTypeId.value = academicUnit.academicUnitTypeId;
   Object.assign(academicUnitForm, {
     deleted: academicUnit.deleted === true,
     id: academicUnit.id,
@@ -368,6 +370,9 @@ async function saveAcademicUnit() {
         method: editing ? "PUT" : "POST",
         body: editing
           ? {
+              ...(academicUnitForm.academicUnitTypeId !== originalUnitTypeId.value && {
+                academicUnitTypeId: academicUnitForm.academicUnitTypeId,
+              }),
               ...(academicUnitForm.parentId &&
                 !deletedParent.value && { parentId: academicUnitForm.parentId }),
               name: academicUnitForm.name,
@@ -613,6 +618,19 @@ bindCompactAction(
                 openedProgramme.name
               }}</span>
             </template>
+            <UButton
+              v-if="
+                !openedProgramme &&
+                openedUnit.parentId &&
+                hasPermission('ACADEMIC_SETUP_UNIT_UPDATE')
+              "
+              label="Change parent"
+              icon="i-lucide-network"
+              color="neutral"
+              variant="outline"
+              class="ml-auto"
+              @click="editAcademicUnit(openedUnit)"
+            />
           </nav>
 
           <EmhareProgrammeCurriculumVersions
@@ -678,6 +696,18 @@ bindCompactAction(
                     variant="ghost"
                     @click="openedProgrammeId = row.original.id"
                   />
+                  <UButton
+                    v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_UPDATE')"
+                    label="Edit"
+                    :aria-label="`Edit ${row.original.name}`"
+                    icon="i-lucide-pencil"
+                    color="neutral"
+                    variant="ghost"
+                    :to="{
+                      path: '/operations/programmes',
+                      query: { unitId: openedUnit.id, edit: row.original.id },
+                    }"
+                  />
                 </template>
                 <template #empty
                   ><div class="py-10 text-center text-sm text-muted">
@@ -736,10 +766,10 @@ bindCompactAction(
               </template>
               <template #actions-cell="{ row }">
                 <UButton
-                  label="Open"
                   v-if="hasPermission('ACADEMIC_SETUP_MODULE_UPDATE')"
-                  :aria-label="`Open ${row.original.name}`"
-                  icon="i-lucide-arrow-right"
+                  label="Edit"
+                  :aria-label="`Edit ${row.original.name}`"
+                  icon="i-lucide-pencil"
                   variant="ghost"
                   :to="{
                     path: '/operations/modules',
@@ -1058,7 +1088,7 @@ bindCompactAction(
       academicUnitForm.id
         ? academicUnitForm.deleted
           ? 'Saving changes keeps this unit deleted. Choose an active parent before restoring it.'
-          : 'Update the unit details or move it under another parent at the same level.'
+          : 'Choose a unit type and its parent. Top-level units have no parent.'
         : 'Place the unit at a valid point in the governed hierarchy.'
     "
   >
@@ -1069,15 +1099,20 @@ bindCompactAction(
         @submit.prevent="saveAcademicUnit"
       >
         <UFormField label="Unit type" required
-          ><USelect
-            v-model="academicUnitForm.academicUnitTypeId"
+          ><USelectMenu
+            role="combobox"
+            aria-label="Unit type"
+            :model-value="academicUnitForm.academicUnitTypeId"
+            @update:model-value="changeUnitType"
             :items="unitTypeItems"
             value-key="value"
             class="w-full"
-            :disabled="Boolean(academicUnitForm.id || creationParentId)"
+            :disabled="Boolean(creationParentId)"
         /></UFormField>
         <UFormField v-if="(selectedUnitType?.levelOrder ?? 1) > 1" label="Parent unit" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Parent unit"
             v-model="academicUnitForm.parentId"
             :items="parentItems"
             value-key="value"

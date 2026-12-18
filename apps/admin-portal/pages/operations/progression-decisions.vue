@@ -270,7 +270,10 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
         <UCard :ui="{ body: 'p-4' }">
           <div class="grid gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
             <UFormField label="Complete published result set">
-              <USelect
+              <USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Complete published result set"
                 v-model="selectedRosterId"
                 :items="rosterItems"
                 class="w-full"
@@ -278,7 +281,10 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
               />
             </UFormField>
             <UFormField label="Applicable approved rule">
-              <USelect
+              <USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Applicable approved rule"
                 v-model="selectedRuleSetId"
                 :items="ruleItems"
                 class="w-full"

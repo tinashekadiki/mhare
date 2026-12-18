@@ -683,7 +683,10 @@ bindWorkflow(
     ><template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Venue type" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Venue type"
             v-model="venueForm.venueTypeId"
             :items="venueTypeItems"
             class="w-full" /></UFormField
@@ -717,7 +720,13 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Open academic period" required
-          ><USelect v-model="sessionForm.academicPeriodId" :items="periodItems" class="w-full"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Open academic period"
+            v-model="sessionForm.academicPeriodId"
+            :items="periodItems"
+            class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Code" required><UInput v-model="sessionForm.code" /></UFormField
@@ -784,12 +793,18 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Academic period" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Academic period"
             v-model="requirementForm.academicPeriodId"
             :items="periodItems"
             class="w-full" /></UFormField
         ><UFormField label="Module" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Module"
             v-model="requirementForm.moduleId"
             :items="moduleItems"
             searchable
@@ -811,7 +826,10 @@ bindWorkflow(
           /></UFormField>
         </div>
         <UFormField label="Required venue type"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Required venue type"
             v-model="requirementForm.requiredVenueTypeId"
             :items="venueTypeItems"
             class="w-full" /></UFormField

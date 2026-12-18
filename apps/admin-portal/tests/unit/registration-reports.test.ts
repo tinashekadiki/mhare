@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,8 @@ async function render() {
           template: "<button @click='$emit(`click`)'>{{label}}</button>",
         }),
         UFormField: defineComponent({ template: "<label><slot/></label>" }),
-        USelect: true,
+        USelect: operationalStubs.USelect,
+        USelectMenu: operationalStubs.USelectMenu,
       },
     },
   });
@@ -136,6 +138,19 @@ describe("registration reports workspace", () => {
 
     const wrapper = await render();
 
+    await wrapper.get("select").setValue("CLASS_LIST");
+    await wrapper.get('[aria-label="Academic period"]').setValue("period-1");
+    await wrapper.get('[aria-label="Programme"]').setValue("programme-1");
+    await wrapper.get('[aria-label="Academic unit"]').setValue("unit-1");
+    await wrapper.get('[aria-label="Module"]').setValue("module-1");
+    expect(wrapper.vm).toMatchObject({
+      filters: {
+        academicPeriodId: "period-1",
+        programmeId: "programme-1",
+        academicUnitId: "unit-1",
+        moduleId: "module-1",
+      },
+    });
     expect(wrapper.text()).toContain("Ada Lovelace");
     expect(wrapper.text()).toContain("—");
     expect(wrapper.text()).toContain("Rendering failed.");

@@ -24,6 +24,7 @@ services:
         EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-missing-coolify-commit}
     environment:
       SERVER_PORT: "8082"
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/events-test
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-academic-setup-service
     networks:
       default:

@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { mount, flushPromises } from "@vue/test-utils";
 import { ref, computed, onMounted } from "vue";
 import { expect, vi, beforeEach, it } from "vitest";
@@ -24,11 +25,8 @@ const global = {
       emits: ["update:modelValue"],
       template: `<textarea :value="modelValue" @input="$emit('update:modelValue',$event.target.value)"></textarea>`,
     },
-    USelect: {
-      props: ["modelValue", "items"],
-      emits: ["update:modelValue"],
-      template: `<select :value="modelValue" @change="$emit('update:modelValue',$event.target.value)"><option v-for="item in items" :value="item.value">{{item.label}}</option></select>`,
-    },
+    USelect: operationalStubs.USelect,
+    USelectMenu: operationalStubs.USelectMenu,
   },
 };
 const evidence = "Original signed instruction and case record";

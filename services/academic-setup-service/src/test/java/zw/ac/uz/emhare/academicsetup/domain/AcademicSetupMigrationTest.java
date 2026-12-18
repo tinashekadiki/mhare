@@ -176,26 +176,23 @@ class AcademicSetupMigrationTest {
   }
 
   @Test
-  void databaseProtectsActiveProgrammeIdentityDuringCorrection() throws SQLException {
+  void databaseAllowsActiveOwnerTransfersButProtectsProgrammeCode() throws SQLException {
     UUID leafTypeId = insertAcademicUnitType("FACULTY_PROG", 1, true);
     UUID ownerId = insertAcademicUnit(leafTypeId, null, "FACULTY_A");
     UUID otherOwnerId = insertAcademicUnit(leafTypeId, null, "FACULTY_B");
     UUID programmeId = insertProgramme(ownerId);
     execute("UPDATE programmes SET status = 'ACTIVE', version = 1 WHERE id = ?", programmeId);
 
+    UUID moduleId = insertAcademicModule(ownerId);
+    execute(
+        "UPDATE programmes SET owning_academic_unit_id = ?, change_reason = 'Department transfer' WHERE id = ?",
+        otherOwnerId,
+        programmeId);
+    execute("UPDATE modules SET owning_academic_unit_id = ? WHERE id = ?", otherOwnerId, moduleId);
     SQLException exception =
         assertThrows(
             SQLException.class,
-            () ->
-                execute(
-                    """
-                UPDATE programmes
-                SET owning_academic_unit_id = ?, change_reason = 'Attempted identity correction.', updated_at = now()
-                WHERE id = ?
-                """,
-                    otherOwnerId,
-                    programmeId));
-
+            () -> execute("UPDATE programmes SET code = 'NEW' WHERE id = ?", programmeId));
     assertEquals("23514", exception.getSQLState());
   }
 

@@ -37,6 +37,16 @@ class ReleaseBoundaries(unittest.TestCase):
                 self.assertIsNotNone(groups)
                 self.assertEqual(expected, set(groups.group(1).strip().split(",")))
 
+    def test_duration_repair_is_only_enabled_for_the_live_test_academic_service(self):
+        services = render("college")["services"]
+        self.assertEqual(
+            {"academic-setup-service": "classpath:db/migration,classpath:db/events-test"},
+            {name: service["environment"]["SPRING_FLYWAY_LOCATIONS"]
+             for name, service in services.items() if "SPRING_FLYWAY_LOCATIONS" in service["environment"]},
+        )
+        for filename in ("docker-compose.coolify.backend.yml", "docker-compose.services.yml", "docker-compose.coolify.yml"):
+            self.assertNotIn("db/events-test", (ROOT / filename).read_text())
+
     def test_college_admissions_passes_its_required_groups_to_spring(self):
         expected_groups = "academic-setup-background,confidential-reference-storage,registry-ownership"
         services = render("college")["services"]

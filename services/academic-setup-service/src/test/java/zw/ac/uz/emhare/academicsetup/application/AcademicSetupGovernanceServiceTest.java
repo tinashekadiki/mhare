@@ -20,6 +20,48 @@ import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
  */
 class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
   @Test
+  void changesUnitTypeAndParentTogetherAndProtectsExistingRelationships() {
+    when(unitTypes.existsByLevelOrder(1)).thenReturn(true);
+    var department =
+        service.createAcademicUnitType(new CreateAcademicUnitType("dept", "Department", 2, false));
+    var target =
+        service.createAcademicUnit(
+            new CreateAcademicUnit(unitType.getId(), null, "MATH", "Maths", null, null));
+    var change = new UpdateAcademicUnit("Maths", null, null, 0, owner.getId(), department.id());
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateAcademicUnit(
+                target.id(),
+                new UpdateAcademicUnit("Maths", null, null, 0, null, department.id())));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateAcademicUnit(
+                target.id(),
+                new UpdateAcademicUnit("Maths", null, null, 0, target.id(), department.id())));
+    when(units.existsByParentId(target.id())).thenReturn(true, false);
+    assertThrows(
+        IllegalStateException.class, () -> service.updateAcademicUnit(target.id(), change));
+    when(programmes.existsByOwningAcademicUnitId(target.id())).thenReturn(true, false);
+    assertThrows(
+        IllegalStateException.class, () -> service.updateAcademicUnit(target.id(), change));
+    when(modules.existsByOwningAcademicUnitId(target.id())).thenReturn(true, false);
+    assertThrows(
+        IllegalStateException.class, () -> service.updateAcademicUnit(target.id(), change));
+    var moved = service.updateAcademicUnit(target.id(), change);
+    assertEquals(department.id(), moved.academicUnitTypeId());
+    assertEquals(owner.getId(), moved.parentId());
+    var root =
+        service.updateAcademicUnit(
+            target.id(),
+            new UpdateAcademicUnit("Maths", null, null, moved.version(), null, unitType.getId()));
+    assertNull(root.parentId());
+    assertEquals(unitType.getId(), root.academicUnitTypeId());
+    assertEquals(target.code(), root.code());
+  }
+
+  @Test
   void programmeVersionRequiresAnIndependentApprover() {
     var version = draftVersion(programme);
     ReflectionTestUtils.setField(version, "createdByUserId", ACTOR);

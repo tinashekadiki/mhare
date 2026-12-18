@@ -74,7 +74,7 @@ describe("common form field contracts", () => {
     ["number", "UInputNumber", undefined],
     ["textarea", "UTextarea", undefined],
     ["rich-text", "UTextarea", undefined],
-    ["select", "USelect", undefined],
+    ["select", "USelectMenu", undefined],
     ["searchable-select", "USelectMenu", undefined],
     ["multi-select", "USelectMenu", undefined],
     ["radio", "URadioGroup", undefined],
@@ -113,13 +113,13 @@ describe("common form field contracts", () => {
       props: { type: "select", label: "Programme Level", options: ["UG"], placeholder: "   " },
       global: { stubs },
     });
-    expect(wrapper.getComponent({ name: "USelect" }).props("items")).toEqual(["UG"]);
-    expect(wrapper.getComponent({ name: "USelect" }).props("placeholder")).toBe(
+    expect(wrapper.getComponent({ name: "USelectMenu" }).props("items")).toEqual(["UG"]);
+    expect(wrapper.getComponent({ name: "USelectMenu" }).props("placeholder")).toBe(
       "Select programme level",
     );
     await wrapper.setProps({ items: ["PG"], placeholder: " Choose route " });
-    expect(wrapper.getComponent({ name: "USelect" }).props("items")).toEqual(["PG"]);
-    expect(wrapper.getComponent({ name: "USelect" }).props("placeholder")).toBe("Choose route");
+    expect(wrapper.getComponent({ name: "USelectMenu" }).props("items")).toEqual(["PG"]);
+    expect(wrapper.getComponent({ name: "USelectMenu" }).props("placeholder")).toBe("Choose route");
   });
   it("exposes colour picker and text entry as the same value", async () => {
     wrapper = mount(Field, {

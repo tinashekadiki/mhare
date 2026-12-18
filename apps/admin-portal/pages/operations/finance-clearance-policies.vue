@@ -301,7 +301,13 @@ bindWorkflow(
           ><UInput v-model="form.name" class="w-full" placeholder="2026 registration clearance"
         /></UFormField>
         <UFormField label="Academic period"
-          ><USelect v-model="form.academicPeriodId" class="w-full" :items="periodItems"
+          ><USelectMenu
+            role="combobox"
+            value-key="value"
+            aria-label="Academic period"
+            v-model="form.academicPeriodId"
+            class="w-full"
+            :items="periodItems"
         /></UFormField>
         <UFormField label="Maximum outstanding amount (USD)" required
           ><UInput

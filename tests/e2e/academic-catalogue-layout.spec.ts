@@ -148,7 +148,9 @@ test("Programme catalogue shows only the selected register", async ({ page }) =>
   await installCatalogueFixture(page);
   await page.goto("./operations/programmes");
 
-  const currentProgrammes = page.getByRole("columnheader", { name: "Programme code", exact: true });
+  const currentProgrammes = page
+    .getByRole("columnheader")
+    .filter({ has: page.getByRole("button", { name: "Sort by Programme code", exact: true }) });
   const levels = page.getByRole("region", { name: "Programme levels", exact: true });
   const types = page.getByRole("region", { name: "Programme types", exact: true });
   await expect(currentProgrammes).toBeVisible({ timeout: 20_000 });

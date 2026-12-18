@@ -426,19 +426,21 @@ function statusTone(status: string) {
     :title="moduleForm.id ? 'Edit Module' : 'Create Module'"
     :description="
       moduleForm.id
-        ? 'Correct the reusable Module definition. Active ownership and codes remain locked.'
+        ? 'You can change the owning academic unit. The Module code stays the same after activation.'
         : undefined
     "
   >
     <template #body>
       <form id="module-form" class="grid grid-cols-2 gap-3 sm:gap-4" @submit.prevent="saveModule">
         <UFormField label="Owning academic unit" required class="col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Owning academic unit"
             v-model="moduleForm.owningAcademicUnitId"
             :items="leafUnits"
             value-key="value"
             class="w-full"
-            :disabled="Boolean(moduleForm.id ? moduleForm.status !== 'DRAFT' : requestedUnitId)"
+            :disabled="Boolean(!moduleForm.id && requestedUnitId)"
         /></UFormField>
         <UFormField label="Module code" required
           ><UInput

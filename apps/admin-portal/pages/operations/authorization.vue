@@ -1080,7 +1080,10 @@ function statusColour(status: string) {
                 v-if="assignmentForm.versionPolicy === 'PINNED'"
                 label="Published version"
                 required
-                ><USelect
+                ><USelectMenu
+                  role="combobox"
+                  value-key="value"
+                  aria-label="Published version"
                   v-model="assignmentForm.roleVersionId"
                   :items="versionItems"
                   class="w-full"
@@ -1631,21 +1634,30 @@ function statusColour(status: string) {
             class="mt-3 grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <UFormField label="Service"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Service"
                 v-model="groupSelection.serviceCode"
                 :items="groupServiceItems"
                 class="w-full"
                 @update:model-value="groupSelection.groupCode = ALL_GROUPS"
             /></UFormField>
             <UFormField label="Permission group"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Permission group"
                 v-model="groupSelection.groupCode"
                 :items="permissionGroupItems"
                 :disabled="!groupSelection.serviceCode"
                 class="w-full"
             /></UFormField>
             <UFormField label="Scope for added permissions"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Scope for added permissions"
                 v-model="groupSelection.scopeSlotKey"
                 :items="roleScopeItems"
                 class="w-full"
@@ -1675,7 +1687,13 @@ function statusColour(status: string) {
                   class="w-full"
                   searchable /></UFormField
               ><UFormField label="Bound scope" required
-                ><USelect v-model="grant.scopeSlotKey" :items="roleScopeItems" class="w-full"
+                ><USelectMenu
+                  role="combobox"
+                  value-key="value"
+                  aria-label="Bound scope"
+                  v-model="grant.scopeSlotKey"
+                  :items="roleScopeItems"
+                  class="w-full"
               /></UFormField>
               <div class="flex items-end">
                 <UButton

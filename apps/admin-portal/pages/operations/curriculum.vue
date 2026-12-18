@@ -542,7 +542,8 @@ bindCompactAction(
           :title="selectedProgramme?.name"
           class="min-w-0 basis-full sm:min-w-48 sm:flex-1 lg:max-w-md"
         />
-        <USelect
+        <USelectMenu
+          role="combobox"
           v-model="selectedVersionId"
           :items="versionStatusItems"
           value-key="value"
@@ -905,7 +906,9 @@ bindCompactAction(
         @submit.prevent="saveCurriculumModule"
       >
         <UFormField v-if="curriculumDrawerMode === 'add'" label="Module" required class="col-span-2"
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Module"
             v-model="curriculumForm.moduleId"
             :items="availableModuleItems"
             value-key="value"
@@ -922,7 +925,9 @@ bindCompactAction(
           class="col-span-2"
         />
         <UFormField label="Year of study" required
-          ><USelect
+          ><USelectMenu
+            role="combobox"
+            aria-label="Year of study"
             v-model="curriculumForm.yearOfStudy"
             :items="yearOfStudyOptions"
             value-key="value"

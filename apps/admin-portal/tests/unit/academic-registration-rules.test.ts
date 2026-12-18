@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref, watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +36,7 @@ async function render() {
         UFormField: defineComponent({ template: "<label><slot/></label>" }),
         UInput: true,
         USelect: true,
+        USelectMenu: operationalStubs.USelectMenu,
         UTextarea: true,
         EmhareStatusPill: true,
         EmhareRecordDrawer: defineComponent({
@@ -199,7 +201,8 @@ describe("academic registration rules workspace", () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
     request.mockClear();
-    vm.selectedAcademicPeriodId = "";
+    await wrapper.get('[aria-label="Academic period"]').setValue("");
+    expect(vm.selectedAcademicPeriodId).toBeFalsy();
     await flushPromises();
 
     expect(vm.offerings).toEqual([]);
@@ -208,7 +211,8 @@ describe("academic registration rules workspace", () => {
     ).toBe(false);
 
     request.mockClear();
-    vm.selectedVersionId = "";
+    await wrapper.get('[aria-label="Curriculum version"]').setValue("");
+    expect(vm.selectedVersionId).toBeFalsy();
     await vm.loadRules();
     expect(request.mock.calls.filter(([, options]) => options?.method === "POST")).toEqual([]);
   });
@@ -233,6 +237,9 @@ describe("academic registration rules workspace", () => {
 
     vm.openRequirementDrawer();
     vm.openOfferingDrawer();
+    await flushPromises();
+    await wrapper.findAll('select[aria-label="Module"]').at(-1)!.setValue("curriculum-2");
+    expect(vm.offeringForm.curriculumModuleId).toBe("curriculum-2");
     vm.addTimetableSlot();
 
     expect(vm.requirementForm.curriculumModuleId).toBe("curriculum-1");

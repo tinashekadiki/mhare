@@ -256,13 +256,19 @@ function componentWindow(component: AssessmentComponentSummary) {
         <UCard :ui="{ body: 'p-4' }"
           ><div class="grid gap-4 lg:grid-cols-2">
             <UFormField label="Module offering"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Module offering"
                 v-model="offeringId"
                 :items="offeringItems"
                 class="w-full"
                 placeholder="Select an approved Module offering" /></UFormField
             ><UFormField label="Assessment component"
-              ><USelect
+              ><USelectMenu
+                role="combobox"
+                value-key="value"
+                aria-label="Assessment component"
                 v-model="componentId"
                 :items="componentItems"
                 class="w-full"
