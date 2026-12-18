@@ -51,6 +51,7 @@ class CatalogueImportScopeTest {
       CatalogueDataset dataset, String row, String scopeColumn) {
     when(lookup.byCode(AcademicUnitType.class, "DEPT")).thenReturn(UUID.randomUUID());
     when(lookup.byCode(AcademicUnit.class, "SCI")).thenReturn(matchingScope);
+    when(lookup.findId(any(), any())).thenReturn(java.util.Optional.of(matchingScope));
     when(lookup.byCode(AcademicUnit.class, "BIO")).thenReturn(matchingScope);
     when(lookup.byCode(Programme.class, "BSBIO")).thenReturn(matchingScope);
     when(lookup.draftVersion("BSBIO", "2027.1")).thenReturn(matchingScope);
@@ -170,7 +171,7 @@ class CatalogueImportScopeTest {
     var dataset = CatalogueDataset.UNITS;
     var file = bytes(dataset, "SCI,Science,FACULTY,,,\nBIO,Biology,DEPT,SCI,,");
     var preview = importer.process(dataset, "units.csv", file, PREVIEW, "", null, false, true);
-    when(writer.existingUnitCodes(any())).thenReturn(java.util.Set.of("SCI"));
+    when(writer.existingCodes(eq(dataset), any())).thenReturn(java.util.Set.of("SCI"));
     assertThatThrownBy(
             () ->
                 importer.process(
@@ -191,7 +192,7 @@ class CatalogueImportScopeTest {
                 importer.process(
                     dataset, "units.csv", file, APPLY, selected.digest(), null, false, true))
         .hasMessageContaining("Row 3");
-    when(writer.existingUnitCodes(any())).thenReturn(java.util.Set.of("SCI", "BIO"));
+    when(writer.existingCodes(eq(dataset), any())).thenReturn(java.util.Set.of("SCI", "BIO"));
     var empty = importer.process(dataset, "units.csv", file, PREVIEW, "", null, false, true);
     assertThatThrownBy(
             () ->

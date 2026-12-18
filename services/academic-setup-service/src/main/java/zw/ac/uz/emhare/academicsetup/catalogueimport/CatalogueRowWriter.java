@@ -35,18 +35,18 @@ class CatalogueRowWriter {
     return command;
   }
 
-  Set<String> existingUnitCodes(Set<String> candidates) {
-    return codes.existingUnitCodes(candidates);
+  Set<String> existingCodes(CatalogueDataset dataset, Set<String> candidates) {
+    return codes.existingCodes(dataset == CatalogueDataset.PROGRAMMES, candidates);
   }
 
   // Resolve both references independently so one bad field does not hide another.
   void createHierarchyUnit(CatalogueRow row) {
     var problems = new ArrayList<String>();
-    UUID type = resolve(AcademicUnitType.class, row.text("unitTypeCode"), problems);
+    UUID type = resolve(AcademicUnitType.class, row, "unitTypeCode", problems);
     UUID parent =
         row.optional("parentCode") == null
             ? null
-            : resolve(AcademicUnit.class, row.text("parentCode"), problems);
+            : resolve(AcademicUnit.class, row, "parentCode", problems);
     var command =
         new CreateAcademicUnit(
             type,
@@ -64,12 +64,12 @@ class CatalogueRowWriter {
     setup.createAcademicUnit(command);
   }
 
-  private UUID resolve(Class<?> entity, String code, List<String> problems) {
+  private UUID resolve(Class<?> entity, CatalogueRow row, String field, List<String> problems) {
+    String code = row.text(field);
     return codes
         .findId(entity, code)
         .orElseGet(
             () -> {
-              String field = entity == AcademicUnit.class ? "parentCode" : "unitTypeCode";
               problems.add("Unknown " + field + " (" + code + ")");
               return null;
             });
@@ -117,22 +117,25 @@ class CatalogueRowWriter {
                       row.decimal("creditValue"),
                       row.integer("academicLevel"),
                       row.optional("legacyCourseCode"))));
-      case PROGRAMMES ->
-          setup.createProgramme(
-              checked(
-                  new CreateProgramme(
-                      withinScope(
-                          scopeId,
-                          codes.byCode(AcademicUnit.class, row.text("ownerCode")),
-                          "ownerCode"),
-                      codes.byCode(ProgrammeType.class, row.text("typeCode")),
-                      codes.byCode(ProgrammeLevel.class, row.text("levelCode")),
-                      code,
-                      name,
-                      row.text("awardName"),
-                      row.integer("minimumDurationPeriods"),
-                      row.integer("maximumDurationPeriods"),
-                      row.optional("legacyProgrammeCode"))));
+      case PROGRAMMES -> {
+        var problems = new ArrayList<String>();
+        UUID owner = resolve(AcademicUnit.class, row, "ownerCode", problems);
+        UUID type = resolve(ProgrammeType.class, row, "typeCode", problems);
+        UUID level = resolve(ProgrammeLevel.class, row, "levelCode", problems);
+        if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
+        setup.createProgramme(
+            checked(
+                new CreateProgramme(
+                    withinScope(scopeId, owner, "ownerCode"),
+                    type,
+                    level,
+                    code,
+                    name,
+                    row.text("awardName"),
+                    row.integer("minimumDurationPeriods"),
+                    row.integer("maximumDurationPeriods"),
+                    row.optional("legacyProgrammeCode"))));
+      }
       case VERSIONS ->
           setup.createProgrammeVersion(
               withinScope(

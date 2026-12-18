@@ -394,7 +394,7 @@ class CatalogueDatabaseImportTest {
       case PROGRAMME_LEVELS -> controller.programmeLevels(file, mode, digest);
       case PROGRAMME_TYPES -> controller.programmeTypes(file, mode, digest);
       case MODULES -> controller.modules(file, mode, digest, scopeId);
-      case PROGRAMMES -> controller.programmes(file, mode, digest, scopeId);
+      case PROGRAMMES -> controller.programmes(file, mode, digest, scopeId, false);
       case VERSIONS -> controller.versions(file, mode, digest, scopeId);
       case PLACEMENTS -> controller.placements(file, mode, digest, scopeId);
     };
@@ -527,6 +527,90 @@ class CatalogueDatabaseImportTest {
   }
 
   @Test
+  void mapsEachProgrammeToItsDepartmentAndPreservesExistingProgrammes() throws IOException {
+    String header = String.join(",", PROGRAMMES.template.columns()) + "\n";
+    var faculty = lookup.byCode(AcademicUnit.class, "SCI");
+    var department =
+        setup.createAcademicUnit(
+            new CreateAcademicUnit(
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnitType.class, "DEPT"),
+                faculty,
+                "MATHS",
+                "Mathematics",
+                null,
+                null));
+    String valid =
+        "MTH01,Mathematics,maths,bsc,ug,Mathematics,6,8,\n"
+            + "BIO02,Applied Biology,BIO,BSC,UG,Applied Biology,6,8,\n";
+    String conflicts = "bsbio,Existing,BIO,BSC,UG,Biology,6,8,\n";
+    int before = count("programmes");
+    var invalid =
+        imports.process(
+            PROGRAMMES,
+            "multi.csv",
+            csv(
+                header
+                    + valid
+                    + conflicts
+                    + "BAD01,One,UNKNOWN,INVALID,WRONG,One,6,8,\n"
+                    + "BAD02,Two,SCI,BSC,UG,Two,6,8,\n"
+                    + "BAD03,Three,BIO,BSC,UG,Three,8,6,\n"
+                    + "bio02,Duplicate,BIO,BSC,UG,Duplicate,6,8,\n"),
+            PREVIEW,
+            "",
+            null,
+            false,
+            true);
+    assertThat(invalid.errors()).extracting("row").containsExactly(5, 6, 7, 8);
+    assertThat(invalid.errors().getFirst().message())
+        .contains("ownerCode", "typeCode", "levelCode");
+    assertThat(invalid.skipped()).extracting("row").containsExactly(4);
+    assertThat(count("programmes")).isEqualTo(before);
+    var file =
+        new MockMultipartFile(
+            "file", "programmes.csv", "text/csv", csv(header + valid + conflicts));
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "test-staff",
+                "",
+                List.of(new SimpleGrantedAuthority("PERM_" + PROGRAMMES.template.permission()))));
+    try {
+      var first = controller.programmes(file, PREVIEW, "", null, false);
+      assertThat(first.errors())
+          .singleElement()
+          .satisfies(
+              issue -> {
+                assertThat(issue.existingCode()).isTrue();
+                assertThat(issue.message()).contains("Programme code already exists");
+              });
+      var preview = controller.programmes(file, PREVIEW, "", null, true);
+      assertThat(preview.errors()).isEmpty();
+      assertThat(preview.rowCount()).isEqualTo(2);
+      assertThat(count("programmes")).isEqualTo(before);
+      assertThatThrownBy(
+              () -> controller.programmes(file, APPLY, preview.digest(), department.id(), true))
+          .hasMessageContaining("owner code");
+      assertThatThrownBy(
+              () -> controller.programmes(file, APPLY, preview.digest(), department.id(), false))
+          .hasMessageContaining("Preview");
+      var saved = controller.programmes(file, APPLY, preview.digest(), null, true);
+      assertThat(saved.rowCount()).isEqualTo(2);
+      assertThat(count("programmes")).isEqualTo(before + 2);
+      assertThat(
+              db.queryForList(
+                  "select u.code from programmes p join academic_units u on u.id=p.owning_academic_unit_id where p.code in ('BIO02','MTH01') and p.status='DRAFT' order by p.code",
+                  String.class))
+          .containsExactly("BIO", "MATHS");
+      assertThat(db.queryForObject("select name from programmes where code='BSBIO'", String.class))
+          .isEqualTo("Biology");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
   void previewLeavesNoAuditAndAnyBadRowRollsBackEarlierRows() {
     String header = String.join(",", PROGRAMME_TYPES.template.columns()) + "\n";
     String clean = header + "SPECIAL,An example\n";
@@ -599,7 +683,7 @@ class CatalogueDatabaseImportTest {
     try {
       assertThat(controller.templates()).hasSize(8);
       var file = new MockMultipartFile("file", new byte[0]);
-      assertThatThrownBy(() -> controller.programmes(file, PREVIEW, "", null))
+      assertThatThrownBy(() -> controller.programmes(file, PREVIEW, "", null, false))
           .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
       assertThatThrownBy(
               () ->

@@ -48,9 +48,30 @@ function importTarget(unitId: string) {
       <UModal
         v-model:open="open"
         :title="label"
-        description="Choose the academic unit that will own the imported records."
+        :description="
+          isModuleImport
+            ? 'Choose the academic unit that will own the imported records.'
+            : 'Use the department code in each row or select one department for the whole file.'
+        "
       >
         <template #body>
+          <div
+            v-if="!isModuleImport && owners.length"
+            class="mb-4 space-y-2 border-b border-default pb-4"
+          >
+            <UButton
+              label="Import by owner code"
+              icon="i-lucide-upload"
+              :to="{
+                path: '/operations/catalogue-imports',
+                query: { dataset: 'programmes', byOwnerCode: '1', from: 'programmes' },
+              }"
+              @click="open = false"
+            />
+            <p class="text-sm text-muted">
+              For multiple departments, fill in <code>ownerCode</code> on each row.
+            </p>
+          </div>
           <UFormField v-if="owners.length" label="Owning academic unit">
             <USelectMenu
               v-model="ownerId"

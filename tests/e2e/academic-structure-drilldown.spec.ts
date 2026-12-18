@@ -107,6 +107,12 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
             status: "ACTIVE",
           },
         ],
+        programmeTypes: [
+          { id: "degree", code: "BD", name: "Bachelor’s Degrees", status: "ACTIVE" },
+        ],
+        programmeLevels: [
+          { id: "undergraduate", code: "UG", name: "Undergraduate", status: "ACTIVE" },
+        ],
         academicYears: [],
         academicPeriods: [],
       },
@@ -188,6 +194,23 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     route.fulfill({
       json: [
         {
+          path: "programmes",
+          label: "Programmes",
+          permission: "ACADEMIC_SETUP_PROGRAMME_CREATE",
+          columns: [
+            "code",
+            "name",
+            "ownerCode",
+            "typeCode",
+            "levelCode",
+            "awardName",
+            "minimumDurationPeriods",
+            "maximumDurationPeriods",
+            "legacyProgrammeCode",
+          ],
+          exampleCsv: "",
+        },
+        {
           path: "curriculum-modules",
           label: "Curriculum Modules",
           permission: "ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE",
@@ -211,9 +234,49 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     });
   });
 
+  const programmeRequests: string[] = [];
+  await page.route("**/api/academic/catalogue-imports/programmes", (route) => {
+    const payload = route.request().postData() ?? "";
+    programmeRequests.push(payload);
+    return route.fulfill({
+      json: {
+        mode: payload.includes("APPLY") ? "APPLY" : "PREVIEW",
+        digest: "multi-owner",
+        rowCount: 2,
+        sample: [
+          { code: "HIS", ownerCode: "history" },
+          { code: "SCI", ownerCode: "department-12" },
+        ],
+        errors: [],
+        skipped: [],
+      },
+    });
+  });
+
   await page.goto("/operations/programmes");
   await page.getByRole("button", { name: "Import programmes", exact: true }).click();
   const programmeImport = page.getByRole("dialog", { name: "Import programmes" });
+  await programmeImport.getByRole("link", { name: "Import by owner code" }).click();
+  await expect(page.getByText("Bachelor’s Degrees", { exact: false })).toBeVisible();
+  await expect(page.getByText("Undergraduate", { exact: false })).toBeVisible();
+  await page.getByText(/Eligible departments/).click();
+  await expect(page.getByText("history · History Department")).toBeVisible();
+  await page.getByLabel("Catalogue file").setInputFiles({
+    name: "all.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationPeriods,maximumDurationPeriods,legacyProgrammeCode\nHIS,History,history,BD,UG,History,6,8,\nSCI,Science,department-12,BD,UG,Science,6,8,",
+    ),
+  });
+  await page.getByRole("button", { name: "Preview file" }).click();
+  await expect(page.getByText("2 Programmes validated.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Import records" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
+  await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+  expect(programmeRequests).toHaveLength(2);
+  for (const request of programmeRequests) expect(request).not.toContain('name="scopeId"');
+  await page.getByRole("link", { name: "Back to Programmes" }).click();
+  await page.getByRole("button", { name: "Import programmes", exact: true }).click();
   await programmeImport.getByRole("button", { name: "Owning academic unit" }).click();
   await expect(page.getByRole("option", { name: "science · Faculty of Science" })).toHaveCount(0);
   await page.getByRole("option", { name: "department-12 · Science Department 12" }).click();

@@ -142,6 +142,10 @@ describe("contextual academic import actions", () => {
       global: { stubs },
     });
     await wrapper.get("button").trigger("click");
+    expect(namedTarget(wrapper, "Import by owner code")).toEqual({
+      path: "/operations/catalogue-imports",
+      query: { dataset: "programmes", byOwnerCode: "1", from: "programmes" },
+    });
     expect(
       wrapper
         .findAll("button")
@@ -154,6 +158,7 @@ describe("contextual academic import actions", () => {
       query: { dataset: "programmes", unitId: "Computing", from: "programmes" },
     });
     await wrapper.setProps({ unitId: "Computing" });
+    expect(namedTarget(wrapper, "Import by owner code")).toBeUndefined();
     expect(namedTarget(wrapper, "Import programmes")?.query.unitId).toBe("Computing");
     await wrapper.setProps({ unitId: "Inactive department" });
     expect(wrapper.text()).toBe("");

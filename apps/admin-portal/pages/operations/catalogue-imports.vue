@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
 import type {
   AcademicSetupOverview,
   ProgrammeVersionSummary,
@@ -30,6 +31,8 @@ const hasEntityScope = Boolean(unitId || programmeId || versionId);
 const rootImport = requestedDataset === "units" && queryValue("root") === "1" && !hasEntityScope;
 const hierarchyImport =
   requestedDataset === "units" && queryValue("hierarchy") === "1" && !rootImport && !hasEntityScope;
+const ownerCodeImport =
+  requestedDataset === "programmes" && queryValue("byOwnerCode") === "1" && !hasEntityScope;
 const unitImport = Boolean(
   unitId &&
   !programmeId &&
@@ -56,7 +59,12 @@ const register =
     ? registerImports[requestedDataset]
     : undefined;
 const hasImportContext =
-  hierarchyImport || rootImport || unitImport || programmeImport || Boolean(register);
+  ownerCodeImport ||
+  hierarchyImport ||
+  rootImport ||
+  unitImport ||
+  programmeImport ||
+  Boolean(register);
 const requiresTarget = unitImport || programmeImport;
 const api = useEmhareApi(),
   auth = useEmhareAuth(),
@@ -69,7 +77,9 @@ const templates = ref<CatalogueTemplate[]>([]),
 const skipExistingCodes = ref(false);
 const errors = computed(() => result.value?.errors ?? []);
 const skipped = computed(() => result.value?.skipped ?? []);
-const canSkip = computed(() => hierarchyImport && errors.value.some((issue) => issue.existingCode));
+const canSkip = computed(
+  () => (hierarchyImport || ownerCodeImport) && errors.value.some((issue) => issue.existingCode),
+);
 const canApply = computed(
   () => result.value?.mode === "PREVIEW" && result.value.rowCount > 0 && !errors.value.length,
 );
@@ -82,6 +92,14 @@ interface CatalogueImportTarget {
   unitId: string;
 }
 const target = ref<CatalogueImportTarget>();
+const programmeCodes = ref<AcademicSetupOverview>();
+const eligibleOwners = computed(() => catalogueOwnerOptions(programmeCodes.value ?? null));
+const activeTypes = computed(() =>
+  programmeCodes.value?.programmeTypes.filter((type) => type.status === "ACTIVE"),
+);
+const activeLevels = computed(() =>
+  programmeCodes.value?.programmeLevels.filter((level) => level.status === "ACTIVE"),
+);
 const current = computed(() =>
   templates.value.find(
     (template) => template.path === requestedDataset && auth.hasPermission(template.permission),
@@ -89,6 +107,7 @@ const current = computed(() =>
 );
 const ready = computed(() => current.value && (!requiresTarget || target.value));
 const importTitle = computed(() => {
+  if (ownerCodeImport) return "Import programmes by owner code";
   if (hierarchyImport) return "Import by parent code";
   if (rootImport) return "Import top-level academic units";
   if (unitImport && requestedDataset === "units") return "Import child units";
@@ -101,6 +120,11 @@ const base = useRuntimeConfig().app.baseURL.replace(/\/$/, "");
 const returnDestination = computed(() => {
   const refresh = result.value?.mode === "APPLY" ? "1" : undefined;
   const showDrafts = requestedDataset === "programme-versions" && refresh ? "1" : undefined;
+  if (ownerCodeImport)
+    return {
+      label: "Back to Programmes",
+      to: { path: "/operations/programmes", query: { refresh } },
+    };
   if (unitImport && originatingScreen === "unit-record") {
     return {
       label: "Back to academic unit",
@@ -160,7 +184,8 @@ const returnDestination = computed(() => {
 });
 const exampleCsv = computed(() => {
   const template = current.value;
-  if (!template || (!target.value && !rootImport)) return template?.exampleCsv ?? "";
+  if (!template || (!target.value && !rootImport && !ownerCodeImport))
+    return template?.exampleCsv ?? "";
   const fields = target.value?.fields ?? {};
   return (
     template.columns.join(",") +
@@ -170,8 +195,7 @@ const exampleCsv = computed(() => {
   );
 });
 
-async function loadTarget(): Promise<CatalogueImportTarget> {
-  const overview = await api.request<AcademicSetupOverview>("/api/academic/overview");
+async function loadTarget(overview: AcademicSetupOverview): Promise<CatalogueImportTarget> {
   if (unitImport) {
     const unit = overview.academicUnits.find(({ id }) => id === unitId);
     if (!unit) throw new Error("The selected academic unit could not be found.");
@@ -221,7 +245,11 @@ async function loadTemplates() {
     templates.value = await api.request<CatalogueTemplate[]>(
       "/api/academic/catalogue-imports/templates",
     );
-    if (requiresTarget && current.value) target.value = await loadTarget();
+    if ((requiresTarget || ownerCodeImport) && current.value) {
+      const overview = await api.request<AcademicSetupOverview>("/api/academic/overview");
+      if (requestedDataset === "programmes") programmeCodes.value = overview;
+      if (requiresTarget) target.value = await loadTarget(overview);
+    }
   } catch (e) {
     message.value = api.errorMessage(e);
   } finally {
@@ -343,6 +371,44 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           <p v-else-if="rootImport" class="text-sm text-muted">
             Leave <code>parentCode</code> blank for every top-level academic unit.
           </p>
+          <div v-if="programmeCodes" class="space-y-3 rounded-md bg-elevated p-3 text-sm">
+            <p v-if="ownerCodeImport">
+              Use one row per programme. Enter the owning department’s academic unit code in
+              <code>ownerCode</code>. Different rows can use different departments.
+            </p>
+            <p>
+              Replace any example values in the template. Use the codes below for the programme type
+              and level.
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div>
+                <h3 class="mb-1 font-semibold">Programme type · <code>typeCode</code></h3>
+                <ul class="space-y-1">
+                  <li v-for="type in activeTypes" :key="type.id">
+                    <code class="font-semibold text-primary">{{ type.code }}</code> ·
+                    {{ type.name }}
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h3 class="mb-1 font-semibold">Programme level · <code>levelCode</code></h3>
+                <ul class="space-y-1">
+                  <li v-for="level in activeLevels" :key="level.id">
+                    <code class="font-semibold text-primary">{{ level.code }}</code> ·
+                    {{ level.name }}
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <details v-if="ownerCodeImport">
+              <summary class="cursor-pointer font-semibold">
+                Eligible departments · <code>ownerCode</code> ({{ eligibleOwners.length }})
+              </summary>
+              <ul class="mt-2 max-h-56 space-y-1 overflow-auto">
+                <li v-for="owner in eligibleOwners" :key="owner.value">{{ owner.label }}</li>
+              </ul>
+            </details>
+          </div>
           <div v-if="current" class="space-y-2">
             <p class="text-sm text-muted">
               Keep the template headers and column order. Use values only, with up to 500 data rows
@@ -437,8 +503,10 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             </ul>
             <div v-if="canSkip" class="space-y-2">
               <p>
-                Skip rows whose codes already exist and preview again. New units can still link to
-                active parents in the catalogue.
+                Skip rows whose codes already exist and preview again.
+                <template v-if="hierarchyImport"
+                  >New units can still link to active parents in the catalogue.</template
+                >
               </p>
               <UButton label="Skip existing codes" :disabled="busy" @click="run('PREVIEW', true)" />
             </div>
@@ -453,7 +521,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               </li>
             </ul>
           </details>
-          <p v-if="!errors.length && !result.rowCount">No new units to import.</p>
+          <p v-if="!errors.length && !result.rowCount">No new records to import.</p>
           <div v-if="result.sample.length" class="overflow-auto">
             <table class="w-full text-left text-sm">
               <caption class="text-left text-muted">

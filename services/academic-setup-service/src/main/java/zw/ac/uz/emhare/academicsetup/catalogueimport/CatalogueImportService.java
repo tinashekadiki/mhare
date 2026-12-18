@@ -79,20 +79,25 @@ public class CatalogueImportService {
       throw new IllegalArgumentException(
           "Select either top-level academic units or a specific parent.");
     }
-    boolean hierarchy = dataset == CatalogueDataset.UNITS && scopeId == null && !rootOnly;
-    if (skipExistingCodes && !hierarchy) {
-      throw new IllegalArgumentException("Skipping existing codes requires import by parent code.");
+    boolean byRowCode =
+        scopeId == null
+            && !rootOnly
+            && (dataset == CatalogueDataset.UNITS || dataset == CatalogueDataset.PROGRAMMES);
+    if (skipExistingCodes && !byRowCode) {
+      throw new IllegalArgumentException(
+          "Skipping existing codes requires import by parent code or owner code.");
     }
     var errors = new ArrayList<RowIssue>();
     var rows =
         CatalogueFileReader.read(
-            filename, file, dataset.template.columns(), hierarchy ? errors : null);
+            filename, file, dataset.template.columns(), byRowCode ? errors : null);
     String digest = digest(dataset, file, scopeId, rootOnly);
-    if (hierarchy) {
+    if (byRowCode) {
       return transactions.execute(
           status -> {
             if (mode == Mode.PREVIEW) status.setRollbackOnly();
-            return processHierarchy(rows, errors, mode, skipExistingCodes, digest, expectedDigest);
+            return processByRowCode(
+                dataset, rows, errors, mode, skipExistingCodes, digest, expectedDigest);
           });
     }
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
@@ -124,24 +129,27 @@ public class CatalogueImportService {
         });
   }
 
-  private Result processHierarchy(
+  private Result processByRowCode(
+      CatalogueDataset dataset,
       List<CatalogueRow> rows,
       List<RowIssue> errors,
       Mode mode,
       boolean skipExistingCodes,
       String digest,
       String expectedDigest) {
+    boolean programmes = dataset == CatalogueDataset.PROGRAMMES;
+    String recordName = programmes ? "Programme" : "Academic unit";
     var skipped = new ArrayList<RowIssue>();
     var pending = new LinkedHashMap<String, CatalogueRow>();
     for (var row : rows) {
       String code = row.text("code").toUpperCase(Locale.ROOT);
       if (code.isEmpty()) {
-        errors.add(issue(row, "Enter an academic unit code."));
+        errors.add(issue(row, "Enter a code."));
       } else if (pending.putIfAbsent(code, row) != null) {
-        errors.add(issue(row, "This is a duplicate academic unit code in the file."));
+        errors.add(issue(row, "This is a duplicate code in the file."));
       }
     }
-    var existing = writer.existingUnitCodes(pending.keySet());
+    var existing = writer.existingCodes(dataset, pending.keySet());
     for (var iterator = pending.entrySet().iterator(); iterator.hasNext(); ) {
       var entry = iterator.next();
       if (existing.contains(entry.getKey())) {
@@ -149,7 +157,7 @@ public class CatalogueImportService {
         (skipExistingCodes ? skipped : errors)
             .add(
                 new RowIssue(
-                    row.number(), row.text("code"), "Academic unit code already exists.", true));
+                    row.number(), row.text("code"), recordName + " code already exists.", true));
         iterator.remove();
       }
     }
@@ -164,11 +172,13 @@ public class CatalogueImportService {
       throw new IllegalArgumentException("Preview this file again before importing.");
 
     var ready = new ArrayList<CatalogueRow>();
-    orderParentsFirst(pending, ready, errors);
+    if (programmes) ready.addAll(pending.values());
+    else orderParentsFirst(pending, ready, errors);
     var accepted = new ArrayList<CatalogueRow>();
     for (var row : ready) {
       try {
-        writer.createHierarchyUnit(row);
+        if (programmes) writer.create(dataset, row, null);
+        else writer.createHierarchyUnit(row);
         accepted.add(row);
       } catch (IllegalArgumentException | IllegalStateException invalid) {
         errors.add(issue(row, invalid.getMessage()));

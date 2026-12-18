@@ -108,9 +108,11 @@ public class CatalogueImportController {
       @RequestParam MultipartFile file,
       @RequestParam(defaultValue = "PREVIEW") Mode mode,
       @RequestParam(defaultValue = "") String expectedDigest,
-      @RequestParam(required = false) UUID scopeId)
+      @RequestParam(required = false) UUID scopeId,
+      @RequestParam(defaultValue = "false") boolean skipExistingCodes)
       throws IOException {
-    return process(CatalogueDataset.PROGRAMMES, file, mode, expectedDigest, scopeId);
+    return process(
+        CatalogueDataset.PROGRAMMES, file, mode, expectedDigest, scopeId, false, skipExistingCodes);
   }
 
   @PostMapping(value = "/programme-versions", consumes = "multipart/form-data")

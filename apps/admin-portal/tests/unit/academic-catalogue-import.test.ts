@@ -7,7 +7,7 @@ let routeQuery: Record<string, string> = {};
 const request = vi.fn(),
   confirmAction = vi.fn(),
   hasPermission = vi.fn();
-const templates = ["units", "modules"].map((path) => ({
+const templates = ["units", "modules", "programmes"].map((path) => ({
   path,
   label: path,
   columns: ["code", "name"],
@@ -27,7 +27,7 @@ function render() {
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
         UDashboardNavbar: true,
         UDashboardSidebarCollapse: true,
-        NuxtLink: true,
+        NuxtLink: { template: "<a><slot /></a>" },
         UFormField: { template: "<div><slot /></div>" },
         UFileUpload: {
           props: ["modelValue", "label", "disabled"],
@@ -159,6 +159,82 @@ describe("Academic catalogue imports", () => {
     await flushPromises();
     expect(request.mock.calls[3]![1].body.has("skipExistingCodes")).toBe(false);
     expect(w.text()).not.toContain("Import records");
+  });
+
+  const programmeOverview = {
+    academicUnitTypes: [{ id: "dept", leafAllowed: true, status: "ACTIVE" }],
+    academicUnits: [
+      { id: "bio", code: "BIO", academicUnitTypeId: "dept", name: "Biology", status: "ACTIVE" },
+    ],
+    programmeTypes: [
+      { code: "BD", name: "Bachelor", status: "ACTIVE" },
+      { code: "OLD", name: "Expired", status: "INACTIVE" },
+    ],
+    programmeLevels: [
+      { code: "UG", name: "Undergraduate", status: "ACTIVE" },
+      { code: "OLD", name: "Expired", status: "INACTIVE" },
+    ],
+  };
+  it("allows multiple owners, shows configured codes and applies the reviewed selection", async () => {
+    routeQuery = { dataset: "programmes", byOwnerCode: "1" };
+    const issue = {
+      row: 3,
+      code: "BSBIO",
+      message: "Programme code already exists.",
+      existingCode: true,
+    };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce(programmeOverview)
+      .mockResolvedValueOnce({ ...preview, errors: [issue] })
+      .mockResolvedValueOnce({ ...preview, skipped: [issue] })
+      .mockResolvedValueOnce({ ...preview, mode: "APPLY", skipped: [issue] });
+    confirmAction.mockResolvedValue(true);
+    const w = render();
+    await flushPromises();
+    for (const label of [
+      "ownerCode",
+      "typeCode",
+      "levelCode",
+      "BD",
+      "Bachelor",
+      "UG",
+      "Undergraduate",
+      "BIO",
+      "Biology",
+      "Back to Programmes",
+    ])
+      expect(w.text()).toContain(label);
+    expect(w.text()).not.toContain("Expired");
+    expect(decodeURIComponent(w.get('a[download="programmes.csv"]').attributes("href")!)).toContain(
+      "code,name\r\n,\r\n",
+    );
+    await file(w);
+    for (const label of ["Preview file", "Skip existing codes", "Import records"]) {
+      await button(w, label).trigger("click");
+      await flushPromises();
+    }
+    for (const call of request.mock.calls.slice(2)) {
+      expect(call[0]).toBe("/api/academic/catalogue-imports/programmes");
+      expect(call[1].body.has("scopeId")).toBe(false);
+    }
+    expect(request.mock.calls[4]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(w.text()).toContain("Import complete");
+  });
+  it("keeps the selected department fixed even if the owner-code flag is present", async () => {
+    routeQuery = { dataset: "programmes", byOwnerCode: "1", unitId: "bio", from: "programmes" };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce(programmeOverview)
+      .mockResolvedValueOnce(preview);
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("ownerCode=BIO");
+    expect(w.text()).toContain("BD");
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[2]![1].body.get("scopeId")).toBe("bio");
   });
 
   it("keeps direct visits from opening a universal importer", async () => {
