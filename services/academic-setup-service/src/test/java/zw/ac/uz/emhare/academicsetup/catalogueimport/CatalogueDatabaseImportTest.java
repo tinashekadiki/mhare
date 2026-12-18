@@ -396,7 +396,7 @@ class CatalogueDatabaseImportTest {
       case MODULES -> controller.modules(file, mode, digest, scopeId, false);
       case PROGRAMMES -> controller.programmes(file, mode, digest, scopeId, false);
       case VERSIONS -> controller.versions(file, mode, digest, scopeId);
-      case PLACEMENTS -> controller.placements(file, mode, digest, scopeId);
+      case PLACEMENTS -> controller.placements(file, mode, digest, scopeId, false);
     };
   }
 
@@ -415,9 +415,13 @@ class CatalogueDatabaseImportTest {
                   template.path() + ".xlsx"));
       assertThat(CatalogueFileReader.read("t.xlsx", bytes, template.columns())).isEqualTo(manual);
       if (dataset == PLACEMENTS) {
-        assertThatThrownBy(
-                () -> imports.process(PLACEMENTS, "t.csv", csv(template.exampleCsv()), PREVIEW, ""))
-            .hasMessageContaining("active Module");
+        assertThat(
+                imports
+                    .process(PLACEMENTS, "t.csv", csv(template.exampleCsv()), PREVIEW, "")
+                    .errors()
+                    .getFirst()
+                    .message())
+            .contains("active Module");
         setup.activateAcademicModule(lookup.byCode(AcademicModule.class, "bio101"), 0);
       }
       UUID scopeId =
@@ -605,6 +609,149 @@ class CatalogueDatabaseImportTest {
           .containsExactly("BIO", "MATHS");
       assertThat(db.queryForObject("select name from programmes where code='BSBIO'", String.class))
           .isEqualTo("Biology");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  @org.junit.jupiter.api.Order(2)
+  void previewsAndSavesTwoThousandAllocationsWithAudit() {
+    db.update(
+        """
+      insert into modules(id,owning_academic_unit_id,code,name,description,credit_value,academic_level,status,created_at,updated_at,version)
+      select gen_random_uuid(), u.id, 'BULK'||i, 'Bulk Module '||i, 'Fixture', 12, 1, 'ACTIVE', now(),now(),0
+      from academic_units u cross join generate_series(1,2000) i where u.code='BIO'
+      """);
+    var data = new StringBuilder(String.join(",", PLACEMENTS.template.columns())).append("\n");
+    for (int i = 1; i <= 2000; i++)
+      data.append("BSBIO,2027.1,BULK")
+          .append(i)
+          .append(",1,COMPULSORY,12,50,")
+          .append(i + 100)
+          .append("\n");
+    int before = count("curriculum_modules_aud");
+    var bytes = csv(data.toString());
+    var preview = imports.process(PLACEMENTS, "full.csv", bytes, PREVIEW, "");
+    assertThat(preview.errors()).isEmpty();
+    assertThat(preview.sample()).hasSize(2000);
+    assertThat(preview.sample().getLast()).containsEntry("rowNumber", "2001");
+    assertThat(count("curriculum_modules_aud")).isEqualTo(before);
+    assertThat(imports.process(PLACEMENTS, "full.csv", bytes, APPLY, preview.digest()).rowCount())
+        .isEqualTo(2000);
+    assertThat(count("curriculum_modules_aud")).isEqualTo(before + 2000);
+  }
+
+  @Test
+  void reviewsCurriculumAllocationsByThreeCodesAcrossDraftsAndPreservesExistingRows()
+      throws Exception {
+    var owner = lookup.byCode(AcademicUnit.class, "BIO");
+    var programme =
+        setup.createProgramme(
+            new CreateProgramme(
+                owner,
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeType.class, "BSC"),
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeLevel.class, "UG"),
+                "BSCUR",
+                "Curriculum import",
+                "Degree",
+                4,
+                6,
+                null));
+    setup.createProgrammeVersion(
+        programme.id(), new CreateProgrammeVersion("2027.1", LocalDate.of(2027, 1, 1), null));
+    setup.createProgrammeVersion(
+        programme.id(), new CreateProgrammeVersion("V2", LocalDate.of(2028, 1, 1), null));
+    var module =
+        setup.createAcademicModule(
+            new CreateAcademicModule(
+                owner, "CUR1", "Curriculum test", "Description", BigDecimal.TEN, 1, null));
+    setup.createAcademicModule(
+        new CreateAcademicModule(
+            owner, "CUR2", "Inactive", "Description", BigDecimal.TEN, 1, null));
+    setup.activateAcademicModule(module.id(), module.version());
+    int before = count("curriculum_modules");
+    String header = String.join(",", PLACEMENTS.template.columns()) + "\n";
+    String existing = "bsbio,2027.1,bio101,2,OPTIONAL,9,,4\n";
+    String good =
+        header
+            + existing
+            + "bscur,2027.1,BIO101,1,ELECTIVE,12,50,1\n"
+            + "BSCUR,v2,bio101,2,OPTIONAL,9,,1\n"
+            + "BSBIO,2027.1,CUR1,1,COMPULSORY,10,,2\n";
+    byte[] invalid =
+        csv(
+            good
+                + "BSCUR,V2,BIO101,1,OPTIONAL,4,,4\n"
+                + "BSBIO,2027.1,CUR2,9,OPTIONAL,10,,1\n"
+                + "MISSING,NONE,UNKNOWN,bad,BAD,wrong,no,bad\n"
+                + "BSCUR,V2,CUR1,0,OPTIONAL,0,101,1\n"
+                + "BSCUR,MISSING,CUR1,1,OPTIONAL,5,,2\n"
+                + "short,row\n"
+                + ",,,2,OPTIONAL,5,,0\n");
+    var missingOnly =
+        imports.process(
+            PLACEMENTS,
+            "missing.csv",
+            csv(header + "NONE,V1,INVALID,1,OPTIONAL,1,,1\n"),
+            PREVIEW,
+            "");
+    assertThat(missingOnly.errors().getFirst().message())
+        .contains("programmeCode", "versionCode", "moduleCode");
+    var mixed = imports.process(PLACEMENTS, "mixed.csv", invalid, PREVIEW, "");
+    assertThat(mixed.errors()).extracting("row").containsExactly(2, 6, 7, 8, 9, 10, 11, 12);
+    assertThat(mixed.errors().getFirst().existingCode()).isTrue();
+    assertThat(mixed.errors().get(1).message()).contains("duplicate");
+    assertThat(mixed.errors().get(2).message())
+        .contains("active Module", "periodNumber", "sortOrder");
+    assertThat(mixed.errors().get(3).message())
+        .contains(
+            "programmeCode",
+            "versionCode",
+            "moduleCode",
+            "periodNumber",
+            "creditValue",
+            "moduleType",
+            "minimumMarkRequired",
+            "sortOrder");
+    assertThat(mixed.errors().get(4).message())
+        .contains("periodNumber", "creditValue", "minimumMarkRequired", "sortOrder");
+    assertThat(mixed.errors().get(5).message()).contains("versionCode");
+    var blocked = imports.process(PLACEMENTS, "mixed.csv", invalid, PREVIEW, "", null, false, true);
+    assertThat(blocked.errors()).extracting("row").containsExactly(6, 7, 8, 9, 10, 11, 12);
+    assertThat(blocked.skipped()).extracting("row").containsExactly(2);
+    assertThat(blocked.digest()).isEmpty();
+    var file = new MockMultipartFile("file", "allocations.csv", "text/csv", csv(good));
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "test-staff",
+                "",
+                List.of(new SimpleGrantedAuthority("PERM_" + PLACEMENTS.template.permission()))));
+    try {
+      var preview = controller.placements(file, PREVIEW, "", null, true);
+      assertThat(preview.errors()).isEmpty();
+      assertThat(preview.rowCount()).isEqualTo(3);
+      assertThat(preview.sample().getLast()).containsEntry("rowNumber", "5");
+      assertThat(count("curriculum_modules")).isEqualTo(before);
+      assertThatThrownBy(() -> controller.placements(file, APPLY, preview.digest(), null, false))
+          .hasMessageContaining("Preview");
+      var saved = controller.placements(file, APPLY, preview.digest(), null, true);
+      assertThat(saved.rowCount()).isEqualTo(3);
+      assertThat(count("curriculum_modules")).isEqualTo(before + 3);
+      assertThat(
+              db.queryForList(
+                  "select v.version_code from curriculum_modules c join programme_versions v on v.id=c.programme_version_id where v.programme_id=? order by v.version_code",
+                  String.class,
+                  programme.id()))
+          .containsExactly("2027.1", "V2");
+      assertThatThrownBy(() -> controller.placements(file, APPLY, preview.digest(), null, true))
+          .hasMessageContaining("Preview");
+      var allSkipped = controller.placements(file, PREVIEW, "", null, true);
+      assertThat(allSkipped.skipped()).hasSize(4);
+      assertThat(allSkipped.rowCount()).isZero();
     } finally {
       SecurityContextHolder.clearContext();
     }

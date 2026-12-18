@@ -42,11 +42,28 @@ class CatalogueFileBoundariesTest {
   }
 
   @Test
+  void acceptsTwoThousandDataRowsPlusTheHeaderInBothFormats() throws Exception {
+    assertThat(csv("code,name\n" + "X,Y\n".repeat(2000))).hasSize(2000);
+    assertThat(
+            xlsx(
+                workbook(
+                    sheet -> {
+                      for (int i = 1; i <= 2000; i++)
+                        sheet.createRow(i).createCell(0).setCellValue("X" + i);
+                    })))
+        .hasSize(2000);
+    assertThatThrownBy(
+            () -> xlsx(workbook(sheet -> sheet.createRow(2001).createCell(0).setCellValue("X"))))
+        .hasMessageContaining("2000");
+  }
+
+  @Test
   void rejectsInvalidInputWithAnActionableMessage() throws Exception {
     assertThatThrownBy(() -> csv("code,name\n")).hasMessageContaining("at least one");
     assertThatThrownBy(() -> csv("name,code\n1,2")).hasMessageContaining("header");
     assertThatThrownBy(() -> csv("code,name\nX,Y,Z")).hasMessageContaining("Row 2");
-    assertThatThrownBy(() -> csv("code,name\n" + "X,Y\n".repeat(501))).hasMessageContaining("500");
+    assertThatThrownBy(() -> csv("code,name\n" + "X,Y\n".repeat(2001)))
+        .hasMessageContaining("2000");
     assertThatThrownBy(() -> csv("code,name\n\"no closing quote"))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> CatalogueFileReader.read("test.xls", new byte[3], COLS))

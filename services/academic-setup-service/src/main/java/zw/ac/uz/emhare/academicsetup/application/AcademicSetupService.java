@@ -848,13 +848,7 @@ public class AcademicSetupService {
             programmeVersionId, command.sortOrder()),
         "Curriculum sort order already exists in this programme version.");
     AcademicModule academicModule = requireAcademicModule(command.moduleId());
-    if (academicModule.getStatus() != AcademicOfferingStatus.ACTIVE) {
-      throw new IllegalStateException("Only an active Module can be added to a curriculum.");
-    }
-    if (command.periodNumber() > programmeVersion.getProgramme().getMaximumDurationPeriods()) {
-      throw new IllegalArgumentException(
-          "Curriculum period exceeds the programme maximum duration.");
-    }
+    requireEligiblePlacement(programmeVersion, academicModule, command.periodNumber());
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
     String changeReason =
         command.changeReason() == null || command.changeReason().isBlank()
@@ -872,6 +866,25 @@ public class AcademicSetupService {
                   command.creditValue(),
                   command.minimumMarkRequired(),
                   command.sortOrder())));
+    } finally {
+      EmhareRevisionContext.setRequestMetadata(correlationId, null);
+    }
+  }
+
+  /** The catalogue review has checked both unique keys in this transaction. Flush once per file. */
+  public void addReviewedCurriculumModules(List<CurriculumModule> placements) {
+    for (var placement : placements) {
+      requireAmendableCurriculum(placement.getProgrammeVersion());
+      requireEligiblePlacement(
+          placement.getProgrammeVersion(),
+          placement.getAcademicModule(),
+          placement.getPeriodNumber());
+    }
+    String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
+    EmhareRevisionContext.setRequestMetadata(
+        correlationId, "Imported from the academic catalogue file.");
+    try {
+      curriculumModuleRepository.saveAllAndFlush(placements);
     } finally {
       EmhareRevisionContext.setRequestMetadata(correlationId, null);
     }
@@ -1074,6 +1087,17 @@ public class AcademicSetupService {
           "Curriculum Module does not belong to the selected programme version.");
     }
     return curriculumModule;
+  }
+
+  private void requireEligiblePlacement(
+      ProgrammeVersion programmeVersion, AcademicModule academicModule, int periodNumber) {
+    if (academicModule.getStatus() != AcademicOfferingStatus.ACTIVE) {
+      throw new IllegalStateException("Only an active Module can be added to a curriculum.");
+    }
+    if (periodNumber > programmeVersion.getProgramme().getMaximumDurationPeriods()) {
+      throw new IllegalArgumentException(
+          "Curriculum period exceeds the programme maximum duration.");
+    }
   }
 
   private void requireAmendableCurriculum(ProgrammeVersion programmeVersion) {

@@ -112,7 +112,7 @@
           <li>
             <a href="../academic-import-templates/curriculum-modules.xlsx">Curriculum Modules · Excel template</a>
             <p>
-              Use an existing draft version and an active Module. Choose COMPULSORY, ELECTIVE or
+              Match programmeCode and versionCode to a draft and moduleCode to an active Module. Choose COMPULSORY, ELECTIVE or
               OPTIONAL. Each Module and sort order must be unique within the version. The minimum
               mark may be blank.
             </p>
@@ -130,7 +130,7 @@
               codes with leading zeros as text. Use YYYY-MM-DD for text dates.
             </li>
             <li>
-              Each file can contain up to 500 data rows and be up to 512 KiB. Split larger files
+              Each file can contain up to 2,000 data rows and be up to 512 KiB. Split larger files
               after a complete row, keeping parents ahead of dependent records.
             </li>
           </ul>
@@ -144,14 +144,18 @@
             Open the destination in <strong>Academic Setup</strong> and select its import action.
             Open a faculty for child units, an eligible department for Modules or programmes,
             a programme for versions, or a draft curriculum version for curriculum Modules.
+            For multiple programmes or versions, open <strong>Curriculum</strong> and select
+            <strong>Import allocations by code</strong>.
           </li>
           <li>
             Select <strong>Preview file</strong>. The service validates every row against existing
             catalogue data and the other rows in the file. A successful preview shows the total and
-            the first five records. No records are saved.
+            all validated records in pages. No records are saved. Use <strong>Skip existing allocations</strong>
+            to leave existing curriculum links unchanged. Correct any remaining errors, including
+            repeated allocations in the file and conflicting sort orders.
           </li>
           <li>
-            Check the dataset, row count and sample. Select <strong>Import records</strong> and
+            Check the dataset, row count and preview. Select <strong>Import records</strong> and
             confirm the prompt. The service checks the file again. If any row fails, the whole file
             rolls back.
           </li>

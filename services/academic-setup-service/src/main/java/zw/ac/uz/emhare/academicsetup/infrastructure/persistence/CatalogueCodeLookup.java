@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.academicsetup.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.util.*;
 import org.springframework.stereotype.Repository;
 import zw.ac.uz.emhare.academicsetup.domain.model.*;
@@ -54,6 +55,44 @@ public class CatalogueCodeLookup {
             () ->
                 new IllegalArgumentException(
                     "Unknown " + entity.getSimpleName() + " code: " + code));
+  }
+
+  public List<ProgrammeVersion> draftVersions(Set<String> programmes, LockModeType lock) {
+    return entities
+        .createQuery(
+            "select v from ProgrammeVersion v join fetch v.programme p where upper(p.code) in :programmes and p.deletedAt is null and v.status=:draft order by v.id",
+            ProgrammeVersion.class)
+        .setLockMode(lock)
+        .setParameter("programmes", programmes)
+        .setParameter("draft", ProgrammeVersionStatus.DRAFT)
+        .getResultList();
+  }
+
+  public List<AcademicModule> modules(Set<String> moduleCodes, LockModeType lock) {
+    return entities
+        .createQuery(
+            "select m from AcademicModule m where upper(m.code) in :codes and m.deletedAt is null order by m.id",
+            AcademicModule.class)
+        .setLockMode(lock)
+        .setParameter("codes", moduleCodes)
+        .getResultList();
+  }
+
+  public record ReservedAllocation(UUID versionId, UUID moduleId, int sortOrder) {}
+
+  // The two unique constraints also reserve the keys of soft-deleted allocations.
+  public List<ReservedAllocation> reservedAllocations(List<UUID> versions) {
+    if (versions.isEmpty()) return List.of();
+    return entities
+        .unwrap(org.hibernate.Session.class)
+        .createNativeQuery(
+            "select programme_version_id, module_id, sort_order from curriculum_modules where programme_version_id in (:versions)",
+            Object[].class)
+        .setParameterList("versions", versions)
+        .getResultList()
+        .stream()
+        .map(row -> new ReservedAllocation((UUID) row[0], (UUID) row[1], (Integer) row[2]))
+        .toList();
   }
 
   public UUID draftVersion(String programme, String version) {

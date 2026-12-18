@@ -553,6 +553,17 @@ bindCompactAction(
         />
         <template #actions>
           <UButton
+            v-if="hasPermission('ACADEMIC_SETUP_CURRICULUM_MODULE_CREATE')"
+            label="Import allocations by code"
+            icon="i-lucide-upload"
+            color="neutral"
+            variant="outline"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: { dataset: 'curriculum-modules', byCodes: '1', from: 'curriculum' },
+            }"
+          />
+          <UButton
             v-if="selectedProgramme && hasPermission('ACADEMIC_SETUP_PROGRAMME_VERSION_CREATE')"
             label="Import versions"
             icon="i-lucide-upload"

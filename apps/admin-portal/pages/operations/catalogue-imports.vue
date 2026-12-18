@@ -34,6 +34,8 @@ const hierarchyImport =
 const isModuleDataset = requestedDataset === "modules";
 const ownedDataset = isModuleDataset || requestedDataset === "programmes";
 const ownerCodeImport = ownedDataset && queryValue("byOwnerCode") === "1" && !hasEntityScope;
+const allocationImport =
+  requestedDataset === "curriculum-modules" && queryValue("byCodes") === "1" && !hasEntityScope;
 const unitImport = Boolean(
   unitId &&
   !programmeId &&
@@ -60,6 +62,7 @@ const register =
     ? registerImports[requestedDataset]
     : undefined;
 const hasImportContext =
+  allocationImport ||
   ownerCodeImport ||
   hierarchyImport ||
   rootImport ||
@@ -79,7 +82,9 @@ const skipExistingCodes = ref(false);
 const errors = computed(() => result.value?.errors ?? []);
 const skipped = computed(() => result.value?.skipped ?? []);
 const canSkip = computed(
-  () => (hierarchyImport || ownerCodeImport) && errors.value.some((issue) => issue.existingCode),
+  () =>
+    (hierarchyImport || ownerCodeImport || allocationImport) &&
+    errors.value.some((issue) => issue.existingCode),
 );
 const canApply = computed(
   () => result.value?.mode === "PREVIEW" && result.value.rowCount > 0 && !errors.value.length,
@@ -108,6 +113,7 @@ const current = computed(() =>
 );
 const ready = computed(() => current.value && (!requiresTarget || target.value));
 const importTitle = computed(() => {
+  if (allocationImport) return "Import curriculum allocations by code";
   if (ownerCodeImport)
     return isModuleDataset ? "Import Modules by owner code" : "Import programmes by owner code";
   if (hierarchyImport) return "Import by parent code";
@@ -137,12 +143,12 @@ const returnDestination = computed(() => {
       },
     };
   }
-  if (programmeImport && originatingScreen === "curriculum") {
+  if (allocationImport || (programmeImport && originatingScreen === "curriculum")) {
     return {
       label: "Back to Curriculum",
       to: {
         path: "/operations/curriculum",
-        query: { programmeId, versionId: versionId || undefined },
+        query: { programmeId: programmeId || undefined, versionId: versionId || undefined },
       },
     };
   }
@@ -180,7 +186,7 @@ const returnDestination = computed(() => {
 });
 const exampleCsv = computed(() => {
   const template = current.value;
-  if (!template || (!target.value && !rootImport && !ownerCodeImport))
+  if (!template || (!target.value && !rootImport && !ownerCodeImport && !allocationImport))
     return template?.exampleCsv ?? "";
   const fields = target.value?.fields ?? {};
   return (
@@ -359,6 +365,18 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               </template>
             </p>
           </div>
+          <div v-else-if="allocationImport" class="space-y-2 rounded-md bg-elevated p-3 text-sm">
+            <p>
+              Use one row per allocation. Match <code>programmeCode</code> and
+              <code>versionCode</code> to an existing draft, then enter the active Module’s
+              <code>moduleCode</code>. You can include multiple programmes and versions in one file.
+            </p>
+            <p>
+              Each Module and <code>sortOrder</code> must be unique within its version. Use
+              COMPULSORY, ELECTIVE or OPTIONAL for <code>moduleType</code>. You can leave
+              <code>minimumMarkRequired</code> blank.
+            </p>
+          </div>
           <p v-else-if="hierarchyImport" class="text-sm text-muted">
             Enter each parent’s academic unit code in <code>parentCode</code>. The parent can
             already exist or appear anywhere in this file. Leave the field blank for top-level units
@@ -414,8 +432,8 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           </div>
           <div v-if="current" class="space-y-2">
             <p class="text-sm text-muted">
-              Keep the template headers and column order. Use values only, with up to 500 data rows
-              in one worksheet.
+              Keep the template headers and column order. Use values only, with up to 2,000 data
+              rows in one worksheet.
             </p>
             <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <a
@@ -512,17 +530,25 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             </EmharePaginatedCollection>
             <div v-if="canSkip" class="space-y-2">
               <p>
-                Skip rows whose codes already exist and preview again.
+                <template v-if="allocationImport"
+                  >Keep existing allocations unchanged and preview the remaining rows.</template
+                >
+                <template v-else>Skip rows whose codes already exist and preview again.</template>
                 <template v-if="hierarchyImport"
                   >New units can still link to active parents in the catalogue.</template
                 >
               </p>
-              <UButton label="Skip existing codes" :disabled="busy" @click="run('PREVIEW', true)" />
+              <UButton
+                :label="allocationImport ? 'Skip existing allocations' : 'Skip existing codes'"
+                :disabled="busy"
+                @click="run('PREVIEW', true)"
+              />
             </div>
           </div>
           <details v-if="skipped.length" class="rounded-md border border-default p-3 text-sm">
             <summary class="cursor-pointer font-semibold">
-              {{ skipped.length }} skipped · Existing codes
+              {{ skipped.length }} skipped ·
+              {{ allocationImport ? "Existing allocations" : "Existing codes" }}
             </summary>
             <EmharePaginatedCollection
               :items="skipped"

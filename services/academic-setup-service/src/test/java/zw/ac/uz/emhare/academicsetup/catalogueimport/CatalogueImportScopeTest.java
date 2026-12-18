@@ -216,7 +216,12 @@ class CatalogueImportScopeTest {
     }
     var preview =
         importer.process(
-            dataset, "records.csv", file.toString().getBytes(StandardCharsets.UTF_8), PREVIEW, "");
+            dataset,
+            "records.csv",
+            file.toString().getBytes(StandardCharsets.UTF_8),
+            PREVIEW,
+            "",
+            dataset == CatalogueDataset.PLACEMENTS ? matchingScope : null);
     assertThat(preview.rowCount()).isEqualTo(25);
     assertThat(preview.sample()).hasSize(25);
     assertThat(preview.sample().getLast())

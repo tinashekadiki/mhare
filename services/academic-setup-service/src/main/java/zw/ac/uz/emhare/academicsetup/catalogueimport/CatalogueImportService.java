@@ -8,8 +8,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Each file is one transaction. Preview exercises the same database constraints and rolls
- * back. @author Tinashe K
+ * Each file is one transaction. Preview never commits. Apply repeats validation before
+ * saving. @author Tinashe K
  */
 @Service
 public class CatalogueImportService {
@@ -85,15 +85,24 @@ public class CatalogueImportService {
             && (dataset == CatalogueDataset.UNITS
                 || dataset == CatalogueDataset.PROGRAMMES
                 || dataset == CatalogueDataset.MODULES);
-    if (skipExistingCodes && !byRowCode) {
+    boolean allocations = dataset == CatalogueDataset.PLACEMENTS && scopeId == null;
+    if (skipExistingCodes && !byRowCode && !allocations) {
       throw new IllegalArgumentException(
           "Skipping existing codes requires import by parent code or owner code.");
     }
     var errors = new ArrayList<RowIssue>();
     var rows =
         CatalogueFileReader.read(
-            filename, file, dataset.template.columns(), byRowCode ? errors : null);
+            filename, file, dataset.template.columns(), byRowCode || allocations ? errors : null);
     String digest = digest(dataset, file, scopeId, rootOnly);
+    if (allocations) {
+      return transactions.execute(
+          status -> {
+            if (mode == Mode.PREVIEW) status.setRollbackOnly();
+            return processAllocations(
+                rows, errors, mode, skipExistingCodes, digest, expectedDigest);
+          });
+    }
     if (byRowCode) {
       return transactions.execute(
           status -> {
@@ -159,14 +168,9 @@ public class CatalogueImportService {
       }
     }
 
-    // A concurrent import or purge must never change the set of rows staff approved.
-    if (skipExistingCodes) {
-      String selection = digest + "/skip/" + skipped.stream().map(RowIssue::row).toList();
-      digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(selection);
-    }
-    if (mode == Mode.APPLY
-        && (!digest.equals(expectedDigest) || pending.isEmpty() || !errors.isEmpty()))
-      throw new IllegalArgumentException("Preview this file again before importing.");
+    digest =
+        reviewedDigest(
+            digest, skipExistingCodes, skipped, mode, expectedDigest, pending.isEmpty(), errors);
 
     var ready = new ArrayList<CatalogueRow>();
     if (hierarchy) orderParentsFirst(pending, ready, errors);
@@ -197,7 +201,56 @@ public class CatalogueImportService {
         skipped);
   }
 
-  // The file reader caps imports at 500 rows. Page this single reviewed snapshot in the portal.
+  private Result processAllocations(
+      List<CatalogueRow> rows,
+      List<RowIssue> errors,
+      Mode mode,
+      boolean skipExisting,
+      String digest,
+      String expectedDigest) {
+    var skipped = new ArrayList<RowIssue>();
+    var allocations =
+        writer.reviewAllocations(rows, errors, skipped, skipExisting, mode == Mode.APPLY);
+    errors.sort(Comparator.comparingInt(RowIssue::row));
+    var reviewed =
+        reviewedDigest(
+            digest, skipExisting, skipped, mode, expectedDigest, allocations.isEmpty(), errors);
+    if (mode == Mode.APPLY) {
+      try {
+        writer.allocate(allocations);
+      } catch (DataIntegrityViolationException conflict) {
+        throw new IllegalStateException(
+            "Curriculum allocations changed. Preview again. No records were saved.", conflict);
+      }
+    }
+    return new Result(
+        mode,
+        errors.isEmpty() ? reviewed : "",
+        allocations.size(),
+        previewRows(allocations.stream().map(CurriculumAllocationReview.Allocation::row).toList()),
+        errors,
+        skipped);
+  }
+
+  // Bind approval to the file, scope, skip choice and exact set of omitted rows.
+  private String reviewedDigest(
+      String digest,
+      boolean skipExistingCodes,
+      List<RowIssue> skipped,
+      Mode mode,
+      String expectedDigest,
+      boolean empty,
+      List<RowIssue> errors) {
+    if (skipExistingCodes) {
+      String selection = digest + "/skip/" + skipped.stream().map(RowIssue::row).toList();
+      digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(selection);
+    }
+    if (mode == Mode.APPLY && (!digest.equals(expectedDigest) || empty || !errors.isEmpty()))
+      throw new IllegalArgumentException("Preview this file again before importing.");
+    return digest;
+  }
+
+  // Page this single bounded snapshot in the portal.
   private static List<Map<String, String>> previewRows(List<CatalogueRow> rows) {
     return rows.stream()
         .sorted(Comparator.comparingInt(CatalogueRow::number))

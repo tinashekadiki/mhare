@@ -15,7 +15,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  * Tinashe K
  */
 final class CatalogueFileReader {
-  static final int MAX_BYTES = 512 * 1024, MAX_ROWS = 500;
+  static final int MAX_BYTES = 512 * 1024, MAX_ROWS = 2000;
 
   private CatalogueFileReader() {}
 
@@ -90,7 +90,7 @@ final class CatalogueFileReader {
       java.util.function.Supplier<List<String>> cells,
       List<CatalogueImportService.RowIssue> errors) {
     if (number > MAX_ROWS + 1)
-      throw new IllegalArgumentException("Maximum 500 data rows per file.");
+      throw new IllegalArgumentException("Maximum " + MAX_ROWS + " data rows per file.");
     try {
       accept(rows, columns, number, cells.get());
     } catch (IllegalArgumentException invalid) {

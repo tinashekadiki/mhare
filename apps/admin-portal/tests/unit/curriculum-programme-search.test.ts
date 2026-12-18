@@ -74,12 +74,26 @@ describe("Curriculum programme search", () => {
           UDashboardNavbar: LayoutSlotStub,
           UDashboardToolbar: LayoutSlotStub,
         },
-        stubs: { USelectMenu: SearchableSelectStub },
+        stubs: {
+          USelectMenu: SearchableSelectStub,
+          UButton: {
+            name: "UButton",
+            props: ["label", "to"],
+            template: "<button>{{label}}</button>",
+          },
+        },
       },
     });
 
     await nextTick();
 
+    const bulkImport = wrapper
+      .findAllComponents({ name: "UButton" })
+      .find((button) => button.props("label") === "Import allocations by code");
+    expect(bulkImport?.props("to")).toEqual({
+      path: "/operations/catalogue-imports",
+      query: { dataset: "curriculum-modules", byCodes: "1", from: "curriculum" },
+    });
     const programmeSelector = wrapper.findComponent(SearchableSelectStub);
     expect(programmeSelector.exists()).toBe(true);
     expect(programmeSelector.attributes("aria-label")).toBe("Programme");

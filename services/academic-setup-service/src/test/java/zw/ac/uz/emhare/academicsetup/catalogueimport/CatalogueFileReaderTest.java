@@ -72,9 +72,9 @@ class CatalogueFileReaderTest {
             () ->
                 CatalogueFileReader.read(
                     "units.csv",
-                    ("code,name\n" + "a,b\n".repeat(501)).getBytes(StandardCharsets.UTF_8),
+                    ("code,name\n" + "a,b\n".repeat(2001)).getBytes(StandardCharsets.UTF_8),
                     columns,
                     errors))
-        .hasMessageContaining("500");
+        .hasMessageContaining("2000");
   }
 }

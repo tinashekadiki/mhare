@@ -79,6 +79,45 @@ describe("Academic catalogue imports", () => {
     }))
       vi.stubGlobal(name, val);
   });
+  it("reviews allocations across drafts and skips only existing allocations", async () => {
+    routeQuery = { dataset: "curriculum-modules", byCodes: "1", from: "curriculum" };
+    const conflict = {
+      row: 3,
+      code: "BSBIO / V1 / BIO101",
+      message: "Allocation already exists",
+      existingCode: true,
+    };
+    request
+      .mockResolvedValueOnce([
+        { ...templates[0], path: "curriculum-modules", label: "Curriculum Modules" },
+      ])
+      .mockResolvedValueOnce({ ...preview, errors: [conflict] })
+      .mockResolvedValueOnce({ ...preview, skipped: [conflict] });
+    const w = render();
+    await flushPromises();
+    for (const text of [
+      "Back to Curriculum",
+      "programmeCode",
+      "versionCode",
+      "moduleCode",
+      "2,000 data rows",
+    ])
+      expect(w.text()).toContain(text);
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain(conflict.code);
+    expect(w.text()).not.toContain("Import records");
+    await button(w, "Skip existing allocations").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("1 skipped");
+    expect(w.text()).toContain("Existing allocations");
+    expect(w.text()).toContain("Import records");
+    const form = request.mock.calls[2]![1].body;
+    expect(form.has("scopeId")).toBe(false);
+    expect(form.get("skipExistingCodes")).toBe("true");
+  });
+
   it("imports each unit by parentCode without a fixed parent", async () => {
     routeQuery = { dataset: "units", hierarchy: "1" };
     request.mockResolvedValueOnce(templates).mockResolvedValueOnce(preview);

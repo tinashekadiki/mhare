@@ -86,7 +86,7 @@ class CatalogueRowWriter {
             });
   }
 
-  private <T> T moduleField(String field, Supplier<T> read, List<String> problems) {
+  <T> T validatedField(Class<?> request, String field, Supplier<T> read, List<String> problems) {
     T value;
     try {
       value = read.get();
@@ -94,7 +94,7 @@ class CatalogueRowWriter {
       problems.add(invalid.getMessage());
       return null;
     }
-    validator.validateValue(CreateAcademicModule.class, field, value).stream()
+    validator.validateValue(request, field, value).stream()
         .map(v -> field + " " + v.getMessage())
         .sorted()
         .forEach(problems::add);
@@ -104,13 +104,26 @@ class CatalogueRowWriter {
   private void createModule(CatalogueRow row, UUID scopeId) {
     var problems = new ArrayList<String>();
     UUID owner = resolve(AcademicUnit.class, row, "ownerCode", problems);
-    var code = moduleField("code", () -> row.text("code"), problems);
-    var name = moduleField("name", () -> row.text("name"), problems);
-    var description = moduleField("description", () -> row.text("description"), problems);
-    var credits = moduleField("creditValue", () -> row.decimal("creditValue"), problems);
-    var level = moduleField("academicLevel", () -> row.integer("academicLevel"), problems);
+    var code = validatedField(CreateAcademicModule.class, "code", () -> row.text("code"), problems);
+    var name = validatedField(CreateAcademicModule.class, "name", () -> row.text("name"), problems);
+    var description =
+        validatedField(
+            CreateAcademicModule.class, "description", () -> row.text("description"), problems);
+    var credits =
+        validatedField(
+            CreateAcademicModule.class, "creditValue", () -> row.decimal("creditValue"), problems);
+    var level =
+        validatedField(
+            CreateAcademicModule.class,
+            "academicLevel",
+            () -> row.integer("academicLevel"),
+            problems);
     var legacyCode =
-        moduleField("legacyCourseCode", () -> row.optional("legacyCourseCode"), problems);
+        validatedField(
+            CreateAcademicModule.class,
+            "legacyCourseCode",
+            () -> row.optional("legacyCourseCode"),
+            problems);
     if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
     setup.createAcademicModule(
         checked(
@@ -210,7 +223,22 @@ class CatalogueRowWriter {
     return rowId;
   }
 
-  private CurriculumModuleType moduleType(String value) {
+  List<CurriculumAllocationReview.Allocation> reviewAllocations(
+      List<CatalogueRow> rows,
+      List<CatalogueImportService.RowIssue> errors,
+      List<CatalogueImportService.RowIssue> skipped,
+      boolean skipExisting,
+      boolean applying) {
+    return new CurriculumAllocationReview(codes, this, rows, applying)
+        .review(rows, errors, skipped, skipExisting);
+  }
+
+  void allocate(List<CurriculumAllocationReview.Allocation> allocations) {
+    setup.addReviewedCurriculumModules(
+        allocations.stream().map(CurriculumAllocationReview.Allocation::placement).toList());
+  }
+
+  static CurriculumModuleType moduleType(String value) {
     try {
       return CurriculumModuleType.valueOf(value.toUpperCase(java.util.Locale.ROOT));
     } catch (IllegalArgumentException e) {
