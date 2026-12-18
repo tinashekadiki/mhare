@@ -629,45 +629,21 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           <p v-if="!errors.length && !result.rowCount">
             {{ correction ? "No durations to correct." : "No new records to import." }}
           </p>
-          <EmharePaginatedCollection
+          <EmharePaginatedTable
+            :data="result.sample"
+            :columns="[
+              { accessorKey: 'rowNumber', header: 'Row' },
+              ...current.columns.map((column) => ({
+                accessorKey: column,
+                header: correction ? column.replace(/([A-Z])/g, ' $1').toLowerCase() : column,
+              })),
+            ]"
             v-if="result.sample.length"
-            :items="result.sample"
-            v-slot="{ items }"
+            :key="current.path"
+            ><template #caption>{{
+              result.mode === "PREVIEW" ? "Validated records" : "Imported records"
+            }}</template></EmharePaginatedTable
           >
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-sm">
-                <caption class="pb-2 text-left font-semibold">
-                  {{
-                    result.mode === "PREVIEW" ? "Validated records" : "Imported records"
-                  }}
-                </caption>
-                <thead class="bg-elevated">
-                  <tr>
-                    <th scope="col" class="p-2">Row</th>
-                    <th scope="col" v-for="column in current.columns" :key="column" class="p-2">
-                      {{ correction ? column.replace(/([A-Z])/g, " $1").toLowerCase() : column }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in items"
-                    :key="row.rowNumber"
-                    class="border-t border-default align-top"
-                  >
-                    <th scope="row" class="p-2 text-muted">{{ row.rowNumber }}</th>
-                    <td
-                      v-for="column in current.columns"
-                      :key="column"
-                      class="max-w-96 break-words p-2"
-                    >
-                      {{ row[column] }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </EmharePaginatedCollection>
           <UButton
             v-if="canApply"
             :label="correction ? 'Apply corrections' : 'Import records'"

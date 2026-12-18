@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref, watch } from "vue";
@@ -21,6 +22,7 @@ async function render() {
   const wrapper = mount(AcademicRegistrationRules, {
     global: {
       stubs: {
+        ...interactiveTableStubs,
         UDashboardPanel: defineComponent({
           template: "<main><slot name='header'/><slot name='body'/><slot/></main>",
         }),

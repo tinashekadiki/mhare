@@ -794,3 +794,20 @@ it("applies the effective exchange rate only after confirming the fee price", as
     { method: "POST" },
   );
 });
+
+it("matches fee scope and reduction columns to the visible description", async () => {
+  await render("Student discounts");
+
+  const query = wrapper.getComponent(registerStubs.EmharePaginatedTable).props("queryFields");
+  expect(query.scope(discount())).toContain("Global");
+  expect(query.scope(discount({ programmeId: "1", programmeCode: "BCS" }))).toContain(
+    "Programme BCS",
+  );
+  expect(query.scope(discount({ academicUnitId: "1", academicUnitCode: "SCI" }))).toContain(
+    "Academic unit SCI",
+  );
+  expect(query.targetType(discount())).toContain("All fee lines");
+  expect(query.targetType({ targetType: "FEE", feeCode: "LAB", feeName: "Lab fee" })).toBe(
+    "LAB Lab fee",
+  );
+});

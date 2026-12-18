@@ -1,6 +1,7 @@
 // Author: Tinashe K
 import { mount, flushPromises } from "@vue/test-utils";
-import { computed, ref, onMounted, watch } from "vue";
+import PaginatedTable from "../../../../packages/portal-shell/components/tables/EmharePaginatedTable.vue";
+import { computed, ref, onMounted, watch, useSlots } from "vue";
 import Collection from "../../../../packages/portal-shell/components/tables/EmharePaginatedCollection.vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/catalogue-imports.vue";
@@ -27,6 +28,17 @@ function render() {
       stubs: {
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
         EmharePaginatedCollection: Collection,
+        EmharePaginatedTable: PaginatedTable,
+        EmhareCompactRecordLink: { template: "<slot/>" },
+        UTable: {
+          props: ["data", "columns"],
+          template:
+            '<table><caption><slot name="caption" /></caption><tbody><tr v-for="row in data"><td v-for="column in columns">{{row[column.accessorKey]}}</td></tr></tbody></table>',
+        },
+        USelect: {
+          props: ["modelValue", "items"],
+          template: `<select :value="modelValue" @change="$emit('update:modelValue',Number($event.target.value))"><option v-for="item in items" :value="item.value">{{item.label}}</option></select>`,
+        },
         UPagination: { template: `<button @click="$emit('update:page',2)">Page 2</button>` },
         UDashboardNavbar: true,
         UDashboardSidebarCollapse: true,
@@ -69,6 +81,7 @@ describe("Academic catalogue imports", () => {
       ref,
       computed,
       watch,
+      useSlots,
       onMounted,
       definePageMeta: vi.fn(),
       useRuntimeConfig: () => ({ app: { baseURL: "/mhare/staff/" } }),

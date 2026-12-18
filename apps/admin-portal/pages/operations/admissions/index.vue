@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import EmhareColumnHeader from "@emhare/portal-shell/components/tables/EmhareColumnHeader.vue";
-import {
-  columnParameters,
-  columnSize,
-  nextColumnFilters,
-  nextColumnSort,
-  type ColumnQuery,
-} from "@emhare/portal-shell/utils/table-records";
+import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type {
   AdmissionsWorkItemPage,
@@ -24,32 +17,12 @@ const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
   rows.value.filter((item) => selectedForMove.value.includes(item.applicationId)),
 );
-const headers = [
-  { key: "applicantName", label: "Applicant" },
-  { key: "applicationNumber", label: "Application" },
-  { key: "intakeCode", label: "Intake / type" },
-  { key: "programmeName", label: "Programme" },
-  { key: "points", label: "Points" },
-  { key: "paymentState", label: "Payment" },
-  { key: "stage", label: "Stage" },
-  { key: "lastActivityAt", label: "Updated" },
-];
 const columnsQuery = ref<ColumnQuery>({ filters: [], sort: [] });
-const widths = ref<Record<string, number | undefined>>({});
 let requestSequence = 0;
-function setColumnFilter(key: string, value: string) {
-  columnsQuery.value = {
-    ...columnsQuery.value,
-    filters: nextColumnFilters(columnsQuery.value, key, value),
-  };
-}
-function sortBy(key: string) {
-  columnsQuery.value = { ...columnsQuery.value, sort: nextColumnSort(columnsQuery.value, key) };
-}
 const page = ref(0);
 const size = ref(25);
 const total = ref(0);
-const totalPages = ref(0);
+
 const loading = ref(false);
 const errorMessage = ref("");
 const search = ref("");
@@ -94,20 +67,24 @@ onMounted(async () => {
   await academicPeriodContext.ensureAcademicPeriods();
   await load();
 });
-watch([stage, outcome, size, columnsQuery], () => {
-  page.value = 0;
-  void load();
-});
+watch(
+  [stage, outcome, size, columnsQuery],
+  () => {
+    page.value = 0;
+  },
+  { flush: "sync" },
+);
+watch([stage, outcome, size, columnsQuery, page], load);
 watch(academicPeriodContext.selectedAcademicPeriodId, () => {
-  page.value = 0;
-  void load();
+  if (page.value) page.value = 0;
+  else void load();
 });
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(search, () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
-    page.value = 0;
-    void load();
+    if (page.value) page.value = 0;
+    else void load();
   }, 300);
 });
 
@@ -136,12 +113,11 @@ async function load() {
       response.content.some((item) => item.applicationId === id),
     );
     total.value = response.totalElements;
-    totalPages.value = response.totalPages;
   } catch (error) {
     if (requestId !== requestSequence) return;
     rows.value = [];
     selectedForMove.value = [];
-    total.value = totalPages.value = 0;
+    total.value = 0;
     errorMessage.value = api.errorMessage(error, "Admissions work items could not be loaded.");
   } finally {
     if (requestId === requestSequence) loading.value = false;
@@ -257,145 +233,93 @@ function tone(value: string) {
           @saved="load"
         />
         <div class="max-h-[65vh] overflow-auto rounded-lg border border-muted bg-default">
-          <table class="min-w-full divide-y divide-muted text-sm">
-            <thead
-              class="sticky top-0 z-10 bg-elevated text-left text-xs uppercase tracking-wide text-muted"
+          <EmharePaginatedTable
+            :data="rows"
+            :columns="[
+              ...(auth.hasPermission('ADMISSIONS_INTAKE_MOVE')
+                ? [{ id: 'select', header: 'Select' }]
+                : []),
+              { accessorKey: 'applicantName', header: 'Applicant' },
+              { accessorKey: 'applicationNumber', header: 'Application' },
+              { accessorKey: 'intakeCode', header: 'Intake / type' },
+              { accessorKey: 'programmeName', header: 'Programme' },
+              { accessorKey: 'points', header: 'Points' },
+              { accessorKey: 'paymentState', header: 'Payment' },
+              { accessorKey: 'stage', header: 'Stage' },
+              { accessorKey: 'lastActivityAt', header: 'Updated' },
+              { id: 'actions', header: 'Open' },
+            ]"
+            manual-pagination
+            server-columns
+            :page="page + 1"
+            :page-size="size"
+            :total-records="total"
+            @update:columns-query="columnsQuery = $event"
+            @update:page-size="size = $event"
+            @update:page="page = $event - 1"
+            sticky
+            :loading="loading"
+            ><template #select-cell="{ row: { original: row } }">
+              <input
+                v-model="selectedForMove"
+                type="checkbox"
+                :value="row.applicationId"
+                :aria-label="'Select ' + row.applicationNumber + ' for intake move'"
+              />
+            </template>
+            <template #applicantName-cell="{ row: { original: row } }">
+              <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
+              <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>
+            </template>
+            <template #applicationNumber-cell="{ row: { original: row } }">
+              <p class="font-mono text-highlighted">
+                <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
+                  {{ row.applicationNumber }}
+                </EmhareCompactRecordLink>
+              </p>
+              <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
+            </template>
+            <template #intakeCode-cell="{ row: { original: row } }">
+              <p>{{ row.intakeCode }}</p>
+              <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
+            </template>
+            <template #programmeName-cell="{ row: { original: row } }">
+              <p>{{ row.programmeCode ?? "—" }}</p>
+              <p class="text-xs text-muted">{{ row.programmeName }}</p>
+            </template>
+            <template #points-cell="{ row: { original: row } }"
+              ><div class="tabular-nums">
+                {{ row.points ?? "—" }}
+              </div></template
             >
-              <tr>
-                <th
-                  v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')"
-                  scope="col"
-                  class="px-3 py-2"
-                >
-                  Select
-                </th>
-                <th
-                  v-for="column in headers"
-                  :key="column.key"
-                  class="px-3 py-2"
-                  scope="col"
-                  :style="columnSize(widths[column.key])"
-                >
-                  <EmhareColumnHeader
-                    :label="column.label"
-                    sortable
-                    filterable
-                    :direction="
-                      columnsQuery.sort?.find((item) => item.key === column.key)?.direction
-                    "
-                    :filter="
-                      String(
-                        columnsQuery.filters?.find((item) => item.key === column.key)?.value ?? '',
-                      )
-                    "
-                    :width="widths[column.key]"
-                    @sort="sortBy(column.key)"
-                    @filter="setColumnFilter(column.key, $event)"
-                    @resize="widths[column.key] = $event"
-                  />
-                </th>
-                <th class="px-3 py-2"><span class="sr-only">Open</span></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-muted">
-              <tr v-for="row in rows" :key="row.applicationId" class="hover:bg-elevated/40">
-                <td v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')" class="px-3 py-2">
-                  <input
-                    v-model="selectedForMove"
-                    type="checkbox"
-                    :value="row.applicationId"
-                    :aria-label="'Select ' + row.applicationNumber + ' for intake move'"
-                  />
-                </td>
-                <td :style="columnSize(widths.applicantName)" class="px-3 py-2">
-                  <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
-                  <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>
-                </td>
-                <td :style="columnSize(widths.applicationNumber)" class="px-3 py-2">
-                  <p class="font-mono text-highlighted">
-                    <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
-                      {{ row.applicationNumber }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
-                </td>
-                <td :style="columnSize(widths.intakeCode)" class="px-3 py-2">
-                  <p>{{ row.intakeCode }}</p>
-                  <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
-                </td>
-                <td :style="columnSize(widths.programmeName)" class="px-3 py-2">
-                  <p>{{ row.programmeCode ?? "—" }}</p>
-                  <p class="text-xs text-muted">{{ row.programmeName }}</p>
-                </td>
-                <td :style="columnSize(widths.points)" class="px-3 py-2 tabular-nums">
-                  {{ row.points ?? "—" }}
-                </td>
-                <td :style="columnSize(widths.paymentState)" class="px-3 py-2">
-                  <EmhareStatusPill
-                    :label="format(row.paymentState)"
-                    :tone="tone(row.paymentState)"
-                  />
-                </td>
-                <td :style="columnSize(widths.stage)" class="px-3 py-2">
-                  <p class="font-medium">{{ format(row.stage) }}</p>
-                  <p v-if="row.blockers.length" class="text-xs text-warning">
-                    {{ row.blockers[0] }}
-                  </p>
-                </td>
-                <td
-                  :style="columnSize(widths.lastActivityAt)"
-                  class="whitespace-nowrap px-3 py-2 text-muted"
-                >
-                  {{ new Date(row.lastActivityAt).toLocaleDateString() }}
-                </td>
-                <td class="px-3 py-2">
-                  <UButton
-                    label="Open"
-                    icon="i-lucide-arrow-right"
-                    trailing
-                    color="neutral"
-                    variant="outline"
-                    :to="`/operations/admissions/${row.applicationId}`"
-                  />
-                </td>
-              </tr>
-              <tr v-if="!loading && !rows.length">
-                <td
-                  :colspan="auth.hasPermission('ADMISSIONS_INTAKE_MOVE') ? 10 : 9"
-                  class="px-4 py-8 text-left text-muted lg:text-center"
-                >
-                  No applicant cases match these filters.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div v-if="loading" class="p-6"><USkeleton class="h-40" /></div>
-        </div>
-        <div class="flex items-center justify-between">
-          <span class="text-sm text-muted"
-            >Page {{ totalPages ? page + 1 : 0 }} of {{ totalPages }}</span
+            <template #paymentState-cell="{ row: { original: row } }">
+              <EmhareStatusPill :label="format(row.paymentState)" :tone="tone(row.paymentState)" />
+            </template>
+            <template #stage-cell="{ row: { original: row } }">
+              <p class="font-medium">{{ format(row.stage) }}</p>
+              <p v-if="row.blockers.length" class="text-xs text-warning">
+                {{ row.blockers[0] }}
+              </p>
+            </template>
+            <template #lastActivityAt-cell="{ row: { original: row } }"
+              ><div class="whitespace-nowrap text-muted">
+                {{ new Date(row.lastActivityAt).toLocaleDateString() }}
+              </div></template
+            >
+            <template #actions-cell="{ row: { original: row } }">
+              <UButton
+                label="Open"
+                icon="i-lucide-arrow-right"
+                trailing
+                color="neutral"
+                variant="outline"
+                :to="`/operations/admissions/${row.applicationId}`"
+              />
+            </template>
+            <template #empty>
+              No applicant cases match these filters.
+            </template></EmharePaginatedTable
           >
-          <div class="flex gap-2">
-            <UButton
-              label="Previous"
-              color="neutral"
-              variant="outline"
-              :disabled="page === 0"
-              @click="
-                page--;
-                load();
-              "
-            /><UButton
-              label="Next"
-              color="neutral"
-              variant="outline"
-              :disabled="page + 1 >= totalPages"
-              @click="
-                page++;
-                load();
-              "
-            />
-          </div>
         </div>
       </div>
     </template>

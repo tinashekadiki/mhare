@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 
 import { flushPromises, shallowMount, type VueWrapper } from "@vue/test-utils";
 import { computed, onMounted, reactive, ref } from "vue";
@@ -124,6 +125,8 @@ async function renderPage() {
   wrapper = shallowMount(StudentRegisterPage, {
     global: {
       stubs: {
+        EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
+        EmhareCompactRecordLink: { template: "<slot/>" },
         UDashboardPanel: { template: "<div><slot name='header'/><slot name='body'/></div>" },
         UDashboardNavbar: { template: "<header><slot name='right'/></header>" },
         UDashboardToolbar: { template: "<div><slot name='left'/></div>" },
@@ -208,7 +211,8 @@ describe("Student register and lifecycle workspace", () => {
     expect(viewModel.students.totalElements).toBe(1);
     expect(viewModel.pendingRequests.content[0].studentNumber).toBe("R123456A");
     expect(mounted.text()).toContain("Rudo Tariro Moyo");
-    await viewModel.selectStudent(student);
+    await mounted.get("tbody button").trigger("click");
+    await flushPromises();
     expect(viewModel.selectedStudent.studentNumber).toBe("R123456A");
     expect(viewModel.studentRequests.content).toHaveLength(1);
     expect(viewModel.title("BLOCK_RELEASE")).toBe("Block Release");
@@ -418,7 +422,8 @@ describe("Student register and lifecycle workspace", () => {
         requestType: "STATUS_CHANGE",
       }),
     ).toBe("Status Change");
-    viewModel.changePage(1);
-    expect(viewModel.page).toBe(1);
+    request.mockResolvedValueOnce({ content: [student] });
+    expect(await viewModel.loadStudentPage(1, 25)).toEqual([student]);
+    expect(request).toHaveBeenCalledWith("/api/student-records/students?page=1&size=25");
   });
 });

@@ -44,31 +44,57 @@ const correctionSourceItems = computed(() =>
 );
 
 onMounted(() => load());
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void load(0));
+watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 
-async function load(page = publishedResultPage.value.page) {
+const appliedStudentNumber = ref("");
+async function loadResultPage(page: number, size: number) {
+  const query = new URLSearchParams({
+    studentNumber: appliedStudentNumber.value,
+    page: String(page),
+    size: String(size),
+  });
+  return (await api.request<PublishedResultPage>(`/api/results/published-results?${query}`))
+    .content;
+}
+
+async function load() {
   loading.value = true;
   try {
     await academicPeriodContext.ensureAcademicPeriods();
+    const studentNumber = searchStudentNumber.value.trim();
     const query = new URLSearchParams({
-      studentNumber: searchStudentNumber.value.trim(),
-      page: String(page),
+      studentNumber,
+      page: "0",
       size: String(publishedResultPage.value.size),
     });
     const [publishedResults, amendmentResponse] = await Promise.all([
       api.request<PublishedResultPage>(`/api/results/published-results?${query}`),
       api.request<PublishedResultAmendmentSummary[]>("/api/results/published-result-amendments"),
     ]);
-    const content = publishedResults.content.filter((result) =>
-      academicPeriodContext.matchesAcademicPeriod(result),
-    );
-    publishedResultPage.value = {
-      ...publishedResults,
-      content,
-      totalElements: content.length,
-      totalPages: content.length ? 1 : 0,
-      page: 0,
-    };
+    appliedStudentNumber.value = studentNumber;
+    if (!academicPeriodContext.selectedAcademicPeriodId.value) {
+      publishedResultPage.value = publishedResults;
+    } else {
+      // Period membership is evaluated locally, so it must precede pagination.
+      const results = [...publishedResults.content];
+      for (let page = 1; page < publishedResults.totalPages; page++) {
+        query.set("page", String(page));
+        const next = await api.request<PublishedResultPage>(
+          `/api/results/published-results?${query}`,
+        );
+        results.push(...next.content);
+      }
+      const content = results.filter((result) =>
+        academicPeriodContext.matchesAcademicPeriod(result),
+      );
+      publishedResultPage.value = {
+        ...publishedResults,
+        content,
+        totalElements: content.length,
+        totalPages: Math.ceil(content.length / publishedResults.size),
+        page: 0,
+      };
+    }
     amendments.value = amendmentResponse.filter((amendment) =>
       academicPeriodContext.matchesAcademicPeriod(amendment),
     );
@@ -80,7 +106,7 @@ async function load(page = publishedResultPage.value.page) {
 }
 
 async function search() {
-  await load(0);
+  await load();
 }
 
 async function openRequest(publishedResult: PublishedResultSummary) {
@@ -283,82 +309,67 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
             <UButton label="Search" icon="i-lucide-search" @click="search" />
           </div>
           <div class="mt-4 overflow-x-auto">
-            <table class="w-full min-w-[760px] text-sm">
-              <thead class="text-left text-xs uppercase text-muted">
-                <tr>
-                  <th class="py-2">Student</th>
-                  <th>Module</th>
-                  <th>Period</th>
-                  <th>Version</th>
-                  <th>Result</th>
-                  <th>Published</th>
-                  <th class="text-right">Control</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="publishedResult in publishedResultPage.content"
-                  :key="publishedResult.id"
-                  class="border-t border-muted"
-                >
-                  <td class="py-3 font-medium">
-                    <EmhareCompactRecordLink
-                      kind="published-results"
-                      :record-id="publishedResult.id"
-                    >
-                      {{ publishedResult.studentNumber }}
-                    </EmhareCompactRecordLink>
-                  </td>
-                  <td>{{ publishedResult.moduleCode }} · {{ publishedResult.moduleName }}</td>
-                  <td>{{ publishedResult.academicPeriodCode }}</td>
-                  <td>
-                    <UBadge
-                      :label="`v${publishedResult.publicationVersion}`"
-                      color="neutral"
-                      variant="subtle"
-                    />
-                  </td>
-                  <td class="font-semibold">
-                    {{ publishedResult.finalMark }}% · {{ publishedResult.grade }} ·
-                    {{ publishedResult.remark }}
-                  </td>
-                  <td>{{ new Date(publishedResult.publishedAt).toLocaleString() }}</td>
-                  <td class="text-right">
-                    <UButton
-                      label="Request correction"
-                      icon="i-lucide-file-pen-line"
-                      color="neutral"
-                      variant="outline"
-                      @click="openRequest(publishedResult)"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <EmharePaginatedTable
+              :data="publishedResultPage.content"
+              :total-records="publishedResultPage.totalElements"
+              :load-page="loadResultPage"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'moduleCode', header: 'Module' },
+                { accessorKey: 'academicPeriodCode', header: 'Period' },
+                { accessorKey: 'publicationVersion', header: 'Version' },
+                { accessorKey: 'finalMark', header: 'Result' },
+                { accessorKey: 'publishedAt', header: 'Published' },
+                { id: 'actions', header: 'Control' },
+              ]"
+              :loading="loading"
+              :query-fields="{
+                moduleCode: ['moduleCode', 'moduleName'],
+                finalMark: ['finalMark', 'grade', 'remark'],
+              }"
+              ><template #studentNumber-cell="{ row: { original: publishedResult } }"
+                ><div class="font-medium">
+                  <EmhareCompactRecordLink kind="published-results" :record-id="publishedResult.id">
+                    {{ publishedResult.studentNumber }}
+                  </EmhareCompactRecordLink>
+                </div></template
+              >
+              <template #moduleCode-cell="{ row: { original: publishedResult } }"
+                >{{ publishedResult.moduleCode }} · {{ publishedResult.moduleName }}</template
+              >
+              <template #publicationVersion-cell="{ row: { original: publishedResult } }">
+                <UBadge
+                  :label="`v${publishedResult.publicationVersion}`"
+                  color="neutral"
+                  variant="subtle"
+                />
+              </template>
+              <template #finalMark-cell="{ row: { original: publishedResult } }"
+                ><div class="font-semibold">
+                  {{ publishedResult.finalMark }}% · {{ publishedResult.grade }} ·
+                  {{ publishedResult.remark }}
+                </div></template
+              >
+              <template #publishedAt-cell="{ row: { original: publishedResult } }">{{
+                new Date(publishedResult.publishedAt).toLocaleString()
+              }}</template>
+              <template #actions-cell="{ row: { original: publishedResult } }"
+                ><div class="text-right">
+                  <UButton
+                    label="Request correction"
+                    icon="i-lucide-file-pen-line"
+                    color="neutral"
+                    variant="outline"
+                    @click="openRequest(publishedResult)"
+                  /></div
+              ></template>
+            </EmharePaginatedTable>
           </div>
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-muted">
-              {{ publishedResultPage.totalElements }} current published result{{
-                publishedResultPage.totalElements === 1 ? "" : "s"
-              }}
-            </p>
-            <div class="flex gap-2">
-              <UButton
-                label="Previous"
-                color="neutral"
-                variant="outline"
-                :disabled="publishedResultPage.page === 0"
-                @click="load(publishedResultPage.page - 1)"
-              />
-              <UButton
-                label="Next"
-                color="neutral"
-                variant="outline"
-                :disabled="publishedResultPage.page + 1 >= publishedResultPage.totalPages"
-                @click="load(publishedResultPage.page + 1)"
-              />
-            </div>
-          </div>
+          <p class="mt-3 text-xs text-muted">
+            {{ publishedResultPage.totalElements }} current published result{{
+              publishedResultPage.totalElements === 1 ? "" : "s"
+            }}
+          </p>
           <UAlert
             v-if="!loading && !publishedResultPage.content.length"
             class="mt-4"

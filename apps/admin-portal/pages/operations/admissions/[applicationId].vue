@@ -2014,39 +2014,28 @@ function formatDateTime(value: string | null | undefined) {
                       </div>
                     </div>
                     <div class="overflow-x-auto">
-                      <table class="w-full text-left text-sm">
-                        <thead
-                          class="border-y border-muted text-xs uppercase tracking-wide text-muted"
+                      <EmharePaginatedTable
+                        :data="qualification.results"
+                        :columns="[
+                          { accessorKey: 'subjectNameSnapshot', header: 'Subject' },
+                          { accessorKey: 'grade', header: 'Grade' },
+                          { accessorKey: 'points', header: 'Points' },
+                        ]"
+                        :query-fields="{ points: ['pointsExclusionReason', 'points'] }"
+                        ><template #grade-cell="{ row: { original: result } }"
+                          ><div class="font-semibold text-highlighted">
+                            {{ result.grade }}
+                          </div></template
                         >
-                          <tr>
-                            <th class="px-4 py-2 font-medium">Subject</th>
-                            <th class="px-4 py-2 font-medium">Grade</th>
-                            <th class="px-4 py-2 text-right font-medium">Points</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr
-                            v-for="result in qualification.results"
-                            :key="result.id"
-                            class="border-b border-muted last:border-b-0"
-                          >
-                            <td class="px-4 py-2.5 text-highlighted">
-                              {{ result.subjectNameSnapshot }}
-                            </td>
-                            <td class="px-4 py-2.5 font-semibold text-highlighted">
-                              {{ result.grade }}
-                            </td>
-                            <td class="px-4 py-2.5 text-right text-muted">
-                              {{ result.pointsExclusionReason ?? result.points ?? "—" }}
-                            </td>
-                          </tr>
-                          <tr v-if="!qualification.results.length">
-                            <td colspan="3" class="px-4 py-6 text-center text-muted">
-                              No subject results captured.
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                        <template #points-cell="{ row: { original: result } }"
+                          ><div class="text-right text-muted">
+                            {{ result.pointsExclusionReason ?? result.points ?? "—" }}
+                          </div></template
+                        >
+                        <template #empty>
+                          No subject results captured.
+                        </template></EmharePaginatedTable
+                      >
                     </div>
                   </article>
                 </div>

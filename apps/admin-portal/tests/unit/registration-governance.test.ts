@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, nextTick, onMounted, reactive, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,6 +55,7 @@ async function render() {
   const wrapper = mount(RegistrationGovernance, {
     global: {
       stubs: {
+        ...interactiveTableStubs,
         UDashboardPanel: defineComponent({
           template: "<main><slot name='header' /><slot name='body' /><slot /></main>",
         }),
@@ -444,7 +446,7 @@ describe("registration governance workspace", () => {
       maximumUses: 1,
       version: 0,
     };
-    page.windows = { ...emptyOverrides, content: windows, totalPages: 3, totalElements: 4 };
+    page.windows = { ...emptyOverrides, content: windows, totalPages: 3, totalElements: 54 };
     page.overrides = {
       ...emptyOverrides,
       content: [
@@ -454,10 +456,20 @@ describe("registration governance workspace", () => {
         { ...overrideBase, id: "expired", status: "EXPIRED" },
       ],
       totalPages: 3,
-      totalElements: 4,
+      totalElements: 54,
     };
     await nextTick();
 
+    const scope = wrapper
+      .getComponent(interactiveTableStubs.EmharePaginatedTable)
+      .props("queryFields")!.scope;
+    if (typeof scope !== "function") throw new Error("Window scope needs a label");
+    expect(windows.map((row) => String(scope(row)).trim().split("  ")[0])).toEqual([
+      "Institution",
+      "Programme level",
+      "Academic unit PART_TIME",
+      "Programme",
+    ]);
     expect(wrapper.text()).toContain("Institution");
     expect(wrapper.text()).toContain("Programme level");
     expect(wrapper.text()).toContain("Academic unit");
@@ -467,13 +479,15 @@ describe("registration governance workspace", () => {
     let nextButtons = wrapper.findAll("button").filter((button) => button.text() === "Next");
     await nextButtons[1]!.trigger("click");
     await flushPromises();
-    page.windows = { ...emptyOverrides, content: windows, totalPages: 3, totalElements: 4 };
+    page.windows = { ...emptyOverrides, content: windows, totalPages: 3, totalElements: 54 };
     await nextTick();
     nextButtons = wrapper.findAll("button").filter((button) => button.text() === "Next");
     await nextButtons[0]!.trigger("click");
     await flushPromises();
-    expect(page.windowPage).toBe(1);
-    expect(page.overridePage).toBe(1);
+    expect(wrapper.findAll("[data-emhare-pagination]").map((p) => p.text())).toEqual([
+      expect.stringContaining("Page 2 of 3"),
+      expect.stringContaining("Page 2 of 3"),
+    ]);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("windows?page=1"));
     expect(request).toHaveBeenCalledWith(expect.stringContaining("overrides?page=1"));
   });
@@ -499,16 +513,15 @@ describe("registration governance workspace", () => {
       ...emptyOverrides,
       content: [windowRecord, { ...windowRecord, id: "active", status: "ACTIVE" }],
       totalPages: 3,
-      totalElements: 2,
+      totalElements: 54,
     };
     page.overrides = {
       ...emptyOverrides,
       content: [override],
       totalPages: 3,
-      totalElements: 1,
+      totalElements: 54,
     };
-    page.windowPage = 1;
-    page.overridePage = 1;
+
     fire.mockResolvedValue({ isConfirmed: false });
     await nextTick();
 
@@ -520,21 +533,15 @@ describe("registration governance workspace", () => {
     }
     expect(fire).toHaveBeenCalledTimes(4);
 
-    let previousButtons = wrapper
-      .findAll("button")
-      .filter((button) => button.text() === "Previous");
-    await previousButtons[1]!.trigger("click");
+    for (const button of wrapper.findAll("button").filter((b) => b.text() === "Next"))
+      await button.trigger("click");
     await flushPromises();
-    page.windows = {
-      ...emptyOverrides,
-      content: [windowRecord],
-      totalPages: 3,
-      totalElements: 1,
-    };
-    page.windowPage = 1;
-    await nextTick();
-    previousButtons = wrapper.findAll("button").filter((button) => button.text() === "Previous");
-    await previousButtons[0]!.trigger("click");
+    for (const button of wrapper.findAll("button").filter((b) => b.text() === "Previous"))
+      await button.trigger("click");
+    expect(wrapper.findAll("[data-emhare-pagination]").map((p) => p.text())).toEqual([
+      expect.stringContaining("Page 1 of 3"),
+      expect.stringContaining("Page 1 of 3"),
+    ]);
 
     page.openWindowDrawer();
     page.openOverrideDrawer();

@@ -24,8 +24,7 @@ definePageMeta({
 const api = useEmhareApi();
 const auth = useEmhareAuth();
 const { showError } = useEmhareConfirm();
-const page = ref(0);
-const pageSize = ref(25);
+
 const students = ref<PageSummary<StudentProfileSummary>>(emptyPage());
 const pendingRequests = ref<PageSummary<StudentLifecycleRequestSummary>>(emptyPage());
 const selectedStudent = ref<StudentProfileSummary | null>(null);
@@ -90,7 +89,7 @@ async function loadWorkspace() {
     const [studentPage, pendingPage, cards] = await Promise.all([
       canRead.value
         ? api.request<PageSummary<StudentProfileSummary>>(
-            `/api/student-records/students?page=${page.value}&size=${pageSize.value}`,
+            `/api/student-records/students?page=0&size=25`,
           )
         : Promise.resolve(emptyPage<StudentProfileSummary>()),
       canApprove.value
@@ -326,9 +325,12 @@ async function decideRequest(
   }
 }
 
-function changePage(direction: -1 | 1) {
-  page.value += direction;
-  void loadWorkspace();
+async function loadStudentPage(page: number, size: number) {
+  return (
+    await api.request<PageSummary<StudentProfileSummary>>(
+      `/api/student-records/students?page=${page}&size=${size}`,
+    )
+  ).content;
 }
 
 function formatRequestTarget(request: StudentLifecycleRequestSummary) {
@@ -476,82 +478,56 @@ function emptyPage<T>(): PageSummary<T> {
               <h2 class="mt-1 text-lg font-semibold text-highlighted">Students</h2>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-muted text-sm">
-                <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
-                  <tr>
-                    <th class="px-4 py-3">Student</th>
-                    <th class="px-4 py-3">Type</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3">Contact</th>
-                    <th class="px-4 py-3"><span class="sr-only">Open</span></th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-muted">
-                  <tr
-                    v-for="student in students.content"
-                    :key="student.id"
-                    class="hover:bg-elevated/40"
-                  >
-                    <td class="px-4 py-3">
-                      <p class="font-medium text-highlighted">
-                        <EmhareCompactRecordLink kind="students" :record-id="student.id">
-                          {{
-                            [student.firstName, student.middleNames, student.lastName]
-                              .filter(Boolean)
-                              .join(" ") || student.studentNumber
-                          }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <p class="font-mono text-xs text-primary">{{ student.studentNumber }}</p>
-                    </td>
-                    <td class="px-4 py-3">{{ title(student.studentType) }}</td>
-                    <td class="px-4 py-3">
-                      <EmhareStatusPill
-                        :label="title(student.status)"
-                        :tone="tone(student.status)"
-                      />
-                    </td>
-                    <td class="px-4 py-3">
-                      <p>{{ student.primaryEmail }}</p>
-                      <p class="text-xs text-muted">{{ student.primaryPhone || "No phone" }}</p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <UButton
-                        label="Open"
-                        color="neutral"
-                        variant="outline"
-                        @click="selectStudent(student)"
-                      />
-                    </td>
-                  </tr>
-                  <tr v-if="!loading && !students.content.length">
-                    <td colspan="5" class="px-4 py-12 text-center text-muted">
-                      No student records are available.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="flex items-center justify-between border-t border-muted p-4">
-              <span class="text-sm text-muted"
-                >Page {{ students.totalPages ? page + 1 : 0 }} of {{ students.totalPages }}</span
+              <EmharePaginatedTable
+                :data="students.content"
+                :columns="[
+                  { accessorKey: 'firstName', header: 'Student' },
+                  { accessorKey: 'studentType', header: 'Type' },
+                  { accessorKey: 'status', header: 'Status' },
+                  { accessorKey: 'primaryEmail', header: 'Contact' },
+                  { id: 'actions', header: 'Open' },
+                ]"
+                :total-records="students.totalElements"
+                :load-page="loadStudentPage"
+                :loading="loading"
+                :query-fields="{
+                  firstName: ['firstName', 'middleNames', 'lastName', 'studentNumber'],
+                  primaryEmail: ['primaryEmail', 'primaryPhone'],
+                }"
+                ><template #firstName-cell="{ row: { original: student } }">
+                  <p class="font-medium text-highlighted">
+                    <EmhareCompactRecordLink kind="students" :record-id="student.id">
+                      {{
+                        [student.firstName, student.middleNames, student.lastName]
+                          .filter(Boolean)
+                          .join(" ") || student.studentNumber
+                      }}
+                    </EmhareCompactRecordLink>
+                  </p>
+                  <p class="font-mono text-xs text-primary">{{ student.studentNumber }}</p>
+                </template>
+                <template #studentType-cell="{ row: { original: student } }">{{
+                  title(student.studentType)
+                }}</template>
+                <template #status-cell="{ row: { original: student } }">
+                  <EmhareStatusPill :label="title(student.status)" :tone="tone(student.status)" />
+                </template>
+                <template #primaryEmail-cell="{ row: { original: student } }">
+                  <p>{{ student.primaryEmail }}</p>
+                  <p class="text-xs text-muted">{{ student.primaryPhone || "No phone" }}</p>
+                </template>
+                <template #actions-cell="{ row: { original: student } }">
+                  <UButton
+                    label="Open"
+                    color="neutral"
+                    variant="outline"
+                    @click="selectStudent(student)"
+                  />
+                </template>
+                <template #empty>
+                  No student records are available.
+                </template></EmharePaginatedTable
               >
-              <div class="flex gap-2">
-                <UButton
-                  label="Previous"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="page === 0"
-                  @click="changePage(-1)"
-                />
-                <UButton
-                  label="Next"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="page + 1 >= students.totalPages"
-                  @click="changePage(1)"
-                />
-              </div>
             </div>
           </div>
 

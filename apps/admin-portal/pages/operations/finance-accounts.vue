@@ -229,78 +229,70 @@ bindWorkflow("student-finance-accounts", () => accounts.value, {
                   </p>
                 </div>
               </div>
-              <EmharePaginatedCollection
-                v-slot="{ items: paginatedStatementLines }"
-                :items="statement.lines"
-                ><div class="overflow-x-auto">
-                  <table class="w-full min-w-[980px] text-left text-sm">
-                    <thead class="bg-muted/40 text-xs uppercase text-muted">
-                      <tr>
-                        <th class="px-4 py-3">Date and reference</th>
-                        <th class="px-4 py-3">Entry</th>
-                        <th class="px-4 py-3 text-right">Transaction debit</th>
-                        <th class="px-4 py-3 text-right">Transaction credit</th>
-                        <th class="px-4 py-3 text-right">USD debit</th>
-                        <th class="px-4 py-3 text-right">USD credit</th>
-                        <th class="px-4 py-3 text-right">USD balance</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="line in paginatedStatementLines"
-                        :key="`${line.lineType}-${line.reference}`"
-                        class="border-t border-muted"
-                      >
-                        <td class="px-4 py-3">
-                          <p>{{ date(line.occurredAt) }}</p>
-                          <p class="mt-1 font-mono text-xs text-primary">{{ line.reference }}</p>
-                        </td>
-                        <td class="px-4 py-3">
-                          <UBadge
-                            :label="lineLabel(line.lineType)"
-                            :color="
-                              line.lineType === 'PAYMENT_REVERSAL'
-                                ? 'error'
-                                : line.lineType === 'PAYMENT' || line.lineType === 'CREDIT_NOTE'
-                                  ? 'success'
-                                  : 'neutral'
-                            "
-                            variant="subtle"
-                          />
-                          <p class="mt-1 text-xs text-muted">{{ line.description }}</p>
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                          {{
-                            line.transactionDebit
-                              ? money(line.transactionDebit, line.transactionCurrencyCode)
-                              : "—"
-                          }}
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                          {{
-                            line.transactionCredit
-                              ? money(line.transactionCredit, line.transactionCurrencyCode)
-                              : "—"
-                          }}
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                          {{ line.baseDebit ? money(line.baseDebit) : "—" }}
-                        </td>
-                        <td class="px-4 py-3 text-right text-success">
-                          {{ line.baseCredit ? money(line.baseCredit) : "—" }}
-                        </td>
-                        <td class="px-4 py-3 text-right font-semibold">
-                          {{ money(line.runningBaseBalance) }}
-                        </td>
-                      </tr>
-                      <tr v-if="!statement.lines.length">
-                        <td colspan="7" class="px-4 py-8 text-center text-muted">
-                          No posted account entries.
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div></EmharePaginatedCollection
+              <EmharePaginatedTable
+                :data="statement.lines"
+                :columns="[
+                  { accessorKey: 'reference', header: 'Date and reference' },
+                  { accessorKey: 'description', header: 'Entry' },
+                  { accessorKey: 'transactionDebit', header: 'Transaction debit' },
+                  { accessorKey: 'transactionCredit', header: 'Transaction credit' },
+                  { accessorKey: 'baseDebit', header: 'USD debit' },
+                  { accessorKey: 'baseCredit', header: 'USD credit' },
+                  { accessorKey: 'runningBaseBalance', header: 'USD balance' },
+                ]"
+                :query-fields="{ reference: ['occurredAt', 'reference'] }"
+                ><template #reference-cell="{ row: { original: line } }">
+                  <p>{{ date(line.occurredAt) }}</p>
+                  <p class="mt-1 font-mono text-xs text-primary">{{ line.reference }}</p>
+                </template>
+                <template #description-cell="{ row: { original: line } }">
+                  <UBadge
+                    :label="lineLabel(line.lineType)"
+                    :color="
+                      line.lineType === 'PAYMENT_REVERSAL'
+                        ? 'error'
+                        : line.lineType === 'PAYMENT' || line.lineType === 'CREDIT_NOTE'
+                          ? 'success'
+                          : 'neutral'
+                    "
+                    variant="subtle"
+                  />
+                  <p class="mt-1 text-xs text-muted">{{ line.description }}</p>
+                </template>
+                <template #transactionDebit-cell="{ row: { original: line } }"
+                  ><div class="text-right">
+                    {{
+                      line.transactionDebit
+                        ? money(line.transactionDebit, line.transactionCurrencyCode)
+                        : "—"
+                    }}
+                  </div></template
+                >
+                <template #transactionCredit-cell="{ row: { original: line } }"
+                  ><div class="text-right">
+                    {{
+                      line.transactionCredit
+                        ? money(line.transactionCredit, line.transactionCurrencyCode)
+                        : "—"
+                    }}
+                  </div></template
+                >
+                <template #baseDebit-cell="{ row: { original: line } }"
+                  ><div class="text-right">
+                    {{ line.baseDebit ? money(line.baseDebit) : "—" }}
+                  </div></template
+                >
+                <template #baseCredit-cell="{ row: { original: line } }"
+                  ><div class="text-right text-success">
+                    {{ line.baseCredit ? money(line.baseCredit) : "—" }}
+                  </div></template
+                >
+                <template #runningBaseBalance-cell="{ row: { original: line } }"
+                  ><div class="text-right font-semibold">
+                    {{ money(line.runningBaseBalance) }}
+                  </div></template
+                >
+                <template #empty> No posted account entries. </template></EmharePaginatedTable
               ></template
             >
             <div v-else class="flex min-h-[420px] items-center justify-center p-8 text-center">

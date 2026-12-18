@@ -34,7 +34,7 @@ const stubs = {
   USelectMenu: SelectMenu,
   EmhareFeedbackState: campusStubs.UAlert,
   EmharePaginatedTable: defineComponent({
-    props: ["data", "columns"],
+    props: ["data", "columns", "queryFields"],
     template:
       '<section class="records"><article v-for="record in data" :key="record.id" :data-record="record.id"><span v-for="column in columns" :key="column.accessorKey || column.id"><slot :name="(column.accessorKey || column.id)+\'-cell\'" :row="{original:record}">{{ record[column.accessorKey] }}</slot></span></article><slot v-if="!data.length" name="empty"/></section>',
   }),
@@ -213,6 +213,11 @@ describe("application-type governance through public form controls", () => {
       }),
     );
     await render();
+    const query = wrapper.getComponent(stubs.EmharePaginatedTable).props("queryFields");
+    expect(query.active({ active: true })).toBe("Active");
+    expect(query.active({ active: false })).toBe("Inactive");
+    expect(query.requirements({})).toBe("Standard sections");
+    expect(query.requirements({ requiresReferees: true })).toMatch(/referee/i);
     expect(wrapper.text()).toContain("Application types: 3");
     expect(wrapper.text()).toContain("With additional sections: 2");
     expect(wrapper.text()).toContain("UG · ACTIVE · LOCAL");

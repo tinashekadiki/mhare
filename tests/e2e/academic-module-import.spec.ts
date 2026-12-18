@@ -112,7 +112,8 @@ test("reviews a paginated Module file across departments and skips only existing
   await page.getByRole("button", { name: "Skip existing codes" }).click();
   await expect(page.getByText(/1 skipped/)).toBeVisible();
   await expect(page.getByRole("row", { name: /3 MOD101 Module 1 PHY/ })).toBeVisible();
-  await page.getByLabel("Records per page").selectOption("50");
+  await page.getByLabel("Rows per page").click();
+  await page.getByRole("option", { name: "50 per page", exact: true }).click();
   await expect(page.getByRole("row", { name: /30 MOD128 Module 28 BIO/ })).toBeVisible();
   await page.getByRole("button", { name: "Import records" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();

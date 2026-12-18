@@ -461,81 +461,71 @@ function incidentColour(severity: ExamIncidentSeverity) {
                     </p>
                   </div>
                 </div>
-                <EmharePaginatedCollection
-                  :items="operation.attendanceSession.attendanceRecords"
-                  v-slot="{ items: paginatedAttendanceRecords }"
-                >
-                  <div class="mt-4 overflow-x-auto rounded-lg border border-muted">
-                    <table class="w-full min-w-[850px] text-left text-sm">
-                      <thead class="bg-muted/40 text-xs uppercase text-muted">
-                        <tr>
-                          <th class="px-3 py-2">Seat</th>
-                          <th class="px-3 py-2">Candidate</th>
-                          <th class="px-3 py-2">Outcome</th>
-                          <th class="px-3 py-2">Evidence</th>
-                          <th class="px-3 py-2 text-right">Record</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr
-                          v-for="record in paginatedAttendanceRecords"
-                          :key="record.id"
-                          class="border-t border-muted"
-                        >
-                          <td class="px-3 py-3 font-mono">
-                            <EmhareCompactRecordLink
-                              kind="exam-attendance-records"
-                              :record-id="record.id"
-                            >
-                              {{ record.seatNumber }}
-                            </EmhareCompactRecordLink>
-                          </td>
-                          <td class="px-3 py-3 font-medium">
-                            {{ record.studentNumber }}
-                          </td>
-                          <td class="px-3 py-3">
-                            <UBadge
-                              :label="record.attendanceStatus"
-                              :color="attendanceColour(record.attendanceStatus)"
-                              variant="subtle"
-                            />
-                          </td>
-                          <td class="max-w-xs px-3 py-3 text-xs text-muted">
-                            {{ record.evidenceNotes ?? "Awaiting invigilator evidence" }}
-                          </td>
-                          <td class="px-3 py-3">
-                            <div
-                              v-if="operation.attendanceSession.status === 'OPEN'"
-                              class="flex justify-end gap-1"
-                            >
-                              <UButton
-                                label="Present"
-                                size="xs"
-                                color="success"
-                                variant="soft"
-                                :loading="operatingId === record.id"
-                                @click="recordAttendance(record, 'PRESENT')"
-                              /><UButton
-                                label="Absent"
-                                size="xs"
-                                color="error"
-                                variant="soft"
-                                @click="recordAttendance(record, 'ABSENT')"
-                              /><UButton
-                                label="Excused"
-                                size="xs"
-                                color="info"
-                                variant="soft"
-                                @click="recordAttendance(record, 'EXCUSED')"
-                              />
-                            </div>
-                            <span v-else class="block text-right text-xs text-muted">Locked</span>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </EmharePaginatedCollection>
+                <EmharePaginatedTable
+                  :data="operation.attendanceSession.attendanceRecords"
+                  :columns="[
+                    { accessorKey: 'seatNumber', header: 'Seat' },
+                    { accessorKey: 'studentNumber', header: 'Candidate' },
+                    { accessorKey: 'attendanceStatus', header: 'Outcome' },
+                    { accessorKey: 'evidenceNotes', header: 'Evidence' },
+                    { id: 'actions', header: 'Record' },
+                  ]"
+                  ><template #seatNumber-cell="{ row: { original: record } }"
+                    ><div class="font-mono">
+                      <EmhareCompactRecordLink
+                        kind="exam-attendance-records"
+                        :record-id="record.id"
+                      >
+                        {{ record.seatNumber }}
+                      </EmhareCompactRecordLink>
+                    </div></template
+                  >
+                  <template #studentNumber-cell="{ row: { original: record } }"
+                    ><div class="font-medium">
+                      {{ record.studentNumber }}
+                    </div></template
+                  >
+                  <template #attendanceStatus-cell="{ row: { original: record } }">
+                    <UBadge
+                      :label="record.attendanceStatus"
+                      :color="attendanceColour(record.attendanceStatus)"
+                      variant="subtle"
+                    />
+                  </template>
+                  <template #evidenceNotes-cell="{ row: { original: record } }"
+                    ><div class="max-w-xs text-xs text-muted">
+                      {{ record.evidenceNotes ?? "Awaiting invigilator evidence" }}
+                    </div></template
+                  >
+                  <template #actions-cell="{ row: { original: record } }">
+                    <div
+                      v-if="operation.attendanceSession.status === 'OPEN'"
+                      class="flex justify-end gap-1"
+                    >
+                      <UButton
+                        label="Present"
+                        size="xs"
+                        color="success"
+                        variant="soft"
+                        :loading="operatingId === record.id"
+                        @click="recordAttendance(record, 'PRESENT')"
+                      /><UButton
+                        label="Absent"
+                        size="xs"
+                        color="error"
+                        variant="soft"
+                        @click="recordAttendance(record, 'ABSENT')"
+                      /><UButton
+                        label="Excused"
+                        size="xs"
+                        color="info"
+                        variant="soft"
+                        @click="recordAttendance(record, 'EXCUSED')"
+                      />
+                    </div>
+                    <span v-else class="block text-right text-xs text-muted">Locked</span>
+                  </template>
+                </EmharePaginatedTable>
                 <section class="mt-4 rounded-lg border border-muted">
                   <div
                     class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-3"

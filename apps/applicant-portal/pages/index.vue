@@ -976,77 +976,50 @@ function formatDate(value: string) {
             />
           </div>
 
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedRequirements }"
-            :items="selectedDocumentRegister?.requirements ?? []"
+          <EmharePaginatedTable
+            :data="selectedDocumentRegister?.requirements ?? []"
+            :columns="[
+              { accessorKey: 'requirementName', header: 'Requirement' },
+              { accessorKey: 'state', header: 'Status' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            :loading="loadingDocumentApplicationId === selectedDocumentApplication?.id"
+            :query-fields="{ requirementName: ['requirementName', 'fileName', 'rejectionReason'] }"
+            ><template #requirementName-cell="{ row: { original: requirement } }">
+              <p class="font-medium text-highlighted">
+                {{ requirement.requirementName }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                {{ requirement.required ? "Required" : "Optional"
+                }}<template v-if="requirement.fileName"> · {{ requirement.fileName }}</template>
+              </p>
+              <p v-if="requirement.rejectionReason" class="mt-1 text-xs text-error">
+                {{ requirement.rejectionReason }}
+              </p>
+            </template>
+            <template #state-cell="{ row: { original: requirement } }">
+              <EmhareStatusPill
+                :label="formatStatus(requirement.state)"
+                :tone="documentStatusTone(requirement.state)"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: requirement } }"
+              ><div class="text-right">
+                <UButton
+                  v-if="requirement.state === 'MISSING' || requirement.state === 'REJECTED'"
+                  :label="requirement.state === 'REJECTED' ? 'Replace' : 'Upload'"
+                  icon="i-lucide-upload"
+                  color="primary"
+                  variant="soft"
+                  @click="chooseDocumentRequirement(requirement)"
+                />
+                <span v-else class="text-xs text-muted">No action</span>
+              </div></template
+            >
+            <template #empty>
+              This application type has no document requirements.
+            </template></EmharePaginatedTable
           >
-            <div class="overflow-hidden rounded-md border border-muted">
-              <table class="w-full text-left text-sm">
-                <thead class="bg-elevated text-muted">
-                  <tr>
-                    <th class="p-3 font-medium">Requirement</th>
-                    <th class="p-3 font-medium">Status</th>
-                    <th class="p-3 text-right font-medium">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-if="loadingDocumentApplicationId === selectedDocumentApplication?.id">
-                    <td colspan="3" class="p-4">
-                      <USkeleton class="h-10 w-full" />
-                    </td>
-                  </tr>
-                  <tr
-                    v-for="requirement in paginatedRequirements"
-                    v-else
-                    :key="requirement.requirementCode"
-                    class="border-t border-muted"
-                  >
-                    <td class="p-3">
-                      <p class="font-medium text-highlighted">
-                        {{ requirement.requirementName }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        {{ requirement.required ? "Required" : "Optional"
-                        }}<template v-if="requirement.fileName">
-                          · {{ requirement.fileName }}</template
-                        >
-                      </p>
-                      <p v-if="requirement.rejectionReason" class="mt-1 text-xs text-error">
-                        {{ requirement.rejectionReason }}
-                      </p>
-                    </td>
-                    <td class="p-3">
-                      <EmhareStatusPill
-                        :label="formatStatus(requirement.state)"
-                        :tone="documentStatusTone(requirement.state)"
-                      />
-                    </td>
-                    <td class="p-3 text-right">
-                      <UButton
-                        v-if="requirement.state === 'MISSING' || requirement.state === 'REJECTED'"
-                        :label="requirement.state === 'REJECTED' ? 'Replace' : 'Upload'"
-                        icon="i-lucide-upload"
-                        color="primary"
-                        variant="soft"
-                        @click="chooseDocumentRequirement(requirement)"
-                      />
-                      <span v-else class="text-xs text-muted">No action</span>
-                    </td>
-                  </tr>
-                  <tr
-                    v-if="
-                      !loadingDocumentApplicationId &&
-                      !selectedDocumentRegister?.requirements.length
-                    "
-                  >
-                    <td colspan="3" class="p-8 text-center text-muted">
-                      This application type has no document requirements.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </EmharePaginatedCollection>
 
           <template v-if="uploadableDocumentRequirements.length">
             <USeparator label="Upload evidence" />

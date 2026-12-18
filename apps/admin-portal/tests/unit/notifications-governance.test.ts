@@ -199,7 +199,7 @@ describe("notification governance", () => {
     expect(wrapper.text()).toContain("Sent: 1");
     expect(wrapper.text()).toContain("Consent suppressed: 1");
     expect(
-      wrapper.findAll("article button").filter((button) => button.text() === "Retry"),
+      wrapper.findAll("[data-record-id] button").filter((button) => button.text() === "Retry"),
     ).toHaveLength(1);
     expect(wrapper.get('[data-record-id="sent"]').findAll("button")).toHaveLength(0);
   });
@@ -559,7 +559,7 @@ describe("notification governance", () => {
     await clickButton(wrapper, "In-app delivery");
     expect(wrapper.text()).toContain("Unread");
     expect(wrapper.text()).toContain("Read");
-    expect(wrapper.findAll("article button")).toHaveLength(0);
+    expect(wrapper.findAll("[data-record-id] button")).toHaveLength(0);
     expect(writes()).toHaveLength(0);
   });
 });

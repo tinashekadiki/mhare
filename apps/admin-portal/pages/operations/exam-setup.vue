@@ -401,52 +401,38 @@ bindWorkflow(
           framed
           :record-count="register.venueTypes.length"
         >
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedVenueTypes }"
-            :items="register.venueTypes"
+          <EmharePaginatedTable
+            :data="register.venueTypes"
+            :columns="[
+              { accessorKey: 'code', header: 'Code' },
+              { accessorKey: 'name', header: 'Name' },
+              { accessorKey: 'description', header: 'Description' },
+              { accessorKey: 'status', header: 'Status' },
+            ]"
+            ><template #code-cell="{ row: { original: venueType } }"
+              ><div class="font-mono text-xs text-primary">
+                <EmhareCompactRecordLink kind="exam-venue-types" :record-id="venueType.id">
+                  {{ venueType.code }}
+                </EmhareCompactRecordLink>
+              </div></template
+            >
+            <template #name-cell="{ row: { original: venueType } }"
+              ><div class="font-medium">{{ venueType.name }}</div></template
+            >
+            <template #description-cell="{ row: { original: venueType } }"
+              ><div class="text-muted">
+                {{ venueType.description || "No description" }}
+              </div></template
+            >
+            <template #status-cell="{ row: { original: venueType } }">
+              <UBadge
+                :label="venueType.active ? 'ACTIVE' : 'INACTIVE'"
+                :color="venueType.active ? 'success' : 'neutral'"
+                variant="subtle"
+              />
+            </template>
+            <template #empty> No venue types configured. </template></EmharePaginatedTable
           >
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[720px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-4 py-3">Code</th>
-                    <th class="px-4 py-3">Name</th>
-                    <th class="px-4 py-3">Description</th>
-                    <th class="px-4 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="venueType in paginatedVenueTypes"
-                    :key="venueType.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-4 py-3 font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="exam-venue-types" :record-id="venueType.id">
-                        {{ venueType.code }}
-                      </EmhareCompactRecordLink>
-                    </td>
-                    <td class="px-4 py-3 font-medium">{{ venueType.name }}</td>
-                    <td class="px-4 py-3 text-muted">
-                      {{ venueType.description || "No description" }}
-                    </td>
-                    <td class="px-4 py-3">
-                      <UBadge
-                        :label="venueType.active ? 'ACTIVE' : 'INACTIVE'"
-                        :color="venueType.active ? 'success' : 'neutral'"
-                        variant="subtle"
-                      />
-                    </td>
-                  </tr>
-                  <tr v-if="!register.venueTypes.length">
-                    <td colspan="4" class="px-4 py-8 text-center text-muted">
-                      No venue types configured.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </EmharePaginatedCollection>
         </EmhareRegisterPanel>
         <div v-else-if="activeDataset === 'sessions' || activeDataset === 'venues'">
           <section v-if="activeDataset === 'sessions'" class="space-y-3">

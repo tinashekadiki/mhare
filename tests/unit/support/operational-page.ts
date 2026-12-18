@@ -14,6 +14,7 @@ import {
   type Component,
 } from "vue";
 import { vi } from "vitest";
+import EmharePaginatedTable from "../../../packages/portal-shell/components/tables/EmharePaginatedTable.vue";
 import EmhareRegisterToolbar from "../../../packages/portal-shell/components/tables/EmhareRegisterToolbar.vue";
 import { useProgrammeStudyPeriod } from "../../../packages/portal-shell/composables/useProgrammeStudyPeriod";
 
@@ -58,6 +59,20 @@ const Alert = defineComponent({
   template: '<aside :data-color="color">{{ title }} {{ description }}<slot /></aside>',
 });
 
+export const interactiveTableStubs = {
+  EmharePaginatedTable,
+  EmhareCompactRecordLink: defineComponent({ template: "<slot/>" }),
+  UIcon: true,
+  UPagination: defineComponent({
+    props: ["page", "total", "itemsPerPage"],
+    emits: ["update:page"],
+    template: `<nav><button :disabled="page===1" @click="$emit('update:page',page-1)">Previous</button><button :disabled="page*itemsPerPage>=total" @click="$emit('update:page',page+1)">Next</button></nav>`,
+  }),
+  UTable: defineComponent({
+    props: ["data", "columns"],
+    template: `<table><thead><tr><th v-for="col in columns"><slot :name="(col.accessorKey||col.id)+'-header'">{{col.header}}</slot></th></tr></thead><tbody><tr v-for="record in data"><td v-for="column in columns"><slot :name="(column.accessorKey||column.id)+'-cell'" :row="{original:record}">{{record[column.accessorKey]}}</slot></td></tr><tr v-if="!data.length"><td><slot name="empty"/></td></tr></tbody></table>`,
+  }),
+};
 export const operationalStubs = {
   EmhareRegisterToolbar,
   UPopover: Container,
@@ -98,6 +113,10 @@ export const operationalStubs = {
     props: ["open", "title"],
     template:
       '<section v-if="open" role="dialog"><h2>{{ title }}</h2><slot name="body" /><slot /><slot name="footer" /></section>',
+  }),
+  EmharePaginatedTable: defineComponent({
+    props: ["data", "columns", "loadPage", "totalRecords", "queryFields"],
+    template: `<section><slot name="caption"/><table><thead><tr><th v-for="col in columns">{{col.header}}</th></tr></thead><tbody><tr v-for="record in data" :data-record-id="record.id"><td v-for="column in columns"><slot :name="(column.accessorKey || column.id)+'-cell'" :row="{original:record}">{{record[column.accessorKey]}}</slot></td></tr></tbody></table><slot v-if="!data.length" name="empty"/></section>`,
   }),
   EmharePaginatedCollection: defineComponent({
     props: ["items"],

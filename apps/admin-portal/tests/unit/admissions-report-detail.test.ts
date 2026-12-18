@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 
 import { computed, defineComponent, nextTick, onMounted, ref, type Component } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -97,6 +98,7 @@ describe("Admissions operational report page", () => {
     return mount(ReportPage, {
       global: {
         stubs: {
+          ...interactiveTableStubs,
           UDashboardPanel: DashboardPanelStub,
           UDashboardNavbar: DashboardNavbarStub,
           UDashboardToolbar: NamedSlotsStub,

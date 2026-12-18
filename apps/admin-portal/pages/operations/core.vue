@@ -565,7 +565,7 @@ const permissionCategories = [
 const userColumns = [
   { key: "displayName", label: "Name", sortable: true, frozen: true },
   { key: "email", label: "Email", sortable: true },
-  { key: "phoneNumber", label: "Phone" },
+  { key: "phoneNumber", label: "Phone", sortable: true },
   { key: "status", label: "Status", sortable: true },
   { key: "lastLoginAt", label: "Last login", sortable: true },
 ];
@@ -574,14 +574,14 @@ const roleColumns = [
   { key: "name", label: "Role", sortable: true, frozen: true },
   { key: "code", label: "Code", sortable: true },
   { key: "scope", label: "Scope", sortable: true },
-  { key: "systemManaged", label: "Managed" },
+  { key: "systemManaged", label: "Managed", sortable: true },
 ];
 
 const permissionColumns = [
   { key: "name", label: "Permission", sortable: true, frozen: true },
   { key: "code", label: "Code", sortable: true },
   { key: "category", label: "Category", sortable: true },
-  { key: "description", label: "Description" },
+  { key: "description", label: "Description", sortable: true },
 ];
 
 const countryColumns = [
@@ -594,7 +594,7 @@ const countryColumns = [
 const lookupSetColumns = [
   { key: "code", label: "Set code", sortable: true, frozen: true },
   { key: "name", label: "Name", sortable: true },
-  { key: "description", label: "Description" },
+  { key: "description", label: "Description", sortable: true },
 ];
 
 const lookupValueColumns = [
@@ -624,9 +624,9 @@ const qualificationGradeColumns = [
 const loginColumns = [
   { key: "occurredAt", label: "Occurred", sortable: true, frozen: true },
   { key: "email", label: "Email", sortable: true },
-  { key: "username", label: "Username" },
+  { key: "username", label: "Username", sortable: true },
   { key: "outcome", label: "Outcome", sortable: true },
-  { key: "ipAddress", label: "IP address" },
+  { key: "ipAddress", label: "IP address", sortable: true },
 ];
 
 const auditColumns = [
@@ -634,7 +634,7 @@ const auditColumns = [
   { key: "summary", label: "Activity", sortable: true },
   { key: "subjectType", label: "Record type", sortable: true },
   { key: "eventType", label: "Event", sortable: true },
-  { key: "actorUserId", label: "Actor" },
+  { key: "actorUserId", label: "Actor", sortable: true },
 ];
 
 const grantColumns = [

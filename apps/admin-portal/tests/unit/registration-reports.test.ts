@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref } from "vue";
@@ -22,6 +23,7 @@ async function render() {
   const wrapper = mount(RegistrationReports, {
     global: {
       stubs: {
+        ...interactiveTableStubs,
         UDashboardPanel: defineComponent({
           template: "<main><slot name='header'/><slot name='body'/><slot/></main>",
         }),
@@ -154,7 +156,7 @@ describe("registration reports workspace", () => {
     expect(wrapper.text()).toContain("Ada Lovelace");
     expect(wrapper.text()).toContain("—");
     expect(wrapper.text()).toContain("Rendering failed.");
-    expect(wrapper.text()).toContain("page 1 of 2");
+    expect(wrapper.text()).toContain("Page 1 of 2");
     expect(wrapper.findAll("button").map((button) => button.text())).toContain("Download");
 
     await wrapper
@@ -279,13 +281,22 @@ describe("registration reports workspace", () => {
   it("applies filters, paginates both lists, and refreshes them together", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
-    vm.page = 3;
+    await wrapper.get("[data-emhare-pagination] nav button:last-child").trigger("click");
+    await flushPromises();
+    request.mockResolvedValueOnce({
+      columns: ["Registration number"],
+      rows: [{ "Registration number": "R260001A" }],
+      totalElements: 26,
+      page: 0,
+      size: 25,
+    });
     await vm.applyFilters();
-    expect(vm.page).toBe(0);
+    await flushPromises();
+    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 2");
 
-    await vm.changePage(1);
+    await wrapper.get("[data-emhare-pagination] nav button:last-child").trigger("click");
     await vm.changeRequestPage(2);
-    expect(vm.page).toBe(1);
+    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 2 of 2");
     expect(vm.requestPage).toBe(2);
 
     request.mockClear();
@@ -369,9 +380,11 @@ describe("registration reports workspace", () => {
     expect(vm.unitItems).toHaveLength(2);
     expect(vm.moduleItems).toHaveLength(2);
     expect(vm.selectable(undefined, "All")).toEqual([{ label: "All", value: "__ALL__" }]);
-    expect(vm.totalPages).toBe(5);
+    await flushPromises();
+    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 5");
     vm.report.totalElements = 0;
-    expect(vm.totalPages).toBe(1);
+    await flushPromises();
+    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 1");
     expect(vm.statusTone("COMPLETED")).toBe("success");
     expect(vm.statusTone("FAILED")).toBe("error");
     expect(vm.statusTone("REQUESTED")).toBe("info");

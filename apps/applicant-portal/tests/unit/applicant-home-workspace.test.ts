@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import ApplicantHome from "../../pages/index.vue";
 import { campusStubs } from "../../../../tests/unit/support/campus-page";
-import { clickButton, operationalContext } from "../../../../tests/unit/support/operational-page";
+import {
+  clickButton,
+  operationalContext,
+  operationalStubs,
+} from "../../../../tests/unit/support/operational-page";
 
 vi.mock("sweetalert2", () => ({ default: { fire: vi.fn() } }));
 const Alert = defineComponent({
@@ -15,6 +19,7 @@ const Alert = defineComponent({
 });
 const stubs = {
   ...campusStubs,
+  EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
   UContainer: defineComponent({ template: "<section><slot/></section>" }),
   UAlert: Alert,
   UEmpty: Alert,
@@ -587,4 +592,33 @@ describe("applicant home offer decisions", () => {
     expect(offerCard().text()).toContain("Accept offer");
     expect(showSuccess).not.toHaveBeenCalled();
   });
+});
+
+it("keeps upload, replacement and verified document actions on their own rows", async () => {
+  registers.application = registerFixture({
+    requirements: [
+      { requirementCode: "ID", requirementName: "Identity", state: "MISSING", required: true },
+      {
+        requirementCode: "CERT",
+        requirementName: "Certificate",
+        state: "REJECTED",
+        fileName: "scan.pdf",
+        rejectionReason: "Blurred",
+        required: false,
+      },
+      { requirementCode: "PHOTO", requirementName: "Photo", state: "VERIFIED", required: true },
+    ],
+  });
+  await render();
+  const vm = wrapper.vm as any;
+  await vm.openDocumentDrawer(applicationFixture());
+  await flushPromises();
+  const table = wrapper.get("tbody");
+  expect(table.text()).toContain("Upload");
+  expect(table.text()).toContain("Replace");
+  expect(table.text()).toContain("No action");
+  await table.findAll("button")[1]!.trigger("click");
+  expect(vm.documentUploadForm.requirementCode).toBe("CERT");
+  await table.findAll("button")[0]!.trigger("click");
+  expect(vm.documentUploadForm.requirementCode).toBe("ID");
 });

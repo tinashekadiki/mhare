@@ -376,35 +376,18 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
               aria-label="Admissions report results table"
               tabindex="0"
             >
-              <table class="min-w-full divide-y divide-muted text-sm">
-                <thead class="text-left text-xs uppercase tracking-wide text-muted">
-                  <tr>
-                    <th
-                      v-for="column in report.columns"
-                      :key="column.key"
-                      class="whitespace-nowrap px-3 py-3"
-                    >
-                      {{ column.label }}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-muted">
-                  <tr v-for="(values, rowIndex) in report.rows" :key="rowIndex">
-                    <td
-                      v-for="(value, columnIndex) in values"
-                      :key="`${rowIndex}-${columnIndex}`"
-                      class="max-w-80 px-3 py-3 align-top text-muted first:font-medium first:text-highlighted"
-                    >
-                      {{ value }}
-                    </td>
-                  </tr>
-                  <tr v-if="!report.rows.length">
-                    <td :colspan="report.columns.length" class="px-3 py-10 text-center text-muted">
-                      No records match the selected filters.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <EmharePaginatedTable
+                :data="report.rows"
+                :columns="
+                  report.columns.map((column, index) => ({
+                    accessorKey: String(index),
+                    header: column.label,
+                  }))
+                "
+                ><template #empty>
+                  No records match the selected filters.
+                </template></EmharePaginatedTable
+              >
             </div>
           </section>
 

@@ -21,7 +21,7 @@ const loading = ref(false);
 const saving = ref(false);
 const search = ref("");
 const kindFilter = ref<CommunicationContentKind | undefined>();
-const currentPage = ref(1);
+const appliedQuery = ref("");
 const queue = ref<EditorialCommunicationPage>({
   items: [],
   page: 0,
@@ -110,10 +110,10 @@ onMounted(async () => {
   if (editId) await openItem(editId);
 });
 
-async function load(page = currentPage.value - 1) {
+async function load() {
   loading.value = true;
   try {
-    const query = new URLSearchParams({ page: String(page), size: "25" });
+    const query = new URLSearchParams({ page: "0", size: "25" });
     if (search.value.trim()) query.set("query", search.value.trim());
     if (kindFilter.value) query.set("kind", kindFilter.value);
     const [queueResult, categoryResult] = await Promise.all([
@@ -121,7 +121,7 @@ async function load(page = currentPage.value - 1) {
       api.request<CommunicationCategory[]>("/api/communications/editorial/categories"),
     ]);
     queue.value = queueResult;
-    currentPage.value = queueResult.page + 1;
+    appliedQuery.value = query.toString();
     categories.value = categoryResult;
   } catch (error) {
     await showError("Communications could not be loaded", api.errorMessage(error));
@@ -131,13 +131,16 @@ async function load(page = currentPage.value - 1) {
 }
 
 async function applyFilters() {
-  currentPage.value = 1;
-  await load(0);
+  await load();
 }
 
-async function changePage(page: number) {
-  currentPage.value = page;
-  await load(page - 1);
+async function loadQueuePage(page: number, size: number) {
+  const params = new URLSearchParams(appliedQuery.value);
+  params.set("page", String(page));
+  params.set("size", String(size));
+  return (
+    await api.request<EditorialCommunicationPage>(`/api/communications/editorial/items?${params}`)
+  ).items;
 }
 
 function startDraft() {
@@ -547,91 +550,65 @@ function statusTone(status: string) {
               <USkeleton v-for="index in 5" :key="index" class="h-16 w-full" />
             </div>
             <div v-else-if="queue.items.length" class="overflow-x-auto">
-              <table class="w-full min-w-[48rem] text-left text-sm">
-                <thead class="bg-elevated text-xs font-bold uppercase tracking-wide text-muted">
-                  <tr>
-                    <th class="px-5 py-3">Title</th>
-                    <th class="px-5 py-3">Placement</th>
-                    <th class="px-5 py-3">Workflow</th>
-                    <th class="px-5 py-3">Publication</th>
-                    <th class="px-5 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-default">
-                  <tr v-for="item in queue.items" :key="item.itemId" class="hover:bg-uzazure-50/60">
-                    <td class="px-5 py-4">
-                      <NuxtLink
-                        :to="'/operations/records/communications/' + item.itemId"
-                        class="font-semibold text-primary underline-offset-4 hover:underline"
-                        >{{ item.title }}</NuxtLink
-                      >
-                      <p class="mt-1 text-xs text-muted">
-                        /{{ item.slug }} · version {{ item.versionNumber }}
-                      </p>
-                    </td>
-                    <td class="px-5 py-4 text-muted">
-                      {{ kindItems.find((kind) => kind.value === item.kind)?.label }}
-                    </td>
-                    <td class="px-5 py-4">
-                      <EmhareStatusPill
-                        :label="item.workflowStatus.replace('_', ' ')"
-                        :tone="statusTone(item.workflowStatus)"
-                      />
-                    </td>
-                    <td class="px-5 py-4">
-                      <EmhareStatusPill
-                        v-if="item.publicationStatus"
-                        :label="item.publicationStatus"
-                        :tone="statusTone(item.publicationStatus)"
-                      />
-                      <span v-else class="text-xs text-muted">Not published</span>
-                    </td>
-                    <td class="px-5 py-4 text-right">
-                      <UButton
-                        label="Open editor"
-                        icon="i-lucide-pencil-line"
-                        color="neutral"
-                        variant="outline"
-                        size="sm"
-                        @click="openItem(item)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <EmharePaginatedTable
+                :data="queue.items"
+                :columns="[
+                  { accessorKey: 'title', header: 'Title' },
+                  { accessorKey: 'kind', header: 'Placement' },
+                  { accessorKey: 'workflowStatus', header: 'Workflow' },
+                  { accessorKey: 'publicationStatus', header: 'Publication' },
+                  { id: 'actions', header: 'Action' },
+                ]"
+                :total-records="queue.totalItems"
+                :load-page="loadQueuePage"
+                :query-fields="{ title: ['title', 'slug', 'versionNumber'] }"
+                ><template #title-cell="{ row: { original: item } }">
+                  <NuxtLink
+                    :to="'/operations/records/communications/' + item.itemId"
+                    class="font-semibold text-primary underline-offset-4 hover:underline"
+                    >{{ item.title }}</NuxtLink
+                  >
+                  <p class="mt-1 text-xs text-muted">
+                    /{{ item.slug }} · version {{ item.versionNumber }}
+                  </p>
+                </template>
+                <template #kind-cell="{ row: { original: item } }"
+                  ><div class="text-muted">
+                    {{ kindItems.find((kind) => kind.value === item.kind)?.label }}
+                  </div></template
+                >
+                <template #workflowStatus-cell="{ row: { original: item } }">
+                  <EmhareStatusPill
+                    :label="item.workflowStatus.replace('_', ' ')"
+                    :tone="statusTone(item.workflowStatus)"
+                  />
+                </template>
+                <template #publicationStatus-cell="{ row: { original: item } }">
+                  <EmhareStatusPill
+                    v-if="item.publicationStatus"
+                    :label="item.publicationStatus"
+                    :tone="statusTone(item.publicationStatus)"
+                  />
+                  <span v-else class="text-xs text-muted">Not published</span>
+                </template>
+                <template #actions-cell="{ row: { original: item } }"
+                  ><div class="text-right">
+                    <UButton
+                      label="Open editor"
+                      icon="i-lucide-pencil-line"
+                      color="neutral"
+                      variant="outline"
+                      size="sm"
+                      @click="openItem(item)"
+                    /></div
+                ></template>
+              </EmharePaginatedTable>
             </div>
             <div v-else class="grid place-items-center px-6 py-16 text-center">
               <UIcon name="i-lucide-newspaper" class="size-10 text-uzazure-700" />
               <h3 class="mt-4 font-semibold text-highlighted">No matching public content</h3>
               <p class="mt-1 text-sm text-muted">Change the filters or create the first item.</p>
             </div>
-
-            <footer
-              v-if="queue.totalPages > 1"
-              class="flex flex-wrap items-center justify-between gap-3 border-t border-default px-5 py-4"
-            >
-              <p class="text-sm text-muted">Page {{ currentPage }} of {{ queue.totalPages }}</p>
-              <div class="flex items-center gap-2">
-                <UButton
-                  label="Previous"
-                  icon="i-lucide-chevron-left"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                  :disabled="currentPage === 1"
-                  @click="changePage(currentPage - 1)"
-                />
-                <UButton
-                  label="Next"
-                  trailing-icon="i-lucide-chevron-right"
-                  color="neutral"
-                  variant="outline"
-                  size="sm"
-                  :disabled="currentPage === queue.totalPages"
-                  @click="changePage(currentPage + 1)"
-                />
-              </div>
-            </footer>
           </section>
         </template>
 

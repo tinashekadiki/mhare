@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref, useSlots, watch } from "vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
 import {
   tableRecords,
@@ -20,6 +21,8 @@ const props = withDefaults(
     pageSizeOptions?: number[];
     manualPagination?: boolean;
     serverColumns?: boolean;
+    queryFields?: Record<string, string[] | ((row: any) => unknown)>;
+    loadPage?: (page: number, size: number) => Promise<any[]>;
     page?: number;
     pageSize?: number;
     totalRecords?: number;
@@ -93,12 +96,71 @@ const displayColumns = computed(() =>
     return { ...column, meta: { ...meta, style: { ...meta?.style, th: size, td: size } } };
   }),
 );
+// Endpoints with native column queries use manualPagination. For page-only
+// endpoints keep ordinary navigation paged and gather the matching scope once
+// when a column operation needs records beyond the initial page.
+const remoteRows = ref<any[]>([]);
+const fetching = ref(false);
+const pageError = ref(false);
+const needsPages = computed(() =>
+  Boolean(props.loadPage && props.totalRecords > props.data.length),
+);
+const queryActive = computed(() => Boolean(sort.value.length || filters.value.length));
+const remoteMode = computed(() => {
+  if (!needsPages.value) return "local";
+  if (queryActive.value) return "query";
+  if (internalPage.value === 1 && internalPageSize.value === props.initialPageSize) return "first";
+  return internalPage.value + "/" + internalPageSize.value;
+});
+const retry = ref(0);
+watch(
+  [remoteMode, retry, () => props.data, () => props.totalRecords],
+  async ([mode], _, onCleanup) => {
+    pageError.value = false;
+    fetching.value = false;
+    remoteRows.value = [];
+    const load = props.loadPage;
+    if (!load || mode === "local" || mode === "first") return;
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
+    fetching.value = true;
+    try {
+      const records = [];
+      if (mode === "query") {
+        for (let page = 0; records.length < props.totalRecords; page++) {
+          const batch = await load(page, 100);
+          if (stale) return;
+          if (!batch.length) throw new Error("Incomplete register");
+          records.push(...batch);
+        }
+      } else {
+        records.push(...(await load(internalPage.value - 1, internalPageSize.value)));
+      }
+      if (!stale) remoteRows.value = records;
+    } catch {
+      if (!stale) pageError.value = true;
+    } finally {
+      if (!stale) fetching.value = false;
+    }
+  },
+);
+const sourceRows = computed(() =>
+  remoteMode.value === "first" || remoteMode.value === "local" ? props.data : remoteRows.value,
+);
+const paged = computed(() => props.manualPagination || (needsPages.value && !queryActive.value));
 const filtered = computed(() =>
-  props.manualPagination
-    ? props.data
-    : tableRecords(props.data, { filters: filters.value, sort: sort.value }),
+  paged.value
+    ? sourceRows.value
+    : tableRecords(
+        sourceRows.value,
+        { filters: filters.value, sort: sort.value },
+        props.queryFields,
+      ),
 );
 function columnsChanged() {
+  if (pageError.value) retry.value++;
   if (props.serverColumns)
     emit("update:columnsQuery", { filters: filters.value, sort: sort.value });
   currentPage.value = 1;
@@ -111,14 +173,12 @@ function sortBy(key: string) {
   sort.value = nextColumnSort({ sort: sort.value }, key);
   columnsChanged();
 }
-const totalRecordCount = computed(() =>
-  props.manualPagination ? props.totalRecords : filtered.value.length,
-);
+const totalRecordCount = computed(() => (paged.value ? props.totalRecords : filtered.value.length));
 const pageCount = computed(() =>
   Math.max(1, Math.ceil(totalRecordCount.value / currentPageSize.value)),
 );
 const paginatedData = computed(() => {
-  if (props.manualPagination) return props.data;
+  if (paged.value) return filtered.value;
   const start = (currentPage.value - 1) * currentPageSize.value;
   return filtered.value.slice(start, start + currentPageSize.value);
 });
@@ -139,7 +199,15 @@ watch(
 
 <template>
   <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
-    <UTable v-bind="$attrs" :data="paginatedData" :columns="displayColumns" :loading="loading">
+    <p v-if="pageError" role="alert" class="p-3 text-error">
+      Records could not be loaded. Refresh the register and try again.
+    </p>
+    <UTable
+      v-bind="$attrs"
+      :data="paginatedData"
+      :columns="displayColumns"
+      :loading="loading || fetching"
+    >
       <template v-for="column in headers" #[`${column.id??column.accessorKey}-header`]>
         <EmhareColumnHeader
           :label="column.header"

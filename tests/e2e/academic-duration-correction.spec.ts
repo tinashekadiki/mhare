@@ -59,7 +59,9 @@ test("reviews an original year file and confirms only duration changes", async (
     });
   });
   await page.goto("/operations/programmes");
-  await page.getByRole("link", { name: "Correct imported durations" }).click();
+  await expect(page.getByRole("button", { name: "New programme", exact: true })).toBeVisible();
+  await expect(page.getByText("Correct imported durations", { exact: true })).toHaveCount(0);
+  await page.goto("/operations/catalogue-imports?dataset=programme-duration-corrections");
   await page.getByLabel("Catalogue file").setInputFiles({
     name: "original.csv",
     mimeType: "text/csv",

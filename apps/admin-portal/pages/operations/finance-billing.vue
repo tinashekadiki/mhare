@@ -397,98 +397,87 @@ bindWorkflow(
             title="Selection cannot be posted together"
             description="One invoice must contain one student finance account and one transaction currency."
             class="m-4"
-          /><EmharePaginatedCollection
-            v-slot="{ items: paginatedBillingEvents }"
-            :items="register.billingEvents"
-            ><div class="overflow-x-auto">
-              <table class="w-full min-w-[1180px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-4 py-3">Select</th>
-                    <th class="px-4 py-3">Event and source</th>
-                    <th class="px-4 py-3">Student account</th>
-                    <th class="px-4 py-3">Charge</th>
-                    <th class="px-4 py-3">Transaction</th>
-                    <th class="px-4 py-3">USD base</th>
-                    <th class="px-4 py-3">State</th>
-                    <th class="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="event in paginatedBillingEvents"
-                    :key="event.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-4 py-3">
-                      <UCheckbox
-                        v-if="event.status === 'APPROVED'"
-                        :model-value="selectedEventIds.includes(event.id)"
-                        :aria-label="`Select ${event.eventNumber}`"
-                        @update:model-value="toggleEvent(event)"
-                      />
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="font-mono text-xs text-primary">{{ event.eventNumber }}</p>
-                      <p class="mt-1 font-medium">{{ event.description }}</p>
-                      <p class="mt-1 text-xs text-muted">
-                        <EmhareCompactRecordLink kind="billing-events" :record-id="event.id">
-                          {{ event.sourceService }} · {{ event.sourceLineReference }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="font-medium">{{ event.studentNumber }}</p>
-                      <p class="text-xs text-muted">{{ event.accountNumber }}</p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p>{{ event.feeCode }} · v{{ event.feeRuleVersion }}</p>
-                      <p class="text-xs text-muted">Quantity {{ event.quantity }}</p>
-                    </td>
-                    <td class="px-4 py-3 font-medium">
-                      {{ money(event.transactionAmount, event.transactionCurrencyCode) }}
-                    </td>
-                    <td class="px-4 py-3 font-medium text-success">
-                      {{ money(event.baseAmount) }}
-                    </td>
-                    <td class="px-4 py-3">
-                      <UBadge
-                        :label="title(event.status)"
-                        :color="statusColour(event.status)"
-                        variant="subtle"
-                      />
-                    </td>
-                    <td class="px-4 py-3">
-                      <div
-                        v-if="event.status === 'PENDING_APPROVAL'"
-                        class="flex justify-end gap-2"
-                      >
-                        <UButton
-                          label="Approve"
-                          size="xs"
-                          :loading="operatingId === event.id"
-                          @click="decideEvent(event, 'approve')"
-                        /><UButton
-                          label="Reject"
-                          size="xs"
-                          color="error"
-                          variant="outline"
-                          @click="decideEvent(event, 'reject')"
-                        />
-                      </div>
-                      <p v-else class="text-right text-xs text-muted">
-                        {{ date(event.effectiveAt) }}
-                      </p>
-                    </td>
-                  </tr>
-                  <tr v-if="!register.billingEvents.length">
-                    <td colspan="8" class="px-4 py-8 text-center text-muted">
-                      No billing events have reached Finance.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div></EmharePaginatedCollection
+          /><EmharePaginatedTable
+            :data="register.billingEvents"
+            :columns="[
+              { id: 'select', header: 'Select' },
+              { accessorKey: 'eventNumber', header: 'Event and source' },
+              { accessorKey: 'studentNumber', header: 'Student account' },
+              { accessorKey: 'feeCode', header: 'Charge' },
+              { accessorKey: 'transactionAmount', header: 'Transaction' },
+              { accessorKey: 'baseAmount', header: 'USD base' },
+              { accessorKey: 'status', header: 'State' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            :query-fields="{
+              eventNumber: ['eventNumber', 'description', 'sourceService', 'sourceReference'],
+              studentNumber: ['studentNumber', 'accountNumber'],
+              feeCode: ['feeCode', 'feeRuleVersion', 'quantity'],
+            }"
+            ><template #select-cell="{ row: { original: event } }">
+              <UCheckbox
+                v-if="event.status === 'APPROVED'"
+                :model-value="selectedEventIds.includes(event.id)"
+                :aria-label="`Select ${event.eventNumber}`"
+                @update:model-value="toggleEvent(event)"
+              />
+            </template>
+            <template #eventNumber-cell="{ row: { original: event } }">
+              <p class="font-mono text-xs text-primary">{{ event.eventNumber }}</p>
+              <p class="mt-1 font-medium">{{ event.description }}</p>
+              <p class="mt-1 text-xs text-muted">
+                <EmhareCompactRecordLink kind="billing-events" :record-id="event.id">
+                  {{ event.sourceService }} · {{ event.sourceLineReference }}
+                </EmhareCompactRecordLink>
+              </p>
+            </template>
+            <template #studentNumber-cell="{ row: { original: event } }">
+              <p class="font-medium">{{ event.studentNumber }}</p>
+              <p class="text-xs text-muted">{{ event.accountNumber }}</p>
+            </template>
+            <template #feeCode-cell="{ row: { original: event } }">
+              <p>{{ event.feeCode }} · v{{ event.feeRuleVersion }}</p>
+              <p class="text-xs text-muted">Quantity {{ event.quantity }}</p>
+            </template>
+            <template #transactionAmount-cell="{ row: { original: event } }"
+              ><div class="font-medium">
+                {{ money(event.transactionAmount, event.transactionCurrencyCode) }}
+              </div></template
+            >
+            <template #baseAmount-cell="{ row: { original: event } }"
+              ><div class="font-medium text-success">
+                {{ money(event.baseAmount) }}
+              </div></template
+            >
+            <template #status-cell="{ row: { original: event } }">
+              <UBadge
+                :label="title(event.status)"
+                :color="statusColour(event.status)"
+                variant="subtle"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: event } }">
+              <div v-if="event.status === 'PENDING_APPROVAL'" class="flex justify-end gap-2">
+                <UButton
+                  label="Approve"
+                  size="xs"
+                  :loading="operatingId === event.id"
+                  @click="decideEvent(event, 'approve')"
+                /><UButton
+                  label="Reject"
+                  size="xs"
+                  color="error"
+                  variant="outline"
+                  @click="decideEvent(event, 'reject')"
+                />
+              </div>
+              <p v-else class="text-right text-xs text-muted">
+                {{ date(event.effectiveAt) }}
+              </p>
+            </template>
+            <template #empty>
+              No billing events have reached Finance.
+            </template></EmharePaginatedTable
           ></UCard
         >
 

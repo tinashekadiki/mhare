@@ -97,7 +97,7 @@ const intakeColumns: TableColumn<IntakeSummary>[] = [
   { accessorKey: "code", header: "Code" },
   { accessorKey: "name", header: "Intake" },
   { accessorKey: "academicYearName", header: "Academic year" },
-  { id: "eligibility", header: "Programme eligibility" },
+  { accessorKey: "eligibility", header: "Programme eligibility" },
   { accessorKey: "maximumProgrammeChoices", header: "Maximum choices" },
   { accessorKey: "startsOn", header: "Application window" },
   { accessorKey: "status", header: "Status" },
@@ -790,6 +790,14 @@ bindCompactAction(
             record-kind="intakes"
             record-column="name"
             :data="intakes"
+            :query-fields="{
+              eligibility: (row) =>
+                row.programmeLevels.length +
+                ' Programme levels ' +
+                (row.allProgrammesInSelectedLevels
+                  ? 'All active Programmes in selected levels'
+                  : row.specificProgrammes.length + ' specific Programmes'),
+            }"
             :columns="intakeColumns"
             :loading="academicSetup.loading.value"
           >

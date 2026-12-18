@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 
 import { flushPromises, shallowMount } from "@vue/test-utils";
 import { computed, onMounted, reactive, ref } from "vue";
@@ -29,6 +30,7 @@ async function mountEditor() {
   const wrapper = shallowMount(Editor, {
     global: {
       stubs: {
+        ...interactiveTableStubs,
         UDashboardPanel: { template: "<div><slot name='header'/><slot name='body'/></div>" },
         UDashboardNavbar: { template: "<div><slot name='leading'/><slot name='right'/></div>" },
         UButton: { props: ["label"], template: "<button>{{ label }}</button>" },
@@ -355,7 +357,7 @@ describe("Communications editor release-gate branches", () => {
     editor.search = "  ";
     editor.kindFilter = undefined;
     await editor.applyFilters();
-    expect(editor.currentPage).toBe(1);
+    expect(editor.queue.page).toBe(0);
     editor.closeEditor();
     expect(editor.creating).toBe(false);
     expect(editor.selected).toBeNull();
@@ -382,7 +384,7 @@ describe("Communications editor release-gate branches", () => {
       items: [baseItem, { ...baseItem, itemId: "item-2", publicationStatus: "LIVE" }],
       page: 0,
       size: 10,
-      totalItems: 2,
+      totalItems: 27,
       totalPages: 2,
     };
     await wrapper.vm.$nextTick();

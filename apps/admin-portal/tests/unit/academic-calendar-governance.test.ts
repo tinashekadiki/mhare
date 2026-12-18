@@ -150,7 +150,7 @@ async function submitForm() {
   await wrapper.get('[role="dialog"] form').trigger("submit");
   await flushPromises();
 }
-const rowButtons = () => wrapper.findAll("article button").map((button) => button.text());
+const rowButtons = () => wrapper.findAll("[data-record-id] button").map((button) => button.text());
 describe("academic calendar governance", () => {
   it("renders current years, date ranges and lifecycle actions", async () => {
     overview.value!.academicYears = [

@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { mount, flushPromises } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { it, expect, vi } from "vitest";
@@ -78,7 +79,9 @@ it("combines headers with academic context, pages and ignores superseded respons
   }));
   const data = { content: [], totalElements: 51, totalPages: 3 };
   api.request.mockResolvedValue(data);
-  const wrapper = mount(WorkList, { global: { stubs: operationalStubs } });
+  const wrapper = mount(WorkList, {
+    global: { stubs: { ...operationalStubs, ...interactiveTableStubs } },
+  });
   try {
     await flushPromises();
     const vm = wrapper.vm as unknown as { page: number; load: () => Promise<void>; total: number };

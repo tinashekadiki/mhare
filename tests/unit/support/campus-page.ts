@@ -21,7 +21,7 @@ export const campusStubs = {
   EmharePaginatedTable: defineComponent({
     props: ["data", "columns"],
     template:
-      '<section class="records"><article v-for="record in data" :key="record.id" :data-record="record.id"><span v-for="column in columns" :key="column.accessorKey"><slot :name="column.accessorKey+\'-cell\'" :row="{original:record}">{{ record[column.accessorKey] }}</slot></span></article></section>',
+      '<section class="records"><article v-for="record in data" :key="record.id" :data-record="record.id"><span v-for="column in columns" :key="column.accessorKey"><slot :name="column.accessorKey+\'-cell\'" :row="{original:record}">{{ record[column.accessorKey] }}</slot></span></article><slot v-if="!data.length" name="empty"/></section>',
   }),
   EmhareRecordDrawer: defineComponent({
     props: ["open", "title", "submitLabel", "submitDisabled", "busy"],

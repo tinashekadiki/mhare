@@ -295,82 +295,72 @@ bindWorkflow(
             <p class="text-xs uppercase text-primary">Controlled correction register</p>
             <h2 class="mt-1 text-lg font-semibold">Invoice credit notes</h2>
           </div>
-          <EmharePaginatedCollection
-            :items="collections.creditNotes"
-            v-slot="{ items: paginatedCreditNotes }"
-          >
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[1050px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-4 py-3">Credit note</th>
-                    <th class="px-4 py-3">Original invoice</th>
-                    <th class="px-4 py-3">Transaction credit</th>
-                    <th class="px-4 py-3">USD credit</th>
-                    <th class="px-4 py-3">Line evidence</th>
-                    <th class="px-4 py-3">Control state</th>
-                    <th class="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="note in paginatedCreditNotes"
-                    :key="note.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-4 py-3">
-                      <p class="font-mono text-xs text-primary">
-                        {{ note.creditNoteNumber }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        <EmhareCompactRecordLink kind="credit-notes" :record-id="note.id">
-                          {{ date(note.creditNoteDate) }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                    </td>
-                    <td class="px-4 py-3 font-medium">
-                      {{ note.invoiceNumber }}
-                    </td>
-                    <td class="px-4 py-3 font-medium">
-                      {{ money(note.transactionAmount, note.transactionCurrencyCode) }}
-                    </td>
-                    <td class="px-4 py-3 font-medium text-success">
-                      {{ money(note.baseAmount) }}
-                    </td>
-                    <td class="px-4 py-3">
-                      <p>
-                        {{ note.lines.length }} linked line{{ note.lines.length === 1 ? "" : "s" }}
-                      </p>
-                      <p class="text-xs text-muted">No original invoice value changed</p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <UBadge
-                        :label="note.status"
-                        :color="note.status === 'POSTED' ? 'success' : 'warning'"
-                        variant="subtle"
-                      />
-                    </td>
-                    <td class="px-4 py-3 text-right">
-                      <UButton
-                        v-if="note.status === 'DRAFT'"
-                        label="Verify and post"
-                        size="xs"
-                        :loading="operatingId === note.id"
-                        @click="postCredit(note)"
-                      />
-                      <p v-else class="text-xs text-muted">
-                        {{ date(note.postedAt!) }}
-                      </p>
-                    </td>
-                  </tr>
-                  <tr v-if="!collections.creditNotes.length">
-                    <td colspan="7" class="px-4 py-8 text-center text-muted">
-                      No credit notes have been prepared.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div></EmharePaginatedCollection
+          <EmharePaginatedTable
+            :data="collections.creditNotes"
+            :columns="[
+              { accessorKey: 'creditNoteNumber', header: 'Credit note' },
+              { accessorKey: 'invoiceNumber', header: 'Original invoice' },
+              { accessorKey: 'transactionAmount', header: 'Transaction credit' },
+              { accessorKey: 'baseAmount', header: 'USD credit' },
+              { accessorKey: 'lines', header: 'Line evidence' },
+              { accessorKey: 'status', header: 'Control state' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            :query-fields="{
+              creditNoteNumber: ['creditNoteNumber', 'creditNoteDate'],
+              lines: ['lines.length'],
+            }"
+            ><template #creditNoteNumber-cell="{ row: { original: note } }">
+              <p class="font-mono text-xs text-primary">
+                {{ note.creditNoteNumber }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                <EmhareCompactRecordLink kind="credit-notes" :record-id="note.id">
+                  {{ date(note.creditNoteDate) }}
+                </EmhareCompactRecordLink>
+              </p>
+            </template>
+            <template #invoiceNumber-cell="{ row: { original: note } }"
+              ><div class="font-medium">
+                {{ note.invoiceNumber }}
+              </div></template
+            >
+            <template #transactionAmount-cell="{ row: { original: note } }"
+              ><div class="font-medium">
+                {{ money(note.transactionAmount, note.transactionCurrencyCode) }}
+              </div></template
+            >
+            <template #baseAmount-cell="{ row: { original: note } }"
+              ><div class="font-medium text-success">
+                {{ money(note.baseAmount) }}
+              </div></template
+            >
+            <template #lines-cell="{ row: { original: note } }">
+              <p>{{ note.lines.length }} linked line{{ note.lines.length === 1 ? "" : "s" }}</p>
+              <p class="text-xs text-muted">No original invoice value changed</p>
+            </template>
+            <template #status-cell="{ row: { original: note } }">
+              <UBadge
+                :label="note.status"
+                :color="note.status === 'POSTED' ? 'success' : 'warning'"
+                variant="subtle"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: note } }"
+              ><div class="text-right">
+                <UButton
+                  v-if="note.status === 'DRAFT'"
+                  label="Verify and post"
+                  size="xs"
+                  :loading="operatingId === note.id"
+                  @click="postCredit(note)"
+                />
+                <p v-else class="text-xs text-muted">
+                  {{ date(note.postedAt!) }}
+                </p>
+              </div></template
+            >
+            <template #empty> No credit notes have been prepared. </template></EmharePaginatedTable
           ></UCard
         >
         <UCard v-else-if="activeDataset === 'allocation-reversals'" :ui="{ body: 'p-0' }"

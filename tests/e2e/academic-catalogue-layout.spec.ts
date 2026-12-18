@@ -158,11 +158,23 @@ test("Programme catalogue shows only the selected register", async ({ page }) =>
   await expect(types).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Programme levels" }).click();
+  await expect(levels.getByRole("button", { name: "Sort by Name" })).toBeVisible();
+  await expect(levels.getByRole("separator", { name: "Resize Code" })).toBeVisible();
+  await levels.getByRole("button", { name: "Filter Code" }).click();
+  await levels.getByRole("searchbox", { name: "Filter Code" }).fill("no match");
+  await expect(levels.getByText("No programme levels match this view.")).toBeVisible();
+  await levels.getByRole("button", { name: "Clear filter for Code" }).click();
   await expect(levels.getByText("Undergraduate", { exact: true })).toBeVisible();
   await expect(currentProgrammes).toHaveCount(0);
   await expect(types).toHaveCount(0);
 
   await page.getByRole("tab", { name: "Programme types" }).click();
+  await expect(types.getByRole("button", { name: "Sort by Name" })).toBeVisible();
+  await expect(types.getByRole("separator", { name: "Resize Code" })).toBeVisible();
+  await types.getByRole("button", { name: "Filter Code" }).click();
+  await types.getByRole("searchbox", { name: "Filter Code" }).fill("no match");
+  await expect(types.getByText("No programme types match this view.")).toBeVisible();
+  await types.getByRole("button", { name: "Clear filter for Code" }).click();
   await expect(types.getByText("Bachelor's Degrees", { exact: true })).toBeVisible();
   await expect(currentProgrammes).toHaveCount(0);
   await expect(levels).toHaveCount(0);

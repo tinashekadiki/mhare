@@ -592,170 +592,152 @@ bindWorkflow(
             </div>
             <USelect v-model="queueFilter" :items="filterItems" class="w-full sm:w-60" />
           </div>
-          <EmharePaginatedCollection :items="visiblePayments" v-slot="{ items: paginatedPayments }">
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[1280px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-4 py-3">Payment</th>
-                    <th class="px-4 py-3">Payer and provider</th>
-                    <th class="px-4 py-3">Student account</th>
-                    <th class="px-4 py-3">Transaction</th>
-                    <th class="px-4 py-3">USD base</th>
-                    <th class="px-4 py-3">Control state</th>
-                    <th class="px-4 py-3">Receipt</th>
-                    <th class="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="payment in paginatedPayments"
-                    :key="payment.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-4 py-3">
-                      <p class="font-mono text-xs text-primary">
-                        {{ payment.paymentNumber }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        <EmhareCompactRecordLink kind="student-payments" :record-id="payment.id">
-                          {{ date(payment.paidAt) }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="font-medium">{{ payment.payerName }}</p>
-                      <p class="text-xs text-muted">
-                        {{ payment.providerCode }} ·
-                        {{ payment.providerTransactionReference }}
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p :class="payment.inSuspense ? 'font-medium text-warning' : 'font-medium'">
-                        {{ payment.inSuspense ? "Suspense" : payment.accountNumber }}
-                      </p>
-                      <p class="text-xs text-muted">
-                        {{ title(payment.paymentChannel) }}
-                      </p>
-                    </td>
-                    <td class="px-4 py-3 font-medium">
-                      {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
-                    </td>
-                    <td class="px-4 py-3">
-                      <p
-                        :class="
-                          payment.ratingStatus === 'RATED'
-                            ? 'font-medium text-success'
-                            : 'font-medium text-error'
-                        "
-                      >
-                        {{ money(payment.baseAmount) }}
-                      </p>
-                      <p class="text-xs text-muted">
-                        {{ title(payment.ratingStatus) }}
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <div class="flex flex-wrap gap-1">
-                        <UBadge
-                          :label="title(payment.reconciliationStatus)"
-                          :color="statusColour(payment.reconciliationStatus)"
-                          variant="subtle"
-                        /><UBadge
-                          v-if="payment.reversed"
-                          label="Reversed"
-                          color="error"
-                          variant="subtle"
-                        />
-                      </div>
-                    </td>
-                    <td class="px-4 py-3">
-                      <p class="font-mono text-xs">
-                        {{ payment.receiptNumber || "Not issued"
-                        }}<EmhareCompactRecordLink
-                          kind="payment-receipts"
-                          :record-id="
-                            register.receipts.find((receipt) => receipt.paymentId === payment.id)
-                              ?.id
-                          "
-                        />
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">
-                      <div class="flex justify-end gap-2">
-                        <UButton
-                          v-if="
-                            payment.ratingStatus === 'UNRATED' &&
-                            payment.reconciliationStatus === 'PENDING'
-                          "
-                          label="Apply rate"
-                          size="xs"
-                          :loading="operatingId === payment.id"
-                          @click="applyRate(payment)"
-                        /><UDropdownMenu
-                          v-if="!payment.reversed"
-                          :items="[
-                            [
-                              ...(payment.reconciliationStatus === 'PENDING' &&
-                              payment.ratingStatus === 'RATED'
-                                ? [
-                                    {
-                                      label: 'Reconcile payment',
-                                      icon: 'i-lucide-badge-check',
-                                      onSelect: () => decidePayment(payment, 'reconcile'),
-                                    },
-                                    {
-                                      label: 'Reject evidence',
-                                      icon: 'i-lucide-circle-x',
-                                      onSelect: () => decidePayment(payment, 'reject'),
-                                    },
-                                  ]
-                                : []),
-                              ...(payment.reconciliationStatus === 'RECONCILED' &&
-                              payment.inSuspense
-                                ? [
-                                    {
-                                      label: 'Resolve suspense',
-                                      icon: 'i-lucide-user-round-search',
-                                      onSelect: () => openSuspense(payment),
-                                    },
-                                  ]
-                                : []),
-                              ...(payment.reconciliationStatus === 'RECONCILED' &&
-                              !payment.inSuspense
-                                ? [
-                                    {
-                                      label: 'Allocate to invoice',
-                                      icon: 'i-lucide-link',
-                                      onSelect: () => openAllocation(payment),
-                                    },
-                                    {
-                                      label: 'Reverse payment',
-                                      icon: 'i-lucide-rotate-ccw',
-                                      onSelect: () => reversePayment(payment),
-                                    },
-                                  ]
-                                : []),
-                            ],
-                          ]"
-                          ><UButton
-                            icon="i-lucide-ellipsis"
-                            size="xs"
-                            color="neutral"
-                            variant="outline"
-                            aria-label="Payment actions"
-                        /></UDropdownMenu>
-                      </div>
-                    </td>
-                  </tr>
-                  <tr v-if="!visiblePayments.length">
-                    <td colspan="8" class="px-4 py-8 text-center text-muted">
-                      No payments match this work queue.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div></EmharePaginatedCollection
+          <EmharePaginatedTable
+            :data="visiblePayments"
+            :columns="[
+              { accessorKey: 'paymentNumber', header: 'Payment' },
+              { accessorKey: 'payerName', header: 'Payer and provider' },
+              { accessorKey: 'accountNumber', header: 'Student account' },
+              { accessorKey: 'transactionAmount', header: 'Transaction' },
+              { accessorKey: 'baseAmount', header: 'USD base' },
+              { accessorKey: 'reconciliationStatus', header: 'Control state' },
+              { accessorKey: 'receiptNumber', header: 'Receipt' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            :query-fields="{
+              paymentNumber: ['paymentNumber', 'paidAt'],
+              payerName: ['payerName', 'providerCode', 'providerTransactionReference'],
+              accountNumber: ['accountNumber', 'studentNumber'],
+              baseAmount: ['baseAmount', 'ratingStatus'],
+            }"
+            ><template #paymentNumber-cell="{ row: { original: payment } }">
+              <p class="font-mono text-xs text-primary">
+                {{ payment.paymentNumber }}
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                <EmhareCompactRecordLink kind="student-payments" :record-id="payment.id">
+                  {{ date(payment.paidAt) }}
+                </EmhareCompactRecordLink>
+              </p>
+            </template>
+            <template #payerName-cell="{ row: { original: payment } }">
+              <p class="font-medium">{{ payment.payerName }}</p>
+              <p class="text-xs text-muted">
+                {{ payment.providerCode }} ·
+                {{ payment.providerTransactionReference }}
+              </p>
+            </template>
+            <template #accountNumber-cell="{ row: { original: payment } }">
+              <p :class="payment.inSuspense ? 'font-medium text-warning' : 'font-medium'">
+                {{ payment.inSuspense ? "Suspense" : payment.accountNumber }}
+              </p>
+              <p class="text-xs text-muted">
+                {{ title(payment.paymentChannel) }}
+              </p>
+            </template>
+            <template #transactionAmount-cell="{ row: { original: payment } }"
+              ><div class="font-medium">
+                {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
+              </div></template
+            >
+            <template #baseAmount-cell="{ row: { original: payment } }">
+              <p
+                :class="
+                  payment.ratingStatus === 'RATED'
+                    ? 'font-medium text-success'
+                    : 'font-medium text-error'
+                "
+              >
+                {{ money(payment.baseAmount) }}
+              </p>
+              <p class="text-xs text-muted">
+                {{ title(payment.ratingStatus) }}
+              </p>
+            </template>
+            <template #reconciliationStatus-cell="{ row: { original: payment } }">
+              <div class="flex flex-wrap gap-1">
+                <UBadge
+                  :label="title(payment.reconciliationStatus)"
+                  :color="statusColour(payment.reconciliationStatus)"
+                  variant="subtle"
+                /><UBadge v-if="payment.reversed" label="Reversed" color="error" variant="subtle" />
+              </div>
+            </template>
+            <template #receiptNumber-cell="{ row: { original: payment } }">
+              <p class="font-mono text-xs">
+                {{ payment.receiptNumber || "Not issued"
+                }}<EmhareCompactRecordLink
+                  kind="payment-receipts"
+                  :record-id="
+                    register.receipts.find((receipt) => receipt.paymentId === payment.id)?.id
+                  "
+                />
+              </p>
+            </template>
+            <template #actions-cell="{ row: { original: payment } }">
+              <div class="flex justify-end gap-2">
+                <UButton
+                  v-if="
+                    payment.ratingStatus === 'UNRATED' && payment.reconciliationStatus === 'PENDING'
+                  "
+                  label="Apply rate"
+                  size="xs"
+                  :loading="operatingId === payment.id"
+                  @click="applyRate(payment)"
+                /><UDropdownMenu
+                  v-if="!payment.reversed"
+                  :items="[
+                    [
+                      ...(payment.reconciliationStatus === 'PENDING' &&
+                      payment.ratingStatus === 'RATED'
+                        ? [
+                            {
+                              label: 'Reconcile payment',
+                              icon: 'i-lucide-badge-check',
+                              onSelect: () => decidePayment(payment, 'reconcile'),
+                            },
+                            {
+                              label: 'Reject evidence',
+                              icon: 'i-lucide-circle-x',
+                              onSelect: () => decidePayment(payment, 'reject'),
+                            },
+                          ]
+                        : []),
+                      ...(payment.reconciliationStatus === 'RECONCILED' && payment.inSuspense
+                        ? [
+                            {
+                              label: 'Resolve suspense',
+                              icon: 'i-lucide-user-round-search',
+                              onSelect: () => openSuspense(payment),
+                            },
+                          ]
+                        : []),
+                      ...(payment.reconciliationStatus === 'RECONCILED' && !payment.inSuspense
+                        ? [
+                            {
+                              label: 'Allocate to invoice',
+                              icon: 'i-lucide-link',
+                              onSelect: () => openAllocation(payment),
+                            },
+                            {
+                              label: 'Reverse payment',
+                              icon: 'i-lucide-rotate-ccw',
+                              onSelect: () => reversePayment(payment),
+                            },
+                          ]
+                        : []),
+                    ],
+                  ]"
+                  ><UButton
+                    icon="i-lucide-ellipsis"
+                    size="xs"
+                    color="neutral"
+                    variant="outline"
+                    aria-label="Payment actions"
+                /></UDropdownMenu>
+              </div>
+            </template>
+            <template #empty> No payments match this work queue. </template></EmharePaginatedTable
           ></UCard
         >
         <UCard v-else-if="activeDataset === 'rates'" :ui="{ body: 'p-0' }"

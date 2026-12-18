@@ -154,6 +154,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
     const registerHeadings = () => wrapper.findAll("h2").map((heading) => heading.text());
 
     expect(wrapper.text()).toContain("No programmes configured");
+    expect(wrapper.text()).not.toContain("Correct imported durations");
     expect(registerHeadings()).toEqual([]);
 
     await clickButton(wrapper, "Programme levels");

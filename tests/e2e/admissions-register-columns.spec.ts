@@ -72,9 +72,7 @@ for (const [screen, endpoint, key] of [
     await sort.click();
     await expect(table.getByText("Candidate 28", { exact: true })).toBeVisible();
     expect(requests.at(-1)?.get("sort")).toBe(key);
-    if (screen === "admissions")
-      await page.getByRole("button", { name: "Next", exact: true }).click();
-    else await page.locator('[data-emhare-pagination] [data-slot="next"]').click();
+    await page.locator('[data-emhare-pagination] [data-slot="next"]').click();
     await expect(table.getByText("Candidate 01", { exact: true })).toBeVisible();
     expect(requests.at(-1)?.get("direction")).toBe("desc");
     await page.getByRole("button", { name: "Filter Applicant", exact: true }).click();

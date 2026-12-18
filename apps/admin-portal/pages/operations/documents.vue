@@ -137,12 +137,12 @@ const uploadedColumns: EmhareDataTableColumn[] = [
   { key: "documentTypeCode", label: "Document type", sortable: true, frozen: true },
   { key: "originalFileName", label: "File", sortable: true },
   { key: "ownerType", label: "Record type", sortable: true },
-  { key: "ownerId", label: "Record ID" },
+  { key: "ownerId", label: "Record ID", sortable: true },
   { key: "uploadedAt", label: "Uploaded", sortable: true },
-  { key: "fileSizeBytes", label: "Size", align: "right" },
+  { key: "fileSizeBytes", label: "Size", sortable: true, align: "right" },
   { key: "verificationStatus", label: "Verification", sortable: true },
   { key: "verifiedAt", label: "Decision time", sortable: true, hidden: true },
-  { key: "uploadedByUserId", label: "Uploaded by", hidden: true },
+  { key: "uploadedByUserId", label: "Uploaded by", sortable: true, hidden: true },
 ];
 const officialColumns: EmhareDataTableColumn[] = [
   { key: "documentNumber", label: "Document", sortable: true, frozen: true },
@@ -151,8 +151,14 @@ const officialColumns: EmhareDataTableColumn[] = [
   { key: "decisionLabel", label: "Decision", sortable: true },
   { key: "status", label: "Generation", sortable: true },
   { key: "generatedAt", label: "Stored", sortable: true },
-  { key: "sizeBytes", label: "Size", align: "right" },
-  { key: "generationAttemptCount", label: "Attempts", align: "right", hidden: true },
+  { key: "sizeBytes", label: "Size", sortable: true, align: "right" },
+  {
+    key: "generationAttemptCount",
+    label: "Attempts",
+    sortable: true,
+    align: "right",
+    hidden: true,
+  },
 ];
 
 const filteredUploadedDocuments = computed(() =>

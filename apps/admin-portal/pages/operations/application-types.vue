@@ -104,8 +104,8 @@ const routeConfigurationForm = reactive({
 const columns: TableColumn<AdmissionsApplicationTypeSummary>[] = [
   { accessorKey: "code", header: "Code" },
   { accessorKey: "name", header: "Application type" },
-  { id: "feeStructure", header: "Application fee" },
-  { id: "requirements", header: "Additional sections" },
+  { accessorKey: "feeStructure", header: "Application fee" },
+  { accessorKey: "requirements", header: "Additional sections" },
   { accessorKey: "active", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
@@ -620,6 +620,11 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
               record-kind="application-types"
               record-column="name"
               :data="filteredApplicationTypes"
+              :query-fields="{
+                feeStructure: feeStructureLabel,
+                requirements: (row) => requirementLabels(row).join(' ') || 'Standard sections',
+                active: (row) => (row.active ? 'Active' : 'Inactive'),
+              }"
               :columns="columns"
               :loading="loading"
               sticky

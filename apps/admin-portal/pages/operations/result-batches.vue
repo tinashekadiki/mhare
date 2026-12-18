@@ -243,40 +243,27 @@ bindWorkflow(
                   variant="subtle"
                 />
               </div>
-              <EmharePaginatedCollection v-slot="{ items: paginatedResults }" :items="batch.results"
-                ><div class="mt-4 overflow-x-auto">
-                  <table class="w-full min-w-[620px] text-sm">
-                    <thead class="text-left text-xs uppercase text-muted">
-                      <tr>
-                        <th class="py-2">Student</th>
-                        <th>Coursework</th>
-                        <th>Exam</th>
-                        <th>Final</th>
-                        <th>Grade</th>
-                        <th>Remark</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="result in paginatedResults"
-                        :key="result.id"
-                        class="border-t border-muted"
-                      >
-                        <td class="py-2 font-medium">
-                          <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
-                            {{ result.studentNumber }}
-                          </EmhareCompactRecordLink>
-                        </td>
-                        <td>{{ result.courseworkMark }}</td>
-                        <td>{{ result.examinationMark }}</td>
-                        <td class="font-semibold">{{ result.finalMark }}</td>
-                        <td>{{ result.grade }}</td>
-                        <td>{{ result.remark }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div></EmharePaginatedCollection
-              >
+              <EmharePaginatedTable
+                :data="batch.results"
+                :columns="[
+                  { accessorKey: 'studentNumber', header: 'Student' },
+                  { accessorKey: 'courseworkMark', header: 'Coursework' },
+                  { accessorKey: 'examinationMark', header: 'Exam' },
+                  { accessorKey: 'finalMark', header: 'Final' },
+                  { accessorKey: 'grade', header: 'Grade' },
+                  { accessorKey: 'remark', header: 'Remark' },
+                ]"
+                ><template #studentNumber-cell="{ row: { original: result } }"
+                  ><div class="font-medium">
+                    <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
+                      {{ result.studentNumber }}
+                    </EmhareCompactRecordLink>
+                  </div></template
+                >
+                <template #finalMark-cell="{ row: { original: result } }"
+                  ><div class="font-semibold">{{ result.finalMark }}</div></template
+                >
+              </EmharePaginatedTable>
               <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <p class="text-xs text-muted">{{ batch.statusReason }}</p>
                 <UButton

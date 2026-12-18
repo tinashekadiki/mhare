@@ -294,83 +294,72 @@ function componentWindow(component: AssessmentComponentSummary) {
           >
         </section>
         <UCard v-if="activeComponent" :ui="{ body: 'p-0' }"
-          ><EmharePaginatedCollection v-slot="{ items: paginatedRoster }" :items="roster"
-            ><div class="overflow-x-auto">
-              <table class="w-full min-w-[720px] text-sm">
-                <thead
-                  class="border-b border-muted bg-elevated/50 text-left text-xs uppercase text-muted"
+          ><EmharePaginatedTable
+            :data="roster"
+            :columns="[
+              { accessorKey: 'studentNumber', header: 'Student' },
+              { accessorKey: 'revisionNumber', header: 'Revision' },
+              { accessorKey: 'score', header: `Score / ${activeComponent.maximumMark}` },
+              { accessorKey: 'status', header: 'State' },
+              { id: 'actions', header: 'Action' },
+            ]"
+            ><template #studentNumber-cell="{ row: { original: row } }">
+              <p class="font-medium">
+                <EmhareCompactRecordLink
+                  kind="assessment-roster-entries"
+                  :record-id="row.rosterEntryId"
                 >
-                  <tr>
-                    <th class="px-4 py-3">Student</th>
-                    <th class="px-4 py-3">Revision</th>
-                    <th class="px-4 py-3">Score / {{ activeComponent.maximumMark }}</th>
-                    <th class="px-4 py-3">State</th>
-                    <th class="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="row in paginatedRoster"
-                    :key="row.rosterEntryId"
-                    class="border-b border-muted last:border-0"
-                  >
-                    <td class="px-4 py-3">
-                      <p class="font-medium">
-                        <EmhareCompactRecordLink
-                          kind="assessment-roster-entries"
-                          :record-id="row.rosterEntryId"
-                        >
-                          {{ row.studentNumber }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                    </td>
-                    <td class="px-4 py-3">{{ row.revisionNumber ?? "—" }}</td>
-                    <td class="px-4 py-3">
-                      <UInput
-                        v-model.number="draftScores[row.rosterEntryId]"
-                        type="number"
-                        min="0"
-                        :max="activeComponent.maximumMark"
-                        step="0.01"
-                        class="w-32"
-                        :disabled="row.status === 'SUBMITTED'"
-                      />
-                    </td>
-                    <td class="px-4 py-3">
-                      <UBadge
-                        :label="row.status ?? 'NOT CAPTURED'"
-                        :color="
-                          row.status === 'SUBMITTED'
-                            ? 'success'
-                            : row.status === 'CAPTURED'
-                              ? 'warning'
-                              : 'neutral'
-                        "
-                        variant="subtle"
-                      />
-                    </td>
-                    <td class="px-4 py-3 text-right">
-                      <UButton
-                        v-if="row.status === 'CAPTURED'"
-                        label="Submit"
-                        size="sm"
-                        icon="i-lucide-lock-keyhole"
-                        :loading="activeMarkId === row.markId"
-                        @click="submitMark(row)"
-                      /><UButton
-                        v-else-if="row.status === 'SUBMITTED'"
-                        label="Request amendment"
-                        size="sm"
-                        color="neutral"
-                        variant="outline"
-                        icon="i-lucide-history"
-                        @click="requestAmendment(row)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table></div
-          ></EmharePaginatedCollection>
+                  {{ row.studentNumber }}
+                </EmhareCompactRecordLink>
+              </p>
+            </template>
+            <template #revisionNumber-cell="{ row: { original: row } }">{{
+              row.revisionNumber ?? "—"
+            }}</template>
+            <template #score-cell="{ row: { original: row } }">
+              <UInput
+                v-model.number="draftScores[row.rosterEntryId]"
+                type="number"
+                min="0"
+                :max="activeComponent.maximumMark"
+                step="0.01"
+                class="w-32"
+                :disabled="row.status === 'SUBMITTED'"
+              />
+            </template>
+            <template #status-cell="{ row: { original: row } }">
+              <UBadge
+                :label="row.status ?? 'NOT CAPTURED'"
+                :color="
+                  row.status === 'SUBMITTED'
+                    ? 'success'
+                    : row.status === 'CAPTURED'
+                      ? 'warning'
+                      : 'neutral'
+                "
+                variant="subtle"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: row } }"
+              ><div class="text-right">
+                <UButton
+                  v-if="row.status === 'CAPTURED'"
+                  label="Submit"
+                  size="sm"
+                  icon="i-lucide-lock-keyhole"
+                  :loading="activeMarkId === row.markId"
+                  @click="submitMark(row)"
+                /><UButton
+                  v-else-if="row.status === 'SUBMITTED'"
+                  label="Request amendment"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-history"
+                  @click="requestAmendment(row)"
+                /></div
+            ></template>
+          </EmharePaginatedTable>
           <div class="flex flex-wrap justify-end gap-2 border-t border-muted p-4">
             <UButton
               label="Save captured marks"

@@ -1,36 +1,41 @@
 <script setup lang="ts">
-defineProps<{
-  roles: string[]
-  permissions: Array<{ code: string, label: string, roles: string[] }>
-}>()
+const props = defineProps<{
+  roles: string[];
+  permissions: Array<{ code: string; label: string; roles: string[] }>;
+}>();
+const permissionRows = computed(() =>
+  props.permissions.map((permission) => ({
+    ...permission,
+    ...Object.fromEntries(
+      props.roles.map((role, index) => [
+        "role" + index,
+        permission.roles.includes(role) ? "Yes" : "No",
+      ]),
+    ),
+  })),
+);
 </script>
 
 <template>
-  <EmharePaginatedCollection :items="permissions" v-slot="{ items: paginatedPermissions }">
-  <div class="overflow-auto rounded-md border border-muted">
-    <table class="w-full min-w-max text-sm">
-      <thead class="bg-elevated text-left text-muted">
-        <tr>
-          <th class="sticky left-0 bg-elevated p-3">Permission</th>
-          <th v-for="role in roles" :key="role" class="p-3 text-center">{{ role }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="permission in paginatedPermissions" :key="permission.code" class="border-t border-muted">
-          <td class="sticky left-0 bg-default p-3">
-            <p class="font-medium text-highlighted">{{ permission.label }}</p>
-            <p class="text-xs text-muted">{{ permission.code }}</p>
-          </td>
-          <td v-for="role in roles" :key="`${permission.code}-${role}`" class="p-3 text-center">
-            <UIcon
-              :name="permission.roles.includes(role) ? 'i-lucide-check' : 'i-lucide-minus'"
-              class="mx-auto size-4"
-              :class="permission.roles.includes(role) ? 'text-success' : 'text-muted'"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  </EmharePaginatedCollection>
+  <EmharePaginatedTable
+    :data="permissionRows"
+    :query-fields="{ label: ['label', 'code'] }"
+    :columns="[
+      { accessorKey: 'label', header: 'Permission' },
+      ...roles.map((role, index) => ({ accessorKey: 'role' + index, header: role })),
+    ]"
+    ><template #label-cell="{ row: { original: permission } }">
+      <p class="font-medium text-highlighted">{{ permission.label }}</p>
+      <p class="text-xs text-muted">{{ permission.code }}</p>
+    </template>
+    <template
+      v-for="(role, index) in roles"
+      #[`role${index}-cell`]="{ row: { original: permission } }"
+    >
+      <UIcon
+        :name="permission.roles.includes(role) ? 'i-lucide-check' : 'i-lucide-minus'"
+        class="mx-auto size-4"
+        :class="permission.roles.includes(role) ? 'text-success' : 'text-muted'"
+      /> </template
+  ></EmharePaginatedTable>
 </template>

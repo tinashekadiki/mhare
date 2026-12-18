@@ -327,56 +327,55 @@ function title(value: string) {
             </p>
           </div>
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-muted text-sm">
-              <thead class="bg-elevated/60 text-left text-xs uppercase text-muted">
-                <tr>
-                  <th class="px-4 py-3">Module</th>
-                  <th class="px-4 py-3">Requirement</th>
-                  <th class="px-4 py-3">Evidence</th>
-                  <th class="px-4 py-3">Status</th>
-                  <th class="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-muted">
-                <tr v-for="item in requirements" :key="item.id">
-                  <td class="px-4 py-3 font-mono text-primary">
-                    <EmhareCompactRecordLink kind="module-requirements" :record-id="item.id">
-                      {{ item.moduleCode }}
-                    </EmhareCompactRecordLink>
-                  </td>
-                  <td class="px-4 py-3">
-                    {{ title(item.requirementType) }} · {{ item.requiredModuleCode }}
-                  </td>
-                  <td class="px-4 py-3 text-muted">
-                    {{
-                      item.minimumMark == null
-                        ? "Selected together"
-                        : `Pass mark ≥ ${item.minimumMark}%`
-                    }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <EmhareStatusPill
-                      :label="title(item.status)"
-                      :tone="item.status === 'ACTIVE' ? 'success' : 'warning'"
-                    />
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <UButton
-                      v-if="item.status === 'DRAFT' && canApprove"
-                      label="Activate"
-                      size="sm"
-                      :loading="saving"
-                      @click="activate('requirements', item)"
-                    />
-                  </td>
-                </tr>
-                <tr v-if="!loading && !requirements.length">
-                  <td colspan="5" class="px-4 py-10 text-center text-muted">
-                    No Module requirements are configured for this curriculum.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <EmharePaginatedTable
+              :data="requirements"
+              :columns="[
+                { accessorKey: 'moduleCode', header: 'Module' },
+                { accessorKey: 'requirementType', header: 'Requirement' },
+                { accessorKey: 'minimumMark', header: 'Evidence' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :query-fields="{ requirementType: ['requirementType', 'requiredModuleCode'] }"
+              ><template #moduleCode-cell="{ row: { original: item } }"
+                ><div class="font-mono text-primary">
+                  <EmhareCompactRecordLink kind="module-requirements" :record-id="item.id">
+                    {{ item.moduleCode }}
+                  </EmhareCompactRecordLink>
+                </div></template
+              >
+              <template #requirementType-cell="{ row: { original: item } }">
+                {{ title(item.requirementType) }} · {{ item.requiredModuleCode }}
+              </template>
+              <template #minimumMark-cell="{ row: { original: item } }"
+                ><div class="text-muted">
+                  {{
+                    item.minimumMark == null
+                      ? "Selected together"
+                      : `Pass mark ≥ ${item.minimumMark}%`
+                  }}
+                </div></template
+              >
+              <template #status-cell="{ row: { original: item } }">
+                <EmhareStatusPill
+                  :label="title(item.status)"
+                  :tone="item.status === 'ACTIVE' ? 'success' : 'warning'"
+                />
+              </template>
+              <template #actions-cell="{ row: { original: item } }"
+                ><div class="text-right">
+                  <UButton
+                    v-if="item.status === 'DRAFT' && canApprove"
+                    label="Activate"
+                    size="sm"
+                    :loading="saving"
+                    @click="activate('requirements', item)"
+                  /></div
+              ></template>
+              <template #empty>
+                No Module requirements are configured for this curriculum.
+              </template></EmharePaginatedTable
+            >
           </div>
         </section>
 
@@ -388,50 +387,50 @@ function title(value: string) {
             </p>
           </div>
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-muted text-sm">
-              <thead class="bg-elevated/60 text-left text-xs uppercase text-muted">
-                <tr>
-                  <th class="px-4 py-3">Module</th>
-                  <th class="px-4 py-3">Capacity</th>
-                  <th class="px-4 py-3">Timetable</th>
-                  <th class="px-4 py-3">Status</th>
-                  <th class="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-muted">
-                <tr v-for="item in offerings" :key="item.id">
-                  <td class="px-4 py-3 font-mono text-primary">
-                    <EmhareCompactRecordLink kind="module-offering-policies" :record-id="item.id">
-                      {{ item.moduleCode }}
-                    </EmhareCompactRecordLink>
-                  </td>
-                  <td class="px-4 py-3">{{ item.capacityLimit ?? "Not limited" }}</td>
-                  <td class="max-w-xl px-4 py-3 text-muted">
-                    {{ slotsLabel(item.timetableSlotsJson) }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <EmhareStatusPill
-                      :label="title(item.status)"
-                      :tone="item.status === 'ACTIVE' ? 'success' : 'warning'"
-                    />
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <UButton
-                      v-if="item.status === 'DRAFT' && canApprove"
-                      label="Activate"
-                      size="sm"
-                      :loading="saving"
-                      @click="activate('offerings', item)"
-                    />
-                  </td>
-                </tr>
-                <tr v-if="!loading && !offerings.length">
-                  <td colspan="5" class="px-4 py-10 text-center text-muted">
-                    No Module offering policies are configured for this period.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <EmharePaginatedTable
+              :data="offerings"
+              :columns="[
+                { accessorKey: 'moduleCode', header: 'Module' },
+                { accessorKey: 'capacityLimit', header: 'Capacity' },
+                { accessorKey: 'timetableSlotsJson', header: 'Timetable' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              ><template #moduleCode-cell="{ row: { original: item } }"
+                ><div class="font-mono text-primary">
+                  <EmhareCompactRecordLink kind="module-offering-policies" :record-id="item.id">
+                    {{ item.moduleCode }}
+                  </EmhareCompactRecordLink>
+                </div></template
+              >
+              <template #capacityLimit-cell="{ row: { original: item } }">{{
+                item.capacityLimit ?? "Not limited"
+              }}</template>
+              <template #timetableSlotsJson-cell="{ row: { original: item } }"
+                ><div class="max-w-xl text-muted">
+                  {{ slotsLabel(item.timetableSlotsJson) }}
+                </div></template
+              >
+              <template #status-cell="{ row: { original: item } }">
+                <EmhareStatusPill
+                  :label="title(item.status)"
+                  :tone="item.status === 'ACTIVE' ? 'success' : 'warning'"
+                />
+              </template>
+              <template #actions-cell="{ row: { original: item } }"
+                ><div class="text-right">
+                  <UButton
+                    v-if="item.status === 'DRAFT' && canApprove"
+                    label="Activate"
+                    size="sm"
+                    :loading="saving"
+                    @click="activate('offerings', item)"
+                  /></div
+              ></template>
+              <template #empty>
+                No Module offering policies are configured for this period.
+              </template></EmharePaginatedTable
+            >
           </div>
         </section>
       </div>

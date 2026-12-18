@@ -368,42 +368,34 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
                 </div>
               </div>
 
-              <EmharePaginatedCollection
-                v-slot="{ items: paginatedResults }"
-                :items="decision.results"
-              >
-                <div class="mt-4 overflow-x-auto">
-                  <table class="w-full min-w-[760px] text-sm">
-                    <thead class="text-left text-xs uppercase text-muted">
-                      <tr>
-                        <th class="py-2">Module</th>
-                        <th>Type</th>
-                        <th>Credits</th>
-                        <th>Final</th>
-                        <th>Grade</th>
-                        <th>Publication</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="result in paginatedResults"
-                        :key="result.publishedResultId"
-                        class="border-t border-muted"
-                      >
-                        <td class="py-2">
-                          <p class="font-medium">{{ result.moduleCode }}</p>
-                          <p class="text-xs text-muted">{{ result.moduleName }}</p>
-                        </td>
-                        <td>{{ result.curriculumModuleType }}</td>
-                        <td>{{ result.creditValue }}</td>
-                        <td class="font-semibold">{{ result.finalMark }}%</td>
-                        <td>{{ result.grade }} · {{ result.remark }}</td>
-                        <td>v{{ result.publicationVersion }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </EmharePaginatedCollection>
+              <EmharePaginatedTable
+                :data="decision.results"
+                :columns="[
+                  { accessorKey: 'moduleCode', header: 'Module' },
+                  { accessorKey: 'curriculumModuleType', header: 'Type' },
+                  { accessorKey: 'creditValue', header: 'Credits' },
+                  { accessorKey: 'finalMark', header: 'Final' },
+                  { accessorKey: 'grade', header: 'Grade' },
+                  { accessorKey: 'publicationVersion', header: 'Publication' },
+                ]"
+                :query-fields="{
+                  moduleCode: ['moduleCode', 'moduleName'],
+                  grade: ['grade', 'remark'],
+                }"
+                ><template #moduleCode-cell="{ row: { original: result } }">
+                  <p class="font-medium">{{ result.moduleCode }}</p>
+                  <p class="text-xs text-muted">{{ result.moduleName }}</p>
+                </template>
+                <template #finalMark-cell="{ row: { original: result } }"
+                  ><div class="font-semibold">{{ result.finalMark }}%</div></template
+                >
+                <template #grade-cell="{ row: { original: result } }"
+                  >{{ result.grade }} · {{ result.remark }}</template
+                >
+                <template #publicationVersion-cell="{ row: { original: result } }"
+                  >v{{ result.publicationVersion }}</template
+                >
+              </EmharePaginatedTable>
 
               <div
                 class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-4"

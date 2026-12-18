@@ -1,10 +1,28 @@
 // Author: Tinashe K
 import type { EmhareDataTableState } from "../types/emhare-ui";
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+function fieldValue(value: unknown, path: string[]): unknown {
+  if (!path.length || value == null) return value;
+  if (Array.isArray(value) && path[0] !== "length")
+    return value.map((item) => fieldValue(item, path)).join(" ");
+  return fieldValue((value as Record<string, unknown>)[path[0]!], path.slice(1));
+}
+
 export function tableRecords<T extends Record<string, unknown>>(
   rows: T[],
   state: Pick<EmhareDataTableState, "search" | "filters" | "sort">,
+  queryFields: Record<string, string[] | ((row: T) => unknown)> = {},
 ) {
+  const read = (row: T, key: string) => {
+    const fields = queryFields[key];
+    if (!Object.hasOwn(queryFields, key)) return row[key];
+    if (typeof fields === "function") return fields(row);
+    if (!fields) return row[key];
+    return fields
+      .map((field) => fieldValue(row, field.split(".")))
+      .join(" ")
+      .trim();
+  };
   const search = state.search?.trim().toLowerCase();
   const filters = state.filters ?? [];
   const matches = (value: unknown, term: string) =>
@@ -18,17 +36,17 @@ export function tableRecords<T extends Record<string, unknown>>(
             (!search || Object.values(row).some((value) => matches(value, search))) &&
             filters.every(({ key, value }) => {
               const term = String(value).trim().toLowerCase();
-              return /status$/i.test(key)
-                ? String(row[key]).toLowerCase().startsWith(term)
-                : matches(row[key], term);
+              return /status$|^active$/i.test(key)
+                ? String(read(row, key)).toLowerCase().startsWith(term)
+                : matches(read(row, key), term);
             }),
         )
       : rows;
   const sort = state.sort?.[0];
   if (!sort) return result;
   return [...result].sort((left, right) => {
-    const a = left[sort.key],
-      b = right[sort.key];
+    const a = read(left, sort.key),
+      b = read(right, sort.key);
     const order =
       typeof a === "number" && typeof b === "number"
         ? a - b

@@ -21,7 +21,7 @@ const exporting = ref(false);
 const downloadingId = ref<string | null>(null);
 const loadError = ref("");
 const pageSize = 25;
-const page = ref(0);
+
 const requestPage = ref(0);
 const report = ref<RegistrationOperationalReportPage>(emptyReport());
 const requests = ref<PageSummary<RegistrationReportRequestSummary>>(emptyPage());
@@ -56,7 +56,6 @@ const periodItems = computed(() =>
 const programmeItems = computed(() => selectable(academic.value?.programmes, "All programmes"));
 const unitItems = computed(() => selectable(academic.value?.academicUnits, "All academic units"));
 const moduleItems = computed(() => selectable(academic.value?.modules, "All Modules"));
-const totalPages = computed(() => Math.max(1, Math.ceil(report.value.totalElements / pageSize)));
 
 onMounted(async () => {
   try {
@@ -67,13 +66,16 @@ onMounted(async () => {
   }
 });
 
+const appliedScope = ref("");
 async function loadReport() {
   loading.value = true;
   loadError.value = "";
   try {
+    const scope = query(0, pageSize).toString();
     report.value = await api.request<RegistrationOperationalReportPage>(
-      `/api/student-records/registration-reports/register?${query(page.value, pageSize)}`,
+      `/api/student-records/registration-reports/register?${scope}`,
     );
+    appliedScope.value = scope;
   } catch (error) {
     loadError.value = api.errorMessage(
       error,
@@ -91,7 +93,6 @@ async function loadRequests() {
 }
 
 async function applyFilters() {
-  page.value = 0;
   await loadReport();
 }
 
@@ -139,9 +140,15 @@ async function download(request: RegistrationReportRequestSummary) {
   }
 }
 
-async function changePage(next: number) {
-  page.value = next;
-  await loadReport();
+async function loadReportPage(page: number, size: number) {
+  const params = new URLSearchParams(appliedScope.value);
+  params.set("page", String(page));
+  params.set("size", String(size));
+  return (
+    await api.request<RegistrationOperationalReportPage>(
+      `/api/student-records/registration-reports/register?${params}`,
+    )
+  ).rows;
 }
 
 async function changeRequestPage(next: number) {
@@ -273,8 +280,7 @@ function statusTone(status: string) {
             class="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-default pt-4"
           >
             <p class="text-sm text-muted">
-              {{ report.totalElements.toLocaleString() }} matching records · page {{ page + 1 }} of
-              {{ totalPages }}
+              {{ report.totalElements.toLocaleString() }} matching records
             </p>
             <div class="flex min-w-0 flex-wrap items-end gap-2">
               <UFormField label="Export format" class="w-full sm:w-44"
@@ -306,60 +312,20 @@ function statusTone(status: string) {
         />
         <section class="emhare-panel min-w-0 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full min-w-max border-collapse text-left text-sm">
-              <thead class="bg-emhare-canvas text-emhare-ink">
-                <tr>
-                  <th
-                    v-for="column in report.columns"
-                    :key="column"
-                    class="whitespace-nowrap px-4 py-3 font-semibold"
-                  >
-                    {{ column }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, rowIndex) in report.rows"
-                  :key="rowIndex"
-                  class="border-t border-default odd:bg-muted/20"
-                >
-                  <td
-                    v-for="column in report.columns"
-                    :key="column"
-                    class="max-w-80 whitespace-nowrap px-4 py-3 text-highlighted"
-                  >
-                    {{ row[column] || "—" }}
-                  </td>
-                </tr>
-                <tr v-if="!loading && !report.rows.length">
-                  <td
-                    :colspan="Math.max(1, report.columns.length)"
-                    class="px-4 py-12 text-center text-muted"
-                  >
-                    No records match the selected scope.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="flex justify-end gap-2 border-t border-default p-3">
-            <UButton
-              label="Previous"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :disabled="page === 0"
-              @click="changePage(page - 1)"
-            />
-            <UButton
-              label="Next"
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :disabled="page + 1 >= totalPages"
-              @click="changePage(page + 1)"
-            />
+            <EmharePaginatedTable
+              :data="report.rows"
+              :columns="report.columns.map((column) => ({ accessorKey: column, header: column }))"
+              :total-records="report.totalElements"
+              :load-page="loadReportPage"
+              :loading="loading"
+              :key="report.columns.join()"
+              ><template v-for="column in report.columns" #[`${column}-cell`]="{ row }">{{
+                row.original[column] || "—"
+              }}</template
+              ><template #empty>
+                No records match the selected scope.
+              </template></EmharePaginatedTable
+            >
           </div>
         </section>
 

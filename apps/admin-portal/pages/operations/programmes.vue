@@ -510,19 +510,6 @@ bindCompactAction(
               },
             }"
           />
-          <UButton
-            v-if="
-              activeDataset === 'programmes' && hasPermission('ACADEMIC_SETUP_PROGRAMME_UPDATE')
-            "
-            label="Correct imported durations"
-            icon="i-lucide-history"
-            color="neutral"
-            variant="outline"
-            :to="{
-              path: '/operations/catalogue-imports',
-              query: { dataset: 'programme-duration-corrections' },
-            }"
-          />
           <EmhareOwnedCatalogueImport
             v-if="activeDataset === 'programmes'"
             dataset="programmes"
@@ -611,6 +598,10 @@ bindCompactAction(
         >
           <EmharePaginatedTable
             :data="filteredProgrammes"
+            :query-fields="{
+              minimumDurationPeriods: (row) =>
+                durationLabel(row.minimumDurationPeriods, row.maximumDurationPeriods),
+            }"
             :columns="columns"
             :loading="academicSetup.loading.value"
             :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
@@ -695,56 +686,41 @@ bindCompactAction(
           description="Govern the ordered qualification levels used by programme records."
           :record-count="programmeLevels.length"
         >
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedLevels }"
-            :items="filteredProgrammeLevels"
+          <EmharePaginatedTable
+            :data="filteredProgrammeLevels"
+            :columns="[
+              { accessorKey: 'sortOrder', header: 'Order' },
+              { accessorKey: 'code', header: 'Code' },
+              { accessorKey: 'name', header: 'Name' },
+              { accessorKey: 'status', header: 'Status' },
+              { id: 'actions', header: 'Actions' },
+            ]"
+            ><template #sortOrder-cell="{ row: { original: level } }">
+              <EmhareCompactRecordLink kind="programme-levels" :record-id="level.id">
+                {{ level.sortOrder }}
+              </EmhareCompactRecordLink>
+            </template>
+            <template #code-cell="{ row: { original: level } }"
+              ><div class="font-mono text-xs text-primary">{{ level.code }}</div></template
+            >
+            <template #name-cell="{ row: { original: level } }"
+              ><div class="font-medium">{{ level.name }}</div></template
+            >
+            <template #status-cell="{ row: { original: level } }">
+              <EmhareStatusPill :label="level.status" :tone="statusTone(level.status)" />
+            </template>
+            <template #actions-cell="{ row: { original: level } }"
+              ><div class="text-right">
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  @click="editReference('level', level)"
+                /></div
+            ></template>
+            <template #empty> No programme levels match this view. </template></EmharePaginatedTable
           >
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[720px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-3 py-2">Order</th>
-                    <th class="px-3 py-2">Code</th>
-                    <th class="px-3 py-2">Name</th>
-                    <th class="px-3 py-2">Status</th>
-                    <th class="px-3 py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="level in paginatedLevels"
-                    :key="level.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-3 py-2">
-                      <EmhareCompactRecordLink kind="programme-levels" :record-id="level.id">
-                        {{ level.sortOrder }}
-                      </EmhareCompactRecordLink>
-                    </td>
-                    <td class="px-3 py-2 font-mono text-xs text-primary">{{ level.code }}</td>
-                    <td class="px-3 py-2 font-medium">{{ level.name }}</td>
-                    <td class="px-3 py-2">
-                      <EmhareStatusPill :label="level.status" :tone="statusTone(level.status)" />
-                    </td>
-                    <td class="px-3 py-2 text-right">
-                      <UButton
-                        label="Edit"
-                        icon="i-lucide-pencil"
-                        color="neutral"
-                        variant="ghost"
-                        @click="editReference('level', level)"
-                      />
-                    </td>
-                  </tr>
-                  <tr v-if="!filteredProgrammeLevels.length">
-                    <td colspan="5" class="px-4 py-8 text-center text-muted">
-                      No programme levels match this view.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </EmharePaginatedCollection>
         </EmhareRegisterPanel>
         <EmhareRegisterPanel
           v-else-if="activeDataset === 'types'"
@@ -752,57 +728,42 @@ bindCompactAction(
           description="Govern programme classifications used throughout academic setup and admissions."
           :record-count="programmeTypes.length"
         >
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedProgrammeTypes }"
-            :items="filteredProgrammeTypes"
+          <EmharePaginatedTable
+            :data="filteredProgrammeTypes"
+            :columns="[
+              { accessorKey: 'code', header: 'Code' },
+              { accessorKey: 'name', header: 'Name' },
+              { accessorKey: 'status', header: 'Status' },
+              { id: 'actions', header: 'Actions' },
+            ]"
+            ><template #code-cell="{ row: { original: programmeType } }"
+              ><div class="font-mono text-xs text-primary">
+                <EmhareCompactRecordLink kind="programme-types" :record-id="programmeType.id">
+                  {{ programmeType.code }}
+                </EmhareCompactRecordLink>
+              </div></template
+            >
+            <template #name-cell="{ row: { original: programmeType } }"
+              ><div class="font-medium">{{ programmeType.name }}</div></template
+            >
+            <template #status-cell="{ row: { original: programmeType } }">
+              <EmhareStatusPill
+                :label="programmeType.status"
+                :tone="statusTone(programmeType.status)"
+              />
+            </template>
+            <template #actions-cell="{ row: { original: programmeType } }"
+              ><div class="text-right">
+                <UButton
+                  label="Edit"
+                  icon="i-lucide-pencil"
+                  color="neutral"
+                  variant="ghost"
+                  @click="editReference('type', programmeType)"
+                /></div
+            ></template>
+            <template #empty> No programme types match this view. </template></EmharePaginatedTable
           >
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[640px] text-left text-sm">
-                <thead class="bg-muted/40 text-xs uppercase text-muted">
-                  <tr>
-                    <th class="px-3 py-2">Code</th>
-                    <th class="px-3 py-2">Name</th>
-                    <th class="px-3 py-2">Status</th>
-                    <th class="px-3 py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="programmeType in paginatedProgrammeTypes"
-                    :key="programmeType.id"
-                    class="border-t border-muted"
-                  >
-                    <td class="px-3 py-2 font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="programme-types" :record-id="programmeType.id">
-                        {{ programmeType.code }}
-                      </EmhareCompactRecordLink>
-                    </td>
-                    <td class="px-3 py-2 font-medium">{{ programmeType.name }}</td>
-                    <td class="px-3 py-2">
-                      <EmhareStatusPill
-                        :label="programmeType.status"
-                        :tone="statusTone(programmeType.status)"
-                      />
-                    </td>
-                    <td class="px-3 py-2 text-right">
-                      <UButton
-                        label="Edit"
-                        icon="i-lucide-pencil"
-                        color="neutral"
-                        variant="ghost"
-                        @click="editReference('type', programmeType)"
-                      />
-                    </td>
-                  </tr>
-                  <tr v-if="!filteredProgrammeTypes.length">
-                    <td colspan="4" class="px-4 py-8 text-center text-muted">
-                      No programme types match this view.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </EmharePaginatedCollection>
         </EmhareRegisterPanel>
       </div>
     </template>

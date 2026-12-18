@@ -29,8 +29,20 @@ const toast = useToast();
 const loading = ref(false);
 const saving = ref(false);
 const loadError = ref("");
-const windowPage = ref(0);
-const overridePage = ref(0);
+async function loadWindowPage(page: number, size: number) {
+  return (
+    await api.request<PageSummary<RegistrationWindowSummary>>(
+      `/api/student-records/registration-governance/windows?page=${page}&size=${size}`,
+    )
+  ).content;
+}
+async function loadOverridePage(page: number, size: number) {
+  return (
+    await api.request<PageSummary<RegistrationOverrideSummary>>(
+      `/api/student-records/registration-governance/overrides?page=${page}&size=${size}`,
+    )
+  ).content;
+}
 const pageSize = 25;
 const windows = ref<PageSummary<RegistrationWindowSummary>>(emptyPage());
 const overrides = ref<PageSummary<RegistrationOverrideSummary>>(emptyPage());
@@ -157,11 +169,11 @@ async function loadWorkspace() {
   try {
     const [windowData, overrideData, academicData, conversionData] = await Promise.all([
       api.request<PageSummary<RegistrationWindowSummary>>(
-        `/api/student-records/registration-governance/windows?page=${windowPage.value}&size=${pageSize}`,
+        `/api/student-records/registration-governance/windows?page=0&size=${pageSize}`,
       ),
       canRequestOverrides.value || canApproveOverrides.value
         ? api.request<PageSummary<RegistrationOverrideSummary>>(
-            `/api/student-records/registration-governance/overrides?page=${overridePage.value}&size=${pageSize}`,
+            `/api/student-records/registration-governance/overrides?page=0&size=${pageSize}`,
           )
         : Promise.resolve(emptyPage<RegistrationOverrideSummary>()),
       api.request<AcademicSetupOverview>("/api/academic/overview"),
@@ -401,119 +413,117 @@ function formatDate(value: string) {
 
         <section class="emhare-panel overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-muted text-sm">
-              <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th class="px-4 py-3">Window</th>
-                  <th class="px-4 py-3">Scope</th>
-                  <th class="px-4 py-3">Effective</th>
-                  <th class="px-4 py-3">Limits</th>
-                  <th class="px-4 py-3">Status</th>
-                  <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-muted">
-                <tr v-for="window in windows.content" :key="window.id">
-                  <td class="px-4 py-3">
-                    <p class="font-medium text-highlighted">{{ window.name }}</p>
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="registration-windows" :record-id="window.id">
-                        {{ window.code }} · {{ title(window.windowType) }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                  </td>
-                  <td class="px-4 py-3 text-xs text-muted">
-                    <p>
-                      {{
-                        window.programmeId
-                          ? "Programme"
-                          : window.academicUnitId
-                            ? "Academic unit"
-                            : window.programmeLevelId
-                              ? "Programme level"
-                              : "Institution"
-                      }}
-                    </p>
-                    <p v-if="window.studentType">{{ title(window.studentType) }}</p>
-                    <p v-if="window.studyStage">Stage {{ window.studyStage }}</p>
-                  </td>
-                  <td class="px-4 py-3 text-xs">
-                    <p>{{ formatDate(window.opensAt) }}</p>
-                    <p class="text-muted">to {{ formatDate(window.closesAt) }}</p>
-                  </td>
-                  <td class="px-4 py-3 text-xs text-muted">
-                    <p>
-                      {{ window.minimumModuleCount ?? "–" }}–{{ window.maximumModuleCount ?? "–" }}
-                      Modules
-                    </p>
-                    <p>
-                      {{ window.minimumCredits ?? "–" }}–{{ window.maximumCredits ?? "–" }} credits
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <EmhareStatusPill
-                      :label="title(window.status)"
-                      :tone="
-                        window.status === 'ACTIVE'
-                          ? 'success'
-                          : window.status === 'DRAFT'
-                            ? 'warning'
-                            : 'neutral'
-                      "
-                    />
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="flex justify-end gap-2">
-                      <UButton
-                        v-if="window.status === 'DRAFT' && canApproveWindows"
-                        label="Activate"
-                        size="sm"
-                        @click="decide('window', window, 'activate')"
-                      /><UButton
-                        v-if="window.status === 'ACTIVE' && canManageWindows"
-                        label="Retire"
-                        size="sm"
-                        color="error"
-                        variant="outline"
-                        @click="decide('window', window, 'retire')"
-                      />
-                    </div>
-                  </td>
-                </tr>
-                <tr v-if="!loading && !windows.content.length">
-                  <td colspan="6" class="px-4 py-10 text-center text-muted">
-                    No registration windows are configured. Registration will fail closed unless an
-                    approved override applies.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="flex items-center justify-between border-t border-muted p-4">
-            <span class="text-sm text-muted"
-              >Page {{ windows.totalPages ? windowPage + 1 : 0 }} of {{ windows.totalPages }}</span
+            <EmharePaginatedTable
+              :data="windows.content"
+              :columns="[
+                { accessorKey: 'name', header: 'Window' },
+                { accessorKey: 'scope', header: 'Scope' },
+                { accessorKey: 'opensAt', header: 'Effective' },
+                { accessorKey: 'limits', header: 'Limits' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :total-records="windows.totalElements"
+              :load-page="loadWindowPage"
+              :loading="loading"
+              :query-fields="{
+                name: ['name', 'code', 'windowType'],
+                scope: (row) =>
+                  [
+                    row.programmeId
+                      ? 'Programme'
+                      : row.academicUnitId
+                        ? 'Academic unit'
+                        : row.programmeLevelId
+                          ? 'Programme level'
+                          : 'Institution',
+                    row.studentType,
+                    row.studyStage,
+                  ].join(' '),
+                opensAt: ['opensAt', 'closesAt'],
+                limits: [
+                  'minimumModuleCount',
+                  'maximumModuleCount',
+                  'minimumCredits',
+                  'maximumCredits',
+                ],
+              }"
+              ><template #name-cell="{ row: { original: window } }">
+                <p class="font-medium text-highlighted">{{ window.name }}</p>
+                <p class="font-mono text-xs text-primary">
+                  <EmhareCompactRecordLink kind="registration-windows" :record-id="window.id">
+                    {{ window.code }} · {{ title(window.windowType) }}
+                  </EmhareCompactRecordLink>
+                </p>
+              </template>
+              <template #scope-cell="{ row: { original: window } }"
+                ><div class="text-xs text-muted">
+                  <p>
+                    {{
+                      window.programmeId
+                        ? "Programme"
+                        : window.academicUnitId
+                          ? "Academic unit"
+                          : window.programmeLevelId
+                            ? "Programme level"
+                            : "Institution"
+                    }}
+                  </p>
+                  <p v-if="window.studentType">{{ title(window.studentType) }}</p>
+                  <p v-if="window.studyStage">Stage {{ window.studyStage }}</p>
+                </div></template
+              >
+              <template #opensAt-cell="{ row: { original: window } }"
+                ><div class="text-xs">
+                  <p>{{ formatDate(window.opensAt) }}</p>
+                  <p class="text-muted">to {{ formatDate(window.closesAt) }}</p>
+                </div></template
+              >
+              <template #limits-cell="{ row: { original: window } }"
+                ><div class="text-xs text-muted">
+                  <p>
+                    {{ window.minimumModuleCount ?? "–" }}–{{ window.maximumModuleCount ?? "–" }}
+                    Modules
+                  </p>
+                  <p>
+                    {{ window.minimumCredits ?? "–" }}–{{ window.maximumCredits ?? "–" }} credits
+                  </p>
+                </div></template
+              >
+              <template #status-cell="{ row: { original: window } }">
+                <EmhareStatusPill
+                  :label="title(window.status)"
+                  :tone="
+                    window.status === 'ACTIVE'
+                      ? 'success'
+                      : window.status === 'DRAFT'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                />
+              </template>
+              <template #actions-cell="{ row: { original: window } }">
+                <div class="flex justify-end gap-2">
+                  <UButton
+                    v-if="window.status === 'DRAFT' && canApproveWindows"
+                    label="Activate"
+                    size="sm"
+                    @click="decide('window', window, 'activate')"
+                  /><UButton
+                    v-if="window.status === 'ACTIVE' && canManageWindows"
+                    label="Retire"
+                    size="sm"
+                    color="error"
+                    variant="outline"
+                    @click="decide('window', window, 'retire')"
+                  />
+                </div>
+              </template>
+              <template #empty>
+                No registration windows are configured. Registration will fail closed unless an
+                approved override applies.
+              </template></EmharePaginatedTable
             >
-            <div class="flex gap-2">
-              <UButton
-                label="Previous"
-                color="neutral"
-                variant="outline"
-                :disabled="windowPage === 0"
-                @click="
-                  windowPage--;
-                  loadWorkspace();
-                "
-              /><UButton
-                label="Next"
-                color="neutral"
-                variant="outline"
-                :disabled="windowPage + 1 >= windows.totalPages"
-                @click="
-                  windowPage++;
-                  loadWorkspace();
-                "
-              />
-            </div>
           </div>
         </section>
 
@@ -532,103 +542,82 @@ function formatDate(value: string) {
           class="emhare-panel overflow-hidden"
         >
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-muted text-sm">
-              <thead class="bg-elevated/60 text-left text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th class="px-4 py-3">Student</th>
-                  <th class="px-4 py-3">Rule</th>
-                  <th class="px-4 py-3">Validity</th>
-                  <th class="px-4 py-3">Use</th>
-                  <th class="px-4 py-3">Status</th>
-                  <th class="px-4 py-3"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-muted">
-                <tr v-for="item in overrides.content" :key="item.id">
-                  <td class="px-4 py-3">
-                    <p class="font-medium">{{ item.studentName }}</p>
-                    <p class="font-mono text-xs text-primary">
-                      <EmhareCompactRecordLink kind="registration-overrides" :record-id="item.id">
-                        {{ item.studentNumber }} · {{ item.programmeCode }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                  </td>
-                  <td class="px-4 py-3">
-                    <p>{{ title(item.ruleCode) }}</p>
-                    <p class="max-w-xs truncate text-xs text-muted">{{ item.requestReason }}</p>
-                  </td>
-                  <td class="px-4 py-3 text-xs">
-                    <p>{{ formatDate(item.validFrom) }}</p>
-                    <p class="text-muted">to {{ formatDate(item.validUntil) }}</p>
-                  </td>
-                  <td class="px-4 py-3">{{ item.consumedUses }} / {{ item.maximumUses }}</td>
-                  <td class="px-4 py-3">
-                    <EmhareStatusPill
-                      :label="title(item.status)"
-                      :tone="
-                        item.status === 'APPROVED'
-                          ? 'success'
-                          : item.status === 'REQUESTED'
-                            ? 'warning'
-                            : item.status === 'REJECTED'
-                              ? 'error'
-                              : 'neutral'
-                      "
-                    />
-                  </td>
-                  <td class="px-4 py-3">
-                    <div
-                      v-if="item.status === 'REQUESTED' && canApproveOverrides"
-                      class="flex justify-end gap-2"
-                    >
-                      <UButton
-                        label="Approve"
-                        size="sm"
-                        @click="decide('override', item, 'approve')"
-                      /><UButton
-                        label="Reject"
-                        size="sm"
-                        color="error"
-                        variant="outline"
-                        @click="decide('override', item, 'reject')"
-                      />
-                    </div>
-                  </td>
-                </tr>
-                <tr v-if="!loading && !overrides.content.length">
-                  <td colspan="6" class="px-4 py-10 text-center text-muted">
-                    No registration overrides have been requested.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="flex items-center justify-between border-t border-muted p-4">
-            <span class="text-sm text-muted"
-              >Page {{ overrides.totalPages ? overridePage + 1 : 0 }} of
-              {{ overrides.totalPages }}</span
+            <EmharePaginatedTable
+              :data="overrides.content"
+              :columns="[
+                { accessorKey: 'studentName', header: 'Student' },
+                { accessorKey: 'ruleCode', header: 'Rule' },
+                { accessorKey: 'validFrom', header: 'Validity' },
+                { accessorKey: 'consumedUses', header: 'Use' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :total-records="overrides.totalElements"
+              :load-page="loadOverridePage"
+              :loading="loading"
+              :query-fields="{
+                studentName: ['studentName', 'studentNumber', 'programmeCode'],
+                ruleCode: ['ruleCode', 'requestReason'],
+                validFrom: ['validFrom', 'validUntil'],
+                consumedUses: ['consumedUses', 'maximumUses'],
+              }"
+              ><template #studentName-cell="{ row: { original: item } }">
+                <p class="font-medium">{{ item.studentName }}</p>
+                <p class="font-mono text-xs text-primary">
+                  <EmhareCompactRecordLink kind="registration-overrides" :record-id="item.id">
+                    {{ item.studentNumber }} · {{ item.programmeCode }}
+                  </EmhareCompactRecordLink>
+                </p>
+              </template>
+              <template #ruleCode-cell="{ row: { original: item } }">
+                <p>{{ title(item.ruleCode) }}</p>
+                <p class="max-w-xs truncate text-xs text-muted">{{ item.requestReason }}</p>
+              </template>
+              <template #validFrom-cell="{ row: { original: item } }"
+                ><div class="text-xs">
+                  <p>{{ formatDate(item.validFrom) }}</p>
+                  <p class="text-muted">to {{ formatDate(item.validUntil) }}</p>
+                </div></template
+              >
+              <template #consumedUses-cell="{ row: { original: item } }"
+                >{{ item.consumedUses }} / {{ item.maximumUses }}</template
+              >
+              <template #status-cell="{ row: { original: item } }">
+                <EmhareStatusPill
+                  :label="title(item.status)"
+                  :tone="
+                    item.status === 'APPROVED'
+                      ? 'success'
+                      : item.status === 'REQUESTED'
+                        ? 'warning'
+                        : item.status === 'REJECTED'
+                          ? 'error'
+                          : 'neutral'
+                  "
+                />
+              </template>
+              <template #actions-cell="{ row: { original: item } }">
+                <div
+                  v-if="item.status === 'REQUESTED' && canApproveOverrides"
+                  class="flex justify-end gap-2"
+                >
+                  <UButton
+                    label="Approve"
+                    size="sm"
+                    @click="decide('override', item, 'approve')"
+                  /><UButton
+                    label="Reject"
+                    size="sm"
+                    color="error"
+                    variant="outline"
+                    @click="decide('override', item, 'reject')"
+                  />
+                </div>
+              </template>
+              <template #empty>
+                No registration overrides have been requested.
+              </template></EmharePaginatedTable
             >
-            <div class="flex gap-2">
-              <UButton
-                label="Previous"
-                color="neutral"
-                variant="outline"
-                :disabled="overridePage === 0"
-                @click="
-                  overridePage--;
-                  loadWorkspace();
-                "
-              /><UButton
-                label="Next"
-                color="neutral"
-                variant="outline"
-                :disabled="overridePage + 1 >= overrides.totalPages"
-                @click="
-                  overridePage++;
-                  loadWorkspace();
-                "
-              />
-            </div>
           </div>
         </section>
       </div>

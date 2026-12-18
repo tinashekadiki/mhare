@@ -288,60 +288,49 @@ bindWorkflow(
                   <p class="mt-1 text-xl font-semibold">{{ run.version }}</p>
                 </div>
               </div>
-              <EmharePaginatedCollection :items="run.entries" v-slot="{ items: paginatedEntries }"
-                ><div class="mt-4 overflow-x-auto rounded-lg border border-muted">
-                  <table class="w-full min-w-[760px] text-left text-sm">
-                    <thead class="bg-muted/40 text-xs uppercase text-muted">
-                      <tr>
-                        <th class="px-3 py-2">Module</th>
-                        <th class="px-3 py-2">Candidate count</th>
-                        <th class="px-3 py-2">Window</th>
-                        <th class="px-3 py-2">Venue allocation</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr
-                        v-for="entry in paginatedEntries"
-                        :key="entry.id"
-                        class="border-t border-muted"
+              <EmharePaginatedTable
+                :data="run.entries"
+                :columns="[
+                  { accessorKey: 'moduleCode', header: 'Module' },
+                  { accessorKey: 'candidateCount', header: 'Candidate count' },
+                  { accessorKey: 'slotCode', header: 'Window' },
+                  { accessorKey: 'venues', header: 'Venue allocation' },
+                ]"
+                :query-fields="{
+                  moduleCode: ['moduleCode', 'moduleName'],
+                  slotCode: ['slotCode', 'startsAt', 'endsAt'],
+                  venues: ['venues.venueCode', 'venues.allocatedCapacity'],
+                }"
+                ><template #moduleCode-cell="{ row: { original: entry } }">
+                  <p class="font-medium">{{ entry.moduleCode }}</p>
+                  <p class="text-xs text-muted">
+                    <EmhareCompactRecordLink kind="exam-timetable-entries" :record-id="entry.id">
+                      {{ entry.moduleName }}
+                    </EmhareCompactRecordLink>
+                  </p>
+                </template>
+                <template #slotCode-cell="{ row: { original: entry } }">
+                  <p>{{ entry.slotCode }}</p>
+                  <p class="text-xs text-muted">
+                    {{ timestamp(entry.startsAt) }} – {{ timestamp(entry.endsAt) }}
+                  </p>
+                </template>
+                <template #venues-cell="{ row: { original: entry } }">
+                  <div class="flex flex-wrap gap-1">
+                    <template v-for="venue in entry.venues" :key="venue.id"
+                      ><EmhareCompactRecordLink
+                        kind="exam-timetable-venue-allocations"
+                        :record-id="venue.id"
                       >
-                        <td class="px-3 py-3">
-                          <p class="font-medium">{{ entry.moduleCode }}</p>
-                          <p class="text-xs text-muted">
-                            <EmhareCompactRecordLink
-                              kind="exam-timetable-entries"
-                              :record-id="entry.id"
-                            >
-                              {{ entry.moduleName }}
-                            </EmhareCompactRecordLink>
-                          </p>
-                        </td>
-                        <td class="px-3 py-3">{{ entry.candidateCount }}</td>
-                        <td class="px-3 py-3">
-                          <p>{{ entry.slotCode }}</p>
-                          <p class="text-xs text-muted">
-                            {{ timestamp(entry.startsAt) }} – {{ timestamp(entry.endsAt) }}
-                          </p>
-                        </td>
-                        <td class="px-3 py-3">
-                          <div class="flex flex-wrap gap-1">
-                            <template v-for="venue in entry.venues" :key="venue.id"
-                              ><EmhareCompactRecordLink
-                                kind="exam-timetable-venue-allocations"
-                                :record-id="venue.id"
-                              >
-                                <UBadge
-                                  :label="`${venue.venueCode} · ${venue.allocatedCapacity}`"
-                                  color="neutral"
-                                  variant="outline"
-                                /> </EmhareCompactRecordLink
-                            ></template>
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table></div
-              ></EmharePaginatedCollection>
+                        <UBadge
+                          :label="`${venue.venueCode} · ${venue.allocatedCapacity}`"
+                          color="neutral"
+                          variant="outline"
+                        /> </EmhareCompactRecordLink
+                    ></template>
+                  </div>
+                </template>
+              </EmharePaginatedTable>
               <div
                 class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-4"
               >

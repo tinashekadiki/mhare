@@ -55,10 +55,7 @@ export const RegisterDrawer = defineComponent({
   </section>`,
 });
 
-export const PaginatedRegisterTable = defineComponent({
-  props: ["data", "columns"],
-  template: `<section><article v-for="record in data" :key="record.id" :data-record-id="record.id"><span v-for="column in columns" :key="column.accessorKey || column.id"><slot :name="(column.accessorKey || column.id)+'-cell'" :row="{original:record}">{{record[column.accessorKey]}}</slot></span></article><slot v-if="!data.length" name="empty"/></section>`,
-});
+export const PaginatedRegisterTable = operationalStubs.EmharePaginatedTable;
 
 export const registerStubs = {
   ...operationalStubs,

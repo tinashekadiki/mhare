@@ -303,3 +303,24 @@ describe("append-only result correction controls", () => {
     },
   );
 });
+
+it("pages unscoped results on demand and checks later pages for the selected period", async () => {
+  const first = { ...result, id: "outside", studentNumber: "OTHER", academicPeriodId: "other" };
+  const next = { ...result, id: "current", studentNumber: "CURRENT" };
+  context.request.mockImplementation(async (path: string) => {
+    if (path.endsWith("amendments")) return [];
+    const page = Number(new URL(path, "http://localhost").searchParams.get("page"));
+    return { content: page ? [next] : [first], page, size: 25, totalPages: 2, totalElements: 26 };
+  });
+  context.selectedAcademicPeriodId.value = null;
+  await render();
+  expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("page=1"));
+  const table = wrapper.getComponent(registerStubs.EmharePaginatedTable);
+  expect(table.props("totalRecords")).toBe(26);
+  expect(await table.props("loadPage")(1, 25)).toEqual([next]);
+  context.selectedAcademicPeriodId.value = "period-current";
+  await flushPromises();
+  expect(wrapper.text()).toContain("CURRENT");
+  expect(wrapper.text()).not.toContain("OTHER");
+  expect(table.props("totalRecords")).toBe(1);
+});
