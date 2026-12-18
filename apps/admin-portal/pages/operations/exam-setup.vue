@@ -481,7 +481,6 @@ bindWorkflow(
                   </div>
                   <EmharePaginatedCollection
                     :items="session.slots"
-                    :initial-page-size="5"
                     v-slot="{ items: paginatedSlots }"
                   >
                     <div class="mt-3 space-y-2">
@@ -560,7 +559,6 @@ bindWorkflow(
                   </div>
                   <EmharePaginatedCollection
                     :items="venue.availability"
-                    :initial-page-size="5"
                     v-slot="{ items: paginatedAvailabilityWindows }"
                   >
                     <div class="mt-3 flex flex-wrap gap-2">

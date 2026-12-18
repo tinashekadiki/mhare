@@ -43,7 +43,7 @@ describe("Admissions tasks in Identity", () => {
   it("loads only a server page and links the assigned application to its canonical workspace", async () => {
     const wrapper = await render();
     expect(context.request).toHaveBeenCalledWith(
-      "/api/admissions/workflow-tasks?page=0&size=10&search=",
+      "/api/admissions/workflow-tasks?page=0&size=25&search=",
     );
     expect(wrapper.getComponent(RegisterTable).props("total")).toBe(24);
     expect(wrapper.text()).toContain("Tariro Moyo");
@@ -51,7 +51,7 @@ describe("Admissions tasks in Identity", () => {
     context.request.mockResolvedValue(taskPage("APP-011", 1));
     await clickButton(wrapper, "Next page");
     expect(context.request).toHaveBeenLastCalledWith(
-      "/api/admissions/workflow-tasks?page=1&size=10&search=",
+      "/api/admissions/workflow-tasks?page=1&size=25&search=",
     );
     expect(wrapper.text()).toContain("APP-011");
     expect(wrapper.text()).not.toContain("APP-001");
@@ -62,13 +62,13 @@ describe("Admissions tasks in Identity", () => {
     await wrapper.get('input[aria-label="Search records"]').setValue("Moyo & Co");
     await flushPromises();
     expect(context.request).toHaveBeenLastCalledWith(
-      "/api/admissions/workflow-tasks?page=0&size=10&search=Moyo+%26+Co",
+      "/api/admissions/workflow-tasks?page=0&size=25&search=Moyo+%26+Co",
     );
     const table = wrapper.getComponent(RegisterTable);
-    table.vm.$emit("update:state", { ...table.props("state"), page: 3, pageSize: 25 });
+    table.vm.$emit("update:state", { ...table.props("state"), page: 3, pageSize: 50 });
     await flushPromises();
     expect(context.request).toHaveBeenLastCalledWith(
-      "/api/admissions/workflow-tasks?page=0&size=25&search=Moyo+%26+Co",
+      "/api/admissions/workflow-tasks?page=0&size=50&search=Moyo+%26+Co",
     );
   });
   it("clears stale rows on failure and allows refreshing an empty queue", async () => {

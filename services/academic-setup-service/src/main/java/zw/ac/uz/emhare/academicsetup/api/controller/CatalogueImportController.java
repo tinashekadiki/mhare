@@ -18,7 +18,11 @@ import zw.ac.uz.emhare.common.security.permission.*;
 public class CatalogueImportController {
   private final CatalogueImportService imports;
 
-  public CatalogueImportController(CatalogueImportService imports) {
+  private final ProgrammeDurationCorrection corrections;
+
+  public CatalogueImportController(
+      CatalogueImportService imports, ProgrammeDurationCorrection corrections) {
+    this.corrections = corrections;
     this.imports = imports;
   }
 
@@ -115,6 +119,21 @@ public class CatalogueImportController {
       throws IOException {
     return process(
         CatalogueDataset.PROGRAMMES, file, mode, expectedDigest, scopeId, false, skipExistingCodes);
+  }
+
+  @PostMapping(value = "/programme-duration-corrections", consumes = "multipart/form-data")
+  @RequiresPermission(
+      value = "ACADEMIC_SETUP_PROGRAMME_UPDATE",
+      name = "Update programme",
+      risk = PermissionRisk.ELEVATED)
+  public Result correctDurations(
+      @RequestParam MultipartFile file,
+      @RequestParam(defaultValue = "PREVIEW") Mode mode,
+      @RequestParam(defaultValue = "") String expectedDigest)
+      throws IOException {
+    if (file.getSize() > 512 * 1024)
+      throw new IllegalArgumentException("Maximum file size is 512 KiB.");
+    return corrections.review(file.getOriginalFilename(), file.getBytes(), mode, expectedDigest);
   }
 
   @PostMapping(value = "/programme-versions", consumes = "multipart/form-data")

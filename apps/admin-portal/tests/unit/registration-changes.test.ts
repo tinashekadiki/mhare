@@ -15,7 +15,7 @@ const page = {
   totalElements: 0,
   totalPages: 0,
   number: 0,
-  size: 20,
+  size: 25,
   first: true,
   last: true,
 };
@@ -233,7 +233,7 @@ describe("registration changes workspace", () => {
     const vm = wrapper.vm as unknown as Record<string, any>;
 
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith("/api/student-records/programme-transfers?page=0&size=20");
+    expect(request).toHaveBeenCalledWith("/api/student-records/programme-transfers?page=0&size=25");
     expect(vm.amendments.content).toEqual([]);
     expect(vm.registrations).toEqual([]);
     expect(vm.eligibleEnrolments).toEqual([]);

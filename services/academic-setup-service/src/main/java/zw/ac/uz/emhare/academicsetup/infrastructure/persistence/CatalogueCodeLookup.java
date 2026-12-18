@@ -38,6 +38,18 @@ public class CatalogueCodeLookup {
             .getResultList());
   }
 
+  public Map<String, Programme> programmesForCorrection(List<String> codes) {
+    var result = new HashMap<String, Programme>();
+    entities
+        .createQuery(
+            "select p from Programme p join fetch p.owningAcademicUnit join fetch p.programmeType join fetch p.programmeLevel where p.deletedAt is null and upper(p.code) in :codes",
+            Programme.class)
+        .setParameter("codes", codes)
+        .getResultList()
+        .forEach(programme -> result.put(programme.getCode(), programme));
+    return result;
+  }
+
   public Optional<UUID> findId(Class<?> entity, String code) {
     return entities
         .createQuery(

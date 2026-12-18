@@ -20,7 +20,7 @@ const loading = ref(false);
 const exporting = ref(false);
 const downloadingId = ref<string | null>(null);
 const loadError = ref("");
-const pageSize = 50;
+const pageSize = 25;
 const page = ref(0);
 const requestPage = ref(0);
 const report = ref<RegistrationOperationalReportPage>(emptyReport());
@@ -86,7 +86,7 @@ async function loadReport() {
 
 async function loadRequests() {
   requests.value = await api.request<PageSummary<RegistrationReportRequestSummary>>(
-    `/api/student-records/registration-reports/requests?page=${requestPage.value}&size=20`,
+    `/api/student-records/registration-reports/requests?page=${requestPage.value}&size=${pageSize}`,
   );
 }
 
@@ -195,7 +195,7 @@ function emptyPage<T>(): PageSummary<T> {
     totalElements: 0,
     totalPages: 0,
     number: 0,
-    size: 20,
+    size: 25,
     first: true,
     last: true,
   };

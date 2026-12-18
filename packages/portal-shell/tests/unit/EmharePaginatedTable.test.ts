@@ -12,9 +12,13 @@ const cell = {
   column: { columnDef: { cell: ({ value }: { value: string }) => h("strong", value) } },
 };
 const Table = defineComponent({
-  setup(_, { slots }) {
+  props: ["data", "columns"],
+  setup(props, { slots }) {
     return () =>
       h("div", [
+        h("span", { "data-first": "" }, props.data?.[0]?.name),
+        slots["name-header"]?.({}),
+        slots["code-header"]?.({}),
         slots["name-cell"]?.({ ...cell.getContext(), cell, row: cell.row }) ??
           h("strong", cell.getContext().value),
         slots["actions-cell"]?.({ row: cell.row }),
@@ -85,4 +89,41 @@ it("provides an accessible text link when a standalone record has no display slo
     global: { stubs: { NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' } } },
   });
   expect(link.get("a").text()).toBe("View record");
+});
+
+it("filters and sorts before paging, restores source order and supports resizing", async () => {
+  const data = Array.from({ length: 30 }, (_, i) => ({
+    id: String(i),
+    name: "Unit " + (i + 1),
+    code: i,
+  }));
+  const table = render({
+    columns: [
+      { accessorKey: "name", header: "Unit" },
+      { accessorKey: "code", header: "Code" },
+      { id: "actions", header: "Actions" },
+    ],
+    data,
+  });
+  expect(table.text()).toContain("1–25 of 30");
+  await table.get('[aria-label="Sort by Unit"]').trigger("click");
+  expect(table.get("[data-first]").text()).toBe("Unit 1");
+  await table.get('[aria-label="Sort by Unit"]').trigger("click");
+  expect(table.get("[data-first]").text()).toBe("Unit 30");
+  await table.get('[aria-label="Sort by Unit"]').trigger("click");
+  expect(table.get("[data-first]").text()).toBe("Unit 1");
+  await table.get('[aria-label="Filter Unit"]').trigger("click");
+  await table.get('input[aria-label="Filter Unit"]').setValue("UNIT 29");
+  expect(table.text()).toContain("1–1 of 1");
+  expect(table.get("[data-first]").text()).toBe("Unit 29");
+  await table.get("input").trigger("keydown.esc");
+  expect(table.text()).toContain("1–25 of 30");
+  const handle = table.get('[aria-label="Resize Unit"]');
+  await handle.trigger("keydown.right");
+  expect(handle.attributes("aria-valuenow")).toBe("176");
+  await handle.trigger("keydown.left");
+  await handle.trigger("dblclick");
+  expect(handle.attributes("aria-valuenow")).toBe("152");
+  await table.setProps({ manualPagination: true, totalRecords: 30 });
+  expect(table.find('[aria-label="Sort by Unit"]').exists()).toBe(false);
 });

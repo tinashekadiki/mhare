@@ -297,6 +297,8 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ACAD-025:** New programme codes entered manually shall not exceed 5 characters. Catalogue imports may retain codes of up to 12 characters from the previous system, including when `legacyProgrammeCode` is blank. Edits may preserve an imported code. Replacement codes shall not exceed 5 characters. Programme codes are an internal identifier and are not reported to ZIMCHE, so no external code-format constraint applies.
 
+**FR-ACAD-026:** Programme files use minimumDurationYears and maximumDurationYears in half-year steps. Store two periods per year. Staff with programme update permission may preview an original period-header file whose values were years and confirm audited duration corrections for matching records. Never automatically convert all existing records.
+
 ### 9.4 Module Management
 
 **FR-ACAD-030:** The system shall allow authorised users to create and maintain modules.

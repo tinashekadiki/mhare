@@ -147,7 +147,7 @@ describe("shared operational data table", () => {
 
   it("toggles sortable columns in both directions and ignores non-sortable headers", async () => {
     render();
-    const headers = wrapper.findAll("thead button");
+    const headers = wrapper.findAll("thead button:first-child");
     await headers[1]!.trigger("click");
     expect(wrapper.emitted("update:state")).toBeUndefined();
     await headers[0]!.trigger("click");
@@ -260,4 +260,41 @@ describe("shared operational data table", () => {
     ).toBe(false);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
+});
+
+it("clears column filters on removal, keeps other filters, and resizes only the selected column", async () => {
+  const table = render({
+    state: { page: 2, pageSize: 25, filters: [{ key: "credits", value: 18 }] },
+  });
+  await table.get('[aria-label="Filter Student"]').trigger("click");
+  await table.get('input[aria-label="Filter Student"]').setValue("Alice");
+  expect(latestState()).toMatchObject({
+    page: 1,
+    filters: [
+      { key: "credits", value: 18 },
+      { key: "name", value: "Alice" },
+    ],
+  });
+  await table.setProps({ state: latestState() });
+  await table.get('[aria-label="Clear filter for Student"]').trigger("click");
+  expect(latestState().filters).toEqual([{ key: "credits", value: 18 }]);
+  await choose("Columns", "Student");
+  expect(latestState().filters).toEqual([{ key: "credits", value: 18 }]);
+  const handle = table.get('[aria-label="Resize Student"]');
+  const element = handle.element as HTMLElement;
+  element.setPointerCapture = vi.fn();
+  const header = element.closest("th")!;
+  vi.spyOn(header, "getBoundingClientRect").mockReturnValue({ width: 180 } as DOMRect);
+  await handle.trigger("pointermove", { clientX: 190 });
+  await handle.trigger("pointerdown", { clientX: 180, pointerId: 1 });
+  await handle.trigger("pointermove", { clientX: 260 });
+  expect(header.style.width).toBe("260px");
+  expect(table.findAll("tbody td")[1]?.attributes("style")).toContain("260px");
+  await handle.trigger("pointermove", { clientX: 1400 });
+  expect(header.style.width).toBe("1200px");
+  await handle.trigger("lostpointercapture");
+  await handle.trigger("pointermove", { clientX: 200 });
+  expect(header.style.width).toBe("1200px");
+  await handle.trigger("keydown.home");
+  expect(header.style.width).toBe("");
 });

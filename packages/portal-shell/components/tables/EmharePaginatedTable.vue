@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EmhareColumnHeader from "./EmhareColumnHeader.vue";
+import { tableRecords, columnSize } from "../../utils/table-records";
+import type { EmhareDataTableFilter, EmhareDataTableSort } from "../../types/emhare-ui";
 import { FlexRender } from "@tanstack/vue-table";
 defineOptions({ inheritAttrs: false });
 
@@ -19,11 +22,11 @@ const props = withDefaults(
   {
     columns: () => [],
     loading: false,
-    initialPageSize: 10,
+    initialPageSize: 25,
     pageSizeOptions: () => [10, 25, 50, 100],
     manualPagination: false,
     page: 1,
-    pageSize: 10,
+    pageSize: 25,
     totalRecords: 0,
   },
 );
@@ -62,8 +65,43 @@ const currentPageSize = computed({
     }
   },
 });
+const filters = ref<EmhareDataTableFilter[]>([]);
+const sort = ref<EmhareDataTableSort[]>([]);
+const widths = ref<Record<string, number | undefined>>({});
+const headers = computed(() =>
+  props.columns.filter(
+    (column) =>
+      column.accessorKey &&
+      typeof column.header === "string" &&
+      !slots[(column.id ?? column.accessorKey) + "-header"],
+  ),
+);
+const displayColumns = computed(() =>
+  props.columns.map((column) => {
+    const size = columnSize(widths.value[column.accessorKey]);
+    if (!column.accessorKey || (!widths.value[column.accessorKey] && column.meta?.style))
+      return column;
+    const meta = column.meta;
+    return { ...column, meta: { ...meta, style: { ...meta?.style, th: size, td: size } } };
+  }),
+);
+const filtered = computed(() =>
+  props.manualPagination
+    ? props.data
+    : tableRecords(props.data, { filters: filters.value, sort: sort.value }),
+);
+function setFilter(key: string, value: string) {
+  filters.value = filters.value.filter((item) => item.key !== key);
+  if (value) filters.value.push({ key, value });
+  currentPage.value = 1;
+}
+function sortBy(key: string) {
+  const current = sort.value.find((item) => item.key === key);
+  sort.value = current?.direction === "desc" ? [] : [{ key, direction: current ? "desc" : "asc" }];
+  currentPage.value = 1;
+}
 const totalRecordCount = computed(() =>
-  props.manualPagination ? props.totalRecords : props.data.length,
+  props.manualPagination ? props.totalRecords : filtered.value.length,
 );
 const pageCount = computed(() =>
   Math.max(1, Math.ceil(totalRecordCount.value / currentPageSize.value)),
@@ -71,7 +109,7 @@ const pageCount = computed(() =>
 const paginatedData = computed(() => {
   if (props.manualPagination) return props.data;
   const start = (currentPage.value - 1) * currentPageSize.value;
-  return props.data.slice(start, start + currentPageSize.value);
+  return filtered.value.slice(start, start + currentPageSize.value);
 });
 const pageSizeItems = computed(() =>
   props.pageSizeOptions.map((value) => ({
@@ -90,7 +128,20 @@ watch(
 
 <template>
   <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
-    <UTable v-bind="$attrs" :data="paginatedData" :columns="columns" :loading="loading">
+    <UTable v-bind="$attrs" :data="paginatedData" :columns="displayColumns" :loading="loading">
+      <template v-for="column in headers" #[`${column.id??column.accessorKey}-header`]>
+        <EmhareColumnHeader
+          :label="column.header"
+          :sortable="!manualPagination && column.enableSorting !== false"
+          :filterable="!manualPagination && column.enableColumnFilter !== false"
+          :width="widths[column.accessorKey]"
+          :direction="sort.find((item) => item.key === column.accessorKey)?.direction"
+          :filter="String(filters.find((item) => item.key === column.accessorKey)?.value ?? '')"
+          @sort="sortBy(column.accessorKey)"
+          @filter="setFilter(column.accessorKey, $event)"
+          @resize="widths[column.accessorKey] = $event"
+        />
+      </template>
       <template v-for="slotName in tableSlotNames()" #[slotName]="slotProperties">
         <EmhareCompactRecordLink
           :kind="slotName === recordSlot ? recordKind : undefined"

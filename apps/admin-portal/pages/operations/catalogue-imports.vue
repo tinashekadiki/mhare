@@ -28,6 +28,22 @@ const programmeId = queryValue("programmeId");
 const versionId = queryValue("versionId");
 const originatingScreen = queryValue("from");
 const hasEntityScope = Boolean(unitId || programmeId || versionId);
+const correction = requestedDataset === "programme-duration-corrections" && !hasEntityScope;
+const correctionPreview = {
+  path: "programme-duration-corrections",
+  label: "programme durations",
+  permission: "ACADEMIC_SETUP_PROGRAMME_UPDATE",
+  columns: [
+    "code",
+    "name",
+    "ownerCode",
+    "previousMinimumYears",
+    "previousMaximumYears",
+    "minimumDurationYears",
+    "maximumDurationYears",
+  ],
+  exampleCsv: "",
+};
 const rootImport = requestedDataset === "units" && queryValue("root") === "1" && !hasEntityScope;
 const hierarchyImport =
   requestedDataset === "units" && queryValue("hierarchy") === "1" && !rootImport && !hasEntityScope;
@@ -62,6 +78,7 @@ const register =
     ? registerImports[requestedDataset]
     : undefined;
 const hasImportContext =
+  correction ||
   allocationImport ||
   ownerCodeImport ||
   hierarchyImport ||
@@ -107,12 +124,13 @@ const activeLevels = computed(() =>
   catalogueOverview.value?.programmeLevels.filter((level) => level.status === "ACTIVE"),
 );
 const current = computed(() =>
-  templates.value.find(
+  (correction ? [correctionPreview] : templates.value).find(
     (template) => template.path === requestedDataset && auth.hasPermission(template.permission),
   ),
 );
 const ready = computed(() => current.value && (!requiresTarget || target.value));
 const importTitle = computed(() => {
+  if (correction) return "Correct imported programme durations";
   if (allocationImport) return "Import curriculum allocations by code";
   if (ownerCodeImport)
     return isModuleDataset ? "Import Modules by owner code" : "Import programmes by owner code";
@@ -127,6 +145,11 @@ const importTitle = computed(() => {
 const base = useRuntimeConfig().app.baseURL.replace(/\/$/, "");
 const returnDestination = computed(() => {
   const refresh = result.value?.mode === "APPLY" ? "1" : undefined;
+  if (correction)
+    return {
+      label: "Back to Programmes",
+      to: { path: "/operations/programmes", query: { refresh } },
+    };
   const showDrafts = requestedDataset === "programme-versions" && refresh ? "1" : undefined;
   if (unitImport && originatingScreen === "unit-record") {
     return {
@@ -287,9 +310,13 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
       (!preview ||
         !canApply.value ||
         !(await confirmAction({
-          title: "Import these catalogue records?",
-          text: `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.${skipped.value.length ? " Skipped rows: " + skipped.value.length + "." : ""}`,
-          confirmButtonText: "Import records",
+          title: correction
+            ? "Correct these programme durations?"
+            : "Import these catalogue records?",
+          text: correction
+            ? `Update only the minimum and maximum durations of ${preview.rowCount} programmes. Confirm that the original file contained years. Each change will be audited.`
+            : `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.${skipped.value.length ? " Skipped rows: " + skipped.value.length + "." : ""}`,
+          confirmButtonText: correction ? "Apply corrections" : "Import records",
         })))
     )
       return;
@@ -356,7 +383,20 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
         </p>
         <section v-if="ready" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">1. Prepare the file</h2>
-          <div v-if="target" class="rounded-md bg-elevated p-3 text-sm">
+          <div v-if="correction" class="space-y-2 rounded-md bg-elevated p-3 text-sm">
+            <p class="font-semibold">Use the original workbook only for rows entered in years.</p>
+            <p>
+              Keep the original <code>minimumDurationPeriods</code> and
+              <code>maximumDurationPeriods</code> headers and values. For example, 3 was saved as
+              1.5 years and will become 3 years. Remove rows that were already entered in semesters.
+            </p>
+            <p>
+              Check the previous and proposed years below before applying. Records that already show
+              the intended years are skipped. Review any mismatches individually. Only durations
+              will change.
+            </p>
+          </div>
+          <div v-else-if="target" class="rounded-md bg-elevated p-3 text-sm">
             <p class="font-semibold text-highlighted">{{ current?.label }} · {{ target.label }}</p>
             <p class="mt-1 text-muted">
               Every row must use
@@ -396,6 +436,11 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               <code>academicLevel</code>. New Modules are saved as drafts.
             </p>
             <template v-else>
+              <p>
+                Enter <code>minimumDurationYears</code> and <code>maximumDurationYears</code> in
+                years, from 0.5 to 50 in half-year steps. Use 1.5 for 18 months. Download the latest
+                template before uploading.
+              </p>
               <p>
                 Imported programme codes can have up to 12 characters. Enter the original code in
                 <code>code</code>. Keep the <code>legacyProgrammeCode</code> column, but you can
@@ -440,7 +485,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               Keep the template headers and column order. Use values only, with up to 2,000 data
               rows in one worksheet.
             </p>
-            <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <div v-if="!correction" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
               <a
                 class="font-medium text-primary underline"
                 :download="current.path + '.csv'"
@@ -459,7 +504,9 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               >
             </div>
             <section class="mt-4 space-y-3 border-t border-default pt-4">
-              <h2 class="text-lg font-semibold">2. Preview and import</h2>
+              <h2 class="text-lg font-semibold">
+                2. Preview and {{ correction ? "correct" : "import" }}
+              </h2>
               <div class="max-w-xl space-y-3">
                 <UFormField label="Catalogue file" name="catalogueFile">
                   <UFileUpload
@@ -507,7 +554,13 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
         </section>
         <section v-if="result && current" aria-live="polite" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">
-            {{ result.mode === "PREVIEW" ? "Preview complete" : "Import complete" }}
+            {{
+              result.mode === "PREVIEW"
+                ? "Preview complete"
+                : correction
+                  ? "Corrections complete"
+                  : "Import complete"
+            }}
           </h2>
           <p>
             {{ result.rowCount }} {{ current.label }}
@@ -520,7 +573,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             <p>Resolve these errors before importing.</p>
             <EmharePaginatedCollection
               :items="errors"
-              :show-pagination="errors.length > 10"
+              :show-pagination="errors.length > 25"
               v-slot="{ items }"
             >
               <ul class="max-h-72 space-y-1 overflow-auto">
@@ -553,11 +606,17 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           <details v-if="skipped.length" class="rounded-md border border-default p-3 text-sm">
             <summary class="cursor-pointer font-semibold">
               {{ skipped.length }} skipped ·
-              {{ allocationImport ? "Existing allocations" : "Existing codes" }}
+              {{
+                correction
+                  ? "Already correct"
+                  : allocationImport
+                    ? "Existing allocations"
+                    : "Existing codes"
+              }}
             </summary>
             <EmharePaginatedCollection
               :items="skipped"
-              :show-pagination="skipped.length > 10"
+              :show-pagination="skipped.length > 25"
               v-slot="{ items }"
             >
               <ul class="mt-2 max-h-52 overflow-auto">
@@ -567,7 +626,9 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               </ul>
             </EmharePaginatedCollection>
           </details>
-          <p v-if="!errors.length && !result.rowCount">No new records to import.</p>
+          <p v-if="!errors.length && !result.rowCount">
+            {{ correction ? "No durations to correct." : "No new records to import." }}
+          </p>
           <EmharePaginatedCollection
             v-if="result.sample.length"
             :items="result.sample"
@@ -584,7 +645,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
                   <tr>
                     <th scope="col" class="p-2">Row</th>
                     <th scope="col" v-for="column in current.columns" :key="column" class="p-2">
-                      {{ column }}
+                      {{ correction ? column.replace(/([A-Z])/g, " $1").toLowerCase() : column }}
                     </th>
                   </tr>
                 </thead>
@@ -609,7 +670,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           </EmharePaginatedCollection>
           <UButton
             v-if="canApply"
-            label="Import records"
+            :label="correction ? 'Apply corrections' : 'Import records'"
             :loading="activeAction === 'APPLY'"
             :disabled="busy"
             @click="run('APPLY')"

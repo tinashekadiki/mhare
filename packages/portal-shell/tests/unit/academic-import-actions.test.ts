@@ -238,3 +238,58 @@ describe("contextual academic import actions", () => {
     wrapper.unmount();
   });
 });
+
+it("lists direct children and only the permitted catalogues belonging to the selected unit", async () => {
+  const { default: Relations } =
+    await import("../../components/domain/academic/EmhareAcademicUnitRelations.vue");
+  const wrapper = mount(Relations, {
+    props: { unitId: "Faculty of Science", canReadModules: true, canReadProgrammes: true },
+    global: {
+      stubs: {
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot/></a>' },
+        EmhareStatusPill: true,
+        UTabs: {
+          props: ["items"],
+          template:
+            '<section><div v-for="item in items" :key="item.value">{{item.label}} {{item.badge}}<slot name="content" :item="item"/></div></section>',
+        },
+        EmharePaginatedTable: {
+          props: ["data"],
+          template:
+            '<p v-for="row in data"><slot name="name-cell" :row="{original:row}"/><slot name="status-cell" :row="{original:row}"/></p>',
+        },
+      },
+    },
+  });
+  expect(wrapper.text()).toContain("Child units 2");
+  expect(wrapper.text()).toContain("Computing");
+  expect(wrapper.text()).not.toContain("Modules");
+  expect(wrapper.get("a").attributes("href")).toBe(
+    "/operations/register-records/academic-units/Computing",
+  );
+  const example = {
+    id: "PHYS",
+    owningAcademicUnitId: "Computing",
+    name: "Applied Physics",
+    minimumDurationPeriods: 3,
+    maximumDurationPeriods: 6,
+  };
+  overview.value!.programmes = [
+    example,
+    { ...example, owningAcademicUnitId: "Other", name: "Foreign" },
+  ] as AcademicSetupOverview["programmes"];
+  overview.value!.modules = [
+    { ...example, name: "Optics" },
+  ] as unknown as AcademicSetupOverview["modules"];
+  await wrapper.setProps({ unitId: "Computing" });
+  expect(wrapper.text()).toContain("Programmes 1");
+  expect(wrapper.get("a").attributes("href")).toBe("/operations/records/programmes/PHYS");
+  expect(wrapper.text()).toContain("Modules 1");
+  expect(wrapper.text()).toContain("Optics");
+  expect(wrapper.text()).not.toContain("Foreign");
+  await wrapper.setProps({ canReadProgrammes: false, canReadModules: false });
+  expect(wrapper.text()).toBe("");
+  overview.value = null;
+  await flushPromises();
+  expect(wrapper.text()).toBe("");
+});

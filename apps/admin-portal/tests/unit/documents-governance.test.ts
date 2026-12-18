@@ -154,7 +154,7 @@ describe("governed document workspace", () => {
     },
   );
   it("searches, sorts and pages evidence using the table's public state contract", async () => {
-    uploads = Array.from({ length: 12 }, (_, index) =>
+    uploads = Array.from({ length: 27 }, (_, index) =>
       upload({
         id: `evidence-${index}`,
         documentTypeCode: index === 0 ? "Z_TRANSCRIPT" : "A_CERTIFICATE",
@@ -163,7 +163,7 @@ describe("governed document workspace", () => {
       }),
     );
     await render();
-    expect(wrapper.findAll("article")).toHaveLength(10);
+    expect(wrapper.findAll("article")).toHaveLength(25);
     await clickButton(wrapper, "Next page");
     expect(wrapper.findAll("article")).toHaveLength(2);
     await wrapper.get('[aria-label="Search records"]').setValue("  FiLe-00  ");

@@ -79,6 +79,31 @@ describe("Academic catalogue imports", () => {
     }))
       vi.stubGlobal(name, val);
   });
+  it("previews previous and corrected years and asks before applying", async () => {
+    routeQuery = { dataset: "programme-duration-corrections" };
+    const sample = [{ code: "BIO", previousMinimumYears: "1.5", minimumDurationYears: "3" }];
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce({ ...preview, sample })
+      .mockResolvedValueOnce({ ...preview, sample, mode: "APPLY" });
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("original");
+    expect(w.text()).not.toContain("Download CSV");
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.get("table").text()).toContain("1.5");
+    confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await button(w, "Apply corrections").trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(2);
+    await button(w, "Apply corrections").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[2]?.[0]).toContain("programme-duration-corrections");
+    expect(request.mock.calls[2]?.[1].body.get("expectedDigest")).toBe("123");
+    expect(w.text()).toContain("Corrections complete");
+  });
   it("reviews allocations across drafts and skips only existing allocations", async () => {
     routeQuery = { dataset: "curriculum-modules", byCodes: "1", from: "curriculum" };
     const conflict = {
@@ -220,7 +245,7 @@ describe("Academic catalogue imports", () => {
   };
   it("pages all validated rows, errors and skipped codes independently and resets for a new preview", async () => {
     routeQuery = { dataset: "units", hierarchy: "1" };
-    const sample = Array.from({ length: 12 }, (_, i) => ({
+    const sample = Array.from({ length: 27 }, (_, i) => ({
       rowNumber: String(i + 2),
       code: "OK" + i,
       name: "Valid" + i,
@@ -239,33 +264,33 @@ describe("Academic catalogue imports", () => {
     }));
     request
       .mockResolvedValueOnce(templates)
-      .mockResolvedValueOnce({ ...preview, rowCount: 12, sample, errors, skipped })
-      .mockResolvedValueOnce({ ...preview, rowCount: 12, sample: [...sample] });
+      .mockResolvedValueOnce({ ...preview, rowCount: 27, sample, errors, skipped })
+      .mockResolvedValueOnce({ ...preview, rowCount: 27, sample: [...sample] });
     const w = render();
     await flushPromises();
     await file(w);
     await button(w, "Preview file").trigger("click");
     await flushPromises();
-    expect(w.text()).not.toContain("OK11");
-    expect(w.text()).not.toContain("ERR11");
-    expect(w.text()).not.toContain("SKIP11");
+    expect(w.text()).not.toContain("OK26");
+    expect(w.text()).not.toContain("ERR26");
+    expect(w.text()).not.toContain("SKIP26");
     const controls = w.findAll("[data-emhare-pagination]");
     expect(controls).toHaveLength(3);
     await controls[0]!.get("button").trigger("click");
-    expect(w.text()).toContain("ERR11");
-    expect(w.text()).not.toContain("SKIP11");
+    expect(w.text()).toContain("ERR26");
+    expect(w.text()).not.toContain("SKIP26");
     await controls[1]!.get("button").trigger("click");
-    expect(w.text()).toContain("SKIP11");
+    expect(w.text()).toContain("SKIP26");
     await controls[2]!.get("button").trigger("click");
-    expect(w.get("table").text()).toContain("OK11");
+    expect(w.get("table").text()).toContain("OK26");
     expect(w.get("table").text()).not.toContain("OK0");
-    expect(w.text()).toContain("11–12 of 12 records");
+    expect(w.text()).toContain("26–27 of 27 records");
     await button(w, "Preview file").trigger("click");
     await flushPromises();
     expect(w.text()).toContain("OK0");
-    expect(w.text()).not.toContain("OK11");
-    await w.get("select").setValue("25");
-    expect(w.get("table").text()).toContain("OK11");
+    expect(w.text()).not.toContain("OK26");
+    await w.get("select").setValue("50");
+    expect(w.get("table").text()).toContain("OK26");
   });
   it("imports Modules by ownerCode and lets staff skip only existing Module codes", async () => {
     routeQuery = { dataset: "modules", byOwnerCode: "1", from: "modules" };

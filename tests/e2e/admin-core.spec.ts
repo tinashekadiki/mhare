@@ -766,7 +766,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(usersTable.locator("[data-emhare-pagination]")).toContainText(
       /\d+ total · Page 1 of \d+/,
     );
-    await expect(usersTable.getByLabel("Rows per page")).toContainText("10 per page");
+    await expect(usersTable.getByLabel("Rows per page")).toContainText("25 per page");
     await page.getByPlaceholder("Search").fill(username);
     await expect(page.getByText(username).first()).toBeVisible();
     await page.getByRole("button", { name: "Create user" }).click();

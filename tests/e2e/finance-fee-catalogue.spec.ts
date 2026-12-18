@@ -457,7 +457,7 @@ for (const viewport of [
     ).toBeVisible();
     await expect(page.getByText("2 governed charges")).toBeVisible();
     await expect(structureRegister.getByText("1–1 of 1 records · Page 1 of 1")).toBeVisible();
-    await expect(structureRegister.getByLabel("Records per page")).toContainText("10 per page");
+    await expect(structureRegister.getByLabel("Records per page")).toContainText("25 per page");
     await expect(page.getByRole("button", { name: "Show line items (2)" })).toBeVisible();
     await page.getByRole("button", { name: "Show line items (2)" }).click();
     await expect(page.getByText("Complete schedule total")).toBeVisible();

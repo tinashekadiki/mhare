@@ -40,7 +40,7 @@ test("imports allocations across drafts after reviewing errors and existing link
     }),
   );
   const requests: string[] = [];
-  const sample = Array.from({ length: 12 }, (_, i) => ({
+  const sample = Array.from({ length: 28 }, (_, i) => ({
     rowNumber: String(i + 3),
     programmeCode: i % 2 ? "BSC" : "BA",
     versionCode: "V1",
@@ -91,7 +91,7 @@ test("imports allocations across drafts after reviewing errors and existing link
   await page.getByRole("button", { name: "Skip existing allocations" }).click();
   await expect(page.getByText(/1 skipped/)).toBeVisible();
   await page.getByRole("button", { name: "Page 2", exact: true }).click();
-  await expect(page.getByRole("row", { name: /14 BSC V1 MOD11/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /30 BSC V1 MOD27/ })).toBeVisible();
   await page.getByRole("button", { name: "Import records" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();

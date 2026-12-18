@@ -31,7 +31,7 @@ const search = ref("");
 const categoryFilter = ref("ALL");
 const statusFilter = ref("ALL");
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(25);
 let searchDebounceHandle: ReturnType<typeof setTimeout> | null = null;
 
 const drawerOpen = ref(false);

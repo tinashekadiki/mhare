@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tableRecords } from "@emhare/portal-shell/utils/table-records";
 import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import { admissionsTaskPermissions } from "../../composables/useOperationsAccess";
 import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
@@ -24,6 +25,7 @@ definePageMeta({
 });
 
 type TableState = {
+  filters?: import("@emhare/portal-shell/types/emhare-ui").EmhareDataTableFilter[];
   page: number;
   pageSize: number;
   search?: string;
@@ -519,21 +521,21 @@ const workflowDecisionForm = reactive({
   comment: "",
 });
 
-const userTableState = ref<TableState>({ page: 1, pageSize: 10 });
-const roleTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const permissionTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const countryTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const lookupSetTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const lookupValueTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const oLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const aLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const oLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const aLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 8 });
-const loginTableState = ref<TableState>({ page: 1, pageSize: 10 });
-const auditTableState = ref<TableState>({ page: 1, pageSize: 10 });
-const grantTableState = ref<TableState>({ page: 1, pageSize: 10 });
-const assignmentTableState = ref<TableState>({ page: 1, pageSize: 10 });
-const workflowTableState = ref<TableState>({ page: 1, pageSize: 10 });
+const userTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const roleTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const permissionTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const countryTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const lookupSetTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const lookupValueTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const oLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const aLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const oLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const aLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const loginTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const auditTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const grantTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const assignmentTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const workflowTableState = ref<TableState>({ page: 1, pageSize: 25 });
 
 const userStatuses = ["INVITED", "ACTIVE", "LOCKED", "DISABLED"];
 const roleScopes = ["SYSTEM", "ACADEMIC_UNIT"];
@@ -1487,40 +1489,12 @@ async function loadCoreData() {
   }
 }
 
-function normalizeSearch(value: unknown) {
-  return String(value ?? "").toLowerCase();
-}
-
 function tableRows<T extends Record<string, unknown>>(rows: T[], state: TableState) {
-  let result = [...rows];
-  const search = state.search?.trim().toLowerCase();
-  if (search) {
-    result = result.filter((row) =>
-      Object.values(row).some((value) => normalizeSearch(value).includes(search)),
-    );
-  }
-  const sort = state.sort?.[0];
-  if (sort) {
-    result.sort((left, right) => {
-      const leftValue = normalizeSearch(left[sort.key]);
-      const rightValue = normalizeSearch(right[sort.key]);
-      return sort.direction === "asc"
-        ? leftValue.localeCompare(rightValue)
-        : rightValue.localeCompare(leftValue);
-    });
-  }
   const start = (state.page - 1) * state.pageSize;
-  return result.slice(start, start + state.pageSize);
+  return tableRecords(rows, state).slice(start, start + state.pageSize);
 }
-
 function tableTotal<T extends Record<string, unknown>>(rows: T[], state: TableState) {
-  const search = state.search?.trim().toLowerCase();
-  if (!search) {
-    return rows.length;
-  }
-  return rows.filter((row) =>
-    Object.values(row).some((value) => normalizeSearch(value).includes(search)),
-  ).length;
+  return tableRecords(rows, { search: state.search, filters: state.filters }).length;
 }
 
 function openDrawer(kind: CoreDrawer) {
@@ -4715,7 +4689,6 @@ bindCompactAction(
             <EmharePaginatedCollection
               v-if="selectedWorkflowTask.decisions.length"
               :items="selectedWorkflowTask.decisions"
-              :initial-page-size="5"
               v-slot="{ items: paginatedWorkflowDecisions }"
             >
               <div class="space-y-2">

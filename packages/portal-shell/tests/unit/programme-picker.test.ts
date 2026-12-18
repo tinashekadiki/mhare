@@ -29,14 +29,14 @@ describe("Programme selection", () => {
   it("searches the whole eligible catalogue by name or code and retains choices across searches", async () => {
     const wrapper = render();
     const search = wrapper.get('input[type="search"]');
-    expect(wrapper.findAll("[data-programme-option]")).toHaveLength(10);
+    expect(wrapper.findAll("[data-programme-option]")).toHaveLength(25);
     await wrapper.get('button[aria-label="Next programme page"]').trigger("click");
-    await wrapper.get('input[value="11"]').setValue(true);
+    await wrapper.get('input[value="26"]').setValue(true);
     await search.setValue("  aPPlied   stat  ");
     await wrapper.get('input[value="613"]').setValue(true);
-    await search.setValue("pg011");
-    expect((wrapper.get('input[value="11"]').element as HTMLInputElement).checked).toBe(true);
-    await wrapper.get('input[value="11"]').setValue(false);
+    await search.setValue("pg026");
+    expect((wrapper.get('input[value="26"]').element as HTMLInputElement).checked).toBe(true);
+    await wrapper.get('input[value="26"]').setValue(false);
     await search.setValue("");
     await wrapper.get('[aria-label="Show selected programmes only"]').setValue(true);
     expect(wrapper.findAll("[data-programme-option]")).toHaveLength(1);
@@ -48,15 +48,15 @@ describe("Programme selection", () => {
     expect(wrapper.text()).toContain("No matching programmes");
   });
   it("adds or removes the visible page without losing choices on other pages and clamps the last page", async () => {
-    const wrapper = render(["19"], programmes.slice(0, 19));
+    const wrapper = render(["34"], programmes.slice(0, 34));
     await wrapper.get('button[aria-label="Select programmes on this page"]').trigger("click");
-    expect(wrapper.props("modelValue")).toHaveLength(11);
+    expect(wrapper.props("modelValue")).toHaveLength(26);
     await wrapper.get('button[aria-label="Next programme page"]').trigger("click");
     expect(wrapper.findAll("[data-programme-option]")).toHaveLength(9);
     await wrapper.get('button[aria-label="Select programmes on this page"]').trigger("click");
-    expect(wrapper.props("modelValue")).toHaveLength(19);
+    expect(wrapper.props("modelValue")).toHaveLength(34);
     await wrapper.get('button[aria-label="Remove programmes on this page"]').trigger("click");
-    expect(wrapper.props("modelValue")).toHaveLength(10);
+    expect(wrapper.props("modelValue")).toHaveLength(25);
     await wrapper.get('button[aria-label="Previous programme page"]').trigger("click");
     await wrapper.get('button[aria-label="Next programme page"]').trigger("click");
     await wrapper.setProps({ items: programmes.slice(0, 5) });

@@ -8,7 +8,7 @@ const props = withDefaults(
   }>(),
   {
     showPagination: true,
-    initialPageSize: 10,
+    initialPageSize: 25,
     pageSizeOptions: () => [10, 25, 50, 100],
   },
 );

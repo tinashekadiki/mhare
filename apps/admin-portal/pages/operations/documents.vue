@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tableRecords } from "@emhare/portal-shell/utils/table-records";
 import Swal from "sweetalert2";
 import { openRegisterDocument } from "../../utils/open-register-document";
 import type {
@@ -37,7 +38,7 @@ const officialStatusFilter = ref<"ALL" | GeneratedDocumentStatus>("ALL");
 
 const uploadedTableState = ref<EmhareDataTableState>({
   page: 1,
-  pageSize: 10,
+  pageSize: 25,
   search: "",
   selectedKeys: [],
   visibleColumns: [
@@ -52,7 +53,7 @@ const uploadedTableState = ref<EmhareDataTableState>({
 });
 const officialTableState = ref<EmhareDataTableState>({
   page: 1,
-  pageSize: 10,
+  pageSize: 25,
   search: "",
   selectedKeys: [],
   visibleColumns: [
@@ -232,38 +233,12 @@ async function load() {
   loading.value = false;
 }
 
-function normalizeSearch(value: unknown) {
-  return String(value ?? "").toLowerCase();
-}
-
 function tableRows<T extends Record<string, unknown>>(rows: T[], state: EmhareDataTableState) {
-  let result = [...rows];
-  const search = state.search?.trim().toLowerCase();
-  if (search)
-    result = result.filter((row) =>
-      Object.values(row).some((value) => normalizeSearch(value).includes(search)),
-    );
-  const sort = state.sort?.[0];
-  if (sort) {
-    result.sort((left, right) => {
-      const leftValue = normalizeSearch(left[sort.key]);
-      const rightValue = normalizeSearch(right[sort.key]);
-      return sort.direction === "asc"
-        ? leftValue.localeCompare(rightValue)
-        : rightValue.localeCompare(leftValue);
-    });
-  }
   const start = (state.page - 1) * state.pageSize;
-  return result.slice(start, start + state.pageSize);
+  return tableRecords(rows, state).slice(start, start + state.pageSize);
 }
-
 function tableTotal<T extends Record<string, unknown>>(rows: T[], state: EmhareDataTableState) {
-  const search = state.search?.trim().toLowerCase();
-  return search
-    ? rows.filter((row) =>
-        Object.values(row).some((value) => normalizeSearch(value).includes(search)),
-      ).length
-    : rows.length;
+  return tableRecords(rows, { search: state.search, filters: state.filters }).length;
 }
 
 function openUploadDrawer() {

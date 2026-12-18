@@ -328,6 +328,12 @@ function selectTab(value: "details" | "audit") {
             icon="i-lucide-arrow-up-right"
           />
         </template>
+        <EmhareAcademicUnitRelations
+          v-if="!deleted && route.params.kind === 'academic-units'"
+          :unit-id="recordId"
+          :can-read-programmes="access.canAccessNavigationItem('/operations/programmes')"
+          :can-read-modules="access.canAccessNavigationItem('/operations/modules')"
+        />
         <template #audit>
           <EmhareRecordAuditHistory v-if="audit" v-bind="audit" />
           <USkeleton v-else-if="auditLoading" class="h-28 w-full" />

@@ -45,7 +45,7 @@ const emptyOverrides = {
   totalElements: 0,
   totalPages: 0,
   number: 0,
-  size: 20,
+  size: 25,
   first: true,
   last: true,
 };

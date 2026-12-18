@@ -12,7 +12,7 @@ const emptyRequests = {
   totalElements: 0,
   totalPages: 0,
   number: 0,
-  size: 20,
+  size: 25,
   first: true,
   last: true,
 };
@@ -63,7 +63,7 @@ beforeEach(() => {
         rows: [{ "Registration number": "R260001A" }],
         totalElements: 1,
         page: 0,
-        size: 50,
+        size: 25,
       };
     if (url.includes("/requests")) return emptyRequests;
     throw new Error(`Unexpected URL: ${url}`);
@@ -87,9 +87,9 @@ describe("registration reports workspace", () => {
             { "Student number": "R270001A", "Student name": "Ada Lovelace" },
             { "Student number": "R270002B", "Student name": "" },
           ],
-          totalElements: 51,
+          totalElements: 26,
           page: 0,
-          size: 50,
+          size: 25,
         };
       if (url.includes("/requests"))
         return {
@@ -354,7 +354,7 @@ describe("registration reports workspace", () => {
     expect(vm.unitItems).toHaveLength(2);
     expect(vm.moduleItems).toHaveLength(2);
     expect(vm.selectable(undefined, "All")).toEqual([{ label: "All", value: "__ALL__" }]);
-    expect(vm.totalPages).toBe(3);
+    expect(vm.totalPages).toBe(5);
     vm.report.totalElements = 0;
     expect(vm.totalPages).toBe(1);
     expect(vm.statusTone("COMPLETED")).toBe("success");
@@ -365,7 +365,7 @@ describe("registration reports workspace", () => {
       rows: [],
       totalElements: 0,
       page: 0,
-      size: 50,
+      size: 25,
     });
     expect(vm.emptyPage().content).toEqual([]);
   });

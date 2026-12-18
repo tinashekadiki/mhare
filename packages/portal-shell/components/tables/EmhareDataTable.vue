@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareColumnHeader from "./EmhareColumnHeader.vue";
+import { columnSize } from "../../utils/table-records";
 import type {
   EmhareDataTableAction,
   EmhareDataTableColumn,
@@ -134,12 +136,11 @@ function toggleSort(column: EmhareDataTableColumn) {
   nextState({ sort: [{ key: column.key, direction }], page: 1 });
 }
 
-function sortIcon(column: EmhareDataTableColumn) {
-  const current = props.state.sort?.find((sort) => sort.key === column.key);
-  if (!current) {
-    return "i-lucide-arrow-up-down";
-  }
-  return current.direction === "asc" ? "i-lucide-arrow-up" : "i-lucide-arrow-down";
+const widths = ref<Record<string, number | undefined>>({});
+function setFilter(key: string, value: string) {
+  const filters = (props.state.filters ?? []).filter((item) => item.key !== key);
+  if (value) filters.push({ key, value });
+  nextState({ filters, page: 1 });
 }
 
 function toggleColumn(column: EmhareDataTableColumn) {
@@ -149,7 +150,11 @@ function toggleColumn(column: EmhareDataTableColumn) {
   } else {
     keys.add(column.key);
   }
-  nextState({ visibleColumns: [...keys] });
+  nextState({
+    visibleColumns: [...keys],
+    filters: props.state.filters?.filter((item) => keys.has(item.key)),
+    page: 1,
+  });
 }
 
 function toggleRow(row: TableRow, selected: boolean | "indeterminate") {
@@ -302,17 +307,28 @@ function rowActionItems(row: TableRow) {
                     : 'text-left',
                 column.frozen ? 'sticky left-0 z-20 bg-elevated' : '',
               ]"
-              :style="{ width: column.width }"
+              :style="{ width: column.width, ...columnSize(widths[column.key]) }"
+              :aria-sort="
+                state.sort?.find((item) => item.key === column.key)?.direction === 'asc'
+                  ? 'ascending'
+                  : state.sort?.some((item) => item.key === column.key)
+                    ? 'descending'
+                    : undefined
+              "
             >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                :class="{ 'cursor-pointer': column.sortable }"
-                @click="toggleSort(column)"
-              >
-                <span>{{ column.label }}</span>
-                <UIcon v-if="column.sortable" :name="sortIcon(column)" class="size-3.5" />
-              </button>
+              <EmhareColumnHeader
+                :label="column.label"
+                :sortable="Boolean(column.sortable)"
+                :filterable="Boolean(column.filterable ?? column.sortable)"
+                :direction="state.sort?.find((item) => item.key === column.key)?.direction"
+                :filter="
+                  String(state.filters?.find((item) => item.key === column.key)?.value ?? '')
+                "
+                :width="widths[column.key]"
+                @sort="toggleSort(column)"
+                @filter="setFilter(column.key, $event)"
+                @resize="widths[column.key] = $event"
+              />
             </th>
             <th v-if="rowActions.length" class="w-12 p-3 text-right">Actions</th>
           </tr>
@@ -358,6 +374,7 @@ function rowActionItems(row: TableRow) {
                 v-for="column in visibleColumns"
                 :key="column.key"
                 class="p-3"
+                :style="columnSize(widths[column.key])"
                 :class="[
                   column.align === 'right'
                     ? 'text-right'

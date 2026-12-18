@@ -510,6 +510,19 @@ bindCompactAction(
               },
             }"
           />
+          <UButton
+            v-if="
+              activeDataset === 'programmes' && hasPermission('ACADEMIC_SETUP_PROGRAMME_UPDATE')
+            "
+            label="Correct imported durations"
+            icon="i-lucide-history"
+            color="neutral"
+            variant="outline"
+            :to="{
+              path: '/operations/catalogue-imports',
+              query: { dataset: 'programme-duration-corrections' },
+            }"
+          />
           <EmhareOwnedCatalogueImport
             v-if="activeDataset === 'programmes'"
             dataset="programmes"

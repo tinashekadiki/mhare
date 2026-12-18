@@ -1050,4 +1050,139 @@ class CatalogueDatabaseImportTest {
       SecurityContextHolder.clearContext();
     }
   }
+
+  @Test
+  void importsDurationsInHalfYearsAndRejectsAmbiguousFiles() {
+    var header = String.join(",", PROGRAMMES.template.columns()) + "\n";
+    assertThat(header).contains("minimumDurationYears,maximumDurationYears");
+    String fields = ",Biology,BIO,BSC,UG,Biology,";
+    var file = csv(header + "YRS01" + fields + "1.5,3,\nYRS02" + fields + "0.5,50,");
+    var preview = imports.process(PROGRAMMES, "years.csv", file, PREVIEW, "");
+    assertThat(preview.errors()).isEmpty();
+    assertThat(preview.sample().getFirst()).containsEntry("minimumDurationYears", "1.5");
+    imports.process(PROGRAMMES, "years.csv", file, APPLY, preview.digest());
+    var result = setup.programmeDetail(lookup.byCode(Programme.class, "YRS01"));
+    assertThat(result.minimumDurationPeriods()).isEqualTo(3);
+    assertThat(result.maximumDurationPeriods()).isEqualTo(6);
+    assertThat(
+            imports
+                .process(
+                    PROGRAMMES,
+                    "years.csv",
+                    csv(
+                        header
+                            + "BADY1"
+                            + fields
+                            + "1.25,3,\nBADY2"
+                            + fields
+                            + "0,51,\nBADY3"
+                            + fields
+                            + "3,2,\nBADY4"
+                            + fields
+                            + "abc,,\nBADY5"
+                            + fields
+                            + "1,51,"),
+                    PREVIEW,
+                    "")
+                .errors())
+        .hasSize(5);
+    assertThatThrownBy(
+            () ->
+                imports.process(
+                    PROGRAMMES,
+                    "old.csv",
+                    csv(header.replace("Years", "Periods") + "OLD" + fields + "3,4,"),
+                    PREVIEW,
+                    ""))
+        .hasMessageContaining("minimumDurationYears");
+  }
+
+  @Test
+  void correctsOnlyMatchingOriginalRowsAfterReviewAndNeverDoublesTwice() throws IOException {
+    String header =
+        String.join(",", PROGRAMMES.template.columns()).replace("Years", "Periods") + "\n";
+    String fields = ",Original,BIO,BSC,UG,Biology,3,4,";
+    var original =
+        setup.importProgramme(
+            new CreateProgramme(
+                lookup.byCode(AcademicUnit.class, "BIO"),
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeType.class, "BSC"),
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeLevel.class, "UG"),
+                "FIXME",
+                "Original",
+                "Biology",
+                3,
+                4,
+                null));
+    String valid = header + "FIXME" + fields + "\n";
+    var file = new MockMultipartFile("file", "old.csv", "text/csv", csv(valid));
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "test-staff",
+                "",
+                List.of(new SimpleGrantedAuthority("PERM_ACADEMIC_SETUP_PROGRAMME_CREATE"))));
+    try {
+      assertThatThrownBy(() -> controller.correctDurations(file, PREVIEW, ""))
+          .isInstanceOf(AccessDeniedException.class);
+      SecurityContextHolder.getContext()
+          .setAuthentication(
+              new UsernamePasswordAuthenticationToken(
+                  "test-staff",
+                  "",
+                  List.of(new SimpleGrantedAuthority("PERM_ACADEMIC_SETUP_PROGRAMME_UPDATE"))));
+      var preview = controller.correctDurations(file, PREVIEW, "");
+      assertThat(preview.sample())
+          .singleElement()
+          .satisfies(
+              values ->
+                  assertThat(values)
+                      .containsEntry("previousMinimumYears", "1.5")
+                      .containsEntry("maximumDurationYears", "4"));
+      assertThat(setup.programmeDetail(original.id()).minimumDurationPeriods()).isEqualTo(3);
+      var invalid =
+          new MockMultipartFile(
+              "file",
+              "original.csv",
+              "text/csv",
+              csv(valid + "fixme" + fields + "\nUNKNOWN" + fields + "\n"));
+      assertThat(controller.correctDurations(invalid, PREVIEW, "").errors()).hasSize(2);
+      assertThatThrownBy(() -> controller.correctDurations(invalid, APPLY, preview.digest()))
+          .hasMessageContaining("Preview");
+      assertThatThrownBy(() -> controller.correctDurations(file, APPLY, "bad"))
+          .hasMessageContaining("Preview");
+      for (String changed : List.of("Original", "BIO", "BSC", "UG", "Biology", "3,4", "4,")) {
+        var mismatch =
+            new MockMultipartFile(
+                "file", "old.csv", "text/csv", csv(valid.replace(changed, "different")));
+        assertThat(controller.correctDurations(mismatch, PREVIEW, "").errors()).isNotEmpty();
+      }
+      for (String changed : List.of("0,4,", "5,4,", "3,51,", "3,5,", "1,4,", "3,4,OTHER")) {
+        var mismatch =
+            new MockMultipartFile(
+                "file", "old.csv", "text/csv", csv(valid.replace("3,4,", changed)));
+        assertThat(controller.correctDurations(mismatch, PREVIEW, "").errors()).hasSize(1);
+      }
+      var oversized =
+          new MockMultipartFile("file", "old.csv", "text/csv", new byte[512 * 1024 + 1]);
+      assertThatThrownBy(() -> controller.correctDurations(oversized, PREVIEW, ""))
+          .hasMessageContaining("512");
+      assertThat(controller.correctDurations(file, APPLY, preview.digest()).rowCount()).isOne();
+      var corrected = setup.programmeDetail(original.id());
+      assertThat(corrected.minimumDurationPeriods()).isEqualTo(6);
+      assertThat(corrected.maximumDurationPeriods()).isEqualTo(8);
+      assertThat(corrected.version()).isEqualTo(original.version() + 1);
+      assertThat(setup.programmeAudit(original.id()).entries()).hasSize(2);
+      assertThat(controller.correctDurations(file, PREVIEW, "").skipped()).hasSize(1);
+      var partial =
+          new MockMultipartFile("file", "old.csv", "text/csv", csv(valid.replace("3,4,", "3,5,")));
+      assertThat(controller.correctDurations(partial, PREVIEW, "").errors()).hasSize(1);
+      assertThatThrownBy(() -> controller.correctDurations(file, APPLY, preview.digest()))
+          .hasMessageContaining("Preview");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
 }

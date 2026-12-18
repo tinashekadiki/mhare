@@ -281,7 +281,6 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
               <EmharePaginatedCollection
                 v-if="offering.schemes.length"
                 :items="offering.schemes"
-                :initial-page-size="5"
                 v-slot="{ items: paginatedSchemes }"
               >
                 <div class="mt-4 space-y-3">
@@ -310,7 +309,6 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                     </div>
                     <EmharePaginatedCollection
                       :items="scheme.components"
-                      :initial-page-size="5"
                       v-slot="{ items: paginatedComponents }"
                     >
                       <div class="mt-2 flex flex-wrap gap-2">

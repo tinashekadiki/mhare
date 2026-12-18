@@ -28,7 +28,7 @@ test("reviews a paginated Module file across departments and skips only existing
     "academicLevel",
     "legacyCourseCode",
   ];
-  const sample = Array.from({ length: 12 }, (_, index) => ({
+  const sample = Array.from({ length: 28 }, (_, index) => ({
     rowNumber: String(index + 3),
     code: "MOD" + (101 + index),
     name: "Module " + (index + 1),
@@ -89,7 +89,7 @@ test("reviews a paginated Module file across departments and skips only existing
     return route.fulfill({
       json: {
         mode: body.includes("APPLY") ? "APPLY" : "PREVIEW",
-        rowCount: 12,
+        rowCount: 28,
         sample,
         digest: skip ? "module-digest" : "",
         errors: skip ? [] : [conflict],
@@ -107,13 +107,13 @@ test("reviews a paginated Module file across departments and skips only existing
   await expect(page.getByText(/Module code already exists/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Import records" })).toHaveCount(0);
   await page.getByRole("button", { name: "Page 2", exact: true }).click();
-  await expect(page.getByRole("row", { name: /14 MOD112 Module 12 BIO/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /30 MOD128 Module 28 BIO/ })).toBeVisible();
   expect(requests).toHaveLength(1);
   await page.getByRole("button", { name: "Skip existing codes" }).click();
   await expect(page.getByText(/1 skipped/)).toBeVisible();
   await expect(page.getByRole("row", { name: /3 MOD101 Module 1 PHY/ })).toBeVisible();
-  await page.getByLabel("Records per page").selectOption("25");
-  await expect(page.getByRole("row", { name: /14 MOD112 Module 12 BIO/ })).toBeVisible();
+  await page.getByLabel("Records per page").selectOption("50");
+  await expect(page.getByRole("row", { name: /30 MOD128 Module 28 BIO/ })).toBeVisible();
   await page.getByRole("button", { name: "Import records" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();

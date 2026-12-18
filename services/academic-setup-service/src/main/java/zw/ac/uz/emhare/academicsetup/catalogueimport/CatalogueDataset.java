@@ -38,8 +38,8 @@ public enum CatalogueDataset {
       "programmes",
       "Programmes",
       "ACADEMIC_SETUP_PROGRAMME_CREATE",
-      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationPeriods,maximumDurationPeriods,legacyProgrammeCode",
-      "BSBIO,Biology,BIO,BSC,UG,Bachelor of Science in Biology,6,8,"),
+      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationYears,maximumDurationYears,legacyProgrammeCode",
+      "BSBIO,Biology,BIO,BSC,UG,Bachelor of Science in Biology,3,4,"),
   VERSIONS(
       "programme-versions",
       "Curriculum versions",

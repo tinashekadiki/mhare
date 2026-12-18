@@ -25,7 +25,7 @@ const currentPage = ref(1);
 const queue = ref<EditorialCommunicationPage>({
   items: [],
   page: 0,
-  size: 20,
+  size: 25,
   totalItems: 0,
   totalPages: 0,
 });
@@ -113,7 +113,7 @@ onMounted(async () => {
 async function load(page = currentPage.value - 1) {
   loading.value = true;
   try {
-    const query = new URLSearchParams({ page: String(page), size: "10" });
+    const query = new URLSearchParams({ page: String(page), size: "25" });
     if (search.value.trim()) query.set("query", search.value.trim());
     if (kindFilter.value) query.set("kind", kindFilter.value);
     const [queueResult, categoryResult] = await Promise.all([

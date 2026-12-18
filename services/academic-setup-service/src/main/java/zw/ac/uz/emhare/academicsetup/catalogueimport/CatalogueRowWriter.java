@@ -171,6 +171,10 @@ class CatalogueRowWriter {
         UUID owner = resolve(AcademicUnit.class, row, "ownerCode", problems);
         UUID type = resolve(ProgrammeType.class, row, "typeCode", problems);
         UUID level = resolve(ProgrammeLevel.class, row, "levelCode", problems);
+        int minimum = row.durationPeriods("minimumDurationYears", problems);
+        int maximum = row.durationPeriods("maximumDurationYears", problems);
+        if (maximum > 0 && maximum < minimum)
+          problems.add("maximumDurationYears cannot be shorter than minimumDurationYears.");
         if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
         setup.importProgramme(
             checked(
@@ -181,8 +185,8 @@ class CatalogueRowWriter {
                     code,
                     name,
                     row.text("awardName"),
-                    row.integer("minimumDurationPeriods"),
-                    row.integer("maximumDurationPeriods"),
+                    minimum,
+                    maximum,
                     row.optional("legacyProgrammeCode"))));
       }
       case VERSIONS ->

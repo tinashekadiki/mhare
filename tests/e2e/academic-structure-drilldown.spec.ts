@@ -8,7 +8,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   test.setTimeout(90_000);
   const staffId = "00000000-0000-4000-8000-000000000097";
   const catalogueRows = <T>(buildRow: (number: string) => T) =>
-    Array.from({ length: 12 }, (_, index) => buildRow(String(index + 1).padStart(2, "0")));
+    Array.from({ length: 27 }, (_, index) => buildRow(String(index + 1).padStart(2, "0")));
   const unit = (id: string, name: string, parentId: string | null = null) => {
     const type = parentId ? "DEPARTMENT" : "FACULTY";
     return {
@@ -26,6 +26,8 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     code: id,
     name,
     owningAcademicUnitId: departmentId,
+    minimumDurationPeriods: 3,
+    maximumDurationPeriods: 8,
     programmeLevelName: "Undergraduate",
     status: "ACTIVE",
   });
@@ -88,7 +90,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         programmes: [
           programme("other-programme", "Unrelated Programme", "department-01"),
           ...catalogueRows((number) =>
-            programme(`programme-${number}`, `Science Programme ${number}`, "department-12"),
+            programme(`programme-${number}`, `Science Programme ${number}`, "department-27"),
           ),
         ],
         modules: [
@@ -96,7 +98,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
             id: "science-module",
             code: "SCI101",
             name: "Department Module",
-            owningAcademicUnitId: "department-12",
+            owningAcademicUnitId: "department-27",
             status: "ACTIVE",
           },
           {
@@ -118,7 +120,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
       },
     }),
   );
-  await page.route("**/api/academic/programmes/programme-12/versions", (route) =>
+  await page.route("**/api/academic/programmes/programme-27/versions", (route) =>
     route.fulfill({
       json: [
         ...catalogueRows((number) => version(`Approved ${number}`, "APPROVED")),
@@ -135,7 +137,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
           id: "placement",
           moduleCode: "SCI101",
           moduleName:
-            versionId === "approved-12" ? "Current Science Module" : "Historic Science Module",
+            versionId === "approved-27" ? "Current Science Module" : "Historic Science Module",
           periodNumber: 2,
           moduleType: "COMPULSORY",
           creditValue: 12,
@@ -147,7 +149,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
 
   await page.route("**/api/academic/compact-records/academic-units/*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
-    const title = id === "science" ? "Faculty of Science" : "Science Department 12";
+    const title = id === "science" ? "Faculty of Science" : "Science Department 27";
     return route.fulfill({
       json: {
         details: {
@@ -163,13 +165,13 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
       },
     });
   });
-  await page.route("**/api/academic/programmes/programme-12", (route) =>
+  await page.route("**/api/academic/programmes/programme-27", (route) =>
     route.fulfill({
       json: {
-        ...programme("programme-12", "Science Programme 12", "department-12"),
+        ...programme("programme-27", "Science Programme 27", "department-27"),
         awardName: "Science",
-        minimumDurationPeriods: 8,
-        maximumDurationPeriods: 12,
+        minimumDurationYears: 8,
+        maximumDurationYears: 12,
       },
     }),
   );
@@ -178,11 +180,11 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     return route.fulfill({
       json: {
         details: {
-          title: draft ? "Working" : "Approved 12",
-          reference: "programme-12",
+          title: draft ? "Working" : "Approved 27",
+          reference: "programme-27",
           facts: [
             { label: "Status", value: draft ? "DRAFT" : "APPROVED" },
-            { label: "Programme ID", value: "programme-12" },
+            { label: "Programme ID", value: "programme-27" },
           ],
         },
       },
@@ -204,8 +206,8 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
             "typeCode",
             "levelCode",
             "awardName",
-            "minimumDurationPeriods",
-            "maximumDurationPeriods",
+            "minimumDurationYears",
+            "maximumDurationYears",
             "legacyProgrammeCode",
           ],
           exampleCsv: "",
@@ -229,7 +231,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         mode,
         digest: "working-digest",
         rowCount: 1,
-        sample: [{ programmeCode: "programme-12", versionCode: "Working", moduleCode: "SCI101" }],
+        sample: [{ programmeCode: "programme-27", versionCode: "Working", moduleCode: "SCI101" }],
       },
     });
   });
@@ -245,7 +247,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         rowCount: 2,
         sample: [
           { rowNumber: "2", code: "HISTORY12345", ownerCode: "history" },
-          { rowNumber: "3", code: "SCI", ownerCode: "department-12" },
+          { rowNumber: "3", code: "SCI", ownerCode: "department-27" },
         ],
         errors: [],
         skipped: [],
@@ -265,7 +267,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     name: "all.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationPeriods,maximumDurationPeriods,legacyProgrammeCode\nHISTORY12345,History,history,BD,UG,History,6,8,\nSCI,Science,department-12,BD,UG,Science,6,8,",
+      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationYears,maximumDurationYears,legacyProgrammeCode\nHISTORY12345,History,history,BD,UG,History,1.5,4,\nSCI,Science,department-27,BD,UG,Science,1.5,4,",
     ),
   });
   await page.getByRole("button", { name: "Preview file" }).click();
@@ -283,10 +285,10 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await page.getByRole("button", { name: "Import programmes", exact: true }).click();
   await programmeImport.getByRole("button", { name: "Owning academic unit" }).click();
   await expect(page.getByRole("option", { name: "science · Faculty of Science" })).toHaveCount(0);
-  await page.getByRole("option", { name: "department-12 · Science Department 12" }).click();
+  await page.getByRole("option", { name: "department-27 · Science Department 27" }).click();
   await expect(programmeImport.getByRole("link", { name: "Continue to import" })).toHaveAttribute(
     "href",
-    /dataset=programmes&unitId=department-12/,
+    /dataset=programmes&unitId=department-27/,
   );
 
   await page.goto("/operations/modules");
@@ -313,6 +315,36 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
     "Faculty of Science",
   );
+  const related = page.getByRole("region", { name: "Related academic records" });
+  await expect(related.getByRole("tab", { name: /Child units/ })).toBeVisible();
+  await expect(related.getByRole("tab", { name: /Modules/ })).toHaveCount(0);
+  await expect(related.getByText(/1–25 of 27/)).toBeVisible();
+  await related.getByRole("button", { name: "Filter Name" }).click();
+  await related.getByRole("searchbox", { name: "Filter Name" }).fill("department 27");
+  await expect(related.getByText(/1–1 of 1/)).toBeVisible();
+  await related.getByRole("button", { name: "Clear filter for Name" }).click();
+  const sort = related.getByRole("button", { name: "Sort by Name" });
+  await sort.click();
+  await sort.click();
+  await expect(related.locator("tbody tr").first()).toContainText("Science Department 27");
+  const resize = related.getByRole("separator", { name: "Resize Name" });
+  if ((page.viewportSize()?.width ?? 0) > 900) {
+    await resize.scrollIntoViewIfNeeded();
+    const box = (await resize.boundingBox())!;
+    const header = related
+      .locator("th")
+      .filter({ has: page.getByRole("separator", { name: "Resize Name" }) });
+    const before = (await header.boundingBox())!.width;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await header.boundingBox())!.width).toBeGreaterThan(before + 50);
+    await resize.dblclick();
+    await expect(resize).toHaveAttribute("aria-valuenow", "152");
+  }
+  await resize.press("ArrowRight");
+  await expect(resize).not.toHaveAttribute("aria-valuenow", "152");
   await page.getByRole("tab", { name: "Audit", exact: true }).click();
   await expect(page).toHaveURL(/tab=audit/);
   await expect(recordHeading).toBeVisible();
@@ -327,39 +359,44 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     /dataset=units&unitId=science/,
   );
 
-  await page.goto("/operations/register-records/academic-units/department-12");
+  await page.goto("/operations/register-records/academic-units/department-27");
   await expect(page.getByRole("link", { name: "Import Modules" })).toHaveAttribute(
     "href",
-    /dataset=modules&unitId=department-12/,
+    /dataset=modules&unitId=department-27/,
   );
   await expect(page.getByRole("link", { name: "Import programmes" })).toHaveAttribute(
     "href",
-    /dataset=programmes&unitId=department-12/,
+    /dataset=programmes&unitId=department-27/,
   );
   await expect(page.getByRole("link", { name: "New Module" })).toHaveAttribute(
     "href",
-    /unitId=department-12&action=create/,
+    /unitId=department-27&action=create/,
   );
 
-  await page.goto("/operations/records/programmes/programme-12");
+  await expect(related.getByRole("tab", { name: /Programmes/ })).toBeVisible();
+  await expect(related.getByText("Unrelated Programme")).toHaveCount(0);
+  await related.getByRole("tab", { name: /Modules/ }).click();
+  await expect(related.getByRole("link", { name: "Department Module" })).toBeVisible();
+  await expect(related.getByText("Foreign Module")).toHaveCount(0);
+  await page.goto("/operations/records/programmes/programme-27");
   await expect(page.getByRole("link", { name: "Import versions" })).toHaveAttribute(
     "href",
-    /dataset=programme-versions&programmeId=programme-12/,
+    /dataset=programme-versions&programmeId=programme-27/,
   );
   await page.getByRole("tab", { name: "Draft", exact: true }).click();
   await page.getByRole("button", { name: "Open version Working" }).click();
   await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveAttribute(
     "href",
-    /dataset=curriculum-modules&programmeId=programme-12&versionId=working/,
+    /dataset=curriculum-modules&programmeId=programme-27&versionId=working/,
   );
 
-  await page.goto("/operations/register-records/programme-versions/approved-12");
-  await expect(page.getByRole("heading", { name: "Approved 12" })).toBeVisible();
+  await page.goto("/operations/register-records/programme-versions/approved-27");
+  await expect(page.getByRole("heading", { name: "Approved 27" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveCount(0);
   await page.goto("/operations/register-records/programme-versions/working");
   await expect(page.getByRole("link", { name: "Import curriculum Modules" })).toHaveAttribute(
     "href",
-    /dataset=curriculum-modules&programmeId=programme-12&versionId=working/,
+    /dataset=curriculum-modules&programmeId=programme-27&versionId=working/,
   );
 
   await page.goto("/operations/catalogue-imports");
@@ -394,7 +431,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await childDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await departments.getByRole("button", { name: "Page 2", exact: true }).click();
   await departments
-    .getByRole("button", { name: "Open Science Department 12", exact: true })
+    .getByRole("button", { name: "Open Science Department 27", exact: true })
     .click();
 
   const modules = page.getByRole("region", { name: "Modules", exact: true });
@@ -402,16 +439,16 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(modules.getByText("Foreign Module")).toHaveCount(0);
   await expect(modules.getByRole("link", { name: "Import Modules" })).toHaveAttribute(
     "href",
-    /dataset=modules&unitId=department-12/,
+    /dataset=modules&unitId=department-27/,
   );
   await expect(modules.getByRole("link", { name: "New Module" })).toHaveAttribute(
     "href",
-    /unitId=department-12&action=create/,
+    /unitId=department-27&action=create/,
   );
   await modules.getByRole("link", { name: "New Module" }).click();
   const moduleCreation = page.getByRole("region", { name: "Create Module" });
   const moduleOwner = moduleCreation.getByRole("combobox", { name: /Owning academic unit/ });
-  await expect(moduleOwner).toContainText("department-12 · Science Department 12");
+  await expect(moduleOwner).toContainText("department-27 · Science Department 27");
   await expect(moduleOwner).toBeDisabled();
   await moduleCreation.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("link", { name: "Back to Academic Structure" }).click();
@@ -421,17 +458,17 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(programmes.getByText("Unrelated Programme")).toHaveCount(0);
   await expect(programmes.getByRole("link", { name: "Import programmes" })).toHaveAttribute(
     "href",
-    /dataset=programmes&unitId=department-12/,
+    /dataset=programmes&unitId=department-27/,
   );
   await programmes.getByRole("button", { name: "Page 2", exact: true }).click();
-  await programmes.getByRole("button", { name: "Open Science Programme 12", exact: true }).click();
+  await programmes.getByRole("button", { name: "Open Science Programme 27", exact: true }).click();
 
   const versions = page.getByRole("region", { name: "Curriculum versions" });
   await expect(versions.getByText("Page 1 of 2")).toBeVisible();
   await expect(versions.getByText("Historic 01", { exact: true })).toHaveCount(0);
   await versions.getByRole("button", { name: "Page 2", exact: true }).click();
-  await versions.getByRole("button", { name: "Open version Approved 12", exact: true }).click();
-  const activeVersion = page.getByRole("dialog", { name: "Curriculum version Approved 12" });
+  await versions.getByRole("button", { name: "Open version Approved 27", exact: true }).click();
+  const activeVersion = page.getByRole("dialog", { name: "Curriculum version Approved 27" });
   await expect(activeVersion.getByText("Current Science Module")).toBeVisible();
   await expect(activeVersion.getByRole("link", { name: "Import curriculum Modules" })).toHaveCount(
     0,
@@ -442,13 +479,13 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(versions.getByText("Page 1 of 2")).toBeVisible();
   await expect(versions.getByText("Approved 01", { exact: true })).toHaveCount(0);
   await versions.getByRole("button", { name: "Page 2", exact: true }).click();
-  await versions.getByRole("button", { name: "Open version Historic 12", exact: true }).click();
-  const inactiveVersion = page.getByRole("dialog", { name: "Curriculum version Historic 12" });
+  await versions.getByRole("button", { name: "Open version Historic 27", exact: true }).click();
+  const inactiveVersion = page.getByRole("dialog", { name: "Curriculum version Historic 27" });
   await expect(inactiveVersion.getByText("Historic Science Module")).toBeVisible();
   await inactiveVersion.getByRole("button", { name: "Back to versions" }).click();
   await expect(versions.getByRole("link", { name: "Import versions" })).toHaveAttribute(
     "href",
-    /dataset=programme-versions&programmeId=programme-12/,
+    /dataset=programme-versions&programmeId=programme-27/,
   );
   await versions.getByRole("tab", { name: "Draft", exact: true }).click();
   await versions.getByRole("button", { name: "Open version Working" }).click();
@@ -456,12 +493,12 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     .getByRole("dialog", { name: "Curriculum version Working" })
     .getByRole("link", { name: "Import curriculum Modules" })
     .click();
-  await expect(page.getByText("programmeCode=programme-12")).toBeVisible();
+  await expect(page.getByText("programmeCode=programme-27")).toBeVisible();
   await expect(page.getByText("versionCode=Working")).toBeVisible();
   await page.getByLabel("Catalogue file").setInputFiles({
     name: "working.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("programmeCode,versionCode,moduleCode\nprogramme-12,Working,SCI101"),
+    buffer: Buffer.from("programmeCode,versionCode,moduleCode\nprogramme-27,Working,SCI101"),
   });
   await page.getByRole("button", { name: "Preview file" }).click();
   await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
@@ -475,6 +512,6 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   const restoredVersion = page.getByRole("dialog", { name: "Curriculum version Working" });
   await expect(restoredVersion).toBeVisible();
   await restoredVersion.getByRole("button", { name: "Back to versions" }).click();
-  await page.getByRole("button", { name: "Science Department 12", exact: true }).click();
+  await page.getByRole("button", { name: "Science Department 27", exact: true }).click();
   await expect(programmes.getByText("Page 1 of 2")).toBeVisible();
 });

@@ -11,7 +11,7 @@ const props = defineProps<{
 const selectedIds = defineModel<string[]>({ required: true });
 // Both the intake and application route APIs accept up to 500 explicit mappings.
 const maximumSelections = 500;
-const pageSize = 10;
+const pageSize = 25;
 const searchQuery = ref("");
 const selectedOnly = ref(false);
 const requestedPage = ref(1);

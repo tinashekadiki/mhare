@@ -3,7 +3,7 @@ import type { AdmissionsWorkItemPage } from "../../../types/admissions";
 import type { EmhareDataTableColumn, EmhareDataTableState } from "../../../types/emhare-ui";
 
 const api = useEmhareApi();
-const tableState = ref<EmhareDataTableState>({ page: 1, pageSize: 10, search: "" });
+const tableState = ref<EmhareDataTableState>({ page: 1, pageSize: 25, search: "" });
 const rows = ref<Record<string, unknown>[]>([]);
 const total = ref(0);
 const loading = ref(false);

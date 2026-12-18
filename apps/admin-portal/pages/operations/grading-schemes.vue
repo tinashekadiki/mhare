@@ -172,11 +172,7 @@ bindWorkflow("grading-schemes", () => schemes.value, { approve }, undefined);
                   variant="subtle"
                 />
               </div>
-              <EmharePaginatedCollection
-                :items="scheme.bands"
-                :initial-page-size="5"
-                v-slot="{ items: paginatedBands }"
-              >
+              <EmharePaginatedCollection :items="scheme.bands" v-slot="{ items: paginatedBands }">
                 <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <div
                     v-for="band in paginatedBands"

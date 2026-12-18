@@ -17,6 +17,19 @@ record CatalogueRow(int number, Map<String, String> cells) {
     return value.isEmpty() ? null : value;
   }
 
+  int durationPeriods(String field, java.util.List<String> errors) {
+    try {
+      var years = decimal(field);
+      if (years.compareTo(new BigDecimal("0.5")) >= 0
+          && years.compareTo(BigDecimal.valueOf(50)) <= 0)
+        return years.multiply(BigDecimal.valueOf(2)).intValueExact();
+    } catch (IllegalArgumentException | ArithmeticException invalid) {
+      // Report the accepted unit and precision for both malformed and fractional values.
+    }
+    errors.add(field + " must be 0.5 to 50 years in half-year steps (for example 1.5).");
+    return 0;
+  }
+
   int integer(String field) {
     try {
       return Integer.parseInt(text(field));

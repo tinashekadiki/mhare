@@ -121,7 +121,7 @@ describe("Communications editorial workspace", () => {
     const wrapper = await mountEditor();
     const editor = wrapper.vm as unknown as Record<string, any>;
     expect(request).toHaveBeenCalledWith(
-      expect.stringContaining("/editorial/items?page=0&size=10"),
+      expect.stringContaining("/editorial/items?page=0&size=25"),
     );
 
     editor.startDraft();
@@ -290,6 +290,6 @@ describe("Communications editorial workspace", () => {
     );
 
     await editor.changePage(2);
-    expect(request).toHaveBeenCalledWith(expect.stringContaining("page=1&size=10"));
+    expect(request).toHaveBeenCalledWith(expect.stringContaining("page=1&size=25"));
   });
 });

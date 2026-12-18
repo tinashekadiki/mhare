@@ -16,11 +16,11 @@ export function largeProgrammeCatalogue(programmeLevelId: string) {
 // Exercise both shared-picker hosts and leave only the host's real target selected for saving.
 export async function selectProgrammeFromLargeCatalogue(picker: Locator, targetCode: string) {
   const search = picker.getByRole("searchbox", { name: "Search programmes by code or name" });
-  await expect(picker.locator("[data-programme-option]")).toHaveCount(10);
+  await expect(picker.locator("[data-programme-option]")).toHaveCount(25);
   await search.click();
   await expect(search).toBeFocused();
   await search.fill("P01");
-  await expect(picker.getByText("1–10 of 100", { exact: true })).toBeVisible();
+  await expect(picker.getByText("1–25 of 100", { exact: true })).toBeVisible();
   await picker.getByRole("button", { name: "Select all matching programmes" }).click();
   await expect(picker.getByText("100 selected", { exact: true })).toBeVisible();
   await search.fill("applied stat");

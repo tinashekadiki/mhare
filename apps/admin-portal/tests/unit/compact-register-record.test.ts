@@ -52,6 +52,11 @@ const stubs = {
   USkeleton: { template: '<div aria-label="Loading record" />' },
   UAlert: { props: ["title"], template: "<p>{{ title }}</p>" },
   EmhareCompactRecordDetail: Layout,
+  EmhareAcademicUnitRecordActions: true,
+  EmhareAcademicUnitRelations: {
+    props: ["unitId"],
+    template: "<div>Related records for {{unitId}}</div>",
+  },
   EmhareRecordAuditHistory: {
     props: ["history", "actorNames"],
     template: "<p>History by {{ actorNames[history.createdBy] ?? history.createdBy }}</p>",
@@ -110,6 +115,12 @@ beforeEach(() => {
 });
 
 describe("Compact register details", () => {
+  it("shows related records only under current academic unit details", async () => {
+    route.params.kind = "academic-units";
+    expect((await open()).text()).toContain("Related records for id");
+    route.query.tab = "audit";
+    expect((await open()).text()).not.toContain("Related records for id");
+  });
   it.each([
     ["academic-units", "/operations/academic-structure?status=deleted", undefined],
     [

@@ -286,7 +286,6 @@ bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefin
               </div>
               <EmharePaginatedCollection
                 :items="ruleSet.outcomes"
-                :initial-page-size="5"
                 v-slot="{ items: paginatedOutcomes }"
               >
                 <div class="mt-4 space-y-2">
