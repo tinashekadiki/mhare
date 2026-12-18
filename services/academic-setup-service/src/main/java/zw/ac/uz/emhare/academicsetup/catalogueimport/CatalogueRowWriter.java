@@ -1,7 +1,7 @@
 package zw.ac.uz.emhare.academicsetup.catalogueimport;
 
 import jakarta.validation.Validator;
-import java.util.UUID;
+import java.util.*;
 import org.springframework.stereotype.Component;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.*;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
@@ -33,6 +33,46 @@ class CatalogueRowWriter {
               .sorted()
               .collect(java.util.stream.Collectors.joining(", ")));
     return command;
+  }
+
+  Set<String> existingUnitCodes(Set<String> candidates) {
+    return codes.existingUnitCodes(candidates);
+  }
+
+  // Resolve both references independently so one bad field does not hide another.
+  void createHierarchyUnit(CatalogueRow row) {
+    var problems = new ArrayList<String>();
+    UUID type = resolve(AcademicUnitType.class, row.text("unitTypeCode"), problems);
+    UUID parent =
+        row.optional("parentCode") == null
+            ? null
+            : resolve(AcademicUnit.class, row.text("parentCode"), problems);
+    var command =
+        new CreateAcademicUnit(
+            type,
+            parent,
+            row.text("code"),
+            row.text("name"),
+            row.optional("legacyFacultyCode"),
+            row.optional("legacyDepartmentCode"));
+    validator.validate(command).stream()
+        .filter(v -> !v.getPropertyPath().toString().equals("academicUnitTypeId"))
+        .map(v -> v.getPropertyPath() + " " + v.getMessage())
+        .sorted()
+        .forEach(problems::add);
+    if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
+    setup.createAcademicUnit(command);
+  }
+
+  private UUID resolve(Class<?> entity, String code, List<String> problems) {
+    return codes
+        .findId(entity, code)
+        .orElseGet(
+            () -> {
+              String field = entity == AcademicUnit.class ? "parentCode" : "unitTypeCode";
+              problems.add("Unknown " + field + " (" + code + ")");
+              return null;
+            });
   }
 
   void create(CatalogueDataset dataset, CatalogueRow row, UUID scopeId) {

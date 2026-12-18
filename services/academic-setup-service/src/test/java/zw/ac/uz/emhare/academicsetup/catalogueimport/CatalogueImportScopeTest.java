@@ -1,6 +1,6 @@
 package zw.ac.uz.emhare.academicsetup.catalogueimport;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.Mode.*;
 
@@ -133,29 +133,71 @@ class CatalogueImportScopeTest {
         bytes(dataset, "BIO,Biology,DEPT,sci,,\nSCI,Science,FACULTY,,,"),
         PREVIEW,
         "");
-    assertThatThrownBy(
-            () ->
-                importer.process(
-                    dataset,
-                    "units.csv",
-                    bytes(dataset, "BIO,Biology,DEPT,SCI,,\nbio,Duplicate,DEPT,SCI,,"),
-                    PREVIEW,
-                    ""))
-        .hasMessageContaining("Row 3")
-        .hasMessageContaining("duplicate");
     var order = inOrder(writer);
-    order.verify(writer).create(eq(dataset), argThat(row -> row.number() == 3), isNull());
-    order.verify(writer).create(eq(dataset), argThat(row -> row.number() == 2), isNull());
+    order.verify(writer).createHierarchyUnit(argThat(row -> row.number() == 3));
+    order.verify(writer).createHierarchyUnit(argThat(row -> row.number() == 2));
+    var duplicates =
+        importer.process(
+            dataset,
+            "units.csv",
+            bytes(dataset, "BIO,Biology,DEPT,SCI,,\nbio,Duplicate,DEPT,SCI,,"),
+            PREVIEW,
+            "");
+    assertThat(duplicates.errors())
+        .singleElement()
+        .satisfies(
+            error -> {
+              assertThat(error.row()).isEqualTo(3);
+              assertThat(error.message()).contains("duplicate");
+            });
+    var cycle =
+        importer.process(
+            dataset,
+            "units.csv",
+            bytes(dataset, "BIO,Biology,DEPT,SCI,,\nSCI,Science,FACULTY,BIO,,"),
+            PREVIEW,
+            "");
+    assertThat(cycle.errors()).extracting("row").containsExactly(2, 3);
+    assertThat(cycle.errors()).allMatch(error -> error.message().contains("cycle"));
+  }
+
+  @Test
+  void refusesToApplyAnUnexpectedSelectionOrAChangedParent() {
+    when(transactionManager.getTransaction(any()))
+        .thenAnswer(call -> new SimpleTransactionStatus());
+    var writer = mock(CatalogueRowWriter.class);
+    var importer = new CatalogueImportService(transactionManager, writer);
+    var dataset = CatalogueDataset.UNITS;
+    var file = bytes(dataset, "SCI,Science,FACULTY,,,\nBIO,Biology,DEPT,SCI,,");
+    var preview = importer.process(dataset, "units.csv", file, PREVIEW, "", null, false, true);
+    when(writer.existingUnitCodes(any())).thenReturn(java.util.Set.of("SCI"));
     assertThatThrownBy(
             () ->
                 importer.process(
-                    dataset,
-                    "units.csv",
-                    bytes(dataset, "BIO,Biology,DEPT,SCI,,\nSCI,Science,FACULTY,BIO,,"),
-                    PREVIEW,
-                    ""))
-        .hasMessageContaining("Row 2")
-        .hasMessageContaining("cycle");
+                    dataset, "units.csv", file, APPLY, preview.digest(), null, false, true))
+        .hasMessageContaining("Preview");
+    var selected = importer.process(dataset, "units.csv", file, PREVIEW, "", null, false, true);
+    doThrow(new IllegalArgumentException("Parent changed")).when(writer).createHierarchyUnit(any());
+    assertThatThrownBy(
+            () ->
+                importer.process(
+                    dataset, "units.csv", file, APPLY, selected.digest(), null, false, true))
+        .hasMessageContaining("No records");
+    doThrow(new org.springframework.dao.DataIntegrityViolationException("conflict"))
+        .when(writer)
+        .createHierarchyUnit(any());
+    assertThatThrownBy(
+            () ->
+                importer.process(
+                    dataset, "units.csv", file, APPLY, selected.digest(), null, false, true))
+        .hasMessageContaining("Row 3");
+    when(writer.existingUnitCodes(any())).thenReturn(java.util.Set.of("SCI", "BIO"));
+    var empty = importer.process(dataset, "units.csv", file, PREVIEW, "", null, false, true);
+    assertThatThrownBy(
+            () ->
+                importer.process(
+                    dataset, "units.csv", file, APPLY, empty.digest(), null, false, true))
+        .hasMessageContaining("Preview");
   }
 
   private static byte[] bytes(CatalogueDataset dataset, String row) {

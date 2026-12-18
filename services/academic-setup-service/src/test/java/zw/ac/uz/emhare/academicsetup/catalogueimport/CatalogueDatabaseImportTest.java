@@ -39,8 +39,8 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgr
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeLevel;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeType;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeVersion;
-import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicUnit;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
@@ -131,8 +131,10 @@ class CatalogueDatabaseImportTest {
           setup.createAcademicUnit(
               new CreateAcademicUnit(
                   rootType.id(), null, "CASCADE_KEEP", "Unaffected faculty", null, null));
-      var linked = setup.createAcademicUnit(
-          new CreateAcademicUnit(leafType.id(), unaffected.id(), "LINKED", "Linked", null, null));
+      var linked =
+          setup.createAcademicUnit(
+              new CreateAcademicUnit(
+                  leafType.id(), unaffected.id(), "LINKED", "Linked", null, null));
       var levels = setup.overview().programmeLevels();
       var programmeLevel =
           levels.isEmpty()
@@ -183,8 +185,10 @@ class CatalogueDatabaseImportTest {
                   module.id(), 1, CurriculumModuleType.COMPULSORY, BigDecimal.TEN, null, 1, null));
       var deletionOperator = SecurityContextHolder.getContext().getAuthentication();
       var checker =
-          Jwt.withTokenValue("test-checker").header("alg", "none")
-              .subject(UUID.randomUUID().toString()).build();
+          Jwt.withTokenValue("test-checker")
+              .header("alg", "none")
+              .subject(UUID.randomUUID().toString())
+              .build();
       SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(checker));
       setup.approveProgrammeVersion(version.id(), version.version());
       SecurityContextHolder.getContext().setAuthentication(deletionOperator);
@@ -217,7 +221,12 @@ class CatalogueDatabaseImportTest {
           .contains(programme.id());
       assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
       assertThat(academic.deletedCurriculumModules(version.id())).isEmpty();
-      assertThat(register.readCurriculumModules("curriculum-modules", placement.id(), false, false).details().deleted()).isFalse();
+      assertThat(
+              register
+                  .readCurriculumModules("curriculum-modules", placement.id(), false, false)
+                  .details()
+                  .deleted())
+          .isFalse();
       assertThatThrownBy(() -> academic.previewAcademicUnitDeletion(root.id()))
           .isInstanceOf(IllegalArgumentException.class);
       assertThatThrownBy(() -> setup.programmeDetail(programme.id()))
@@ -226,7 +235,10 @@ class CatalogueDatabaseImportTest {
           .isInstanceOf(IllegalArgumentException.class);
       assertThatThrownBy(() -> setup.programmeVersions(programme.id()))
           .isInstanceOf(IllegalArgumentException.class);
-      assertThatThrownBy(() -> setup.updateAcademicUnit(root.id(), new UpdateAcademicUnit("Changed", null, null, 0L)))
+      assertThatThrownBy(
+              () ->
+                  setup.updateAcademicUnit(
+                      root.id(), new UpdateAcademicUnit("Changed", null, null, 0L)))
           .isInstanceOf(IllegalArgumentException.class);
       assertThatThrownBy(() -> setup.approveProgrammeVersion(version.id(), 0))
           .isInstanceOf(IllegalArgumentException.class);
@@ -242,7 +254,9 @@ class CatalogueDatabaseImportTest {
       assertThat(setup.curriculum(version.id()))
           .extracting(value -> value.id())
           .containsExactly(placement.id());
-      assertThat(db.queryForObject("select status from programme_versions where id = ?", String.class, version.id()))
+      assertThat(
+              db.queryForObject(
+                  "select status from programme_versions where id = ?", String.class, version.id()))
           .isEqualTo("APPROVED");
       assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 1, "Bearer test"))
           .hasMessageContaining("related");
@@ -252,28 +266,54 @@ class CatalogueDatabaseImportTest {
           .hasMessageContaining("parent");
       assertThatThrownBy(() -> academic.restoreAcademicUnit(root.id(), 0))
           .hasMessageContaining("changed");
-      var moved = academic.editDeletedAcademicUnit(child.id(), new UpdateAcademicUnit("Moved", null, null, 1, unaffected.id()));
+      var moved =
+          academic.editDeletedAcademicUnit(
+              child.id(), new UpdateAcademicUnit("Moved", null, null, 1, unaffected.id()));
       assertThat(moved.parentId()).isEqualTo(unaffected.id());
-      assertThat(academic.listAcademicUnits(true)).extracting(value -> value.id()).contains(child.id());
+      assertThat(academic.listAcademicUnits(true))
+          .extracting(value -> value.id())
+          .contains(child.id());
       academic.restoreAcademicUnit(child.id(), moved.version());
       academic.restoreAcademicUnit(root.id(), 1);
-      var history = register.readAcademicUnits("academic-units", child.id(), true, false).audit().entries();
+      var history =
+          register.readAcademicUnits("academic-units", child.id(), true, false).audit().entries();
       assertThat(history.getFirst().action()).isEqualTo("Academic unit restored");
-      assertThat(history.get(1).changes()).contains(new RecordAuditView.Change("Parent code", root.code(), unaffected.code()));
-      assertThat(academic.listAcademicUnits(false)).extracting(value -> value.id()).contains(child.id(), root.id());
+      assertThat(history.get(1).changes())
+          .contains(new RecordAuditView.Change("Parent code", root.code(), unaffected.code()));
+      assertThat(academic.listAcademicUnits(false))
+          .extracting(value -> value.id())
+          .contains(child.id(), root.id());
       assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
-      assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 2, "Bearer test")).hasMessageContaining("Deleted");
-      var current = academic.updateAcademicUnit(child.id(), new UpdateAcademicUnit("Moved", null, null, moved.version()+1, root.id()));
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 2, "Bearer test"))
+          .hasMessageContaining("Deleted");
+      var current =
+          academic.updateAcademicUnit(
+              child.id(),
+              new UpdateAcademicUnit("Moved", null, null, moved.version() + 1, root.id()));
       assertThat(current.parentId()).isEqualTo(root.id());
-      assertThatThrownBy(() -> academic.updateAcademicUnit(root.id(), new UpdateAcademicUnit("Invalid", null, null, 2, child.id())))
+      assertThatThrownBy(
+              () ->
+                  academic.updateAcademicUnit(
+                      root.id(), new UpdateAcademicUnit("Invalid", null, null, 2, child.id())))
           .hasMessageContaining("immediately");
-      academic.deleteAcademicUnit(unaffected.id(), academic.previewAcademicUnitDeletion(unaffected.id()).revision());
-      assertThatThrownBy(() -> academic.purgeAcademicUnit(unaffected.id(), 0, "Bearer test")).hasMessageContaining("changed");
-      assertThatThrownBy(() -> academic.purgeAcademicUnit(linked.id(), 1, "Bearer test")).hasMessageContaining("parent");
-      academic.editDeletedAcademicUnit(linked.id(), new UpdateAcademicUnit("Linked", null, null, 1, root.id()));
+      academic.deleteAcademicUnit(
+          unaffected.id(), academic.previewAcademicUnitDeletion(unaffected.id()).revision());
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(unaffected.id(), 0, "Bearer test"))
+          .hasMessageContaining("changed");
+      assertThatThrownBy(() -> academic.purgeAcademicUnit(linked.id(), 1, "Bearer test"))
+          .hasMessageContaining("parent");
+      academic.editDeletedAcademicUnit(
+          linked.id(), new UpdateAcademicUnit("Linked", null, null, 1, root.id()));
       academic.purgeAcademicUnit(unaffected.id(), 1, "Bearer test");
-      assertThat(academic.listAcademicUnits(true)).extracting(value -> value.id()).doesNotContain(unaffected.id());
-      assertThat(db.queryForObject("select count(*) from academic_units_aud where id = ? and revtype = 2", Integer.class, unaffected.id())).isOne();
+      assertThat(academic.listAcademicUnits(true))
+          .extracting(value -> value.id())
+          .doesNotContain(unaffected.id());
+      assertThat(
+              db.queryForObject(
+                  "select count(*) from academic_units_aud where id = ? and revtype = 2",
+                  Integer.class,
+                  unaffected.id()))
+          .isOne();
     } finally {
       SecurityContextHolder.clearContext();
     }
@@ -350,7 +390,7 @@ class CatalogueDatabaseImportTest {
       throws IOException {
     return switch (dataset) {
       case UNIT_TYPES -> controller.unitTypes(file, mode, digest);
-      case UNITS -> controller.units(file, mode, digest, scopeId, false);
+      case UNITS -> controller.units(file, mode, digest, scopeId, false, false);
       case PROGRAMME_LEVELS -> controller.programmeLevels(file, mode, digest);
       case PROGRAMME_TYPES -> controller.programmeTypes(file, mode, digest);
       case MODULES -> controller.modules(file, mode, digest, scopeId);
@@ -406,10 +446,10 @@ class CatalogueDatabaseImportTest {
         .containsExactly("Programme created");
     assertThat(db.queryForObject("select status from programmes where code='BSBIO'", String.class))
         .isEqualTo("DRAFT");
-    assertThatThrownBy(
-            () -> imports.process(UNITS, "same.csv", csv(UNITS.template.exampleCsv()), PREVIEW, ""))
-        .hasMessageContaining("Row 2")
-        .hasMessageContaining("already exists");
+    var conflicts =
+        imports.process(UNITS, "same.csv", csv(UNITS.template.exampleCsv()), PREVIEW, "");
+    assertThat(conflicts.errors()).extracting("row").containsExactly(2, 3);
+    assertThat(conflicts.errors()).allMatch(error -> error.existingCode());
     UUID facultyId = lookup.byCode(AcademicUnit.class, "SCI");
     assertThatThrownBy(
             () ->
@@ -419,6 +459,71 @@ class CatalogueDatabaseImportTest {
         .hasMessageContaining("ownerCode");
     assertThatThrownBy(() -> lookup.draftVersion("BSBIO", "missing"))
         .hasMessageContaining("No draft");
+  }
+
+  @Test
+  void reportsEveryInvalidRowAndOnlySkipsCodesAlreadyInTheCatalogue() throws IOException {
+    String header = String.join(",", UNITS.template.columns()) + "\n";
+    var missing =
+        imports.process(UNITS, "no-code.csv", csv(header + ",Test,COLLEGE,,,\n"), PREVIEW, "");
+    assertThat(missing.errors()).extracting("row").containsExactly(2);
+    var mixed =
+        csv(
+            header
+                + "sci,Existing,COLLEGE,,,\nNEWBIO,New biology,DEPT,SCI,,\n"
+                + "BAD,,UNKNOWN,GONE,,\nBROKEN,Short\nOTHER,Other,DEPT,,,\n"
+                + "LOOP,Loop,DEPT,LOOP,,\nnewbio,Repeated,DEPT,SCI,,\n");
+    int before = count("academic_units");
+    var preview = imports.process(UNITS, "mixed.csv", mixed, PREVIEW, "");
+    assertThat(preview.errors()).extracting("row").contains(2, 4, 5, 6, 7, 8);
+    assertThat(preview.errors())
+        .extracting("message")
+        .asString()
+        .contains("UNKNOWN", "GONE", "name", "columns", "cycle", "duplicate");
+    var blocked = imports.process(UNITS, "mixed.csv", mixed, PREVIEW, "", null, false, true);
+    assertThat(blocked.skipped()).extracting("row").containsExactly(2);
+    assertThat(blocked.errors()).extracting("row").contains(4, 5, 6, 7, 8).doesNotContain(2);
+    assertThatThrownBy(
+            () ->
+                imports.process(
+                    UNITS, "mixed.csv", mixed, APPLY, blocked.digest(), null, false, true))
+        .hasMessageContaining("Preview");
+    assertThat(count("academic_units")).isEqualTo(before);
+    var valid = csv(header + "NEWMATH,Maths,DEPT,sci,,\nSCI,Ignored,COLLEGE,,,\n");
+    var file = new MockMultipartFile("file", "units.csv", "text/csv", valid);
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "test-staff",
+                "",
+                List.of(new SimpleGrantedAuthority("PERM_" + UNITS.template.permission()))));
+    try {
+      var checked = controller.units(file, PREVIEW, "", null, false, true);
+      assertThat(checked.errors()).isEmpty();
+      assertThat(checked.rowCount()).isOne();
+      assertThat(checked.sample().getFirst()).containsEntry("code", "NEWMATH");
+      assertThat(checked.skipped()).extracting("code").containsExactly("SCI");
+      assertThatThrownBy(() -> controller.units(file, APPLY, checked.digest(), null, false, false))
+          .hasMessageContaining("Preview");
+      assertThatThrownBy(() -> controller.units(file, PREVIEW, "", null, true, true))
+          .hasMessageContaining("parent code");
+      assertThat(count("academic_units")).isEqualTo(before);
+      var saved = controller.units(file, APPLY, checked.digest(), null, false, true);
+      assertThat(saved.rowCount()).isOne();
+      assertThat(count("academic_units")).isEqualTo(before + 1);
+      assertThat(
+              db.queryForObject(
+                  "select p.name from academic_units c join academic_units p on p.id=c.parent_id where c.code='NEWMATH'",
+                  String.class))
+          .isEqualTo("College of Science");
+      var allSkipped = controller.units(file, PREVIEW, "", null, false, true);
+      assertThat(allSkipped.rowCount()).isZero();
+      assertThat(allSkipped.skipped()).hasSize(2);
+      assertThatThrownBy(() -> controller.units(file, APPLY, checked.digest(), null, false, true))
+          .hasMessageContaining("Preview");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
   }
 
   @Test

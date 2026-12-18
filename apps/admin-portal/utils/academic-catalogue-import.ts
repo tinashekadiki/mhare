@@ -16,7 +16,15 @@ export interface CatalogueTemplate {
   columns: string[];
   exampleCsv: string;
 }
+interface CatalogueRowIssue {
+  row: number;
+  code: string;
+  message: string;
+  existingCode: boolean;
+}
 export interface CatalogueImportResult {
+  errors?: CatalogueRowIssue[];
+  skipped?: CatalogueRowIssue[];
   mode: "PREVIEW" | "APPLY";
   digest: string;
   rowCount: number;

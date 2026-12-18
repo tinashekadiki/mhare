@@ -1,7 +1,7 @@
 package zw.ac.uz.emhare.academicsetup.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
-import java.util.UUID;
+import java.util.*;
 import org.springframework.stereotype.Repository;
 import zw.ac.uz.emhare.academicsetup.domain.model.*;
 
@@ -14,7 +14,20 @@ public class CatalogueCodeLookup {
     this.entities = entities;
   }
 
-  public UUID byCode(Class<?> entity, String code) {
+  // Deleted units still reserve their codes. Include them regardless of the register filter.
+  public Set<String> existingUnitCodes(Set<String> codes) {
+    if (codes.isEmpty()) return Set.of();
+    return new HashSet<>(
+        entities
+            .unwrap(org.hibernate.Session.class)
+            .createNativeQuery(
+                "select upper(code) from academic_units where upper(code) in (:codes)",
+                String.class)
+            .setParameterList("codes", codes)
+            .getResultList());
+  }
+
+  public Optional<UUID> findId(Class<?> entity, String code) {
     return entities
         .createQuery(
             "select e.id from " + entity.getSimpleName() + " e where upper(e.code)=upper(:code)",
@@ -22,7 +35,11 @@ public class CatalogueCodeLookup {
         .setParameter("code", code)
         .getResultList()
         .stream()
-        .findFirst()
+        .findFirst();
+  }
+
+  public UUID byCode(Class<?> entity, String code) {
+    return findId(entity, code)
         .orElseThrow(
             () ->
                 new IllegalArgumentException(

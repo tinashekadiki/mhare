@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.academicsetup.catalogueimport;
 
 import java.nio.charset.StandardCharsets;
-import java.security.*;
 import java.util.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -19,7 +18,15 @@ public class CatalogueImportService {
     APPLY
   }
 
-  public record Result(Mode mode, String digest, int rowCount, List<Map<String, String>> sample) {}
+  public record RowIssue(int row, String code, String message, boolean existingCode) {}
+
+  public record Result(
+      Mode mode,
+      String digest,
+      int rowCount,
+      List<Map<String, String>> sample,
+      List<RowIssue> errors,
+      List<RowIssue> skipped) {}
 
   private final TransactionTemplate transactions;
   private final CatalogueRowWriter writer;
@@ -56,15 +63,38 @@ public class CatalogueImportService {
       String expectedDigest,
       UUID scopeId,
       boolean rootOnly) {
+    return process(dataset, filename, file, mode, expectedDigest, scopeId, rootOnly, false);
+  }
+
+  public Result process(
+      CatalogueDataset dataset,
+      String filename,
+      byte[] file,
+      Mode mode,
+      String expectedDigest,
+      UUID scopeId,
+      boolean rootOnly,
+      boolean skipExistingCodes) {
     if (rootOnly && (dataset != CatalogueDataset.UNITS || scopeId != null)) {
       throw new IllegalArgumentException(
           "Select either top-level academic units or a specific parent.");
     }
-    var rows = CatalogueFileReader.read(filename, file, dataset.template.columns());
-    if (dataset == CatalogueDataset.UNITS && scopeId == null && !rootOnly) {
-      orderParentsFirst(rows);
+    boolean hierarchy = dataset == CatalogueDataset.UNITS && scopeId == null && !rootOnly;
+    if (skipExistingCodes && !hierarchy) {
+      throw new IllegalArgumentException("Skipping existing codes requires import by parent code.");
     }
+    var errors = new ArrayList<RowIssue>();
+    var rows =
+        CatalogueFileReader.read(
+            filename, file, dataset.template.columns(), hierarchy ? errors : null);
     String digest = digest(dataset, file, scopeId, rootOnly);
+    if (hierarchy) {
+      return transactions.execute(
+          status -> {
+            if (mode == Mode.PREVIEW) status.setRollbackOnly();
+            return processHierarchy(rows, errors, mode, skipExistingCodes, digest, expectedDigest);
+          });
+    }
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
       throw new IllegalArgumentException("Preview this file and dataset again before importing.");
     return transactions.execute(
@@ -85,19 +115,87 @@ public class CatalogueImportService {
           }
           if (mode == Mode.PREVIEW) status.setRollbackOnly();
           return new Result(
-              mode, digest, rows.size(), rows.stream().limit(5).map(CatalogueRow::cells).toList());
+              mode,
+              digest,
+              rows.size(),
+              rows.stream().limit(5).map(CatalogueRow::cells).toList(),
+              List.of(),
+              List.of());
         });
   }
 
-  private static void orderParentsFirst(List<CatalogueRow> rows) {
-    Map<String, CatalogueRow> pending = new LinkedHashMap<>();
-    for (CatalogueRow row : rows) {
-      if (pending.put(row.text("code").toUpperCase(Locale.ROOT), row) != null) {
-        throw new IllegalArgumentException(
-            "Row " + row.number() + ": duplicate academic unit code.");
+  private Result processHierarchy(
+      List<CatalogueRow> rows,
+      List<RowIssue> errors,
+      Mode mode,
+      boolean skipExistingCodes,
+      String digest,
+      String expectedDigest) {
+    var skipped = new ArrayList<RowIssue>();
+    var pending = new LinkedHashMap<String, CatalogueRow>();
+    for (var row : rows) {
+      String code = row.text("code").toUpperCase(Locale.ROOT);
+      if (code.isEmpty()) {
+        errors.add(issue(row, "Enter an academic unit code."));
+      } else if (pending.putIfAbsent(code, row) != null) {
+        errors.add(issue(row, "This is a duplicate academic unit code in the file."));
       }
     }
-    rows.clear();
+    var existing = writer.existingUnitCodes(pending.keySet());
+    for (var iterator = pending.entrySet().iterator(); iterator.hasNext(); ) {
+      var entry = iterator.next();
+      if (existing.contains(entry.getKey())) {
+        var row = entry.getValue();
+        (skipExistingCodes ? skipped : errors)
+            .add(
+                new RowIssue(
+                    row.number(), row.text("code"), "Academic unit code already exists.", true));
+        iterator.remove();
+      }
+    }
+
+    // A concurrent import or purge must never change the set of rows staff approved.
+    if (skipExistingCodes) {
+      String selection = digest + "/skip/" + skipped.stream().map(RowIssue::row).toList();
+      digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(selection);
+    }
+    if (mode == Mode.APPLY
+        && (!digest.equals(expectedDigest) || pending.isEmpty() || !errors.isEmpty()))
+      throw new IllegalArgumentException("Preview this file again before importing.");
+
+    var ready = new ArrayList<CatalogueRow>();
+    orderParentsFirst(pending, ready, errors);
+    var accepted = new ArrayList<CatalogueRow>();
+    for (var row : ready) {
+      try {
+        writer.createHierarchyUnit(row);
+        accepted.add(row);
+      } catch (IllegalArgumentException | IllegalStateException invalid) {
+        errors.add(issue(row, invalid.getMessage()));
+      } catch (DataIntegrityViolationException conflict) {
+        throw new IllegalStateException(
+            "Row " + row.number() + " conflicts with another record. Preview again.", conflict);
+      }
+    }
+    errors.sort(Comparator.comparingInt(RowIssue::row));
+    if (mode == Mode.APPLY && !errors.isEmpty())
+      throw new IllegalArgumentException(
+          "Preview again to review the errors. No records were saved.");
+    return new Result(
+        mode,
+        errors.isEmpty() ? digest : "",
+        accepted.size(),
+        accepted.stream().limit(5).map(CatalogueRow::cells).toList(),
+        errors,
+        skipped);
+  }
+
+  private static RowIssue issue(CatalogueRow row, String message) {
+    return new RowIssue(row.number(), row.text("code"), message, false);
+  }
+
+  private static void orderParentsFirst(
+      Map<String, CatalogueRow> pending, List<CatalogueRow> rows, List<RowIssue> errors) {
     while (!pending.isEmpty()) {
       int before = pending.size();
       for (var iterator = pending.values().iterator(); iterator.hasNext(); ) {
@@ -108,10 +206,10 @@ public class CatalogueImportService {
         }
       }
       if (pending.size() == before) {
-        throw new IllegalArgumentException(
-            "Row "
-                + pending.values().iterator().next().number()
-                + ": parentCode links form a cycle.");
+        pending
+            .values()
+            .forEach(row -> errors.add(issue(row, "The parentCode chain contains a cycle.")));
+        break;
       }
     }
   }

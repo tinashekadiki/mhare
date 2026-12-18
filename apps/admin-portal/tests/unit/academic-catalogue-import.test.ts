@@ -89,6 +89,78 @@ describe("Academic catalogue imports", () => {
     expect(form.has("rootOnly")).toBe(false);
   });
 
+  it("lists all problems and re-previews before applying only new units", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1" };
+    const conflicts = Array.from({ length: 7 }, (_, index) => ({
+      row: index + 2,
+      code: "SCI" + index,
+      message: "Code already exists",
+      existingCode: true,
+    }));
+    const valid = {
+      ...preview,
+      rowCount: 1,
+      digest: "skip-preview",
+      skipped: conflicts,
+      errors: [],
+    };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce({ ...preview, errors: conflicts })
+      .mockResolvedValueOnce(valid)
+      .mockResolvedValueOnce({ ...valid, mode: "APPLY" });
+    confirmAction.mockResolvedValue(true);
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("SCI6");
+    expect(w.text()).toContain("7 errors");
+    expect(w.text()).not.toContain("Import records");
+    await button(w, "Skip existing codes").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("7 skipped");
+    expect(request.mock.calls[2]![1].body.get("skipExistingCodes")).toBe("true");
+    await button(w, "Import records").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[3]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[3]![1].body.get("expectedDigest")).toBe("skip-preview");
+    expect(w.text()).toContain("Import complete");
+    expect(w.text()).toContain("7 skipped");
+  });
+  it("blocks remaining errors and never offers an empty import", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1" };
+    const existing = { row: 2, code: "SCI", message: "Already exists", existingCode: true };
+    const bad = { row: 3, code: "XYZ", message: "Unknown parent", existingCode: false };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce({ ...preview, errors: [existing, bad] })
+      .mockResolvedValueOnce({ ...preview, errors: [bad], skipped: [existing] })
+      .mockResolvedValueOnce({
+        ...preview,
+        rowCount: 0,
+        sample: [],
+        errors: [],
+        skipped: [existing],
+      });
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    await button(w, "Skip existing codes").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Unknown parent");
+    expect(w.text()).not.toContain("Import records");
+    expect(w.text()).not.toContain("Skip existing codes");
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(request.mock.calls[3]![1].body.has("skipExistingCodes")).toBe(false);
+    expect(w.text()).not.toContain("Import records");
+  });
+
   it("keeps direct visits from opening a universal importer", async () => {
     request.mockResolvedValue(templates);
     const w = render();

@@ -66,6 +66,13 @@ const templates = ref<CatalogueTemplate[]>([]),
   result = ref<CatalogueImportResult>(),
   activeAction = ref<"LOAD" | "PREVIEW" | "APPLY">(),
   message = ref("");
+const skipExistingCodes = ref(false);
+const errors = computed(() => result.value?.errors ?? []);
+const skipped = computed(() => result.value?.skipped ?? []);
+const canSkip = computed(() => hierarchyImport && errors.value.some((issue) => issue.existingCode));
+const canApply = computed(
+  () => result.value?.mode === "PREVIEW" && result.value.rowCount > 0 && !errors.value.length,
+);
 const busy = computed(() => Boolean(activeAction.value));
 const maxCatalogueFileBytes = 512 * 1024;
 interface CatalogueImportTarget {
@@ -238,18 +245,20 @@ function selectFile(selectedFile: File | null | undefined) {
   }
   file.value = selectedFile;
 }
-async function run(mode: "PREVIEW" | "APPLY") {
+async function run(mode: "PREVIEW" | "APPLY", skip = false) {
   if (!current.value || !ready.value || !file.value || busy.value) return;
+  if (mode === "PREVIEW") skipExistingCodes.value = skip;
   const preview = result.value;
   activeAction.value = mode;
   message.value = "";
   try {
     if (
       mode === "APPLY" &&
-      (preview?.mode !== "PREVIEW" ||
+      (!preview ||
+        !canApply.value ||
         !(await confirmAction({
           title: "Import these catalogue records?",
-          text: `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.`,
+          text: `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.${skipped.value.length ? " Skipped rows: " + skipped.value.length + "." : ""}`,
           confirmButtonText: "Import records",
         })))
     )
@@ -258,6 +267,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
     form.append("file", file.value);
     form.append("mode", mode);
     if (target.value) form.append("scopeId", target.value.id);
+    if (skipExistingCodes.value) form.append("skipExistingCodes", "true");
     if (rootImport) form.append("rootOnly", "true");
     if (mode === "APPLY" && preview) form.append("expectedDigest", preview.digest);
     result.value = await api.request<CatalogueImportResult>(
@@ -411,10 +421,43 @@ async function run(mode: "PREVIEW" | "APPLY") {
             {{ result.rowCount }} {{ current.label }}
             {{ result.mode === "PREVIEW" ? "validated. No records were saved." : "saved." }}
           </p>
-          <div class="overflow-auto">
+          <div v-if="errors.length" class="space-y-2 rounded-md border border-error/40 p-3 text-sm">
+            <h3 class="font-semibold text-error">
+              {{ errors.length }} {{ errors.length === 1 ? "error" : "errors" }}
+            </h3>
+            <p>Resolve these errors before importing.</p>
+            <ul class="max-h-72 space-y-1 overflow-auto">
+              <li v-for="issue in errors" :key="issue.row" class="break-words">
+                <strong
+                  >Row {{ issue.row
+                  }}<template v-if="issue.code"> · {{ issue.code }}</template></strong
+                >
+                — {{ issue.message }}
+              </li>
+            </ul>
+            <div v-if="canSkip" class="space-y-2">
+              <p>
+                Skip rows whose codes already exist and preview again. New units can still link to
+                active parents in the catalogue.
+              </p>
+              <UButton label="Skip existing codes" :disabled="busy" @click="run('PREVIEW', true)" />
+            </div>
+          </div>
+          <details v-if="skipped.length" class="rounded-md border border-default p-3 text-sm">
+            <summary class="cursor-pointer font-semibold">
+              {{ skipped.length }} skipped · Existing codes
+            </summary>
+            <ul class="mt-2 max-h-52 overflow-auto">
+              <li v-for="issue in skipped" :key="issue.row">
+                Row {{ issue.row }} · {{ issue.code }}
+              </li>
+            </ul>
+          </details>
+          <p v-if="!errors.length && !result.rowCount">No new units to import.</p>
+          <div v-if="result.sample.length" class="overflow-auto">
             <table class="w-full text-left text-sm">
               <caption class="text-left text-muted">
-                First five file records
+                First five validated records
               </caption>
               <thead>
                 <tr>
@@ -431,7 +474,7 @@ async function run(mode: "PREVIEW" | "APPLY") {
             </table>
           </div>
           <UButton
-            v-if="result.mode === 'PREVIEW'"
+            v-if="canApply"
             label="Import records"
             :loading="activeAction === 'APPLY'"
             :disabled="busy"
