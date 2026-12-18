@@ -295,7 +295,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ACAD-024:** Approved programme versions shall record approver and approval timestamp.
 
-**FR-ACAD-025:** Programme codes shall not exceed 5 characters. Programme codes are an internal identifier and are not reported to ZIMCHE, so no external code-format constraint applies.
+**FR-ACAD-025:** New programme codes entered manually shall not exceed 5 characters. Catalogue imports may retain codes of up to 12 characters from the previous system, including when `legacyProgrammeCode` is blank. Edits may preserve an imported code. Replacement codes shall not exceed 5 characters. Programme codes are an internal identifier and are not reported to ZIMCHE, so no external code-format constraint applies.
 
 ### 9.4 Module Management
 
@@ -1203,5 +1203,4 @@ Use this alongside the requirement mapping when deciding whether to open an inta
 - What criteria determine whether an applicant is classified as local for admissions purposes? National ID alone may not be sufficient (raised by Admissions & Registration, still to be confirmed).
 - Which additional registration reports does Registry require for go-live beyond the defined Admissions and registration registers?
 - What contact-detail capture is specifically required for Masters/postgraduate applicants that differs from the standard applicant profile in FR-APP-010?
-- Given some existing/legacy programme codes exceed 5 characters, how should the new 5-character limit (FR-ACAD-025) be enforced during migration: renaming, an exception list, or a hard constraint applied only to new programmes?
 - ZIMSEC is confirmed as the baseline grading scale (FR-SEL-015). What is the mechanism for mapping non-ZIMSEC exam body results (e.g. Cambridge, FR-ADM-030) onto or against that baseline: a separate `grading_scales` row per exam body, an explicit grade-conversion table, or something else?

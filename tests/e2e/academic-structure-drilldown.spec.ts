@@ -244,8 +244,8 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         digest: "multi-owner",
         rowCount: 2,
         sample: [
-          { code: "HIS", ownerCode: "history" },
-          { code: "SCI", ownerCode: "department-12" },
+          { rowNumber: "2", code: "HISTORY12345", ownerCode: "history" },
+          { rowNumber: "3", code: "SCI", ownerCode: "department-12" },
         ],
         errors: [],
         skipped: [],
@@ -265,11 +265,15 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     name: "all.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
-      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationPeriods,maximumDurationPeriods,legacyProgrammeCode\nHIS,History,history,BD,UG,History,6,8,\nSCI,Science,department-12,BD,UG,Science,6,8,",
+      "code,name,ownerCode,typeCode,levelCode,awardName,minimumDurationPeriods,maximumDurationPeriods,legacyProgrammeCode\nHISTORY12345,History,history,BD,UG,History,6,8,\nSCI,Science,department-12,BD,UG,Science,6,8,",
     ),
   });
   await page.getByRole("button", { name: "Preview file" }).click();
   await expect(page.getByText("2 Programmes validated.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText(/Imported programme codes can have up to 12 characters/),
+  ).toBeVisible();
+  await expect(page.getByRole("cell", { name: "HISTORY12345" })).toBeVisible();
   await page.getByRole("button", { name: "Import records" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();

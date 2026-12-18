@@ -41,6 +41,7 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgr
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeVersion;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicUnit;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateProgramme;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
@@ -528,6 +529,125 @@ class CatalogueDatabaseImportTest {
     } finally {
       SecurityContextHolder.clearContext();
     }
+  }
+
+  @Test
+  void legacyProgrammeImportsPreserveLongCodesWithoutRelaxingNewProgrammeCreation() {
+    var owner = lookup.byCode(AcademicUnit.class, "BIO");
+    String header = String.join(",", PROGRAMMES.template.columns()) + "\n";
+    String fields = ",Legacy Biology,BIO,BSC,UG,Biology,6,8,";
+    var mixed =
+        imports.process(
+            PROGRAMMES,
+            "legacy.csv",
+            csv(
+                header
+                    + "ABCDEF"
+                    + fields
+                    + "   \n"
+                    + "LEGACY1234567"
+                    + fields
+                    + "OLD-13\n"
+                    + "BAD.CODE"
+                    + fields
+                    + "ORIGINAL\n"
+                    + "ABCDE"
+                    + fields
+                    + "\n"
+                    + "legacy123456"
+                    + fields
+                    + "OLD-12\n"),
+            PREVIEW,
+            "");
+    assertThat(mixed.errors()).extracting("row").containsExactly(3, 4);
+
+    assertThat(mixed.errors().getFirst().message()).contains("12");
+    assertThat(mixed.rowCount()).isEqualTo(3);
+    var file = csv(header + "legacy123456" + fields + "\n");
+    var preview = imports.process(PROGRAMMES, "legacy.csv", file, PREVIEW, "");
+    assertThat(preview.errors()).isEmpty();
+    assertThat(lookup.findId(Programme.class, "LEGACY123456")).isEmpty();
+    assertThat(imports.process(PROGRAMMES, "legacy.csv", file, APPLY, preview.digest()).rowCount())
+        .isOne();
+    var saved = setup.programmeDetail(lookup.byCode(Programme.class, "LEGACY123456"));
+    assertThat(saved.code()).isEqualTo("LEGACY123456");
+    assertThat(saved.legacyProgrammeCode()).isNull();
+    var skip = imports.process(PROGRAMMES, "legacy.csv", file, PREVIEW, "", null, false, true);
+    assertThat(skip.skipped()).extracting("code").containsExactly("legacy123456");
+    var scoped = csv(header + "OLD123456789" + fields + "OLD123\n");
+    var scopedPreview = imports.process(PROGRAMMES, "scoped.csv", scoped, PREVIEW, "", owner);
+    assertThat(
+            imports
+                .process(PROGRAMMES, "scoped.csv", scoped, APPLY, scopedPreview.digest(), owner)
+                .rowCount())
+        .isOne();
+    assertThatThrownBy(
+            () ->
+                setup.createProgramme(
+                    new CreateProgramme(
+                        owner,
+                        saved.programmeTypeId(),
+                        saved.programmeLevelId(),
+                        "NEW123",
+                        "New",
+                        "Degree",
+                        6,
+                        8,
+                        "OLD")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("5");
+    var corrected =
+        setup.updateProgramme(
+            saved.id(),
+            new UpdateProgramme(
+                owner,
+                saved.programmeTypeId(),
+                saved.programmeLevelId(),
+                saved.code(),
+                "Revised",
+                "Degree",
+                6,
+                8,
+                null,
+                "Corrected programme name",
+                saved.version()));
+    assertThat(corrected.code()).isEqualTo(saved.code());
+    assertThatThrownBy(
+            () ->
+                setup.updateProgramme(
+                    saved.id(),
+                    new UpdateProgramme(
+                        owner,
+                        saved.programmeTypeId(),
+                        saved.programmeLevelId(),
+                        "CHANGE",
+                        "Revised",
+                        "Degree",
+                        6,
+                        8,
+                        "OLD-12",
+                        "Change programme code",
+                        corrected.version())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("5");
+    assertThat(
+            setup
+                .updateProgramme(
+                    saved.id(),
+                    new UpdateProgramme(
+                        owner,
+                        saved.programmeTypeId(),
+                        saved.programmeLevelId(),
+                        "BIO99",
+                        "Revised",
+                        "Degree",
+                        6,
+                        8,
+                        null,
+                        "Adopt a short code",
+                        corrected.version()))
+                .code())
+        .isEqualTo("BIO99");
   }
 
   @Test

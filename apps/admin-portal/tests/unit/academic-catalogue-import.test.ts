@@ -349,6 +349,10 @@ describe("Academic catalogue imports", () => {
       "BIO",
       "Biology",
       "Back to Programmes",
+      "legacyProgrammeCode",
+      "leave its cells blank",
+      "12 characters",
+      "5 characters",
     ])
       expect(w.text()).toContain(label);
     expect(w.text()).not.toContain("Expired");
@@ -376,6 +380,7 @@ describe("Academic catalogue imports", () => {
     const w = render();
     await flushPromises();
     expect(w.text()).toContain("ownerCode=BIO");
+    expect(w.text()).toContain("12 characters");
     expect(w.text()).toContain("BD");
     await file(w);
     await button(w, "Preview file").trigger("click");

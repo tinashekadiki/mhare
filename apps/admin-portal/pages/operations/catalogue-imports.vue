@@ -397,6 +397,11 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             </p>
             <template v-else>
               <p>
+                Imported programme codes can have up to 12 characters. Enter the original code in
+                <code>code</code>. Keep the <code>legacyProgrammeCode</code> column, but you can
+                leave its cells blank. New programmes entered manually have a limit of 5 characters.
+              </p>
+              <p>
                 Replace any example values in the template. Use the codes below for the programme
                 type and level.
               </p>

@@ -53,6 +53,7 @@ const referenceForm = reactive({
   sortOrder: 1,
   expectedVersion: 0,
 });
+const originalProgrammeCode = ref("");
 const programmeForm = reactive({
   id: null as string | null,
   status: "DRAFT" as ProgrammeSummary["status"],
@@ -212,6 +213,7 @@ onMounted(async () => {
 });
 
 function initialiseProgrammeForm() {
+  originalProgrammeCode.value = "";
   Object.assign(programmeForm, {
     id: null,
     status: "DRAFT",
@@ -279,6 +281,7 @@ async function startProgrammeCreation() {
 }
 
 function editProgramme(programme: ProgrammeSummary) {
+  originalProgrammeCode.value = programme.code;
   Object.assign(programmeForm, {
     id: programme.id,
     status: programme.status,
@@ -872,12 +875,19 @@ bindCompactAction(
             value-key="value"
             class="w-full"
         /></UFormField>
-        <UFormField label="Programme code" description="Up to 5 characters." required
+        <UFormField
+          label="Programme code"
+          :description="
+            originalProgrammeCode.length > 5
+              ? 'Keep the imported code or replace it with a code of up to 5 characters.'
+              : 'Up to 5 characters.'
+          "
+          required
           ><UInput
             v-model="programmeForm.code"
             class="w-full"
             placeholder="BSCIT"
-            maxlength="5"
+            :maxlength="originalProgrammeCode.length > 5 ? 12 : 5"
             :disabled="Boolean(programmeForm.id && programmeForm.status !== 'DRAFT')"
         /></UFormField>
         <UFormField label="Legacy programme code"

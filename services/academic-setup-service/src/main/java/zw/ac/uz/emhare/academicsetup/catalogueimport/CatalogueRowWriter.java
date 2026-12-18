@@ -172,7 +172,7 @@ class CatalogueRowWriter {
         UUID type = resolve(ProgrammeType.class, row, "typeCode", problems);
         UUID level = resolve(ProgrammeLevel.class, row, "levelCode", problems);
         if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
-        setup.createProgramme(
+        setup.importProgramme(
             checked(
                 new CreateProgramme(
                     withinScope(scopeId, owner, "ownerCode"),

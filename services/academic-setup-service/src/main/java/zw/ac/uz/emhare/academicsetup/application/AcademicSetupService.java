@@ -616,7 +616,22 @@ public class AcademicSetupService {
         programmeTypeRepository.saveAndFlush(programmeType));
   }
 
+  private static void requireNewProgrammeCode(String code) {
+    if (code.length() > 5) {
+      throw new IllegalArgumentException("New programme codes must be at most 5 characters.");
+    }
+  }
+
   public ProgrammeSummary createProgramme(CreateProgramme command) {
+    requireNewProgrammeCode(command.code());
+    return saveNewProgramme(command);
+  }
+
+  public ProgrammeSummary importProgramme(CreateProgramme command) {
+    return saveNewProgramme(command);
+  }
+
+  private ProgrammeSummary saveNewProgramme(CreateProgramme command) {
     requireUnique(
         !programmeRepository.existsByCodeIgnoreCase(command.code()),
         "Programme code already exists.");
@@ -649,6 +664,9 @@ public class AcademicSetupService {
           "Maximum programme duration cannot be shorter than minimum duration.");
     }
     Programme programme = requireProgramme(programmeId);
+    // Staff may retain a legacy identifier during corrections, but any replacement is a new code.
+    if (!programme.getCode().equalsIgnoreCase(command.code()))
+      requireNewProgrammeCode(command.code());
     AcademicUnit owner = requireLeafOwner(command.owningAcademicUnitId());
     ProgrammeType programmeType = requireProgrammeType(command.programmeTypeId());
     ProgrammeLevel programmeLevel = requireProgrammeLevel(command.programmeLevelId());

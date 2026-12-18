@@ -164,6 +164,18 @@ class AcademicSetupMigrationTest {
   }
 
   @Test
+  void databasePreservesTwelveCharacterProgrammeCodesWithoutALegacyMapping() throws SQLException {
+    var owner =
+        insertAcademicUnit(insertAcademicUnitType("LEGACY_FACULTY", 1, true), null, "LEGACY_OWNER");
+    var id = insertProgramme(owner);
+    String change =
+        "update programmes set code=?, legacy_programme_code=null, change_reason='Legacy programme migration', updated_at=now() where id=?";
+    execute(change, "LEGACY123456", id);
+    var invalid = assertThrows(SQLException.class, () -> execute(change, "LEGACY1234567", id));
+    assertEquals("23514", invalid.getSQLState());
+  }
+
+  @Test
   void databaseProtectsActiveProgrammeIdentityDuringCorrection() throws SQLException {
     UUID leafTypeId = insertAcademicUnitType("FACULTY_PROG", 1, true);
     UUID ownerId = insertAcademicUnit(leafTypeId, null, "FACULTY_A");

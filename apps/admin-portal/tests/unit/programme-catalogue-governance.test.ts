@@ -301,6 +301,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
       await render();
       await clickButton(wrapper, "New programme");
       await fillProgramme();
+      expect(field("Programme code").get("input").attributes("maxlength")).toBe("5");
       if (legacy) await setField(wrapper, "Legacy programme code", "OLD-BSC");
       await submit();
       expect(context.request).toHaveBeenCalledWith("/api/academic/programmes", {
@@ -328,6 +329,24 @@ describe("programme catalogue lifecycle and controlled references", () => {
       );
     },
   );
+  it("preserves the imported 12-character code when correcting a draft", async () => {
+    Object.assign(overview.value!.programmes[0]!, {
+      code: "LEGACY123456",
+      legacyProgrammeCode: null,
+    });
+    await render();
+    await clickButton(wrapper, "Edit");
+    expect(field("Programme code").get("input").attributes("maxlength")).toBe("12");
+    await setField(wrapper, "Programme name", "Revised Biology");
+    await setField(wrapper, "Change reason", "Corrected programme name");
+    await submit();
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/academic/programmes/programme",
+      expect.objectContaining({
+        body: expect.objectContaining({ code: "LEGACY123456", legacyProgrammeCode: null }),
+      }),
+    );
+  });
   it.each(["DRAFT", "ACTIVE"])(
     "edits %s programmes with appropriate identity locks and version evidence",
     async (status) => {
