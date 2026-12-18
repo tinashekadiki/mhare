@@ -1185,4 +1185,44 @@ class CatalogueDatabaseImportTest {
       SecurityContextHolder.clearContext();
     }
   }
+
+  @Test
+  void correctsOldTestImportsOnce() throws IOException {
+    String header = String.join(",", PROGRAMMES.template.columns()) + "\n";
+    String fields = ",Original,BIO,BSC,UG,Biology,1.5,3,";
+    for (String lines :
+        List.of(
+            "OLD1" + fields + "\nOLD2" + fields + "\nOLD3" + fields,
+            "SOLO" + fields,
+            "NEW1" + fields + "\nNEW2" + fields)) {
+      var file = csv(header + lines);
+      var preview = imports.process(PROGRAMMES, "file.csv", file, PREVIEW, "");
+      imports.process(PROGRAMMES, "file.csv", file, APPLY, preview.digest());
+    }
+    db.update(
+        "update revinfo set revtstmp=1000 where rev in (select rev from programmes_aud where code in ('OLD1','SOLO'))");
+    db.update(
+        "update revinfo set revtstmp=2000000000000 where rev in (select rev from programmes_aud where code='NEW1')");
+    db.update(
+        "update programmes set minimum_duration_periods=6,maximum_duration_periods=12 where code='OLD2'");
+    db.update(
+        "update programmes set deleted_at=now(), deleted_by_user_id=gen_random_uuid() where code='OLD3'");
+    var migration =
+        new org.springframework.core.io.ClassPathResource(
+                "db/events-test/V9_1__correct_programme_years.sql")
+            .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+    db.execute(migration);
+    db.execute(migration);
+    assertThat(
+            db.queryForList(
+                "select code from programmes where code in ('OLD1','OLD2','OLD3','SOLO','NEW1','NEW2') and minimum_duration_periods=6 and maximum_duration_periods=12 order by code",
+                String.class))
+        .containsExactly("OLD1", "OLD2");
+    assertThat(
+            db.queryForObject(
+                "select count(*) from programmes_aud where code='OLD1' and revtype=1 and minimum_duration_periods=6 and maximum_duration_periods=12",
+                Integer.class))
+        .isOne();
+    assertThat(setup.programmeAudit(lookup.byCode(Programme.class, "OLD1")).entries()).hasSize(2);
+  }
 }
