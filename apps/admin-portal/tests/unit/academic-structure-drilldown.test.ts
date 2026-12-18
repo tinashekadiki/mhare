@@ -114,7 +114,14 @@ describe("Academic Structure drill-down", () => {
     window.history.replaceState(null, "", "?status=deleted");
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
     vi.stubGlobal("useAcademicSetup", () => ({
-      overview: ref({ academicUnits: [unit("current", "Current Faculty", null)] }),
+      overview: ref({
+        academicUnits: [unit("current", "Current Faculty", null)],
+        academicUnitTypes: [
+          { id: "FACULTY", levelOrder: 1 },
+          { id: "DEPARTMENT", levelOrder: 2 },
+        ],
+      }),
+      loadOverview: vi.fn(),
       loading: ref(false),
       loadError: ref(""),
       ensureOverview: vi.fn(),
@@ -145,6 +152,18 @@ describe("Academic Structure drill-down", () => {
       expect(confirmAction).toHaveBeenCalledTimes(2);
       await actions[1]!.trigger("click");
       expect(wrapper.text()).toContain("Edit academic unit");
+      await wrapper.get('[data-record-id="child"]').findAll("button")[1]!.trigger("click");
+      const view = wrapper.vm as unknown as {
+        parentItems: object[];
+        saveAcademicUnit: () => Promise<void>;
+      };
+      expect(view.parentItems).toContainEqual({
+        label: "deleted · Deleted Faculty (deleted)",
+        value: "deleted",
+        disabled: true,
+      });
+      await view.saveAcademicUnit();
+      expect(context.request.mock.calls[1]?.[1].body).not.toHaveProperty("parentId");
     } finally {
       wrapper.unmount();
       window.history.replaceState(null, "", priorUrl);

@@ -117,13 +117,18 @@ const academicUnitGuidance = computed(() =>
 const selectedUnitType = computed(() =>
   unitTypes.value.find((unitType) => unitType.id === academicUnitForm.academicUnitTypeId),
 );
+const deletedParent = computed(() =>
+  academicUnitForm.deleted
+    ? deletedUnits.value.find((unit) => unit.id === academicUnitForm.parentId)
+    : undefined,
+);
 const parentItems = computed(() => {
   const requiredParentLevel = (selectedUnitType.value?.levelOrder ?? 1) - 1;
   const owners = new Set([
     ...programmes.value.map((item) => item.owningAcademicUnitId),
     ...modules.value.map((item) => item.owningAcademicUnitId),
   ]);
-  return academicUnits.value
+  const eligibleParents = academicUnits.value
     .filter((unit) => unit.status === "ACTIVE" && !owners.has(unit.id))
     .filter(
       (unit) =>
@@ -131,6 +136,12 @@ const parentItems = computed(() => {
         requiredParentLevel,
     )
     .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id }));
+  const previous = deletedParent.value;
+  if (!previous) return eligibleParents;
+  return [
+    { label: `${previous.code} · ${previous.name} (deleted)`, value: previous.id, disabled: true },
+    ...eligibleParents,
+  ];
 });
 const hierarchyRows = computed(() => buildHierarchyRows(academicUnits.value));
 const openedUnit = computed(() =>
@@ -357,7 +368,8 @@ async function saveAcademicUnit() {
         method: editing ? "PUT" : "POST",
         body: editing
           ? {
-              ...(academicUnitForm.parentId && { parentId: academicUnitForm.parentId }),
+              ...(academicUnitForm.parentId &&
+                !deletedParent.value && { parentId: academicUnitForm.parentId }),
               name: academicUnitForm.name,
               legacyFacultyCode: academicUnitForm.legacyFacultyCode || null,
               legacyDepartmentCode: academicUnitForm.legacyDepartmentCode || null,

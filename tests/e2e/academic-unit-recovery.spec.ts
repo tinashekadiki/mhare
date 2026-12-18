@@ -42,7 +42,7 @@ test("corrects a deleted department's parent, restores it and confirms permanent
     id: "biology",
     code: "BIO",
     name: "Biology",
-    parentId: "old",
+    parentId: "unused",
     academicUnitTypeId: "DEP",
     academicUnitTypeCode: "DEP",
   };
@@ -88,6 +88,9 @@ test("corrects a deleted department's parent, restores it and confirms permanent
   const row = page.getByRole("row").filter({ hasText: "Biology" });
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   const drawer = page.getByRole("region", { name: "Edit academic unit" });
+  await expect(drawer.getByRole("combobox", { name: /Parent unit/ })).toContainText(
+    "Unused faculty (deleted)",
+  );
   await drawer.getByRole("combobox", { name: /Parent unit/ }).click();
   await page.getByRole("option", { name: "SCI · Science" }).click();
   await drawer.getByRole("button", { name: "Save changes" }).click();
