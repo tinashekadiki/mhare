@@ -25,7 +25,7 @@ public interface ApplicationRepository
   List<Application> findTop200ByIntakeAcademicYearIdIsNullAndAdmissionCycleIsNull();
 
   @EntityGraph(attributePaths = {"applicationType"})
-  List<Application> findAllByApplicantIdInAndDeletedAtIsNullOrderByCreatedAtDesc(
+  List<Application> findAllByApplicantIdInAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(
       List<UUID> applicantIds);
 
   @EntityGraph(attributePaths = {"applicationType"})

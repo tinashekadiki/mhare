@@ -99,8 +99,10 @@ class AdmissionsWorkflowTasksPostgresqlTest {
 
   @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
-    var usage = new zw.ac.uz.emhare.admissions.api.controller.AcademicUnitUsageController(usageDatabase);
-    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+    var usage =
+        new zw.ac.uz.emhare.admissions.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID()))
+        .isFalse();
   }
 
   @Test
@@ -668,6 +670,123 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .contentType("application/json")
                 .content(payload))
         .andExpect(status().isConflict());
+  }
+
+  @Test
+  void registerColumnsFilterAndOrderScopedRowsBeforePaging() throws Exception {
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
+    var references =
+        java.util.stream.IntStream.range(0, 4)
+            .mapToObj(index -> academicReview(unit).getApplication().getApplicationNumber())
+            .sorted()
+            .toList();
+    academicReview(UUID.randomUUID());
+    application(true);
+    entityManager.flush();
+    for (String endpoint : List.of("work-items", "workflow-tasks")) {
+      for (int index = 0; index < 2; index++) {
+        http.perform(
+                get("/api/admissions/" + endpoint)
+                    .with(staffJwt())
+                    .param("page", String.valueOf(index))
+                    .param("size", "2")
+                    .param("filter.applicantName", "TASK applicant")
+                    .param("filter.stage", "Academic review")
+                    .param("filter.programmeName", "task prog")
+                    .param("filter.applicationNumber", "task")
+                    .param("sort", "applicationNumber")
+                    .param("direction", "desc"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(4))
+            .andExpect(
+                jsonPath("$.content[0].applicationNumber").value(references.get(3 - index * 2)));
+      }
+      http.perform(
+              get("/api/admissions/" + endpoint)
+                  .with(staffJwt())
+                  .param("filter.applicationNumber", references.getFirst()))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1));
+    }
+    for (String sort :
+        List.of(
+            "applicantName",
+            "programmeName",
+            "stage",
+            "paymentState",
+            "points",
+            "lastActivityAt",
+            "intakeCode")) {
+      http.perform(
+              get("/api/admissions/work-items")
+                  .with(staffJwt())
+                  .param("sort", sort)
+                  .param("filter.intakeCode", "application")
+                  .param("filter.paymentState", "not required")
+                  .param(
+                      "filter.lastActivityAt", Integer.toString(java.time.Year.now().getValue())))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(4));
+    }
+    http.perform(get("/api/admissions/work-items").with(staffJwt()).param("filter.points", "99"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+    for (String sort :
+        List.of(
+            "applicantNumber",
+            "primaryEmail",
+            "applicantCategoryCode",
+            "latestApplicationNumber",
+            "profileCompletenessPercentage",
+            "updatedAt")) {
+      http.perform(
+              get("/api/admissions/applicants")
+                  .with(staffJwt())
+                  .param("sort", sort)
+                  .param("search", "task")
+                  .param("category", "local")
+                  .param("applicationStatus", "SUBMITTED")
+                  .param("filter.primaryEmail", "@example")
+                  .param("filter.applicantNumber", "task applicant")
+                  .param("filter.applicantCategoryCode", "local")
+                  .param("filter.profileCompletenessPercentage", "30%")
+                  .param("filter.latestApplicationNumber", "task26")
+                  .param("filter.updatedAt", Integer.toString(java.time.Year.now().getValue())))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1));
+    }
+    http.perform(
+            get("/api/admissions/applicants")
+                .with(staffJwt())
+                .param("page", "1")
+                .param("size", "2")
+                .param("filter.latestApplicationNumber", "under academic review")
+                .param("sort", "latestApplicationNumber")
+                .param("direction", "desc"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(5))
+        .andExpect(jsonPath("$.content.length()").value(2));
+    http.perform(
+            get("/api/admissions/applicants")
+                .with(staffJwt())
+                .param("search", "Task")
+                .param("filter.primaryEmail", "%"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+    http.perform(
+            get("/api/admissions/applicants")
+                .with(staffJwt())
+                .param("filter.applicantNumber", "x".repeat(201)))
+        .andExpect(status().isBadRequest());
+    http.perform(get("/api/admissions/workflow-tasks").with(staffJwt()).param("sort", "points"))
+        .andExpect(status().isBadRequest());
+    for (String endpoint : List.of("applicants", "work-items", "workflow-tasks")) {
+      for (String parameter : List.of("sort", "direction", "filter.unknown")) {
+        http.perform(
+                get("/api/admissions/" + endpoint).with(staffJwt()).param(parameter, "unknown"))
+            .andExpect(status().isBadRequest());
+      }
+    }
   }
 
   @Test

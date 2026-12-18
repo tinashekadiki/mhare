@@ -410,3 +410,66 @@ describe("applicant register correction duties", () => {
     wrapper.unmount();
   });
 });
+
+it("combines applicant header filters and ordering with register criteria", async () => {
+  const request = vi.fn().mockResolvedValue({ content: [], totalElements: 44 });
+  vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
+  const wrapper = mountApplicantRegisterPage(
+    (await import("../../pages/operations/applicants.vue")).default,
+  );
+  const vm = wrapper.vm as unknown as {
+    page: number;
+    categoryFilter: string;
+    statusFilter: string;
+    search: string;
+    loadApplicants: () => Promise<void>;
+    registerPage: { totalElements: number };
+    loadError: string;
+  };
+  await flushPromises();
+  vm.page = 2;
+  await flushPromises();
+  const table = wrapper.getComponent({ name: "EmharePaginatedTable" });
+  table.vm.$emit("update:columnsQuery", {
+    filters: [{ key: "primaryEmail", value: "example.org" }],
+    sort: [{ key: "applicantNumber", direction: "asc" }],
+  });
+  table.vm.$emit("update:page", 1);
+  await flushPromises();
+  expect(request).toHaveBeenLastCalledWith("/api/admissions/applicants", {
+    query: expect.objectContaining({
+      page: 0,
+      size: 25,
+      sort: "applicantNumber",
+      direction: "asc",
+      "filter.primaryEmail": "example.org",
+    }),
+  });
+  vm.categoryFilter = "LOCAL";
+  vm.statusFilter = "SUBMITTED";
+  await flushPromises();
+  expect(request.mock.calls.at(-1)![1].query).toMatchObject({
+    category: "LOCAL",
+    applicationStatus: "SUBMITTED",
+    "filter.primaryEmail": "example.org",
+  });
+  request.mockRejectedValueOnce(new Error("stale"));
+  await Promise.all([vm.loadApplicants(), vm.loadApplicants()]);
+  expect(vm.loadError).toBe("");
+  request.mockResolvedValueOnce({ content: [], totalElements: 1 });
+  await Promise.all([vm.loadApplicants(), vm.loadApplicants()]);
+  expect(vm.registerPage.totalElements).toBe(44);
+  vi.useFakeTimers();
+  try {
+    for (const initialPage of [2, 1]) {
+      vm.page = initialPage;
+      vm.search = "search " + initialPage;
+      await vi.advanceTimersByTimeAsync(360);
+      expect(request.mock.calls.at(-1)![1].query).toMatchObject({ search: vm.search, page: 0 });
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  wrapper.unmount();
+});

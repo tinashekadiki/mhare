@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
-import { tableRecords, columnSize } from "../../utils/table-records";
+import {
+  tableRecords,
+  columnSize,
+  nextColumnSort,
+  nextColumnFilters,
+  type ColumnQuery,
+} from "../../utils/table-records";
 import type { EmhareDataTableFilter, EmhareDataTableSort } from "../../types/emhare-ui";
 import { FlexRender } from "@tanstack/vue-table";
 defineOptions({ inheritAttrs: false });
@@ -13,6 +19,7 @@ const props = withDefaults(
     initialPageSize?: number;
     pageSizeOptions?: number[];
     manualPagination?: boolean;
+    serverColumns?: boolean;
     page?: number;
     pageSize?: number;
     totalRecords?: number;
@@ -32,6 +39,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  "update:columnsQuery": [query: ColumnQuery];
   "update:page": [page: number];
   "update:pageSize": [pageSize: number];
 }>();
@@ -90,15 +98,18 @@ const filtered = computed(() =>
     ? props.data
     : tableRecords(props.data, { filters: filters.value, sort: sort.value }),
 );
-function setFilter(key: string, value: string) {
-  filters.value = filters.value.filter((item) => item.key !== key);
-  if (value) filters.value.push({ key, value });
+function columnsChanged() {
+  if (props.serverColumns)
+    emit("update:columnsQuery", { filters: filters.value, sort: sort.value });
   currentPage.value = 1;
 }
+function setFilter(key: string, value: string) {
+  filters.value = nextColumnFilters({ filters: filters.value }, key, value);
+  columnsChanged();
+}
 function sortBy(key: string) {
-  const current = sort.value.find((item) => item.key === key);
-  sort.value = current?.direction === "desc" ? [] : [{ key, direction: current ? "desc" : "asc" }];
-  currentPage.value = 1;
+  sort.value = nextColumnSort({ sort: sort.value }, key);
+  columnsChanged();
 }
 const totalRecordCount = computed(() =>
   props.manualPagination ? props.totalRecords : filtered.value.length,
@@ -132,8 +143,8 @@ watch(
       <template v-for="column in headers" #[`${column.id??column.accessorKey}-header`]>
         <EmhareColumnHeader
           :label="column.header"
-          :sortable="!manualPagination && column.enableSorting !== false"
-          :filterable="!manualPagination && column.enableColumnFilter !== false"
+          :sortable="(!manualPagination || serverColumns) && column.enableSorting !== false"
+          :filterable="(!manualPagination || serverColumns) && column.enableColumnFilter !== false"
           :width="widths[column.accessorKey]"
           :direction="sort.find((item) => item.key === column.accessorKey)?.direction"
           :filter="String(filters.find((item) => item.key === column.accessorKey)?.value ?? '')"

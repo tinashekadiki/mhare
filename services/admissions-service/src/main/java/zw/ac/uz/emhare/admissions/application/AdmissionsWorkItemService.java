@@ -87,6 +87,33 @@ public class AdmissionsWorkItemService {
       int page,
       int size,
       CoreCurrentUserProfile profile) {
+    return list(
+        search,
+        stage,
+        academicYearId,
+        intakeId,
+        applicationTypeId,
+        programmeId,
+        outcome,
+        page,
+        size,
+        profile,
+        java.util.Map.of());
+  }
+
+  @Transactional
+  public WorkItemPage list(
+      String search,
+      String stage,
+      UUID academicYearId,
+      UUID intakeId,
+      UUID applicationTypeId,
+      UUID programmeId,
+      String outcome,
+      int page,
+      int size,
+      CoreCurrentUserProfile profile,
+      java.util.Map<String, String> columns) {
     int safePage = Math.max(0, page);
     int safeSize = Math.min(100, Math.max(1, size));
     Specification<Application> specification =
@@ -102,27 +129,41 @@ public class AdmissionsWorkItemService {
             .and(outcome(outcome))
             .and(stage(stage))
             .and(scope(profile));
-    var result =
-        applicationRepository.findAll(
-            specification,
-            PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "updatedAt")));
-    return new WorkItemPage(
-        result.stream().map(this::row).toList(),
-        safePage,
-        safeSize,
-        result.getTotalElements(),
-        result.getTotalPages());
+    return registerPage(
+        specification, safePage, safeSize, AdmissionsRegisterColumns.cases(columns, false));
   }
 
   @Transactional
   public WorkItemPage listMyTasks(
       String search, int page, int size, CoreCurrentUserProfile profile) {
+    return listMyTasks(search, page, size, profile, java.util.Map.of());
+  }
+
+  @Transactional
+  public WorkItemPage listMyTasks(
+      String search,
+      int page,
+      int size,
+      CoreCurrentUserProfile profile,
+      java.util.Map<String, String> columns) {
     int safePage = Math.max(0, page);
     int safeSize = Math.min(100, Math.max(1, size));
+    return registerPage(
+        AdmissionsWorkflowTaskScope.forProfile(profile).and(search(search)),
+        safePage,
+        safeSize,
+        AdmissionsRegisterColumns.cases(columns, true));
+  }
+
+  private WorkItemPage registerPage(
+      Specification<Application> scope,
+      int safePage,
+      int safeSize,
+      AdmissionsRegisterColumns<Application> columns) {
+    var ordering = columns.defaultUnlessOrdered(Sort.by(Sort.Direction.DESC, "updatedAt", "id"));
     var result =
         applicationRepository.findAll(
-            AdmissionsWorkflowTaskScope.forProfile(profile).and(search(search)),
-            PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "updatedAt", "id")));
+            scope.and(columns), PageRequest.of(safePage, safeSize, ordering));
     return new WorkItemPage(
         result.stream().map(this::row).toList(),
         safePage,

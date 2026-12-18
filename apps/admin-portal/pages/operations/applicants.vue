@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import type { TableColumn } from "@nuxt/ui";
 import type {
@@ -32,6 +33,8 @@ const categoryFilter = ref("ALL");
 const statusFilter = ref("ALL");
 const page = ref(1);
 const pageSize = ref(25);
+const columnsQuery = ref<ColumnQuery>({});
+let requestSequence = 0;
 let searchDebounceHandle: ReturnType<typeof setTimeout> | null = null;
 
 const drawerOpen = ref(false);
@@ -133,36 +136,44 @@ const saveDisabled = computed(
 );
 
 onMounted(loadApplicants);
-watch([categoryFilter, statusFilter, pageSize], () => {
-  page.value = 1;
-  loadApplicants();
-});
-watch(page, loadApplicants);
+watch(
+  [categoryFilter, statusFilter, pageSize],
+  () => {
+    page.value = 1;
+  },
+  { flush: "sync" },
+);
+watch([categoryFilter, statusFilter, pageSize, columnsQuery, page], loadApplicants);
 watch(search, () => {
   if (searchDebounceHandle) clearTimeout(searchDebounceHandle);
   searchDebounceHandle = setTimeout(() => {
-    page.value = 1;
-    loadApplicants();
+    if (page.value === 1) void loadApplicants();
+    else page.value = 1;
   }, 350);
 });
 
 async function loadApplicants() {
+  const requestId = ++requestSequence;
   loading.value = true;
   loadError.value = "";
   try {
-    registerPage.value = await api.request<ApplicantRegisterPage>("/api/admissions/applicants", {
+    const result = await api.request<ApplicantRegisterPage>("/api/admissions/applicants", {
       query: {
         search: search.value.trim() || undefined,
         category: categoryFilter.value === "ALL" ? undefined : categoryFilter.value,
         applicationStatus: statusFilter.value === "ALL" ? undefined : statusFilter.value,
         page: page.value - 1,
         size: pageSize.value,
+        ...columnParameters(columnsQuery.value),
       },
     });
+    if (requestId === requestSequence) registerPage.value = result;
   } catch (error) {
+    if (requestId !== requestSequence) return;
+    registerPage.value = null;
     loadError.value = api.errorMessage(error, "The applicant register could not be loaded.");
   } finally {
-    loading.value = false;
+    if (requestId === requestSequence) loading.value = false;
   }
 }
 
@@ -437,6 +448,8 @@ onMounted(async () => {
             :columns="columns"
             :loading="loading"
             manual-pagination
+            server-columns
+            @update:columns-query="columnsQuery = $event"
             :page="page"
             :page-size="pageSize"
             :total-records="registerPage?.totalElements ?? 0"

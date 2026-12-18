@@ -174,11 +174,11 @@ for (const role of ["academic", "admissions"] as const) {
     await expect(page.getByRole("heading", { name: "Core Identity", exact: true })).toBeVisible();
     const response = await actualQueue;
     expect(response.ok()).toBeTruthy();
-    expect((await response.json()).size).toBe(10);
+    expect((await response.json()).size).toBe(25);
     const panel = page.getByTestId("admissions-workflow-tasks");
     await expect(panel).toBeVisible();
     expect(administrativeReads).toEqual([]);
-    const tasks = Array.from({ length: 12 }, (_, index) => ({
+    const tasks = Array.from({ length: 27 }, (_, index) => ({
       applicationId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
       applicationNumber: `TASK-${String(index + 1).padStart(3, "0")}`,
       applicantName: `Task Applicant ${index + 1}`,
@@ -209,10 +209,10 @@ for (const role of ["academic", "admissions"] as const) {
       "href",
       `/operations/admissions/${tasks[0]!.applicationId}`,
     );
-    await expect(panel.getByRole("link", { name: /^TASK-/ })).toHaveCount(10);
+    await expect(panel.getByRole("link", { name: /^TASK-/ })).toHaveCount(25);
     await panel.locator('[data-slot="next"]').click();
     await expect(panel.getByRole("link", { name: /^TASK-/ })).toHaveCount(2);
-    await expect(panel.getByRole("link", { name: "TASK-011", exact: true })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "TASK-026", exact: true })).toBeVisible();
     await panel.getByPlaceholder("Search", { exact: true }).fill("TASK-002");
     await expect(panel.getByRole("link", { name: /^TASK-/ })).toHaveCount(1);
     await expect(panel.getByText(/Page 1 of 1/)).toBeVisible();

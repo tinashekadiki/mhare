@@ -2,6 +2,8 @@
 import type { AdmissionsWorkItemPage } from "../../../types/admissions";
 import type { EmhareDataTableColumn, EmhareDataTableState } from "../../../types/emhare-ui";
 
+import { columnParameters } from "../../../utils/table-records";
+
 const api = useEmhareApi();
 const tableState = ref<EmhareDataTableState>({ page: 1, pageSize: 25, search: "" });
 const rows = ref<Record<string, unknown>[]>([]);
@@ -10,10 +12,10 @@ const loading = ref(false);
 const error = ref("");
 let requestSequence = 0;
 const columns: EmhareDataTableColumn[] = [
-  { key: "applicationNumber", label: "Application" },
-  { key: "applicantName", label: "Applicant" },
-  { key: "programmeName", label: "Programme" },
-  { key: "stage", label: "Current step" },
+  { sortable: true, key: "applicationNumber", label: "Application" },
+  { sortable: true, key: "applicantName", label: "Applicant" },
+  { sortable: true, key: "programmeName", label: "Programme" },
+  { sortable: true, key: "stage", label: "Current step" },
 ];
 
 async function loadTasks() {
@@ -26,6 +28,7 @@ async function loadTasks() {
     page: String(tableState.value.page - 1),
     size: String(tableState.value.pageSize),
     search: tableState.value.search ?? "",
+    ...columnParameters(tableState.value),
   });
   try {
     const result = await api.request<AdmissionsWorkItemPage>(
@@ -44,11 +47,13 @@ async function loadTasks() {
 
 function updateTableState(next: EmhareDataTableState) {
   const filtersChanged =
-    next.search !== tableState.value.search || next.pageSize !== tableState.value.pageSize;
+    JSON.stringify(columnParameters(next)) !== JSON.stringify(columnParameters(tableState.value)) ||
+    next.search !== tableState.value.search ||
+    next.pageSize !== tableState.value.pageSize;
   tableState.value = { ...next, page: filtersChanged ? 1 : next.page };
 }
 
-watch(() => [tableState.value.page, tableState.value.pageSize, tableState.value.search], loadTasks);
+watch(tableState, loadTasks);
 onMounted(loadTasks);
 onBeforeUnmount(() => {
   requestSequence++;

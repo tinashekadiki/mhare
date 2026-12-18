@@ -129,4 +129,22 @@ describe("Admissions tasks in Identity", () => {
       "Admissions tasks could not be loaded.",
     );
   });
+  it("carries column filters and ordering through server paging", async () => {
+    const wrapper = await render();
+    const table = wrapper.getComponent(RegisterTable);
+    await clickButton(wrapper, "Next page");
+    table.vm.$emit("update:state", {
+      ...table.props("state"),
+      filters: [{ key: "programmeName", value: "A & B" }],
+      sort: [{ key: "stage", direction: "desc" }],
+    });
+    await flushPromises();
+    expect(context.request).toHaveBeenLastCalledWith(
+      "/api/admissions/workflow-tasks?page=0&size=25&search=&sort=stage&direction=desc&filter.programmeName=A+%26+B",
+    );
+    await clickButton(wrapper, "Next page");
+    expect(context.request).toHaveBeenLastCalledWith(
+      "/api/admissions/workflow-tasks?page=1&size=25&search=&sort=stage&direction=desc&filter.programmeName=A+%26+B",
+    );
+  });
 });

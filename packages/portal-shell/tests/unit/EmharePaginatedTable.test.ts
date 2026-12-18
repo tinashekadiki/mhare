@@ -127,3 +127,21 @@ it("filters and sorts before paging, restores source order and supports resizing
   await table.setProps({ manualPagination: true, totalRecords: 30 });
   expect(table.find('[aria-label="Sort by Unit"]').exists()).toBe(false);
 });
+
+it("emits column queries without filtering just the server page", async () => {
+  const table = render({
+    columns: [{ accessorKey: "name", header: "Name" }],
+    manualPagination: true,
+    serverColumns: true,
+    page: 2,
+    totalRecords: 52,
+  });
+  await table.get('[aria-label="Sort by Name"]').trigger("click");
+  await table.get('[aria-label="Filter Name"]').trigger("click");
+  await table.get("input").setValue("other page");
+  expect(table.emitted("update:columnsQuery")?.at(-1)).toEqual([
+    { filters: [{ key: "name", value: "other page" }], sort: [{ key: "name", direction: "asc" }] },
+  ]);
+  expect(table.emitted("update:page")?.at(-1)).toEqual([1]);
+  expect(table.get("[data-first]").text()).toBe("First programme");
+});

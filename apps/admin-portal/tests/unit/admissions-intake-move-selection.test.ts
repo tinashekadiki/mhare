@@ -34,7 +34,7 @@ it.each([true, false])(
       stage: "VERIFICATION",
       outcome: "SUBMITTED",
       paymentState: "PAID",
-      blockers: [],
+      blockers: applicationNumber === "A1" ? ["Payment required"] : [],
       lastActivityAt: "2027-02-01T00:00:00Z",
     }));
     const data = (content: typeof cases) => ({
@@ -66,3 +66,61 @@ it.each([true, false])(
     }
   },
 );
+
+it("combines headers with academic context, pages and ignores superseded responses", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
+  vi.stubGlobal("useAcademicPeriodContext", () => ({
+    ensureAcademicPeriods: vi.fn(),
+    selectedAcademicPeriodId: ref(null),
+    selectedAcademicYearId: ref("year"),
+  }));
+  const data = { content: [], totalElements: 51, totalPages: 3 };
+  api.request.mockResolvedValue(data);
+  const wrapper = mount(WorkList, { global: { stubs: operationalStubs } });
+  try {
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { page: number; load: () => Promise<void>; total: number };
+    vm.page = 1;
+    await vm.load();
+    await wrapper.get('[aria-label="Filter Programme"]').trigger("click");
+    await wrapper.get('input[aria-label="Filter Programme"]').setValue("M & E");
+    await flushPromises();
+    expect(vm.page).toBe(0);
+    let finish!: (value: unknown) => void;
+    api.request.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await wrapper.get('[aria-label="Sort by Points"]').trigger("click");
+    await wrapper.get('[aria-label="Sort by Points"]').trigger("click");
+    await flushPromises();
+    finish({ ...data, totalElements: 1 });
+    await flushPromises();
+    expect(vm.total).toBe(51);
+    vm.page = 1;
+    await vm.load();
+    const query = new URL(api.request.mock.calls.at(-1)![0], "https://example.test").searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({
+      sort: "points",
+      direction: "desc",
+      "filter.programmeName": "M & E",
+      page: "1",
+      academicYearId: "year",
+      stage: "VERIFICATION",
+    });
+    await wrapper.get('[aria-label="Resize Points"]').trigger("keydown.right");
+    expect(wrapper.get('[aria-label="Resize Points"]').attributes("aria-valuenow")).toBe("176");
+    api.request.mockRejectedValueOnce(new Error("stale"));
+    await Promise.all([vm.load(), vm.load()]);
+    expect(vm.total).toBe(51);
+    api.request.mockRejectedValueOnce(new Error("failed"));
+    await vm.load();
+    expect(vm.total).toBe(0);
+  } finally {
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});

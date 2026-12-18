@@ -64,7 +64,8 @@ public class AdmissionsRollingWorkflowController {
       @RequestParam(value = "programmeId", required = false) UUID programmeId,
       @RequestParam(value = "outcome", required = false) String outcome,
       @RequestParam(value = "page", defaultValue = "0") int page,
-      @RequestParam(value = "size", defaultValue = "25") int size) {
+      @RequestParam(value = "size", defaultValue = "25") int size,
+      @RequestParam java.util.Map<String, String> columns) {
     var profile = coreIdentityClient.syncCurrentUser(authentication);
     if (academicYearId != null && profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")) {
       try {
@@ -83,7 +84,8 @@ public class AdmissionsRollingWorkflowController {
         outcome,
         page,
         size,
-        profile);
+        profile,
+        columns);
   }
 
   @PreAuthorize(
@@ -115,9 +117,10 @@ public class AdmissionsRollingWorkflowController {
       Authentication authentication,
       @RequestParam(value = "search", required = false) String search,
       @RequestParam(value = "page", defaultValue = "0") int page,
-      @RequestParam(value = "size", defaultValue = "10") int size) {
+      @RequestParam(value = "size", defaultValue = "25") int size,
+      @RequestParam java.util.Map<String, String> columns) {
     return workItemService.listMyTasks(
-        search, page, size, coreIdentityClient.syncCurrentUser(authentication));
+        search, page, size, coreIdentityClient.syncCurrentUser(authentication), columns);
   }
 
   @PreAuthorize(

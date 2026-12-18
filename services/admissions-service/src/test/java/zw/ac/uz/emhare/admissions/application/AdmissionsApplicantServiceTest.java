@@ -22,7 +22,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.domain.model.Applicant;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
@@ -53,17 +52,16 @@ class AdmissionsApplicantServiceTest {
   @Test
   void listApplicants_shouldReturnDistinctProfileRowsWithServerPagination() {
     Applicant applicant = applicant();
-    when(applicantRepository.findRegisterPage(
-            org.mockito.ArgumentMatchers.eq("nyasha"),
-            org.mockito.ArgumentMatchers.eq("LOCAL"),
-            org.mockito.ArgumentMatchers.eq(ApplicationStatus.SUBMITTED),
-            any(Pageable.class)))
+    when(applicantRepository.findAll(
+            any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of(applicant)));
-    when(applicationRepository.findAllByApplicantIdInAndDeletedAtIsNullOrderByCreatedAtDesc(
+    when(applicationRepository.findAllByApplicantIdInAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(
             List.of(applicant.getId())))
         .thenReturn(List.of());
 
-    var page = admissionsApplicantService.listApplicants(" nyasha ", "local", "submitted", 0, 25);
+    var page =
+        admissionsApplicantService.listApplicants(
+            " nyasha ", "local", "submitted", 0, 25, java.util.Map.of());
 
     assertEquals(1, page.totalElements());
     assertEquals("APP-0001", page.content().getFirst().applicantNumber());
@@ -118,7 +116,9 @@ class AdmissionsApplicantServiceTest {
     IllegalArgumentException exception =
         assertThrows(
             IllegalArgumentException.class,
-            () -> admissionsApplicantService.listApplicants("", null, "UNKNOWN", 0, 10));
+            () ->
+                admissionsApplicantService.listApplicants(
+                    "", null, "UNKNOWN", 0, 10, java.util.Map.of()));
 
     assertEquals("Unsupported application status: UNKNOWN", exception.getMessage());
   }

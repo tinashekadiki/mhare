@@ -47,3 +47,29 @@ export function columnSize(width?: number) {
     overflowWrap: "anywhere",
   } as const;
 }
+
+export type ColumnQuery = Pick<EmhareDataTableState, "filters" | "sort">;
+export function columnParameters(state: ColumnQuery) {
+  const order = state.sort?.[0];
+  const params: Record<string, string> = {};
+  if (order) {
+    params.sort = order.key;
+    params.direction = order.direction;
+  }
+  for (const filter of state.filters ?? []) {
+    params["filter." + filter.key] = String(filter.value).trim();
+  }
+  return params;
+}
+export function nextColumnSort(
+  state: ColumnQuery,
+  key: string,
+): NonNullable<EmhareDataTableState["sort"]> {
+  const current = state.sort?.find((item) => item.key === key);
+  return current?.direction === "desc" ? [] : [{ key, direction: current ? "desc" : "asc" }];
+}
+export function nextColumnFilters(state: ColumnQuery, key: string, value: string) {
+  const filters = (state.filters ?? []).filter((item) => item.key !== key);
+  if (value) filters.push({ key, value });
+  return filters;
+}

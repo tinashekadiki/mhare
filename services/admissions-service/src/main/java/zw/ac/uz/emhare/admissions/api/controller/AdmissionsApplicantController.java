@@ -55,9 +55,10 @@ public class AdmissionsApplicantController {
       @RequestParam(name = "category", required = false) @Size(max = 30) String category,
       @RequestParam(name = "applicationStatus", required = false) @Size(max = 30) String applicationStatus,
       @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
-      @RequestParam(name = "size", defaultValue = "10") @Min(1) @Max(100) int size) {
+      @RequestParam(name = "size", defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam java.util.Map<String, String> columns) {
     return admissionsApplicantService.listApplicants(
-        search, category, applicationStatus, page, size);
+        search, category, applicationStatus, page, size, columns);
   }
 
   @PreAuthorize(

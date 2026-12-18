@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import EmhareColumnHeader from "@emhare/portal-shell/components/tables/EmhareColumnHeader.vue";
+import {
+  columnParameters,
+  columnSize,
+  nextColumnFilters,
+  nextColumnSort,
+  type ColumnQuery,
+} from "@emhare/portal-shell/utils/table-records";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type {
   AdmissionsWorkItemPage,
@@ -16,6 +24,28 @@ const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
   rows.value.filter((item) => selectedForMove.value.includes(item.applicationId)),
 );
+const headers = [
+  { key: "applicantName", label: "Applicant" },
+  { key: "applicationNumber", label: "Application" },
+  { key: "intakeCode", label: "Intake / type" },
+  { key: "programmeName", label: "Programme" },
+  { key: "points", label: "Points" },
+  { key: "paymentState", label: "Payment" },
+  { key: "stage", label: "Stage" },
+  { key: "lastActivityAt", label: "Updated" },
+];
+const columnsQuery = ref<ColumnQuery>({ filters: [], sort: [] });
+const widths = ref<Record<string, number | undefined>>({});
+let requestSequence = 0;
+function setColumnFilter(key: string, value: string) {
+  columnsQuery.value = {
+    ...columnsQuery.value,
+    filters: nextColumnFilters(columnsQuery.value, key, value),
+  };
+}
+function sortBy(key: string) {
+  columnsQuery.value = { ...columnsQuery.value, sort: nextColumnSort(columnsQuery.value, key) };
+}
 const page = ref(0);
 const size = ref(25);
 const total = ref(0);
@@ -64,7 +94,7 @@ onMounted(async () => {
   await academicPeriodContext.ensureAcademicPeriods();
   await load();
 });
-watch([stage, outcome, size], () => {
+watch([stage, outcome, size, columnsQuery], () => {
   page.value = 0;
   void load();
 });
@@ -82,10 +112,15 @@ watch(search, () => {
 });
 
 async function load() {
+  const requestId = ++requestSequence;
   loading.value = true;
   errorMessage.value = "";
   try {
-    const query = new URLSearchParams({ page: String(page.value), size: String(size.value) });
+    const query = new URLSearchParams({
+      page: String(page.value),
+      size: String(size.value),
+      ...columnParameters(columnsQuery.value),
+    });
     if (search.value.trim()) query.set("search", search.value.trim());
     if (stage.value !== "ALL") query.set("stage", stage.value);
     if (outcome.value) query.set("outcome", outcome.value);
@@ -95,6 +130,7 @@ async function load() {
     const response = await api.request<AdmissionsWorkItemPage>(
       `/api/admissions/work-items?${query}`,
     );
+    if (requestId !== requestSequence) return;
     rows.value = response.content;
     selectedForMove.value = selectedForMove.value.filter((id) =>
       response.content.some((item) => item.applicationId === id),
@@ -102,9 +138,13 @@ async function load() {
     total.value = response.totalElements;
     totalPages.value = response.totalPages;
   } catch (error) {
+    if (requestId !== requestSequence) return;
+    rows.value = [];
+    selectedForMove.value = [];
+    total.value = totalPages.value = 0;
     errorMessage.value = api.errorMessage(error, "Admissions work items could not be loaded.");
   } finally {
-    loading.value = false;
+    if (requestId === requestSequence) loading.value = false;
   }
 }
 
@@ -229,14 +269,31 @@ function tone(value: string) {
                 >
                   Select
                 </th>
-                <th class="px-3 py-2">Applicant</th>
-                <th class="px-3 py-2">Application</th>
-                <th class="px-3 py-2">Intake / type</th>
-                <th class="px-3 py-2">Programme</th>
-                <th class="px-3 py-2">Points</th>
-                <th class="px-3 py-2">Payment</th>
-                <th class="px-3 py-2">Stage</th>
-                <th class="px-3 py-2">Updated</th>
+                <th
+                  v-for="column in headers"
+                  :key="column.key"
+                  class="px-3 py-2"
+                  scope="col"
+                  :style="columnSize(widths[column.key])"
+                >
+                  <EmhareColumnHeader
+                    :label="column.label"
+                    sortable
+                    filterable
+                    :direction="
+                      columnsQuery.sort?.find((item) => item.key === column.key)?.direction
+                    "
+                    :filter="
+                      String(
+                        columnsQuery.filters?.find((item) => item.key === column.key)?.value ?? '',
+                      )
+                    "
+                    :width="widths[column.key]"
+                    @sort="sortBy(column.key)"
+                    @filter="setColumnFilter(column.key, $event)"
+                    @resize="widths[column.key] = $event"
+                  />
+                </th>
                 <th class="px-3 py-2"><span class="sr-only">Open</span></th>
               </tr>
             </thead>
@@ -250,11 +307,11 @@ function tone(value: string) {
                     :aria-label="'Select ' + row.applicationNumber + ' for intake move'"
                   />
                 </td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.applicantName)" class="px-3 py-2">
                   <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
                   <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>
                 </td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.applicationNumber)" class="px-3 py-2">
                   <p class="font-mono text-highlighted">
                     <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
                       {{ row.applicationNumber }}
@@ -262,28 +319,33 @@ function tone(value: string) {
                   </p>
                   <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
                 </td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.intakeCode)" class="px-3 py-2">
                   <p>{{ row.intakeCode }}</p>
                   <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
                 </td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.programmeName)" class="px-3 py-2">
                   <p>{{ row.programmeCode ?? "—" }}</p>
-                  <p class="max-w-56 truncate text-xs text-muted">{{ row.programmeName }}</p>
+                  <p class="text-xs text-muted">{{ row.programmeName }}</p>
                 </td>
-                <td class="px-3 py-2 tabular-nums">{{ row.points ?? "—" }}</td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.points)" class="px-3 py-2 tabular-nums">
+                  {{ row.points ?? "—" }}
+                </td>
+                <td :style="columnSize(widths.paymentState)" class="px-3 py-2">
                   <EmhareStatusPill
                     :label="format(row.paymentState)"
                     :tone="tone(row.paymentState)"
                   />
                 </td>
-                <td class="px-3 py-2">
+                <td :style="columnSize(widths.stage)" class="px-3 py-2">
                   <p class="font-medium">{{ format(row.stage) }}</p>
-                  <p v-if="row.blockers.length" class="max-w-52 truncate text-xs text-warning">
+                  <p v-if="row.blockers.length" class="text-xs text-warning">
                     {{ row.blockers[0] }}
                   </p>
                 </td>
-                <td class="whitespace-nowrap px-3 py-2 text-muted">
+                <td
+                  :style="columnSize(widths.lastActivityAt)"
+                  class="whitespace-nowrap px-3 py-2 text-muted"
+                >
                   {{ new Date(row.lastActivityAt).toLocaleDateString() }}
                 </td>
                 <td class="px-3 py-2">

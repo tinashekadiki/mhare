@@ -109,10 +109,8 @@ class ApplicantRepositoryPostgresqlTest {
   @Test
   void applicantRegisterQuerySupportsCaseInsensitivePostgresqlPagination() {
     var applicantPage =
-        applicantRepository.findRegisterPage(
-            "",
-            null,
-            null,
+        applicantRepository.findAll(
+            ApplicantRepository.registerScope("", null, null),
             PageRequest.of(
                 0,
                 25,
