@@ -14,17 +14,25 @@ public class CatalogueCodeLookup {
     this.entities = entities;
   }
 
+  public enum Register {
+    UNITS,
+    PROGRAMMES,
+    MODULES
+  }
+
   // Deleted records still reserve their codes. Include them regardless of the register filter.
-  public Set<String> existingCodes(boolean programmes, Set<String> codes) {
+  public Set<String> existingCodes(Register register, Set<String> codes) {
     if (codes.isEmpty()) return Set.of();
+    String query =
+        switch (register) {
+          case UNITS -> "select upper(code) from academic_units where upper(code) in (:codes)";
+          case PROGRAMMES -> "select upper(code) from programmes where upper(code) in (:codes)";
+          case MODULES -> "select upper(code) from modules where upper(code) in (:codes)";
+        };
     return new HashSet<>(
         entities
             .unwrap(org.hibernate.Session.class)
-            .createNativeQuery(
-                programmes
-                    ? "select upper(code) from programmes where upper(code) in (:codes)"
-                    : "select upper(code) from academic_units where upper(code) in (:codes)",
-                String.class)
+            .createNativeQuery(query, String.class)
             .setParameterList("codes", codes)
             .getResultList());
   }

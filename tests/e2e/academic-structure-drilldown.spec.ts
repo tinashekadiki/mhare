@@ -288,6 +288,10 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await page.goto("/operations/modules");
   await page.getByRole("button", { name: "Import Modules", exact: true }).click();
   const moduleImport = page.getByRole("dialog", { name: "Import Modules" });
+  await expect(moduleImport.getByRole("link", { name: "Import by owner code" })).toHaveAttribute(
+    "href",
+    /dataset=modules&byOwnerCode=1/,
+  );
   await moduleImport.getByRole("button", { name: "Owning academic unit" }).click();
   await page.getByRole("option", { name: "history · History Department" }).click();
   await expect(moduleImport.getByRole("link", { name: "Continue to import" })).toHaveAttribute(

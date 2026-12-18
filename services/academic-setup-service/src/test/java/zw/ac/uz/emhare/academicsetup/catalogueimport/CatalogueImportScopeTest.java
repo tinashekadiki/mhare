@@ -201,6 +201,29 @@ class CatalogueImportScopeTest {
         .hasMessageContaining("Preview");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(CatalogueDataset.class)
+  void includesEveryValidatedRowWithItsSourceNumberForPaging(CatalogueDataset dataset) {
+    when(transactionManager.getTransaction(any()))
+        .thenAnswer(call -> new SimpleTransactionStatus());
+    var importer = new CatalogueImportService(transactionManager, mock(CatalogueRowWriter.class));
+    var file = new StringBuilder(String.join(",", dataset.template.columns())).append("\n\n");
+    for (int index = 1; index <= 25; index++) {
+      file.append("ROW")
+          .append(index)
+          .append(",".repeat(dataset.template.columns().size() - 1))
+          .append("\n");
+    }
+    var preview =
+        importer.process(
+            dataset, "records.csv", file.toString().getBytes(StandardCharsets.UTF_8), PREVIEW, "");
+    assertThat(preview.rowCount()).isEqualTo(25);
+    assertThat(preview.sample()).hasSize(25);
+    assertThat(preview.sample().getLast())
+        .containsEntry("rowNumber", "27")
+        .containsEntry(dataset.template.columns().getFirst(), "ROW25");
+  }
+
   private static byte[] bytes(CatalogueDataset dataset, String row) {
     return (String.join(",", dataset.template.columns()) + "\n" + row + "\n")
         .getBytes(StandardCharsets.UTF_8);

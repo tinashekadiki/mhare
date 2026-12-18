@@ -2,11 +2,13 @@ package zw.ac.uz.emhare.academicsetup.catalogueimport;
 
 import jakarta.validation.Validator;
 import java.util.*;
+import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.*;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.*;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup.Register;
 
 /**
  * Uses the same validation and service operations as the individual Academic Setup forms. @author
@@ -36,7 +38,16 @@ class CatalogueRowWriter {
   }
 
   Set<String> existingCodes(CatalogueDataset dataset, Set<String> candidates) {
-    return codes.existingCodes(dataset == CatalogueDataset.PROGRAMMES, candidates);
+    Register register =
+        switch (dataset) {
+          case UNITS -> Register.UNITS;
+          case PROGRAMMES -> Register.PROGRAMMES;
+          case MODULES -> Register.MODULES;
+          default ->
+              throw new IllegalArgumentException(
+                  "This dataset does not support code-based imports.");
+        };
+    return codes.existingCodes(register, candidates);
   }
 
   // Resolve both references independently so one bad field does not hide another.
@@ -75,6 +86,44 @@ class CatalogueRowWriter {
             });
   }
 
+  private <T> T moduleField(String field, Supplier<T> read, List<String> problems) {
+    T value;
+    try {
+      value = read.get();
+    } catch (IllegalArgumentException invalid) {
+      problems.add(invalid.getMessage());
+      return null;
+    }
+    validator.validateValue(CreateAcademicModule.class, field, value).stream()
+        .map(v -> field + " " + v.getMessage())
+        .sorted()
+        .forEach(problems::add);
+    return value;
+  }
+
+  private void createModule(CatalogueRow row, UUID scopeId) {
+    var problems = new ArrayList<String>();
+    UUID owner = resolve(AcademicUnit.class, row, "ownerCode", problems);
+    var code = moduleField("code", () -> row.text("code"), problems);
+    var name = moduleField("name", () -> row.text("name"), problems);
+    var description = moduleField("description", () -> row.text("description"), problems);
+    var credits = moduleField("creditValue", () -> row.decimal("creditValue"), problems);
+    var level = moduleField("academicLevel", () -> row.integer("academicLevel"), problems);
+    var legacyCode =
+        moduleField("legacyCourseCode", () -> row.optional("legacyCourseCode"), problems);
+    if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
+    setup.createAcademicModule(
+        checked(
+            new CreateAcademicModule(
+                withinScope(scopeId, owner, "ownerCode"),
+                code,
+                name,
+                description,
+                credits,
+                level,
+                legacyCode)));
+  }
+
   void create(CatalogueDataset dataset, CatalogueRow row, UUID scopeId) {
     String code = row.text("code"), name = row.text("name");
     switch (dataset) {
@@ -103,20 +152,7 @@ class CatalogueRowWriter {
               checked(new CreateProgrammeLevel(code, name, row.integer("sortOrder"))));
       case PROGRAMME_TYPES ->
           setup.createProgrammeType(checked(new CreateProgrammeType(code, name)));
-      case MODULES ->
-          setup.createAcademicModule(
-              checked(
-                  new CreateAcademicModule(
-                      withinScope(
-                          scopeId,
-                          codes.byCode(AcademicUnit.class, row.text("ownerCode")),
-                          "ownerCode"),
-                      code,
-                      name,
-                      row.text("description"),
-                      row.decimal("creditValue"),
-                      row.integer("academicLevel"),
-                      row.optional("legacyCourseCode"))));
+      case MODULES -> createModule(row, scopeId);
       case PROGRAMMES -> {
         var problems = new ArrayList<String>();
         UUID owner = resolve(AcademicUnit.class, row, "ownerCode", problems);

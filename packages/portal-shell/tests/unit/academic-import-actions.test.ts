@@ -174,6 +174,23 @@ describe("contextual academic import actions", () => {
     wrapper.unmount();
   });
 
+  it("offers owner-code mapping for Modules without broadening a fixed department", async () => {
+    permissions.add("ACADEMIC_SETUP_MODULE_CREATE");
+    const wrapper = mount(OwnedCatalogueImport, {
+      props: { dataset: "modules", owners: catalogueOwnerOptions(overview.value!) },
+      global: { stubs },
+    });
+    await wrapper.get("button").trigger("click");
+    expect(namedTarget(wrapper, "Import by owner code")).toEqual({
+      path: "/operations/catalogue-imports",
+      query: { dataset: "modules", byOwnerCode: "1", from: "modules" },
+    });
+    await wrapper.get("a").trigger("click");
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    await wrapper.setProps({ unitId: "Computing" });
+    expect(namedTarget(wrapper, "Import Modules")?.query.unitId).toBe("Computing");
+    expect(namedTarget(wrapper, "Import by owner code")).toBeUndefined();
+  });
   it("shows faculty actions, provides fixed department actions, and honors each permission", async () => {
     permissions.add("ACADEMIC_SETUP_UNIT_CREATE");
     permissions.add("ACADEMIC_SETUP_MODULE_CREATE");

@@ -82,7 +82,9 @@ public class CatalogueImportService {
     boolean byRowCode =
         scopeId == null
             && !rootOnly
-            && (dataset == CatalogueDataset.UNITS || dataset == CatalogueDataset.PROGRAMMES);
+            && (dataset == CatalogueDataset.UNITS
+                || dataset == CatalogueDataset.PROGRAMMES
+                || dataset == CatalogueDataset.MODULES);
     if (skipExistingCodes && !byRowCode) {
       throw new IllegalArgumentException(
           "Skipping existing codes requires import by parent code or owner code.");
@@ -119,13 +121,7 @@ public class CatalogueImportService {
             }
           }
           if (mode == Mode.PREVIEW) status.setRollbackOnly();
-          return new Result(
-              mode,
-              digest,
-              rows.size(),
-              rows.stream().limit(5).map(CatalogueRow::cells).toList(),
-              List.of(),
-              List.of());
+          return new Result(mode, digest, rows.size(), previewRows(rows), List.of(), List.of());
         });
   }
 
@@ -137,8 +133,9 @@ public class CatalogueImportService {
       boolean skipExistingCodes,
       String digest,
       String expectedDigest) {
-    boolean programmes = dataset == CatalogueDataset.PROGRAMMES;
-    String recordName = programmes ? "Programme" : "Academic unit";
+    boolean hierarchy = dataset == CatalogueDataset.UNITS;
+    String recordName =
+        hierarchy ? "Academic unit" : dataset == CatalogueDataset.MODULES ? "Module" : "Programme";
     var skipped = new ArrayList<RowIssue>();
     var pending = new LinkedHashMap<String, CatalogueRow>();
     for (var row : rows) {
@@ -172,13 +169,13 @@ public class CatalogueImportService {
       throw new IllegalArgumentException("Preview this file again before importing.");
 
     var ready = new ArrayList<CatalogueRow>();
-    if (programmes) ready.addAll(pending.values());
-    else orderParentsFirst(pending, ready, errors);
+    if (hierarchy) orderParentsFirst(pending, ready, errors);
+    else ready.addAll(pending.values());
     var accepted = new ArrayList<CatalogueRow>();
     for (var row : ready) {
       try {
-        if (programmes) writer.create(dataset, row, null);
-        else writer.createHierarchyUnit(row);
+        if (hierarchy) writer.createHierarchyUnit(row);
+        else writer.create(dataset, row, null);
         accepted.add(row);
       } catch (IllegalArgumentException | IllegalStateException invalid) {
         errors.add(issue(row, invalid.getMessage()));
@@ -195,9 +192,22 @@ public class CatalogueImportService {
         mode,
         errors.isEmpty() ? digest : "",
         accepted.size(),
-        accepted.stream().limit(5).map(CatalogueRow::cells).toList(),
+        previewRows(accepted),
         errors,
         skipped);
+  }
+
+  // The file reader caps imports at 500 rows. Page this single reviewed snapshot in the portal.
+  private static List<Map<String, String>> previewRows(List<CatalogueRow> rows) {
+    return rows.stream()
+        .sorted(Comparator.comparingInt(CatalogueRow::number))
+        .map(
+            row -> {
+              Map<String, String> cells = new LinkedHashMap<>(row.cells());
+              cells.put("rowNumber", Integer.toString(row.number()));
+              return cells;
+            })
+        .toList();
   }
 
   private static RowIssue issue(CatalogueRow row, String message) {

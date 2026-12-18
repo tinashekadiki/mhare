@@ -393,7 +393,7 @@ class CatalogueDatabaseImportTest {
       case UNITS -> controller.units(file, mode, digest, scopeId, false, false);
       case PROGRAMME_LEVELS -> controller.programmeLevels(file, mode, digest);
       case PROGRAMME_TYPES -> controller.programmeTypes(file, mode, digest);
-      case MODULES -> controller.modules(file, mode, digest, scopeId);
+      case MODULES -> controller.modules(file, mode, digest, scopeId, false);
       case PROGRAMMES -> controller.programmes(file, mode, digest, scopeId, false);
       case VERSIONS -> controller.versions(file, mode, digest, scopeId);
       case PLACEMENTS -> controller.placements(file, mode, digest, scopeId);
@@ -611,6 +611,85 @@ class CatalogueDatabaseImportTest {
   }
 
   @Test
+  void reviewsAllModuleErrorsAndImportsOnlyNewModulesUnderTheirOwnDepartments() throws IOException {
+    var owner =
+        setup.createAcademicUnit(
+            new CreateAcademicUnit(
+                lookup.byCode(
+                    zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnitType.class, "DEPT"),
+                lookup.byCode(AcademicUnit.class, "SCI"),
+                "PHYS",
+                "Physics",
+                null,
+                null));
+    String header = String.join(",", MODULES.template.columns()) + "\n";
+    String existing = "bio101,Do not change,PHYS,Ignored,8,2,\n";
+    String content =
+        header
+            + existing
+            + "PH101,Physics,phys,Mechanics,12.5,1,\n"
+            + "BI202,Biochemistry,BIO,Methods,10,2,\n";
+    var invalid =
+        csv(
+            content
+                + "BAD1,,UNKNOWN,,bad,wrong,\n"
+                + "BAD2,Faculty,SCI,Invalid owner,10,1,\n"
+                + "BAD3,Invalid credit,BIO,Invalid credit,0,101,\n"
+                + "ph101,Repeated,PHYS,Repeat,10,1,\n"
+                + "SHORT,Missing columns\n");
+    int before = count("modules");
+    var review = imports.process(MODULES, "mixed.csv", invalid, PREVIEW, "");
+    assertThat(review.errors()).extracting("row").containsExactly(2, 5, 6, 7, 8, 9);
+    assertThat(review.errors().getFirst().message()).contains("Module code already exists");
+    assertThat(review.errors().get(1).message())
+        .contains("ownerCode", "UNKNOWN", "name", "description", "creditValue", "academicLevel");
+    assertThat(review.errors().get(3).message()).contains("creditValue", "academicLevel");
+    var blocked = imports.process(MODULES, "mixed.csv", invalid, PREVIEW, "", null, false, true);
+    assertThat(blocked.errors()).extracting("row").containsExactly(5, 6, 7, 8, 9);
+    assertThat(blocked.skipped()).extracting("row").containsExactly(2);
+    assertThatThrownBy(
+            () ->
+                imports.process(
+                    MODULES, "mixed.csv", invalid, APPLY, blocked.digest(), null, false, true))
+        .hasMessageContaining("Preview");
+    var file = new MockMultipartFile("file", "modules.csv", "text/csv", csv(content));
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "test-staff",
+                "",
+                List.of(new SimpleGrantedAuthority("PERM_" + MODULES.template.permission()))));
+    try {
+      var preview = controller.modules(file, PREVIEW, "", null, true);
+      assertThat(preview.errors()).isEmpty();
+      assertThat(preview.skipped()).extracting("code").containsExactly("bio101");
+      assertThat(preview.rowCount()).isEqualTo(2);
+      assertThat(count("modules")).isEqualTo(before);
+      assertThatThrownBy(() -> controller.modules(file, APPLY, preview.digest(), owner.id(), true))
+          .hasMessageContaining("owner code");
+      assertThatThrownBy(() -> controller.modules(file, APPLY, preview.digest(), null, false))
+          .hasMessageContaining("Preview");
+      var applied = controller.modules(file, APPLY, preview.digest(), null, true);
+      assertThat(applied.rowCount()).isEqualTo(2);
+      assertThat(
+              db.queryForList(
+                  "select u.code from modules m join academic_units u on u.id=m.owning_academic_unit_id where m.code in ('BI202','PH101') and m.status='DRAFT' order by m.code",
+                  String.class))
+          .containsExactly("BIO", "PHYS");
+      assertThat(count("modules")).isEqualTo(before + 2);
+      assertThat(db.queryForObject("select name from modules where code='BIO101'", String.class))
+          .isEqualTo("Introductory Biology");
+      var empty = controller.modules(file, PREVIEW, "", null, true);
+      assertThat(empty.rowCount()).isZero();
+      assertThat(empty.skipped()).hasSize(3);
+      assertThatThrownBy(() -> controller.modules(file, APPLY, preview.digest(), null, true))
+          .hasMessageContaining("Preview");
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
   void previewLeavesNoAuditAndAnyBadRowRollsBackEarlierRows() {
     String header = String.join(",", PROGRAMME_TYPES.template.columns()) + "\n";
     String clean = header + "SPECIAL,An example\n";
@@ -638,15 +717,21 @@ class CatalogueDatabaseImportTest {
             () -> imports.process(PROGRAMME_TYPES, "bad.csv", csv(header + "B@D,\n"), PREVIEW, ""))
         .hasMessageContaining("Row 2")
         .hasMessageContaining("name");
-    assertThatThrownBy(
-            () ->
-                imports.process(
-                    MODULES,
-                    "bad.csv",
-                    csv(MODULES.template.exampleCsv().replace(",BIO,", ",MISSING,")),
-                    PREVIEW,
-                    ""))
-        .hasMessageContaining("Unknown AcademicUnit code");
+    var missingOwner =
+        imports.process(
+            MODULES,
+            "bad.csv",
+            csv(
+                MODULES
+                    .template
+                    .exampleCsv()
+                    .replace("BIO101", "NEWBIO")
+                    .replace(",BIO,", ",MISSING,")),
+            PREVIEW,
+            "");
+    assertThat(missingOwner.errors())
+        .singleElement()
+        .satisfies(issue -> assertThat(issue.message()).contains("ownerCode", "MISSING"));
     assertThat(count("programme_types")).isEqualTo(before);
     assertThat(count("programme_types_aud")).isEqualTo(audited);
   }
@@ -688,7 +773,11 @@ class CatalogueDatabaseImportTest {
       assertThatThrownBy(
               () ->
                   controller.modules(
-                      new MockMultipartFile("file", new byte[512 * 1024 + 1]), PREVIEW, "", null))
+                      new MockMultipartFile("file", new byte[512 * 1024 + 1]),
+                      PREVIEW,
+                      "",
+                      null,
+                      false))
           .hasMessageContaining("512 KiB");
     } finally {
       SecurityContextHolder.clearContext();

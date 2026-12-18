@@ -1,6 +1,7 @@
 // Author: Tinashe K
 import { mount, flushPromises } from "@vue/test-utils";
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, watch } from "vue";
+import Collection from "../../../../packages/portal-shell/components/tables/EmharePaginatedCollection.vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/catalogue-imports.vue";
 let routeQuery: Record<string, string> = {};
@@ -25,6 +26,8 @@ function render() {
     global: {
       stubs: {
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
+        EmharePaginatedCollection: Collection,
+        UPagination: { template: `<button @click="$emit('update:page',2)">Page 2</button>` },
         UDashboardNavbar: true,
         UDashboardSidebarCollapse: true,
         NuxtLink: { template: "<a><slot /></a>" },
@@ -65,6 +68,7 @@ describe("Academic catalogue imports", () => {
     for (const [name, val] of Object.entries({
       ref,
       computed,
+      watch,
       onMounted,
       definePageMeta: vi.fn(),
       useRuntimeConfig: () => ({ app: { baseURL: "/mhare/staff/" } }),
@@ -175,6 +179,109 @@ describe("Academic catalogue imports", () => {
       { code: "OLD", name: "Expired", status: "INACTIVE" },
     ],
   };
+  it("pages all validated rows, errors and skipped codes independently and resets for a new preview", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1" };
+    const sample = Array.from({ length: 12 }, (_, i) => ({
+      rowNumber: String(i + 2),
+      code: "OK" + i,
+      name: "Valid" + i,
+    }));
+    const errors = sample.map((_, i) => ({
+      row: i + 14,
+      code: "ERR" + i,
+      message: "Invalid",
+      existingCode: false,
+    }));
+    const skipped = sample.map((_, i) => ({
+      row: i + 26,
+      code: "SKIP" + i,
+      message: "Already exists",
+      existingCode: true,
+    }));
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce({ ...preview, rowCount: 12, sample, errors, skipped })
+      .mockResolvedValueOnce({ ...preview, rowCount: 12, sample: [...sample] });
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.text()).not.toContain("OK11");
+    expect(w.text()).not.toContain("ERR11");
+    expect(w.text()).not.toContain("SKIP11");
+    const controls = w.findAll("[data-emhare-pagination]");
+    expect(controls).toHaveLength(3);
+    await controls[0]!.get("button").trigger("click");
+    expect(w.text()).toContain("ERR11");
+    expect(w.text()).not.toContain("SKIP11");
+    await controls[1]!.get("button").trigger("click");
+    expect(w.text()).toContain("SKIP11");
+    await controls[2]!.get("button").trigger("click");
+    expect(w.get("table").text()).toContain("OK11");
+    expect(w.get("table").text()).not.toContain("OK0");
+    expect(w.text()).toContain("11–12 of 12 records");
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("OK0");
+    expect(w.text()).not.toContain("OK11");
+    await w.get("select").setValue("25");
+    expect(w.get("table").text()).toContain("OK11");
+  });
+  it("imports Modules by ownerCode and lets staff skip only existing Module codes", async () => {
+    routeQuery = { dataset: "modules", byOwnerCode: "1", from: "modules" };
+    const conflict = {
+      row: 2,
+      code: "BIO101",
+      message: "Module code already exists.",
+      existingCode: true,
+    };
+    const bad = {
+      row: 5,
+      code: "ERR",
+      message: "Unknown ownerCode (MISSING)",
+      existingCode: false,
+    };
+    request
+      .mockResolvedValueOnce(templates)
+      .mockResolvedValueOnce(programmeOverview)
+      .mockResolvedValueOnce({ ...preview, errors: [conflict, bad] })
+      .mockResolvedValueOnce({ ...preview, errors: [bad], skipped: [conflict] })
+      .mockResolvedValueOnce({ ...preview, errors: [conflict] })
+      .mockResolvedValueOnce({ ...preview, skipped: [conflict] })
+      .mockResolvedValueOnce({ ...preview, mode: "APPLY", skipped: [conflict] });
+    confirmAction.mockResolvedValue(true);
+    const w = render();
+    await flushPromises();
+    for (const label of ["ownerCode", "Biology", "Back to Modules", "creditValue", "academicLevel"])
+      expect(w.text()).toContain(label);
+    expect(w.text()).not.toContain("typeCode");
+    expect(w.text()).not.toContain("levelCode");
+    const click = async (label: string) => {
+      await button(w, label).trigger("click");
+      await flushPromises();
+    };
+    await file(w, new File(["mixed"], "modules.xlsx"));
+    await click("Preview file");
+    expect(w.text()).toContain("2 errors");
+    await click("Skip existing codes");
+    expect(w.text()).toContain("1 skipped");
+    expect(w.text()).toContain("Unknown ownerCode");
+    expect(w.text()).not.toContain("Import records");
+    await file(w, new File(["corrected"], "modules.csv"));
+    await click("Preview file");
+    await click("Skip existing codes");
+    await click("Import records");
+    for (const call of request.mock.calls.slice(2)) {
+      expect(call[0]).toBe("/api/academic/catalogue-imports/modules");
+      expect(call[1].body.has("scopeId")).toBe(false);
+    }
+    expect(request.mock.calls[4]![1].body.has("skipExistingCodes")).toBe(false);
+    expect(request.mock.calls[6]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[6]![1].body.get("expectedDigest")).toBe("123");
+    expect(w.text()).toContain("Import complete");
+  });
+
   it("allows multiple owners, shows configured codes and applies the reviewed selection", async () => {
     routeQuery = { dataset: "programmes", byOwnerCode: "1" };
     const issue = {
