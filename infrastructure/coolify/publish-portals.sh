@@ -17,7 +17,7 @@ if [ "${2:-}" = "--build-edge" ]; then
         docker compose -f ./docker-compose.coolify.portals.yml --env-file /artifacts/build-time.env \
             --project-name "$project" "$@"
     }
-    image_tag=$(portal_compose config --images)
+    image_tag=$(portal_compose config --no-env-resolution --images)
     revision=${image_tag##*:}
     [ "$image_tag" = "${project}_edge:$revision" ] && [ "${#revision}" -eq 40 ] ||
         fail "Unexpected Events portal image tag."

@@ -106,7 +106,8 @@ class ReleaseBoundaries(unittest.TestCase):
             docker = Path(directory) / "docker"
             docker.write_text("""#!/bin/sh
 case "$*" in
-    *"config --images") echo "$TEST_IMAGE" ;;
+    *"config --no-env-resolution --images") echo "$TEST_IMAGE" ;;
+    *"config --images") echo "Runtime .env is unavailable during build" >&2; exit 25 ;;
     *" build "*) echo "$*"; exit 23 ;;
     *) echo "Unexpected Docker command"; exit 24 ;;
 esac
