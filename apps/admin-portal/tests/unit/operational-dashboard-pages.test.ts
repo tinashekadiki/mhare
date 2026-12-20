@@ -1,10 +1,11 @@
 // Author: Tinashe K
 
 import { computed, defineComponent, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OperationalDashboardSnapshot } from "../../../../packages/portal-shell/utils/operational-dashboard";
 
+enableAutoUnmount(afterEach);
 const dashboardLoaderMocks = vi.hoisted(() => ({
   loadOperationalDashboard: vi.fn(),
   loadOperationsOverview: vi.fn(),
@@ -284,7 +285,9 @@ describe("Main Operations dashboard page", () => {
     await nextTick();
     await flushPromises();
 
-    expect(dashboardLoaderMocks.loadOperationsOverview).toHaveBeenCalled();
+    expect(dashboardLoaderMocks.loadOperationsOverview.mock.calls.map(([, keys]) => keys)).toEqual([
+      ["student-records"],
+    ]);
     expect(
       dashboardLoaderMocks.loadOperationsOverview.mock.calls.every(
         ([, , scope]) => scope.academicPeriodId === "period-2026-7s2",
@@ -310,6 +313,31 @@ describe("Operational module dashboard page", () => {
       Object.assign(new Error(details.statusMessage), details),
     );
     dashboardLoaderMocks.loadOperationalDashboard.mockResolvedValue(financeSnapshot);
+  });
+
+  it("keeps the academic overview on period changes and reloads only a period-dependent dashboard", async () => {
+    route.params.module = "academic-setup";
+    const DashboardPage = (await import("../../pages/operations/dashboard/[module].vue")).default;
+    const wrapper = mount(DashboardPage, { global: { stubs: commonStubs } });
+    await flushPromises();
+    const calls = () =>
+      dashboardLoaderMocks.loadOperationalDashboard.mock.calls.filter(
+        ([, key]) => key === "academic-setup",
+      ).length;
+    const initial = calls();
+    selectedAcademicPeriodId.value = "period-2026-7s2";
+    await flushPromises();
+    expect(calls()).toBe(initial);
+    route.params.module = "student-records";
+    await flushPromises();
+    selectedAcademicPeriodId.value = "period-2027";
+    await flushPromises();
+    expect(dashboardLoaderMocks.loadOperationalDashboard).toHaveBeenCalledWith(
+      expect.anything(),
+      "student-records",
+      { academicPeriodId: "period-2027" },
+    );
+    wrapper.unmount();
   });
 
   it("loads a governed module snapshot and exposes its full-width workspace", async () => {

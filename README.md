@@ -275,7 +275,7 @@ before replacement. For first installation or disaster recovery with no healthy
 primary, use the normal Compose build to bring the primary up first.
 
 ```sh
-docker compose --project-name RESOURCE_UUID build && sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID
+docker compose -f ./docker-compose.coolify.portals.yml --env-file /artifacts/build-time.env --project-name RESOURCE_UUID build && sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID
 ```
 
 Rehearse failure and recovery locally with `infrastructure/coolify/test-portal-failover.sh`.

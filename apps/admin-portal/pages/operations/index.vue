@@ -61,24 +61,28 @@ const coveragePercentage = computed(() =>
     : 0,
 );
 
+const revisions = new Map<string, number>();
 onMounted(loadDashboard);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadDashboard());
+watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadDashboard(true));
 
-async function loadDashboard() {
-  loading.value = true;
-  loadingModuleKeys.value = new Set(accessibleModules.map((module) => module.key));
+async function loadDashboard(periodOnly = false) {
   await Promise.all(
     accessibleModules.map(async (module, index) => {
+      if (periodOnly && module.key !== "student-records") return;
+      const ticket = (revisions.get(module.key) ?? 0) + 1;
+      revisions.set(module.key, ticket);
+      loadingModuleKeys.value.add(module.key);
+      loading.value = true;
       const [loadedModule] = await loadOperationsOverview(api, [module.key], {
         academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
       });
+      if (ticket !== revisions.get(module.key)) return;
       if (loadedModule) modules.value[index] = loadedModule;
       loadingModuleKeys.value.delete(module.key);
-      loadingModuleKeys.value = new Set(loadingModuleKeys.value);
     }),
   );
-  refreshedAt.value = new Date().toISOString();
-  loading.value = false;
+  if (!periodOnly) refreshedAt.value = new Date().toISOString();
+  loading.value = loadingModuleKeys.value.size > 0;
 }
 
 function refreshedAtLabel() {
@@ -172,7 +176,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
             aria-label="Refresh Operations dashboard"
             :loading="loading"
             class="rounded-xl"
-            @click="loadDashboard"
+            @click="loadDashboard()"
           />
         </template>
       </UDashboardToolbar>

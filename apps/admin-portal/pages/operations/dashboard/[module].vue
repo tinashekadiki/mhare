@@ -28,7 +28,9 @@ if (!isOperationalDashboardKey(moduleKey.value)) {
 
 onMounted(loadDashboard);
 watch(moduleKey, loadDashboard);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadDashboard());
+watch(academicPeriodContext.selectedAcademicPeriodId, () => {
+  if (moduleKey.value === "student-records") void loadDashboard();
+});
 
 async function loadDashboard() {
   if (!isOperationalDashboardKey(moduleKey.value)) return;
