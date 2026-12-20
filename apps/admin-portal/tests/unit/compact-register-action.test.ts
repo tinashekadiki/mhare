@@ -60,7 +60,7 @@ describe("record-specific register actions", () => {
     records.value = [{ id: "other" }];
     await nextTick();
     expect(edit).not.toHaveBeenCalled();
-    expect(prepare).toHaveBeenCalledWith("parent");
+    expect(prepare).toHaveBeenCalledWith("parent", "target");
     records.value = [{ id: "other" }, { id: "target" }];
     await flushPromises();
     expect(edit).toHaveBeenCalledExactlyOnceWith({ id: "target" });

@@ -22,4 +22,5 @@ public interface FinanceInvoiceRepository extends JpaRepository<FinanceInvoice, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select invoice from FinanceInvoice invoice where invoice.id=:id and invoice.deletedAt is null")
     Optional<FinanceInvoice> findLockedByIdAndDeletedAtIsNull(@Param("id") UUID id);
+    List<FinanceInvoice> findAllByStudentFinanceAccountId(UUID accountId);
 }

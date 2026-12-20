@@ -1,5 +1,5 @@
 // Author: Tinashe K
-import { defineComponent } from "vue";
+import { defineComponent, ref } from "vue";
 import type { Ref } from "vue";
 import { vi } from "vitest";
 import { useAcademicPeriodContext } from "../../../packages/portal-shell/composables/useAcademicPeriodContext";
@@ -7,10 +7,7 @@ import { operationalStubs } from "./operational-page";
 
 export function installRegisterPeriodContext(selectedAcademicPeriodId: Ref<string | null>) {
   vi.stubGlobal("useCookie", () => selectedAcademicPeriodId);
-  vi.stubGlobal("useAcademicSetup", () => ({
-    overview: { value: { academicPeriods: [{ id: "period-current", code: "2026-S1" }] } },
-    ensureOverview: vi.fn(),
-  }));
+  vi.stubGlobal("useState", () => ref({ id: "period-current", code: "2026-S1" }));
   vi.stubGlobal("useAcademicPeriodContext", useAcademicPeriodContext);
 }
 

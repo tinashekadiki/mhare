@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.documentsreporting.document.api.controller.OfficialDocumentController;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister;
 import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.documentsreporting.security.DocumentsReportingRbacGuard;
 
@@ -64,14 +66,22 @@ class OfficialDocumentAuthorizationTest {
     }
 
     @Bean
+    DocumentRegister register() {
+      return mock(DocumentRegister.class);
+    }
+
+    @Bean
     OfficialDocumentController controller(
+        DocumentRegister register,
         OfficialDocumentService service,
         CoreIdentityClient coreIdentityClient,
         EmhareCurrentUserResolver currentUserResolver) {
-      return new OfficialDocumentController(service, coreIdentityClient, currentUserResolver);
+      return new OfficialDocumentController(
+          register, service, coreIdentityClient, currentUserResolver);
     }
   }
 
+  @Autowired private DocumentRegister register;
   @Autowired private OfficialDocumentController controller;
   @Autowired private OfficialDocumentService service;
   @Autowired private DocumentsReportingRbacGuard rbac;
@@ -103,18 +113,17 @@ class OfficialDocumentAuthorizationTest {
             new JwtAuthenticationToken(
                 authentication.getToken(),
                 List.of(new SimpleGrantedAuthority("PERM_DOCUMENTS_OFFICIAL_READ"))));
-    when(service.documents()).thenReturn(List.of());
-
-    controller.documents();
-
-    verify(service).documents();
+    controller.documents(0, 25, Map.of());
+    controller.counts();
+    verify(register).official(0, 25, Map.of());
+    verify(register).officialCounts();
   }
 
   @Test
   void missingCapabilityCannotReachTheDocumentService() {
     when(rbac.has(any(), eq("DOCUMENTS_OFFICIAL_READ"))).thenReturn(false);
 
-    assertThrows(AccessDeniedException.class, controller::documents);
+    assertThrows(AccessDeniedException.class, () -> controller.documents(0, 25, Map.of()));
     verifyNoInteractions(service);
   }
 

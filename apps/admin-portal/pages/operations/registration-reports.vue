@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
-import type { AcademicSetupOverview } from "@emhare/portal-shell/types/academic";
 import type { OfficialDocumentDownload } from "@emhare/portal-shell/types/documents";
 import type {
   PageSummary,
@@ -25,7 +26,6 @@ const pageSize = 25;
 const requestPage = ref(0);
 const report = ref<RegistrationOperationalReportPage>(emptyReport());
 const requests = ref<PageSummary<RegistrationReportRequestSummary>>(emptyPage());
-const academic = ref<AcademicSetupOverview | null>(null);
 const ALL_FILTER_OPTION_VALUE = "__ALL__";
 const filters = reactive({
   reportType: "REGISTRATION_PROGRESS" as RegistrationReportType,
@@ -50,16 +50,8 @@ const formatItems = [
   { label: "CSV", value: "CSV" },
   { label: "Excel workbook", value: "XLSX" },
 ];
-const periodItems = computed(() =>
-  selectable(academic.value?.academicPeriods, "All academic periods"),
-);
-const programmeItems = computed(() => selectable(academic.value?.programmes, "All programmes"));
-const unitItems = computed(() => selectable(academic.value?.academicUnits, "All academic units"));
-const moduleItems = computed(() => selectable(academic.value?.modules, "All Modules"));
-
 onMounted(async () => {
   try {
-    academic.value = await api.request<AcademicSetupOverview>("/api/academic/overview");
     await Promise.all([loadReport(), loadRequests()]);
   } catch (error) {
     loadError.value = api.errorMessage(error, "Registration reports could not be loaded.");
@@ -140,15 +132,15 @@ async function download(request: RegistrationReportRequestSummary) {
   }
 }
 
-async function loadReportPage(page: number, size: number) {
+async function loadReportPage(page: number, size: number, parameters: Record<string, string>) {
   const params = new URLSearchParams(appliedScope.value);
   params.set("page", String(page));
   params.set("size", String(size));
-  return (
-    await api.request<RegistrationOperationalReportPage>(
-      `/api/student-records/registration-reports/register?${params}`,
-    )
-  ).rows;
+  for (const [key, value] of Object.entries(parameters)) params.set(key, value);
+  const result = await api.request<RegistrationOperationalReportPage>(
+    `/api/student-records/registration-reports/register?${params}`,
+  );
+  return { items: result.rows, totalElements: result.totalElements };
 }
 
 async function changeRequestPage(next: number) {
@@ -180,16 +172,6 @@ function query(selectedPage: number, selectedSize: number) {
     if (id) values.set(key, id);
   }
   return values.toString();
-}
-
-function selectable(
-  items: { id: string; code: string; name: string }[] | undefined,
-  allLabel: string,
-) {
-  return [
-    { label: allLabel, value: ALL_FILTER_OPTION_VALUE },
-    ...(items ?? []).map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
-  ];
 }
 
 function emptyReport(): RegistrationOperationalReportPage {
@@ -240,40 +222,40 @@ function statusTone(status: string) {
               ><USelect v-model="filters.reportType" class="w-full" :items="reportTypeItems"
             /></UFormField>
             <UFormField label="Academic period"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 role="combobox"
-                value-key="value"
                 aria-label="Academic period"
                 v-model="filters.academicPeriodId"
                 class="w-full"
-                :items="periodItems"
+                resource="academicPeriods"
+                :items="[{ label: 'All academic periods', value: ALL_FILTER_OPTION_VALUE }]"
             /></UFormField>
             <UFormField label="Programme"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 role="combobox"
-                value-key="value"
                 aria-label="Programme"
                 v-model="filters.programmeId"
                 class="w-full"
-                :items="programmeItems"
+                resource="programmes"
+                :items="[{ label: 'All programmes', value: ALL_FILTER_OPTION_VALUE }]"
             /></UFormField>
             <UFormField label="Academic unit"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 role="combobox"
-                value-key="value"
                 aria-label="Academic unit"
                 v-model="filters.academicUnitId"
                 class="w-full"
-                :items="unitItems"
+                resource="academicUnits"
+                :items="[{ label: 'All academic units', value: ALL_FILTER_OPTION_VALUE }]"
             /></UFormField>
             <UFormField v-if="filters.reportType === 'CLASS_LIST'" label="Module"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 role="combobox"
-                value-key="value"
                 aria-label="Module"
                 v-model="filters.moduleId"
                 class="w-full"
-                :items="moduleItems"
+                resource="modules"
+                :items="[{ label: 'All Modules', value: ALL_FILTER_OPTION_VALUE }]"
             /></UFormField>
           </div>
           <div

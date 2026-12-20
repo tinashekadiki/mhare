@@ -1,3 +1,4 @@
+import { academicQueries, waitForSearch } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
@@ -91,7 +92,14 @@ beforeEach(() => {
   confirmAction.mockResolvedValue(true);
   vi.stubGlobal("useRoute", () => ({ query }));
   vi.stubGlobal("useAcademicSetup", () => ({
-    overview,
+    overview: {
+      get value() {
+        return overview.value
+          ? { ...overview.value, programmeVersions: versions, curriculumModules: placements }
+          : null;
+      },
+    },
+    failingRegister: failPath,
     ensureOverview,
     loadError,
     loading: ref(false),
@@ -100,8 +108,7 @@ beforeEach(() => {
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (path === failPath || (options?.method && failWrite)) throw new Error("Unavailable");
     if (options?.method) return { ...baseVersion, id: "created" };
-    if (path.endsWith("/versions")) return structuredClone(versions);
-    if (path.endsWith("/curriculum")) return structuredClone(placements);
+
     if (path.endsWith("/usage")) return { ...usage };
     throw new Error(`Unexpected ${path}`);
   });
@@ -137,8 +144,8 @@ describe("curriculum versions and guarded Module amendments", () => {
   it("opens deleted placements only when the version and Deleted view are selected", async () => {
     query = { programmeId: "programme", versionId: "version", status: "deleted" };
     await render();
-    expect(context.request).toHaveBeenCalledWith(
-      "/api/academic/programme-versions/version/curriculum/deleted",
+    expect(academicQueries("curriculumModules")).toContainEqual(
+      expect.objectContaining({ programmeVersionId: "version", page: 0, size: 25, deleted: true }),
     );
     expect(wrapper.text()).toContain("Deleted curriculum Modules");
   });
@@ -155,23 +162,28 @@ describe("curriculum versions and guarded Module amendments", () => {
     await render();
     const search = wrapper.get('input[aria-label="Search curriculum Modules"]');
     await search.setValue("  DATABASE ");
+    await waitForSearch();
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
     ).toEqual(["database-placement"]);
     expect(wrapper.text()).toContain("30.00");
     await search.setValue("csc101");
+    await waitForSearch();
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
     ).toEqual(["placement"]);
     await search.setValue("no matching Module");
+    await waitForSearch();
     expect(wrapper.text()).toContain("No Modules match your search");
   });
 
   it("loads the first programme by default and resolves the selected version and placement totals", async () => {
     await render();
-    expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/programme/versions");
-    expect(context.request).toHaveBeenCalledWith(
-      "/api/academic/programme-versions/version/curriculum",
+    expect(academicQueries("programmeVersions")).toContainEqual(
+      expect.objectContaining({ programmeId: "programme", size: 1 }),
+    );
+    expect(academicQueries("curriculumModules")).toContainEqual(
+      expect.objectContaining({ programmeVersionId: "version", page: 0, size: 25 }),
     );
     expect(wrapper.text()).toContain("Total credits: 12.00");
     expect(wrapper.text()).toContain("CSC101");
@@ -182,7 +194,9 @@ describe("curriculum versions and guarded Module amendments", () => {
   it("honours a linked programme query and resets dependent selections when switching programmes", async () => {
     query = { programmeId: "second" };
     await render();
-    expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/second/versions");
+    expect(academicQueries("programmeVersions")).toContainEqual(
+      expect.objectContaining({ programmeId: "second", size: 1 }),
+    );
     versions = [];
     await wrapper.get('select[aria-label="Programme"]').setValue("programme");
     await flushPromises();
@@ -200,19 +214,19 @@ describe("curriculum versions and guarded Module amendments", () => {
     expect(context.navigateTo).toHaveBeenCalledWith("/operations/programmes");
     expect(writes()).toHaveLength(0);
   });
-  it.each([
-    "/api/academic/programmes/programme/versions",
-    "/api/academic/programme-versions/version/curriculum",
-  ])("reports loading failure for %s", async (path) => {
-    failPath = path;
-    await render();
-    expect(context.showError).toHaveBeenCalledWith(
-      path.endsWith("versions")
-        ? "Programme versions could not be loaded"
-        : "Curriculum could not be loaded",
-      "Unavailable",
-    );
-  });
+  it.each(["programmeVersions", "curriculumModules"])(
+    "reports loading failure for %s",
+    async (path) => {
+      failPath = path;
+      await render();
+      expect(context.showError).toHaveBeenCalledWith(
+        path === "programmeVersions"
+          ? "Programme versions could not be loaded"
+          : "Curriculum could not be loaded",
+        "Unavailable",
+      );
+    },
+  );
   it.each([null, "2027-12-31"])("creates a new version with optional end date %s", async (end) => {
     await render();
     await clickButton(wrapper, "New version");
@@ -227,8 +241,8 @@ describe("curriculum versions and guarded Module amendments", () => {
         body: { versionCode: "2027.1", effectiveFrom: "2027-01-01", effectiveTo: end },
       },
     ]);
-    expect(context.request).toHaveBeenCalledWith(
-      "/api/academic/programme-versions/created/curriculum",
+    expect(academicQueries("curriculumModules")).toContainEqual(
+      expect.objectContaining({ programmeVersionId: "created", page: 0, size: 25 }),
     );
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
@@ -482,5 +496,46 @@ describe("curriculum versions and guarded Module amendments", () => {
     await clickButton(wrapper, "Approve curriculum");
     expect(confirmAction).not.toHaveBeenCalled();
     expect(writes()).toHaveLength(0);
+  });
+
+  it("falls back from a missing linked version and ignores obsolete programme results", async () => {
+    query = { programmeId: "programme", versionId: "not-found" };
+    const bind = vi.fn();
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bind }));
+    await render();
+    const vm = wrapper.vm as any;
+    expect(vm.selectedVersionId).toBe("version");
+    expect(bind.mock.calls[0]![1]()).toHaveLength(1);
+    await wrapper.get('select[aria-label="Curriculum version"]').setValue("version");
+    expect(vm.selectedVersion.id).toBe("version");
+    await Promise.all([vm.loadProgrammeVersions("second"), vm.loadProgrammeVersions("programme")]);
+    expect(vm.selectedVersionId).toBe("version");
+    failPath = "programmeVersions";
+    await Promise.all([vm.loadProgrammeVersions("second"), vm.loadProgrammeVersions("programme")]);
+    expect(context.showError).toHaveBeenCalledTimes(1);
+  });
+  it("clears stale module selection and restores default credits when none are available", async () => {
+    overview.value!.modules = [];
+    await render();
+    const vm = wrapper.vm as any;
+    vm.curriculumModalOpen = true;
+    await flushPromises();
+    expect(vm.curriculumForm).toMatchObject({ moduleId: "", creditValue: 12 });
+    vm.curriculumForm.creditValue = 35;
+    await wrapper.get('select[aria-label="Module"]').setValue("");
+    expect(vm.curriculumForm.creditValue).toBe(12);
+  });
+
+  it("recovers from a failed placement lookup on a create-version link", async () => {
+    query = { programmeId: "programme", action: "create-version" };
+    failPath = "curriculumModules";
+    await render();
+    const vm = wrapper.vm as any;
+    expect(vm.versionModalOpen).toBe(true);
+    expect(context.showError).toHaveBeenCalledWith("Curriculum could not be loaded", "Unavailable");
+    failPath = undefined;
+    await vm.placements.refresh();
+    expect(vm.placements.items).toHaveLength(1);
+    expect(context.showError).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@ import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.examstimetabling.ExamDashboardService;
 import zw.ac.uz.emhare.examstimetabling.setup.*;
 import zw.ac.uz.emhare.examstimetabling.setup.api.model.*;
 import zw.ac.uz.emhare.examstimetabling.setup.api.model.ExamSetupApiModels.*;
@@ -20,12 +21,22 @@ import zw.ac.uz.emhare.examstimetabling.setup.api.model.ExamSetupApiModels.*;
 @RequestMapping("/api/exams/setup")
 public class ExamSetupController {
   private final ExamSetupService service;
+  private final ExamDashboardService dashboard;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public ExamSetupController(
-      ExamSetupService service, EmhareCurrentUserResolver currentUserResolver) {
+      ExamSetupService service,
+      EmhareCurrentUserResolver currentUserResolver,
+      ExamDashboardService dashboard) {
+    this.dashboard = dashboard;
     this.service = service;
     this.currentUserResolver = currentUserResolver;
+  }
+
+  @RequiresPermission(value = "EXAMS_SETUP_READ", name = "View exam setup")
+  @GetMapping("/counts")
+  public ExamDashboardService.SetupCounts counts() {
+    return dashboard.setup();
   }
 
   @RequiresPermission(value = "EXAMS_SETUP_READ", name = "View exam setup")

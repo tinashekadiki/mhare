@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -75,8 +76,9 @@ public class EditorialCommunicationController {
       @RequestParam(name = "query", required = false) String query,
       @RequestParam(name = "kind", required = false) ContentKind kind,
       @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
-      @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size) {
-    return EditorialPageResponse.from(service.editorialQueue(query, kind, page, size));
+      @RequestParam(name = "size", defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam Map<String, String> parameters) {
+    return EditorialPageResponse.from(service.editorialQueue(query, kind, page, size, parameters));
   }
 
   @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")

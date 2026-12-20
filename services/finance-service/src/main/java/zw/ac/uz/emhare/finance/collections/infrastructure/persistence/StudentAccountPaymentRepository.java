@@ -22,4 +22,13 @@ public interface StudentAccountPaymentRepository extends JpaRepository<StudentAc
     Optional<StudentAccountPayment> findByProviderCodeAndProviderTransactionReferenceAndDeletedAtIsNull(String providerCode,String reference);
     Optional<StudentAccountPayment> findByProviderEventFingerprintAndDeletedAtIsNull(String fingerprint);
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select payment from StudentAccountPayment payment where payment.id=:id and payment.deletedAt is null") Optional<StudentAccountPayment> findLockedById(@Param("id") UUID id);
+    @Query("""
+        select p from StudentAccountPayment p
+        where p.reconciliationStatus=RECONCILED and
+          (p.studentFinanceAccount.id=:accountId or
+          (p.studentFinanceAccount is null and exists (
+            select 1 from StudentPaymentSuspenseResolution s
+            where s.payment=p and s.studentFinanceAccount.id=:accountId)))
+        """)
+    List<StudentAccountPayment> findReconciledForAccount(@Param("accountId") UUID accountId);
 }

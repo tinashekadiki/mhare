@@ -1,3 +1,4 @@
+import { readCount } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -25,7 +26,6 @@ const Guidance = defineComponent({
 let wrapper: VueWrapper;
 let context: ReturnType<typeof operationalContext>;
 const confirmAction = vi.fn(),
-  loadOverview = vi.fn(),
   ensureOverview = vi.fn();
 type CalendarOverview = {
   academicYears: AcademicYearSummary[];
@@ -127,7 +127,6 @@ beforeEach(() => {
   });
   vi.stubGlobal("useAcademicSetup", () => ({
     overview,
-    loadOverview,
     ensureOverview,
     loading: ref(false),
     loadError,
@@ -171,7 +170,7 @@ describe("academic calendar governance", () => {
     expect(rowButtons().filter((label) => label === "Open")).toHaveLength(1);
     expect(rowButtons().filter((label) => label === "Close")).toHaveLength(1);
     await clickButton(wrapper, "Refresh");
-    expect(loadOverview).toHaveBeenCalledOnce();
+    expect(readCount("programmeLevels")).toBe(2);
   });
   it("survives absent overview and shows shared load failure with empty-state guidance", async () => {
     overview.value = null;
@@ -487,7 +486,7 @@ describe("academic calendar governance", () => {
         `/api/academic/${path}/${id}/${action.toLowerCase()}`,
         { method: "POST", body: { expectedVersion: item.version } },
       );
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(readCount("programmeLevels")).toBe(2);
       expect(context.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "success" }));
     },
   );

@@ -26,6 +26,7 @@ function render() {
   return mount(Page, {
     global: {
       stubs: {
+        EmhareRemoteSelect: { props: ["resource"], template: "<span>{{resource}}</span>" },
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
         EmharePaginatedCollection: Collection,
         EmharePaginatedTable: PaginatedTable,
@@ -321,7 +322,6 @@ describe("Academic catalogue imports", () => {
     };
     request
       .mockResolvedValueOnce(templates)
-      .mockResolvedValueOnce(programmeOverview)
       .mockResolvedValueOnce({ ...preview, errors: [conflict, bad] })
       .mockResolvedValueOnce({ ...preview, errors: [bad], skipped: [conflict] })
       .mockResolvedValueOnce({ ...preview, errors: [conflict] })
@@ -330,7 +330,13 @@ describe("Academic catalogue imports", () => {
     confirmAction.mockResolvedValue(true);
     const w = render();
     await flushPromises();
-    for (const label of ["ownerCode", "Biology", "Back to Modules", "creditValue", "academicLevel"])
+    for (const label of [
+      "ownerCode",
+      "academicUnits",
+      "Back to Modules",
+      "creditValue",
+      "academicLevel",
+    ])
       expect(w.text()).toContain(label);
     expect(w.text()).not.toContain("typeCode");
     expect(w.text()).not.toContain("levelCode");
@@ -349,13 +355,13 @@ describe("Academic catalogue imports", () => {
     await click("Preview file");
     await click("Skip existing codes");
     await click("Import records");
-    for (const call of request.mock.calls.slice(2)) {
+    for (const call of request.mock.calls.slice(1)) {
       expect(call[0]).toBe("/api/academic/catalogue-imports/modules");
       expect(call[1].body.has("scopeId")).toBe(false);
     }
-    expect(request.mock.calls[4]![1].body.has("skipExistingCodes")).toBe(false);
-    expect(request.mock.calls[6]![1].body.get("skipExistingCodes")).toBe("true");
-    expect(request.mock.calls[6]![1].body.get("expectedDigest")).toBe("123");
+    expect(request.mock.calls[3]![1].body.has("skipExistingCodes")).toBe(false);
+    expect(request.mock.calls[5]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[5]![1].body.get("expectedDigest")).toBe("123");
     expect(w.text()).toContain("Import complete");
   });
 
@@ -369,7 +375,6 @@ describe("Academic catalogue imports", () => {
     };
     request
       .mockResolvedValueOnce(templates)
-      .mockResolvedValueOnce(programmeOverview)
       .mockResolvedValueOnce({ ...preview, errors: [issue] })
       .mockResolvedValueOnce({ ...preview, skipped: [issue] })
       .mockResolvedValueOnce({ ...preview, mode: "APPLY", skipped: [issue] });
@@ -380,12 +385,9 @@ describe("Academic catalogue imports", () => {
       "ownerCode",
       "typeCode",
       "levelCode",
-      "BD",
-      "Bachelor",
-      "UG",
-      "Undergraduate",
-      "BIO",
-      "Biology",
+      "programmeTypes",
+      "programmeLevels",
+      "academicUnits",
       "Back to Programmes",
       "legacyProgrammeCode",
       "leave its cells blank",
@@ -402,24 +404,24 @@ describe("Academic catalogue imports", () => {
       await button(w, label).trigger("click");
       await flushPromises();
     }
-    for (const call of request.mock.calls.slice(2)) {
+    for (const call of request.mock.calls.slice(1)) {
       expect(call[0]).toBe("/api/academic/catalogue-imports/programmes");
       expect(call[1].body.has("scopeId")).toBe(false);
     }
-    expect(request.mock.calls[4]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[3]![1].body.get("skipExistingCodes")).toBe("true");
     expect(w.text()).toContain("Import complete");
   });
   it("keeps the selected department fixed even if the owner-code flag is present", async () => {
     routeQuery = { dataset: "programmes", byOwnerCode: "1", unitId: "bio", from: "programmes" };
     request
       .mockResolvedValueOnce(templates)
-      .mockResolvedValueOnce(programmeOverview)
+      .mockResolvedValueOnce({ items: programmeOverview.academicUnits, totalElements: 1 })
       .mockResolvedValueOnce(preview);
     const w = render();
     await flushPromises();
     expect(w.text()).toContain("ownerCode=BIO");
     expect(w.text()).toContain("12 characters");
-    expect(w.text()).toContain("BD");
+    expect(w.text()).toContain("programmeTypes");
     await file(w);
     await button(w, "Preview file").trigger("click");
     await flushPromises();
@@ -481,7 +483,8 @@ describe("Academic catalogue imports", () => {
     request
       .mockResolvedValueOnce(templates)
       .mockResolvedValueOnce({
-        academicUnits: [{ id: "computing", code: "COMP", name: "Computing", parentId: null }],
+        totalElements: 1,
+        items: [{ id: "computing", code: "COMP", name: "Computing", parentId: null }],
       })
       .mockResolvedValueOnce(preview)
       .mockResolvedValueOnce({ ...preview, mode: "APPLY" });

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { tableRecords } from "@emhare/portal-shell/utils/table-records";
+import type { Ref } from "vue";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import { columnParameters, tableRecords } from "@emhare/portal-shell/utils/table-records";
 import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import { admissionsTaskPermissions } from "../../composables/useOperationsAccess";
 import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
@@ -664,12 +667,6 @@ const workflowColumns = [
 const roleOptions = computed(() =>
   roles.value.map((role) => ({ label: role.name, value: role.id })),
 );
-const userOptions = computed(() =>
-  users.value.map((user) => ({
-    label: `${user.displayName} (${user.email})`,
-    value: user.id,
-  })),
-);
 const permissionOptions = computed(() =>
   permissions.value.map((permission) => ({
     label: `${permission.name} · ${permission.code}`,
@@ -711,7 +708,7 @@ const academicUnitOptions = computed(() =>
 );
 
 const selectedRole = computed(() => roles.value.find((role) => role.id === selectedRoleId.value));
-const selectedUser = computed(() => users.value.find((user) => user.id === selectedUserId.value));
+const selectedUser = ref<{ code: string }>();
 const countryLookupSelected = computed(
   () => selectedLookupSetId.value === countryReferenceSelectionId,
 );
@@ -1081,11 +1078,29 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  userTable.cancel();
+  auditTable.cancel();
+  loginTable.cancel();
   revokeProfileLogoPreview();
   revokeProfileRegistrarSignaturePreview();
 });
 
-watch(activeTab, loadCoreData);
+watch(
+  () => [...assignments.value, ...workflowTasks.value].map((row) => row.academicUnitId),
+  async (ids) => {
+    try {
+      await academicSetup.ensureOverview({ academicUnits: ids });
+    } catch (error) {
+      await showError("Academic units unavailable", api.errorMessage(error));
+    }
+  },
+);
+watch(activeTab, () => {
+  userTable.cancel();
+  auditTable.cancel();
+  loginTable.cancel();
+  void loadCoreData();
+});
 
 watch(
   () => assignmentForm.roleId,
@@ -1103,10 +1118,18 @@ watch(selectedRoleId, async (roleId) => {
 });
 
 watch(selectedUserId, async (userId) => {
-  assignments.value = userId
-    ? await api.request<UserRoleAssignment[]>(`/api/core/users/${userId}/role-assignments`)
-    : [];
+  assignments.value = [];
   assignmentForm.userId = userId;
+  if (!userId) return;
+  try {
+    const result = await api.request<UserRoleAssignment[]>(
+      `/api/core/users/${userId}/role-assignments`,
+    );
+    if (userId === selectedUserId.value) assignments.value = result;
+  } catch (caught) {
+    if (userId === selectedUserId.value)
+      await showError("Assignments unavailable", api.errorMessage(caught));
+  }
 });
 
 watch(selectedLookupSetId, async (lookupSetId) => {
@@ -1396,7 +1419,71 @@ function removeProfileRegistrarSignature() {
   storedProfileRegistrarSignatureUrl.value = "";
 }
 
+function createCoreTable<Row>(
+  resource: string,
+  title: string,
+  state: Ref<TableState>,
+  rows: Ref<Row[]>,
+) {
+  const total = ref(0);
+  const pending = ref(false);
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout>;
+
+  function cancel() {
+    generation++;
+    clearTimeout(timer);
+    pending.value = false;
+  }
+  async function refresh(): Promise<void> {
+    clearTimeout(timer);
+    const ticket = ++generation;
+    const query = state.value;
+    pending.value = true;
+    try {
+      const page = await requestRegisterPage<Row>(api, resource, {
+        page: query.page - 1,
+        size: query.pageSize,
+        search: query.search?.trim(),
+        ...columnParameters(query),
+      });
+      if (ticket !== generation) return;
+      rows.value = page.items;
+      total.value = page.totalElements;
+      const lastPage = Math.max(1, Math.ceil(page.totalElements / query.pageSize));
+      if (query.page > lastPage) {
+        state.value = { ...query, page: lastPage };
+        await refresh();
+      }
+    } catch (caught) {
+      if (ticket !== generation) return;
+      rows.value = [];
+      total.value = 0;
+      await showError(title + " unavailable", api.errorMessage(caught));
+    } finally {
+      if (ticket === generation) pending.value = false;
+    }
+  }
+  function change(next: TableState) {
+    const previous = state.value;
+    state.value = next;
+    if (
+      previous.search !== next.search ||
+      JSON.stringify(previous.filters) !== JSON.stringify(next.filters)
+    ) {
+      cancel();
+      timer = setTimeout(() => void refresh(), 250);
+    } else void refresh();
+  }
+  return reactive({ total, pending, cancel, refresh, change });
+}
+
+const userTable = createCoreTable("users", "Users", userTableState, users);
+const loginTable = createCoreTable("loginEvents", "Login sessions", loginTableState, loginEvents);
+const auditTable = createCoreTable("auditEvents", "Core activity", auditTableState, auditEvents);
+let loadGeneration = 0;
 async function loadCoreData() {
+  const generation = ++loadGeneration;
   loading.value = true;
   error.value = "";
   try {
@@ -1415,30 +1502,23 @@ async function loadCoreData() {
         break;
       }
       case "users":
-        users.value = await api.request<CoreUser[]>("/api/core/users");
+        await userTable.refresh();
         break;
       case "rbac": {
-        const [userResult, roleResult, permissionResult] = await Promise.all([
-          api.request<CoreUser[]>("/api/core/users"),
+        const [roleResult, permissionResult] = await Promise.all([
           api.request<CoreRole[]>("/api/core/roles"),
           api.request<CorePermission[]>("/api/core/permissions"),
-          academicSetup.ensureOverview(),
         ]);
-        users.value = userResult;
         roles.value = roleResult;
         permissions.value = permissionResult;
         selectedRoleId.value ||= roles.value[0]?.id ?? "";
-        selectedUserId.value ||= users.value[0]?.id ?? "";
         break;
       }
       case "workflow": {
-        const [userResult, roleResult, workflowTaskResult] = await Promise.all([
-          auth.hasPermission("CORE_USER_MANAGE") ? api.request<CoreUser[]>("/api/core/users") : [],
+        const [roleResult, workflowTaskResult] = await Promise.all([
           auth.hasPermission("CORE_ROLE_MANAGE") ? api.request<CoreRole[]>("/api/core/roles") : [],
           canReadCoreTasks.value ? api.request<WorkflowTask[]>(workflowTaskEndpoint.value) : [],
-          auth.hasPermission("CORE_WORKFLOW_MANAGE") ? academicSetup.ensureOverview() : undefined,
         ]);
-        users.value = userResult;
         roles.value = roleResult;
         workflowTasks.value = workflowTaskResult;
         break;
@@ -1467,25 +1547,25 @@ async function loadCoreData() {
         break;
       }
       case "audit": {
-        const [auditResult, loginResult, reportResult] = await Promise.all([
-          api.request<AuditEvent[]>("/api/core/audit-events"),
-          api.request<LoginEvent[]>("/api/core/login-events"),
+        const [reportResult] = await Promise.all([
           api.request<CoreOperationalReport>("/api/core/reports/overview"),
+          auditTable.refresh(),
+          loginTable.refresh(),
         ]);
-        auditEvents.value = auditResult;
-        loginEvents.value = loginResult;
+        if (generation !== loadGeneration) return;
         operationalReport.value = reportResult;
         break;
       }
     }
   } catch (caught) {
+    if (generation !== loadGeneration) return;
     error.value = api.errorMessage(
       caught,
       `${tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? "Core"} data could not be loaded.`,
     );
     await showError("Workspace could not be loaded", error.value);
   } finally {
-    loading.value = false;
+    if (generation === loadGeneration) loading.value = false;
   }
 }
 
@@ -1521,7 +1601,6 @@ async function createUser() {
 async function ensureUserProvisioningOptions() {
   const [roleResult] = await Promise.all([
     roles.value.length ? Promise.resolve(roles.value) : api.request<CoreRole[]>("/api/core/roles"),
-    academicSetup.ensureOverview(),
   ]);
   roles.value = roleResult;
 }
@@ -2596,12 +2675,21 @@ function rowAction(
 }
 
 const { bind: bindCompactAction } = useCompactRegisterAction();
+const compactUser = ref<CoreUser[]>([]);
+let pendingCompactId = "";
 bindCompactAction(
   "platform-users",
-  () => users.value,
+  () => [...users.value, ...compactUser.value],
   { edit: editUser, delete: disableUser },
-  () => {
+  (_, id) => {
     activeTab.value = "users";
+    if (pendingCompactId === id || users.value.some((user) => user.id === id)) return;
+    pendingCompactId = id;
+    void requestRegisterPage<CoreUser>(api, "users", { id, size: 1 })
+      .then((page) => {
+        if (pendingCompactId === id) compactUser.value = page.items;
+      })
+      .catch((caught) => showError("User unavailable", api.errorMessage(caught)));
   },
 );
 bindCompactAction(
@@ -2754,7 +2842,7 @@ bindCompactAction(
           <EmhareRegisterPanel
             title="Users"
             description="Keycloak identities governed by local role assignments and operating scope."
-            :record-count="users.length"
+            :record-count="userTable.total"
           >
             <template #actions>
               <UButton
@@ -2769,10 +2857,10 @@ bindCompactAction(
               record-kind="platform-users"
               record-column="displayName"
               :columns="userColumns"
-              :rows="tableRows(users as unknown as Record<string, unknown>[], userTableState)"
-              :total="tableTotal(users as unknown as Record<string, unknown>[], userTableState)"
+              :rows="users as unknown as Record<string, unknown>[]"
+              :total="userTable.total"
               :state="userTableState"
-              :loading="loading"
+              :loading="userTable.pending"
               :row-actions="[
                 { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
                 {
@@ -2782,7 +2870,7 @@ bindCompactAction(
                   tone: 'error',
                 },
               ]"
-              @update:state="userTableState = $event"
+              @update:state="userTable.change"
               @row-action="rowAction($event, { edit: editUser, disable: disableUser })"
             >
               <template #status-cell="{ value }">
@@ -2940,9 +3028,7 @@ bindCompactAction(
 
           <EmhareRegisterPanel
             v-if="activeRbacDataset === 'assignments'"
-            :title="
-              selectedUser ? `User assignments · ${selectedUser.displayName}` : 'User assignments'
-            "
+            :title="selectedUser ? `User assignments · ${selectedUser.code}` : 'User assignments'"
             description="Active and historical roles for the selected user."
             :record-count="assignments.length"
           >
@@ -2960,13 +3046,13 @@ bindCompactAction(
               />
             </template>
             <div class="mb-3 max-w-xl">
-              <EmhareFormField
-                v-model="selectedUserId"
-                type="searchable-select"
-                name="selectedUser"
-                label="User"
-                :items="userOptions"
-              />
+              <UFormField label="User" name="selectedUser"
+                ><EmhareRemoteSelect
+                  v-model="selectedUserId"
+                  resource="users"
+                  aria-label="User"
+                  @selected="selectedUser = $event"
+              /></UFormField>
             </div>
             <EmhareDataTable
               record-kind="user-role-assignments"
@@ -3573,21 +3659,17 @@ bindCompactAction(
             <EmhareRegisterPanel
               title="Core activity"
               description="Who changed what, when, with before-and-after evidence retained for review."
-              :record-count="auditEvents.length"
+              :record-count="auditTable.total"
             >
               <EmhareDataTable
                 record-kind="audit-events"
                 record-column="occurredAt"
                 :columns="auditColumns"
-                :rows="
-                  tableRows(auditEvents as unknown as Record<string, unknown>[], auditTableState)
-                "
-                :total="
-                  tableTotal(auditEvents as unknown as Record<string, unknown>[], auditTableState)
-                "
+                :rows="auditEvents as unknown as Record<string, unknown>[]"
+                :total="auditTable.total"
                 :state="auditTableState"
-                :loading="loading"
-                @update:state="auditTableState = $event"
+                :loading="auditTable.pending"
+                @update:state="auditTable.change"
               >
                 <template #occurredAt-cell="{ value }">
                   <span>{{ new Date(String(value)).toLocaleString() }}</span>
@@ -3604,21 +3686,17 @@ bindCompactAction(
             <EmhareRegisterPanel
               title="Login sessions"
               description="One entry per authenticated identity session for security review and support."
-              :record-count="loginEvents.length"
+              :record-count="loginTable.total"
             >
               <EmhareDataTable
                 record-kind="login-events"
                 record-column="occurredAt"
                 :columns="loginColumns"
-                :rows="
-                  tableRows(loginEvents as unknown as Record<string, unknown>[], loginTableState)
-                "
-                :total="
-                  tableTotal(loginEvents as unknown as Record<string, unknown>[], loginTableState)
-                "
+                :rows="loginEvents as unknown as Record<string, unknown>[]"
+                :total="loginTable.total"
                 :state="loginTableState"
-                :loading="loading"
-                @update:state="loginTableState = $event"
+                :loading="loginTable.pending"
+                @update:state="loginTable.change"
               >
                 <template #occurredAt-cell="{ value }">
                   <span>{{ new Date(String(value)).toLocaleString() }}</span>
@@ -4102,7 +4180,8 @@ bindCompactAction(
                       :name="`academic-unit-${assignment.key}`"
                       label="Academic unit"
                       placeholder="Select academic unit"
-                      :items="academicUnitOptions"
+                      academic-unit
+                      @unit-selected="academicSetup.remember('academicUnits', $event)"
                       required
                     />
                     <div v-else class="rounded-lg border border-dashed border-muted px-4 py-3">
@@ -4299,7 +4378,8 @@ bindCompactAction(
                       :name="`edit-academic-unit-${assignment.key}`"
                       label="Academic unit"
                       placeholder="Search by unit code or name"
-                      :items="academicUnitOptions"
+                      academic-unit
+                      @unit-selected="academicSetup.remember('academicUnits', $event)"
                       required
                     />
                     <div v-else class="rounded-lg border border-dashed border-muted px-4 py-3">
@@ -4394,14 +4474,13 @@ bindCompactAction(
           </div>
 
           <div v-else-if="drawerKind === 'assignment'" class="space-y-4">
-            <EmhareFormField
-              v-model="selectedUserId"
-              type="searchable-select"
-              name="drawerUser"
-              label="User"
-              :items="userOptions"
-              required
-            />
+            <UFormField label="User" name="drawerUser" required
+              ><EmhareRemoteSelect
+                v-model="selectedUserId"
+                resource="users"
+                aria-label="User"
+                @selected="selectedUser = $event"
+            /></UFormField>
             <EmhareFormField
               v-model="assignmentForm.roleId"
               type="searchable-select"
@@ -4415,7 +4494,8 @@ bindCompactAction(
               type="searchable-select"
               name="academicUnitId"
               label="Academic unit"
-              :items="academicUnitOptions"
+              academic-unit
+              @unit-selected="academicSetup.remember('academicUnits', $event)"
               :required="assignmentRequiresAcademicUnit"
               :disabled="selectedAssignmentRole?.scope === 'SYSTEM'"
               :description="

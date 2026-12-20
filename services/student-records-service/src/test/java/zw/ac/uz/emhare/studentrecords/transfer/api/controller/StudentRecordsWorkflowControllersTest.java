@@ -51,7 +51,8 @@ class StudentRecordsWorkflowControllersTest {
             RegistrationReportType.CLASS_LIST,
             new ReportScope(periodId, programmeId, unitId, moduleId),
             2,
-            25))
+            25,
+            Map.of()))
         .thenReturn(reportPage);
     Page<ReportRequestSummary> requests = Page.empty();
     when(service.requests(1, 10)).thenReturn(requests);
@@ -74,7 +75,14 @@ class StudentRecordsWorkflowControllersTest {
     assertSame(
         reportPage,
         controller.report(
-            RegistrationReportType.CLASS_LIST, periodId, programmeId, unitId, moduleId, 2, 25));
+            RegistrationReportType.CLASS_LIST,
+            periodId,
+            programmeId,
+            unitId,
+            moduleId,
+            2,
+            25,
+            Map.of()));
     assertSame(requests, controller.requests(1, 10));
     assertSame(exportSummary, controller.requestExport(user.authentication(), export));
   }

@@ -166,7 +166,7 @@ describe("Student register and lifecycle workspace", () => {
       if (path === "/api/student-records/students?page=0&size=25") return page([student]);
       if (path === "/api/student-records/students/lifecycle-requests/pending?page=0&size=25")
         return page([lifecycleRequest]);
-      if (path === "/api/student-records/identity-cards") return [];
+      if (path === `/api/student-records/identity-cards/students/${student.id}/latest`) return [];
       if (
         path === `/api/student-records/identity-cards/students/${student.id}` &&
         options?.method === "POST"
@@ -209,12 +209,16 @@ describe("Student register and lifecycle workspace", () => {
     const viewModel = mounted.vm as unknown as Record<string, any>;
 
     expect(viewModel.students.totalElements).toBe(1);
+    expect(request).not.toHaveBeenCalledWith("/api/student-records/identity-cards");
     expect(viewModel.pendingRequests.content[0].studentNumber).toBe("R123456A");
     expect(mounted.text()).toContain("Rudo Tariro Moyo");
     await mounted.get("tbody button").trigger("click");
     await flushPromises();
     expect(viewModel.selectedStudent.studentNumber).toBe("R123456A");
     expect(viewModel.studentRequests.content).toHaveLength(1);
+    expect(request).toHaveBeenCalledWith(
+      `/api/student-records/identity-cards/students/${student.id}/latest`,
+    );
     expect(viewModel.title("BLOCK_RELEASE")).toBe("Block Release");
     expect(viewModel.tone("ACTIVE")).toBe("success");
     expect(viewModel.tone("REJECTED")).toBe("error");
@@ -422,8 +426,11 @@ describe("Student register and lifecycle workspace", () => {
         requestType: "STATUS_CHANGE",
       }),
     ).toBe("Status Change");
-    request.mockResolvedValueOnce({ content: [student] });
-    expect(await viewModel.loadStudentPage(1, 25)).toEqual([student]);
+    request.mockResolvedValueOnce({ content: [student], totalElements: 26 });
+    expect(await viewModel.loadStudentPage(1, 25, {})).toEqual({
+      items: [student],
+      totalElements: 26,
+    });
     expect(request).toHaveBeenCalledWith("/api/student-records/students?page=1&size=25");
   });
 });

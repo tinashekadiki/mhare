@@ -10,7 +10,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 /** @author Tinashe K */
 public interface ProgrammeRepository extends JpaRepository<Programme, UUID> {
-    List<Programme> findAllByOrderByCodeAsc();
+    @org.springframework.data.jpa.repository.Query("""
+        select p from Programme p join fetch p.programmeLevel l
+        where p.status = ACTIVE and l.id in :levels order by p.code, p.id
+        """)
+    List<Programme> findActiveInLevels(java.util.Set<UUID> levels);
     boolean existsByCodeIgnoreCase(String code);
     boolean existsByOwningAcademicUnitId(UUID academicUnitId);
     boolean existsByOwningAcademicUnitAcademicUnitTypeId(UUID academicUnitTypeId);

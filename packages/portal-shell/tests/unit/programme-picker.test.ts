@@ -95,3 +95,77 @@ describe("Programme selection", () => {
     expect(wrapper.text()).toContain("No eligible programmes");
   });
 });
+
+it("loads a single eligible page, finds remote programmes and bulk selects up to 100 matching records", async () => {
+  const { vi } = await import("vitest");
+  const { flushPromises } = await import("@vue/test-utils");
+  vi.useFakeTimers();
+  const rows = programmes
+    .slice(0, 40)
+    .map((item) => ({ id: item.value, name: item.label, programmeLevelId: "level" }));
+  const request = vi.fn(async (path: string) => ({
+    items: rows.slice(0, Number(new URL(path, "https://example.test").searchParams.get("size"))),
+    totalElements: 40,
+  }));
+  vi.stubGlobal("useEmhareApi", () => ({ request }));
+  const wrapper = mount(ProgrammePicker, {
+    props: {
+      params: { status: "ACTIVE" },
+      label: "Specific Programmes",
+      modelValue: [],
+      "onUpdate:modelValue": (ids: string[]) => {
+        void wrapper.setProps({ modelValue: ids });
+      },
+    },
+  });
+  await flushPromises();
+  expect(wrapper.findAll("[data-programme-option]")).toHaveLength(25);
+  await wrapper.get('input[type="search"]').setValue("pg");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(request).toHaveBeenLastCalledWith(expect.stringContaining("status=ACTIVE&search=pg"));
+  await wrapper.get('[aria-label="Select all matching programmes"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("40 selected");
+  expect(wrapper.emitted("selected")?.at(-1)?.[0]).toHaveLength(40);
+  await wrapper.get('[aria-label="Remove all matching programmes"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("0 selected");
+  wrapper.unmount();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+it("discards old programme pages and selected IDs after a scope change, and retries failures", async () => {
+  const { vi } = await import("vitest");
+  const { flushPromises } = await import("@vue/test-utils");
+  const oldPage = Promise.withResolvers<any>();
+  const oldIds = Promise.withResolvers<any>();
+  const active = { id: "2", code: "ACT", name: "Current" };
+  const request = vi
+    .fn()
+    .mockReturnValueOnce(oldPage.promise)
+    .mockReturnValueOnce(oldIds.promise)
+    .mockRejectedValueOnce(Error("unavailable"))
+    .mockResolvedValueOnce({ items: [active] })
+    .mockResolvedValueOnce({ items: [active], totalElements: 30 })
+    .mockRejectedValueOnce(Error("bulk unavailable"));
+  vi.stubGlobal("useEmhareApi", () => ({ request }));
+  const wrapper = mount(ProgrammePicker, {
+    props: { params: { status: "DRAFT" }, label: "Programmes", modelValue: ["old"] },
+  });
+  await wrapper.setProps({ params: { status: "ACTIVE" }, modelValue: ["2", "missing"] });
+  oldPage.resolve({ items: [], totalElements: 0 });
+  oldIds.resolve({ items: [{ id: "old" }] });
+  await flushPromises();
+  expect(wrapper.emitted("selected")).toEqual([[[active]]]);
+  await wrapper.get('[role="alert"] button').trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("ACT · Current");
+  await wrapper.get('[aria-label="Select all matching programmes"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+  expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  await wrapper.setProps({ disabled: true });
+  expect(request).toHaveBeenCalledTimes(6);
+  wrapper.unmount();
+  vi.unstubAllGlobals();
+});

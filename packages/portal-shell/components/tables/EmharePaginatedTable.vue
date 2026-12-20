@@ -3,6 +3,7 @@ import { computed, ref, useSlots, watch } from "vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
 import {
   tableRecords,
+  columnParameters,
   columnSize,
   nextColumnSort,
   nextColumnFilters,
@@ -22,7 +23,11 @@ const props = withDefaults(
     manualPagination?: boolean;
     serverColumns?: boolean;
     queryFields?: Record<string, string[] | ((row: any) => unknown)>;
-    loadPage?: (page: number, size: number) => Promise<any[]>;
+    loadPage?: (
+      page: number,
+      size: number,
+      parameters: Record<string, string>,
+    ) => Promise<{ items: any[]; totalElements: number }>;
     page?: number;
     pageSize?: number;
     totalRecords?: number;
@@ -96,60 +101,70 @@ const displayColumns = computed(() =>
     return { ...column, meta: { ...meta, style: { ...meta?.style, th: size, td: size } } };
   }),
 );
-// Endpoints with native column queries use manualPagination. For page-only
-// endpoints keep ordinary navigation paged and gather the matching scope once
-// when a column operation needs records beyond the initial page.
-const remoteRows = ref<any[]>([]);
+// Reuse the parent’s first page only for its original, unfiltered request.
+const remotePage = ref<{ items: any[]; totalElements: number }>();
 const fetching = ref(false);
 const pageError = ref(false);
-const needsPages = computed(() =>
-  Boolean(props.loadPage && props.totalRecords > props.data.length),
-);
-const queryActive = computed(() => Boolean(sort.value.length || filters.value.length));
-const remoteMode = computed(() => {
-  if (!needsPages.value) return "local";
-  if (queryActive.value) return "query";
-  if (internalPage.value === 1 && internalPageSize.value === props.initialPageSize) return "first";
-  return internalPage.value + "/" + internalPageSize.value;
-});
+const search = ref("");
 const retry = ref(0);
+const parameters = computed(() => {
+  const params = columnParameters({ filters: filters.value, sort: sort.value });
+  if (search.value.trim()) params.search = search.value.trim();
+  return params;
+});
+const useFirstPage = computed(
+  () =>
+    internalPage.value === 1 &&
+    internalPageSize.value === props.initialPageSize &&
+    !Object.keys(parameters.value).length,
+);
 watch(
-  [remoteMode, retry, () => props.data, () => props.totalRecords],
-  async ([mode], _, onCleanup) => {
+  () => props.data,
+  () => {
+    if (!props.manualPagination) internalPage.value = 1;
+  },
+);
+watch(search, () => {
+  internalPage.value = 1;
+});
+watch(
+  [parameters, internalPage, internalPageSize, retry, () => props.data, () => props.totalRecords],
+  ([params, page, size], previous, onCleanup) => {
+    const load = props.loadPage;
+    if (!load) return;
     pageError.value = false;
     fetching.value = false;
-    remoteRows.value = [];
-    const load = props.loadPage;
-    if (!load || mode === "local" || mode === "first") return;
+    remotePage.value = undefined;
+    if (useFirstPage.value) return;
     let stale = false;
+    fetching.value = true;
+    async function request() {
+      try {
+        const result = await load!(page - 1, size, params);
+        if (!stale) remotePage.value = result;
+      } catch {
+        if (!stale) pageError.value = true;
+      } finally {
+        if (!stale) fetching.value = false;
+      }
+    }
+    const previousParams = previous[0];
+    const typing = Object.keys(params).some(
+      (key) =>
+        (key === "search" || key.startsWith("filter.")) && params[key] !== previousParams?.[key],
+    );
+    const timer = typing ? setTimeout(request, 250) : undefined;
+    if (!typing) void request();
     onCleanup(() => {
       stale = true;
+      clearTimeout(timer);
     });
-    fetching.value = true;
-    try {
-      const records = [];
-      if (mode === "query") {
-        for (let page = 0; records.length < props.totalRecords; page++) {
-          const batch = await load(page, 100);
-          if (stale) return;
-          if (!batch.length) throw new Error("Incomplete register");
-          records.push(...batch);
-        }
-      } else {
-        records.push(...(await load(internalPage.value - 1, internalPageSize.value)));
-      }
-      if (!stale) remoteRows.value = records;
-    } catch {
-      if (!stale) pageError.value = true;
-    } finally {
-      if (!stale) fetching.value = false;
-    }
   },
 );
 const sourceRows = computed(() =>
-  remoteMode.value === "first" || remoteMode.value === "local" ? props.data : remoteRows.value,
+  !props.loadPage || useFirstPage.value ? props.data : (remotePage.value?.items ?? []),
 );
-const paged = computed(() => props.manualPagination || (needsPages.value && !queryActive.value));
+const paged = computed(() => props.manualPagination || Boolean(props.loadPage));
 const filtered = computed(() =>
   paged.value
     ? sourceRows.value
@@ -173,7 +188,10 @@ function sortBy(key: string) {
   sort.value = nextColumnSort({ sort: sort.value }, key);
   columnsChanged();
 }
-const totalRecordCount = computed(() => (paged.value ? props.totalRecords : filtered.value.length));
+const totalRecordCount = computed(() => {
+  if (props.loadPage && !useFirstPage.value) return remotePage.value?.totalElements ?? 0;
+  return paged.value ? props.totalRecords : filtered.value.length;
+});
 const pageCount = computed(() =>
   Math.max(1, Math.ceil(totalRecordCount.value / currentPageSize.value)),
 );
@@ -188,19 +206,22 @@ const pageSizeItems = computed(() =>
     value,
   })),
 );
-
-watch(
-  () => props.data,
-  () => {
-    if (!props.manualPagination) internalPage.value = 1;
-  },
-);
 </script>
 
 <template>
   <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
+    <div v-if="loadPage" class="p-2">
+      <input
+        type="search"
+        v-model="search"
+        aria-label="Search register"
+        placeholder="Search register…"
+        class="w-full max-w-sm rounded border border-muted bg-default px-3 py-1.5 text-sm focus:border-primary"
+      />
+    </div>
     <p v-if="pageError" role="alert" class="p-3 text-error">
-      Records could not be loaded. Refresh the register and try again.
+      Records could not be loaded.
+      <button type="button" class="underline" @click="retry++">Retry</button>
     </p>
     <UTable
       v-bind="$attrs"

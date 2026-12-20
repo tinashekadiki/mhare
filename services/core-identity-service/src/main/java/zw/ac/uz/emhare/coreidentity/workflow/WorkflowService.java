@@ -20,8 +20,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -109,6 +111,15 @@ public class WorkflowService {
         return workflowTaskRepository.findAccessibleQueue(actorUserId, ACTIONABLE_STATUSES, clock.instant()).stream()
                 .map(this::summary)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<WorkflowTaskStatus, Long> taskCounts() {
+        var counts = new EnumMap<WorkflowTaskStatus, Long>(WorkflowTaskStatus.class);
+        for (var row : workflowTaskRepository.countByTaskStatus()) {
+            counts.put(row.getStatus(), row.getTaskCount());
+        }
+        return counts;
     }
 
     @Transactional(readOnly = true)

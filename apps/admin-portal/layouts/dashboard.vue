@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import type {
-  EmhareAcademicPeriod,
-  EmhareNotification,
-} from "@emhare/portal-shell/types/emhare-ui";
-import type { AcademicPeriodSummary } from "@emhare/portal-shell/types/academic";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
+import type { EmhareNotification } from "@emhare/portal-shell/types/emhare-ui";
 import type { InAppNotificationSummary } from "@emhare/portal-shell/types/notifications";
 
 const auth = useEmhareAuth();
 const api = useEmhareApi();
-const academicSetup = useAcademicSetup();
 const academicPeriodContext = useAcademicPeriodContext();
 const route = useRoute();
 const inAppNotifications = ref<InAppNotificationSummary[]>([]);
@@ -553,69 +550,9 @@ const academicPeriodScopedRoutes = new Set([
 ]);
 const showAcademicPeriodSwitcher = computed(() => academicPeriodScopedRoutes.has(route.path));
 
-const academicPeriods = computed<EmhareAcademicPeriod[]>(() => {
-  const periods = [...(academicSetup.overview.value?.academicPeriods ?? [])].sort((left, right) =>
-    right.startDate.localeCompare(left.startDate),
-  );
-  const recommendedAcademicPeriodId = recommendedAcademicPeriod(periods)?.id;
-  return periods.map((period) => ({
-    id: period.id,
-    label: `${period.academicYearName} · ${period.name}`,
-    description: `${formatAcademicPeriodDate(period.startDate)} – ${formatAcademicPeriodDate(period.endDate)} · ${formatStatus(period.status)}`,
-    current: period.id === recommendedAcademicPeriodId,
-  }));
+watch(showAcademicPeriodSwitcher, (visible) => {
+  if (visible) void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
 });
-
-watch(
-  academicPeriods,
-  (periods) => {
-    if (!periods.length) {
-      return;
-    }
-    const selectedPeriodExists = periods.some(
-      (period) => period.id === academicPeriodContext.selectedAcademicPeriodId.value,
-    );
-    if (!selectedPeriodExists) {
-      academicPeriodContext.selectAcademicPeriod(
-        periods.find((period) => period.current)?.id ?? periods[0]?.id ?? null,
-      );
-    }
-  },
-  { immediate: true },
-);
-
-function recommendedAcademicPeriod(periods: AcademicPeriodSummary[]) {
-  const today = new Date();
-  const todayIsoDate = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0"),
-  ].join("-");
-  return (
-    periods.find(
-      (period) =>
-        period.status === "OPEN" &&
-        period.startDate <= todayIsoDate &&
-        period.endDate >= todayIsoDate,
-    ) ??
-    periods.find((period) => period.startDate <= todayIsoDate && period.endDate >= todayIsoDate) ??
-    periods.find((period) => period.status === "OPEN") ??
-    periods[0]
-  );
-}
-
-function formatAcademicPeriodDate(isoDate: string) {
-  return new Intl.DateTimeFormat("en-ZW", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${isoDate}T00:00:00`));
-}
-
-function formatStatus(status: string) {
-  return status.charAt(0) + status.slice(1).toLowerCase();
-}
-
 const notifications = computed<EmhareNotification[]>(() =>
   inAppNotifications.value.map((notification) => ({
     id: notification.id,
@@ -683,7 +620,8 @@ function refreshAccessProfileWhenVisible() {
 
 onMounted(() => {
   void loadMyNotifications();
-  void academicSetup.ensureOverview().catch(() => undefined);
+  if (showAcademicPeriodSwitcher.value)
+    void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
   document.addEventListener("visibilitychange", refreshAccessProfileWhenVisible);
   profileRefreshTimer = setInterval(refreshAccessProfileWhenVisible, profileRefreshIntervalMs);
 });
@@ -698,19 +636,26 @@ onBeforeUnmount(() => {
     compact-navigation
     :navigation-groups="visibleNavigationGroups"
     :quick-actions="visibleQuickActions"
-    :academic-periods="academicPeriods"
     :selected-academic-period-id="academicPeriodContext.selectedAcademicPeriodId.value"
-    :academic-periods-loading="academicSetup.loading.value"
-    :academic-periods-error="academicSetup.loadError.value"
     :show-academic-period-switcher="showAcademicPeriodSwitcher"
     :notifications="notifications"
     :user-name="auth.displayName.value"
     :user-email="auth.currentUserProfile.value?.user.email"
     profile-to="/operations/profile"
-    @period-change="academicPeriodContext.selectAcademicPeriod($event.id)"
     @notification-select="handleNotificationSelection"
     @logout="auth.logout"
   >
+    <template #period-switcher>
+      <EmhareRemoteSelect
+        data-testid="academic-period-switcher"
+        aria-label="Academic period switcher"
+        class="max-w-60"
+        placeholder="Academic period"
+        resource="academicPeriods"
+        :model-value="academicPeriodContext.selectedAcademicPeriodId.value"
+        @update:model-value="academicPeriodContext.selectAcademicPeriod"
+      />
+    </template>
     <slot />
   </EmhareAppShell>
 </template>

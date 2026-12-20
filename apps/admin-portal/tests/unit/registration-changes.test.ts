@@ -1,3 +1,5 @@
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref, watch } from "vue";
@@ -41,6 +43,7 @@ async function render() {
         UFormField: defineComponent({ template: "<label><slot/></label>" }),
         UInput: true,
         USelect: true,
+        USelectMenu: operationalStubs.USelectMenu,
         UTextarea: true,
         EmhareRecordDrawer: defineComponent({
           props: ["open"],
@@ -70,26 +73,30 @@ beforeEach(() => {
       (url.includes("programme-transfers") && !url.includes("eligible"))
     )
       return page;
-    if (url === "/api/student-records/registrations") return [];
-    if (url.includes("eligible-enrolments"))
-      return [
-        {
-          studentId: "student-1",
-          studentNumber: "R260001A",
-          programmeEnrolmentId: "enrolment-1",
-          programmeId: "programme-1",
-          programmeVersionId: "version-1",
-          programmeCode: "OLD",
-          programmeName: "Old programme",
-        },
-      ];
-    if (url === "/api/academic/overview")
-      return {
+    if (url.endsWith("/modules")) return [];
+    if (url.startsWith("/api/student-records/lookups/"))
+      return lookupPage(url, {
+        transferEnrolments: [
+          { id: "enrolment-1", studentId: "student-1", code: "R260001A", name: "OLD" },
+        ],
+        confirmedRegistrations: [
+          {
+            id: "registration-1",
+            code: "REG-1",
+            name: "BCS · 2027-S1",
+            programmeVersionId: "version-1",
+            programmePeriodNumber: 1,
+            academicPeriodId: "period-1",
+          },
+        ],
+      });
+    if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+      return lookupPage(url, {
+        programmeVersions: [
+          { id: "version-2", programmeCode: "NEW", versionCode: "2026", status: "APPROVED" },
+        ],
         programmes: [{ id: "programme-2", code: "NEW", name: "New programme", status: "ACTIVE" }],
-      };
-    if (url.includes("registration-catalogue")) return { modules: [] };
-    if (url.includes("/versions"))
-      return [{ id: "version-2", programmeCode: "NEW", versionCode: "2026", status: "APPROVED" }];
+      });
     throw new Error(`Unexpected URL: ${url}`);
   });
 });
@@ -164,9 +171,8 @@ describe("registration changes workspace", () => {
     request.mockImplementation(async (url: string) => {
       if (url.includes("registration-amendments")) return amendmentHistory;
       if (url.includes("programme-transfers") && !url.includes("eligible")) return transferHistory;
-      if (url === "/api/student-records/registrations") return [];
-      if (url.includes("eligible-enrolments")) return [];
-      if (url === "/api/academic/overview") return { programmes: [] };
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, { programmes: [] });
       throw new Error(`Unexpected URL: ${url}`);
     });
 
@@ -195,34 +201,34 @@ describe("registration changes workspace", () => {
     request.mockImplementation(async (url: string) => {
       if (url.includes("registration-amendments")) return page;
       if (url.includes("programme-transfers") && !url.includes("eligible")) return page;
-      if (url === "/api/student-records/registrations") return [];
-      if (url.includes("eligible-enrolments")) return [];
-      if (url === "/api/academic/overview")
-        return {
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, {
+          programmeVersions: [
+            { id: "draft-version", programmeCode: "ACT", versionCode: "2028", status: "DRAFT" },
+            { id: "approved", programmeCode: "ACT", versionCode: "2027", status: "APPROVED" },
+          ],
           programmes: [
             { id: "active", code: "ACT", name: "Active", status: "ACTIVE" },
             { id: "draft", code: "DFT", name: "Draft", status: "DRAFT" },
           ],
-        };
-      if (url.includes("/programmes/active/versions"))
-        return [
-          { id: "approved", programmeCode: "ACT", versionCode: "2027", status: "APPROVED" },
-          { id: "draft-version", programmeCode: "ACT", versionCode: "2028", status: "DRAFT" },
-        ];
+        });
       throw new Error(`Unexpected URL: ${url}`);
     });
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
 
-    expect(vm.programmeItems).toEqual([{ label: "ACT · Active", value: "active" }]);
+    expect(request.mock.calls.some(([url]) => url.includes("/academic/"))).toBe(false);
     vm.transferForm.targetProgrammeId = "active";
     await flushPromises();
-    expect(vm.versionItems).toEqual([{ label: "ACT · 2027", value: "approved" }]);
+    expect(request).toHaveBeenCalledWith(
+      "/api/academic/lookups/programmeVersions?page=0&size=1&programmeId=active&status=APPROVED",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(vm.transferForm.targetProgrammeVersionId).toBe("approved");
 
     vm.transferForm.targetProgrammeId = "";
     await flushPromises();
-    expect(vm.targetVersions).toEqual([]);
+
     expect(vm.transferForm.targetProgrammeVersionId).toBe("");
   });
 
@@ -235,9 +241,9 @@ describe("registration changes workspace", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("/api/student-records/programme-transfers?page=0&size=25");
     expect(vm.amendments.content).toEqual([]);
-    expect(vm.registrations).toEqual([]);
-    expect(vm.eligibleEnrolments).toEqual([]);
-    expect(vm.academic).toBeNull();
+    expect(vm.selectedRegistration).toBeUndefined();
+    expect(vm.selectedEnrolment).toBeUndefined();
+    expect(request.mock.calls.some(([url]) => url.includes("/academic/"))).toBe(false);
   });
 
   it("surfaces a workspace load failure without leaving the page busy", async () => {
@@ -265,63 +271,37 @@ describe("registration changes workspace", () => {
     request.mockImplementation(async (url: string) => {
       if (url.includes("registration-amendments")) return page;
       if (url.includes("programme-transfers") && !url.includes("eligible")) return page;
-      if (url === "/api/student-records/registrations") return [registration];
-      if (url.includes("eligible-enrolments")) return [];
-      if (url === "/api/academic/overview") return { programmes: [] };
-      if (url.includes("registration-catalogue"))
-        return {
-          modules: [
-            {
-              curriculumModuleId: "curriculum-module-1",
-              moduleCode: "CSC101",
-              moduleName: "Programming",
-              moduleType: "CORE",
-            },
-          ],
-        };
+      if (url.endsWith("/modules"))
+        return url.includes("registration-1") ? ["curriculum-module-1"] : [];
+      if (url.startsWith("/api/student-records/lookups/"))
+        return lookupPage(url, { confirmedRegistrations: [registration] });
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, { programmes: [] });
       throw new Error(`Unexpected URL: ${url}`);
     });
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
 
-    vm.amendmentForm.registrationId = "registration-1";
+    await vm.openAmendment();
     await flushPromises();
 
-    expect(request).toHaveBeenCalledWith(
-      "/api/academic/registration-catalogue?academicPeriodId=period-1&programmeVersionId=version-1&periodNumber=2",
-    );
+    expect(vm.moduleParams).toEqual({
+      registrationPeriodId: "period-1",
+      programmeVersionId: "version-1",
+      periodNumber: 2,
+    });
     expect(vm.amendmentForm.curriculumModuleIds).toEqual(["curriculum-module-1"]);
-    expect(vm.moduleItems).toEqual([
-      {
-        label: "CSC101 · Programming · CORE",
-        value: "curriculum-module-1",
-      },
-    ]);
-
+    vm.selectedRegistration = undefined;
     vm.amendmentForm.registrationId = "missing";
     await flushPromises();
-    expect(vm.amendmentCatalogue).toBeNull();
+    expect(vm.selectedRegistration).toBeUndefined();
     expect(vm.amendmentForm.curriculumModuleIds).toEqual([]);
   });
 
   it("opens clean amendment and transfer forms with sensible defaults", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
-    vm.registrations = [
-      {
-        id: "registration-1",
-        status: "CONFIRMED",
-        registrationNumber: "REG-1",
-        programmeCode: "BCS",
-        academicPeriodCode: "2027-S1",
-        academicPeriodId: "period-1",
-        programmeVersionId: "version-1",
-        programmePeriodNumber: 1,
-        modules: [],
-      },
-      { id: "draft", status: "DRAFT" },
-    ];
-
+    expect(request.mock.calls.some(([url]) => url.includes("/lookups/"))).toBe(false);
     vm.openAmendment();
     vm.openTransfer();
     await flushPromises();
@@ -331,6 +311,10 @@ describe("registration changes workspace", () => {
     expect(vm.transferDrawerOpen).toBe(true);
     expect(vm.transferForm.programmeEnrolmentId).toBe("enrolment-1");
     expect(vm.transferForm.transferKind).toBe("INTERNAL_TRANSFER");
+    await wrapper.get('select[aria-label="Confirmed registration"]').setValue("");
+    await wrapper.get('select[aria-label="Student enrolment"]').setValue("");
+    expect(vm.selectedRegistration).toBeUndefined();
+    expect(vm.selectedEnrolment).toBeUndefined();
     expect(vm.transferForm.effectiveDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
     for (const button of wrapper
@@ -377,6 +361,7 @@ describe("registration changes workspace", () => {
       "Amendment conflict.",
     );
 
+    vm.selectedEnrolment = { id: "enrolment-1", studentId: "student-1" };
     Object.assign(vm.transferForm, {
       programmeEnrolmentId: "enrolment-1",
       targetProgrammeId: "programme-2",
@@ -408,6 +393,7 @@ describe("registration changes workspace", () => {
   it("requests a historical programme transfer", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
+    vm.selectedEnrolment = { id: "enrolment-1", studentId: "student-1" };
     Object.assign(vm.transferForm, {
       programmeEnrolmentId: "enrolment-1",
       targetProgrammeId: "programme-2",
@@ -533,4 +519,65 @@ describe("registration changes workspace", () => {
     expect(vm.formatDate("2027-02-10")).toBeTruthy();
     expect(vm.formatDate("2027-02-10T08:30:00Z")).toBeTruthy();
   });
+
+  it("leaves empty lookups unselected and reports lookup failures without creating records", async () => {
+    const wrapper = await render();
+    const vm = wrapper.vm as any;
+    request.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    await vm.openAmendment();
+    await vm.openTransfer();
+    expect(showError).toHaveBeenCalledWith("Registrations could not be loaded", "offline");
+    expect(showError).toHaveBeenCalledWith("Enrolments could not be loaded", "offline");
+    request.mockResolvedValue({ items: [], totalElements: 0 });
+    await vm.openAmendment();
+    await vm.openTransfer();
+    await flushPromises();
+    expect(vm.amendmentForm.registrationId).toBe("");
+    expect(vm.transferForm.programmeEnrolmentId).toBe("");
+    vm.transferForm.targetProgrammeId = "no-version";
+    await flushPromises();
+    expect(vm.transferForm.targetProgrammeVersionId).toBe("");
+    request.mockRejectedValue(new Error("offline"));
+    vm.transferForm.targetProgrammeId = "inaccessible";
+    vm.amendmentForm.registrationId = "unavailable";
+    await flushPromises();
+    expect(showError).toHaveBeenCalledWith("Target versions could not be loaded", "offline");
+    expect(showError).toHaveBeenCalledWith("Registered Modules could not be loaded", "offline");
+    expect(vm.loadingModules).toBe(false);
+    await vm.requestAmendment();
+    expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+    wrapper.unmount();
+  });
+  it.each([true, false])(
+    "ignores stale lookup responses and blocks submission during a change (error=%s)",
+    async (rejected) => {
+      const wrapper = await render();
+      const vm = wrapper.vm as any;
+      const pending: Array<() => void> = [];
+      request.mockImplementation(
+        () =>
+          new Promise((resolve, reject) =>
+            pending.push(() =>
+              rejected ? reject(new Error("offline")) : resolve({ items: [{ id: "stale" }] }),
+            ),
+          ),
+      );
+      vm.amendmentForm.registrationId = "stale";
+      vm.transferForm.targetProgrammeId = "stale";
+      await flushPromises();
+      expect(vm.loadingModules).toBe(true);
+      await vm.requestAmendment();
+      expect(pending).toHaveLength(2);
+      vm.amendmentForm.registrationId = "";
+      vm.transferForm.targetProgrammeId = "";
+      await flushPromises();
+      for (const complete of pending) complete();
+      await flushPromises();
+      expect(vm.loadingModules).toBe(false);
+      expect(vm.amendmentForm.curriculumModuleIds).toEqual([]);
+      expect(vm.transferForm.targetProgrammeVersionId).toBe("");
+      expect(showError).not.toHaveBeenCalled();
+      wrapper.unmount();
+    },
+  );
 });

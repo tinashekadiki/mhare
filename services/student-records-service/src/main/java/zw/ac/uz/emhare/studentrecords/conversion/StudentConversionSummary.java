@@ -32,7 +32,7 @@ public record StudentConversionSummary(
         UUID lastRetryByUserId,
         String lastRetryReason) {
 
-    static StudentConversionSummary from(StudentConversionRequest request) {
+    public static StudentConversionSummary from(StudentConversionRequest request) {
         StudentProfile student = request.getStudent();
         StudentProgrammeEnrolment enrolment = request.getProgrammeEnrolment();
         return new StudentConversionSummary(

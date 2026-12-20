@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import zw.ac.uz.emhare.accommodation.AccommodationDashboardService;
 import zw.ac.uz.emhare.accommodation.operations.*;
 import zw.ac.uz.emhare.accommodation.operations.api.model.*;
 import zw.ac.uz.emhare.accommodation.operations.api.model.AccommodationOperationsApiModels.*;
@@ -20,12 +21,22 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 @RequestMapping("/api/accommodation/operations")
 public class AccommodationOperationsController {
   private final AccommodationOperationsService service;
+  private final AccommodationDashboardService dashboard;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public AccommodationOperationsController(
-      AccommodationOperationsService service, EmhareCurrentUserResolver currentUserResolver) {
+      AccommodationOperationsService service,
+      EmhareCurrentUserResolver currentUserResolver,
+      AccommodationDashboardService dashboard) {
+    this.dashboard = dashboard;
     this.service = service;
     this.currentUserResolver = currentUserResolver;
+  }
+
+  @RequiresPermission(value = "ACCOMMODATION_OPERATION_READ", name = "View accommodation operation")
+  @GetMapping("/counts")
+  public AccommodationDashboardService.OperationsCounts counts() {
+    return dashboard.operations();
   }
 
   @RequiresPermission(value = "ACCOMMODATION_OPERATION_READ", name = "View accommodation operation")

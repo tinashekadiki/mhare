@@ -1,58 +1,62 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import { computed } from "vue";
+import { useServerRegister, useServerRegisters } from "../../../composables/useServerRegister";
+import { computed, onMounted, ref } from "vue";
 import { useProgrammeStudyPeriod } from "../../../composables/useProgrammeStudyPeriod";
 const props = defineProps<{
   unitId: string;
   canReadProgrammes: boolean;
   canReadModules: boolean;
 }>();
-// The record actions load the same shared overview.
-const { overview } = useAcademicSetup();
+const search = ref("");
+const children = useServerRegister("academicUnits", () => ({ parentId: props.unitId }), search);
+const programmes = useServerRegister(
+  "programmes",
+  () => (props.canReadProgrammes ? { ownerId: props.unitId } : null),
+  search,
+);
+const modules = useServerRegister(
+  "modules",
+  () => (props.canReadModules ? { ownerId: props.unitId } : null),
+  search,
+);
+const relations = useServerRegisters(children, programmes, modules);
+onMounted(relations.refresh);
 const { durationLabel } = useProgrammeStudyPeriod();
 const tabs = computed(() => {
-  const catalogue = overview.value;
-  if (!catalogue) return [];
-  const owns = (record: { owningAcademicUnitId: string }) =>
-    record.owningAcademicUnitId === props.unitId;
   return [
     {
       label: "Child units",
       value: "academic-units",
       icon: "i-lucide-network",
-      rows: catalogue.academicUnits.filter((row) => row.parentId === props.unitId),
+      register: children,
       columns: [{ accessorKey: "academicUnitTypeCode", header: "Type" }],
     },
     {
       label: "Programmes",
       value: "programmes",
       icon: "i-lucide-graduation-cap",
-      rows: props.canReadProgrammes
-        ? catalogue.programmes.filter(owns).map((row) => ({
-            ...row,
-            duration: durationLabel(row.minimumDurationPeriods, row.maximumDurationPeriods),
-          }))
-        : [],
+      register: programmes,
       columns: [
         { accessorKey: "programmeLevelName", header: "Level" },
-        { accessorKey: "duration", header: "Duration" },
+        { accessorKey: "minimumDurationPeriods", header: "Duration" },
       ],
     },
     {
       label: "Modules",
       value: "modules",
       icon: "i-lucide-book-open",
-      rows: props.canReadModules ? catalogue.modules.filter(owns) : [],
+      register: modules,
       columns: [
         { accessorKey: "academicLevel", header: "Level" },
         { accessorKey: "creditValue", header: "Credits" },
       ],
     },
   ]
-    .filter((tab) => tab.rows.length > 0)
+    .filter((tab) => tab.register.total > 0 || tab.register.filtered)
     .map((tab) => ({
       ...tab,
-      badge: tab.rows.length,
+      badge: tab.register.total,
       columns: [
         { accessorKey: "code", header: "Code" },
         { accessorKey: "name", header: "Name" },
@@ -63,11 +67,24 @@ const tabs = computed(() => {
 });
 </script>
 <template>
+  <UAlert
+    v-if="relations.loadError.value"
+    :title="relations.loadError.value"
+    color="error"
+    :actions="[{ label: 'Retry', onClick: relations.refresh }]"
+  />
   <section
     v-if="tabs.length"
     class="emhare-panel min-w-0 p-3"
     aria-label="Related academic records"
   >
+    <UInput
+      v-model="search"
+      type="search"
+      aria-label="Search related records"
+      placeholder="Search related records"
+      icon="i-lucide-search"
+    />
     <UTabs
       :key="unitId + tabs.map((tab) => tab.value).join()"
       :items="tabs"
@@ -79,10 +96,15 @@ const tabs = computed(() => {
       <template #content="{ item }">
         <EmharePaginatedTable
           :key="item.value"
-          :data="item.rows"
+          v-bind="item.register.table"
+          :loading="item.register.loading"
+          :data="item.register.items"
           :columns="item.columns"
           :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
         >
+          <template #minimumDurationPeriods-cell="{ row }">{{
+            durationLabel(row.original.minimumDurationPeriods, row.original.maximumDurationPeriods)
+          }}</template>
           <template #name-cell="{ row }">
             <NuxtLink
               :to="

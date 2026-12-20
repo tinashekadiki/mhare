@@ -676,7 +676,7 @@ public class StudentRegistrationService {
         registrationId);
   }
 
-  private RegistrationSummary summary(
+  static RegistrationSummary summary(
       RegistrationSession registration, List<RegistrationModule> modules) {
     BigDecimal totalCredits =
         modules.stream()

@@ -29,7 +29,7 @@ class ApplicationRouteFeeReadinessTest {
     var future = now.plusSeconds(86400);
     var programmes =
         List.of(new AcademicSetupCatalogueClient.FeeProgramme(programmeId, levelId, "ACTIVE"));
-    when(academic.programmeFeeCatalogue())
+    when(academic.programmeFeeCatalogue(org.mockito.ArgumentMatchers.anySet()))
         .thenReturn(
             new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
                 programmes,
@@ -51,7 +51,7 @@ class ApplicationRouteFeeReadinessTest {
         () -> service.requirePricedRoute("UG", feeId, Set.of(UUID.randomUUID()), now, "token"));
     var postgraduateProgrammeId = UUID.randomUUID();
     var postgraduateLevelId = UUID.randomUUID();
-    when(academic.programmeFeeCatalogue())
+    when(academic.programmeFeeCatalogue(org.mockito.ArgumentMatchers.anySet()))
         .thenReturn(
             new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
                 List.of(
@@ -101,7 +101,7 @@ class ApplicationRouteFeeReadinessTest {
         new AcademicSetupCatalogueClient.FeeProgrammeLevel(UUID.randomUUID(), "PG", "ACTIVE");
     var archivedLevel =
         new AcademicSetupCatalogueClient.FeeProgrammeLevel(levelId, "UG", "ARCHIVED");
-    when(academic.programmeFeeCatalogue())
+    when(academic.programmeFeeCatalogue(org.mockito.ArgumentMatchers.anySet()))
         .thenReturn(
             new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
                 List.of(eligible, unrelated, inactive), List.of(level, foreignLevel)));
@@ -117,7 +117,7 @@ class ApplicationRouteFeeReadinessTest {
     assertThrows(
         IllegalStateException.class,
         () -> readiness.requirePricedRoute("UG", feeId, Set.of(programmeId), today, "token"));
-    when(academic.programmeFeeCatalogue())
+    when(academic.programmeFeeCatalogue(org.mockito.ArgumentMatchers.anySet()))
         .thenReturn(
             new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
                 List.of(eligible), List.of(archivedLevel, foreignLevel)));

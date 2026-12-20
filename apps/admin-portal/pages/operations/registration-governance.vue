@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
 import Swal from "sweetalert2";
-import type { AcademicSetupOverview } from "@emhare/portal-shell/types/academic";
 import type {
   PageSummary,
   RegistrationOverrideSummary,
@@ -29,25 +30,27 @@ const toast = useToast();
 const loading = ref(false);
 const saving = ref(false);
 const loadError = ref("");
-async function loadWindowPage(page: number, size: number) {
-  return (
-    await api.request<PageSummary<RegistrationWindowSummary>>(
-      `/api/student-records/registration-governance/windows?page=${page}&size=${size}`,
-    )
-  ).content;
+async function loadWindowPage(page: number, size: number, parameters: Record<string, string>) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), ...parameters });
+  const result = await api.request<PageSummary<RegistrationWindowSummary>>(
+    `/api/student-records/registration-governance/windows?${params}`,
+  );
+  return { items: result.content, totalElements: result.totalElements };
 }
-async function loadOverridePage(page: number, size: number) {
-  return (
-    await api.request<PageSummary<RegistrationOverrideSummary>>(
-      `/api/student-records/registration-governance/overrides?page=${page}&size=${size}`,
-    )
-  ).content;
+async function loadOverridePage(page: number, size: number, parameters: Record<string, string>) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), ...parameters });
+  const result = await api.request<PageSummary<RegistrationOverrideSummary>>(
+    `/api/student-records/registration-governance/overrides?${params}`,
+  );
+  return { items: result.content, totalElements: result.totalElements };
 }
 const pageSize = 25;
 const windows = ref<PageSummary<RegistrationWindowSummary>>(emptyPage());
 const overrides = ref<PageSummary<RegistrationOverrideSummary>>(emptyPage());
-const academic = ref<AcademicSetupOverview | null>(null);
-const conversions = ref<StudentConversionSummary[]>([]);
+const selectedConversion = ref<Pick<
+  StudentConversionSummary,
+  "id" | "studentId" | "programmeEnrolmentId" | "programmeId" | "programmeVersionId"
+> | null>(null);
 const windowDrawerOpen = ref(false);
 const overrideDrawerOpen = ref(false);
 
@@ -119,55 +122,13 @@ const overrideRuleItems = [
   { label: "Module capacity", value: "MODULE_CAPACITY" },
   { label: "Module and credit limits", value: "REGISTRATION_LIMITS" },
 ];
-const periodItems = computed(() =>
-  (academic.value?.academicPeriods ?? []).map((period) => ({
-    label: `${period.code} · ${period.name}`,
-    value: period.id,
-  })),
-);
-const levelItems = computed(() => [
-  { label: "All programme levels", value: "" },
-  ...(academic.value?.programmeLevels ?? []).map((level) => ({
-    label: `${level.code} · ${level.name}`,
-    value: level.id,
-  })),
-]);
-const unitItems = computed(() => [
-  { label: "All academic units", value: "" },
-  ...(academic.value?.academicUnits ?? []).map((unit) => ({
-    label: `${unit.code} · ${unit.name}`,
-    value: unit.id,
-  })),
-]);
-const programmeItems = computed(() => [
-  { label: "All programmes", value: "" },
-  ...(academic.value?.programmes ?? []).map((programme) => ({
-    label: `${programme.code} · ${programme.name}`,
-    value: programme.id,
-  })),
-]);
-const conversionItems = computed(() =>
-  conversions.value
-    .filter(
-      (conversion) =>
-        conversion.status === "COMPLETED" && conversion.programmeEnrolmentStatus === "ACTIVE",
-    )
-    .map((conversion) => ({
-      label: `${conversion.studentNumber} · ${conversion.programmeCode}`,
-      value: conversion.id,
-    })),
-);
-const selectedConversion = computed(
-  () => conversions.value.find((item) => item.id === overrideForm.conversionId) ?? null,
-);
-
 onMounted(loadWorkspace);
 
 async function loadWorkspace() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [windowData, overrideData, academicData, conversionData] = await Promise.all([
+    const [windowData, overrideData] = await Promise.all([
       api.request<PageSummary<RegistrationWindowSummary>>(
         `/api/student-records/registration-governance/windows?page=0&size=${pageSize}`,
       ),
@@ -176,15 +137,9 @@ async function loadWorkspace() {
             `/api/student-records/registration-governance/overrides?page=0&size=${pageSize}`,
           )
         : Promise.resolve(emptyPage<RegistrationOverrideSummary>()),
-      api.request<AcademicSetupOverview>("/api/academic/overview"),
-      canRequestOverrides.value
-        ? api.request<StudentConversionSummary[]>("/api/student-records/conversions")
-        : Promise.resolve([]),
     ]);
     windows.value = windowData;
     overrides.value = overrideData;
-    academic.value = academicData;
-    conversions.value = conversionData;
   } catch (error) {
     loadError.value = api.errorMessage(error, "Registration governance could not be loaded.");
   } finally {
@@ -198,7 +153,7 @@ function openWindowDrawer() {
   Object.assign(windowForm, {
     code: "",
     name: "",
-    academicPeriodId: periodItems.value[0]?.value ?? "",
+    academicPeriodId: "",
     windowType: "NORMAL",
     opensAt: localDateTime(now),
     closesAt: localDateTime(closes),
@@ -220,9 +175,10 @@ function openWindowDrawer() {
 function openOverrideDrawer() {
   const now = new Date();
   const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  selectedConversion.value = null;
   Object.assign(overrideForm, {
     conversionId: "",
-    academicPeriodId: periodItems.value[0]?.value ?? "",
+    academicPeriodId: "",
     ruleCode: "REGISTRATION_WINDOW",
     validFrom: localDateTime(now),
     validUntil: localDateTime(expires),
@@ -426,28 +382,6 @@ function formatDate(value: string) {
               :total-records="windows.totalElements"
               :load-page="loadWindowPage"
               :loading="loading"
-              :query-fields="{
-                name: ['name', 'code', 'windowType'],
-                scope: (row) =>
-                  [
-                    row.programmeId
-                      ? 'Programme'
-                      : row.academicUnitId
-                        ? 'Academic unit'
-                        : row.programmeLevelId
-                          ? 'Programme level'
-                          : 'Institution',
-                    row.studentType,
-                    row.studyStage,
-                  ].join(' '),
-                opensAt: ['opensAt', 'closesAt'],
-                limits: [
-                  'minimumModuleCount',
-                  'maximumModuleCount',
-                  'minimumCredits',
-                  'maximumCredits',
-                ],
-              }"
               ><template #name-cell="{ row: { original: window } }">
                 <p class="font-medium text-highlighted">{{ window.name }}</p>
                 <p class="font-mono text-xs text-primary">
@@ -555,12 +489,6 @@ function formatDate(value: string) {
               :total-records="overrides.totalElements"
               :load-page="loadOverridePage"
               :loading="loading"
-              :query-fields="{
-                studentName: ['studentName', 'studentNumber', 'programmeCode'],
-                ruleCode: ['ruleCode', 'requestReason'],
-                validFrom: ['validFrom', 'validUntil'],
-                consumedUses: ['consumedUses', 'maximumUses'],
-              }"
               ><template #studentName-cell="{ row: { original: item } }">
                 <p class="font-medium">{{ item.studentName }}</p>
                 <p class="font-mono text-xs text-primary">
@@ -636,12 +564,11 @@ function formatDate(value: string) {
         <UFormField label="Window code" required><UInput v-model="windowForm.code" /></UFormField
         ><UFormField label="Window name" required><UInput v-model="windowForm.name" /></UFormField
         ><UFormField label="Academic period" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Academic period"
             v-model="windowForm.academicPeriodId"
-            :items="periodItems"
+            resource="academicPeriods"
             class="w-full" /></UFormField
         ><UFormField label="Window type" required
           ><USelect
@@ -653,28 +580,28 @@ function formatDate(value: string) {
         ><UFormField label="Closes at" required
           ><UInput v-model="windowForm.closesAt" type="datetime-local" /></UFormField
         ><UFormField label="Programme level"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Programme level"
             v-model="windowForm.programmeLevelId"
-            :items="levelItems"
+            resource="programmeLevels"
+            :items="[{ label: 'All programme levels', value: '' }]"
             class="w-full" /></UFormField
         ><UFormField label="Academic unit"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Academic unit"
             v-model="windowForm.academicUnitId"
-            :items="unitItems"
+            resource="academicUnits"
+            :items="[{ label: 'All academic units', value: '' }]"
             class="w-full" /></UFormField
         ><UFormField label="Programme"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Programme"
             v-model="windowForm.programmeId"
-            :items="programmeItems"
+            resource="programmes"
+            :items="[{ label: 'All programmes', value: '' }]"
             class="w-full" /></UFormField
         ><UFormField label="Student type"
           ><USelect
@@ -733,21 +660,19 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Student enrolment" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
+            resource="studentEnrolments"
             role="combobox"
-            value-key="value"
             aria-label="Student enrolment"
             v-model="overrideForm.conversionId"
-            :items="conversionItems"
-            searchable
+            @selected="selectedConversion = $event ?? null"
             class="w-full" /></UFormField
         ><UFormField label="Academic period" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Academic period"
             v-model="overrideForm.academicPeriodId"
-            :items="periodItems"
+            resource="academicPeriods"
             class="w-full" /></UFormField
         ><UFormField label="Rule" required
           ><USelect

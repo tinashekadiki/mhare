@@ -552,9 +552,7 @@ public class AcademicSetupService {
     var specific = intakeProgrammeTargetRepository.findAllByIntakeIdWithProgrammes(intakeId);
     var programmes =
         specific.isEmpty()
-            ? programmeRepository.findAllByOrderByCodeAsc().stream()
-                .filter(programme -> levels.contains(programme.getProgrammeLevel().getId()))
-                .toList()
+            ? programmeRepository.findActiveInLevels(levels)
             : specific.stream().map(IntakeProgrammeTarget::getProgramme).toList();
     var targets =
         programmes.stream()

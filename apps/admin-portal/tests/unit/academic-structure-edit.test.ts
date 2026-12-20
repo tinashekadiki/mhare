@@ -1,3 +1,4 @@
+import { readCount } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
@@ -23,7 +24,6 @@ describe("Academic structure hierarchy-level editing", () => {
   };
 
   const request = vi.fn<(...argumentsList: unknown[]) => Promise<unknown>>();
-  const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
   const showError = vi.fn(async () => undefined);
   const confirmAction = vi.fn<() => Promise<boolean>>();
@@ -44,7 +44,6 @@ describe("Academic structure hierarchy-level editing", () => {
       loading: ref(false),
       loadError: ref(null),
       ensureOverview: vi.fn(async () => undefined),
-      loadOverview,
     }));
   });
 
@@ -104,11 +103,12 @@ describe("Academic structure hierarchy-level editing", () => {
     const wrapper = shallowMount(page);
     const view = wrapper.vm as unknown as {
       academicUnitForm: { academicUnitTypeId: string };
-      parentItems: { value: string }[];
+      selectedUnitType?: { levelOrder: number };
       deletedUnitColumns: { id?: string }[];
     };
     view.academicUnitForm.academicUnitTypeId = department.id;
-    expect(view.parentItems.map((item) => item.value)).toEqual(["science"]);
+    await flushPromises();
+    expect(view.selectedUnitType?.levelOrder).toBe(2);
     expect(view.deletedUnitColumns.some((column) => column.id === "actions")).toBe(false);
     wrapper.unmount();
   });
@@ -128,7 +128,7 @@ describe("Academic structure hierarchy-level editing", () => {
         method: action === "restore" ? "POST" : "DELETE",
         query: { expectedVersion: 7 },
       });
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(readCount("academicUnits")).toBe(2);
       request.mockRejectedValueOnce(new Error("blocked"));
       confirmAction.mockResolvedValueOnce(true);
       await view.changeDeletedUnit(unit, action);
@@ -189,7 +189,7 @@ describe("Academic structure hierarchy-level editing", () => {
           method: "DELETE",
           query: { expectedRevision: "reviewed" },
         });
-        expect(loadOverview).toHaveBeenCalledOnce();
+        expect(readCount("academicUnits")).toBe(2);
       } else {
         expect(request).toHaveBeenCalledTimes(1);
       }
@@ -212,7 +212,7 @@ describe("Academic structure hierarchy-level editing", () => {
       "Academic unit could not be deleted",
       "The hierarchy level changed elsewhere.",
     );
-    expect(loadOverview).not.toHaveBeenCalled();
+    expect(readCount("academicUnits")).toBe(1);
     expect(toastAdd).not.toHaveBeenCalled();
     wrapper.unmount();
   });
@@ -259,7 +259,7 @@ describe("Academic structure hierarchy-level editing", () => {
         expectedVersion: 4,
       },
     });
-    expect(loadOverview).toHaveBeenCalledOnce();
+    expect(readCount("academicUnits")).toBe(2);
     expect(viewModel.unitTypeModalOpen).toBe(false);
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -289,6 +289,7 @@ describe("Academic structure hierarchy-level editing", () => {
     };
 
     viewModel.editUnitType(unitType);
+    await flushPromises();
     viewModel.createUnitType();
     expect(viewModel.unitTypeForm).toMatchObject({
       id: null,
@@ -343,7 +344,7 @@ describe("Academic structure hierarchy-level editing", () => {
       "Unit type could not be updated",
       "The hierarchy level changed elsewhere.",
     );
-    expect(loadOverview).not.toHaveBeenCalled();
+    expect(readCount("academicUnits")).toBe(1);
   });
 
   it("edits descriptive academic-unit details without changing its hierarchy identity", async () => {
@@ -364,7 +365,6 @@ describe("Academic structure hierarchy-level editing", () => {
       loading: ref(false),
       loadError: ref(null),
       ensureOverview: vi.fn(async () => undefined),
-      loadOverview,
     }));
     const AcademicStructurePage = (await import("../../pages/operations/academic-structure.vue"))
       .default;

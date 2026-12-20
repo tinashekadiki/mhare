@@ -1,3 +1,4 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, defineComponent, onMounted, reactive, ref, watch } from "vue";
@@ -181,9 +182,10 @@ async function render() {
           template:
             '<section v-if="open" role="dialog"><slot name="body" /><slot name="footer" /></section>',
         }),
-        EmharePaginatedCollection: defineComponent({
-          props: ["items"],
-          template: '<section class="queue"><slot :items="items" /></section>',
+        EmharePaginatedTable: defineComponent({
+          props: ["data", "columns", "loadPage"],
+          template:
+            '<section class="queue"><template v-for="row in data" :key="row.id"><slot name="studentNumber-cell" :row="{original:row}"/><slot name="status-cell" :row="{original:row}"/></template><slot v-if="!data.length" name="empty"/></section>',
         }),
         UCheckbox: defineComponent({
           props: ["modelValue"],
@@ -241,6 +243,7 @@ beforeEach(() => {
   }))
     vi.stubGlobal(name, value);
   vi.stubGlobal("definePageMeta", vi.fn());
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: (error: Error) => error.message }));
   vi.stubGlobal("useToast", () => ({ add: notify }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
@@ -252,23 +255,40 @@ beforeEach(() => {
   }));
   request.mockImplementation(async (url: string, options?: { method?: string }) => {
     if (options?.method === "POST") return registration("created");
-    if (url === "/api/student-records/registrations") return registrationRecords;
-    if (url === "/api/student-records/conversions")
-      return [
-        conversion("eligible"),
-        conversion("pending", { status: "PROVISIONING" }),
-        conversion("suspended", { studentStatus: "SUSPENDED" }),
-        conversion("withdrawn", { programmeEnrolmentStatus: "WITHDRAWN" }),
-      ];
-    if (url === "/api/academic/overview")
+    if (url.startsWith("/api/student-records/registrations/register?")) {
+      const params = new URL(url, "http://localhost").searchParams;
+      if (params.has("id"))
+        return { items: registrationRecords.filter((item) => item.id === params.get("id")) };
+      const scope = registrationRecords.filter(
+        (item) =>
+          !params.has("academicPeriodId") ||
+          item.academicPeriodId === params.get("academicPeriodId"),
+      );
+      const items = scope.filter(
+        (item) => params.get("status") === "ALL" || params.get("status") === item.status,
+      );
+      const counts: Record<string, number> = {};
+      for (const item of scope) counts[item.status] = (counts[item.status] ?? 0) + 1;
+      return { items, totalElements: items.length, counts };
+    }
+    if (
+      url.startsWith(
+        "/api/student-records/conversions/lookups/studentEnrolments?activeStudent=true",
+      )
+    )
       return {
+        items: [{ ...conversion("eligible"), code: "R-eligible", name: "Computer Science" }],
+        totalElements: 1,
+      };
+    if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+      return lookupPage(url, {
         programmes: [{ id: "programme", maximumDurationPeriods: 8 }],
         academicPeriods: [
           { id: "current-period", code: "2026-S1", name: "Semester 1", status: "OPEN" },
           { id: "other-period", code: "2027-S1", name: "Other semester", status: "OPEN" },
           { id: "closed", code: "2025-S1", name: "Closed semester", status: "CLOSED" },
         ],
-      };
+      });
     if (url.startsWith("/api/academic/registration-catalogue?")) return catalogue;
     throw new Error(`Unexpected request: ${url}`);
   });
@@ -304,10 +324,12 @@ describe("student registration workspace controls", () => {
     await render();
     expect(wrapper.findAll('.status[data-tone="error"]')).toHaveLength(2);
     await wrapper.get('select[aria-label="Filter registrations"]').setValue("CONFIRMED");
+    await flushPromises();
     expect(wrapper.findAll(".queue article")).toHaveLength(1);
     expect(wrapper.get(".queue").text()).toContain("R-confirmed");
     expect(wrapper.get('[aria-label="Registration queue summary"]').text()).toContain("Total6");
     await wrapper.get('select[aria-label="Filter registrations"]').setValue("REJECTED");
+    await flushPromises();
     expect(wrapper.get(".queue").text()).toContain("R-rejected");
   });
 
@@ -381,10 +403,11 @@ describe("student registration workspace controls", () => {
       await checkbox.setValue(true);
       const created = registration("created");
       if (moduleCount === 2) created.modules.push({ ...created.modules[0]!, id: "second-module" });
+      registrationRecords.unshift(created);
       request.mockResolvedValueOnce(created);
       await wrapper.get("form").trigger("submit");
       await flushPromises();
-      expect(request).toHaveBeenLastCalledWith("/api/student-records/registrations", {
+      expect(request).toHaveBeenCalledWith("/api/student-records/registrations", {
         method: "POST",
         body: {
           studentId: "student",
@@ -441,10 +464,10 @@ describe("student registration workspace controls", () => {
       fire.mockResolvedValue({ isConfirmed: true, value: "  Evidence verified  " });
       request.mockResolvedValueOnce(registration(id, status));
       await click(label);
-      expect(request).toHaveBeenLastCalledWith(
-        `/api/student-records/registrations/${id}/${action}`,
-        { method: "POST", body: { expectedVersion: 4, reason: "Evidence verified" } },
-      );
+      expect(request).toHaveBeenCalledWith(`/api/student-records/registrations/${id}/${action}`, {
+        method: "POST",
+        body: { expectedVersion: 4, reason: "Evidence verified" },
+      });
       expect(wrapper.findAll(".queue article")).toHaveLength(4);
       const options = fire.mock.calls[0]![0];
       expect(options.inputValidator("   ")).toBe("A decision reason is required.");
@@ -520,4 +543,42 @@ it("opens an eligible registration from another period without changing the disp
   await render();
   expect(fire).toHaveBeenCalledWith(expect.objectContaining({ title: "Reject registration?" }));
   expect(wrapper.text()).not.toContain("R-previous");
+});
+
+it("can retrieve all periods without an empty period parameter", async () => {
+  selectedAcademicPeriodId.value = null;
+  await render();
+  expect(request).toHaveBeenCalledWith(
+    "/api/student-records/registrations/register?page=0&size=25&status=ALL",
+  );
+  expect(wrapper.get('[aria-label="Registration queue summary"]').text()).toContain("Total5");
+});
+it("reports unavailable targeted registration records without acting", async () => {
+  compactRecordActionRoute("student-registrations", "unknown", undefined, "reject");
+  request.mockRejectedValueOnce(new Error("Access refused"));
+  await render();
+  expect(showError).toHaveBeenCalledWith("Registration could not be opened", "Access refused");
+  expect(fire).not.toHaveBeenCalled();
+});
+it("discards an earlier registration action after the detail route changes", async () => {
+  const route = compactRecordActionRoute("student-registrations", "draft", undefined, "reject");
+  let finish!: (rows: unknown) => void;
+  request.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  await render();
+  route.query.recordId = null;
+  await flushPromises();
+  finish({ items: [registrationRecords[0]] });
+  await flushPromises();
+  expect((wrapper.vm as unknown as Record<string, any>).linkedRegistration).toEqual([]);
+  expect(fire).not.toHaveBeenCalled();
+});
+it("reports failed programme hydration when choosing an enrolment", async () => {
+  vi.stubGlobal("useAcademicSetup", () => ({
+    overview: ref({ programmes: [] }),
+    ensureOverview: vi.fn().mockRejectedValue(new Error("Programme unavailable")),
+  }));
+  await render();
+  await click("Start registration");
+  await select("Active student enrolment", "eligible");
+  expect(wrapper.text()).toContain("Programme unavailable");
 });

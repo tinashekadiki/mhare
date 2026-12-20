@@ -1,5 +1,25 @@
 package zw.ac.uz.emhare.assessmentresults.result;
 
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import zw.ac.uz.emhare.assessmentresults.assessment.AssessmentCalculationEvidenceService;
+import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentModuleOffering;
+import zw.ac.uz.emhare.assessmentresults.integration.AssessmentResultsIntegrationOutboxService;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Band;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.CreateGradingScheme;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.CreateResultBatch;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Decision;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.RequestPublishedResultAmendment;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BandSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BatchSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.CorrectionSourceSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.GradingSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.ModuleResultSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentPage;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultPage;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultSummary;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.GradingBand;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.GradingScheme;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.ModuleResult;
@@ -16,32 +36,17 @@ import zw.ac.uz.emhare.assessmentresults.result.infrastructure.persistence.Publi
 import zw.ac.uz.emhare.assessmentresults.result.infrastructure.persistence.PublishedResultRepository;
 import zw.ac.uz.emhare.assessmentresults.result.infrastructure.persistence.ResultBatchRepository;
 import zw.ac.uz.emhare.assessmentresults.result.infrastructure.persistence.ResultBatchStatusEventRepository;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import zw.ac.uz.emhare.assessmentresults.assessment.AssessmentCalculationEvidenceService;
-import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentModuleOffering;
-import zw.ac.uz.emhare.assessmentresults.integration.AssessmentResultsIntegrationOutboxService;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Band;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.CreateGradingScheme;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.CreateResultBatch;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Decision;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.RequestPublishedResultAmendment;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BandSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BatchSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.CorrectionSourceSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.GradingSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.ModuleResultSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultPage;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultSummary;
 
 /** @author Tinashe K */
 @Service
@@ -61,8 +66,10 @@ public class ResultPublicationService {
     private final AssessmentCalculationEvidenceService calculationEvidenceService;
     private final AssessmentResultsIntegrationOutboxService integrationOutboxService;
     private final Clock clock;
+    private final RegisterReader registers;
 
     public ResultPublicationService(
+            RegisterReader registers,
             GradingSchemeRepository gradingSchemeRepository,
             GradingBandRepository gradingBandRepository,
             ResultBatchRepository resultBatchRepository,
@@ -85,6 +92,7 @@ public class ResultPublicationService {
         this.calculationEvidenceService = calculationEvidenceService;
         this.integrationOutboxService = integrationOutboxService;
         this.clock = clock;
+        this.registers = registers;
     }
 
     @Transactional
@@ -270,12 +278,52 @@ public class ResultPublicationService {
     }
 
     @Transactional(readOnly = true)
-    public PublishedResultPage publishedResults(String studentNumber, int page, int size) {
-        int safePage = Math.max(0, page);
-        int safeSize = Math.max(1, Math.min(size, 100));
-        var publishedResultPage = publishedResultRepository.findCurrentPublishedResults(
-                studentNumber == null ? "" : studentNumber.trim(),
-                PageRequest.of(safePage, safeSize));
+    public PublishedResultPage publishedResults(
+            String studentNumber,
+            UUID academicPeriodId,
+            int page,
+            int size,
+            Map<String, String> parameters) {
+        String scope =
+                """
+                from PublishedResult r
+                where not exists (
+                  select newer.id from PublishedResult newer
+                  where newer.studentId = r.studentId
+                    and newer.moduleId = r.moduleId
+                    and newer.academicPeriodId = r.academicPeriodId
+                    and newer.publicationVersion > r.publicationVersion)
+                """;
+        Map<String, Object> bindings = new HashMap<>();
+        if (studentNumber != null && !studentNumber.isBlank()) {
+            scope += " and lower(r.studentNumber) like :studentNumber escape '!'";
+            bindings.put("studentNumber", RegisterQuery.pattern(studentNumber.trim(), false));
+        }
+        if (academicPeriodId != null) {
+            scope += " and r.academicPeriodId=:periodId";
+            bindings.put("periodId", academicPeriodId);
+        }
+        var publishedResultPage =
+                registers.read(
+                        PublishedResult.class,
+                        scope,
+                        bindings,
+                        Map.of(
+                                "studentNumber",
+                                List.of("r.studentNumber"),
+                                "moduleCode",
+                                List.of("r.moduleCode", "r.moduleName"),
+                                "academicPeriodCode",
+                                List.of("r.academicPeriodCode"),
+                                "publicationVersion",
+                                List.of("r.publicationVersion"),
+                                "finalMark",
+                                List.of("r.finalMark", "r.grade", "r.remark"),
+                                "publishedAt",
+                                List.of("r.publishedAt")),
+                        "r.publishedAt desc",
+                        parameters,
+                        RegisterQuery.page(page, size));
         return new PublishedResultPage(
                 publishedResultPage.getContent().stream().map(this::publishedResultView).toList(),
                 publishedResultPage.getNumber(),
@@ -299,10 +347,48 @@ public class ResultPublicationService {
     }
 
     @Transactional(readOnly = true)
-    public List<PublishedResultAmendmentSummary> amendments() {
-        return amendmentRepository.findAllByDeletedAtIsNullOrderByRequestedAtDesc().stream()
-                .map(this::amendmentView)
-                .toList();
+    public PublishedResultAmendmentPage amendments(
+            UUID periodId, int page, int size, Map<String, String> parameters) {
+        String scope =
+                "from PublishedResultAmendment r join r.originalPublishedResult p where r.deletedAt"
+                    + " is null";
+        Map<String, Object> bindings = new HashMap<>();
+        if (periodId != null) {
+            scope += " and p.academicPeriodId=:periodId";
+            bindings.put("periodId", periodId);
+        }
+        var results =
+                registers.read(
+                        PublishedResultAmendment.class,
+                        scope,
+                        bindings,
+                        Map.of(
+                                "amendmentNumber",
+                                        List.of(
+                                                "r.amendmentNumber",
+                                                "p.studentNumber",
+                                                "p.moduleCode",
+                                                "p.academicPeriodCode",
+                                                "r.requestReason",
+                                                "p.finalMark",
+                                                "r.proposedFinalMark",
+                                                "p.grade",
+                                                "r.proposedGrade",
+                                                "p.remark",
+                                                "r.proposedRemark"),
+                                "studentNumber", List.of("p.studentNumber"),
+                                "moduleCode", List.of("p.moduleCode", "p.moduleName"),
+                                "status", List.of("r.status"),
+                                "requestedAt", List.of("r.requestedAt")),
+                        "r.requestedAt desc",
+                        parameters,
+                        RegisterQuery.page(page, size));
+        Map<String, Long> counts = new HashMap<>();
+        amendmentRepository
+                .countsByPeriod(periodId)
+                .forEach(row -> counts.put(row.getStatus().name(), row.getTotal()));
+        return new PublishedResultAmendmentPage(
+                results.map(this::amendmentView).getContent(), results.getTotalElements(), counts);
     }
 
     private void ensureNoPublishedResultsExist(List<ModuleResult> moduleResults) {
@@ -316,7 +402,8 @@ public class ResultPublicationService {
                             offering.getAcademicPeriodId())
                     .isPresent()) {
                 throw new IllegalStateException(
-                        "A published result already exists for at least one student; use a governed amendment.");
+                        "A published result already exists for at least one student; use a governed"
+                                + " amendment.");
             }
         }
     }
@@ -324,7 +411,8 @@ public class ResultPublicationService {
     private void validateReplacementEvidence(PublishedResult originalResult, ModuleResult replacementResult) {
         ResultBatch replacementBatch = replacementResult.getResultBatch();
         if (replacementBatch.getStatus() != ResultBatch.Status.APPROVED) {
-            throw new IllegalStateException("Replacement evidence must belong to an approved result batch.");
+            throw new IllegalStateException(
+                    "Replacement evidence must belong to an approved result batch.");
         }
         var replacementRosterImport = replacementResult.getRosterEntry().getRosterImport();
         AssessmentModuleOffering replacementOffering = replacementBatch.getModuleOffering();
@@ -332,10 +420,12 @@ public class ResultPublicationService {
                 || !replacementOffering.getModuleId().equals(originalResult.getModuleId())
                 || !replacementOffering.getAcademicPeriodId().equals(originalResult.getAcademicPeriodId())) {
             throw new IllegalStateException(
-                    "Replacement evidence must match the original student, Module, and academic period.");
+                    "Replacement evidence must match the original student, Module, and academic"
+                        + " period.");
         }
         if (!differsFrom(originalResult, replacementResult)) {
-            throw new IllegalStateException("A published result amendment must change the published result.");
+            throw new IllegalStateException(
+                    "A published result amendment must change the published result.");
         }
     }
 
@@ -346,14 +436,19 @@ public class ResultPublicationService {
     }
 
     private void requireCurrentPublishedResult(PublishedResult publishedResult) {
-        PublishedResult currentResult = publishedResultRepository
-                .findFirstByStudentIdAndModuleIdAndAcademicPeriodIdAndDeletedAtIsNullOrderByPublicationVersionDesc(
-                        publishedResult.getStudentId(),
-                        publishedResult.getModuleId(),
-                        publishedResult.getAcademicPeriodId())
-                .orElseThrow(() -> new IllegalStateException("The current published result was not found."));
+        PublishedResult currentResult =
+                publishedResultRepository
+                        .findFirstByStudentIdAndModuleIdAndAcademicPeriodIdAndDeletedAtIsNullOrderByPublicationVersionDesc(
+                                publishedResult.getStudentId(),
+                                publishedResult.getModuleId(),
+                                publishedResult.getAcademicPeriodId())
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "The current published result was not found."));
         if (!currentResult.getId().equals(publishedResult.getId())) {
-            throw new IllegalStateException("Only the current published result version can be amended.");
+            throw new IllegalStateException(
+                    "Only the current published result version can be amended.");
         }
     }
 
@@ -373,7 +468,8 @@ public class ResultPublicationService {
                     .add(SMALLEST_MARK_INCREMENT);
             if (sortedBands.get(index).minimumMark().compareTo(expectedMinimum) != 0) {
                 throw new IllegalArgumentException(
-                        "Grading bands must cover every two-decimal mark without gaps or overlaps.");
+                        "Grading bands must cover every two-decimal mark without gaps or"
+                            + " overlaps.");
             }
         }
     }
@@ -394,7 +490,8 @@ public class ResultPublicationService {
                     .add(SMALLEST_MARK_INCREMENT);
             if (sortedBands.get(index).getMinimumMark().compareTo(expectedMinimum) != 0) {
                 throw new IllegalStateException(
-                        "Grading bands must cover every two-decimal mark without gaps or overlaps.");
+                        "Grading bands must cover every two-decimal mark without gaps or"
+                            + " overlaps.");
             }
         }
     }
@@ -420,8 +517,12 @@ public class ResultPublicationService {
     }
 
     private PublishedResultAmendment requireAmendment(UUID id) {
-        return amendmentRepository.findByIdAndDeletedAtIsNull(id)
-                .orElseThrow(() -> new IllegalArgumentException("Published result amendment was not found."));
+        return amendmentRepository
+                .findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(
+                        () ->
+                                new IllegalArgumentException(
+                                        "Published result amendment was not found."));
     }
 
     private List<GradingBand> gradingBands(UUID gradingSchemeId) {

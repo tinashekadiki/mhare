@@ -289,7 +289,9 @@ describe("Communications editorial workspace", () => {
       expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
     );
 
-    await editor.loadQueuePage(1, 25);
-    expect(request).toHaveBeenCalledWith(expect.stringContaining("page=1&size=25"));
+    await editor.loadQueuePage(1, 25, { "filter.workflowStatus": "DRAFT" });
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("page=1&size=25&filter.workflowStatus=DRAFT"),
+    );
   });
 });

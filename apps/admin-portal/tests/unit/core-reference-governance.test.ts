@@ -121,16 +121,19 @@ beforeEach(() => {
     if (path === "/api/core/institution-profile") return null;
     if (path === "/api/core/statistics")
       return { userCount: 1, roleCount: 1, permissionCount: 1, lookupSetCount: 1 };
-    if (path === "/api/core/users")
-      return [
-        {
-          id: "user",
-          username: "registry",
-          displayName: "Registry Officer",
-          email: "registry@example.test",
-          status: "ACTIVE",
-        },
-      ];
+    if (path.startsWith("/api/core/registers/users?"))
+      return {
+        items: [
+          {
+            id: "user",
+            username: "registry",
+            displayName: "Registry Officer",
+            email: "registry@example.test",
+            status: "ACTIVE",
+          },
+        ],
+        totalElements: 26,
+      };
     if (path === "/api/core/roles")
       return [
         role,
@@ -208,6 +211,12 @@ async function render() {
         },
         EmhareRecordStatusSelect: true,
         EmhareDataTable: Table,
+        EmhareRemoteSelect: defineComponent({
+          name: "CoreUserSelect",
+          props: ["resource", "modelValue"],
+          emits: ["update:modelValue", "selected"],
+          template: "<div/>",
+        }),
         EmhareFormField: Field,
         EmhareRecordDrawer: Drawer,
         EmhareKpiCard: true,
@@ -444,4 +453,100 @@ it.each([
   await render();
   expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   expect(route.query).not.toHaveProperty("recordAction");
+});
+
+it("searches and sorts the server user register across every page", async () => {
+  await render();
+  await navigate("Users");
+  expect(context.request).toHaveBeenCalledWith("/api/core/registers/users?page=0&size=25");
+  expect(wrapper.text()).toContain("26 records");
+  await clickButton(wrapper, "Sort descending");
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/users?page=0&size=25&sort=displayName&direction=desc",
+  );
+  await wrapper.get('[aria-label="Search records"]').setValue("registry");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/users?page=0&size=25&search=registry&sort=displayName&direction=desc",
+  );
+});
+
+it("filters remotely and moves back to a valid page when a user's last row disappears", async () => {
+  await render();
+  await navigate("Users");
+  const table = wrapper.getComponent(Table);
+  table.vm.$emit("update:state", {
+    page: 2,
+    pageSize: 25,
+    filters: [{ key: "status", value: "ACTIVE" }],
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/users?page=1&size=25&filter.status=ACTIVE",
+  );
+  expect(wrapper.text()).toContain("Registry Officer");
+  context.request.mockResolvedValueOnce({ items: [], totalElements: 24 });
+  table.vm.$emit("update:state", {
+    page: 2,
+    pageSize: 25,
+    filters: [{ key: "status", value: "ACTIVE" }],
+  });
+  await flushPromises();
+  expect(context.request).toHaveBeenLastCalledWith(
+    "/api/core/registers/users?page=0&size=25&filter.status=ACTIVE",
+  );
+  expect(wrapper.text()).toContain("Registry Officer");
+});
+
+it.each([false, true])("discards old user page responses, rejection=%s", async (reject) => {
+  await render();
+  await navigate("Users");
+  let finish!: () => void;
+  context.request.mockImplementationOnce(
+    () =>
+      new Promise((resolve, fail) => {
+        finish = () =>
+          reject ? fail(new Error("Stale request")) : resolve({ items: [], totalElements: 0 });
+      }),
+  );
+  await clickButton(wrapper, "Sort ascending");
+  await clickButton(wrapper, "Sort descending");
+  finish();
+  await flushPromises();
+  expect(wrapper.text()).toContain("26 records");
+  expect(context.showError).not.toHaveBeenCalled();
+});
+
+it("reads assignments only after selection, clearing stale users and reporting errors", async () => {
+  await render();
+  await navigate("RBAC", "User assignments");
+  expect(context.request).not.toHaveBeenCalledWith(
+    expect.stringContaining("/api/core/registers/users"),
+  );
+  const select = wrapper.getComponent({ name: "CoreUserSelect" });
+  expect(select.props("resource")).toBe("users");
+  select.vm.$emit("update:modelValue", "user");
+  select.vm.$emit("selected", { code: "Selected Officer" });
+  await flushPromises();
+  expect(context.request).toHaveBeenCalledWith("/api/core/users/user/role-assignments");
+  expect(wrapper.text()).toContain("User assignments · Selected Officer");
+  expect(wrapper.text()).toContain("2 records");
+  select.vm.$emit("update:modelValue", "");
+  await flushPromises();
+  expect(wrapper.text()).toContain("0 records");
+  context.request.mockRejectedValueOnce(new Error("Unavailable"));
+  select.vm.$emit("update:modelValue", "second");
+  await flushPromises();
+  expect(context.showError).toHaveBeenCalledWith("Assignments unavailable", "Unavailable");
+});
+
+it("reports an unavailable targeted Compact record without selecting another user", async () => {
+  compactRecordActionRoute("platform-users", "missing");
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation((path, ...args) =>
+    path.includes("id=missing") ? Promise.reject(new Error("Missing")) : original(path, ...args),
+  );
+  await render();
+  expect(context.showError).toHaveBeenCalledWith("User unavailable", "Missing");
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
 });

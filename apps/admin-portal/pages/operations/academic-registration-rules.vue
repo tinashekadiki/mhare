@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
 import Swal from "sweetalert2";
-import type {
-  AcademicModuleOfferingPolicySummary,
-  AcademicModuleRequirementSummary,
-  CurriculumModuleSummary,
-  ProgrammeVersionSummary,
-} from "@emhare/portal-shell/types/academic";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 
 defineOptions({ name: "AcademicRegistrationRulesPage" });
 definePageMeta({
@@ -20,17 +21,35 @@ definePageMeta({
 
 const api = useEmhareApi();
 const auth = useEmhareAuth();
-const academicSetup = useAcademicSetup();
+
 const { showError } = useEmhareConfirm();
 const toast = useToast();
 const selectedProgrammeId = ref("");
 const selectedVersionId = ref("");
 const selectedAcademicPeriodId = ref("");
-const programmeVersions = ref<ProgrammeVersionSummary[]>([]);
-const curriculum = ref<CurriculumModuleSummary[]>([]);
-const requirements = ref<AcademicModuleRequirementSummary[]>([]);
-const offerings = ref<AcademicModuleOfferingPolicySummary[]>([]);
-const loading = ref(false);
+const ruleSearch = ref("");
+const versionScope = () =>
+  selectedVersionId.value ? { programmeVersionId: selectedVersionId.value } : null;
+const defaultModules = useServerRegister("curriculumModules", () =>
+  selectedVersionId.value ? { ...versionScope(), size: 2 } : null,
+);
+const requirements = useServerRegister("registrationRequirements", versionScope, ruleSearch);
+const offerings = useServerRegister(
+  "registrationOfferings",
+  () =>
+    selectedVersionId.value && selectedAcademicPeriodId.value
+      ? { ...versionScope(), academicPeriodId: selectedAcademicPeriodId.value }
+      : null,
+  ruleSearch,
+);
+const {
+  refresh: loadRules,
+  loading,
+  loadError,
+} = useServerRegisters(requirements, offerings, defaultModules);
+watch(loadError, (message) => {
+  if (message) void showError("Registration rules could not be refreshed", message);
+});
 const saving = ref(false);
 const requirementDrawerOpen = ref(false);
 const offeringDrawerOpen = ref(false);
@@ -50,96 +69,63 @@ const offeringForm = reactive({
 
 const canManage = computed(() => auth.hasPermission("ACADEMIC_REGISTRATION_RULE_MANAGE"));
 const canApprove = computed(() => auth.hasPermission("ACADEMIC_REGISTRATION_RULE_APPROVE"));
-const programmes = computed(() => academicSetup.overview.value?.programmes ?? []);
-const academicPeriods = computed(() => academicSetup.overview.value?.academicPeriods ?? []);
-const programmeItems = computed(() =>
-  programmes.value.map((programme) => ({
-    label: `${programme.code} · ${programme.name}`,
-    value: programme.id,
-  })),
+const requiredModuleParams = computed(() => ({
+  programmeVersionId: selectedVersionId.value,
+  excludeId: requirementForm.curriculumModuleId,
+}));
+watch(
+  () => requirementForm.curriculumModuleId,
+  (id) => {
+    if (id === requirementForm.requiredCurriculumModuleId)
+      requirementForm.requiredCurriculumModuleId = "";
+  },
 );
-const versionItems = computed(() =>
-  programmeVersions.value.map((version) => ({
-    label: `${version.versionCode} · ${title(version.status)}`,
-    value: version.id,
-  })),
-);
-const periodItems = computed(() =>
-  academicPeriods.value.map((period) => ({
-    label: `${period.code} · ${period.name} · ${title(period.status)}`,
-    value: period.id,
-  })),
-);
-const moduleItems = computed(() =>
-  curriculum.value.map((module) => ({
-    label: `${module.moduleCode} · ${module.moduleName} · stage ${module.periodNumber}`,
-    value: module.id,
-  })),
-);
-const requiredModuleItems = computed(() =>
-  moduleItems.value.filter((item) => item.value !== requirementForm.curriculumModuleId),
-);
-
 onMounted(async () => {
   try {
-    await academicSetup.ensureOverview();
-    selectedProgrammeId.value = programmeItems.value[0]?.value ?? "";
-    selectedAcademicPeriodId.value = periodItems.value[0]?.value ?? "";
+    const [programmes, periods] = await Promise.all([
+      requestRegisterPage<{ id: string }>(api, "programmes", { size: 1 }, true),
+      requestRegisterPage<{ id: string }>(
+        api,
+        "academicPeriods",
+        { size: 1, recommended: true },
+        true,
+      ),
+    ]);
+    await loadRules();
+    selectedProgrammeId.value = programmes.items[0]?.id ?? "";
+    selectedAcademicPeriodId.value = periods.items[0]?.id ?? "";
   } catch (error) {
     await showError("Academic registration rules could not be loaded", api.errorMessage(error));
   }
 });
 
-watch(selectedProgrammeId, async (programmeId) => {
+watch(selectedProgrammeId, async (programmeId, _, onCleanup) => {
   selectedVersionId.value = "";
-  programmeVersions.value = [];
   if (!programmeId) return;
-  try {
-    programmeVersions.value = await api.request<ProgrammeVersionSummary[]>(
-      `/api/academic/programmes/${programmeId}/versions`,
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  const firstVersion = (status?: string) =>
+    requestRegisterPage<{ id: string }>(
+      api,
+      "programmeVersions",
+      { programmeId, status, size: 1 },
+      true,
+      controller.signal,
     );
-    selectedVersionId.value =
-      programmeVersions.value.find((version) => version.status === "APPROVED")?.id ??
-      programmeVersions.value[0]?.id ??
-      "";
+  try {
+    const approved = await firstVersion("APPROVED");
+    const first = approved.items[0] ?? (await firstVersion()).items[0];
+    if (!controller.signal.aborted) selectedVersionId.value = first?.id ?? "";
   } catch (error) {
-    await showError("Programme versions could not be loaded", api.errorMessage(error));
+    if (!controller.signal.aborted)
+      await showError("Programme versions could not be loaded", api.errorMessage(error));
   }
 });
 
-watch([selectedVersionId, selectedAcademicPeriodId], loadRules);
-
-async function loadRules() {
-  if (!selectedVersionId.value) return;
-  loading.value = true;
-  try {
-    const [curriculumData, requirementData, offeringData] = await Promise.all([
-      api.request<CurriculumModuleSummary[]>(
-        `/api/academic/programme-versions/${selectedVersionId.value}/curriculum`,
-      ),
-      api.request<AcademicModuleRequirementSummary[]>(
-        `/api/academic/registration-rules/requirements?programmeVersionId=${selectedVersionId.value}`,
-      ),
-      selectedAcademicPeriodId.value
-        ? api.request<AcademicModuleOfferingPolicySummary[]>(
-            `/api/academic/registration-rules/offerings?academicPeriodId=${selectedAcademicPeriodId.value}&programmeVersionId=${selectedVersionId.value}`,
-          )
-        : Promise.resolve([]),
-    ]);
-    curriculum.value = curriculumData;
-    requirements.value = requirementData;
-    offerings.value = offeringData;
-  } catch (error) {
-    await showError("Registration rules could not be refreshed", api.errorMessage(error));
-  } finally {
-    loading.value = false;
-  }
-}
-
 function openRequirementDrawer() {
   Object.assign(requirementForm, {
-    curriculumModuleId: moduleItems.value[0]?.value ?? "",
-    requiredCurriculumModuleId: moduleItems.value[1]?.value ?? "",
+    curriculumModuleId: defaultModules.items[0]?.id ?? "",
+    requiredCurriculumModuleId: defaultModules.items[1]?.id ?? "",
     requirementType: "PREREQUISITE",
     minimumMark: 50,
     reason: "",
@@ -149,7 +135,7 @@ function openRequirementDrawer() {
 
 function openOfferingDrawer() {
   Object.assign(offeringForm, {
-    curriculumModuleId: moduleItems.value[0]?.value ?? "",
+    curriculumModuleId: defaultModules.items[0]?.id ?? "",
     capacityLimit: null,
     timetableSlots: [{ dayOfWeek: "MONDAY", startsAt: "08:00", endsAt: "10:00" }],
     reason: "",
@@ -287,38 +273,44 @@ function title(value: string) {
 
         <section class="emhare-panel grid gap-3 p-4 md:grid-cols-3">
           <UFormField label="Programme">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Programme"
               v-model="selectedProgrammeId"
-              :items="programmeItems"
-              searchable
+              resource="programmes"
               class="w-full"
             />
           </UFormField>
           <UFormField label="Curriculum version">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Curriculum version"
               v-model="selectedVersionId"
-              :items="versionItems"
+              resource="programmeVersions"
+              :params="{ programmeId: selectedProgrammeId }"
+              :disabled="!selectedProgrammeId"
               class="w-full"
             />
           </UFormField>
           <UFormField label="Academic period">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Academic period"
               v-model="selectedAcademicPeriodId"
-              :items="periodItems"
+              resource="academicPeriods"
               class="w-full"
             />
           </UFormField>
         </section>
 
+        <UInput
+          v-model="ruleSearch"
+          type="search"
+          aria-label="Search requirements and offerings"
+          placeholder="Search requirements and offerings"
+          icon="i-lucide-search"
+          class="w-full"
+        />
         <section class="emhare-panel overflow-hidden">
           <div class="border-b border-muted p-4">
             <h2 class="font-semibold text-highlighted">Prerequisites and corequisites</h2>
@@ -328,7 +320,9 @@ function title(value: string) {
           </div>
           <div class="overflow-x-auto">
             <EmharePaginatedTable
-              :data="requirements"
+              :loading="loading"
+              v-bind="requirements.table"
+              :data="requirements.items"
               :columns="[
                 { accessorKey: 'moduleCode', header: 'Module' },
                 { accessorKey: 'requirementType', header: 'Requirement' },
@@ -388,7 +382,9 @@ function title(value: string) {
           </div>
           <div class="overflow-x-auto">
             <EmharePaginatedTable
-              :data="offerings"
+              :loading="loading"
+              v-bind="offerings.table"
+              :data="offerings.items"
               :columns="[
                 { accessorKey: 'moduleCode', header: 'Module' },
                 { accessorKey: 'capacityLimit', header: 'Capacity' },
@@ -446,21 +442,23 @@ function title(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Module" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Module"
             v-model="requirementForm.curriculumModuleId"
-            :items="moduleItems"
+            resource="curriculumModules"
+            :params="{ programmeVersionId: selectedVersionId }"
+            :disabled="!selectedVersionId"
             class="w-full"
         /></UFormField>
         <UFormField label="Required Module" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Required Module"
             v-model="requirementForm.requiredCurriculumModuleId"
-            :items="requiredModuleItems"
+            resource="curriculumModules"
+            :params="requiredModuleParams"
+            :disabled="!selectedVersionId"
             class="w-full"
         /></UFormField>
         <UFormField label="Requirement type" required
@@ -503,12 +501,13 @@ function title(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Module" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Module"
             v-model="offeringForm.curriculumModuleId"
-            :items="moduleItems"
+            resource="curriculumModules"
+            :params="{ programmeVersionId: selectedVersionId }"
+            :disabled="!selectedVersionId"
             class="w-full"
         /></UFormField>
         <UFormField label="Capacity"

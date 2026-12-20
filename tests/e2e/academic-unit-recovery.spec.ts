@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -47,14 +48,17 @@ test("corrects a deleted department's parent, restores it and confirms permanent
     academicUnitTypeCode: "DEP",
   };
   let deleted = [department, { ...faculty, id: "unused", code: "UNU", name: "Unused faculty" }];
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [
           { id: "FAC", name: "Faculty", levelOrder: 1, status: "ACTIVE" },
           { id: "DEP", name: "Department", levelOrder: 2, status: "ACTIVE" },
         ],
-        academicUnits: [faculty],
+        academicUnits:
+          new URL(route.request().url()).searchParams.get("deleted") === "true"
+            ? deleted
+            : [faculty],
         programmes: [],
         modules: [],
         academicYears: [],

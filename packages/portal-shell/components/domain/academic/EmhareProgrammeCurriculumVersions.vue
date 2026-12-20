@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { useServerRegister } from "../../../composables/useServerRegister";
 import type { TableColumn } from "@nuxt/ui";
 import type {
   CurriculumModuleSummary,
@@ -41,20 +42,24 @@ const moduleColumns: TableColumn<CurriculumModuleSummary>[] = [
 ];
 
 const activeTab = ref(props.showDrafts ? "draft" : "active");
-const versions = ref<ProgrammeVersionSummary[]>([]);
-const versionsLoading = ref(true);
-const versionsError = ref("");
-const selectedVersionId = ref("");
-const selectedVersion = computed(() =>
-  versions.value.find(({ id }) => id === selectedVersionId.value),
+const search = ref("");
+const moduleSearch = ref("");
+const versionRegister = useServerRegister(
+  "programmeVersions",
+  () => ({ programmeId: props.programme.id, versionTab: activeTab.value }),
+  search,
 );
-const curriculumModules = ref<CurriculumModuleSummary[]>([]);
-const curriculumLoading = ref(false);
-const curriculumError = ref("");
+const selectedVersion = ref<ProgrammeVersionSummary>();
+const curriculumRegister = useServerRegister(
+  "curriculumModules",
+  () => (selectedVersion.value ? { programmeVersionId: selectedVersion.value.id } : null),
+  moduleSearch,
+);
 const effectiveDateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" });
 const effectiveDate = ref(effectiveDateFormatter.format(new Date()));
-let versionsLoaded = false;
-let versionsRequest: AbortController | undefined;
+let initialLoad = true;
+const detailError = ref("");
+let sequence = 0;
 let versionUpdates: BroadcastChannel | undefined;
 
 function versionTab(version: ProgrammeVersionSummary) {
@@ -65,85 +70,45 @@ function versionTab(version: ProgrammeVersionSummary) {
     (!version.effectiveTo || version.effectiveTo >= effectiveDate.value);
   return isActive ? "active" : "inactive";
 }
-const displayedVersions = computed(() =>
-  versions.value.filter((version) => versionTab(version) === activeTab.value),
-);
-
 async function loadVersions() {
-  versionsRequest?.abort();
-  const request = new AbortController();
-  versionsRequest = request;
-  versionsLoading.value = !versionsLoaded;
-  versionsError.value = "";
-  try {
-    const currentVersions = await api.request<ProgrammeVersionSummary[]>(
-      `/api/academic/programmes/${props.programme.id}/versions`,
-      { signal: request.signal, cache: "no-store" },
-    );
-    if (request.signal.aborted) return;
-    versions.value = currentVersions;
-    effectiveDate.value = effectiveDateFormatter.format(new Date());
-    if (!versionsLoaded && props.initialVersionId) {
-      const initialVersion = currentVersions.find(({ id }) => id === props.initialVersionId);
-      if (initialVersion) {
-        activeTab.value = versionTab(initialVersion);
-        selectedVersionId.value = initialVersion.id;
-      }
+  const current = ++sequence;
+  detailError.value = "";
+  effectiveDate.value = effectiveDateFormatter.format(new Date());
+  const id = initialLoad ? props.initialVersionId : selectedVersion.value?.id;
+  initialLoad = false;
+  if (id) {
+    try {
+      const version = await versionRegister.find(id, { programmeId: props.programme.id }, true);
+      if (current !== sequence) return;
+      if (!selectedVersion.value && version) activeTab.value = versionTab(version);
+      selectedVersion.value = version;
+    } catch (error) {
+      if (current === sequence) detailError.value = api.errorMessage(error);
     }
-    versionsLoaded = true;
-  } catch (error) {
-    if (!request.signal.aborted)
-      versionsError.value = api.errorMessage(error, "Curriculum versions could not be loaded.");
-  } finally {
-    if (!request.signal.aborted) versionsLoading.value = false;
   }
+  if (current === sequence) await versionRegister.refresh();
 }
 
 onMounted(() => {
   versionUpdates = openCurriculumVersionUpdates(props.programme.id);
   versionUpdates?.addEventListener("message", loadVersions);
   window.addEventListener("focus", loadVersions);
+  void curriculumRegister.refresh();
   void loadVersions();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("focus", loadVersions);
   versionUpdates?.close();
-  versionsRequest?.abort();
+  sequence++;
 });
-
-watch(
-  () => selectedVersion.value?.id,
-  async (versionId, _, onCleanup) => {
-    curriculumModules.value = [];
-    curriculumError.value = "";
-    curriculumLoading.value = Boolean(versionId);
-    if (!versionId) return;
-
-    const requestController = new AbortController();
-    onCleanup(() => requestController.abort());
-    try {
-      const modules = await api.request<CurriculumModuleSummary[]>(
-        `/api/academic/programme-versions/${versionId}/curriculum`,
-        { signal: requestController.signal },
-      );
-      if (!requestController.signal.aborted) curriculumModules.value = modules;
-    } catch (error) {
-      if (!requestController.signal.aborted) {
-        curriculumError.value = api.errorMessage(error, "Curriculum Modules could not be loaded.");
-      }
-    } finally {
-      if (!requestController.signal.aborted) curriculumLoading.value = false;
-    }
-  },
-);
 </script>
 
 <template>
   <EmhareRegisterPanel
     title="Curriculum versions"
     :description="`${programme.code} · ${programme.name}`"
-    :record-count="versions.length"
+    :record-count="versionRegister.total"
   >
     <template #actions>
       <UButton
@@ -172,22 +137,30 @@ watch(
       />
     </template>
     <UAlert
-      v-if="versionsError"
+      v-if="versionRegister.error || detailError"
       title="Curriculum versions unavailable"
-      :description="versionsError"
+      :description="versionRegister.error || detailError"
       color="error"
       variant="soft"
       :actions="[{ label: 'Retry', onClick: loadVersions }]"
     />
     <template v-else>
       <p class="text-sm text-muted">Active versions are approved and effective today.</p>
+      <UInput
+        v-model="search"
+        type="search"
+        aria-label="Search versions"
+        placeholder="Search versions"
+        icon="i-lucide-search"
+      />
       <UTabs v-model="activeTab" :items="versionTabs" :content="false" color="primary" />
       <div class="overflow-hidden rounded-md border border-muted">
         <EmharePaginatedTable
           :key="activeTab"
-          :data="displayedVersions"
+          v-bind="versionRegister.table"
+          :data="versionRegister.items"
           :columns="versionColumns"
-          :loading="versionsLoading"
+          :loading="versionRegister.loading"
         >
           <template #status-cell="{ row }">
             <EmhareStatusPill
@@ -203,7 +176,7 @@ watch(
               icon="i-lucide-arrow-right"
               color="primary"
               variant="ghost"
-              @click="selectedVersionId = row.original.id"
+              @click="selectedVersion = row.original"
             />
           </template>
           <template #empty>
@@ -223,7 +196,7 @@ watch(
       selectedVersion ? `Curriculum version ${selectedVersion.versionCode}` : 'Curriculum version'
     "
     :description="programme.name"
-    @close="selectedVersionId = ''"
+    @close="selectedVersion = undefined"
   >
     <template #body>
       <div v-if="selectedVersion" class="space-y-4">
@@ -236,17 +209,25 @@ watch(
           ]"
         />
         <UAlert
-          v-if="curriculumError"
+          v-if="curriculumRegister.error"
           title="Curriculum Modules unavailable"
-          :description="curriculumError"
+          :description="curriculumRegister.error"
           color="error"
           variant="soft"
         />
         <div v-else class="overflow-hidden rounded-md border border-muted">
+          <UInput
+            v-model="moduleSearch"
+            type="search"
+            aria-label="Search Modules"
+            placeholder="Search Modules"
+            icon="i-lucide-search"
+          />
           <EmharePaginatedTable
-            :data="curriculumModules"
+            v-bind="curriculumRegister.table"
+            :data="curriculumRegister.items"
             :columns="moduleColumns"
-            :loading="curriculumLoading"
+            :loading="curriculumRegister.loading"
             aria-label="Curriculum Modules"
           >
             <template #periodNumber-cell="{ row }">
@@ -292,7 +273,7 @@ watch(
           label="Back to versions"
           color="neutral"
           variant="outline"
-          @click="selectedVersionId = ''"
+          @click="selectedVersion = undefined"
         />
       </div>
     </template>

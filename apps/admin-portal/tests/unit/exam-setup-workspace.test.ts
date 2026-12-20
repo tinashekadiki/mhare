@@ -1,3 +1,4 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -108,7 +109,8 @@ beforeEach(() => {
     if (path === failPath) throw new Error("Unavailable");
     if (options?.method) return {};
     if (path === "/api/exams/setup") return structuredClone(register);
-    if (path === "/api/academic/overview") return structuredClone(academic);
+    if (/^\/api\/academic\/(registers|lookups)\//.test(path))
+      return lookupPage(path, structuredClone(academic));
     throw new Error(`Unexpected ${path}`);
   });
 });
@@ -156,7 +158,7 @@ describe("exam setup workspace", () => {
     expect(wrapper.text()).toContain("Other requirement");
   });
   it("recovers setup load failure and renders independent empty registers", async () => {
-    failPath = "/api/academic/overview";
+    failPath = "/api/exams/setup";
     await render();
     expect(context.showError).toHaveBeenCalledWith("Exam setup could not be loaded", "Unavailable");
     expect(wrapper.text()).toContain("No exam sessions");

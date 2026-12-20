@@ -27,12 +27,6 @@ public class NotificationController {
     this.users = users;
   }
 
-  @RequiresPermission(value = "NOTIFICATIONS_NOTIFICATION_READ", name = "View notification")
-  @GetMapping
-  public Register register() {
-    return service.register();
-  }
-
   @RequiresPermission(
       value = "NOTIFICATIONS_TEMPLATE_CREATE",
       name = "Create template",

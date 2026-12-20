@@ -14,6 +14,14 @@ import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.studentrecords.conversion.api.controller.StudentConversionController;
+import zw.ac.uz.emhare.studentrecords.lifecycle.api.controller.StudentLifecycleController;
+import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationOverrideService;
+import zw.ac.uz.emhare.studentrecords.registration.governance.RegistrationWindowAdministrationService;
+import zw.ac.uz.emhare.studentrecords.registration.governance.api.controller.RegistrationGovernanceController;
+import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportType;
+import zw.ac.uz.emhare.studentrecords.reporting.registration.infrastructure.persistence.RegistrationOperationalReportRepository;
 
 /**
  * Exercises the immutable offer and enrolment relationships on a verified return. @author Tinashe K
@@ -46,6 +54,75 @@ class ReturningStudentConversionPostgresqlTest {
   @Autowired StudentConversionService conversions;
   @Autowired zw.ac.uz.emhare.studentrecords.lifecycle.StudentLifecycleService lifecycle;
   @Autowired JdbcTemplate database;
+  @Autowired zw.ac.uz.emhare.studentrecords.registration.StudentOperationsRegister operations;
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.registration.infrastructure.persistence
+          .ServiceRegistrationLookupRepository
+      lookupRepository;
+
+  @Test
+  void filtersConfirmedServiceRegistrationsByPeriodAndIds() {
+    var controller =
+        new zw.ac.uz.emhare.studentrecords.registration.api.controller
+            .ServiceRegistrationLookupController(lookupRepository);
+    var result =
+        controller.registrations("R26", UUID.randomUUID(), List.of(UUID.randomUUID()), 0, 25);
+    assertThat(result.items()).isEmpty();
+    assertThat(controller.registrations("", null, null, 0, 25).totalElements()).isZero();
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                controller.registrations(
+                    "", null, Collections.nCopies(101, UUID.randomUUID()), 0, 25));
+  }
+
+  @Test
+  void queriesRegistrationCardsInsideThePeriod() {
+    var controller =
+        new zw.ac.uz.emhare.studentrecords.registration.api.controller
+            .StudentOperationsRegisterController(operations);
+    assertThat(
+            controller
+                .registrations(null, "ALL", 0, 1, Map.of("id", UUID.randomUUID().toString()))
+                .items())
+        .isEmpty();
+    var page =
+        controller.registrations(
+            UUID.randomUUID(), "DRAFT", 0, 25, Map.of("search", "R000", "sort", "studentNumber"));
+    assertThat(page.items()).isEmpty();
+    assertThat(page.counts()).isEmpty();
+    assertThat(controller.overview(null).confirmedModules()).isZero();
+    assertThat(controller.overview(UUID.randomUUID()).months()).isEmpty();
+    assertThat(operations.registrations(null, "ALL", 0, 25, Map.of()).totalElements()).isZero();
+  }
+
+  @Autowired RegistrationWindowAdministrationService windows;
+  @Autowired RegistrationOverrideService overrides;
+  @Autowired RegistrationOperationalReportRepository operationalReports;
+
+  @Test
+  void executesScopedQueriesOnTheMigratedSchema() {
+    var controller = new RegistrationGovernanceController(windows, overrides, null);
+    assertThat(
+            controller.windows(
+                0, 25, Map.of("search", "test", "sort", "scope", "filter.name", "window")))
+        .isEmpty();
+    assertThat(
+            controller.overrides(
+                0,
+                25,
+                Map.of("search", "test", "sort", "studentName", "filter.status", "APPROVED")))
+        .isEmpty();
+    var scope = new RegistrationOperationalReportRepository.ReportScope(null, null, null, null);
+    for (var report : RegistrationReportType.values()) {
+      assertThat(
+              operationalReports
+                  .query(report, scope, 0, 25, Map.of("search", "unlikelyvalue"))
+                  .rows())
+          .isEmpty();
+    }
+  }
 
   @Autowired
   zw.ac.uz.emhare.studentrecords.reporting.infrastructure.persistence
@@ -86,8 +163,11 @@ class ReturningStudentConversionPostgresqlTest {
 
   @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
-    var usage = new zw.ac.uz.emhare.studentrecords.api.controller.AcademicUnitUsageController(usageDatabase);
-    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+    var usage =
+        new zw.ac.uz.emhare.studentrecords.api.controller.AcademicUnitUsageController(
+            usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID()))
+        .isFalse();
   }
 
   @Test
@@ -98,6 +178,45 @@ class ReturningStudentConversionPostgresqlTest {
     assertThat(reports.governsApplication(firstOffer.applicationId())).isTrue();
     conversions.recordFinanceProvisioning(first.id(), true, null);
     conversions.recordPortalProvisioning(first.id(), true, null);
+    var criteria =
+        Map.of(
+            "search",
+            "Tariro Moyo",
+            "sort",
+            "primaryEmail",
+            "filter.firstName",
+            first.studentNumber());
+    assertThat(
+            new StudentLifecycleController(lifecycle, null)
+                .students(0, 1, criteria)
+                .getTotalElements())
+        .isOne();
+    var beyond = lifecycle.listStudents(RegisterQuery.page(1, 1), criteria);
+    assertThat(beyond).isEmpty();
+    assertThat(beyond.getTotalElements()).isOne();
+    var controller = new StudentConversionController(conversions, null, review);
+    assertThatIllegalArgumentException()
+        .isThrownBy(
+            () ->
+                controller.studentEnrolments(
+                    "", Collections.nCopies(101, first.id()), false, 0, 25));
+    var lookup = controller.studentEnrolments(first.studentNumber(), null, true, 0, 25);
+    assertThat(lookup.totalElements()).isOne();
+    assertThat(lookup.items().getFirst().getId()).isEqualTo(first.id());
+    assertThat(conversions.studentEnrolments("", List.of(first.id()), false, 0, 1).items())
+        .hasSize(1);
+    assertThat(conversions.studentEnrolments("%", null, true, 0, 25).items()).isEmpty();
+    var conversionsPage =
+        new zw.ac.uz.emhare.studentrecords.registration.api.controller
+                .StudentOperationsRegisterController(operations)
+            .conversions(
+                "COMPLETED",
+                0,
+                1,
+                Map.of("search", first.studentNumber(), "sort", "studentNumber"));
+    assertThat(conversionsPage.items()).hasSize(1);
+    assertThat(conversionsPage.counts().get("COMPLETED")).isPositive();
+    assertThat(operations.conversions("FAILED", 0, 25, Map.of()).items()).isEmpty();
     var next = offer(first.studentNumber());
     review.receive(next);
     assertThat(reports.governsApplication(next.applicationId())).isTrue();

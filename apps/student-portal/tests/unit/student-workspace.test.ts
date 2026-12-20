@@ -1,3 +1,4 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 
 import { flushPromises, shallowMount } from "@vue/test-utils";
@@ -260,7 +261,7 @@ describe("student workspace at /student", () => {
         return draftRegistration;
       }
       if (url === "/api/student-records/registrations/mine") return [draftRegistration];
-      if (url === "/api/academic/overview") return overview;
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url)) return lookupPage(url, overview);
       if (url.startsWith("/api/academic/registration-catalogue")) return catalogue;
       if (url.startsWith("/api/student-records/registrations/mine/access"))
         return {

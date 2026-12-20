@@ -120,7 +120,23 @@ class GovernedFinanceCollectionsServiceTest {
     when(account.getStudentNumber()).thenReturn("R260001");
     when(account.getAccountNumber()).thenReturn("ACC-001");
     when(accounts.findByIdAndDeletedAtIsNull(ACCOUNT)).thenReturn(Optional.of(account));
-    when(accounts.findAllByDeletedAtIsNullOrderByStudentNumberAsc()).thenReturn(List.of(account));
+    when(invoices.findAllByStudentFinanceAccountId(ACCOUNT)).thenReturn(List.of(invoice));
+    when(payments.findReconciledForAccount(ACCOUNT))
+        .thenAnswer(
+            inv ->
+                storedPayments.stream()
+                    .filter(
+                        payment ->
+                            payment.getReconciliationStatus()
+                                == StudentAccountPayment.ReconciliationStatus.RECONCILED)
+                    .toList());
+    when(credits.findAllByInvoiceStudentFinanceAccountIdAndStatus(
+            ACCOUNT, FinanceCreditNote.Status.POSTED))
+        .thenAnswer(
+            inv ->
+                credit == null || credit.getStatus() != FinanceCreditNote.Status.POSTED
+                    ? List.of()
+                    : List.of(credit));
     when(invoice.getId()).thenReturn(INVOICE);
     when(invoice.getStudentFinanceAccount()).thenReturn(account);
     when(invoice.getInvoiceNumber()).thenReturn("INV-001");
@@ -590,7 +606,7 @@ class GovernedFinanceCollectionsServiceTest {
         List.of("INVOICE", "CREDIT_NOTE", "PAYMENT"),
         statement.lines().stream().map(StatementLine::lineType).toList());
     assertEquals(new BigDecimal("-10"), statement.account().baseBalance());
-    assertEquals(new BigDecimal("-10"), service.accounts().getFirst().baseBalance());
+    assertEquals(new BigDecimal("-10"), service.baseBalance(ACCOUNT));
     StudentPaymentReversal reversed =
         new StudentPaymentReversal(
             "REV-002",

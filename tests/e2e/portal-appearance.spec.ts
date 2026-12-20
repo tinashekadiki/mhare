@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test, type Page } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -28,8 +29,8 @@ test("staff workspaces carry the Operations canvas and register treatment", asyn
   page,
 }, testInfo) => {
   await installPortalProfile(page, "staff", ["system-admin"]);
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { academicPeriods: [], academicYears: [] } }),
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicPeriods: [], academicYears: [] } }),
   );
   await page.route("**/api/admissions/work-items?**", (route) =>
     route.fulfill({ json: { content: [], totalElements: 0, totalPages: 0 } }),
@@ -118,8 +119,8 @@ test("signed-in applicant and student workspaces retain their primary actions", 
       },
     }),
   );
-  await studentPage.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { academicPeriods: [], academicYears: [] } }),
+  await studentPage.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicPeriods: [], academicYears: [] } }),
   );
   await studentPage.goto(studentUrl.replace(/\/$/, "") + "/student");
   await expect(

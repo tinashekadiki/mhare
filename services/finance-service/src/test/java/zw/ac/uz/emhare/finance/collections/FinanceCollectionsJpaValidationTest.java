@@ -7,6 +7,8 @@ import static zw.ac.uz.emhare.testsupport.security.WorkflowTestAuthentication.as
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,10 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.finance.collections.api.controller.FinanceCollectionsController;
+import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels.*;
+import zw.ac.uz.emhare.finance.collections.domain.model.StudentAccountPayment.PaymentChannel;
+import zw.ac.uz.emhare.finance.collections.infrastructure.persistence.StudentAccountRegister;
 import zw.ac.uz.emhare.finance.payment.domain.model.ExchangeRate;
 import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.ExchangeRateRepository;
 
@@ -60,8 +66,10 @@ class FinanceCollectionsJpaValidationTest {
 
   @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
-    var usage = new zw.ac.uz.emhare.finance.api.controller.AcademicUnitUsageController(usageDatabase);
-    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+    var usage =
+        new zw.ac.uz.emhare.finance.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID()))
+        .isFalse();
   }
 
   @Test
@@ -84,7 +92,8 @@ class FinanceCollectionsJpaValidationTest {
     assertThatThrownBy(
             () ->
                 database.update(
-                    "UPDATE exchange_rates SET approved_by_user_id = prepared_by_user_id WHERE id = ?",
+                    "UPDATE exchange_rates SET approved_by_user_id = prepared_by_user_id WHERE id ="
+                        + " ?",
                     rate.getId()))
         .isInstanceOf(DataIntegrityViolationException.class);
     asRealmUser(
@@ -104,9 +113,108 @@ class FinanceCollectionsJpaValidationTest {
         .containsEntry("approval", maker);
     assertThat(
             database.queryForObject(
-                "SELECT sysadmin_decisions ->> 'approval' FROM exchange_rates_aud WHERE id = ? ORDER BY rev DESC LIMIT 1",
+                "SELECT sysadmin_decisions ->> 'approval' FROM exchange_rates_aud WHERE id = ?"
+                    + " ORDER BY rev DESC LIMIT 1",
                 String.class,
                 rate.getId()))
         .isEqualTo(maker.toString());
+  }
+
+  @Autowired StudentAccountRegister accountRegister;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void pagesAccountBalancesAndOnlyOffersMatchingActiveAccounts() {
+    database.update(
+        """
+insert into student_finance_accounts
+  (id, account_number, student_id, student_number, user_id, source_offer_id, primary_email,
+   base_currency_code,status,opened_at,created_at,updated_at,version)
+select gen_random_uuid(), 'TEST'||n, gen_random_uuid(), 'TEST'||n, gen_random_uuid(), gen_random_uuid(),
+   'test'||n||'@example.org','USD',case when n=3 then 'ON_HOLD' else 'ACTIVE' end,now(),now(),now(),0
+from generate_series(1,3) as n
+""");
+    var controller = new FinanceCollectionsController(null, null, accountRegister);
+    var query =
+        Map.of(
+            "search",
+            "test",
+            "filter.primaryEmail",
+            "example.org",
+            "sort",
+            "studentNumber",
+            "direction",
+            "desc");
+    var accounts = controller.accounts(1, 1, query);
+    assertThat(accounts.totalElements()).isEqualTo(3);
+    var account = accounts.items().getFirst();
+    assertThat(account.studentNumber()).isEqualTo("TEST2");
+    assertThat(account.baseBalance()).isZero();
+    assertThat(controller.accountTotals().active()).isEqualTo(2);
+    assertThat(controller.accountCount()).isEqualTo(3);
+    assertThat(controller.accountLookup(0, 25, null, Map.of("search", "TEST")).totalElements())
+        .isEqualTo(2);
+    assertThat(
+            controller
+                .accountLookup(0, 25, List.of(account.id()), Map.of())
+                .items()
+                .getFirst()
+                .name())
+        .isEqualTo("test2@example.org");
+    assertThat(controller.accounts(0, 25, Map.of("search", "%")).items()).isEmpty();
+
+    var service = applicationContext.getBean(GovernedFinanceCollectionsService.class);
+    var dashboard =
+        new zw.ac.uz.emhare.finance.api.controller.FinanceDashboardController(usageDatabase);
+    assertThat(dashboard.feeCounts().activeDefinitions()).isZero();
+    assertThat(dashboard.feeCounts().pricingAttention()).isZero();
+    assertThat(dashboard.billingCounts().pendingApproval()).isZero();
+    assertThat(dashboard.billingCounts().postedInvoices()).isZero();
+    assertThat(dashboard.collectionCounts().draftCreditNotes()).isZero();
+    assertThat(dashboard.collectionCounts().unratedPayments()).isZero();
+    var capture =
+        service.capture(
+            new CapturePayment(
+                null,
+                "Payer",
+                "Bank",
+                "test-1",
+                PaymentChannel.BANK_TRANSFER,
+                "USD",
+                new BigDecimal("12.75"),
+                Instant.now().minusSeconds(5),
+                "test-payment-fingerprint"),
+            UUID.randomUUID());
+    assertThat(dashboard.collectionCounts().pending()).isEqualTo(1);
+    var payment =
+        service.decidePayment(
+            capture.id(),
+            "reconcile",
+            new ControlledDecision("Reconciled", capture.version()),
+            UUID.randomUUID());
+    assertThat(controller.accountTotals().credit()).isZero();
+    assertThat(dashboard.collectionCounts().reconciled()).isEqualTo(1);
+    service.resolveSuspense(
+        payment.id(),
+        new ResolveSuspense(account.id(), "Verified", payment.version()),
+        UUID.randomUUID());
+    assertThat(controller.accountTotals().credit()).isEqualByComparingTo("12.75");
+    assertThat(service.baseBalance(account.id())).isEqualByComparingTo("-12.75");
+    assertThat(
+            controller
+                .accounts(0, 1, Map.of("sort", "baseBalance"))
+                .items()
+                .getFirst()
+                .baseBalance())
+        .isEqualByComparingTo("-12.75");
+    service.reversePayment(
+        payment.id(), new ControlledDecision("Reversed", payment.version()), UUID.randomUUID());
+    assertThat(service.baseBalance(account.id())).isZero();
+    assertThat(dashboard.collectionCounts().reconciled()).isZero();
+    assertThat(controller.accountTotals().credit()).isZero();
+    assertThatThrownBy(() -> controller.accounts(0, 101, Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> controller.accountLookup(0, 25, List.of(), Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

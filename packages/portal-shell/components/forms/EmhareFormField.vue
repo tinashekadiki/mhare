@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "../forms/EmhareRemoteSelect.vue";
+
 type FieldOption = {
   label: string;
   value: string | number | boolean;
@@ -10,6 +12,7 @@ type FieldItem = FieldOption | string | number | boolean;
 const props = withDefaults(
   defineProps<{
     modelValue?: unknown;
+    academicUnit?: boolean;
     name?: string;
     label: string;
     error?: string;
@@ -75,6 +78,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  "unit-selected": [record: import("../../types/academic").AcademicUnitSummary];
   "update:modelValue": [value: unknown];
 }>();
 
@@ -186,6 +190,19 @@ function update(value: unknown) {
       @update:model-value="update"
     />
 
+    <EmhareRemoteSelect
+      v-else-if="academicUnit"
+      resource="academicUnits"
+      :params="{ status: 'ACTIVE' }"
+      :lookup="false"
+      :model-value="typeof modelValue === 'string' ? modelValue : undefined"
+      :aria-label="label"
+      :placeholder="selectPlaceholder"
+      :disabled="disabled"
+      class="w-full"
+      @update:model-value="update"
+      @selected="emit('unit-selected', $event)"
+    />
     <USelectMenu
       v-else-if="type === 'select' || type === 'searchable-select'"
       :role="type === 'select' ? 'combobox' : undefined"

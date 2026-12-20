@@ -2,14 +2,20 @@ package zw.ac.uz.emhare.dining;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.sql.*;
-import java.time.LocalDate;
-import java.util.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import zw.ac.uz.emhare.dining.operations.api.controller.DiningOperationsController;
+import zw.ac.uz.emhare.dining.setup.api.controller.DiningSetupController;
+
+import java.sql.*;
+import java.time.LocalDate;
+import java.util.*;
 
 /** @author Tinashe K */
 @Testcontainers
@@ -35,6 +41,49 @@ class DiningMigrationTest {
     }
     @AfterEach
     void close() throws SQLException { connection.close(); }
+
+    @Test
+    void dashboardExcludesReversalsAndPreservesTheSessionDistribution() throws SQLException {
+        var counts =
+                new DiningDashboardService(
+                        new JdbcTemplate(new SingleConnectionDataSource(connection, true)));
+        assertEquals(0L, counts.operations().admitted());
+        Fixture fixture = createOpenSessionFixture();
+        UUID eventId = UUID.randomUUID();
+        execute(
+                """
+INSERT INTO meal_attendance_events(id,event_number,meal_service_session_id,student_dining_assignment_id,
+  student_id,student_number,student_name,outcome,captured_by_user_id,captured_at,capture_channel,
+  idempotency_key,created_at,updated_at,version)
+VALUES (?,?,?,?,?,?,?,'ADMITTED',?,now(),'ONLINE',?,now(),now(),0)
+""",
+                eventId,
+                "MEAL-DASHBOARD",
+                fixture.sessionId,
+                fixture.assignmentId,
+                fixture.studentId,
+                "R271234A",
+                "Example Student",
+                UUID.randomUUID(),
+                "dashboard");
+        var setup = new DiningSetupController(null, null, counts).counts();
+        var operations = new DiningOperationsController(null, null, counts).counts();
+        assertEquals(1L, setup.activeHalls());
+        assertEquals(1L, setup.activePlans());
+        assertEquals(0L, setup.draftPlans());
+        assertEquals(1L, operations.activeAssignments());
+        assertEquals(1L, operations.admitted());
+        assertEquals(1L, operations.sessions().get("OPEN"));
+        execute(
+                """
+INSERT INTO meal_attendance_reversals(id,meal_attendance_event_id,reason_code,reason,reversed_by_user_id,
+  reversed_at,created_at,updated_at,version) VALUES (?,?,'CAPTURE_ERROR','Wrong student scanned',?,now(),now(),now(),0)
+""",
+                UUID.randomUUID(),
+                eventId,
+                UUID.randomUUID());
+        assertEquals(0L, counts.operations().admitted());
+    }
 
     @Test
     void createsEveryGovernedBusinessAndAuditTable() throws SQLException {

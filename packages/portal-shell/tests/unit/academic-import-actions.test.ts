@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { flushPromises, mount } from "@vue/test-utils";
 import { ref } from "vue";
@@ -158,11 +159,14 @@ describe("contextual academic import actions", () => {
       query: { dataset: "programmes", unitId: "Computing", from: "programmes" },
     });
     await wrapper.setProps({ unitId: "Computing" });
+    await flushPromises();
     expect(namedTarget(wrapper, "Import by owner code")).toBeUndefined();
     expect(namedTarget(wrapper, "Import programmes")?.query.unitId).toBe("Computing");
     await wrapper.setProps({ unitId: "Inactive department" });
+    await flushPromises();
     expect(wrapper.text()).toBe("");
     await wrapper.setProps({ unitId: "", owners: [] });
+    await flushPromises();
     expect(wrapper.text()).toContain("No eligible academic units");
     await wrapper
       .findAll("button")
@@ -188,6 +192,7 @@ describe("contextual academic import actions", () => {
     await wrapper.get("a").trigger("click");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     await wrapper.setProps({ unitId: "Computing" });
+    await flushPromises();
     expect(namedTarget(wrapper, "Import Modules")?.query.unitId).toBe("Computing");
     expect(namedTarget(wrapper, "Import by owner code")).toBeUndefined();
   });
@@ -208,6 +213,7 @@ describe("contextual academic import actions", () => {
     expect(namedTarget(wrapper, "New Department")?.query.action).toBe("create-child");
     expect(namedTarget(wrapper, "Import Modules")).toBeUndefined();
     await wrapper.setProps({ unitId: "Computing" });
+    await flushPromises();
     expect(namedTarget(wrapper, "Import Modules")?.query.unitId).toBe("Computing");
     expect(namedTarget(wrapper, "New Module")?.query).toEqual({
       unitId: "Computing",
@@ -216,8 +222,10 @@ describe("contextual academic import actions", () => {
     expect(namedTarget(wrapper, "Import programmes")).toBeUndefined();
     permissions.add("ACADEMIC_SETUP_PROGRAMME_CREATE");
     await wrapper.setProps({ unitId: "Inactive department" });
+    await flushPromises();
     expect(wrapper.text()).toBe("");
     await wrapper.setProps({ unitId: "Computing" });
+    await flushPromises();
     expect(namedTarget(wrapper, "Import programmes")?.query.dataset).toBe("programmes");
     expect(namedTarget(wrapper, "New programme")?.query.unitId).toBe("Computing");
     wrapper.unmount();
@@ -228,13 +236,19 @@ describe("contextual academic import actions", () => {
       props: { unitId: "Faculty of Science" },
       global: { stubs },
     });
+    await flushPromises();
     expect(namedTarget(wrapper, "View departments")).toBeDefined();
     expect(namedTarget(wrapper, "Import departments")).toBeUndefined();
     overview.value = null;
     loadError.value = "Network error";
+    await wrapper.setProps({ unitId: "Computing" });
     await flushPromises();
     await wrapper.get("button").trigger("click");
-    expect(loadOverview).toHaveBeenCalledOnce();
+    overview.value = fixture();
+    loadError.value = "";
+    await wrapper.get("button").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Retry loading");
     wrapper.unmount();
   });
 });
@@ -261,6 +275,7 @@ it("lists direct children and only the permitted catalogues belonging to the sel
       },
     },
   });
+  await flushPromises();
   expect(wrapper.text()).toContain("Child units 2");
   expect(wrapper.text()).toContain("Computing");
   expect(wrapper.text()).not.toContain("Modules");
@@ -282,12 +297,14 @@ it("lists direct children and only the permitted catalogues belonging to the sel
     { ...example, name: "Optics" },
   ] as unknown as AcademicSetupOverview["modules"];
   await wrapper.setProps({ unitId: "Computing" });
+  await flushPromises();
   expect(wrapper.text()).toContain("Programmes 1");
   expect(wrapper.get("a").attributes("href")).toBe("/operations/records/programmes/PHYS");
   expect(wrapper.text()).toContain("Modules 1");
   expect(wrapper.text()).toContain("Optics");
   expect(wrapper.text()).not.toContain("Foreign");
   await wrapper.setProps({ canReadProgrammes: false, canReadModules: false });
+  await flushPromises();
   expect(wrapper.text()).toBe("");
   overview.value = null;
   await flushPromises();

@@ -146,45 +146,58 @@ it("emits column queries without filtering just the server page", async () => {
   expect(table.get("[data-first]").text()).toBe("First programme");
 });
 
-it("pages remotely until a local column query needs every page and discards stale requests", async () => {
-  const data = Array.from({ length: 104 }, (_, index) => ({ name: "Unit " + (index + 1) }));
-  const loadPage = vi.fn(async (page: number, size: number) =>
-    data.slice(page * size, (page + 1) * size),
-  );
-  const table = render({
-    columns: [{ accessorKey: "name", header: "Name" }],
-    data: data.slice(0, 25),
-    totalRecords: data.length,
-    loadPage,
-  });
-  expect(table.text()).toContain("1–25 of 104");
-  expect(loadPage).not.toHaveBeenCalled();
-  table.findComponent({ name: "UPagination" }).vm.$emit("update:page", 2);
-  await flushPromises();
-  expect(table.get("[data-first]").text()).toBe("Unit 26");
-  await table.get('[aria-label="Filter Name"]').trigger("click");
-  await table.get("input").setValue("unit 104");
-  await flushPromises();
-  expect(table.text()).toContain("1–1 of 1");
-  expect(table.get("[data-first]").text()).toBe("Unit 104");
-  expect(loadPage).toHaveBeenCalledTimes(3);
-  await table.get("input").setValue("unit 103");
-  expect(loadPage).toHaveBeenCalledTimes(3);
-  await table.get("input").trigger("keydown.esc");
-  expect(table.text()).toContain("1–25 of 104");
-  loadPage.mockRejectedValueOnce(new Error("offline"));
-  await table.get('[aria-label="Sort by Name"]').trigger("click");
-  await flushPromises();
-  expect(table.get('[role="alert"]').text()).toContain("could not be loaded");
-  await table.get('[aria-label="Sort by Name"]').trigger("click");
-  await flushPromises();
-  expect(table.get("[data-first]").text()).toBe("Unit 104");
-  await table.setProps({ data: rows, totalRecords: 1 });
-  expect(table.get("[data-first]").text()).toBe("First programme");
+it("issues a single bounded request per query, including on a short first page", async () => {
+  vi.useFakeTimers();
+  try {
+    const loadPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [{ name: "Unit 26" }], totalElements: 104 })
+      .mockResolvedValueOnce({ items: [{ name: "Unit 104" }], totalElements: 1 })
+      .mockResolvedValueOnce({ items: [], totalElements: 0 })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ items: [{ name: "Unit 103" }], totalElements: 1 });
+    const table = render({
+      columns: [{ accessorKey: "name", header: "Name" }],
+      totalRecords: 104,
+      loadPage,
+    });
+    expect(loadPage).not.toHaveBeenCalled();
+    table.findComponent({ name: "UPagination" }).vm.$emit("update:page", 2);
+    await flushPromises();
+    expect(table.get("[data-first]").text()).toBe("Unit 26");
+    expect(loadPage).toHaveBeenCalledWith(1, 25, {});
+    await table.get('[aria-label="Filter Name"]').trigger("click");
+    const filter = table.get('[aria-label="Filter Name"]:is(input)');
+    await filter.setValue("unit 10");
+    await filter.setValue("unit 104");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(loadPage).toHaveBeenCalledTimes(2);
+    expect(loadPage).toHaveBeenLastCalledWith(0, 25, { "filter.name": "unit 104" });
+    expect(table.text()).toContain("1–1 of 1");
+    expect(table.get("[data-first]").text()).toBe("Unit 104");
+    await table.get('[aria-label="Search register"]').setValue("abc");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(loadPage).toHaveBeenLastCalledWith(0, 25, { "filter.name": "unit 104", search: "abc" });
+    expect(table.find("[data-emhare-pagination]").exists()).toBe(false);
+    await table.get('[aria-label="Sort by Name"]').trigger("click");
+    await flushPromises();
+    expect(table.get('[role="alert"]').text()).toContain("could not be loaded");
+    await table.get('[role="alert"] button').trigger("click");
+    await flushPromises();
+    expect(loadPage).toHaveBeenLastCalledWith(0, 25, {
+      "filter.name": "unit 104",
+      search: "abc",
+      sort: "name",
+      direction: "asc",
+    });
+    expect(table.get("[data-first]").text()).toBe("Unit 103");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
-it("discards a superseded fetch and reports an incomplete register", async () => {
-  let finish!: (rows: unknown[]) => void;
+it("discards a superseded sort response", async () => {
+  let finish!: (rows: unknown) => void;
   const loadPage = vi
     .fn()
     .mockReturnValueOnce(
@@ -192,20 +205,19 @@ it("discards a superseded fetch and reports an incomplete register", async () =>
         finish = resolve;
       }),
     )
-    .mockResolvedValueOnce([]);
+    .mockResolvedValueOnce({ items: [{ name: "Latest" }], totalElements: 1 });
   const table = render({
     columns: [{ accessorKey: "name", header: "Name" }],
     loadPage,
-    totalRecords: 50,
+    totalRecords: 1,
   });
-  await table.get('[aria-label="Filter Name"]').trigger("click");
-  await table.get("input").setValue("Other");
-  await table.get("input").trigger("keydown.esc");
-  finish([{ name: "Other" }]);
+  const sort = table.get('[aria-label="Sort by Name"]');
+  await sort.trigger("click");
+  await sort.trigger("click");
   await flushPromises();
-  expect(loadPage).toHaveBeenCalledTimes(1);
+  finish({ items: [], totalElements: 0 });
+  await flushPromises();
+  expect(table.get("[data-first]").text()).toBe("Latest");
+  await sort.trigger("click");
   expect(table.get("[data-first]").text()).toBe("First programme");
-  await table.get('[aria-label="Sort by Name"]').trigger("click");
-  await flushPromises();
-  expect(table.get('[role="alert"]').text()).toContain("could not be loaded");
 });

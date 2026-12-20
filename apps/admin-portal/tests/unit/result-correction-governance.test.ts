@@ -13,10 +13,7 @@ import {
   operationalContext,
   setField,
 } from "../../../../tests/unit/support/operational-page";
-import {
-  registerStubs,
-  installRegisterPeriodContext,
-} from "../../../../tests/unit/support/register-page";
+import { registerStubs } from "../../../../tests/unit/support/register-page";
 const { confirm } = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock("sweetalert2", () => ({ default: { fire: confirm } }));
 let wrapper: VueWrapper,
@@ -95,7 +92,10 @@ const amendment: PublishedResultAmendmentSummary = {
 beforeEach(() => {
   vi.resetAllMocks();
   context = operationalContext();
-  installRegisterPeriodContext(context.selectedAcademicPeriodId);
+  vi.stubGlobal("useAcademicPeriodContext", () => ({
+    selectedAcademicPeriodId: context.selectedAcademicPeriodId,
+    ensureAcademicPeriods: vi.fn(),
+  }));
   profile.value = { user: { id: "independent" } };
   vi.stubGlobal("useEmhareAuth", () => ({
     currentUserProfile: profile,
@@ -109,18 +109,31 @@ beforeEach(() => {
   failPath = undefined;
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Board reviewed evidence  " });
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (path === failPath) throw new Error("Unavailable");
+    if (path.split("?")[0] === failPath) throw new Error("Unavailable");
     if (options?.method) return {};
-    if (path.includes("/published-results?"))
+    if (path.includes("/published-results?")) {
+      const periodId = new URL(path, "http://localhost").searchParams.get("academicPeriodId");
+      const scopedResults = results.filter((r) => !periodId || r.academicPeriodId === periodId);
       return {
-        content: structuredClone(results),
+        content: structuredClone(scopedResults),
         page: 0,
         size: 25,
-        totalElements: results.length,
-        totalPages: results.length ? 1 : 0,
+        totalElements: scopedResults.length,
+        totalPages: scopedResults.length ? 1 : 0,
       };
+    }
     if (path.endsWith("/correction-sources")) return structuredClone(sources);
-    if (path.endsWith("/published-result-amendments")) return structuredClone(amendments);
+    if (path.includes("/published-result-amendments?")) {
+      const current = amendments.filter(
+        (row) =>
+          !path.includes("academicPeriodId=period-current") || row.academicPeriodCode === "2026-S1",
+      );
+      return {
+        content: structuredClone(current),
+        totalElements: current.length,
+        counts: { REQUESTED: 50 },
+      };
+    }
     throw new Error(`Unexpected ${path}`);
   });
 });
@@ -135,6 +148,39 @@ async function render() {
 }
 const writes = () => context.request.mock.calls.filter(([, options]) => options?.method);
 describe("append-only result correction controls", () => {
+  it("keeps the newest period results and ignores stale responses and errors", async () => {
+    await render();
+    const view = wrapper.vm as unknown as Record<string, any>;
+    await view.loadResultPage(1, 25, { sort: "moduleCode" });
+    expect(context.request).toHaveBeenLastCalledWith(
+      expect.stringContaining("academicPeriodId=period-current"),
+    );
+    context.request.mockClear();
+    await Promise.all([view.load(), view.load()]);
+    expect(context.request).toHaveBeenCalledTimes(2);
+    let finish!: (value: unknown) => void;
+    let fail!: (value: Error) => void;
+    context.request.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const older = view.load();
+    await flushPromises();
+    context.request.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const newer = view.load();
+    await flushPromises();
+    context.request
+      .mockResolvedValueOnce({ content: [result], size: 25, totalElements: 1 })
+      .mockResolvedValueOnce({
+        content: [amendment],
+        totalElements: 1,
+        counts: { REVIEWED: 3, APPROVED: 4, APPLIED: 5 },
+      });
+    await view.load();
+    finish({ content: [], size: 25, totalElements: 0 });
+    fail(new Error("stale"));
+    await Promise.all([older, newer]);
+    expect(context.showError).not.toHaveBeenCalled();
+    expect(view.queueCounts).toEqual({ review: 0, approval: 3, application: 4, applied: 5 });
+    expect(view.publishedResultPage.totalElements).toBe(1);
+  });
   it("shows original/replacement evidence and scopes both queues to the selected period", async () => {
     results.push({ ...result, id: "other", studentNumber: "OTHER", academicPeriodId: "other" });
     amendments.push({
@@ -145,6 +191,10 @@ describe("append-only result correction controls", () => {
     });
     await render();
     expect(wrapper.text()).toContain("Permanent original");
+    expect(wrapper.text()).toContain("50");
+    const queue = wrapper.findAllComponents(registerStubs.EmharePaginatedTable)[1]!;
+    await queue.props("loadPage")(1, 25, { "filter.status": "APPROVED" });
+    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("filter.status=APPROVED"));
     expect(wrapper.text()).toContain("60% · B");
     expect(wrapper.text()).toContain("80% · A");
     expect(wrapper.text()).not.toContain("OTHER");
@@ -165,7 +215,7 @@ describe("append-only result correction controls", () => {
     await setField(wrapper, "Student number", " R260001 ");
     await clickButton(wrapper, "Search");
     expect(context.request).toHaveBeenCalledWith(
-      "/api/results/published-results?studentNumber=R260001&page=0&size=25",
+      "/api/results/published-results?studentNumber=R260001&page=0&size=25&academicPeriodId=period-current",
     );
     await wrapper.get('[data-label="Student number"] input').trigger("keyup.enter");
     expect(wrapper.text()).toContain("AMD-001");
@@ -304,11 +354,13 @@ describe("append-only result correction controls", () => {
   );
 });
 
-it("pages unscoped results on demand and checks later pages for the selected period", async () => {
+it("pages unscoped results on demand and sends the selected period before paging", async () => {
   const first = { ...result, id: "outside", studentNumber: "OTHER", academicPeriodId: "other" };
   const next = { ...result, id: "current", studentNumber: "CURRENT" };
   context.request.mockImplementation(async (path: string) => {
-    if (path.endsWith("amendments")) return [];
+    if (path.includes("amendments?")) return { content: [], totalElements: 0, counts: {} };
+    if (path.includes("academicPeriodId=period-current"))
+      return { content: [next], page: 0, size: 25, totalElements: 1, totalPages: 1 };
     const page = Number(new URL(path, "http://localhost").searchParams.get("page"));
     return { content: page ? [next] : [first], page, size: 25, totalPages: 2, totalElements: 26 };
   });
@@ -317,9 +369,15 @@ it("pages unscoped results on demand and checks later pages for the selected per
   expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("page=1"));
   const table = wrapper.getComponent(registerStubs.EmharePaginatedTable);
   expect(table.props("totalRecords")).toBe(26);
-  expect(await table.props("loadPage")(1, 25)).toEqual([next]);
+  expect(await table.props("loadPage")(1, 25, { sort: "moduleCode" })).toEqual({
+    items: [next],
+    totalElements: 26,
+  });
+  expect(context.request).toHaveBeenCalledWith(expect.stringContaining("sort=moduleCode"));
+  context.request.mockClear();
   context.selectedAcademicPeriodId.value = "period-current";
   await flushPromises();
+  expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("page=1"));
   expect(wrapper.text()).toContain("CURRENT");
   expect(wrapper.text()).not.toContain("OTHER");
   expect(table.props("totalRecords")).toBe(1);

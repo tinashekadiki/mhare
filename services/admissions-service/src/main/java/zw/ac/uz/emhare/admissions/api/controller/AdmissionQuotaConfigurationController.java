@@ -42,8 +42,11 @@ public class AdmissionQuotaConfigurationController {
     "ACADEMIC_SETUP_INTAKE_OPEN"
   })
   @GetMapping
-  public List<AdmissionQuotaSummary> current(@PathVariable("intakeId") UUID intakeId) {
-    return service.current(intakeId);
+  public List<AdmissionQuotaSummary> current(
+      @PathVariable("intakeId") UUID intakeId,
+      @org.springframework.web.bind.annotation.RequestParam("programmeIds")
+          List<UUID> programmeIds) {
+    return service.current(intakeId, programmeIds);
   }
 
   @RequiresPermission(

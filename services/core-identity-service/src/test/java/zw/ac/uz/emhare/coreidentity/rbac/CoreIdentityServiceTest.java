@@ -90,6 +90,17 @@ class CoreIdentityServiceTest {
   }
 
   @Test
+  void readsOnlyTheRequestedUserForMutationAudit() {
+    UUID id = UUID.randomUUID();
+    var user = new PlatformUser(UUID.randomUUID(), "name", "user@test.org", "User");
+    when(platformUserRepository.findById(id)).thenReturn(Optional.of(user));
+    assertEquals("User", coreIdentityService.userSummary(id).displayName());
+    assertThrows(
+        IllegalArgumentException.class, () -> coreIdentityService.userSummary(UUID.randomUUID()));
+    verify(platformUserRepository, never()).findAll();
+  }
+
+  @Test
   void resolvesOnlyRequestedAuditActorsByLocalOrIdentityProviderId() {
     UUID localId = UUID.randomUUID();
     UUID realmId = UUID.randomUUID();

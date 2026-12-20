@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 import type {
   AdmissionsApplicationTypeSummary,
   AdmissionRequirementSetSummary,
@@ -89,11 +91,6 @@ const programmes = computed(() =>
     (programme) => programme.status === "ACTIVE",
   ),
 );
-const intakes = computed(() =>
-  (academicSetup.overview.value?.intakes ?? []).filter((intake) =>
-    academicPeriodContext.matchesIntake(intake.id),
-  ),
-);
 const programmeItems = computed(() =>
   programmes.value.map((programme) => ({
     label: `${programme.code} · ${programme.name}`,
@@ -108,12 +105,7 @@ const applicationTypeItems = computed(() =>
       value: applicationType.id,
     })),
 );
-const intakeItems = computed(() =>
-  intakes.value.map((intake) => ({
-    label: `${intake.code} · ${intake.name}`,
-    value: intake.id,
-  })),
-);
+
 const qualificationLevelItems = [
   { label: "O Level", value: "O_LEVEL" },
   { label: "A Level", value: "A_LEVEL" },
@@ -132,7 +124,13 @@ const subjectRequirementTypeItems = [
 const filteredRequirementSets = computed(() =>
   requirementSets.value.filter(
     (requirementSet) =>
-      !requirementSet.intakeId || academicPeriodContext.matchesIntake(requirementSet.intakeId),
+      !requirementSet.intakeId ||
+      !academicPeriodContext.selectedAcademicYearId.value ||
+      academicSetup.overview.value.intakes.some(
+        (row) =>
+          row.id === requirementSet.intakeId &&
+          row.academicYearId === academicPeriodContext.selectedAcademicYearId.value,
+      ),
   ),
 );
 const formGuidance = computed(() => [
@@ -186,8 +184,7 @@ async function loadRequirements() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [, loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
-      academicSetup.ensureOverview(),
+    const [loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
       api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
       api.request<ProgrammeRequirementSet[]>("/api/admissions/requirement-sets"),
       api.request<{
@@ -195,6 +192,13 @@ async function loadRequirements() {
         aLevelSubjects: SubjectReferenceOption[];
       }>("/api/admissions/qualification-reference-data/manage"),
     ]);
+    await academicSetup.ensureOverview({
+      programmes: [
+        queryValue(route.query.programmeId),
+        ...loadedRequirementSets.map((row) => row.programmeId),
+      ],
+      intakes: loadedRequirementSets.map((row) => row.intakeId),
+    });
     applicationTypes.value = loadedApplicationTypes;
     requirementSets.value = loadedRequirementSets;
     qualificationSubjects.value = loadedSubjects;
@@ -517,11 +521,12 @@ function formatDate(value: string | null) {
               </template>
               <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <UFormField label="Programme" required>
-                  <USelectMenu
+                  <EmhareRemoteSelect
                     v-model="requirementForm.programmeId"
-                    :items="programmeItems"
-                    value-key="value"
-                    searchable
+                    resource="programmes"
+                    :params="{ status: 'ACTIVE' }"
+                    :lookup="false"
+                    @selected="academicSetup.remember('programmes', $event)"
                     aria-label="Programme"
                     class="w-full"
                   />
@@ -545,13 +550,13 @@ function formatDate(value: string | null) {
                     label="Apply requirement to all intakes"
                     aria-label="Apply requirement to all intakes"
                   />
-                  <USelectMenu
+                  <EmhareRemoteSelect
                     role="combobox"
                     aria-label="Intake scope"
                     v-if="!requirementForm.allIntakes"
                     v-model="requirementForm.intakeId"
-                    :items="intakeItems"
-                    value-key="value"
+                    resource="intakes"
+                    :params="{ academicYearId: academicPeriodContext.selectedAcademicYearId.value }"
                     placeholder="Select intake"
                     class="w-full"
                   />

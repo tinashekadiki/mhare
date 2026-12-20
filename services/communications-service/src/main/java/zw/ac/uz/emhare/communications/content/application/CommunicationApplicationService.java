@@ -8,6 +8,7 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,11 +18,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.CategoryView;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.EditorialDetailView;
 import zw.ac.uz.emhare.communications.content.application.CommunicationViews.EditorialItemView;
@@ -79,8 +80,10 @@ public class CommunicationApplicationService {
   private final EventCalendarService eventCalendarService;
   private final CommunicationMediaStorage mediaStorage;
   private final Clock clock;
+  private final RegisterReader registers;
 
   public CommunicationApplicationService(
+      RegisterReader registers,
       CommunicationCategoryRepository categoryRepository,
       CommunicationItemRepository itemRepository,
       CommunicationItemVersionRepository versionRepository,
@@ -105,6 +108,7 @@ public class CommunicationApplicationService {
     this.eventCalendarService = eventCalendarService;
     this.mediaStorage = mediaStorage;
     this.clock = clock;
+    this.registers = registers;
   }
 
   @Transactional(readOnly = true)
@@ -181,13 +185,48 @@ public class CommunicationApplicationService {
 
   @Transactional(readOnly = true)
   public PageView<EditorialItemView> editorialQueue(
-      String query, ContentKind kind, int page, int size) {
-    String normalizedQuery = query == null || query.isBlank() ? "" : query.trim();
+      String query, ContentKind kind, int page, int size, Map<String, String> parameters) {
+    String scope =
+        """
+        from CommunicationItem r
+        join CommunicationItemVersion v on v.itemId=r.id
+        left join CommunicationPublication p on p.versionId=v.id
+        where v.versionNumber=(select max(latest.versionNumber)
+           from CommunicationItemVersion latest where latest.itemId=r.id)
+        """;
+    Map<String, Object> bindings = new HashMap<>();
+    if (kind != null) {
+      scope += " and r.kind=:kind";
+      bindings.put("kind", kind);
+    }
+    if (query != null && !query.isBlank()) {
+      scope +=
+          " and (lower(r.slug) like :query escape '!' or lower(v.title) like :query escape '!' or"
+              + " lower(v.summary) like :query escape '!')";
+      bindings.put("query", RegisterQuery.pattern(query.trim(), false));
+    }
+    // Match CommunicationPublication.effectiveStatus for the version shown in the queue.
+    String publicationStatus =
+        """
+        case when p.id is null then 'Unpublished'
+             when cast(p.status as string)='WITHDRAWN' then 'WITHDRAWN'
+             when p.publishUntil<=current_timestamp then 'EXPIRED'
+             when p.publishFrom>current_timestamp then 'SCHEDULED'
+             else 'LIVE' end
+        """;
     Page<CommunicationItem> result =
-        itemRepository.search(
-            normalizedQuery,
-            kind,
-            PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt")));
+        registers.read(
+            CommunicationItem.class,
+            scope,
+            bindings,
+            Map.of(
+                "title", List.of("v.title", "r.slug", "v.versionNumber", "v.summary"),
+                "kind", List.of("r.kind"),
+                "workflowStatus", List.of("v.workflowStatus"),
+                "publicationStatus", List.of(publicationStatus)),
+            "r.updatedAt desc",
+            parameters,
+            RegisterQuery.page(page, size));
     List<EditorialItemView> items = result.getContent().stream().map(this::editorialView).toList();
     return new PageView<>(
         items,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import type { FinanceFeeCatalogueRegister } from "@emhare/portal-shell/types/finance";
@@ -16,7 +17,6 @@ import type {
 definePageMeta({ layout: "dashboard" });
 
 type DrawerMode = "hall" | "meal" | "service-time" | "plan" | "plan-meal" | "rule" | "attendant";
-type CoreUser = { id: string; displayName: string; username: string; status: string };
 
 const api = useEmhareApi();
 const toast = useToast();
@@ -41,7 +41,6 @@ const register = ref<DiningSetupRegister>({
   attendantAssignments: [],
 });
 const finance = ref<FinanceFeeCatalogueRegister>({ catalogues: [] });
-const coreUsers = ref<CoreUser[]>([]);
 
 const hallForm = reactive({
   code: "",
@@ -228,16 +227,6 @@ const diningFeeItems = computed(() =>
     .filter((item) => item.status === "ACTIVE" && item.chargeType === "DINING")
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
-const staffItems = computed(() =>
-  coreUsers.value
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({
-      label: `${item.displayName} · ${item.username}`,
-      value: item.id,
-      name: item.displayName,
-      number: item.username,
-    })),
-);
 const activeHallCount = computed(
   () => register.value.diningHalls.filter((item) => item.active).length,
 );
@@ -251,23 +240,21 @@ const drawerTitle = computed(
   () => `${editingId.value ? "Update" : "Create"} ${title(drawerMode.value)}`,
 );
 
-watch(
-  () => attendantForm.staffId,
-  (staffId) => {
-    const staff = staffItems.value.find((item) => item.value === staffId);
-    if (staff) Object.assign(attendantForm, { staffName: staff.name, staffNumber: staff.number });
-  },
-);
+function selectStaff(staff?: { code: string; username: string }) {
+  Object.assign(attendantForm, {
+    staffName: staff?.code ?? "",
+    staffNumber: staff?.username ?? "",
+  });
+}
 onMounted(load);
 
 async function load() {
   loading.value = true;
   loadError.value = "";
   dependencyWarnings.value = [];
-  const [setupResult, financeResult, usersResult] = await Promise.allSettled([
+  const [setupResult, financeResult] = await Promise.allSettled([
     api.request<DiningSetupRegister>("/api/dining/setup"),
     api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
-    api.request<CoreUser[]>("/api/core/users"),
   ]);
 
   if (setupResult.status === "fulfilled") register.value = setupResult.value;
@@ -278,14 +265,6 @@ async function load() {
     finance.value = { catalogues: [] };
     dependencyWarnings.value.push(
       "Finance fee catalogue is temporarily unavailable. Dining setup remains available, but fee linking is disabled.",
-    );
-  }
-
-  if (usersResult.status === "fulfilled") coreUsers.value = usersResult.value;
-  else {
-    coreUsers.value = [];
-    dependencyWarnings.value.push(
-      "Core user directory is temporarily unavailable. Dining setup remains available, but new attendant assignments are disabled.",
     );
   }
 
@@ -354,9 +333,9 @@ function openCreate(mode: DrawerMode) {
   if (mode === "attendant")
     Object.assign(attendantForm, {
       diningHallId: hallItems.value[0]?.value ?? "",
-      staffId: staffItems.value[0]?.value ?? "",
-      staffNumber: staffItems.value[0]?.number ?? "",
-      staffName: staffItems.value[0]?.name ?? "",
+      staffId: "",
+      staffNumber: "",
+      staffName: "",
       effectiveFrom: "",
       effectiveUntil: "",
       roleCode: "ATTENDANT",
@@ -874,9 +853,6 @@ bindWorkflow(
               guidance-title="Dining attendant setup required"
               :guidance-instructions="[
                 ...(!hallItems.length ? ['Create an active dining hall.'] : []),
-                ...(!staffItems.length
-                  ? ['Create an active staff profile that can be assigned as an attendant.']
-                  : []),
               ]"
               @click="openCreate('attendant')"
           /></template>
@@ -1102,12 +1078,12 @@ bindWorkflow(
           value-key="value"
           class="w-full" /></UFormField
       ><UFormField label="Staff member" required
-        ><USelectMenu
-          role="combobox"
+        ><EmhareRemoteSelect
           aria-label="Staff member"
           v-model="attendantForm.staffId"
-          :items="staffItems"
-          value-key="value"
+          resource="users"
+          :params="{ status: 'ACTIVE' }"
+          @selected="selectStaff"
           class="w-full" /></UFormField
       ><UFormField label="Staff number" required
         ><UInput v-model="attendantForm.staffNumber" class="w-full" /></UFormField

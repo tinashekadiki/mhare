@@ -1,16 +1,16 @@
+import type { AcademicPeriodSummary } from "../types/academic";
+import { requestRegisterPage } from "../utils/register-page";
 export function useAcademicPeriodContext() {
-  const academicSetup = useAcademicSetup();
+  const api = useEmhareApi();
+  const period = useState<AcademicPeriodSummary | null>("selected-period", () => null);
   const selectedAcademicPeriodId = useCookie<string | null>("emhare-academic-period-id", {
     default: () => null,
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
   });
 
-  const selectedAcademicPeriod = computed(
-    () =>
-      academicSetup.overview.value?.academicPeriods.find(
-        (period) => period.id === selectedAcademicPeriodId.value,
-      ) ?? null,
+  const selectedAcademicPeriod = computed(() =>
+    period.value?.id === selectedAcademicPeriodId.value ? period.value : null,
   );
   const selectedAcademicYearId = computed(
     () => selectedAcademicPeriod.value?.academicYearId ?? null,
@@ -19,6 +19,7 @@ export function useAcademicPeriodContext() {
 
   function selectAcademicPeriod(academicPeriodId: string | null) {
     selectedAcademicPeriodId.value = academicPeriodId;
+    void ensureAcademicPeriods().catch(() => undefined);
   }
 
   function matchesAcademicPeriod(record: {
@@ -46,21 +47,21 @@ export function useAcademicPeriodContext() {
     return false;
   }
 
-  function matchesIntake(intakeId: string | null | undefined) {
-    if (!selectedAcademicYearId.value) return true;
-    return (academicSetup.overview.value?.intakes ?? []).some(
-      (intake) => intake.id === intakeId && intake.academicYearId === selectedAcademicYearId.value,
-    );
-  }
-
-  async function ensureIntakes() {
-    await ensureAcademicPeriods();
-  }
-
   async function ensureAcademicPeriods() {
-    await academicSetup.ensureOverview();
+    if (selectedAcademicPeriod.value) return;
+    const id = selectedAcademicPeriodId.value;
+    const find = async (params: { id: string } | { recommended: true }) =>
+      (
+        await requestRegisterPage<AcademicPeriodSummary>(api, "academicPeriods", {
+          ...params,
+          size: 1,
+        })
+      ).items[0];
+    const selected = (id && (await find({ id }))) || (await find({ recommended: true }));
+    if (id !== selectedAcademicPeriodId.value) return;
+    period.value = selected ?? null;
+    selectedAcademicPeriodId.value = period.value?.id ?? null;
   }
-
   return {
     selectedAcademicPeriodId,
     selectedAcademicPeriod,
@@ -68,8 +69,6 @@ export function useAcademicPeriodContext() {
     selectedAcademicPeriodCode,
     selectAcademicPeriod,
     matchesAcademicPeriod,
-    matchesIntake,
     ensureAcademicPeriods,
-    ensureIntakes,
   };
 }

@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.documentsreporting.document;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,13 +38,6 @@ public class OfficialDocumentService {
     this.s3Presigner = s3Presigner;
     this.storageProperties = storageProperties;
     this.clock = clock;
-  }
-
-  @Transactional(readOnly = true)
-  public List<DocumentSummary> documents() {
-    return documentRepository.findAllByDeletedAtIsNullOrderByRequestedAtDesc().stream()
-        .map(this::summary)
-        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -157,7 +149,7 @@ public class OfficialDocumentService {
         .orElseThrow(() -> new IllegalArgumentException("Official document was not found."));
   }
 
-  private DocumentSummary summary(GeneratedDocument document) {
+  DocumentSummary summary(GeneratedDocument document) {
     var decision = document.getProgressionDecision();
     var offerLetter = document.getOfferLetter();
     String subjectNumber;

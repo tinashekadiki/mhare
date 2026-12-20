@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
 import type {
   FinanceBillingRegister,
@@ -6,7 +7,6 @@ import type {
   FinanceExchangeRateSummary,
   FinancePaymentAllocationSummary,
   FinancePaymentChannel,
-  FinanceStudentAccountSummary,
   FinanceStudentPaymentSummary,
 } from "@emhare/portal-shell/types/finance";
 
@@ -26,7 +26,6 @@ const billing = ref<FinanceBillingRegister>({
   billingEvents: [],
   invoices: [],
 });
-const accounts = ref<FinanceStudentAccountSummary[]>([]);
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
 const queueFilter = ref<"ALL" | "UNRATED" | "PENDING" | "SUSPENSE" | "RECONCILED" | "REVERSED">(
@@ -98,12 +97,6 @@ const datasetTabs = computed(() => [
     badge: register.value.allocations.length,
   },
 ]);
-const accountItems = computed(() =>
-  accounts.value.map((item) => ({
-    label: `${item.studentNumber} · ${item.accountNumber}`,
-    value: item.id,
-  })),
-);
 const invoiceItems = computed(() =>
   billing.value.invoices
     .filter(
@@ -152,10 +145,9 @@ onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    [register.value, billing.value, accounts.value] = await Promise.all([
+    [register.value, billing.value] = await Promise.all([
       api.request<FinanceCollectionsRegister>("/api/finance/collections"),
       api.request<FinanceBillingRegister>("/api/finance/billing"),
-      api.request<FinanceStudentAccountSummary[]>("/api/finance/collections/accounts"),
     ]);
   } catch (error) {
     await showError("Collections workspace could not be loaded", api.errorMessage(error));
@@ -926,13 +918,13 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account"
-          ><USelectMenu
+          ><EmhareRemoteSelect
+            resource="studentFinanceAccounts"
             role="combobox"
-            value-key="value"
             aria-label="Student finance account"
             v-model="paymentForm.studentFinanceAccountId"
-            :items="accountItems"
             class="w-full"
+            clear
             placeholder="Leave empty for suspense"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -1000,12 +992,11 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Student finance account" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
+            resource="studentFinanceAccounts"
             role="combobox"
-            value-key="value"
             aria-label="Student finance account"
             v-model="suspenseForm.studentFinanceAccountId"
-            :items="accountItems"
             class="w-full" /></UFormField
         ><UFormField label="Matching evidence" required
           ><UTextarea v-model="suspenseForm.reason" :rows="4" class="w-full" /></UFormField

@@ -107,8 +107,10 @@ test.beforeAll(async () => {
   academicUsername = academic.identity.username;
   const roles = await (await operator.get("/api/core/roles")).json();
   const academicRole = roles.find((role: { code: string }) => role.code === "ACADEMIC_UNIT_STAFF");
-  const overview = await (await operator.get("/api/academic/overview")).json();
-  const unit = overview.academicUnits.find(
+  const overview = await (
+    await operator.get("/api/academic/lookups/academicUnits?status=ACTIVE&size=1")
+  ).json();
+  const unit = overview.items.find(
     (candidate: { status: string }) => candidate.status === "ACTIVE",
   );
   expect(unit).toBeTruthy();

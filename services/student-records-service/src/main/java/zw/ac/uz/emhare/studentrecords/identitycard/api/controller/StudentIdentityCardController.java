@@ -77,9 +77,9 @@ public class StudentIdentityCardController {
       value = "STUDENT_RECORDS_ID_CARD_MANAGE",
       name = "Student records id card manage",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping
-  public List<StudentIdentityCardSummary> all() {
-    return cardService.listAll();
+  @GetMapping("/students/{studentId}/latest")
+  public List<StudentIdentityCardSummary> latest(@PathVariable UUID studentId) {
+    return cardService.latest(studentId);
   }
 
   @RequiresPermission(

@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -19,8 +20,8 @@ test("imports allocations across drafts after reviewing errors and existing link
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { programmes: [], modules: [] } }),
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { programmes: [], modules: [] } }),
   );
   const columns =
     "programmeCode,versionCode,moduleCode,periodNumber,moduleType,creditValue,minimumMarkRequired,sortOrder".split(

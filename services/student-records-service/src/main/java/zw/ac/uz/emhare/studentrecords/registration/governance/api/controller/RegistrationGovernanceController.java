@@ -2,10 +2,9 @@ package zw.ac.uz.emhare.studentrecords.registration.governance.api.controller;
 
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -14,7 +13,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
@@ -56,7 +57,10 @@ public class RegistrationGovernanceController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
   @DeclaresPermissions({
     "STUDENT_RECORDS_REGISTRATION_WINDOW_MANAGE",
     "STUDENT_RECORDS_REGISTRATION_WINDOW_APPROVE",
@@ -64,8 +68,11 @@ public class RegistrationGovernanceController {
     "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE"
   })
   @GetMapping("/windows")
-  public Page<RegistrationWindowSummary> windows(@PageableDefault(size = 20) Pageable pageable) {
-    return windowService.list(pageable);
+  public Page<RegistrationWindowSummary> windows(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return windowService.list(RegisterQuery.page(page, size), parameters);
   }
 
   @RequiresPermission(
@@ -108,15 +115,18 @@ public class RegistrationGovernanceController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE')")
   @DeclaresPermissions({
     "STUDENT_RECORDS_REGISTRATION_OVERRIDE_REQUEST",
     "STUDENT_RECORDS_REGISTRATION_OVERRIDE_APPROVE"
   })
   @GetMapping("/overrides")
   public Page<RegistrationOverrideSummary> overrides(
-      @PageableDefault(size = 20) Pageable pageable) {
-    return overrideService.list(pageable);
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return overrideService.list(RegisterQuery.page(page, size), parameters);
   }
 
   @RequiresPermission(

@@ -48,8 +48,6 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrin
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationVersionPolicy;
-import zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService;
-import zw.ac.uz.emhare.coreidentity.rbac.CoreUserSummary;
 
 /**
  * HTTP command mapping and actor-resolution coverage for governed authorization. @author Tinashe K
@@ -61,7 +59,6 @@ class AuthorizationGovernanceControllerTest {
   private final AuthorizationPolicyService policyService = mock(AuthorizationPolicyService.class);
   private final EmhareCurrentUserResolver currentUserResolver =
       mock(EmhareCurrentUserResolver.class);
-  private final CoreIdentityService coreIdentityService = mock(CoreIdentityService.class);
   private final AuthorizationCurrentUserProfileService currentUserProfileService =
       mock(AuthorizationCurrentUserProfileService.class);
   private final Authentication authentication = mock(Authentication.class);
@@ -76,11 +73,7 @@ class AuthorizationGovernanceControllerTest {
   void setUp() {
     controller =
         new AuthorizationGovernanceController(
-            governanceService,
-            policyService,
-            currentUserResolver,
-            coreIdentityService,
-            currentUserProfileService);
+            governanceService, policyService, currentUserResolver, currentUserProfileService);
     when(currentUserResolver.fromAuthentication(authentication))
         .thenReturn(Optional.of(currentUser));
   }
@@ -112,25 +105,13 @@ class AuthorizationGovernanceControllerTest {
             false,
             null,
             List.of());
-    CoreUserSummary user =
-        new CoreUserSummary(
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            "lecturer",
-            "lecturer@uz.ac.zw",
-            null,
-            "Lecturer",
-            "ACTIVE",
-            null);
     when(governanceService.listCapabilities()).thenReturn(List.of(capability));
     when(governanceService.listRoleBundles()).thenReturn(List.of(role));
     when(governanceService.getRoleBundle(roleBundleId)).thenReturn(role);
-    when(coreIdentityService.listUsers()).thenReturn(List.of(user));
 
     assertThat(controller.capabilities()).containsExactly(capability);
     assertThat(controller.roles()).containsExactly(role);
     assertThat(controller.role(roleBundleId)).isSameAs(role);
-    assertThat(controller.userPrincipals()).containsExactly(user);
 
     CapabilityManifestRequest manifestRequest =
         new CapabilityManifestRequest(

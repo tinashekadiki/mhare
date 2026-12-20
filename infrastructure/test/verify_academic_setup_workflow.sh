@@ -233,11 +233,13 @@ child_rejection_status=$(curl -sS -o /tmp/emhare-academic-child-response -w '%{h
   -d "$(jq -nc --arg typeId "${academic_unit_type_leaf_id}" --arg parentId "${academic_unit_leaf_id}" --arg code "INVALID_${code_suffix}" '{academicUnitTypeId:$typeId,parentId:$parentId,code:$code,name:"Invalid Child"}')")
 [[ "${child_rejection_status}" == '409' ]]
 
-overview=$(curl -fsS "${academic_setup_base_url}/api/academic/overview" -H "Authorization: Bearer ${access_token}")
-jq -e --arg programmeId "${programme_id}" --arg moduleId "${module_id}" '
-  any(.programmes[]; .id == $programmeId and .status == "ACTIVE")
-  and any(.modules[]; .id == $moduleId and .status == "ACTIVE")
-' <<<"${overview}" >/dev/null
+for resource in programmes modules; do
+  record_id="${programme_id}"
+  if [[ "$resource" == modules ]]; then record_id="${module_id}"; fi
+  curl -fsS "${academic_setup_base_url}/api/academic/lookups/${resource}?id=${record_id}&size=1" \
+    -H "Authorization: Bearer ${access_token}" | jq -e --arg id "$record_id" \
+    '.totalElements == 1 and .items[0].id == $id and .items[0].status == "ACTIVE"' >/dev/null
+done
 
 audit_count=$(docker exec "${postgres_container}" psql -qAt -U postgres -d emhare_academic_setup \
   -c "SELECT count(*) FROM programmes_aud WHERE id = '${programme_id}'::uuid;")

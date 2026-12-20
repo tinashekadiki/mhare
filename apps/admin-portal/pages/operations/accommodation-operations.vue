@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import type {
   FinanceCollectionsRegister,
   FinanceFeeCatalogueRegister,
 } from "@emhare/portal-shell/types/finance";
-import type { RegistrationSummary } from "@emhare/portal-shell/types/student-records";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import type { ServiceRegistrationOption } from "@emhare/portal-shell/types/student-records";
 import type {
   AccommodationApplicationStatus,
   AccommodationApplicationSummary,
@@ -58,7 +61,10 @@ const financeCollections = ref<FinanceCollectionsRegister>({
   allocations: [],
   creditNotes: [],
 });
-const registrations = ref<RegistrationSummary[]>([]);
+const registrations = ref<ServiceRegistrationOption[]>([]);
+const registrationScope = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+}));
 const accommodationYearOfStudyItems = yearOfStudyItems();
 const selectedApplicationRegistration = computed(
   () =>
@@ -251,13 +257,11 @@ const programmeItems = computed(() =>
     })),
 );
 const studentItems = computed(() =>
-  registrations.value
-    .filter((item) => item.status === "CONFIRMED")
-    .map((item) => ({
-      label: `${item.studentNumber} · ${item.studentName} · ${item.academicPeriodCode}`,
-      value: item.id,
-      registration: item,
-    })),
+  registrations.value.map((item) => ({
+    label: `${item.studentNumber} · ${item.studentName} · ${item.academicPeriodCode}`,
+    value: item.id,
+    registration: item,
+  })),
 );
 const exchangeRateItems = computed(() =>
   financeCollections.value.exchangeRates
@@ -303,9 +307,16 @@ onMounted(load);
 watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 watch(
   () => applicationForm.studentRegistrationId,
-  (id) => {
+  async (id) => {
     const registration = studentItems.value.find((item) => item.value === id)?.registration;
     if (!registration) return;
+    try {
+      await academicSetup.ensureOverview({ programmes: { code: registration.programmeCode } });
+    } catch (error) {
+      await showError("Programme unavailable", api.errorMessage(error));
+      return;
+    }
+    if (id !== applicationForm.studentRegistrationId) return;
     const programme = academicSetup.overview.value?.programmes.find(
       (item) => item.code === registration.programmeCode,
     );
@@ -378,8 +389,13 @@ async function load() {
       api.request<AccommodationSetupRegister>("/api/accommodation/setup"),
       api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
       api.request<FinanceCollectionsRegister>("/api/finance/collections"),
-      api.request<RegistrationSummary[]>("/api/student-records/registrations"),
-      academicSetup.ensureOverview(),
+      requestRegisterPage<ServiceRegistrationOption>(
+        api,
+        "serviceRegistrations",
+        { ...registrationScope.value, size: 1 },
+        true,
+      ),
+      academicSetup.ensureOverview({ programmes: { status: "ACTIVE" } }),
     ]);
     if (operationsResult.status === "rejected") throw operationsResult.reason;
     if (setupResult.status === "rejected") throw setupResult.reason;
@@ -420,10 +436,9 @@ async function load() {
       loadWarnings.value.push(
         "Exchange rates are unavailable; non-USD rate preparation is temporarily disabled.",
       );
+    registrations.value = [];
     if (registrationsResult.status === "fulfilled")
-      registrations.value = registrationsResult.value.filter((registration) =>
-        academicPeriodContext.matchesAcademicPeriod(registration),
-      );
+      registrations.value = registrationsResult.value.items;
     else
       loadWarnings.value.push(
         "Confirmed registrations are unavailable; new accommodation applications are temporarily disabled.",
@@ -1132,11 +1147,11 @@ function tone(status: string) {
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Confirmed student registration" required class="sm:col-span-2"
-            ><USelectMenu
+            ><EmhareRemoteSelect
               v-model="applicationForm.studentRegistrationId"
-              :items="studentItems"
-              value-key="value"
-              label-key="label"
+              resource="serviceRegistrations"
+              :params="registrationScope"
+              @selected="registrations = $event ? [$event] : []"
               aria-label="Confirmed student registration"
               placeholder="Search by student number, name, or period"
               class="w-full" /></UFormField
@@ -1164,12 +1179,14 @@ function tone(status: string) {
           /></UFormField>
         </div>
         <UFormField label="Programme" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Programme"
             v-model="applicationForm.programmeId"
-            :items="programmeItems"
+            resource="programmes"
+            :params="{ status: 'ACTIVE' }"
+            :lookup="false"
+            @selected="academicSetup.remember('programmes', $event)"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">

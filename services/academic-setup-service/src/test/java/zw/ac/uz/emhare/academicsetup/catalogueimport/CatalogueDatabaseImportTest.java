@@ -27,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import zw.ac.uz.emhare.academicsetup.api.controller.AcademicRegisterController;
 import zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController;
 import zw.ac.uz.emhare.academicsetup.api.controller.CatalogueImportController;
 import zw.ac.uz.emhare.academicsetup.api.controller.CompactRegisterController;
@@ -35,6 +36,7 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcade
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicUnit;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicUnitType;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateAcademicYear;
+import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateIntake;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgramme;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeLevel;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgrammeType;
@@ -42,12 +44,15 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.CreateProgr
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicUnit;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcademicYear;
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateProgramme;
+import zw.ac.uz.emhare.academicsetup.api.model.IntakeProgrammePageRequest;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleType;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
+import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRepository;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 
 /**
@@ -85,6 +90,9 @@ class CatalogueDatabaseImportTest {
   @Autowired CatalogueImportController controller;
   @Autowired JdbcTemplate db;
   @Autowired AcademicSetupService setup;
+  @Autowired AcademicRegisterController pages;
+  @Autowired AcademicUnitTypeRepository unitTypes;
+  @Autowired ProgrammeLevelRepository levelsRepository;
   @Autowired AcademicSetupController academic;
   @Autowired CompactRegisterController register;
   @Autowired CatalogueCodeLookup lookup;
@@ -97,51 +105,60 @@ class CatalogueDatabaseImportTest {
     var permissionCodes =
         List.of(
             "ACADEMIC_SETUP_UNIT_UPDATE",
+            "ACADEMIC_REGISTRATION_RULE_READ",
             "ACADEMIC_SETUP_UNIT_DELETE",
             "ACADEMIC_SETUP_PROGRAMME_READ",
             "ACADEMIC_SETUP_MODULE_READ",
             "ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ");
     SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
     try {
-      var types = setup.overview().academicUnitTypes();
+      var types = unitTypes.findAllByOrderByLevelOrderAsc();
       var rootType =
           types.stream()
-              .filter(type -> type.levelOrder() == 1)
+              .filter(type -> type.getLevelOrder() == 1)
               .findFirst()
+              .map(type -> type.getId())
               .orElseGet(
                   () ->
-                      setup.createAcademicUnitType(
-                          new CreateAcademicUnitType("CASCADE_FAC", "Faculty", 1, false)));
+                      setup
+                          .createAcademicUnitType(
+                              new CreateAcademicUnitType("CASCADE_FAC", "Faculty", 1, false))
+                          .id());
       var leafType =
           types.stream()
-              .filter(type -> type.levelOrder() == 2 && type.leafAllowed())
+              .filter(type -> type.getLevelOrder() == 2 && type.isLeafAllowed())
               .findFirst()
+              .map(type -> type.getId())
               .orElseGet(
                   () ->
-                      setup.createAcademicUnitType(
-                          new CreateAcademicUnitType("CASCADE_DEPT", "Department", 2, true)));
+                      setup
+                          .createAcademicUnitType(
+                              new CreateAcademicUnitType("CASCADE_DEPT", "Department", 2, true))
+                          .id());
       var root =
           setup.createAcademicUnit(
-              new CreateAcademicUnit(
-                  rootType.id(), null, "CASCADE_FAC", "Cascade faculty", null, null));
+              new CreateAcademicUnit(rootType, null, "CASCADE_FAC", "Cascade faculty", null, null));
       var child =
           setup.createAcademicUnit(
               new CreateAcademicUnit(
-                  leafType.id(), root.id(), "CASCADE_DEPT", "Cascade department", null, null));
+                  leafType, root.id(), "CASCADE_DEPT", "Cascade department", null, null));
       var unaffected =
           setup.createAcademicUnit(
               new CreateAcademicUnit(
-                  rootType.id(), null, "CASCADE_KEEP", "Unaffected faculty", null, null));
+                  rootType, null, "CASCADE_KEEP", "Unaffected faculty", null, null));
       var linked =
           setup.createAcademicUnit(
-              new CreateAcademicUnit(
-                  leafType.id(), unaffected.id(), "LINKED", "Linked", null, null));
-      var levels = setup.overview().programmeLevels();
+              new CreateAcademicUnit(leafType, unaffected.id(), "LINKED", "Linked", null, null));
       var programmeLevel =
-          levels.isEmpty()
-              ? setup.createProgrammeLevel(
-                  new CreateProgrammeLevel("CASCADE_LEVEL", "Cascade level", 1))
-              : levels.getFirst();
+          levelsRepository.findAllByOrderBySortOrderAsc().stream()
+              .findFirst()
+              .map(level -> level.getId())
+              .orElseGet(
+                  () ->
+                      setup
+                          .createProgrammeLevel(
+                              new CreateProgrammeLevel("CASCADE_LEVEL", "Cascade level", 1))
+                          .id());
       var programmeType =
           setup.createProgrammeType(new CreateProgrammeType("CASCADE_TYPE", "Cascade degree"));
       var programme =
@@ -149,7 +166,7 @@ class CatalogueDatabaseImportTest {
               new CreateProgramme(
                   child.id(),
                   programmeType.id(),
-                  programmeLevel.id(),
+                  programmeLevel,
                   "CAS1",
                   "Cascade programme",
                   "Degree",
@@ -184,6 +201,292 @@ class CatalogueDatabaseImportTest {
               version.id(),
               new AddCurriculumModule(
                   module.id(), 1, CurriculumModuleType.COMPULSORY, BigDecimal.TEN, null, 1, null));
+      var summary = academic.overview();
+      assertThat(summary.activeUnits()).isGreaterThanOrEqualTo(4);
+      assertThat(summary.activeModules()).isPositive();
+      assertThat(summary.unitCounts()).isNotEmpty();
+      assertThat(summary.inactiveCatalogueRecords()).isPositive();
+      assertThat(summary.programmeStatusCounts()).containsKey("DRAFT");
+      var units =
+          pages.register(
+              "academicUnits",
+              Map.of(
+                  "size",
+                  "1",
+                  "page",
+                  "1",
+                  "search",
+                  "cascade_",
+                  "filter.name",
+                  "faculty",
+                  "sort",
+                  "code",
+                  "direction",
+                  "desc"));
+      assertThat(units.totalElements()).isEqualTo(2);
+      assertThat(units.items())
+          .singleElement()
+          .satisfies(row -> assertThat(row).containsEntry("id", root.id()));
+      assertThat(
+              pages
+                  .register(
+                      "academicUnits", Map.of("size", "1", "page", "99", "search", "cascade_"))
+                  .items())
+          .isEmpty();
+      assertThat(
+              pages
+                  .lookup(
+                      "academicUnits",
+                      Map.of("parentId", root.id().toString(), "eligibleOwner", "true"))
+                  .items())
+          .singleElement()
+          .satisfies(
+              row -> assertThat(row).containsEntry("id", child.id()).doesNotContainKey("version"));
+      assertThat(
+              pages
+                  .lookup(
+                      "academicUnits",
+                      Map.of(
+                          "levelOrder",
+                          "2",
+                          "eligibleParent",
+                          "true",
+                          "excludeId",
+                          root.id().toString()))
+                  .items())
+          .extracting(row -> row.get("id"))
+          .contains(unaffected.id())
+          .doesNotContain(root.id());
+      assertThat(pages.register("academicUnitTypes", Map.of("levelOrder", "2")).totalElements())
+          .isOne();
+      assertThat(
+              pages
+                  .lookup(
+                      "programmes",
+                      Map.of(
+                          "programmeLevelIds",
+                          programmeLevel.toString(),
+                          "ownerId",
+                          child.id().toString(),
+                          "status",
+                          "DRAFT",
+                          "search",
+                          "CAS1"))
+                  .items())
+          .singleElement()
+          .satisfies(
+              row ->
+                  assertThat(row)
+                      .containsEntry("programmeLevelId", programmeLevel)
+                      .doesNotContainKey("changeReason"));
+      assertThat(
+              pages
+                  .register("modules", Map.of("ids", module.id() + "," + UUID.randomUUID()))
+                  .items())
+          .singleElement()
+          .satisfies(row -> assertThat(row).containsEntry("owningAcademicUnitName", child.name()));
+      assertThat(
+              pages
+                  .lookup(
+                      "modules",
+                      Map.of(
+                          "availableForVersionId",
+                          version.id().toString(),
+                          "id",
+                          module.id().toString()))
+                  .items())
+          .isEmpty();
+      var allocations =
+          pages.register(
+              "curriculumModules",
+              Map.of("programmeVersionId", version.id().toString(), "filter.moduleCode", "cas1"));
+      assertThat(allocations.totalAllocations()).isOne();
+      assertThat(allocations.totalCredits()).isEqualByComparingTo("10");
+      assertThat(allocations.items())
+          .singleElement()
+          .satisfies(row -> assertThat(row).containsEntry("moduleId", module.id()));
+      for (String resource :
+          List.of(
+              "academicUnitTypes",
+              "academicUnits",
+              "academicYears",
+              "academicPeriods",
+              "academicPeriodTypes",
+              "intakes",
+              "programmeLevels",
+              "programmeTypes",
+              "programmes",
+              "modules")) {
+        pages.register(resource, Map.of("search", "%"));
+        pages.lookup(resource, Map.of("search", "%"));
+      }
+      assertThat(
+              pages
+                  .register("programmeVersions", Map.of("programmeId", programme.id().toString()))
+                  .items())
+          .singleElement()
+          .satisfies(row -> assertThat(row).containsEntry("curriculumModuleCount", 1L));
+      assertThat(
+              pages
+                  .register("academicUnits", Map.of("id", child.id().toString()))
+                  .items()
+                  .getFirst())
+          .containsEntry("parentName", root.name());
+      assertThat(
+              pages
+                  .lookup(
+                      "academicUnitTypes",
+                      Map.of(
+                          "leafAllowed",
+                          "true",
+                          "codes",
+                          "a,"
+                              + types.stream()
+                                  .filter(type -> type.getId().equals(leafType))
+                                  .map(type -> type.getCode())
+                                  .findFirst()
+                                  .orElse("CASCADE_DEPT")))
+                  .totalElements())
+          .isOne();
+      assertThat(
+              pages
+                  .lookup(
+                      "programmes", Map.of("excludeIds", programme.id().toString(), "code", "cas1"))
+                  .items())
+          .isEmpty();
+      for (String tab : List.of("active", "draft", "inactive")) {
+        assertThat(
+                pages
+                    .register(
+                        "programmeVersions",
+                        Map.of(
+                            "programmeId",
+                            programme.id().toString(),
+                            "versionTab",
+                            tab,
+                            "sort",
+                            "curriculumModuleCount"))
+                    .totalElements())
+            .isEqualTo(tab.equals("draft") ? 1 : 0);
+      }
+      assertThat(
+              pages
+                  .register(
+                      "curriculumModules",
+                      Map.of("programmeVersionId", version.id().toString(), "deleted", "true"))
+                  .totalAllocations())
+          .isZero();
+      assertThat(
+              pages
+                  .register(
+                      "programmes", Map.of("filter.minimumDurationPeriods", "3", "code", "CAS1"))
+                  .totalElements())
+          .isOne();
+      var start = LocalDate.of(2203, 1, 1);
+      var year =
+          setup.createAcademicYear(new CreateAcademicYear("2203", start, start.plusMonths(11)));
+      var intake =
+          setup.createIntake(
+              new CreateIntake(
+                  year.id(),
+                  "CASCADE_A",
+                  "Early intake",
+                  start,
+                  start.plusDays(31),
+                  List.of(programmeLevel),
+                  List.of()));
+      var listRow =
+          pages
+              .register(
+                  "intakes",
+                  Map.of(
+                      "academicYearId",
+                      year.id().toString(),
+                      "filter.eligibility",
+                      "all active",
+                      "sort",
+                      "eligibility"))
+              .items()
+              .getFirst();
+      assertThat(listRow)
+          .containsEntry("programmeLevelCount", 1L)
+          .containsEntry("programmeLevels", List.of());
+      var detailRow =
+          pages.register("intakes", Map.of("id", intake.id().toString())).items().getFirst();
+      assertThat(detailRow)
+          .containsEntry("programmeLevels", intake.programmeLevels())
+          .containsEntry("allProgrammesInSelectedLevels", true);
+      pages.register("academicPeriods", Map.of("recommended", "true", "excludeStatus", "ARCHIVED"));
+      assertThat(
+              pages
+                  .register("academicUnits", Map.of("id", root.id().toString()))
+                  .items()
+                  .getFirst())
+          .containsEntry("childTypeId", leafType)
+          .containsEntry("hasChildren", true)
+          .containsEntry("eligibleParent", true)
+          .containsEntry("eligibleOwner", false);
+      assertThat(
+              pages
+                  .register("academicUnits", Map.of("id", child.id().toString()))
+                  .items()
+                  .getFirst())
+          .containsEntry("eligibleOwner", true)
+          .containsEntry("eligibleParent", false);
+      assertThat(
+              pages
+                  .intakeProgrammes(
+                      new IntakeProgrammePageRequest(
+                          List.of(programmeLevel), List.of(programme.id()), 0, 25, "CAS1"))
+                  .totalElements())
+          .isZero();
+      assertThat(
+              pages
+                  .intakeProgrammes(
+                      new IntakeProgrammePageRequest(List.of(programmeLevel), List.of(), 0, 25, ""))
+                  .totalElements())
+          .isNotNegative();
+      var periodId = UUID.randomUUID().toString();
+      var versionId = version.id().toString();
+      assertThat(
+              pages
+                  .register(
+                      "registrationRequirements",
+                      Map.of("programmeVersionId", versionId, "search", "CAS"))
+                  .items())
+          .isEmpty();
+      assertThat(
+              pages
+                  .register(
+                      "registrationOfferings",
+                      Map.of(
+                          "programmeVersionId",
+                          versionId,
+                          "academicPeriodId",
+                          periodId,
+                          "search",
+                          "CAS"))
+                  .items())
+          .isEmpty();
+      assertThat(
+              pages
+                  .register(
+                      "curriculumModules",
+                      Map.of(
+                          "programmeVersionId",
+                          versionId,
+                          "periodNumber",
+                          "1",
+                          "registrationPeriodId",
+                          periodId))
+                  .items())
+          .isEmpty();
+      assertThatThrownBy(
+              () ->
+                  pages.register(
+                      "curriculumModules",
+                      Map.of("programmeVersionId", versionId, "periodNumber", "0")))
+          .isInstanceOf(IllegalArgumentException.class);
       var deletionOperator = SecurityContextHolder.getContext().getAuthentication();
       var checker =
           Jwt.withTokenValue("test-checker")
@@ -205,22 +508,39 @@ class CatalogueDatabaseImportTest {
                   .value())
           .isEqualTo(204);
 
-      var overview = setup.overview();
-      assertThat(overview.academicUnits())
-          .extracting(value -> value.id())
+      assertThat(
+              pages
+                  .register("academicUnits", Map.of("deleted", "true", "id", child.id().toString()))
+                  .items()
+                  .getFirst())
+          .containsEntry("deleted", true)
+          .containsEntry("eligibleOwner", false)
+          .containsEntry("eligibleParent", false);
+      assertThat(academic.overview().activeUnits()).isEqualTo(summary.activeUnits() - 2);
+      assertThat(pages.register("academicUnits", Map.of("search", "CASCADE_")).items())
+          .extracting(row -> row.get("id"))
           .contains(unaffected.id())
           .doesNotContain(root.id(), child.id());
-      assertThat(overview.programmes())
-          .extracting(value -> value.id())
-          .doesNotContain(programme.id());
-      assertThat(overview.modules()).extracting(value -> value.id()).doesNotContain(module.id());
-      assertThat(academic.listAcademicUnits(true))
-          .extracting(value -> value.id())
+      for (String resource : List.of("programmes", "modules", "academicUnits")) {
+        var ownerScope = resource.equals("academicUnits") ? "parentId" : "ownerId";
+        var owner = resource.equals("academicUnits") ? root.id() : child.id();
+        assertThat(pages.register(resource, Map.of(ownerScope, owner.toString())).items())
+            .isEmpty();
+        assertThat(
+                pages
+                    .register(resource, Map.of(ownerScope, owner.toString(), "deleted", "true"))
+                    .totalElements())
+            .isOne();
+      }
+      assertThat(pages.register("academicUnits", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
           .contains(root.id(), child.id());
-      assertThat(academic.deletedProgrammes())
-          .extracting(value -> value.id())
+      assertThat(pages.register("programmes", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
           .contains(programme.id());
-      assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
+      assertThat(pages.register("modules", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
+          .contains(module.id());
       assertThat(academic.deletedCurriculumModules(version.id())).isEmpty();
       assertThat(
               register
@@ -271,8 +591,8 @@ class CatalogueDatabaseImportTest {
           academic.editDeletedAcademicUnit(
               child.id(), new UpdateAcademicUnit("Moved", null, null, 1, unaffected.id()));
       assertThat(moved.parentId()).isEqualTo(unaffected.id());
-      assertThat(academic.listAcademicUnits(true))
-          .extracting(value -> value.id())
+      assertThat(pages.register("academicUnits", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
           .contains(child.id());
       academic.restoreAcademicUnit(child.id(), moved.version());
       academic.restoreAcademicUnit(root.id(), 1);
@@ -281,10 +601,12 @@ class CatalogueDatabaseImportTest {
       assertThat(history.getFirst().action()).isEqualTo("Academic unit restored");
       assertThat(history.get(1).changes())
           .contains(new RecordAuditView.Change("Parent code", root.code(), unaffected.code()));
-      assertThat(academic.listAcademicUnits(false))
-          .extracting(value -> value.id())
+      assertThat(pages.register("academicUnits", Map.of()).items())
+          .extracting(row -> row.get("id"))
           .contains(child.id(), root.id());
-      assertThat(academic.deletedModules()).extracting(value -> value.id()).contains(module.id());
+      assertThat(pages.register("modules", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
+          .contains(module.id());
       assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 2, "Bearer test"))
           .hasMessageContaining("Deleted");
       var current =
@@ -306,8 +628,8 @@ class CatalogueDatabaseImportTest {
       academic.editDeletedAcademicUnit(
           linked.id(), new UpdateAcademicUnit("Linked", null, null, 1, root.id()));
       academic.purgeAcademicUnit(unaffected.id(), 1, "Bearer test");
-      assertThat(academic.listAcademicUnits(true))
-          .extracting(value -> value.id())
+      assertThat(pages.register("academicUnits", Map.of("deleted", "true")).items())
+          .extracting(row -> row.get("id"))
           .doesNotContain(unaffected.id());
       assertThat(
               db.queryForObject(
@@ -315,6 +637,51 @@ class CatalogueDatabaseImportTest {
                   Integer.class,
                   unaffected.id()))
           .isOne();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  void rejectsInvalidRegisterScopesAndUnprivilegedDeletedRecordReads() {
+    try {
+      SecurityContextHolder.getContext()
+          .setAuthentication(new UsernamePasswordAuthenticationToken("applicant", "", List.of()));
+      assertThatThrownBy(
+              () ->
+                  pages.register(
+                      "registrationRequirements",
+                      Map.of("programmeVersionId", UUID.randomUUID().toString())))
+          .isInstanceOf(AccessDeniedException.class);
+      assertThatThrownBy(() -> pages.lookup("modules", Map.of("deleted", "true")))
+          .isInstanceOf(AccessDeniedException.class);
+      for (String resource : List.of("curriculumModules", "unknown")) {
+        assertThatThrownBy(() -> pages.register(resource, Map.of()))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
+      for (var params :
+          List.of(
+              Map.of("sort", "code desc"),
+              Map.of("direction", "other"),
+              Map.of("filter.unknown", "value"),
+              Map.of("codes", ""),
+              Map.of("codes", "a,".repeat(100)),
+              Map.of("size", "101"),
+              Map.of("size", "0"),
+              Map.of("deleted", "true"),
+              Map.of("deleted", "invalid"),
+              Map.of("recommended", "true"),
+              Map.of("ids", "x,".repeat(100)),
+              Map.of("search", "x".repeat(251)),
+              Map.of("page", "-1"),
+              Map.of("page", "999999999"),
+              Map.of("id", "bad"),
+              Map.of("ids", ""),
+              Map.of("ownerId", UUID.randomUUID().toString()),
+              Map.of("unknown", "x"))) {
+        assertThatThrownBy(() -> pages.register("academicYears", params))
+            .isInstanceOf(IllegalArgumentException.class);
+      }
     } finally {
       SecurityContextHolder.clearContext();
     }
@@ -518,7 +885,8 @@ class CatalogueDatabaseImportTest {
       assertThat(count("academic_units")).isEqualTo(before + 1);
       assertThat(
               db.queryForObject(
-                  "select p.name from academic_units c join academic_units p on p.id=c.parent_id where c.code='NEWMATH'",
+                  "select p.name from academic_units c join academic_units p on p.id=c.parent_id"
+                      + " where c.code='NEWMATH'",
                   String.class))
           .isEqualTo("College of Science");
       var allSkipped = controller.units(file, PREVIEW, "", null, false, true);
@@ -724,7 +1092,9 @@ class CatalogueDatabaseImportTest {
       assertThat(count("programmes")).isEqualTo(before + 2);
       assertThat(
               db.queryForList(
-                  "select u.code from programmes p join academic_units u on u.id=p.owning_academic_unit_id where p.code in ('BIO02','MTH01') and p.status='DRAFT' order by p.code",
+                  "select u.code from programmes p join academic_units u on"
+                      + " u.id=p.owning_academic_unit_id where p.code in ('BIO02','MTH01') and"
+                      + " p.status='DRAFT' order by p.code",
                   String.class))
           .containsExactly("BIO", "MATHS");
       assertThat(db.queryForObject("select name from programmes where code='BSBIO'", String.class))
@@ -739,10 +1109,10 @@ class CatalogueDatabaseImportTest {
   void previewsAndSavesTwoThousandAllocationsWithAudit() {
     db.update(
         """
-      insert into modules(id,owning_academic_unit_id,code,name,description,credit_value,academic_level,status,created_at,updated_at,version)
-      select gen_random_uuid(), u.id, 'BULK'||i, 'Bulk Module '||i, 'Fixture', 12, 1, 'ACTIVE', now(),now(),0
-      from academic_units u cross join generate_series(1,2000) i where u.code='BIO'
-      """);
+insert into modules(id,owning_academic_unit_id,code,name,description,credit_value,academic_level,status,created_at,updated_at,version)
+select gen_random_uuid(), u.id, 'BULK'||i, 'Bulk Module '||i, 'Fixture', 12, 1, 'ACTIVE', now(),now(),0
+from academic_units u cross join generate_series(1,2000) i where u.code='BIO'
+""");
     var data = new StringBuilder(String.join(",", PLACEMENTS.template.columns())).append("\n");
     for (int i = 1; i <= 2000; i++)
       data.append("BSBIO,2027.1,BULK")
@@ -863,7 +1233,9 @@ class CatalogueDatabaseImportTest {
       assertThat(count("curriculum_modules")).isEqualTo(before + 3);
       assertThat(
               db.queryForList(
-                  "select v.version_code from curriculum_modules c join programme_versions v on v.id=c.programme_version_id where v.programme_id=? order by v.version_code",
+                  "select v.version_code from curriculum_modules c join programme_versions v on"
+                      + " v.id=c.programme_version_id where v.programme_id=? order by"
+                      + " v.version_code",
                   String.class,
                   programme.id()))
           .containsExactly("2027.1", "V2");
@@ -940,7 +1312,9 @@ class CatalogueDatabaseImportTest {
       assertThat(applied.rowCount()).isEqualTo(2);
       assertThat(
               db.queryForList(
-                  "select u.code from modules m join academic_units u on u.id=m.owning_academic_unit_id where m.code in ('BI202','PH101') and m.status='DRAFT' order by m.code",
+                  "select u.code from modules m join academic_units u on"
+                      + " u.id=m.owning_academic_unit_id where m.code in ('BI202','PH101') and"
+                      + " m.status='DRAFT' order by m.code",
                   String.class))
           .containsExactly("BIO", "PHYS");
       assertThat(count("modules")).isEqualTo(before + 2);
@@ -1200,13 +1574,17 @@ class CatalogueDatabaseImportTest {
       imports.process(PROGRAMMES, "file.csv", file, APPLY, preview.digest());
     }
     db.update(
-        "update revinfo set revtstmp=1000 where rev in (select rev from programmes_aud where code in ('OLD1','SOLO'))");
+        "update revinfo set revtstmp=1000 where rev in (select rev from programmes_aud where code"
+            + " in ('OLD1','SOLO'))");
     db.update(
-        "update revinfo set revtstmp=2000000000000 where rev in (select rev from programmes_aud where code='NEW1')");
+        "update revinfo set revtstmp=2000000000000 where rev in (select rev from programmes_aud"
+            + " where code='NEW1')");
     db.update(
-        "update programmes set minimum_duration_periods=6,maximum_duration_periods=12 where code='OLD2'");
+        "update programmes set minimum_duration_periods=6,maximum_duration_periods=12 where"
+            + " code='OLD2'");
     db.update(
-        "update programmes set deleted_at=now(), deleted_by_user_id=gen_random_uuid() where code='OLD3'");
+        "update programmes set deleted_at=now(), deleted_by_user_id=gen_random_uuid() where"
+            + " code='OLD3'");
     var migration =
         new org.springframework.core.io.ClassPathResource(
                 "db/events-test/V9_1__correct_programme_years.sql")
@@ -1215,12 +1593,15 @@ class CatalogueDatabaseImportTest {
     db.execute(migration);
     assertThat(
             db.queryForList(
-                "select code from programmes where code in ('OLD1','OLD2','OLD3','SOLO','NEW1','NEW2') and minimum_duration_periods=6 and maximum_duration_periods=12 order by code",
+                "select code from programmes where code in"
+                    + " ('OLD1','OLD2','OLD3','SOLO','NEW1','NEW2') and minimum_duration_periods=6"
+                    + " and maximum_duration_periods=12 order by code",
                 String.class))
         .containsExactly("OLD1", "OLD2");
     assertThat(
             db.queryForObject(
-                "select count(*) from programmes_aud where code='OLD1' and revtype=1 and minimum_duration_periods=6 and maximum_duration_periods=12",
+                "select count(*) from programmes_aud where code='OLD1' and revtype=1 and"
+                    + " minimum_duration_periods=6 and maximum_duration_periods=12",
                 Integer.class))
         .isOne();
     assertThat(setup.programmeAudit(lookup.byCode(Programme.class, "OLD1")).entries()).hasSize(2);

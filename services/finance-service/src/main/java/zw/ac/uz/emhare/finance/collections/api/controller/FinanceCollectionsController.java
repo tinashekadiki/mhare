@@ -1,6 +1,8 @@
 package zw.ac.uz.emhare.finance.collections.api.controller;
 
 import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -11,6 +13,8 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.collections.*;
 import zw.ac.uz.emhare.finance.collections.api.model.*;
 import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels.*;
+import zw.ac.uz.emhare.finance.collections.infrastructure.persistence.StudentAccountRegister;
+import zw.ac.uz.emhare.finance.collections.infrastructure.persistence.StudentAccountRegister.*;
 
 /**
  * @author Tinashe K
@@ -20,10 +24,14 @@ import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels
 @RequestMapping("/api/finance/collections")
 public class FinanceCollectionsController {
   private final GovernedFinanceCollectionsService service;
+  private final StudentAccountRegister accountRegister;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public FinanceCollectionsController(
-      GovernedFinanceCollectionsService service, EmhareCurrentUserResolver currentUserResolver) {
+      GovernedFinanceCollectionsService service,
+      EmhareCurrentUserResolver currentUserResolver,
+      StudentAccountRegister accountRegister) {
+    this.accountRegister = accountRegister;
     this.service = service;
     this.currentUserResolver = currentUserResolver;
   }
@@ -37,9 +45,40 @@ public class FinanceCollectionsController {
   @RequiresPermission(
       value = "FINANCE_STUDENT_ACCOUNT_READ",
       name = "View student accounts and statements")
-  @GetMapping("/accounts")
-  public java.util.List<StudentAccountSummary> accounts() {
-    return service.accounts();
+  @GetMapping({"/registers/studentFinanceAccounts", "/accounts"})
+  public Page<StudentAccountSummary> accounts(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return accountRegister.accounts(page, size, parameters);
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_STUDENT_ACCOUNT_READ",
+      name = "View student accounts and statements")
+  @GetMapping("/lookups/studentFinanceAccounts")
+  public Page<Choice> accountLookup(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam(required = false) List<UUID> ids,
+      @RequestParam Map<String, String> parameters) {
+    return accountRegister.lookup(page, size, ids, parameters);
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_STUDENT_ACCOUNT_READ",
+      name = "View student accounts and statements")
+  @GetMapping("/accounts/totals")
+  public Totals accountTotals() {
+    return accountRegister.totals();
+  }
+
+  @RequiresPermission(
+      value = "FINANCE_STUDENT_ACCOUNT_READ",
+      name = "View student accounts and statements")
+  @GetMapping("/accounts/count")
+  public long accountCount() {
+    return accountRegister.count();
   }
 
   @RequiresPermission(

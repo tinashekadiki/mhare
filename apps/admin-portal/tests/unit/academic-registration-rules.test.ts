@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -12,7 +13,7 @@ const request = vi.fn();
 const showError = vi.fn();
 const notify = vi.fn();
 const hasPermission = vi.fn(() => true);
-const ensureOverview = vi.fn();
+
 const overview = ref({
   programmes: [{ id: "programme-1", code: "BCS", name: "Computer Science" }],
   academicPeriods: [{ id: "period-1", code: "2026-S1", name: "Semester 1", status: "OPEN" }],
@@ -36,7 +37,7 @@ async function render() {
           template: "<button @click='$emit(`click`)'>{{label}}</button>",
         }),
         UFormField: defineComponent({ template: "<label><slot/></label>" }),
-        UInput: true,
+        UInput: operationalStubs.UInput,
         USelect: true,
         USelectMenu: operationalStubs.USelectMenu,
         UTextarea: true,
@@ -65,88 +66,103 @@ beforeEach(() => {
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
   vi.stubGlobal("useToast", () => ({ add: notify }));
-  vi.stubGlobal("useAcademicSetup", () => ({
-    ensureOverview,
-    overview,
-  }));
   request.mockImplementation(async (url: string, options?: { method?: string }) => {
     if (options?.method === "POST") return {};
-    if (url.includes("/versions"))
-      return [{ id: "version-1", versionCode: "2026", status: "APPROVED" }];
-    if (url.includes("/curriculum"))
-      return [
-        { id: "curriculum-1", moduleCode: "CSC201", moduleName: "Algorithms", periodNumber: 2 },
-        { id: "curriculum-2", moduleCode: "CSC101", moduleName: "Programming", periodNumber: 1 },
-      ];
-    if (url.includes("/requirements")) return [];
-    if (url.includes("/offerings")) return [];
-    throw new Error(`Unexpected URL: ${url}`);
+    if (url.includes("programmeVersions"))
+      return lookupPage(url, {
+        programmeVersions: [{ id: "version-1", versionCode: "2026", status: "APPROVED" }],
+      });
+    if (url.includes("curriculumModules"))
+      return lookupPage(url, {
+        curriculumModules: [
+          { id: "curriculum-1", moduleCode: "CSC201", moduleName: "Algorithms", periodNumber: 2 },
+          { id: "curriculum-2", moduleCode: "CSC101", moduleName: "Programming", periodNumber: 1 },
+        ],
+      });
+    if (url.includes("registrationRequirements"))
+      return lookupPage(url, { registrationRequirements: [] });
+    if (url.includes("registrationOfferings"))
+      return lookupPage(url, { registrationOfferings: [] });
+    return lookupPage(url, overview.value);
   });
 });
 
 describe("academic registration rules workspace", () => {
   it("loads curriculum rules and renders active and draft governance evidence", async () => {
     request.mockImplementation(async (url: string) => {
-      if (url.includes("/versions"))
-        return [
-          { id: "version-draft", versionCode: "2025", status: "DRAFT" },
-          { id: "version-approved", versionCode: "2026", status: "APPROVED" },
-        ];
-      if (url.includes("/curriculum"))
-        return [
-          { id: "curriculum-1", moduleCode: "CSC201", moduleName: "Algorithms", periodNumber: 2 },
-          { id: "curriculum-2", moduleCode: "CSC101", moduleName: "Programming", periodNumber: 1 },
-        ];
-      if (url.includes("/requirements"))
-        return [
-          {
-            id: "requirement-draft",
-            version: 0,
-            moduleCode: "CSC201",
-            requiredModuleCode: "CSC101",
-            requirementType: "PREREQUISITE",
-            minimumMark: 50,
-            status: "DRAFT",
-          },
-          {
-            id: "requirement-active",
-            version: 1,
-            moduleCode: "CSC301",
-            requiredModuleCode: "CSC201",
-            requirementType: "COREQUISITE",
-            minimumMark: null,
-            status: "ACTIVE",
-          },
-        ];
-      if (url.includes("/offerings"))
-        return [
-          {
-            id: "offering-draft",
-            version: 0,
-            moduleCode: "CSC201",
-            capacityLimit: null,
-            timetableSlotsJson: "[]",
-            status: "DRAFT",
-          },
-          {
-            id: "offering-active",
-            version: 1,
-            moduleCode: "CSC101",
-            capacityLimit: 30,
-            timetableSlotsJson:
-              '[{\"dayOfWeek\":\"MONDAY\",\"startsAt\":\"08:00\",\"endsAt\":\"10:00\"}]',
-            status: "ACTIVE",
-          },
-          {
-            id: "offering-invalid",
-            version: 1,
-            moduleCode: "CSC999",
-            capacityLimit: 1,
-            timetableSlotsJson: "invalid",
-            status: "ACTIVE",
-          },
-        ];
-      throw new Error(`Unexpected URL: ${url}`);
+      if (url.includes("programmeVersions"))
+        return lookupPage(url, {
+          programmeVersions: [
+            { id: "version-draft", versionCode: "2025", status: "DRAFT" },
+            { id: "version-approved", versionCode: "2026", status: "APPROVED" },
+          ],
+        });
+      if (url.includes("curriculumModules"))
+        return lookupPage(url, {
+          curriculumModules: [
+            { id: "curriculum-1", moduleCode: "CSC201", moduleName: "Algorithms", periodNumber: 2 },
+            {
+              id: "curriculum-2",
+              moduleCode: "CSC101",
+              moduleName: "Programming",
+              periodNumber: 1,
+            },
+          ],
+        });
+      if (url.includes("registrationRequirements"))
+        return lookupPage(url, {
+          registrationRequirements: [
+            {
+              id: "requirement-draft",
+              version: 0,
+              moduleCode: "CSC201",
+              requiredModuleCode: "CSC101",
+              requirementType: "PREREQUISITE",
+              minimumMark: 50,
+              status: "DRAFT",
+            },
+            {
+              id: "requirement-active",
+              version: 1,
+              moduleCode: "CSC301",
+              requiredModuleCode: "CSC201",
+              requirementType: "COREQUISITE",
+              minimumMark: null,
+              status: "ACTIVE",
+            },
+          ],
+        });
+      if (url.includes("registrationOfferings"))
+        return lookupPage(url, {
+          registrationOfferings: [
+            {
+              id: "offering-draft",
+              version: 0,
+              moduleCode: "CSC201",
+              capacityLimit: null,
+              timetableSlotsJson: "[]",
+              status: "DRAFT",
+            },
+            {
+              id: "offering-active",
+              version: 1,
+              moduleCode: "CSC101",
+              capacityLimit: 30,
+              timetableSlotsJson:
+                '[{\"dayOfWeek\":\"MONDAY\",\"startsAt\":\"08:00\",\"endsAt\":\"10:00\"}]',
+              status: "ACTIVE",
+            },
+            {
+              id: "offering-invalid",
+              version: 1,
+              moduleCode: "CSC999",
+              capacityLimit: 1,
+              timetableSlotsJson: "invalid",
+              status: "ACTIVE",
+            },
+          ],
+        });
+      return lookupPage(url, overview.value);
     });
 
     const wrapper = await render();
@@ -179,26 +195,18 @@ describe("academic registration rules workspace", () => {
     expect(labels).not.toContain("Activate");
   });
 
-  it("reports overview and programme-version failures", async () => {
-    ensureOverview.mockRejectedValueOnce(new Error("Academic overview unavailable."));
-    let wrapper = await render();
-    expect(showError).toHaveBeenCalledWith(
-      "Academic registration rules could not be loaded",
-      "Academic overview unavailable.",
-    );
-    wrapper.unmount();
-
-    showError.mockClear();
-    request.mockRejectedValueOnce(new Error("Versions unavailable."));
-    wrapper = await render();
-    await flushPromises();
-    expect(showError).toHaveBeenCalledWith(
-      "Programme versions could not be loaded",
-      "Versions unavailable.",
-    );
+  it.each([
+    ["programmes", "Academic registration rules could not be loaded"],
+    ["programmeVersions", "Programme versions could not be loaded"],
+  ])("reports request failure for %s", async (resource, message) => {
+    request.mockImplementation(async (url: string) => {
+      if (url.includes("/" + resource + "?")) throw new Error("Unavailable");
+      return lookupPage(url, overview.value);
+    });
+    const wrapper = await render();
+    expect(showError).toHaveBeenCalledWith(message, "Unavailable");
     wrapper.unmount();
   });
-
   it("refreshes curriculum without offerings when no academic period is selected", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
@@ -207,9 +215,9 @@ describe("academic registration rules workspace", () => {
     expect(vm.selectedAcademicPeriodId).toBeFalsy();
     await flushPromises();
 
-    expect(vm.offerings).toEqual([]);
+    expect(vm.offerings.items).toEqual([]);
     expect(
-      request.mock.calls.some(([url]) => String(url).includes("/registration-rules/offerings")),
+      request.mock.calls.some(([url]) => String(url).includes("/registers/registrationOfferings")),
     ).toBe(false);
 
     request.mockClear();
@@ -423,8 +431,78 @@ describe("academic registration rules workspace", () => {
     expect(vm.slotsLabel("invalid")).toBe("Invalid timetable evidence");
     expect(vm.title("COREQUISITE")).toBe("Corequisite");
     vm.requirementForm.curriculumModuleId = "curriculum-1";
+    expect(vm.requiredModuleParams.excludeId).toBe("curriculum-1");
+  });
+
+  it("does not select missing programmes, periods, versions or modules", async () => {
+    request.mockResolvedValue({ items: [], totalElements: 0 });
+    const wrapper = await render();
+    const vm = wrapper.vm as any;
+    expect(vm.selectedProgrammeId).toBe("");
+    expect(vm.selectedAcademicPeriodId).toBe("");
+    vm.selectedProgrammeId = "empty";
+    await flushPromises();
+    expect(vm.selectedVersionId).toBe("");
     expect(
-      vm.requiredModuleItems.every((item: { value: string }) => item.value !== "curriculum-1"),
+      request.mock.calls.some(
+        ([url]) =>
+          url.includes("programmeVersions") &&
+          url.includes("programmeId=empty") &&
+          !url.includes("status="),
+      ),
     ).toBe(true);
+    vm.openRequirementDrawer();
+    vm.openOfferingDrawer();
+    expect(vm.requirementForm).toMatchObject({
+      curriculumModuleId: "",
+      requiredCurriculumModuleId: "",
+    });
+    expect(vm.offeringForm.curriculumModuleId).toBe("");
+    wrapper.unmount();
+  });
+  it("clears a self-referential prerequisite and reports only current rule errors", async () => {
+    const wrapper = await render();
+    const vm = wrapper.vm as any;
+    vm.openRequirementDrawer();
+    vm.requirementForm.curriculumModuleId = vm.requirementForm.requiredCurriculumModuleId;
+    await flushPromises();
+    expect(vm.requirementForm.requiredCurriculumModuleId).toBe("");
+    request.mockRejectedValueOnce(new Error("offline"));
+    await vm.loadRules();
+    await vm.loadRules();
+    await flushPromises();
+    expect(showError).toHaveBeenCalledTimes(1);
+    expect(vm.loadError).toBe("");
+    await wrapper.get('input[aria-label="Search requirements and offerings"]').setValue("CSC");
+    await new Promise((resolve) => setTimeout(resolve, 275));
+    await flushPromises();
+    expect(
+      request.mock.calls.some(
+        ([path]) => path.includes("registrationRequirements?") && path.includes("search=CSC"),
+      ),
+    ).toBe(true);
+    wrapper.unmount();
+  });
+  it.each([true, false])("ignores obsolete programme versions (error=%s)", async (rejected) => {
+    const wrapper = await render();
+    const vm = wrapper.vm as any;
+    let complete = () => {};
+    request.mockImplementation((url: string) =>
+      url.includes("programmeVersions")
+        ? new Promise((resolve, reject) => {
+            complete = () =>
+              rejected ? reject(new Error("offline")) : resolve({ items: [{ id: "obsolete" }] });
+          })
+        : Promise.resolve({ items: [] }),
+    );
+    vm.selectedProgrammeId = "expired";
+    await flushPromises();
+    vm.selectedProgrammeId = "";
+    await flushPromises();
+    complete();
+    await flushPromises();
+    expect(vm.selectedVersionId).toBe("");
+    expect(showError).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 });

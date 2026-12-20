@@ -2,8 +2,12 @@ package zw.ac.uz.emhare.admissions.integration;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -66,15 +70,23 @@ public class AcademicSetupCatalogueClient {
 
   public List<UUID> getIntakeIdsForAcademicYear(UUID academicYearId) {
     try {
-      AcademicIntakeCalendar calendar = academicSetupHttpService.getIntakeCalendar();
-      if (calendar == null || calendar.intakes() == null) {
-        throw new ServiceDependencyUnavailableException(
-            "Academic Setup returned no intake calendar.", null);
-      }
-      return calendar.intakes().stream()
-          .filter(intake -> academicYearId.equals(intake.academicYearId()))
-          .map(AcademicIntakeReference::id)
-          .toList();
+      List<UUID> intakeIds = new ArrayList<>();
+      int page = 0;
+      LookupPage<AcademicIntakeReference> calendar;
+      do {
+        calendar = academicSetupHttpService.getIntakeCalendar(academicYearId, page++);
+        if (calendar == null
+            || calendar.items() == null
+            || (calendar.items().isEmpty() && calendar.totalElements() > 0)) {
+          throw new ServiceDependencyUnavailableException(
+              "Academic Setup returned no intake calendar.", null);
+        }
+        calendar.items().stream()
+            .filter(intake -> academicYearId.equals(intake.academicYearId()))
+            .map(AcademicIntakeReference::id)
+            .forEach(intakeIds::add);
+      } while (page * 100L < calendar.totalElements());
+      return intakeIds;
     } catch (ServiceDependencyUnavailableException exception) {
       throw exception;
     } catch (RuntimeException exception) {
@@ -82,18 +94,30 @@ public class AcademicSetupCatalogueClient {
     }
   }
 
-  public ProgrammeFeeCatalogue programmeFeeCatalogue() {
+  public ProgrammeFeeCatalogue programmeFeeCatalogue(Set<UUID> programmeIds) {
     try {
-      var catalogue = academicSetupHttpService.programmeFeeCatalogue();
-      if (catalogue == null
-          || catalogue.programmes() == null
-          || catalogue.programmeLevels() == null)
-        throw new IllegalStateException(
-            "Academic Setup returned an incomplete programme catalogue.");
-      return catalogue;
+      var programmes = lookup(programmeIds, academicSetupHttpService::feeProgrammes);
+      var levels =
+          programmes.stream().map(FeeProgramme::programmeLevelId).collect(Collectors.toSet());
+      return new ProgrammeFeeCatalogue(
+          programmes, lookup(levels, academicSetupHttpService::feeProgrammeLevels));
     } catch (RestClientException exception) {
       throw unavailable(exception);
     }
+  }
+
+  private static <T> List<T> lookup(Set<UUID> identifiers, Function<String, LookupPage<T>> fetch) {
+    var ids = List.copyOf(identifiers);
+    List<T> rows = new ArrayList<>();
+    for (int start = 0; start < ids.size(); start += 100) {
+      var chunk = ids.subList(start, Math.min(start + 100, ids.size()));
+      var page = fetch.apply(chunk.stream().map(UUID::toString).collect(Collectors.joining(",")));
+      if (page == null || page.items() == null || page.items().size() != page.totalElements())
+        throw new IllegalStateException(
+            "Academic Setup returned an incomplete programme catalogue.");
+      rows.addAll(page.items());
+    }
+    return rows;
   }
 
   public record ProgrammeFeeCatalogue(
@@ -103,7 +127,7 @@ public class AcademicSetupCatalogueClient {
 
   public record FeeProgrammeLevel(UUID id, String code, String status) {}
 
-  public record AcademicIntakeCalendar(List<AcademicIntakeReference> intakes) {}
+  public record LookupPage<T>(List<T> items, long totalElements) {}
 
   public record AcademicIntakeReference(UUID id, UUID academicYearId) {}
 

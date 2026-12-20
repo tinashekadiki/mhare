@@ -20,4 +20,5 @@ import org.springframework.data.repository.query.Param;
 public interface FinanceCreditNoteRepository extends JpaRepository<FinanceCreditNote,UUID> {
     List<FinanceCreditNote> findAllByDeletedAtIsNullOrderByPreparedAtDescCreditNoteNumberDesc();
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select note from FinanceCreditNote note where note.id=:id and note.deletedAt is null") Optional<FinanceCreditNote> findLockedById(@Param("id") UUID id);
+    List<FinanceCreditNote> findAllByInvoiceStudentFinanceAccountIdAndStatus(UUID accountId,FinanceCreditNote.Status status);
 }

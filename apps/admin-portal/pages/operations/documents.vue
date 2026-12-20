@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { tableRecords } from "@emhare/portal-shell/utils/table-records";
+import { shallowRef, onScopeDispose, type Ref } from "vue";
+import { columnParameters } from "@emhare/portal-shell/utils/table-records";
 import Swal from "sweetalert2";
 import { openRegisterDocument } from "../../utils/open-register-document";
 import type {
@@ -22,11 +23,12 @@ const api = useEmhareApi();
 const toast = useToast();
 const { showError, showSuccess } = useEmhareConfirm();
 const academicPeriodContext = useAcademicPeriodContext();
-const activeTab = ref<DocumentsTab>("uploaded");
-const uploadedDocuments = ref<UploadedDocumentSummary[]>([]);
-const officialDocuments = ref<OfficialDocumentSummary[]>([]);
-const loading = ref(false);
-const loadErrors = reactive({ uploaded: "", official: "" });
+const route = useRoute();
+const activeTab = ref<DocumentsTab>(
+  route.query.recordKind === "official-documents" || route.query.tab === "official"
+    ? "official"
+    : "uploaded",
+);
 const downloadingDocumentId = ref<string | null>(null);
 const retryingDocumentId = ref<string | null>(null);
 const drawerOpen = ref(false);
@@ -88,12 +90,12 @@ const verificationForm = reactive({
 
 const tabs = computed(() => [
   {
-    label: `Uploaded evidence ${uploadedDocuments.value.length}`,
+    label: `Uploaded evidence ${uploadedCounts.value.total}`,
     value: "uploaded",
     icon: "i-lucide-files",
   },
   {
-    label: `Official records ${officialDocuments.value.length}`,
+    label: `Official records ${officialCounts.value.total}`,
     value: "official",
     icon: "i-lucide-file-check-2",
   },
@@ -161,40 +163,30 @@ const officialColumns: EmhareDataTableColumn[] = [
   },
 ];
 
-const filteredUploadedDocuments = computed(() =>
-  uploadedStatusFilter.value === "ALL"
-    ? uploadedDocuments.value
-    : uploadedDocuments.value.filter(
-        (document) => document.verificationStatus === uploadedStatusFilter.value,
-      ),
+const uploaded = documentTable<UploadedDocumentSummary>(
+  "uploaded",
+  "/api/documents/uploads",
+  uploadedTableState,
+  uploadedStatusFilter,
 );
-const filteredOfficialDocuments = computed(() =>
-  officialStatusFilter.value === "ALL"
-    ? officialDocuments.value.filter((document) =>
-        academicPeriodContext.matchesAcademicPeriod(document),
-      )
-    : officialDocuments.value.filter(
-        (document) =>
-          academicPeriodContext.matchesAcademicPeriod(document) &&
-          document.status === officialStatusFilter.value,
-      ),
+const official = documentTable<OfficialDocumentSummary>(
+  "official",
+  "/api/documents",
+  officialTableState,
+  officialStatusFilter,
 );
+const loading = computed(() => uploaded.loading.value || official.loading.value);
 const uploadedCounts = computed(() => ({
-  total: uploadedDocuments.value.length,
-  pending: uploadedDocuments.value.filter((document) => document.verificationStatus === "PENDING")
-    .length,
-  verified: uploadedDocuments.value.filter((document) => document.verificationStatus === "VERIFIED")
-    .length,
-  rejected: uploadedDocuments.value.filter((document) => document.verificationStatus === "REJECTED")
-    .length,
+  total: uploaded.totalCount.value,
+  pending: uploaded.counts.value.PENDING ?? 0,
+  verified: uploaded.counts.value.VERIFIED ?? 0,
+  rejected: uploaded.counts.value.REJECTED ?? 0,
 }));
 const officialCounts = computed(() => ({
-  total: officialDocuments.value.length,
-  queued: officialDocuments.value.filter((document) =>
-    ["REQUESTED", "GENERATING"].includes(document.status),
-  ).length,
-  stored: officialDocuments.value.filter((document) => document.status === "STORED").length,
-  failed: officialDocuments.value.filter((document) => document.status === "FAILED").length,
+  total: official.totalCount.value,
+  queued: (official.counts.value.REQUESTED ?? 0) + (official.counts.value.GENERATING ?? 0),
+  stored: official.counts.value.STORED ?? 0,
+  failed: official.counts.value.FAILED ?? 0,
 }));
 const drawerTitle = computed(() =>
   drawerKind.value === "upload" ? "Upload governed document" : "Review uploaded document",
@@ -224,27 +216,121 @@ const selectedFile = computed(() =>
 
 onMounted(load);
 
+function documentTable<T extends { id: string }>(
+  kind: DocumentsTab,
+  path: string,
+  state: Ref<EmhareDataTableState>,
+  status: Ref<string>,
+) {
+  type Page = { items: T[]; totalElements: number };
+  const rows = shallowRef<T[]>([]);
+  const actionRecord = shallowRef<T>();
+  const total = ref(0);
+  const counts = ref<Record<string, number>>({});
+  const totalCount = computed(() =>
+    Object.values(counts.value).reduce((sum, count) => sum + count, 0),
+  );
+  const countsLoaded = ref(false);
+  const loading = ref(false);
+  const error = ref("");
+  const period = computed(() =>
+    kind === "official" ? academicPeriodContext.selectedAcademicPeriodId.value : null,
+  );
+  const parameters = computed(() => {
+    const { page, pageSize, search } = state.value;
+    const query = new URLSearchParams({
+      page: String(page - 1),
+      size: String(pageSize),
+      ...columnParameters(state.value),
+    });
+    if (search?.trim()) query.set("search", search.trim());
+    if (status.value !== "ALL") query.set("status", status.value);
+    if (period.value) query.set("academicPeriodId", period.value);
+    return query.toString();
+  });
+  let controller: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  function cancel() {
+    clearTimeout(timer);
+    controller?.abort();
+  }
+  onScopeDispose(cancel);
+  async function refresh(includeCounts = false) {
+    cancel();
+    controller = new AbortController();
+    const { signal } = controller;
+    loading.value = true;
+    error.value = "";
+    try {
+      const [page, summary] = await Promise.all([
+        activeTab.value === kind
+          ? api.request<Page>(path + "?" + parameters.value, { signal })
+          : undefined,
+        includeCounts || !countsLoaded.value
+          ? api.request<{ statuses: Record<string, number> }>(path + "/counts", { signal })
+          : undefined,
+      ]);
+      if (signal.aborted) return;
+      if (summary) {
+        counts.value = summary.statuses;
+        countsLoaded.value = true;
+      }
+      if (!page) return;
+      rows.value = page.items;
+      total.value = page.totalElements;
+      const target = route.query.recordId;
+      if (
+        route.query.recordKind === kind + "-documents" &&
+        typeof target === "string" &&
+        !page.items.some((item) => item.id === target)
+      ) {
+        const result = await api.request<Page>(
+          path + "?page=0&size=1&id=" + encodeURIComponent(target),
+          { signal },
+        );
+        if (!signal.aborted) actionRecord.value = result.items[0];
+      }
+      if (!page.items.length && state.value.page > 1) state.value.page = 1;
+    } catch (reason) {
+      if (signal.aborted) return;
+      rows.value = [];
+      total.value = 0;
+      error.value = api.errorMessage(reason);
+    } finally {
+      if (!signal.aborted) loading.value = false;
+    }
+  }
+  watch(
+    [status, period],
+    () => {
+      state.value.page = 1;
+    },
+    { flush: "sync" },
+  );
+  watch([activeTab, parameters], ([tab, query], [previousTab, old]) => {
+    if (tab !== kind) return;
+    const previous = new URLSearchParams(old);
+    const typing = [...new URLSearchParams(query)].some(
+      ([key, value]) =>
+        (key === "search" || key.startsWith("filter.")) && value !== previous.get(key),
+    );
+    cancel();
+    if (typing && tab === previousTab) timer = setTimeout(() => refresh(), 250);
+    else void refresh();
+  });
+  return {
+    rows,
+    total,
+    loading,
+    error,
+    counts,
+    totalCount,
+    refresh,
+    actionItems: () => (actionRecord.value ? [...rows.value, actionRecord.value] : rows.value),
+  };
+}
 async function load() {
-  loading.value = true;
-  loadErrors.uploaded = "";
-  loadErrors.official = "";
-  const [uploadsResult, officialResult] = await Promise.allSettled([
-    api.request<UploadedDocumentSummary[]>("/api/documents/uploads"),
-    api.request<OfficialDocumentSummary[]>("/api/documents"),
-  ]);
-  if (uploadsResult.status === "fulfilled") uploadedDocuments.value = uploadsResult.value;
-  else loadErrors.uploaded = api.errorMessage(uploadsResult.reason);
-  if (officialResult.status === "fulfilled") officialDocuments.value = officialResult.value;
-  else loadErrors.official = api.errorMessage(officialResult.reason);
-  loading.value = false;
-}
-
-function tableRows<T extends Record<string, unknown>>(rows: T[], state: EmhareDataTableState) {
-  const start = (state.page - 1) * state.pageSize;
-  return tableRecords(rows, state).slice(start, start + state.pageSize);
-}
-function tableTotal<T extends Record<string, unknown>>(rows: T[], state: EmhareDataTableState) {
-  return tableRecords(rows, { search: state.search, filters: state.filters }).length;
+  await Promise.all([uploaded.refresh(true), official.refresh(true)]);
 }
 
 function openUploadDrawer() {
@@ -451,7 +537,7 @@ function formatBytes(value?: number | null) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "uploaded-documents",
-  () => uploadedDocuments.value,
+  uploaded.actionItems,
   {
     review: openVerificationDrawer,
   },
@@ -462,7 +548,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "official-documents",
-  () => officialDocuments.value,
+  official.actionItems,
   { retry },
   (record) => ({ Status: record.status, "Retry available": String(record.retryAvailable) }),
   () => {
@@ -533,16 +619,16 @@ bindWorkflow(
           </div>
 
           <UAlert
-            v-if="loadErrors.uploaded"
+            v-if="uploaded.error.value"
             color="error"
             variant="soft"
             title="Uploaded evidence could not be loaded"
-            :description="loadErrors.uploaded"
+            :description="uploaded.error.value"
           />
           <EmhareRegisterPanel
             title="Uploaded evidence"
             description="Private source documents awaiting, or retaining, an auditable verification decision."
-            :record-count="filteredUploadedDocuments.length"
+            :record-count="uploaded.total.value"
           >
             <template #actions>
               <USelect v-model="uploadedStatusFilter" :items="uploadedStatusItems" class="w-52" />
@@ -551,18 +637,8 @@ bindWorkflow(
               record-kind="uploaded-documents"
               record-column="originalFileName"
               :columns="uploadedColumns"
-              :rows="
-                tableRows(
-                  filteredUploadedDocuments as unknown as Record<string, unknown>[],
-                  uploadedTableState,
-                )
-              "
-              :total="
-                tableTotal(
-                  filteredUploadedDocuments as unknown as Record<string, unknown>[],
-                  uploadedTableState,
-                )
-              "
+              :rows="uploaded.rows.value as unknown as Record<string, unknown>[]"
+              :total="uploaded.total.value"
               :state="uploadedTableState"
               :loading="loading"
               :row-actions="[
@@ -624,16 +700,16 @@ bindWorkflow(
           </div>
 
           <UAlert
-            v-if="loadErrors.official"
+            v-if="official.error.value"
             color="error"
             variant="soft"
             title="Official records could not be loaded"
-            :description="loadErrors.official"
+            :description="official.error.value"
           />
           <EmhareRegisterPanel
             title="Generated official records"
             description="Immutable institution-issued records generated from approved workflow evidence."
-            :record-count="filteredOfficialDocuments.length"
+            :record-count="official.total.value"
           >
             <template #actions>
               <USelect v-model="officialStatusFilter" :items="officialStatusItems" class="w-48" />
@@ -642,18 +718,8 @@ bindWorkflow(
               record-kind="official-documents"
               record-column="documentNumber"
               :columns="officialColumns"
-              :rows="
-                tableRows(
-                  filteredOfficialDocuments as unknown as Record<string, unknown>[],
-                  officialTableState,
-                )
-              "
-              :total="
-                tableTotal(
-                  filteredOfficialDocuments as unknown as Record<string, unknown>[],
-                  officialTableState,
-                )
-              "
+              :rows="official.rows.value as unknown as Record<string, unknown>[]"
+              :total="official.total.value"
               :state="officialTableState"
               :loading="loading"
               :row-actions="[

@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { computed, ref } from "vue";
@@ -241,8 +242,9 @@ beforeEach(() => {
         hallAssignmentRules: [],
         attendantAssignments: [],
       };
-    if (path === "/api/student-records/registrations")
-      return [
+    if (path.startsWith("/api/student-records/lookups/serviceRegistrations?")) {
+      const params = new URL(path, "http://localhost").searchParams;
+      const candidates = [
         registration,
         {
           ...registration,
@@ -264,11 +266,21 @@ beforeEach(() => {
           academicPeriodId: "other",
         },
       ];
+      const rows = candidates
+        .filter(
+          (item) =>
+            item.status === "CONFIRMED" &&
+            (!params.get("academicPeriodId") ||
+              params.get("academicPeriodId") === item.academicPeriodId),
+        )
+        .map((item) => ({ ...item, code: item.studentNumber, name: item.studentName }));
+      return { items: rows.slice(0, Number(params.get("size") ?? 25)), totalElements: rows.length };
+    }
     if (path === "/api/accommodation/operations")
       return {
         rates: [],
         applications: [
-          { id: "application", studentId: "student" },
+          { id: "application", studentId: "second" },
           { id: "hidden-app", studentId: "hidden" },
         ],
         waitlistEntries: [],
@@ -277,7 +289,7 @@ beforeEach(() => {
             id: "allocation",
             applicationId: "application",
             allocationNumber: "ALLOC1",
-            studentNumber: "R260001A",
+            studentNumber: "R260002A",
             residenceHallCode: "HALL",
             roomCode: "101",
             status: "CHECKED_IN",
@@ -330,7 +342,7 @@ describe("Dining operations workspace", () => {
   it("prepares an assignment from a confirmed registration and active plan", async () => {
     wrapper = await mountCampusPage(DiningOperationsPage);
     await clickButton(wrapper, "Prepare assignment");
-    await setField(wrapper, "Confirmed student registration", "second:period-current");
+    await setField(wrapper, "Confirmed student registration", "second-registration");
     await setField(wrapper, "Dining plan", "second-plan");
     await setField(wrapper, "Student group", "SPORT");
     await setField(wrapper, "Accommodation allocation", "allocation");
@@ -372,7 +384,7 @@ describe("Dining operations workspace", () => {
       wrapper = await mountCampusPage(DiningOperationsPage);
       await clickButton(wrapper, "Dietary requirements");
       await clickButton(wrapper, "Record requirement");
-      await setField(wrapper, "Confirmed student registration", "second:period-current");
+      await setField(wrapper, "Confirmed student registration", "second-registration");
       await setField(wrapper, "Requirement code", "LOW-SALT");
       await setField(wrapper, "Severity", "CRITICAL");
       await setField(wrapper, "Description", "Clinical restriction");
@@ -500,7 +512,7 @@ describe("Dining operations workspace", () => {
       const firstKey = (
         wrapper.get('[data-label="Idempotency key"] input').element as HTMLInputElement
       ).value;
-      await setField(wrapper, "Confirmed student registration", "second:period-current");
+      await setField(wrapper, "Confirmed student registration", "second-registration");
       await setField(wrapper, "Capture channel", "OFFLINE_SYNC");
       await setField(wrapper, "Device ID", "gate-1");
       await clickButton(wrapper, "Evaluate access");

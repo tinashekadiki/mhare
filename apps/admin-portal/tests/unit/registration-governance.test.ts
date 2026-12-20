@@ -1,5 +1,9 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
-import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
+import {
+  interactiveTableStubs,
+  operationalStubs,
+} from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, nextTick, onMounted, reactive, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +76,7 @@ async function render() {
         UFormField: defineComponent({ template: "<label><slot /></label>" }),
         UInput: true,
         USelect: true,
+        USelectMenu: operationalStubs.USelectMenu,
         UTextarea: true,
         UCheckbox: true,
         EmhareStatusPill: true,
@@ -109,25 +114,26 @@ beforeEach(() => {
     if (url.includes("/windows"))
       return { ...emptyOverrides, content: [windowRecord], totalElements: 1, totalPages: 1 };
     if (url.includes("/overrides")) return emptyOverrides;
-    if (url === "/api/academic/overview")
-      return {
+    if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+      return lookupPage(url, {
         academicPeriods: [{ id: "period-1", code: "2026-S1", name: "Semester 1" }],
         programmeLevels: [],
         academicUnits: [],
         programmes: [],
+      });
+    if (url.startsWith("/api/student-records/conversions/lookups/studentEnrolments"))
+      return {
+        items: [
+          {
+            id: "conversion-1",
+            studentId: "student-1",
+            programmeEnrolmentId: "enrolment-1",
+            code: "R260001",
+            name: "HCS",
+          },
+        ],
+        totalElements: 1,
       };
-    if (url === "/api/student-records/conversions")
-      return [
-        {
-          id: "conversion-1",
-          status: "COMPLETED",
-          programmeEnrolmentStatus: "ACTIVE",
-          studentId: "student-1",
-          studentNumber: "R260001",
-          programmeEnrolmentId: "enrolment-1",
-          programmeCode: "HCS",
-        },
-      ];
     throw new Error(`Unexpected URL: ${url}`);
   });
 });
@@ -147,7 +153,7 @@ describe("registration governance workspace", () => {
     expect(request).not.toHaveBeenCalledWith(expect.stringContaining("/overrides"));
     expect(request).not.toHaveBeenCalledWith("/api/student-records/conversions");
     expect(page.overrides.content).toEqual([]);
-    expect(page.conversions).toEqual([]);
+    expect(page.selectedConversion).toBeNull();
   });
 
   it("reports a workspace load failure and always clears the loading state", async () => {
@@ -160,58 +166,15 @@ describe("registration governance workspace", () => {
     expect(page.loading).toBe(false);
   });
 
-  it("builds catalogue labels and filters conversions to active completed enrolments", async () => {
-    request.mockImplementation(async (url: string) => {
-      if (url.includes("/windows")) return emptyOverrides;
-      if (url.includes("/overrides")) return emptyOverrides;
-      if (url === "/api/academic/overview")
-        return {
-          academicPeriods: [{ id: "period-1", code: "2026-S1", name: "Semester 1" }],
-          programmeLevels: [{ id: "level-1", code: "UG", name: "Undergraduate" }],
-          academicUnits: [{ id: "unit-1", code: "CMP", name: "Computer Engineering" }],
-          programmes: [{ id: "programme-1", code: "HCS", name: "Computer Science" }],
-        };
-      if (url === "/api/student-records/conversions")
-        return [
-          {
-            id: "eligible",
-            status: "COMPLETED",
-            programmeEnrolmentStatus: "ACTIVE",
-            studentNumber: "R260001",
-            programmeCode: "HCS",
-          },
-          {
-            id: "pending",
-            status: "PENDING",
-            programmeEnrolmentStatus: "ACTIVE",
-            studentNumber: "R260002",
-            programmeCode: "HCS",
-          },
-          {
-            id: "inactive",
-            status: "COMPLETED",
-            programmeEnrolmentStatus: "INACTIVE",
-            studentNumber: "R260003",
-            programmeCode: "HCS",
-          },
-        ];
-      throw new Error(`Unexpected URL: ${url}`);
-    });
-
+  it("loads enrolment options only when the override form opens", async () => {
     const wrapper = await render();
     const page = wrapper.vm as unknown as Record<string, any>;
-
-    expect(page.periodItems).toEqual([{ label: "2026-S1 · Semester 1", value: "period-1" }]);
-    expect(page.levelItems).toContainEqual({ label: "UG · Undergraduate", value: "level-1" });
-    expect(page.unitItems).toContainEqual({
-      label: "CMP · Computer Engineering",
-      value: "unit-1",
-    });
-    expect(page.programmeItems).toContainEqual({
-      label: "HCS · Computer Science",
-      value: "programme-1",
-    });
-    expect(page.conversionItems).toEqual([{ label: "R260001 · HCS", value: "eligible" }]);
+    expect(request).not.toHaveBeenCalledWith(expect.stringContaining("/conversions"));
+    page.openOverrideDrawer();
+    await flushPromises();
+    expect(wrapper.text()).toContain("R260001 · HCS");
+    await wrapper.get('[aria-label="Student enrolment"]').setValue("conversion-1");
+    expect(page.selectedConversion.studentId).toBe("student-1");
   });
 
   it("creates a scoped draft registration window", async () => {
@@ -372,6 +335,8 @@ describe("registration governance workspace", () => {
     const wrapper = await render();
     const page = wrapper.vm as unknown as Record<string, any>;
     page.openOverrideDrawer();
+    await flushPromises();
+    await wrapper.get('[aria-label="Student enrolment"]').setValue("conversion-1");
     Object.assign(page.overrideForm, {
       conversionId: "conversion-1",
       academicPeriodId: "period-1",
@@ -403,6 +368,8 @@ describe("registration governance workspace", () => {
 
     await page.requestOverride();
     page.openOverrideDrawer();
+    await flushPromises();
+    await wrapper.get('[aria-label="Student enrolment"]').setValue("conversion-1");
     Object.assign(page.overrideForm, {
       conversionId: "conversion-1",
       academicPeriodId: "period-1",
@@ -460,22 +427,16 @@ describe("registration governance workspace", () => {
     };
     await nextTick();
 
-    const scope = wrapper
-      .getComponent(interactiveTableStubs.EmharePaginatedTable)
-      .props("queryFields")!.scope;
-    if (typeof scope !== "function") throw new Error("Window scope needs a label");
-    expect(windows.map((row) => String(scope(row)).trim().split("  ")[0])).toEqual([
-      "Institution",
-      "Programme level",
-      "Academic unit PART_TIME",
-      "Programme",
-    ]);
+    const table = wrapper.getComponent(interactiveTableStubs.EmharePaginatedTable);
+    await table.props("loadPage")!(0, 25, { "filter.scope": "Programme" });
+    expect(request).toHaveBeenCalledWith(expect.stringContaining("filter.scope=Programme"));
     expect(wrapper.text()).toContain("Institution");
     expect(wrapper.text()).toContain("Programme level");
     expect(wrapper.text()).toContain("Academic unit");
     expect(wrapper.text()).toContain("Ada Student");
 
     request.mockClear();
+    request.mockResolvedValueOnce(page.overrides).mockResolvedValueOnce(page.windows);
     let nextButtons = wrapper.findAll("button").filter((button) => button.text() === "Next");
     await nextButtons[1]!.trigger("click");
     await flushPromises();
@@ -532,6 +493,7 @@ describe("registration governance workspace", () => {
         .trigger("click");
     }
     expect(fire).toHaveBeenCalledTimes(4);
+    request.mockResolvedValueOnce(page.windows).mockResolvedValueOnce(page.overrides);
 
     for (const button of wrapper.findAll("button").filter((b) => b.text() === "Next"))
       await button.trigger("click");

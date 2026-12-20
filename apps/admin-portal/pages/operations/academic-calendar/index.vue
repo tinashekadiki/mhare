@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 import type { TableColumn } from "@nuxt/ui";
 import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import type {
@@ -14,7 +20,7 @@ const auth = useEmhareAuth();
 const api = useEmhareApi();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
-const academicSetup = useAcademicSetup();
+
 const saving = ref(false);
 const activeDataset = ref("years");
 const activeYearActionId = ref<string | null>(null);
@@ -104,41 +110,54 @@ const intakeColumns: TableColumn<IntakeSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
-const overview = computed(() => academicSetup.overview.value);
-const academicYears = computed(() => overview.value?.academicYears ?? []);
-const academicPeriods = computed(() => overview.value?.academicPeriods ?? []);
-const periodTypes = computed(() => overview.value?.academicPeriodTypes ?? []);
-const intakes = computed(() => overview.value?.intakes ?? []);
-const programmeLevels = computed(() => overview.value?.programmeLevels ?? []);
-const programmes = computed(() => overview.value?.programmes ?? []);
-const yearItems = computed(() =>
-  academicYears.value
-    .filter((year) => year.status !== "ARCHIVED")
-    .map((year) => ({ label: year.name, value: year.id })),
+const search = ref("");
+const yearRegister = useServerRegister(
+  "academicYears",
+  () => (activeDataset.value === "years" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "years" ? search.value : "")),
 );
-const periodTypeItems = computed(() =>
-  periodTypes.value
-    .filter((type) => type.status === "ACTIVE")
-    .map((type) => ({ label: type.name, value: type.id })),
+const periodTypeRegister = useServerRegister(
+  "academicPeriodTypes",
+  () => (activeDataset.value === "period-types" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "period-types" ? search.value : "")),
 );
-const programmeLevelItems = computed(() =>
-  programmeLevels.value
-    .filter((level) => level.status === "ACTIVE" || intakeForm.programmeLevelIds.includes(level.id))
-    .map((level) => ({ label: `${level.code} · ${level.name}`, value: level.id })),
+const periodRegister = useServerRegister(
+  "academicPeriods",
+  () => (activeDataset.value === "periods" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "periods" ? search.value : "")),
 );
-const specificProgrammeItems = computed(() =>
-  programmes.value
-    .filter((programme) => intakeForm.programmeLevelIds.includes(programme.programmeLevelId))
-    .filter(
-      (programme) =>
-        programme.status === "ACTIVE" || intakeForm.programmeIds.includes(programme.id),
-    )
-    .map((programme) => ({ label: `${programme.code} · ${programme.name}`, value: programme.id })),
+const intakeRegister = useServerRegister(
+  "intakes",
+  () => (activeDataset.value === "intakes" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "intakes" ? search.value : "")),
+);
+const openYears = useServerRegister("academicYears", () => ({ status: "OPEN", size: 1 }));
+const availableYears = useServerRegister("academicYears", () => ({
+  excludeStatus: "ARCHIVED",
+  size: 1,
+}));
+const activeTypes = useServerRegister("academicPeriodTypes", () => ({
+  status: "ACTIVE",
+  size: 1,
+}));
+const activeLevels = useServerRegister("programmeLevels", () => ({ status: "ACTIVE", size: 1 }));
+const linkedPeriods = useServerRegister("academicPeriods", () =>
+  periodTypeForm.id ? { academicPeriodTypeId: periodTypeForm.id, size: 1 } : null,
+);
+const academicSetup = useServerRegisters(
+  yearRegister,
+  periodTypeRegister,
+  periodRegister,
+  intakeRegister,
+  openYears,
+  availableYears,
+  activeTypes,
+  activeLevels,
+  linkedPeriods,
 );
 const periodTypeCodeLocked = computed(() =>
   Boolean(
-    periodTypeForm.id &&
-    academicPeriods.value.some((period) => period.academicPeriodTypeId === periodTypeForm.id),
+    periodTypeForm.id && (linkedPeriods.loading || linkedPeriods.error || linkedPeriods.total),
   ),
 );
 const datasets = [
@@ -161,27 +180,32 @@ const datasets = [
 ];
 const academicPeriodGuidance = computed(() => {
   const instructions: string[] = [];
-  if (!academicYears.value.length)
+  if (!availableYears.total)
     instructions.push("Create an academic year before creating an academic period.");
-  if (!periodTypes.value.length)
+  if (!activeTypes.total)
     instructions.push("Create an academic period type such as Semester, Term, Block, or Session.");
   return instructions;
 });
 const intakeGuidance = computed(() => {
   const instructions: string[] = [];
-  if (!academicYears.value.length)
+  if (!availableYears.total)
     instructions.push("Create an academic year before creating an intake.");
-  if (!programmeLevelItems.value.length)
+  if (!activeLevels.total)
     instructions.push("Create an active Programme Level before defining intake eligibility.");
   return instructions;
 });
 const intakeGuidanceActionLabel = computed(() =>
-  !academicYears.value.length ? "Open Academic years" : "Open Programme catalogue",
+  !availableYears.total ? "Open Academic years" : "Open Programme catalogue",
 );
 
 onMounted(async () => {
   try {
-    await academicSetup.ensureOverview();
+    await academicSetup.refresh();
+    const query = new URLSearchParams(window.location.search);
+    await yearRegister.prepareAction(query, "academic-years");
+    await periodTypeRegister.prepareAction(query, "academic-period-types");
+    await periodRegister.prepareAction(query, "academic-periods");
+    await intakeRegister.prepareAction(query, "intakes");
   } catch {
     /* Render shared error. */
   }
@@ -216,7 +240,7 @@ function createPeriodType() {
     id: null,
     code: "",
     name: "",
-    sortOrder: periodTypes.value.length + 1,
+    sortOrder: periodTypeRegister.total + 1,
     changeReason: "",
     expectedVersion: 0,
   });
@@ -239,8 +263,8 @@ function createAcademicPeriod() {
   Object.assign(periodForm, {
     id: null,
     status: "DRAFT",
-    academicYearId: academicYears.value[0]?.id ?? "",
-    academicPeriodTypeId: periodTypes.value[0]?.id ?? "",
+    academicYearId: availableYears.items[0]?.id ?? "",
+    academicPeriodTypeId: activeTypes.items[0]?.id ?? "",
     code: "",
     name: "",
     startDate: "",
@@ -271,9 +295,21 @@ function createIntake() {
   return navigateTo("/operations/academic-calendar/intakes/new");
 }
 
-function editIntake(intake: IntakeSummary) {
-  if (intake.status === "DRAFT") {
-    return navigateTo(`/operations/academic-calendar/intakes/${intake.id}`);
+async function editIntake(row: IntakeSummary) {
+  if (row.status === "DRAFT") {
+    return navigateTo(`/operations/academic-calendar/intakes/${row.id}`);
+  }
+  let intake: IntakeSummary;
+  try {
+    const response = await requestRegisterPage<IntakeSummary>(api, "intakes", {
+      id: row.id,
+      size: 1,
+    });
+    if (!response.items[0]) throw new Error("Intake unavailable");
+    intake = response.items[0];
+  } catch (error) {
+    await showError("Intake could not be loaded", api.errorMessage(error));
+    return;
   }
   Object.assign(intakeForm, {
     id: intake.id,
@@ -310,7 +346,7 @@ async function saveRecord(
       method: id ? "PUT" : "POST",
       body: id ? updateBody : createBody,
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     closeModal();
     toast.add({
       title: `${recordLabel} ${id ? "updated" : "created"}`,
@@ -414,7 +450,7 @@ async function saveIntakeCorrection() {
 }
 
 function handleIntakeGuidanceAction() {
-  if (!academicYears.value.length) {
+  if (!availableYears.total) {
     activeDataset.value = "years";
     return;
   }
@@ -438,7 +474,7 @@ async function changeAcademicYearStatus(year: AcademicYearSummary, action: "open
       method: "POST",
       body: { expectedVersion: year.version },
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     toast.add({
       title: `Academic year ${action === "open" ? "opened" : "closed"}`,
       color: "success",
@@ -472,7 +508,7 @@ async function changeCalendarRecordStatus(
       method: "POST",
       body: { expectedVersion: record.version },
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     toast.add({
       title: `${record.name} ${action === "open" ? "opened" : "closed"}`,
       color: "success",
@@ -505,7 +541,7 @@ function formatDate(value: string) {
 const { bind: bindCompactAction } = useCompactRegisterAction();
 bindCompactAction(
   "academic-years",
-  () => academicYears.value,
+  () => yearRegister.actionItems,
   { edit: editAcademicYear },
   () => {
     activeDataset.value = "years";
@@ -513,7 +549,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "academic-period-types",
-  () => periodTypes.value,
+  () => periodTypeRegister.actionItems,
   { edit: editPeriodType },
   () => {
     activeDataset.value = "period-types";
@@ -521,7 +557,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "academic-periods",
-  () => academicPeriods.value,
+  () => periodRegister.actionItems,
   { edit: editAcademicPeriod },
   () => {
     activeDataset.value = "periods";
@@ -529,7 +565,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "intakes",
-  () => intakes.value,
+  () => intakeRegister.actionItems,
   { edit: editIntake },
   () => {
     activeDataset.value = "intakes";
@@ -543,13 +579,20 @@ bindCompactAction(
       <UDashboardNavbar title="Academic calendar">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
+          <UInput
+            v-model="search"
+            type="search"
+            placeholder="Search the current register"
+            aria-label="Search calendar"
+            icon="i-lucide-search"
+          />
           <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
             :loading="academicSetup.loading.value"
-            @click="academicSetup.loadOverview"
+            @click="academicSetup.refresh"
           />
         </template>
       </UDashboardNavbar>
@@ -560,13 +603,13 @@ bindCompactAction(
         <EmhareWorkspaceSummary
           title="Calendar overview"
           :metrics="[
-            { label: 'Academic years', value: academicYears.length },
+            { label: 'Academic years', value: yearRegister.total },
             {
               label: 'Open years',
-              value: academicYears.filter((year) => year.status === 'OPEN').length,
+              value: openYears.total,
             },
-            { label: 'Academic periods', value: academicPeriods.length },
-            { label: 'Intakes', value: intakes.length },
+            { label: 'Academic periods', value: periodRegister.total },
+            { label: 'Intakes', value: intakeRegister.total },
           ]"
         />
         <UAlert
@@ -596,7 +639,7 @@ bindCompactAction(
           v-if="activeDataset === 'years'"
           title="Academic years"
           framed
-          :record-count="academicYears.length"
+          :record-count="yearRegister.total"
         >
           <template #actions
             ><UButton
@@ -608,7 +651,8 @@ bindCompactAction(
           <EmharePaginatedTable
             record-kind="academic-years"
             record-column="name"
-            :data="academicYears"
+            v-bind="yearRegister.table"
+            :data="yearRegister.items"
             :columns="yearColumns"
             :loading="academicSetup.loading.value"
           >
@@ -658,7 +702,7 @@ bindCompactAction(
           v-if="activeDataset === 'period-types'"
           title="Academic period types"
           framed
-          :record-count="periodTypes.length"
+          :record-count="periodTypeRegister.total"
         >
           <template #actions
             ><UButton
@@ -670,7 +714,8 @@ bindCompactAction(
           <EmharePaginatedTable
             record-kind="academic-period-types"
             record-column="name"
-            :data="periodTypes"
+            v-bind="periodTypeRegister.table"
+            :data="periodTypeRegister.items"
             :columns="periodTypeColumns"
             :loading="academicSetup.loading.value"
           >
@@ -701,7 +746,7 @@ bindCompactAction(
           v-if="activeDataset === 'periods'"
           title="Academic periods"
           framed
-          :record-count="academicPeriods.length"
+          :record-count="periodRegister.total"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -711,15 +756,16 @@ bindCompactAction(
               guidance-title="Academic period setup required"
               :guidance-instructions="academicPeriodGuidance"
               :guidance-action-label="
-                !academicYears.length ? 'Open Academic years' : 'Open Period types'
+                !availableYears.total ? 'Open Academic years' : 'Open Period types'
               "
-              @guidance-action="activeDataset = !academicYears.length ? 'years' : 'period-types'"
+              @guidance-action="activeDataset = !availableYears.total ? 'years' : 'period-types'"
               @click="createAcademicPeriod"
           /></template>
           <EmharePaginatedTable
             record-kind="academic-periods"
             record-column="name"
-            :data="academicPeriods"
+            v-bind="periodRegister.table"
+            :data="periodRegister.items"
             :columns="periodColumns"
             :loading="academicSetup.loading.value"
           >
@@ -773,7 +819,7 @@ bindCompactAction(
           v-if="activeDataset === 'intakes'"
           title="Intakes"
           framed
-          :record-count="intakes.length"
+          :record-count="intakeRegister.total"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -789,16 +835,9 @@ bindCompactAction(
           <EmharePaginatedTable
             record-kind="intakes"
             record-column="name"
-            :data="intakes"
-            :query-fields="{
-              eligibility: (row) =>
-                row.programmeLevels.length +
-                ' Programme levels ' +
-                (row.allProgrammesInSelectedLevels
-                  ? 'All active Programmes in selected levels'
-                  : row.specificProgrammes.length + ' specific Programmes'),
-            }"
             :columns="intakeColumns"
+            v-bind="intakeRegister.table"
+            :data="intakeRegister.items"
             :loading="academicSetup.loading.value"
           >
             <template #startsOn-cell="{ row }"
@@ -810,15 +849,22 @@ bindCompactAction(
             <template #eligibility-cell="{ row }">
               <div class="min-w-48">
                 <p class="font-medium text-highlighted">
-                  {{ row.original.programmeLevels.length }} Programme Level{{
-                    row.original.programmeLevels.length === 1 ? "" : "s"
+                  {{
+                    row.original.programmeLevelCount ?? row.original.programmeLevels?.length ?? 0
+                  }}
+                  Programme Level{{
+                    (row.original.programmeLevelCount ??
+                      row.original.programmeLevels?.length ??
+                      0) === 1
+                      ? ""
+                      : "s"
                   }}
                 </p>
                 <p class="text-xs text-muted">
                   {{
                     row.original.allProgrammesInSelectedLevels
                       ? "All active Programmes in selected levels"
-                      : `${row.original.specificProgrammes.length} specific Programme${row.original.specificProgrammes.length === 1 ? "" : "s"}`
+                      : `${row.original.specificProgrammeCount ?? row.original.specificProgrammes?.length ?? 0} specific Programme${(row.original.specificProgrammeCount ?? row.original.specificProgrammes?.length ?? 0) === 1 ? "" : "s"}`
                   }}
                 </p>
               </div>
@@ -990,22 +1036,22 @@ bindCompactAction(
           class="sm:col-span-2"
         />
         <UFormField label="Academic year" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Academic year"
             v-model="periodForm.academicYearId"
-            :items="yearItems"
-            value-key="value"
+            resource="academicYears"
+            :params="{ excludeStatus: 'ARCHIVED' }"
             class="w-full"
             :disabled="Boolean(periodForm.id && periodForm.status !== 'DRAFT')"
         /></UFormField>
         <UFormField label="Period type" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Period type"
             v-model="periodForm.academicPeriodTypeId"
-            :items="periodTypeItems"
-            value-key="value"
+            resource="academicPeriodTypes"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
             :disabled="Boolean(periodForm.id && periodForm.status !== 'DRAFT')"
         /></UFormField>
@@ -1082,12 +1128,12 @@ bindCompactAction(
           class="sm:col-span-2"
         />
         <UFormField label="Academic year" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Academic year"
             v-model="intakeForm.academicYearId"
-            :items="yearItems"
-            value-key="value"
+            resource="academicYears"
+            :params="{ excludeStatus: 'ARCHIVED' }"
             class="w-full"
             disabled
         /></UFormField>
@@ -1124,10 +1170,10 @@ bindCompactAction(
             class="w-full"
         /></UFormField>
         <UFormField label="Programme Levels" class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             v-model="intakeForm.programmeLevelIds"
-            :items="programmeLevelItems"
-            value-key="value"
+            resource="programmeLevels"
+            :params="{ ids: intakeForm.programmeLevelIds.join(',') }"
             label-key="label"
             multiple
             aria-label="Programme Levels"
@@ -1135,10 +1181,10 @@ bindCompactAction(
             class="w-full"
         /></UFormField>
         <UFormField label="Specific Programmes" class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             v-model="intakeForm.programmeIds"
-            :items="specificProgrammeItems"
-            value-key="value"
+            resource="programmes"
+            :params="{ ids: intakeForm.programmeIds.join(',') }"
             label-key="label"
             multiple
             aria-label="Specific Programmes"

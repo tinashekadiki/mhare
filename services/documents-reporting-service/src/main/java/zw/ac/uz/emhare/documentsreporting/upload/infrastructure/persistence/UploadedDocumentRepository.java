@@ -19,11 +19,6 @@ public interface UploadedDocumentRepository extends JpaRepository<UploadedDocume
 
   Optional<UploadedDocument> findByIdAndDeletedAtIsNull(UUID id);
 
-  List<UploadedDocument> findAllByDeletedAtIsNullOrderByUploadedAtDesc();
-
-  List<UploadedDocument> findAllByUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-      UUID uploadedByUserId);
-
   List<UploadedDocument> findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
       UploadedDocument.OwnerType ownerType, UUID ownerId);
 

@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.assessmentresults.result.api.controller;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,7 @@ import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Request
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BatchSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.CorrectionSourceSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.GradingSummary;
+import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentPage;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultPage;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
@@ -106,8 +108,11 @@ public class ResultPublicationController {
   public PublishedResultPage publishedResults(
       @RequestParam(defaultValue = "") String studentNumber,
       @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "25") int size) {
-    return resultPublicationService.publishedResults(studentNumber, page, size);
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam(required = false) UUID academicPeriodId,
+      @RequestParam Map<String, String> parameters) {
+    return resultPublicationService.publishedResults(
+        studentNumber, academicPeriodId, page, size, parameters);
   }
 
   @RequiresPermission(
@@ -120,8 +125,12 @@ public class ResultPublicationController {
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_AMENDMENT_READ", name = "View amendment")
   @GetMapping("/published-result-amendments")
-  public List<PublishedResultAmendmentSummary> amendments() {
-    return resultPublicationService.amendments();
+  public PublishedResultAmendmentPage amendments(
+      @RequestParam(required = false) UUID academicPeriodId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return resultPublicationService.amendments(academicPeriodId, page, size, parameters);
   }
 
   @RequiresPermission(

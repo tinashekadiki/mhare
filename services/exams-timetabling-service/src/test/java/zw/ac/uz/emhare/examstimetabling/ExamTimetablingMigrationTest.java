@@ -3,14 +3,26 @@ package zw.ac.uz.emhare.examstimetabling;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.sql.*;
-import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import zw.ac.uz.emhare.examstimetabling.invigilation.api.controller.ExamInvigilationController;
+import zw.ac.uz.emhare.examstimetabling.setup.api.controller.ExamSetupController;
+import zw.ac.uz.emhare.examstimetabling.timetable.TimetableRegisterService;
+import zw.ac.uz.emhare.examstimetabling.timetable.api.controller.ExamSessionLookupController;
+import zw.ac.uz.emhare.examstimetabling.timetable.api.controller.TimetableRegisterController;
+
+import java.sql.*;
+import java.util.Map;
+import java.util.UUID;
 
 /** @author Tinashe K */
 @Testcontainers
@@ -21,6 +33,87 @@ class ExamTimetablingMigrationTest {
     @BeforeAll static void migrate(){Flyway.configure().dataSource(POSTGRESQL.getJdbcUrl(),POSTGRESQL.getUsername(),POSTGRESQL.getPassword()).locations("classpath:db/migration").load().migrate();}
     @BeforeEach void connect() throws SQLException {connection=DriverManager.getConnection(POSTGRESQL.getJdbcUrl(),POSTGRESQL.getUsername(),POSTGRESQL.getPassword());connection.setAutoCommit(false);}
     @AfterEach void rollback() throws SQLException {if(connection!=null){connection.rollback();connection.close();}}
+
+    @Test
+    void dashboardCountsOnlyPublishedVenueEvidence() throws SQLException {
+        var counts =
+                new ExamDashboardService(
+                        new JdbcTemplate(new SingleConnectionDataSource(connection, true)));
+        assertEquals(0L, counts.invigilation().venueOperations());
+        var fixture = insertPublishedInvigilationFixture();
+        openAttendanceSession(fixture);
+        var setup = new ExamSetupController(null, null, counts).counts();
+        var invigilation = new ExamInvigilationController(null, null, counts).counts();
+        assertEquals(1L, setup.activeVenues());
+        assertEquals(1L, setup.approvedSessions());
+        assertEquals(0L, setup.draftRecords());
+        assertEquals(1L, invigilation.venueOperations());
+        assertEquals(1L, invigilation.openSessions());
+        assertEquals(0L, invigilation.unresolvedIncidents());
+    }
+
+    @Test
+    void pagesScopedRunEvidenceAndSelectsOnlyApprovedSessions() throws SQLException {
+        TimetableFixture fixture = insertTimetableFixture();
+        execute(
+                "INSERT INTO"
+                    + " exam_timetable_venue_allocations(id,master_timetable_entry_id,venue_id,allocated_capacity,created_at,updated_at,version)"
+                    + " VALUES (?,?,?,1,now(),now(),0)",
+                UUID.randomUUID(),
+                fixture.masterEntryId(),
+                fixture.venueId());
+        var db = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+        var service = new TimetableRegisterService(db, JsonMapper.builder().build());
+        var api = new TimetableRegisterController(service);
+        var lookup = new ExamSessionLookupController(service);
+        var period = db.queryForObject("select academic_period_id from exam_sessions", UUID.class);
+        var page =
+                api.runs(
+                        0,
+                        1,
+                        period,
+                        null,
+                        "GENERATED",
+                        Map.of(
+                                "filter.status",
+                                "GEN",
+                                "search",
+                                "examinations",
+                                "sort",
+                                "sessionCode"));
+        assertEquals(1, page.totalElements());
+        var run = page.items().getFirst();
+        assertEquals(31, run.candidateCount());
+        assertEquals(0, run.entries().size());
+        assertEquals(1, api.runs(0, 25, null, run.id(), "ALL", Map.of()).totalElements());
+        assertEquals(0, api.runs(1, 1, null, null, "ALL", Map.of()).items().size());
+        assertEquals(0, api.runs(0, 1, UUID.randomUUID(), null, "ALL", Map.of()).totalElements());
+        assertEquals(Map.of("GENERATED", 1L), api.summary(period));
+        assertEquals(api.summary(null), api.summary(period));
+        var entries =
+                api.entries(
+                        run.id(),
+                        0,
+                        25,
+                        Map.of("filter.venues", "H1", "sort", "slotCode", "search", "account"));
+        assertEquals("ACC101", entries.items().getFirst().moduleCode());
+        assertEquals("H1", entries.items().getFirst().venues().getFirst().venueCode());
+        assertEquals(0, api.entries(UUID.randomUUID(), 0, 25, Map.of()).totalElements());
+        var session =
+                lookup.sessions(0, 25, period, null, Map.of("search", "2027")).items().getFirst();
+        assertEquals(run.examSessionId(), session.id());
+        assertEquals(
+                1, lookup.sessions(0, 25, null, session.id().toString(), Map.of()).totalElements());
+        assertEquals(
+                0,
+                lookup.sessions(0, 25, null, UUID.randomUUID().toString(), Map.of()).totalElements());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> api.runs(0, 101, null, null, "ALL", Map.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> api.entries(run.id(), 0, 25, Map.of("sort", "invalid")));
+    }
 
     @Test void createsCompleteBusinessAndAuditSchema() throws SQLException {
         assertCount(16,"SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('exam_registration_imports','exam_candidate_modules','exam_venue_types','exam_venues','exam_venue_availability_windows','exam_sessions','exam_session_slots','module_exam_requirements','exam_timetable_generation_runs','exam_master_timetable_entries','exam_timetable_venue_allocations','exam_student_timetable_entries','exam_timetable_run_events','exam_attendance_sessions','exam_attendance_records','exam_incident_reports')");

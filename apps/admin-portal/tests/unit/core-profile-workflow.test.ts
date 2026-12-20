@@ -180,49 +180,58 @@ beforeEach(() => {
           return { downloadUrl: "https://storage.example.test/asset" };
         return { id: path.split("/").at(-1), originalFileName: "stored-image.png" };
       }
-      if (path === "/api/core/users")
-        return [
-          {
-            id: "user",
-            username: "officer",
-            displayName: "Officer",
-            email: "officer@example.test",
-            status: "ACTIVE",
-          },
-        ];
+      if (path.startsWith("/api/core/registers/users?"))
+        return {
+          items: [
+            {
+              id: "user",
+              username: "officer",
+              displayName: "Officer",
+              email: "officer@example.test",
+              status: "ACTIVE",
+            },
+          ],
+          totalElements: 26,
+        };
       if (path === "/api/core/roles")
         return [{ id: "role", code: "REGISTRY", name: "Registry", scope: "SYSTEM" }];
       if (path === "/api/core/workflows/tasks" || path === "/api/core/workflows/tasks/mine")
         return structuredClone(tasks);
-      if (path === "/api/core/audit-events")
-        return [
-          {
-            id: "audit",
-            actorUserId: null,
-            eventType: "PROFILE_UPDATED",
-            subjectType: "INSTITUTION",
-            subjectId: "institution",
-            summary: "Branding updated",
-            occurredAt: "2026-08-01T08:00:00Z",
-          },
-          {
-            id: "actor",
-            actorUserId: "user",
-            eventType: "ROLE_ASSIGNED",
-            subjectType: "USER",
-            summary: "Role assigned",
-            occurredAt: "2026-08-01T09:00:00Z",
-          },
-        ];
-      if (path === "/api/core/login-events")
-        return [
-          {
-            id: "login",
-            username: "officer",
-            occurredAt: "2026-08-01T08:00:00Z",
-            outcome: "SUCCESS",
-          },
-        ];
+      if (path.startsWith("/api/core/registers/auditEvents?"))
+        return {
+          items: [
+            {
+              id: "audit",
+              actorUserId: null,
+              eventType: "PROFILE_UPDATED",
+              subjectType: "INSTITUTION",
+              subjectId: "institution",
+              summary: "Branding updated",
+              occurredAt: "2026-08-01T08:00:00Z",
+            },
+            {
+              id: "actor",
+              actorUserId: "user",
+              eventType: "ROLE_ASSIGNED",
+              subjectType: "USER",
+              summary: "Role assigned",
+              occurredAt: "2026-08-01T09:00:00Z",
+            },
+          ],
+          totalElements: 320,
+        };
+      if (path.startsWith("/api/core/registers/loginEvents?"))
+        return {
+          items: [
+            {
+              id: "login",
+              username: "officer",
+              occurredAt: "2026-08-01T08:00:00Z",
+              outcome: "SUCCESS",
+            },
+          ],
+          totalElements: 320,
+        };
       if (path === "/api/core/reports/overview")
         return {
           inventory: { userCount: 4, roleCount: 3 },
@@ -646,4 +655,50 @@ describe("Core workflow and audit evidence", () => {
     expect(wrapper.text()).toContain("Audit activity · 24h: 2");
     expect(writes()).toHaveLength(0);
   });
+});
+
+it("pages and searches Core history without reloading unrelated registers", async () => {
+  await render();
+  await clickButton(wrapper, "Audit & Reports");
+  const [audit, login] = wrapper.findAllComponents(registerStubs.EmhareDataTable);
+  expect(audit!.props("total")).toBe(320);
+  expect(login!.props("total")).toBe(320);
+  context.request.mockClear();
+  audit!.vm.$emit("update:state", {
+    page: 11,
+    pageSize: 25,
+    sort: [{ key: "eventType", direction: "asc" }],
+  });
+  await flushPromises();
+  expect(context.request).toHaveBeenCalledExactlyOnceWith(
+    "/api/core/registers/auditEvents?page=10&size=25&sort=eventType&direction=asc",
+  );
+  context.request.mockClear();
+  login!.vm.$emit("update:state", {
+    page: 1,
+    pageSize: 50,
+    search: "officer",
+    filters: [{ key: "outcome", value: "SUCCESS" }],
+  });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(context.request).toHaveBeenCalledExactlyOnceWith(
+    "/api/core/registers/loginEvents?page=0&size=50&search=officer&filter.outcome=SUCCESS",
+  );
+  expect(wrapper.text()).toContain("Branding updated");
+  expect(wrapper.text()).toContain("SUCCESS");
+});
+
+it("keeps audit evidence visible when a login query fails", async () => {
+  await render();
+  await clickButton(wrapper, "Audit & Reports");
+  context.request.mockRejectedValueOnce(new Error("Login register unavailable"));
+  const login = wrapper.findAllComponents(registerStubs.EmhareDataTable)[1]!;
+  login.vm.$emit("update:state", { page: 2, pageSize: 25 });
+  await flushPromises();
+  expect(context.showError).toHaveBeenCalledWith(
+    "Login sessions unavailable",
+    "Login register unavailable",
+  );
+  expect(wrapper.text()).toContain("Branding updated");
+  expect(wrapper.text()).not.toContain("SUCCESS");
 });

@@ -44,8 +44,7 @@ async function loadRequirementSet() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [, loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
-      academicSetup.ensureOverview(),
+    const [loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
       api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
       api.request<AdmissionRequirementSetSummary[]>("/api/admissions/requirement-sets"),
       api.request<{
@@ -60,6 +59,10 @@ async function loadRequirementSet() {
     criteriaSource.value =
       loadedRequirementSets.find((item) => item.id === requirementSet.value?.criteriaSourceId) ??
       null;
+    await academicSetup.ensureOverview({
+      programmes: [requirementSet.value?.programmeId, criteriaSource.value?.programmeId],
+      intakes: [requirementSet.value?.intakeId],
+    });
     if (!requirementSet.value) loadError.value = "The programme requirement could not be found.";
   } catch (error) {
     loadError.value = api.errorMessage(error, "Programme requirement details could not be loaded.");

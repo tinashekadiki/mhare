@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import { useStudentOperationsQueue } from "@emhare/portal-shell/composables/useStudentOperationsQueue";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 import Swal from "sweetalert2";
-import type {
-  AcademicSetupOverview,
-  RegistrationCatalogue,
-} from "@emhare/portal-shell/types/academic";
+import type { RegistrationCatalogue } from "@emhare/portal-shell/types/academic";
 import type {
   RegistrationStatus,
   RegistrationSummary,
@@ -25,15 +25,14 @@ const { showError } = useEmhareConfirm();
 const academicPeriodContext = useAcademicPeriodContext();
 const { semesterItems, studyPeriodLabel, toProgrammePeriodNumber, yearOfStudyItems } =
   useProgrammeStudyPeriod();
-const registrations = ref<RegistrationSummary[]>([]);
-const conversions = ref<StudentConversionSummary[]>([]);
-const academicOverview = ref<AcademicSetupOverview | null>(null);
+const selectedConversion = ref<Pick<
+  StudentConversionSummary,
+  "id" | "studentId" | "programmeEnrolmentId" | "programmeId" | "programmeVersionId"
+> | null>(null);
 const registrationCatalogue = ref<RegistrationCatalogue | null>(null);
-const loading = ref(false);
 const catalogueLoading = ref(false);
 const saving = ref(false);
 const activeActionId = ref<string | null>(null);
-const loadError = ref("");
 const startModalOpen = ref(false);
 const activeFilter = ref<"ALL" | RegistrationStatus>("ALL");
 const selectedElectiveIds = ref<string[]>([]);
@@ -54,38 +53,21 @@ const filterItems = [
   { label: "Rejected", value: "REJECTED" },
 ];
 
-const candidateConversions = computed(() =>
-  conversions.value.filter(
-    (conversion) =>
-      conversion.status === "COMPLETED" &&
-      conversion.studentStatus === "ACTIVE" &&
-      conversion.programmeEnrolmentStatus === "ACTIVE",
+const academicSetup = useAcademicSetup();
+watch(
+  () => selectedConversion.value?.programmeId,
+  async (id) => {
+    try {
+      await academicSetup.ensureOverview({ programmes: [id] });
+    } catch (error) {
+      loadError.value = api.errorMessage(error);
+    }
+  },
+);
+const selectedProgramme = computed(() =>
+  academicSetup.overview.value.programmes.find(
+    (row) => row.id === selectedConversion.value?.programmeId,
   ),
-);
-const candidateItems = computed(() =>
-  candidateConversions.value.map((conversion) => ({
-    label: `${conversion.studentNumber} · ${conversion.programmeCode} · ${conversion.programmeName}`,
-    value: conversion.id,
-  })),
-);
-const openPeriodItems = computed(() =>
-  (academicOverview.value?.academicPeriods ?? [])
-    .filter(
-      (period) => period.status === "OPEN" && academicPeriodContext.matchesAcademicPeriod(period),
-    )
-    .map((period) => ({ label: `${period.code} · ${period.name}`, value: period.id })),
-);
-const selectedConversion = computed(
-  () =>
-    candidateConversions.value.find(
-      (conversion) => conversion.id === registrationForm.conversionId,
-    ) ?? null,
-);
-const selectedProgramme = computed(
-  () =>
-    (academicOverview.value?.programmes ?? []).find(
-      (programme) => programme.id === selectedConversion.value?.programmeId,
-    ) ?? null,
 );
 const yearOfStudyOptions = computed(() =>
   yearOfStudyItems(selectedProgramme.value?.maximumDurationPeriods ?? 16),
@@ -103,21 +85,26 @@ const electiveModules = computed(
     registrationCatalogue.value?.modules.filter((module) => module.moduleType !== "COMPULSORY") ??
     [],
 );
-const periodRegistrations = computed(() =>
-  registrations.value.filter(academicPeriodContext.matchesAcademicPeriod),
-);
-const filteredRegistrations = computed(() =>
-  periodRegistrations.value.filter(
-    (registration) => activeFilter.value === "ALL" || registration.status === activeFilter.value,
-  ),
-);
+const {
+  items: registrations,
+  totalElements,
+  counts,
+  total,
+  loading,
+  loadError,
+  refresh: loadWorkspace,
+  loadPage,
+} = useStudentOperationsQueue<RegistrationSummary>(api, "registrations", () => {
+  const params: Record<string, string> = { status: activeFilter.value };
+  const period = academicPeriodContext.selectedAcademicPeriodId.value;
+  if (period) params.academicPeriodId = period;
+  return params;
+});
 const totals = computed(() => ({
-  total: periodRegistrations.value.length,
-  draft: periodRegistrations.value.filter((item) => item.status === "DRAFT").length,
-  pending: periodRegistrations.value.filter((item) =>
-    ["SUBMITTED", "ACADEMIC_APPROVED"].includes(item.status),
-  ).length,
-  confirmed: periodRegistrations.value.filter((item) => item.status === "CONFIRMED").length,
+  total: total.value,
+  draft: counts.value.DRAFT ?? 0,
+  pending: (counts.value.SUBMITTED ?? 0) + (counts.value.ACADEMIC_APPROVED ?? 0),
+  confirmed: counts.value.CONFIRMED ?? 0,
 }));
 
 watch(
@@ -133,32 +120,8 @@ watch(
   },
 );
 
-onMounted(loadWorkspace);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadWorkspace());
-
-async function loadWorkspace() {
-  loading.value = true;
-  loadError.value = "";
-  try {
-    const [registrationData, conversionData, academicData] = await Promise.all([
-      api.request<RegistrationSummary[]>("/api/student-records/registrations"),
-      api.request<StudentConversionSummary[]>("/api/student-records/conversions"),
-      api.request<AcademicSetupOverview>("/api/academic/overview"),
-    ]);
-    registrations.value = registrationData;
-    conversions.value = conversionData;
-    academicOverview.value = academicData;
-  } catch (error) {
-    loadError.value = api.errorMessage(
-      error,
-      "Student registration operations could not be loaded.",
-    );
-  } finally {
-    loading.value = false;
-  }
-}
-
 function openStartRegistration() {
+  selectedConversion.value = null;
   registrationForm.conversionId = "";
   registrationForm.academicPeriodId = academicPeriodContext.selectedAcademicPeriodId.value ?? "";
   registrationForm.yearOfStudy = 1;
@@ -216,7 +179,7 @@ async function startRegistration() {
         selectedElectiveCurriculumModuleIds: selectedElectiveIds.value,
       },
     });
-    registrations.value = [created, ...registrations.value];
+    await loadWorkspace();
     startModalOpen.value = false;
     toast.add({
       title: "Registration draft created",
@@ -262,9 +225,7 @@ async function moveRegistration(registration: RegistrationSummary, action: "comp
         body: { expectedVersion: registration.version, reason: result.value.trim() },
       },
     );
-    registrations.value = registrations.value.map((existing) =>
-      existing.id === updated.id ? updated : existing,
-    );
+    await loadWorkspace();
     toast.add({
       title: `Registration ${formatStatus(updated.status).toLowerCase()}`,
       description: `${updated.studentNumber} · ${updated.academicPeriodCode}`,
@@ -280,12 +241,11 @@ async function moveRegistration(registration: RegistrationSummary, action: "comp
 async function refreshFinancialClearance(registration: RegistrationSummary) {
   activeActionId.value = registration.id;
   try {
-    const updated = await api.request<RegistrationSummary>(
+    await api.request<RegistrationSummary>(
       `/api/student-records/registrations/${registration.id}/refresh-financial-clearance`,
       { method: "POST" },
     );
-    const index = registrations.value.findIndex((item) => item.id === updated.id);
-    if (index >= 0) registrations.value.splice(index, 1, updated);
+    await loadWorkspace();
     toast.add({
       title: "Finance clearance requested",
       description: "Finance will evaluate the live USD account balance against its active policy.",
@@ -312,10 +272,28 @@ function statusTone(status: RegistrationStatus) {
   if (status === "ACADEMIC_APPROVED") return "warning" as const;
   return status === "SUBMITTED" ? ("info" as const) : ("neutral" as const);
 }
+const route = useRoute();
+const linkedRegistration = ref<RegistrationSummary[]>([]);
+watch(
+  () => route.query.recordId,
+  async (id) => {
+    linkedRegistration.value = [];
+    if (route.query.recordKind !== "student-registrations" || typeof id !== "string") return;
+    try {
+      const result = await api.request<{ items: RegistrationSummary[] }>(
+        `/api/student-records/registrations/register?id=${encodeURIComponent(id)}&size=1`,
+      );
+      if (route.query.recordId === id) linkedRegistration.value = result.items;
+    } catch (error) {
+      await showError("Registration could not be opened", api.errorMessage(error));
+    }
+  },
+  { immediate: true },
+);
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "student-registrations",
-  () => registrations.value,
+  () => linkedRegistration.value,
   {
     complete: (record) => moveRegistration(record, "complete"),
     reject: (record) => moveRegistration(record, "reject"),
@@ -427,24 +405,28 @@ bindWorkflow(
           <div v-if="loading && !registrations.length" class="space-y-3">
             <USkeleton v-for="index in 3" :key="index" class="h-48 w-full" />
           </div>
-          <EmharePaginatedCollection
+          <EmharePaginatedTable
             v-else
-            v-slot="{ items: paginatedRegistrations }"
-            :items="filteredRegistrations"
+            :data="registrations"
+            :total-records="totalElements"
+            :columns="[
+              {
+                accessorKey: 'studentNumber',
+                header: 'Student and registration',
+                meta: { style: { td: { whiteSpace: 'normal' } } },
+              },
+              { accessorKey: 'status', header: 'Status' },
+            ]"
+            :load-page="loadPage"
+            :loading="loading"
           >
-            <div class="space-y-3">
-              <UCard
-                v-for="registration in paginatedRegistrations"
-                :key="registration.id"
-                variant="outline"
+            <template #studentNumber-cell="{ row: { original: registration } }">
+              <UCard variant="outline"
                 ><div class="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <p class="font-mono text-xs text-muted">{{ registration.studentNumber }}</p>
-                      <EmhareStatusPill
-                        :label="formatStatus(registration.status)"
-                        :tone="statusTone(registration.status)"
-                      />
+
                       <UBadge
                         v-if="registration.automaticallyConfirmed"
                         color="success"
@@ -519,14 +501,21 @@ bindWorkflow(
                   </div>
                 </div>
               </UCard>
+            </template>
+            <template #status-cell="{ row: { original: registration } }">
+              <EmhareStatusPill
+                :label="formatStatus(registration.status)"
+                :tone="statusTone(registration.status)"
+              />
+            </template>
+            <template #empty>
               <UEmpty
-                v-if="!filteredRegistrations.length"
                 title="No registrations in this queue"
                 description="Start a registration from an active student programme enrolment and open academic period."
                 icon="i-lucide-clipboard-list"
               />
-            </div>
-          </EmharePaginatedCollection>
+            </template>
+          </EmharePaginatedTable>
         </section>
       </div>
     </template>
@@ -542,22 +531,22 @@ bindWorkflow(
       <form id="student-registration-form" class="space-y-4" @submit.prevent="startRegistration">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Active student enrolment" required class="sm:col-span-2"
-            ><USelectMenu
+            ><EmhareRemoteSelect
+              resource="studentEnrolments"
               role="combobox"
               aria-label="Active student enrolment"
               v-model="registrationForm.conversionId"
-              :items="candidateItems"
-              value-key="value"
-              searchable
+              @selected="selectedConversion = $event ?? null"
+              :params="{ activeStudent: true }"
               class="w-full"
           /></UFormField>
           <UFormField label="Open academic period" required
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
               aria-label="Open academic period"
               v-model="registrationForm.academicPeriodId"
-              :items="openPeriodItems"
-              value-key="value"
+              resource="academicPeriods"
+              :params="{ status: 'OPEN', id: academicPeriodContext.selectedAcademicPeriodId.value }"
               class="w-full"
           /></UFormField>
           <UFormField label="Year of study" required

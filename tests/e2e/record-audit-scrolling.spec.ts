@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import type { RecordAudit } from "../../packages/portal-shell/types/record-audit";
@@ -40,8 +41,8 @@ test("staff can scroll to the oldest record audit entry", async ({ page }) => {
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [],
         academicUnits: [],

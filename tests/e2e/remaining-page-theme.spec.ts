@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -29,8 +30,8 @@ test("operational workspaces use the shared masthead across staff services", asy
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { academicPeriods: [], academicYears: [] } }),
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicPeriods: [], academicYears: [] } }),
   );
 
   for (const route of [

@@ -18,7 +18,7 @@ export function useCompactRegisterAction() {
     kind: string,
     records: () => readonly RecordType[],
     handlers: Partial<Record<CompactAction, (record: RecordType) => unknown>>,
-    prepare?: (scope: unknown) => void,
+    prepare?: (scope: unknown, recordId: string) => void,
     recordStatus: (record: RecordType) => string | undefined = (record) => record.status,
   ) {
     watchEffect(
@@ -29,7 +29,7 @@ export function useCompactRegisterAction() {
         const rule = compactActionRule(kind, recordAction);
         const handler = handlers[recordAction];
         if (!rule || !handler || !auth.hasPermission(rule.permission)) return;
-        prepare?.(recordScope);
+        prepare?.(recordScope, recordId);
         const record = records().find(({ id }) => id === recordId);
         if (!record || (rule.status && recordStatus(record) !== rule.status)) return;
         handling = true;

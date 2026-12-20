@@ -389,25 +389,31 @@ describe("Release 1 Core and Admissions operator usability", () => {
 
   it("loads the Core audit register, session report and operational KPIs together", async () => {
     const request = vi.fn(async (path: string) => {
-      if (path === "/api/core/audit-events")
-        return [
-          {
-            id: "audit-1",
-            occurredAt: "2026-08-12T08:00:00Z",
-            summary: "Updated user",
-            subjectType: "PLATFORM_USER",
-            eventType: "CORE_USER_UPDATED",
-          },
-        ];
-      if (path === "/api/core/login-events")
-        return [
-          {
-            id: "login-1",
-            occurredAt: "2026-08-12T08:00:00Z",
-            username: "admin",
-            outcome: "SUCCESS",
-          },
-        ];
+      if (path.startsWith("/api/core/registers/auditEvents?"))
+        return {
+          items: [
+            {
+              id: "audit-1",
+              occurredAt: "2026-08-12T08:00:00Z",
+              summary: "Updated user",
+              subjectType: "PLATFORM_USER",
+              eventType: "CORE_USER_UPDATED",
+            },
+          ],
+          totalElements: 320,
+        };
+      if (path.startsWith("/api/core/registers/loginEvents?"))
+        return {
+          items: [
+            {
+              id: "login-1",
+              occurredAt: "2026-08-12T08:00:00Z",
+              username: "admin",
+              outcome: "SUCCESS",
+            },
+          ],
+          totalElements: 320,
+        };
       if (path === "/api/core/reports/overview")
         return {
           inventory: { userCount: 12, roleCount: 4 },
@@ -446,8 +452,8 @@ describe("Release 1 Core and Admissions operator usability", () => {
     });
     await flushPromises();
 
-    expect(request).toHaveBeenCalledWith("/api/core/audit-events");
-    expect(request).toHaveBeenCalledWith("/api/core/login-events");
+    expect(request).toHaveBeenCalledWith("/api/core/registers/auditEvents?page=0&size=25");
+    expect(request).toHaveBeenCalledWith("/api/core/registers/loginEvents?page=0&size=25");
     expect(request).toHaveBeenCalledWith("/api/core/reports/overview");
     expect(wrapper.exists()).toBe(true);
   });
@@ -1119,7 +1125,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
     }));
     vi.stubGlobal("useAcademicPeriodContext", () => ({
       selectedAcademicPeriodId: ref(null),
-      matchesIntake: () => true,
+      selectedAcademicYearId: ref(null),
     }));
 
     const ProgrammeRequirementsPage = (
@@ -1527,7 +1533,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
     expect(viewModel.requirementForm.allIntakes).toBe(true);
     (academicOverview as unknown as { value: null }).value = null;
     expect(viewModel.programmeItems).toEqual([]);
-    expect(viewModel.intakeItems).toEqual([]);
+
     academicOverview.value = { programmes: [], intakes: [] };
     (viewModel as unknown as { applicationTypes: unknown[] }).applicationTypes = [];
     viewModel.startCreation();
@@ -2095,7 +2101,8 @@ describe("Release 1 Finance application-fee usability", () => {
     viewModel.reset("ACADEMIC");
     expect(viewModel.drawerTitle).toBe("Create fee structure");
     viewModel.form.scopeType = "ACADEMIC_UNIT";
-    expect(viewModel.scopeReferenceItems[0].value).toBe("unit-1");
+    viewModel.form.scopeReferenceId = "unit-1";
+    expect(viewModel.selectedScopeReference.id).toBe("unit-1");
     viewModel.form.scopeType = "PROGRAMME";
     viewModel.form.scopeReferenceId = "programme-1";
     await nextTick();

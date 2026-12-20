@@ -65,13 +65,15 @@ class RegistrationReportingServiceTest {
     ReportScope scope = scope();
     ReportPage reportPage =
         new ReportPage(
-            List.of("Student number"), List.of(Map.of("Student number", "R1")), 1, 0, 200);
-    when(reports.query(RegistrationReportType.ENROLMENT, scope, 2, 200)).thenReturn(reportPage);
+            List.of("Student number"), List.of(Map.of("Student number", "R1")), 1, 0, 100);
+    when(reports.query(RegistrationReportType.ENROLMENT, scope, 2, 100, Map.of()))
+        .thenReturn(reportPage);
     RegistrationReportRequest request = reportRequest();
     when(requests.findAllByDeletedAtIsNullOrderByRequestedAtDesc(PageRequest.of(1, 100)))
         .thenReturn(new PageImpl<>(List.of(request), PageRequest.of(1, 100), 101));
 
-    assertEquals(reportPage, service.report(RegistrationReportType.ENROLMENT, scope, 2, 500));
+    assertEquals(
+        reportPage, service.report(RegistrationReportType.ENROLMENT, scope, 2, 100, Map.of()));
     var requestPage = service.requests(1, 500);
     assertEquals(101, requestPage.getTotalElements());
     assertEquals(

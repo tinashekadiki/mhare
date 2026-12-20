@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,6 +20,9 @@ import org.springframework.web.multipart.MultipartFile;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PublicEndpoint;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister.Counts;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister.Page;
 import zw.ac.uz.emhare.documentsreporting.upload.*;
 import zw.ac.uz.emhare.documentsreporting.upload.api.model.*;
 import zw.ac.uz.emhare.documentsreporting.upload.api.model.UploadedDocumentResponses.RejectUploadedDocument;
@@ -36,11 +40,15 @@ import zw.ac.uz.emhare.documentsreporting.upload.ocr.DocumentOcrViews.DocumentOc
 @RestController
 @RequestMapping("/api/documents/uploads")
 public class UploadedDocumentController {
+  private final DocumentRegister register;
   private final UploadedDocumentService service;
   private final DocumentOcrService documentOcrService;
 
   public UploadedDocumentController(
-      UploadedDocumentService service, DocumentOcrService documentOcrService) {
+      DocumentRegister register,
+      UploadedDocumentService service,
+      DocumentOcrService documentOcrService) {
+    this.register = register;
     this.service = service;
     this.documentOcrService = documentOcrService;
   }
@@ -59,10 +67,27 @@ public class UploadedDocumentController {
 
   @PreAuthorize("isAuthenticated()")
   @PublicEndpoint("Readable by any signed-in user; unchanged by ADR-0023.")
-  @GetMapping
+  @GetMapping(params = {"!ownerType", "!ownerId"})
+  public Page<UploadedDocumentSummary> documents(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return register.uploads(service.evidenceScope(), page, size, parameters);
+  }
+
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Lists only evidence visible to the authenticated caller.")
+  @GetMapping("/counts")
+  public Counts counts() {
+    return register.uploadCounts(service.evidenceScope());
+  }
+
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Lists only evidence visible to the authenticated caller.")
+  @GetMapping(params = "ownerType")
   public List<UploadedDocumentSummary> documents(
-      @RequestParam(name = "ownerType", required = false) String ownerType,
-      @RequestParam(name = "ownerId", required = false) UUID ownerId) {
+      @RequestParam(name = "ownerType") String ownerType,
+      @RequestParam(name = "ownerId") UUID ownerId) {
     return service.documents(ownerType, ownerId);
   }
 

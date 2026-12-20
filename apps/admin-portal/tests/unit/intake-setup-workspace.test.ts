@@ -13,47 +13,36 @@ const PassThrough = {
 
 describe("Intake setup workspace", () => {
   const request = vi.fn(async (path: string) => {
-    if (path === "/api/admissions/application-types") {
-      return [
-        {
-          id: "route-undergrad",
-          code: "UNDERGRAD",
-          name: "Undergraduate and Diploma",
-          requiresEmploymentHistory: false,
-          requiresReferees: false,
-          financeFeeStructureId: "fee-1",
-          financeFeeStructureCode: "UAF",
-          financeFeeStructureName: "Undergraduate application fee",
-          active: true,
-          version: 2,
-        },
-      ];
-    }
-    if (path === "/api/admissions/application-fee-structures") {
-      return { structures: [] };
-    }
-    if (path === "/api/admissions/application-types/route-undergrad/route-configuration") {
+    if (path.startsWith("/api/academic/lookups/academicYears"))
+      return { items: [{ id: "year-1", status: "OPEN", name: "2027" }], totalElements: 1 };
+    if (path === "/api/admissions/application-fee-structures") return { structures: [] };
+    if (path === "/api/admissions/intakes/coverage")
       return {
-        applicationTypeId: "route-undergrad",
-        code: "UNDERGRAD",
-        name: "Undergraduate and Diploma",
-        active: true,
-        readyForActivation: true,
-        readinessBlockers: [],
-        programmes: [
+        total: 2,
+        capacity: 0,
+        routes: [
           {
-            programmeId: "programme-1",
-            programmeCode: "HACCN",
-            programmeName: "Accounting Honours",
+            total: 2,
+            applicationType: {
+              id: "route-undergrad",
+              code: "UNDERGRAD",
+              name: "Undergraduate and Diploma",
+            },
+            configuration: {
+              active: true,
+              sections: [],
+              documents: [],
+              feePolicyStatus: "FEE_STRUCTURE",
+              readinessBlockers: [],
+              readyForActivation: true,
+            },
+            programmes: [
+              { id: "programme-1", code: "HACCN", name: "Accounting Honours" },
+              { id: "programme-2", code: "HCS", name: "Computer Science" },
+            ],
           },
-          { programmeId: "programme-2", programmeCode: "HCS", programmeName: "Computer Science" },
         ],
-        sections: [],
-        documents: [],
-        feePolicyStatus: "FEE_STRUCTURE",
-        version: 2,
       };
-    }
     throw new Error(`Unexpected request: ${path}`);
   });
 
@@ -68,45 +57,6 @@ describe("Intake setup workspace", () => {
     vi.stubGlobal("useToast", () => ({ add: vi.fn() }));
     vi.stubGlobal("useEmhareConfirm", () => ({ showError: vi.fn() }));
     vi.stubGlobal("navigateTo", vi.fn());
-    vi.stubGlobal("useAcademicSetup", () => ({
-      overview: ref({
-        academicYears: [
-          {
-            id: "year-1",
-            name: "2027 Academic Year",
-            startDate: "2027-01-01",
-            endDate: "2027-12-31",
-            status: "OPEN",
-            changeReason: "",
-            version: 1,
-          },
-        ],
-        programmeLevels: [
-          { id: "level-1", code: "UG", name: "Undergraduate", status: "ACTIVE", version: 1 },
-        ],
-        programmes: [
-          {
-            id: "programme-1",
-            code: "HACCN",
-            name: "Accounting Honours",
-            programmeLevelId: "level-1",
-            programmeLevelName: "Undergraduate",
-            status: "ACTIVE",
-          },
-          {
-            id: "programme-2",
-            code: "HCS",
-            name: "Computer Science",
-            programmeLevelId: "level-1",
-            programmeLevelName: "Undergraduate",
-            status: "ACTIVE",
-          },
-        ],
-        intakes: [],
-      }),
-      ensureOverview: vi.fn(async () => undefined),
-      loadOverview: vi.fn(async () => undefined),
-    }));
   });
 
   it("derives read-only route coverage from Application Types instead of asking for Programmes again", async () => {
@@ -135,7 +85,7 @@ describe("Intake setup workspace", () => {
     viewModel.intakeForm.programmeLevelIds = ["level-1"];
     viewModel.intakeForm.programmeIds = ["programme-1", "programme-2"];
     viewModel.setupStep = 3;
-    await nextTick();
+    await flushPromises();
 
     const undergradRouteSetup = viewModel.intakeRouteSetups[0];
     expect(undergradRouteSetup).toBeDefined();
@@ -148,7 +98,10 @@ describe("Intake setup workspace", () => {
     expect(wrapper.text()).toContain("Managed in Application Types");
 
     expect(undergradRouteSetup.configuration.feePolicyStatus).toBe("FEE_STRUCTURE");
-    expect(request.mock.calls.every((call) => call.length === 1)).toBe(true);
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/intakes/coverage",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   it("keeps the wizard actions floating and explains incomplete stages on click", async () => {

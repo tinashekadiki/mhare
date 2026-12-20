@@ -2,12 +2,15 @@ package zw.ac.uz.emhare.studentrecords.registration.governance;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
@@ -30,8 +33,10 @@ public class RegistrationOverrideService {
   private final StudentProfileRepository studentRepository;
   private final StudentProgrammeEnrolmentRepository enrolmentRepository;
   private final Clock clock;
+  private final RegisterReader registers;
 
   public RegistrationOverrideService(
+      RegisterReader registers,
       RegistrationOverrideRepository repository,
       StudentProfileRepository studentRepository,
       StudentProgrammeEnrolmentRepository enrolmentRepository,
@@ -40,6 +45,7 @@ public class RegistrationOverrideService {
     this.studentRepository = studentRepository;
     this.enrolmentRepository = enrolmentRepository;
     this.clock = clock;
+    this.registers = registers;
   }
 
   @Transactional
@@ -123,8 +129,28 @@ public class RegistrationOverrideService {
   }
 
   @Transactional(readOnly = true)
-  public Page<RegistrationOverrideSummary> list(Pageable pageable) {
-    return repository.findAllByDeletedAtIsNullOrderByRequestedAtDesc(pageable).map(this::summary);
+  public Page<RegistrationOverrideSummary> list(Pageable pageable, Map<String, String> parameters) {
+    return registers
+        .read(
+            RegistrationOverride.class,
+            "from RegistrationOverride r join r.student s join r.programmeEnrolment e where"
+                + " r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "studentName",
+                List.of("concat(s.firstName,' ',s.lastName)", "s.studentNumber", "e.programmeCode"),
+                "ruleCode",
+                List.of("r.ruleCode", "r.requestReason"),
+                "validFrom",
+                List.of("r.validFrom", "r.validUntil"),
+                "consumedUses",
+                List.of("r.consumedUses", "r.maximumUses"),
+                "status",
+                List.of("r.status")),
+            "r.requestedAt desc",
+            parameters,
+            pageable)
+        .map(this::summary);
   }
 
   private RegistrationOverride requireOverride(UUID id) {

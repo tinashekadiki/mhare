@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 import type { TableColumn } from "@nuxt/ui";
 import type {
   AcademicModuleSummary,
@@ -14,7 +18,7 @@ const api = useEmhareApi();
 const toast = useToast();
 const { hasPermission, hasPermissionPrefix } = useEmhareAuth();
 const { confirmAction, showError } = useEmhareConfirm();
-const academicSetup = useAcademicSetup();
+
 const unitTypeModalOpen = ref(false);
 const academicUnitModalOpen = ref(false);
 const saving = ref(false);
@@ -24,17 +28,7 @@ const openedUnitId = ref<string | null>(null);
 const openedProgrammeId = ref<string | null>(null);
 const initialVersionId = ref("");
 const showDraftVersions = ref(false);
-const {
-  status: unitStatus,
-  rows: deletedUnits,
-  loading: deletedUnitsLoading,
-  error: deletedUnitsError,
-  refresh: refreshDeletedUnits,
-} = useDeletedRegisterRecords<AcademicUnitSummary>(
-  "/api/academic/units?deletedOnly=true",
-  api.request,
-  api.errorMessage,
-);
+const unitStatus = ref<"current" | "deleted" | "all">("current");
 const unitTypeForm = reactive({
   id: null as string | null,
   code: "",
@@ -98,129 +92,147 @@ const moduleColumns: TableColumn<AcademicModuleSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
-const unitTypes = computed(() => academicSetup.overview.value?.academicUnitTypes ?? []);
-const academicUnits = computed(() => academicSetup.overview.value?.academicUnits ?? []);
-const programmes = computed(() => academicSetup.overview.value?.programmes ?? []);
-const modules = computed(() => academicSetup.overview.value?.modules ?? []);
-const nextLevelOrder = computed(
-  () => Math.max(0, ...unitTypes.value.map((unitType) => unitType.levelOrder)) + 1,
+const search = ref("");
+const unitRegister = useServerRegister(
+  "academicUnits",
+  () =>
+    activeDataset.value === "units" && unitStatus.value !== "deleted"
+      ? { parentId: openedUnitId.value }
+      : null,
+  search,
 );
-const unitTypeItems = computed(() =>
-  unitTypes.value
-    .filter((unitType) => unitType.status === "ACTIVE")
-    .map((unitType) => ({ label: `${unitType.levelOrder}. ${unitType.name}`, value: unitType.id })),
+const archived = useServerRegister(
+  "academicUnits",
+  () =>
+    activeDataset.value === "units" && unitStatus.value !== "current" ? { deleted: true } : null,
+  search,
 );
+const levelRegister = useServerRegister(
+  "academicUnitTypes",
+  () => (activeDataset.value === "unit-types" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "unit-types" ? search.value : "")),
+);
+const firstLevel = useServerRegister("academicUnitTypes", () => ({
+  size: 1,
+  sort: "levelOrder",
+  direction: "asc",
+  status: "ACTIVE",
+}));
+const lastLevel = useServerRegister("academicUnitTypes", () => ({
+  size: 1,
+  sort: "levelOrder",
+  direction: "desc",
+}));
+const ownerLevels = useServerRegister("academicUnitTypes", () => ({
+  size: 1,
+  leafAllowed: true,
+}));
+const editingLevel = useServerRegister("academicUnitTypes", () =>
+  academicUnitForm.academicUnitTypeId ? { id: academicUnitForm.academicUnitTypeId, size: 1 } : null,
+);
+const previousParent = useServerRegister("academicUnits", () =>
+  academicUnitForm.deleted &&
+  academicUnitForm.parentId &&
+  !archived.items.some((row) => row.id === academicUnitForm.parentId)
+    ? { id: academicUnitForm.parentId, size: 1, deleted: true }
+    : null,
+);
+const ownerScope = () => (openedUnitId.value ? { ownerId: openedUnitId.value } : null);
+const programmeRegister = useServerRegister("programmes", ownerScope, search);
+const moduleRegister = useServerRegister("modules", ownerScope, search);
+const openedRecord = useServerRegister("academicUnits", () =>
+  openedUnitId.value ? { id: openedUnitId.value, size: 1 } : null,
+);
+const openedUnit = computed(() =>
+  openedRecord.items.find((unit) => unit.id === openedUnitId.value),
+);
+const childUnitType = computed(() =>
+  openedUnit.value?.childTypeId
+    ? { id: openedUnit.value.childTypeId, name: openedUnit.value.childTypeName }
+    : undefined,
+);
+const selectedProgramme = useServerRegister("programmes", () =>
+  openedUnitId.value && openedProgrammeId.value
+    ? { ownerId: openedUnitId.value, id: openedProgrammeId.value, size: 1 }
+    : null,
+);
+const academicSetup = useServerRegisters(
+  unitRegister,
+  archived,
+  levelRegister,
+  firstLevel,
+  lastLevel,
+  ownerLevels,
+  editingLevel,
+  previousParent,
+  programmeRegister,
+  moduleRegister,
+  openedRecord,
+  selectedProgramme,
+);
+const nextLevelOrder = computed(() => (lastLevel.items[0]?.levelOrder ?? 0) + 1);
 const academicUnitGuidance = computed(() =>
-  unitTypeItems.value.length
+  firstLevel.total
     ? []
     : ["Create and activate at least one hierarchy level before creating an academic unit."],
 );
 const selectedUnitType = computed(() =>
-  unitTypes.value.find((unitType) => unitType.id === academicUnitForm.academicUnitTypeId),
+  editingLevel.items.find((row) => row.id === academicUnitForm.academicUnitTypeId),
 );
 const deletedParent = computed(() =>
   academicUnitForm.deleted
-    ? deletedUnits.value.find((unit) => unit.id === academicUnitForm.parentId)
+    ? [...archived.items, ...previousParent.items].find(
+        (row) => row.id === academicUnitForm.parentId,
+      )
     : undefined,
 );
-const parentItems = computed(() => {
-  const requiredParentLevel = (selectedUnitType.value?.levelOrder ?? 1) - 1;
-  const owners = new Set([
-    ...programmes.value.map((item) => item.owningAcademicUnitId),
-    ...modules.value.map((item) => item.owningAcademicUnitId),
-  ]);
-  const eligibleParents = academicUnits.value
-    .filter(
-      (unit) => unit.id !== academicUnitForm.id && unit.status === "ACTIVE" && !owners.has(unit.id),
-    )
-    .filter(
-      (unit) =>
-        unitTypes.value.find((type) => type.id === unit.academicUnitTypeId)?.levelOrder ===
-        requiredParentLevel,
-    )
-    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id }));
-  const previous = deletedParent.value;
-  if (!previous) return eligibleParents;
-  return [
-    { label: `${previous.code} · ${previous.name} (deleted)`, value: previous.id, disabled: true },
-    ...eligibleParents,
-  ];
-});
-const hierarchyRows = computed(() => buildHierarchyRows(academicUnits.value));
-const openedUnit = computed(() =>
-  academicUnits.value.find((unit) => unit.id === openedUnitId.value),
+const parentItems = computed(() =>
+  deletedParent.value
+    ? [
+        {
+          label: deletedParent.value.code + " · " + deletedParent.value.name + " (deleted)",
+          value: deletedParent.value.id,
+          disabled: true,
+        },
+      ]
+    : [],
 );
-const unitBreadcrumbs = computed(() => {
-  const ancestors: AcademicUnitSummary[] = [];
-  let unit = openedUnit.value;
-  while (unit) {
-    ancestors.unshift(unit);
-    const parentId = unit.parentId;
-    unit = academicUnits.value.find((parent) => parent.id === parentId);
-  }
-  return ancestors;
-});
+const unitBreadcrumbs = ref<AcademicUnitSummary[]>([]);
 const displayedUnitRows = computed(() =>
-  openedUnit.value
-    ? hierarchyRows.value.filter((unit) => unit.parentId === openedUnitId.value)
-    : hierarchyRows.value,
+  unitRegister.items.map((unit: AcademicUnitSummary & { levelOrder?: number }) => ({
+    ...unit,
+    depth: (unit.levelOrder ?? (unit.parentId ? 2 : 1)) - 1,
+  })),
 );
-const ownedProgrammes = computed(() =>
-  openedUnit.value
-    ? programmes.value.filter((programme) => programme.owningAcademicUnitId === openedUnitId.value)
-    : [],
-);
-const ownedModules = computed(() =>
-  openedUnit.value
-    ? modules.value.filter((module) => module.owningAcademicUnitId === openedUnitId.value)
-    : [],
-);
-const openedUnitType = computed(() =>
-  unitTypes.value.find(({ id }) => id === openedUnit.value?.academicUnitTypeId),
-);
-const childUnitType = computed(() => {
-  const openedLevel = openedUnitType.value?.levelOrder;
-  if (openedLevel === undefined) return;
-  return unitTypes.value.find(
-    (type) => type.status === "ACTIVE" && type.levelOrder === openedLevel + 1,
-  );
-});
 const canCreateChild = computed(() =>
   Boolean(
     hasPermission("ACADEMIC_SETUP_UNIT_CREATE") &&
     openedUnit.value?.status === "ACTIVE" &&
     childUnitType.value &&
-    !ownedProgrammes.value.length &&
-    !ownedModules.value.length,
+    openedUnit.value.eligibleParent,
   ),
 );
-const canOwnCatalogue = computed(
-  () =>
-    openedUnit.value?.status === "ACTIVE" &&
-    openedUnitType.value?.status === "ACTIVE" &&
-    Boolean(openedUnitType.value?.leafAllowed) &&
-    displayedUnitRows.value.length === 0,
-);
+const canOwnCatalogue = computed(() => Boolean(openedUnit.value?.eligibleOwner));
 const openedProgramme = computed(() =>
-  ownedProgrammes.value.find((programme) => programme.id === openedProgrammeId.value),
+  selectedProgramme.items.find((row) => row.id === openedProgrammeId.value),
 );
 const showProgrammes = computed(() => {
   const unit = openedUnit.value;
   if (!unit) return false;
-  return ownedProgrammes.value.length > 0 || canOwnCatalogue.value;
+  return programmeRegister.total > 0 || canOwnCatalogue.value;
 });
 const datasets = computed(() => [
   {
     label: "Academic units",
     value: "units",
     icon: "i-lucide-building-2",
-    badge: academicUnits.value.length,
+    badge: unitRegister.total,
   },
   {
     label: "Hierarchy levels",
     value: "unit-types",
     icon: "i-lucide-layers-3",
-    badge: unitTypes.value.length,
+    badge: levelRegister.total,
   },
 ]);
 
@@ -230,21 +242,38 @@ onMounted(async () => {
     if (query.get("tab") === "unit-types") activeDataset.value = "unit-types";
     if (query.get("status") === "deleted" && canReadDeletedUnits.value)
       unitStatus.value = "deleted";
-    if (query.get("refresh") === "1") await academicSetup.loadOverview();
-    else await academicSetup.ensureOverview();
-    const unit = academicUnits.value.find(({ id }) => id === query.get("unitId"));
-    if (unit) {
-      openUnit(unit.id);
-      openedProgrammeId.value =
-        ownedProgrammes.value.find(({ id }) => id === query.get("programmeId"))?.id ?? null;
-      initialVersionId.value = query.get("versionId") ?? "";
-      showDraftVersions.value = query.get("showDrafts") === "1";
-      if (query.get("action") === "create-child" && canCreateChild.value) {
+    openedUnitId.value = query.get("unitId");
+    openedProgrammeId.value = query.get("programmeId");
+    initialVersionId.value = query.get("versionId") ?? "";
+    showDraftVersions.value = query.get("showDrafts") === "1";
+    await academicSetup.refresh();
+    await unitRegister.prepareAction(query, "academic-units");
+    await levelRegister.prepareAction(query, "academic-unit-types");
+    if (openedUnit.value) {
+      if (query.get("action") === "create-child" && canCreateChild.value)
         openAcademicUnitCreation();
-      }
     }
   } catch {
     // The shared error state is rendered below.
+  }
+});
+
+watch(openedUnit, async (unit, _, onCleanup) => {
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  const path = unit ? [unit] : [];
+  unitBreadcrumbs.value = path;
+  try {
+    while (!stale && path[0]?.parentId && !path.some((item) => item.id === path[0]?.parentId)) {
+      const parent = await unitRegister.find(path[0].parentId);
+      if (!parent || stale) break;
+      path.unshift(parent);
+      unitBreadcrumbs.value = [...path];
+    }
+  } catch (error) {
+    if (!stale) await showError("Unit hierarchy could not be loaded", api.errorMessage(error));
   }
 });
 
@@ -261,7 +290,7 @@ function openAcademicUnitCreation() {
   Object.assign(academicUnitForm, {
     deleted: false,
     id: null,
-    academicUnitTypeId: (parent ? childUnitType.value : unitTypes.value[0])?.id ?? "",
+    academicUnitTypeId: (parent ? childUnitType.value : firstLevel.items[0])?.id ?? "",
     parentId: parent?.id ?? "",
     code: "",
     name: "",
@@ -324,7 +353,7 @@ async function saveUnitType() {
             },
       },
     );
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     unitTypeModalOpen.value = false;
     toast.add({
       title: `Academic unit type ${editing ? "updated" : "created"}`,
@@ -390,8 +419,8 @@ async function saveAcademicUnit() {
             },
       },
     );
-    await academicSetup.loadOverview();
-    if (academicUnitForm.deleted) refreshDeletedUnits();
+    await academicSetup.refresh();
+
     academicUnitModalOpen.value = false;
     toast.add({
       title: `Academic unit ${editing ? "updated" : "created"}`,
@@ -425,8 +454,8 @@ async function changeDeletedUnit(unit: AcademicUnitSummary, action: "restore" | 
       method: permanent ? "DELETE" : "POST",
       query: { expectedVersion: unit.version },
     });
-    refreshDeletedUnits();
-    await academicSetup.loadOverview();
+
+    await academicSetup.refresh();
     toast.add({
       title: permanent ? "Academic unit permanently deleted" : "Academic unit restored",
       color: "success",
@@ -470,8 +499,8 @@ async function deleteAcademicUnit(unit: AcademicUnitSummary) {
       query: { expectedRevision: impact.revision },
     });
     if (openedUnitId.value === unit.id) openUnit(null);
-    await academicSetup.loadOverview();
-    refreshDeletedUnits();
+    await academicSetup.refresh();
+
     toast.add({
       title: "Academic unit deleted",
       description: related ? `${totals} also deleted.` : undefined,
@@ -482,40 +511,10 @@ async function deleteAcademicUnit(unit: AcademicUnitSummary) {
   }
 }
 
-function buildHierarchyRows(units: AcademicUnitSummary[]) {
-  const byParent = new Map<string | null, AcademicUnitSummary[]>();
-  for (const unit of units) {
-    const siblings = byParent.get(unit.parentId) ?? [];
-    siblings.push(unit);
-    byParent.set(unit.parentId, siblings);
-  }
-  for (const siblings of byParent.values()) {
-    siblings.sort((left, right) => left.name.localeCompare(right.name));
-  }
-  const rows: Array<AcademicUnitSummary & { depth: number; parentName: string }> = [];
-  const visited = new Set<string>();
-  const append = (parentId: string | null, depth: number) => {
-    for (const unit of byParent.get(parentId) ?? []) {
-      if (visited.has(unit.id)) continue;
-      visited.add(unit.id);
-      rows.push({
-        ...unit,
-        depth,
-        parentName: unit.parentId
-          ? (units.find((candidate) => candidate.id === unit.parentId)?.name ?? "Unknown")
-          : "Institution",
-      });
-      append(unit.id, depth + 1);
-    }
-  };
-  append(null, 0);
-  return rows;
-}
-
 const { bind: bindCompactAction } = useCompactRegisterAction();
 bindCompactAction(
   "academic-units",
-  () => academicUnits.value,
+  () => unitRegister.actionItems,
   { edit: editAcademicUnit, delete: deleteAcademicUnit },
   () => {
     activeDataset.value = "units";
@@ -524,7 +523,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "academic-unit-types",
-  () => unitTypes.value,
+  () => levelRegister.actionItems,
   { edit: editUnitType },
   () => {
     activeDataset.value = "unit-types";
@@ -538,13 +537,20 @@ bindCompactAction(
       <UDashboardNavbar title="Academic structure">
         <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
+          <UInput
+            v-model="search"
+            type="search"
+            placeholder="Search the current register"
+            aria-label="Search academic structure"
+            icon="i-lucide-search"
+          />
           <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
             :loading="academicSetup.loading.value"
-            @click="academicSetup.loadOverview"
+            @click="academicSetup.refresh"
           />
         </template>
       </UDashboardNavbar>
@@ -574,9 +580,7 @@ bindCompactAction(
               v-if="activeDataset === 'units' && canReadDeletedUnits"
               v-model="unitStatus"
             />
-            <span class="text-sm text-muted">
-              {{ unitTypes.filter((type) => type.leafAllowed).length }} owner-eligible levels
-            </span>
+            <span class="text-sm text-muted"> {{ ownerLevels.total }} owner-eligible levels </span>
             <UPopover>
               <UButton
                 label="Hierarchy rules"
@@ -643,7 +647,7 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="!openedProgramme && showProgrammes"
             title="Programmes"
-            :record-count="ownedProgrammes.length"
+            :record-count="programmeRegister.total"
           >
             <template v-if="canOwnCatalogue" #actions>
               <UButton
@@ -678,7 +682,8 @@ bindCompactAction(
             <div class="overflow-hidden rounded-md border border-muted">
               <EmharePaginatedTable
                 :key="openedUnit.id"
-                :data="ownedProgrammes"
+                v-bind="programmeRegister.table"
+                :data="programmeRegister.items"
                 :columns="programmeColumns"
                 :loading="academicSetup.loading.value"
               >
@@ -718,9 +723,9 @@ bindCompactAction(
             </div>
           </EmhareRegisterPanel>
           <EmhareRegisterPanel
-            v-if="!openedProgramme && (canOwnCatalogue || ownedModules.length)"
+            v-if="!openedProgramme && (canOwnCatalogue || moduleRegister.total)"
             title="Modules"
-            :record-count="ownedModules.length"
+            :record-count="moduleRegister.total"
           >
             <template v-if="canOwnCatalogue" #actions>
               <UButton
@@ -754,7 +759,8 @@ bindCompactAction(
             </template>
             <EmharePaginatedTable
               :key="openedUnit.id"
-              :data="ownedModules"
+              v-bind="moduleRegister.table"
+              :data="moduleRegister.items"
               :columns="moduleColumns"
               :loading="academicSetup.loading.value"
             >
@@ -791,10 +797,10 @@ bindCompactAction(
             activeDataset === 'units' &&
             unitStatus !== 'deleted' &&
             !openedProgramme &&
-            (!openedUnit || !showProgrammes || canCreateChild || displayedUnitRows.length)
+            (!openedUnit || !showProgrammes || canCreateChild || unitRegister.total)
           "
           :title="openedUnit ? 'Child academic units' : 'Academic unit tree'"
-          :record-count="displayedUnitRows.length"
+          :record-count="unitRegister.total"
         >
           <template #actions>
             <UButton
@@ -844,6 +850,7 @@ bindCompactAction(
               :key="openedUnit?.id ?? 'tree'"
               record-kind="academic-units"
               record-column="name"
+              v-bind="unitRegister.table"
               :data="displayedUnitRows"
               :columns="unitColumns"
               :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
@@ -851,7 +858,7 @@ bindCompactAction(
             >
               <template #name-cell="{ row }">
                 <p
-                  v-if="!openedUnit && row.index === 0 && row.original.depth > 0"
+                  v-if="!openedUnit && row.original.parentName && row.original.depth > 0"
                   class="mb-1 text-xs text-muted"
                 >
                   Under {{ row.original.parentName }}
@@ -922,10 +929,11 @@ bindCompactAction(
           v-if="activeDataset === 'units' && unitStatus !== 'current'"
           title="Deleted academic units"
           kind="academic-units"
-          :rows="deletedUnits"
+          :table="archived.table"
+          :rows="archived.items"
           :columns="deletedUnitColumns"
-          :loading="deletedUnitsLoading"
-          :error="deletedUnitsError"
+          :loading="archived.loading"
+          :error="archived.error"
         >
           <template #actions="{ record }">
             <div class="flex flex-wrap gap-1">
@@ -945,7 +953,7 @@ bindCompactAction(
                   color="neutral"
                   variant="ghost"
                   :disabled="saving"
-                  @click="editAcademicUnit(record)"
+                  @click="editAcademicUnit({ ...record, deleted: true })"
                 />
               </template>
               <UButton
@@ -966,7 +974,7 @@ bindCompactAction(
           v-if="activeDataset === 'unit-types'"
           title="Hierarchy levels"
           description="Configured levels are sequential and institution-owned."
-          :record-count="unitTypes.length"
+          :record-count="levelRegister.total"
         >
           <template #actions>
             <UButton
@@ -989,7 +997,8 @@ bindCompactAction(
             <EmharePaginatedTable
               record-kind="academic-unit-types"
               record-column="name"
-              :data="unitTypes"
+              v-bind="levelRegister.table"
+              :data="levelRegister.items"
               :columns="unitTypeColumns"
               :loading="academicSetup.loading.value"
             >
@@ -1099,23 +1108,28 @@ bindCompactAction(
         @submit.prevent="saveAcademicUnit"
       >
         <UFormField label="Unit type" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Unit type"
             :model-value="academicUnitForm.academicUnitTypeId"
             @update:model-value="changeUnitType"
-            :items="unitTypeItems"
-            value-key="value"
+            resource="academicUnitTypes"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
             :disabled="Boolean(creationParentId)"
         /></UFormField>
         <UFormField v-if="(selectedUnitType?.levelOrder ?? 1) > 1" label="Parent unit" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Parent unit"
             v-model="academicUnitForm.parentId"
+            resource="academicUnits"
+            :params="{
+              eligibleParent: true,
+              levelOrder: selectedUnitType?.levelOrder,
+              excludeId: academicUnitForm.id,
+            }"
             :items="parentItems"
-            value-key="value"
             class="w-full"
             placeholder="Select parent"
             :disabled="Boolean(creationParentId)"

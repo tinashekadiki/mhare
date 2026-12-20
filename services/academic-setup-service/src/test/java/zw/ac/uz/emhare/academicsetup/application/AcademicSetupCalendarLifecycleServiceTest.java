@@ -681,19 +681,13 @@ class AcademicSetupCalendarLifecycleServiceTest {
 
   private AcademicCatalogueQueryService catalogueQueryService() {
     return new AcademicCatalogueQueryService(
-        academicUnitTypeRepository,
-        academicUnitRepository,
         academicYearRepository,
-        academicPeriodTypeRepository,
         academicPeriodRepository,
         intakeRepository,
         intakeProgrammeLevelTargetRepository,
         intakeProgrammeTargetRepository,
-        programmeLevelRepository,
-        programmeTypeRepository,
         programmeRepository,
         programmeVersionRepository,
-        academicModuleRepository,
         curriculumModuleRepository,
         org.mockito.Mockito.mock(
             zw.ac.uz.emhare.academicsetup.infrastructure.persistence

@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test, type Page } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -17,8 +18,8 @@ async function openStaffSession(page: Page) {
     }),
   );
   await installStaffSession(page, staffId, "compact-operations@example.test");
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [
           { id: "faculty-type", name: "Faculty", status: "ACTIVE", levelOrder: 1 },

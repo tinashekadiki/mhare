@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
@@ -46,8 +48,10 @@ public class StudentLifecycleController {
   @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")
   @GetMapping
   public Page<StudentProfileSummary> students(
-      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
-    return lifecycleService.listStudents(PageRequest.of(nonNegative(page), pageSize(size)));
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return lifecycleService.listStudents(RegisterQuery.page(page, size), parameters);
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_PROFILE_READ", name = "Student records profile read")

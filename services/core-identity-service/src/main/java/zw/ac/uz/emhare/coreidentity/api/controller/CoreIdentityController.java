@@ -181,15 +181,6 @@ public class CoreIdentityController {
       value = "CORE_USER_MANAGE",
       name = "Manage users",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping("/users")
-  public java.util.List<CoreUserSummary> listUsers() {
-    return coreIdentityService.listUsers();
-  }
-
-  @RequiresPermission(
-      value = "CORE_USER_MANAGE",
-      name = "Manage users",
-      risk = PermissionRisk.ELEVATED)
   @PostMapping("/users")
   @ResponseStatus(HttpStatus.CREATED)
   public CoreUserSummary registerUser(
@@ -274,11 +265,7 @@ public class CoreIdentityController {
       Authentication authentication,
       @PathVariable("userId") UUID userId,
       @Valid @RequestBody UpdateUserRequest request) {
-    CoreUserSummary before =
-        coreIdentityService.listUsers().stream()
-            .filter(user -> user.id().equals(userId))
-            .findFirst()
-            .orElse(null);
+    CoreUserSummary before = coreIdentityService.userSummary(userId);
     CoreUserSummary result =
         coreIdentityService.updateUser(
             userId,
@@ -301,11 +288,7 @@ public class CoreIdentityController {
   @DeleteMapping("/users/{userId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deleteUser(Authentication authentication, @PathVariable("userId") UUID userId) {
-    CoreUserSummary before =
-        coreIdentityService.listUsers().stream()
-            .filter(user -> user.id().equals(userId))
-            .findFirst()
-            .orElse(null);
+    CoreUserSummary before = coreIdentityService.userSummary(userId);
     coreIdentityService.softDeleteUser(userId, actorUserId(authentication));
     recordAudit(
         authentication,

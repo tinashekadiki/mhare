@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import "../../../../tests/unit/support/academic-lookup";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,6 +132,7 @@ beforeEach(() => {
   vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
   confirm.mockResolvedValue({ isConfirmed: true, value: "Investigated and authorised" });
   failPath = undefined;
   register = {
@@ -153,10 +155,43 @@ beforeEach(() => {
     { id: "inactive", displayName: "Disabled", email: "disabled@example.test", status: "INACTIVE" },
   ];
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (path === failPath) throw new Error("Unavailable");
+    if (failPath && path.startsWith(failPath)) throw new Error("Unavailable");
     if (options?.method) return {};
-    if (path === "/api/notifications") return structuredClone(register);
-    if (path === "/api/core/users") return structuredClone(users);
+    if (path === "/api/notifications/summary") {
+      const counts: any = Object.fromEntries(
+        Object.entries(register).map(([name, rows]) => [name, rows.length]),
+      );
+      for (const row of register.requests) counts[row.status] = (counts[row.status] ?? 0) + 1;
+      counts.dead = register.eventInbox.filter((row) => row.status === "DEAD").length;
+      counts.active = register.templates.filter((row) => row.status === "ACTIVE").length;
+      return counts;
+    }
+    if (path.startsWith("/api/notifications/registers/")) {
+      const url = new URL(path, "https://test.invalid");
+      const rows = register[url.pathname.split("/").at(-1) as keyof NotificationRegister];
+      const items = rows.filter(
+        (row) => !url.searchParams.has("id") || url.searchParams.get("id") === row.id,
+      );
+      return { items, totalElements: items.length };
+    }
+    if (path.startsWith("/api/notifications/lookups/templates?")) {
+      const items = register.templates
+        .filter((t) => t.status === "ACTIVE")
+        .map((t) => ({ ...t, id: t.code + ":" + t.channel }));
+      return { items, totalElements: items.length };
+    }
+    if (path.startsWith("/api/core/lookups/users?") && path.includes("status=ACTIVE"))
+      return {
+        items: users
+          .filter((user) => user.status === "ACTIVE")
+          .map((user) => ({
+            id: user.id,
+            code: user.displayName,
+            name: user.email,
+            phoneNumber: path.includes("contact=true") ? user.phoneNumber : undefined,
+          })),
+        totalElements: 1,
+      };
     throw new Error(`Unexpected ${path}`);
   });
 });
@@ -195,6 +230,11 @@ describe("notification governance", () => {
       request({ id: "cancelled", status: "CANCELLED" }),
     ];
     await render();
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("/api/notifications/registers/requests?page=0&size=25"),
+      expect.anything(),
+    );
+    expect(context.request).not.toHaveBeenCalledWith("/api/notifications");
     expect(wrapper.text()).toContain("In delivery queue: 2");
     expect(wrapper.text()).toContain("Sent: 1");
     expect(wrapper.text()).toContain("Consent suppressed: 1");
@@ -213,7 +253,7 @@ describe("notification governance", () => {
     expect(wrapper.text()).toContain("NOT-001");
   });
   it("keeps notifications usable without the optional user directory", async () => {
-    failPath = "/api/core/users";
+    failPath = "/api/core/lookups/users?";
     await render();
     await clickButton(wrapper, "Queue notification");
     expect(wrapper.get('[data-label="Recipient user"] select').findAll("option")).toHaveLength(1);
@@ -593,4 +633,32 @@ it.each([
   await render();
   expect(confirm).toHaveBeenCalledOnce();
   expect(writes()).toHaveLength(0);
+});
+it("loads one tab and passes its search through to the owning service", async () => {
+  vi.stubGlobal("useRoute", () => ({ query: { dataset: "callbacks" } }));
+  await render();
+  expect(context.request).not.toHaveBeenCalledWith(
+    expect.stringContaining("registers/requests"),
+    expect.anything(),
+  );
+  expect(
+    context.request.mock.calls.filter(([url]) => url.includes("registers/providerCallbacks")),
+  ).toHaveLength(1);
+  await wrapper.get('[aria-label="Search this register"]').setValue("provider + 8");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(context.request).toHaveBeenLastCalledWith(
+    "/api/notifications/registers/providerCallbacks?page=0&size=25&search=provider+%2B+8",
+    expect.anything(),
+  );
+});
+it("reports when the default template lookup fails and allows retry", async () => {
+  await render();
+  failPath = "/api/notifications/lookups/templates?";
+  await clickButton(wrapper, "Queue notification");
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+  expect(wrapper.text()).toContain("Notifications unavailable");
+  failPath = undefined;
+  await clickButton(wrapper, "Queue notification");
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(wrapper.text()).not.toContain("Notifications unavailable");
 });

@@ -40,7 +40,7 @@ public class ApplicationRouteFeeReadiness {
         fee.effectiveFrom() != null && fee.effectiveFrom().isAfter(now) ? fee.effectiveFrom() : now;
     if (fee.effectiveUntil() != null && !fee.effectiveUntil().isAfter(effectiveAt))
       throw new IllegalStateException("The linked application fee structure has expired.");
-    var catalogue = academic.programmeFeeCatalogue();
+    var catalogue = academic.programmeFeeCatalogue(programmes);
     var targets =
         catalogue.programmes().stream()
             .filter(p -> programmes.contains(p.id()) && "ACTIVE".equals(p.status()))

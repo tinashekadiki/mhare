@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import zw.ac.uz.emhare.academicsetup.*;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicOfferingStatus;
@@ -298,14 +299,21 @@ public final class AcademicSetupResponses {
       UUID curriculumModuleId, long registrationCount, long resultCount, boolean removable) {}
 
   public record AcademicSetupOverview(
-      List<AcademicUnitTypeSummary> academicUnitTypes,
-      List<AcademicUnitSummary> academicUnits,
-      List<AcademicYearSummary> academicYears,
-      List<AcademicPeriodTypeSummary> academicPeriodTypes,
-      List<AcademicPeriodSummary> academicPeriods,
-      List<IntakeSummary> intakes,
-      List<ProgrammeLevelSummary> programmeLevels,
-      List<ProgrammeTypeSummary> programmeTypes,
-      List<ProgrammeSummary> programmes,
-      List<AcademicModuleSummary> modules) {}
+      long activeUnits,
+      long activeProgrammes,
+      long activeModules,
+      long openIntakes,
+      long openPeriods,
+      long draftCalendarRecords,
+      long inactiveCatalogueRecords,
+      Map<String, Long> programmeStatusCounts,
+      List<UnitCount> unitCounts) {}
+
+  public record UnitCount(String label, long value) {}
+
+  public record AcademicRegisterPage(
+      List<Map<String, Object>> items,
+      long totalElements,
+      Long totalAllocations,
+      BigDecimal totalCredits) {}
 }

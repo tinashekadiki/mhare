@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useStudentOperationsQueue } from "@emhare/portal-shell/composables/useStudentOperationsQueue";
 import Swal from "sweetalert2";
 import type { StudentConversionSummary } from "@emhare/portal-shell/types/student-records";
 
@@ -10,10 +11,7 @@ definePageMeta({
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
-const conversions = ref<StudentConversionSummary[]>([]);
-const loading = ref(false);
 const activeActionId = ref<string | null>(null);
-const loadError = ref("");
 const activeFilter = ref<"ALL" | "ATTENTION" | "PROVISIONING" | "COMPLETED">("ALL");
 
 const filterItems = [
@@ -23,37 +21,24 @@ const filterItems = [
   { label: "Completed", value: "COMPLETED" },
 ];
 
-const totals = computed(() => ({
-  total: conversions.value.length,
-  provisioning: conversions.value.filter((conversion) => conversion.status === "PROVISIONING")
-    .length,
-  failed: conversions.value.filter((conversion) => conversion.status === "FAILED").length,
-  completed: conversions.value.filter((conversion) => conversion.status === "COMPLETED").length,
+const {
+  items: conversions,
+  totalElements,
+  counts,
+  total,
+  loading,
+  loadError,
+  refresh: loadConversions,
+  loadPage,
+} = useStudentOperationsQueue<StudentConversionSummary>(api, "conversions", () => ({
+  status: activeFilter.value === "ATTENTION" ? "FAILED" : activeFilter.value,
 }));
-
-const filteredConversions = computed(() =>
-  conversions.value.filter((conversion) => {
-    if (activeFilter.value === "ALL") return true;
-    if (activeFilter.value === "ATTENTION") return conversion.status === "FAILED";
-    return conversion.status === activeFilter.value;
-  }),
-);
-
-onMounted(loadConversions);
-
-async function loadConversions() {
-  loading.value = true;
-  loadError.value = "";
-  try {
-    conversions.value = await api.request<StudentConversionSummary[]>(
-      "/api/student-records/conversions",
-    );
-  } catch (error) {
-    loadError.value = api.errorMessage(error, "Student conversion operations could not be loaded.");
-  } finally {
-    loading.value = false;
-  }
-}
+const totals = computed(() => ({
+  total: total.value,
+  provisioning: counts.value.PROVISIONING ?? 0,
+  failed: counts.value.FAILED ?? 0,
+  completed: counts.value.COMPLETED ?? 0,
+}));
 
 async function retryConversion(conversion: StudentConversionSummary) {
   const result = await Swal.fire({
@@ -78,9 +63,7 @@ async function retryConversion(conversion: StudentConversionSummary) {
       `/api/student-records/conversions/${conversion.id}/retry`,
       { method: "POST", body: { reason: result.value.trim() } },
     );
-    conversions.value = conversions.value.map((existing) =>
-      existing.id === updated.id ? updated : existing,
-    );
+    await loadConversions();
     toast.add({
       title: "Provisioning retry queued",
       description: `${updated.studentNumber} has ${updated.retryCount} recorded retry attempt${updated.retryCount === 1 ? "" : "s"}.`,
@@ -212,16 +195,23 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
             <USkeleton v-for="index in 3" :key="index" class="h-44 w-full" />
           </div>
 
-          <EmharePaginatedCollection
+          <EmharePaginatedTable
             v-else
-            v-slot="{ items: paginatedConversions }"
-            :items="filteredConversions"
+            :data="conversions"
+            :total-records="totalElements"
+            :columns="[
+              {
+                accessorKey: 'studentNumber',
+                header: 'Student and conversion',
+                meta: { style: { td: { whiteSpace: 'normal' } } },
+              },
+              { accessorKey: 'status', header: 'Status' },
+            ]"
+            :load-page="loadPage"
+            :loading="loading"
           >
-            <div class="space-y-3">
-              <UCard
-                v-for="conversion in paginatedConversions"
-                :key="conversion.id"
-                variant="outline"
+            <template #studentNumber-cell="{ row: { original: conversion } }">
+              <UCard variant="outline"
                 ><div
                   class="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)] xl:items-start"
                 >
@@ -234,10 +224,6 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
                           >{{ conversion.studentNumber }}</EmhareCompactRecordLink
                         >
                       </p>
-                      <EmhareStatusPill
-                        :label="formatStatus(conversion.status)"
-                        :tone="conversionTone(conversion.status)"
-                      />
                     </div>
                     <h3 class="mt-2 font-semibold text-highlighted">
                       <EmhareCompactRecordLink
@@ -327,15 +313,21 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
                   </div>
                 </div>
               </UCard>
-
+            </template>
+            <template #status-cell="{ row: { original: conversion } }">
+              <EmhareStatusPill
+                :label="formatStatus(conversion.status)"
+                :tone="conversionTone(conversion.status)"
+              />
+            </template>
+            <template #empty>
               <UEmpty
-                v-if="!filteredConversions.length"
                 title="No conversions in this queue"
                 description="Accepted offers appear here after all required conditions are resolved."
                 icon="i-lucide-user-round-check"
               />
-            </div>
-          </EmharePaginatedCollection>
+            </template>
+          </EmharePaginatedTable>
         </section>
       </div>
     </template>

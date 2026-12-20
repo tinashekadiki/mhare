@@ -260,10 +260,12 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   expect(facultyProfile.ok(), await facultyProfile.text()).toBeTruthy();
   facultyUser.coreId = (await facultyProfile.json()).user.id;
 
-  const overviewResponse = await maker.api.get("/api/academic/overview");
+  const overviewResponse = await maker.api.get(
+    "/api/academic/lookups/academicUnits?status=ACTIVE&size=1",
+  );
   expect(overviewResponse.ok(), await overviewResponse.text()).toBeTruthy();
   const overview = await overviewResponse.json();
-  const academicUnit = overview.academicUnits.find(
+  const academicUnit = overview.items.find(
     (unit: { id: string; status: string }) => unit.status === "ACTIVE",
   );
   expect(academicUnit).toBeTruthy();
@@ -404,9 +406,9 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   const studentRegister = await facultyApi.get("/api/student-records/students?page=0&size=10");
   expect(studentRegister.ok(), await studentRegister.text()).toBeTruthy();
   let programmeVersion: { id: string; status: string } | undefined;
-  for (const programme of overview.programmes.filter(
-    (item: { id: string; status: string }) => item.status === "ACTIVE",
-  )) {
+  for (const programme of (
+    await (await maker.api.get("/api/academic/lookups/programmes?status=ACTIVE&size=25")).json()
+  ).items.filter((item: { id: string; status: string }) => item.status === "ACTIVE")) {
     const programmeVersionsResponse = await maker.api.get(
       `/api/academic/programmes/${programme.id}/versions`,
     );

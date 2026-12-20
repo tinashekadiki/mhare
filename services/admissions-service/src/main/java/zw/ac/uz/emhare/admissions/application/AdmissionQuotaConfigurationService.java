@@ -53,7 +53,11 @@ public class AdmissionQuotaConfigurationService {
               ? repository
                   .findAllByIntakeIdAndDeletedAtIsNullOrderByProgrammeCodeAscQuotaTypeCodeAsc(
                       intakeId)
-              : repository.lockGeneralCapacityByIntakeId(intakeId);
+              : repository.lockGeneralQuotas(
+                  intakeId,
+                  request.quotas().stream()
+                      .map(ConfigureAdmissionQuotasRequest.QuotaInput::programmeId)
+                      .toList());
       existing.forEach(
           quota ->
               existingByScope.put(scope(quota.getProgrammeId(), quota.getQuotaTypeCode()), quota));
@@ -100,7 +104,12 @@ public class AdmissionQuotaConfigurationService {
           .filter(entry -> replaceAll && !requestedScopes.contains(entry.getKey()))
           .forEach(entry -> entry.getValue().markDeleted(actorUserId));
       repository.saveAllAndFlush(List.copyOf(existingByScope.values()));
-      return current(intakeId);
+      return replaceAll
+          ? current(intakeId)
+          : existingByScope.values().stream()
+              .filter(quota -> !quota.isDeleted())
+              .map(this::summary)
+              .toList();
     } finally {
       EmhareRevisionContext.setRequestMetadata(correlationId, null);
     }
@@ -113,6 +122,13 @@ public class AdmissionQuotaConfigurationService {
         .stream()
         .map(this::summary)
         .toList();
+  }
+
+  @Transactional
+  public List<AdmissionQuotaSummary> current(UUID intakeId, List<UUID> programmeIds) {
+    if (programmeIds.isEmpty() || programmeIds.size() > 100)
+      throw new IllegalArgumentException("Select between 1 and 100 programmes.");
+    return repository.generalQuotas(intakeId, programmeIds).stream().map(this::summary).toList();
   }
 
   private void requireDistinctScopes(List<ConfigureAdmissionQuotasRequest.QuotaInput> inputs) {

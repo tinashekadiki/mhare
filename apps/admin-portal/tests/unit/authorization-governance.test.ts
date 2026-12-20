@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
@@ -130,7 +131,11 @@ beforeEach(() => {
   }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError, showSuccess, confirmAction }));
   vi.stubGlobal("useAcademicSetup", () => ({
+    remember: vi.fn(),
     overview: ref({
+      userPrincipals: [
+        { id: "user-1", code: "Faculty Officer", name: "faculty@example.test", status: "ACTIVE" },
+      ],
       academicUnits: [
         {
           id: "unit-1",
@@ -218,17 +223,6 @@ beforeEach(() => {
       ];
     }
     if (path === "/api/core/authorization/roles") return [publishedRole];
-    if (path === "/api/core/authorization/principals/users") {
-      return [
-        {
-          id: "user-1",
-          username: "faculty.officer",
-          displayName: "Faculty Officer",
-          email: "faculty@example.test",
-          status: "ACTIVE",
-        },
-      ];
-    }
     if (path === "/api/core/authorization/approvals") return [pendingApproval];
     if (path === "/api/core/authorization/keycloak-sync") return [failedSyncEvent];
     if (path.startsWith("/api/core/authorization/assignments?")) return [activeAssignment];

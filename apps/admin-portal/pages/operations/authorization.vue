@@ -1,17 +1,12 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
 definePageMeta({ layout: "dashboard" });
 
 type ScopeType = "INSTITUTION" | "ACADEMIC_UNIT" | "SELF";
 type PrincipalType = "USER" | "GROUP";
 type VersionPolicy = "FLOATING" | "PINNED";
-type CoreUser = {
-  id: string;
-  username: string;
-  email: string;
-  displayName: string;
-  status: string;
-};
 type Capability = {
   id: string;
   code: string;
@@ -124,7 +119,7 @@ type CapabilityManifest = {
 
 const api = useEmhareApi();
 const auth = useEmhareAuth();
-const academicSetup = useAcademicSetup();
+
 const { confirmAction, showError, showSuccess } = useEmhareConfirm();
 const activeDataset = ref("roles");
 const loading = ref(false);
@@ -134,7 +129,7 @@ const roleDrawerOpen = ref(false);
 const editingRoleBundleId = ref<string | null>(null);
 const capabilities = ref<Capability[]>([]);
 const roles = ref<RoleBundle[]>([]);
-const users = ref<CoreUser[]>([]);
+
 const assignments = ref<Assignment[]>([]);
 const approvals = ref<Approval[]>([]);
 const syncEvents = ref<SyncEvent[]>([]);
@@ -215,11 +210,6 @@ const datasets = computed(() =>
       : null,
   ].filter((dataset) => dataset !== null),
 );
-const userItems = computed(() =>
-  users.value
-    .filter((user) => user.status === "ACTIVE")
-    .map((user) => ({ label: `${user.displayName} · ${user.email}`, value: user.id })),
-);
 const roleItems = computed(() =>
   roles.value
     .filter((role) => role.currentPublishedVersionId)
@@ -241,11 +231,6 @@ const versionItems = computed(() =>
   (selectedRole.value?.versions ?? [])
     .filter((version) => version.status === "PUBLISHED")
     .map((version) => ({ label: `Version ${version.versionNumber}`, value: version.id })),
-);
-const academicUnitItems = computed(() =>
-  (academicSetup.overview.value?.academicUnits ?? [])
-    .filter((unit) => unit.status === "ACTIVE")
-    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id })),
 );
 const scopeTypeItems = [
   { label: "Institution", value: "INSTITUTION" },
@@ -340,28 +325,22 @@ onMounted(loadWorkspace);
 async function loadWorkspace() {
   loading.value = true;
   try {
-    const [capabilityResult, roleResult, userResult, approvalResult, syncResult] =
-      await Promise.all([
-        canViewCapabilities.value
-          ? api.request<Capability[]>("/api/core/authorization/capabilities")
-          : Promise.resolve([]),
-        canViewRoles.value
-          ? api.request<RoleBundle[]>("/api/core/authorization/roles")
-          : Promise.resolve([]),
-        canAssign.value
-          ? api.request<CoreUser[]>("/api/core/authorization/principals/users")
-          : Promise.resolve([]),
-        canApprove.value
-          ? api.request<Approval[]>("/api/core/authorization/approvals")
-          : Promise.resolve([]),
-        canSync.value
-          ? api.request<SyncEvent[]>("/api/core/authorization/keycloak-sync")
-          : Promise.resolve([]),
-        canAssign.value ? academicSetup.ensureOverview() : Promise.resolve(),
-      ]);
+    const [capabilityResult, roleResult, approvalResult, syncResult] = await Promise.all([
+      canViewCapabilities.value
+        ? api.request<Capability[]>("/api/core/authorization/capabilities")
+        : Promise.resolve([]),
+      canViewRoles.value
+        ? api.request<RoleBundle[]>("/api/core/authorization/roles")
+        : Promise.resolve([]),
+      canApprove.value
+        ? api.request<Approval[]>("/api/core/authorization/approvals")
+        : Promise.resolve([]),
+      canSync.value
+        ? api.request<SyncEvent[]>("/api/core/authorization/keycloak-sync")
+        : Promise.resolve([]),
+    ]);
     capabilities.value = capabilityResult;
     roles.value = roleResult;
-    users.value = userResult;
     approvals.value = approvalResult;
     syncEvents.value = syncResult;
     if (!datasets.value.some((dataset) => dataset.value === activeDataset.value)) {
@@ -1045,12 +1024,11 @@ function statusColour(status: string) {
                   class="w-full"
               /></UFormField>
               <UFormField v-if="assignmentForm.principalType === 'USER'" label="User" required
-                ><USelectMenu
+                ><EmhareRemoteSelect
+                  aria-label="User"
                   v-model="assignmentForm.userId"
-                  :items="userItems"
-                  value-key="value"
+                  resource="userPrincipals"
                   class="w-full"
-                  searchable
               /></UFormField>
               <UFormField
                 v-else
@@ -1103,12 +1081,11 @@ function statusColour(status: string) {
                     v-if="slot.scopeType === 'ACADEMIC_UNIT'"
                     :label="title(slot.slotKey)"
                     :required="slot.required"
-                    ><USelectMenu
+                    ><EmhareRemoteSelect
                       v-model="assignmentForm.scopeBindings[slot.slotKey]"
-                      :items="academicUnitItems"
-                      value-key="value"
+                      resource="academicUnits"
+                      :params="{ status: 'ACTIVE' }"
                       class="w-full"
-                      searchable
                   /></UFormField>
                   <UFormField v-else :label="title(slot.slotKey)"
                     ><UInput
@@ -1315,12 +1292,11 @@ function statusColour(status: string) {
                 <h2 class="mt-1 text-lg font-semibold">Inspect a user</h2>
               </div></template
             ><UFormField label="User" required
-              ><USelectMenu
+              ><EmhareRemoteSelect
+                aria-label="User"
                 v-model="accessUserId"
-                :items="userItems"
-                value-key="value"
-                class="w-full"
-                searchable /></UFormField
+                resource="userPrincipals"
+                class="w-full" /></UFormField
             ><UButton
               label="Inspect effective access"
               icon="i-lucide-scan-search"

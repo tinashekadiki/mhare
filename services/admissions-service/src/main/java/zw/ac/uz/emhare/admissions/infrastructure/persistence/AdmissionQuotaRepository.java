@@ -16,15 +16,36 @@ public interface AdmissionQuotaRepository extends JpaRepository<AdmissionQuota, 
   List<AdmissionQuota> findAllByIntakeIdAndDeletedAtIsNullOrderByProgrammeCodeAscQuotaTypeCodeAsc(
       UUID intakeId);
 
+  @Query(
+      """
+      select quota from AdmissionQuota quota
+      where quota.intakeId=:intake and quota.programmeId in :ids
+        and quota.quotaTypeCode='GENERAL' and quota.deletedAt is null
+      order by quota.programmeCode,quota.id
+      """)
+  List<AdmissionQuota> generalQuotas(
+      @Param("intake") UUID intakeId, @Param("ids") List<UUID> programmeIds);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
-            select quota
-            from AdmissionQuota quota
-            where quota.intakeId = :intakeId
-              and quota.quotaTypeCode = 'GENERAL'
-              and quota.deletedAt is null
-            order by quota.programmeId
-            """)
+      select quota from AdmissionQuota quota
+      where quota.intakeId=:intake and quota.programmeId in :ids
+        and quota.quotaTypeCode='GENERAL' and quota.deletedAt is null
+      order by quota.programmeId
+      """)
+  List<AdmissionQuota> lockGeneralQuotas(
+      @Param("intake") UUID intakeId, @Param("ids") List<UUID> programmeIds);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      """
+      select quota
+      from AdmissionQuota quota
+      where quota.intakeId = :intakeId
+        and quota.quotaTypeCode = 'GENERAL'
+        and quota.deletedAt is null
+      order by quota.programmeId
+      """)
   List<AdmissionQuota> lockGeneralCapacityByIntakeId(@Param("intakeId") UUID intakeId);
 }

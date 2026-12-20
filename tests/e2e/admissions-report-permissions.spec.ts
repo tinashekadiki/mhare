@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -33,8 +34,8 @@ test("a summary reader opens the assigned admissions report without export or ca
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicYears: [], academicPeriods: [], intakes: [] } }),
   );
   await page.route("**/api/admissions/reports/catalogue", (route) =>
     route.fulfill({ json: [definition] }),

@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 // Author: Tinashe K
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import type { TableColumn } from "@nuxt/ui";
 import EmhareRegisterToolbar from "@emhare/portal-shell/components/tables/EmhareRegisterToolbar.vue";
@@ -25,7 +30,7 @@ const {
   fromProgrammePeriodNumber,
   yearOfStudyItems,
 } = useProgrammeStudyPeriod();
-const academicSetup = useAcademicSetup();
+
 const selectedProgrammeId = ref(
   typeof route.query.programmeId === "string" ? route.query.programmeId : "",
 );
@@ -38,28 +43,14 @@ const canReadDeletedPlacements = computed(() =>
     "ACADEMIC_SETUP_CURRICULUM_MODULE_USAGE_READ",
   ].some(hasPermission),
 );
-const {
-  status: placementStatus,
-  rows: deletedPlacements,
-  loading: archiveLoading,
-  error: archiveError,
-  refresh: refreshDeletedPlacements,
-} = useDeletedRegisterRecords<CurriculumModuleSummary>(
-  () =>
-    selectedVersionId.value
-      ? `/api/academic/programme-versions/${encodeURIComponent(selectedVersionId.value)}/curriculum/deleted`
-      : "",
-  api.request,
-  api.errorMessage,
-);
+const placementStatus = ref<"current" | "deleted" | "all">("current");
 const archivedPlacementColumns = [
   { accessorKey: "moduleCode", header: "Module code" },
   { accessorKey: "moduleName", header: "Module" },
   { accessorKey: "moduleType", header: "Type" },
   { accessorKey: "status", header: "Status" },
 ];
-const programmeVersions = ref<ProgrammeVersionSummary[]>([]);
-const curriculumModules = ref<CurriculumModuleSummary[]>([]);
+const selectedVersion = ref<ProgrammeVersionSummary>();
 const modulePlacementSearch = ref("");
 const loadingDetail = ref(false);
 const saving = ref(false);
@@ -101,54 +92,56 @@ const curriculumDrawerDescription = computed(() =>
     : "Correct the study stage, requirement, credits, pass mark, or ordering with an audited reason.",
 );
 
-const programmes = computed(() => academicSetup.overview.value?.programmes ?? []);
-const modules = computed(() => academicSetup.overview.value?.modules ?? []);
-const programmeItems = computed(() =>
-  programmes.value.map((programme) => ({
-    label: `${programme.code} · ${programme.name}`,
-    value: programme.id,
-  })),
+const programmeRegister = useServerRegister("programmes", () => ({
+  id: selectedProgrammeId.value || undefined,
+  size: 1,
+}));
+const activeModules = useServerRegister("modules", () => ({ status: "ACTIVE", size: 1 }));
+const availableModules = useServerRegister("modules", () =>
+  selectedVersionId.value
+    ? { status: "ACTIVE", availableForVersionId: selectedVersionId.value, size: 1 }
+    : null,
 );
-const selectedProgramme = computed(() =>
-  programmes.value.find((programme) => programme.id === selectedProgrammeId.value),
+const placementScope = () =>
+  selectedVersionId.value ? { programmeVersionId: selectedVersionId.value } : null;
+const placements = useServerRegister(
+  "curriculumModules",
+  () => (placementStatus.value === "deleted" ? null : placementScope()),
+  modulePlacementSearch,
 );
+const archived = useServerRegister(
+  "curriculumModules",
+  () =>
+    placementStatus.value !== "current" && selectedVersionId.value
+      ? { ...placementScope(), deleted: true }
+      : null,
+  modulePlacementSearch,
+);
+const academicSetup = useServerRegisters(
+  programmeRegister,
+  activeModules,
+  availableModules,
+  placements,
+  archived,
+);
+const selectedProgramme = computed(() => programmeRegister.items[0]);
 const yearOfStudyOptions = computed(() =>
   yearOfStudyItems(selectedProgramme.value?.maximumDurationPeriods ?? 16),
-);
-const selectedVersion = computed(() =>
-  programmeVersions.value.find((version) => version.id === selectedVersionId.value),
 );
 const visibleCurriculumColumns = computed<TableColumn<CurriculumModuleSummary>[]>(() =>
   selectedVersion.value?.status === "DRAFT"
     ? [...curriculumColumns, { id: "actions", header: "Actions" }]
     : curriculumColumns,
 );
-const filteredCurriculumModules = computed(() => {
-  const query = modulePlacementSearch.value.trim().toLowerCase();
-  return query
-    ? curriculumModules.value.filter((item) =>
-        `${item.moduleCode} ${item.moduleName}`.toLowerCase().includes(query),
-      )
-    : curriculumModules.value;
-});
-const availableModuleItems = computed(() => {
-  const attachedIds = new Set(curriculumModules.value.map((item) => item.moduleId));
-  return modules.value
-    .filter((module) => module.status === "ACTIVE" && !attachedIds.has(module.id))
-    .map((module) => ({
-      label: `${module.code} · ${module.name} · ${Number(module.creditValue).toFixed(2)} credits`,
-      value: module.id,
-    }));
-});
 const newVersionGuidance = computed(() => {
-  if (!programmes.value.length) return ["Create a programme before starting a curriculum version."];
+  if (!programmeRegister.total) return ["Create a programme before starting a curriculum version."];
   if (!selectedProgrammeId.value)
     return ["Select the programme whose curriculum you want to version."];
   return [];
 });
 const addModuleGuidance = computed(() => {
-  if (availableModuleItems.value.length) return [];
-  if (!modules.value.some((module) => module.status === "ACTIVE")) {
+  if (availableModules.total) return [];
+  if (!activeModules.total) {
     return ["Create and activate at least one Module in the Module catalogue."];
   }
   return [
@@ -156,28 +149,26 @@ const addModuleGuidance = computed(() => {
   ];
 });
 const approveVersionGuidance = computed(() =>
-  curriculumModules.value.length
+  placements.totalAllocations
     ? []
     : ["Add at least one Module to this draft curriculum before approving it."],
 );
-const totalCredits = computed(() =>
-  curriculumModules.value.reduce((total, item) => total + Number(item.creditValue), 0),
+const totalCredits = computed(() => placements.totalCredits);
+let versionRequest = 0;
+watch(
+  () => placements.error,
+  (error) => {
+    if (error) void showError("Curriculum could not be loaded", error);
+  },
 );
-const versionStatusItems = computed(() =>
-  programmeVersions.value.map((version) => ({
-    label: `${version.versionCode} · ${version.status}`,
-    value: version.id,
-  })),
-);
-
 onMounted(async () => {
   try {
     if (route.query.status === "deleted" && canReadDeletedPlacements.value) {
       placementStatus.value = "deleted";
     }
-    await academicSetup.ensureOverview();
-    if (!selectedProgrammeId.value && programmes.value.length)
-      selectedProgrammeId.value = programmes.value[0]!.id;
+    await academicSetup.refresh();
+    if (!selectedProgrammeId.value && programmeRegister.total)
+      selectedProgrammeId.value = programmeRegister.items[0]!.id;
     if (route.query.action === "create-version" && selectedProgramme.value) {
       versionModalOpen.value = true;
     }
@@ -189,22 +180,25 @@ onMounted(async () => {
 watch(
   selectedProgrammeId,
   async (programmeId) => {
+    selectedVersion.value = undefined;
     selectedVersionId.value = "";
-    programmeVersions.value = [];
-    curriculumModules.value = [];
-    if (!programmeId) return;
-    await loadProgrammeVersions(programmeId);
+    if (programmeId)
+      await loadProgrammeVersions(
+        programmeId,
+        typeof route.query.versionId === "string" ? route.query.versionId : "",
+      );
   },
   { immediate: true },
 );
-
 watch(selectedVersionId, async (versionId) => {
   modulePlacementSearch.value = "";
-  curriculumModules.value = [];
   if (!versionId) return;
-  await loadCurriculum(versionId);
+  await placements.prepareAction(
+    new URLSearchParams(window.location.search),
+    "curriculum-modules",
+    { programmeVersionId: versionId },
+  );
 });
-
 watch(
   versionModalOpen,
   (open) =>
@@ -213,52 +207,34 @@ watch(
 watch(curriculumModalOpen, (open) => {
   if (open && curriculumDrawerMode.value === "add")
     Object.assign(curriculumForm, {
-      moduleId: availableModuleItems.value[0]?.value ?? "",
+      moduleId: availableModules.items[0]?.id ?? "",
       yearOfStudy: 1,
       semesterNumber: 1,
       moduleType: "COMPULSORY",
-      creditValue: 12,
+      creditValue: Number(availableModules.items[0]?.creditValue ?? 12),
       minimumMarkRequired: 50,
-      sortOrder: curriculumModules.value.length + 1,
+      sortOrder: placements.totalAllocations + 1,
       changeReason: "",
     });
 });
-watch(
-  () => curriculumForm.moduleId,
-  (moduleId) => {
-    const module = modules.value.find((candidate) => candidate.id === moduleId);
-    if (module) curriculumForm.creditValue = Number(module.creditValue);
-  },
-);
-
-async function loadProgrammeVersions(programmeId: string) {
+async function loadProgrammeVersions(programmeId: string, id = ""): Promise<void> {
+  const current = ++versionRequest;
   loadingDetail.value = true;
   try {
-    programmeVersions.value = await api.request<ProgrammeVersionSummary[]>(
-      `/api/academic/programmes/${programmeId}/versions`,
-    );
-    const requestedVersion = route.query.versionId;
-    selectedVersionId.value =
-      programmeVersions.value.find(({ id }) => id === requestedVersion)?.id ??
-      programmeVersions.value[0]?.id ??
-      "";
+    const result = await requestRegisterPage<ProgrammeVersionSummary>(api, "programmeVersions", {
+      programmeId,
+      id: id || undefined,
+      size: 1,
+    });
+    if (current !== versionRequest || programmeId !== selectedProgrammeId.value) return;
+    if (id && !result.items.length) return loadProgrammeVersions(programmeId);
+    selectedVersion.value = result.items[0];
+    selectedVersionId.value = selectedVersion.value?.id ?? "";
   } catch (error) {
-    await showError("Programme versions could not be loaded", api.errorMessage(error));
+    if (current === versionRequest)
+      await showError("Programme versions could not be loaded", api.errorMessage(error));
   } finally {
-    loadingDetail.value = false;
-  }
-}
-
-async function loadCurriculum(versionId: string) {
-  loadingDetail.value = true;
-  try {
-    curriculumModules.value = await api.request<CurriculumModuleSummary[]>(
-      `/api/academic/programme-versions/${versionId}/curriculum`,
-    );
-  } catch (error) {
-    await showError("Curriculum could not be loaded", api.errorMessage(error));
-  } finally {
-    loadingDetail.value = false;
+    if (current === versionRequest) loadingDetail.value = false;
   }
 }
 
@@ -273,7 +249,7 @@ async function createVersion() {
         body: { ...versionForm, effectiveTo: versionForm.effectiveTo || null },
       },
     );
-    await loadProgrammeVersions(selectedProgrammeId.value);
+    selectedVersion.value = created;
     selectedVersionId.value = created.id;
     versionModalOpen.value = false;
     toast.add({
@@ -432,7 +408,7 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
       },
     );
     await refreshSelectedVersion();
-    refreshDeletedPlacements();
+
     toast.add({
       title: "Curriculum Module removed",
       description: curriculumModule.moduleCode,
@@ -504,10 +480,12 @@ async function retireVersion(version: ProgrammeVersionSummary) {
 }
 
 async function refreshSelectedVersion() {
-  const versionId = selectedVersionId.value;
-  await loadProgrammeVersions(selectedProgrammeId.value);
-  selectedVersionId.value = versionId;
-  await loadCurriculum(versionId);
+  await Promise.all([
+    loadProgrammeVersions(selectedProgrammeId.value, selectedVersionId.value),
+    placements.refresh(),
+    archived.refresh(),
+    availableModules.refresh(),
+  ]);
 }
 
 function versionTone(status: string) {
@@ -518,7 +496,7 @@ function versionTone(status: string) {
 const { bind: bindCompactAction } = useCompactRegisterAction();
 bindCompactAction(
   "curriculum-modules",
-  () => curriculumModules.value,
+  () => placements.actionItems,
   {
     edit: openCurriculumModuleAmendment,
     delete: removeCurriculumModule,
@@ -532,25 +510,27 @@ bindCompactAction(
   <UDashboardPanel>
     <template #header>
       <EmhareRegisterToolbar title="Curriculum versions">
-        <USelectMenu
+        <EmhareRemoteSelect
           v-model="selectedProgrammeId"
-          :items="programmeItems"
-          value-key="value"
+          resource="programmes"
+          :params="{}"
           placeholder="Select programme"
           aria-label="Programme"
           :search-input="{ placeholder: 'Search programmes' }"
           :title="selectedProgramme?.name"
           class="min-w-0 basis-full sm:min-w-48 sm:flex-1 lg:max-w-md"
         />
-        <USelectMenu
+        <EmhareRemoteSelect
           role="combobox"
           v-model="selectedVersionId"
-          :items="versionStatusItems"
-          value-key="value"
+          resource="programmeVersions"
+          :params="{ programmeId: selectedProgrammeId }"
+          :lookup="false"
+          @selected="selectedVersion = $event"
           placeholder="Select version"
           aria-label="Curriculum version"
           class="min-w-0 basis-full sm:w-44 sm:basis-auto"
-          :disabled="!programmeVersions.length"
+          :disabled="!selectedVersionId"
         />
         <template #actions>
           <UButton
@@ -585,7 +565,7 @@ bindCompactAction(
             icon="i-lucide-plus"
             guidance-title="Curriculum version setup required"
             :guidance-instructions="newVersionGuidance"
-            :guidance-action-label="!programmes.length ? 'Open Programmes' : undefined"
+            :guidance-action-label="!programmeRegister.total ? 'Open Programmes' : undefined"
             @guidance-action="navigateTo('/operations/programmes')"
             @click="versionModalOpen = true"
           />
@@ -604,7 +584,7 @@ bindCompactAction(
           :description="academicSetup.loadError.value"
         />
         <UAlert
-          v-else-if="!programmes.length && !academicSetup.loading.value"
+          v-else-if="!programmeRegister.total && !academicSetup.loading.value"
           color="warning"
           variant="soft"
           icon="i-lucide-graduation-cap"
@@ -749,8 +729,8 @@ bindCompactAction(
                 <div class="min-w-0">
                   <h3 class="text-sm font-semibold text-emhare-ink">Curriculum Module placement</h3>
                   <p class="text-sm text-muted">
-                    {{ curriculumModules.length }}
-                    {{ curriculumModules.length === 1 ? "Module" : "Modules" }} · Total credits:
+                    {{ placements.totalAllocations }}
+                    {{ placements.totalAllocations === 1 ? "Module" : "Modules" }} · Total credits:
                     {{ totalCredits.toFixed(2) }}
                   </p>
                 </div>
@@ -772,9 +752,10 @@ bindCompactAction(
               v-if="placementStatus !== 'deleted'"
               record-kind="curriculum-modules"
               record-column="moduleName"
-              :data="filteredCurriculumModules"
+              v-bind="placements.table"
+              :data="placements.items"
               :columns="visibleCurriculumColumns"
-              :loading="loadingDetail"
+              :loading="loadingDetail || placements.loading"
               :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
               aria-label="Curriculum Modules"
               sticky
@@ -841,10 +822,11 @@ bindCompactAction(
               title="Deleted curriculum Modules"
               kind="curriculum-modules"
               record-column="moduleName"
-              :rows="deletedPlacements"
+              :table="archived.table"
+              :rows="archived.items"
               :columns="archivedPlacementColumns"
-              :loading="archiveLoading"
-              :error="archiveError"
+              :loading="archived.loading"
+              :error="archived.error"
             />
           </UCard>
           <USkeleton v-else-if="loadingDetail" class="h-40 w-full rounded-xl" />
@@ -906,12 +888,14 @@ bindCompactAction(
         @submit.prevent="saveCurriculumModule"
       >
         <UFormField v-if="curriculumDrawerMode === 'add'" label="Module" required class="col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Module"
             v-model="curriculumForm.moduleId"
-            :items="availableModuleItems"
-            value-key="value"
+            resource="modules"
+            :params="{ status: 'ACTIVE', availableForVersionId: selectedVersionId }"
+            :lookup="false"
+            @selected="curriculumForm.creditValue = Number($event?.creditValue ?? 12)"
             searchable
             class="w-full"
         /></UFormField>

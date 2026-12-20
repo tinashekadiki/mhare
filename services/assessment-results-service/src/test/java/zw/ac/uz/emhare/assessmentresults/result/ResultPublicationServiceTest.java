@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -36,11 +37,13 @@ import zw.ac.uz.emhare.assessmentresults.result.infrastructure.persistence.*;
 import zw.ac.uz.emhare.assessmentresults.roster.domain.model.AssessmentRosterEntry;
 import zw.ac.uz.emhare.assessmentresults.roster.domain.model.RegistrationRosterImport;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 
 /**
  * @author Tinashe K
  */
 class ResultPublicationServiceTest {
+  private final RegisterReader registers = mock(RegisterReader.class);
   private static final Instant NOW = Instant.parse("2026-08-30T08:00:00Z");
   private static final UUID SCHEME_ID = new UUID(0, 1);
   private static final UUID RUN_ID = new UUID(0, 2);
@@ -74,6 +77,7 @@ class ResultPublicationServiceTest {
       mock(AssessmentResultsIntegrationOutboxService.class);
   private final ResultPublicationService service =
       new ResultPublicationService(
+          registers,
           schemes,
           bands,
           batches,
@@ -464,9 +468,24 @@ class ResultPublicationServiceTest {
     assertEquals(decimal("60.00"), original.getFinalMark());
     assertEquals(1, original.getPublicationVersion());
     verify(amendmentEvents, times(4)).save(any());
-    when(amendments.findAllByDeletedAtIsNullOrderByRequestedAtDesc())
-        .thenReturn(List.of(amendment));
-    assertEquals(List.of(applied), service.amendments());
+    var page = PageRequest.of(0, 25);
+    when(registers.read(
+            eq(PublishedResultAmendment.class),
+            any(),
+            eq(Map.of()),
+            any(),
+            any(),
+            eq(Map.of()),
+            eq(page)))
+        .thenReturn(new PageImpl<>(List.of(amendment), page, 1));
+    var count = mock(PublishedResultAmendmentRepository.StatusCount.class);
+    when(count.getStatus()).thenReturn(PublishedResultAmendment.Status.APPLIED);
+    when(count.getTotal()).thenReturn(75L);
+    when(amendments.countsByPeriod(null)).thenReturn(List.of(count));
+    var queue = service.amendments(null, 0, 25, Map.of());
+    assertEquals(75L, queue.counts().get("APPLIED"));
+    assertEquals(List.of(applied), queue.content());
+    assertEquals(1, queue.totalElements());
   }
 
   @Test
@@ -507,14 +526,23 @@ class ResultPublicationServiceTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"-1,0,0,1", "2,200,2,100", "1,25,1,25"})
+  @CsvSource({"0,1,0,1", "2,100,2,100", "1,25,1,25"})
   void boundsPublicationPagingAndTrimsStudentSearch(
       int page, int size, int safePage, int safeSize) {
     PublishedResult original = existingPublication();
     PageRequest pageable = PageRequest.of(safePage, safeSize);
-    when(publications.findCurrentPublishedResults("R260001", pageable))
+    UUID period = UUID.randomUUID();
+    when(registers.read(
+            eq(PublishedResult.class),
+            any(),
+            eq(Map.of("studentNumber", "%r260001%", "periodId", period)),
+            any(),
+            any(),
+            eq(Map.of("sort", "moduleCode")),
+            eq(pageable)))
         .thenReturn(new PageImpl<>(List.of(original), pageable, 300));
-    var response = service.publishedResults(" R260001 ", page, size);
+    var response =
+        service.publishedResults(" R260001 ", period, page, size, Map.of("sort", "moduleCode"));
     assertEquals(safePage, response.page());
     assertEquals(safeSize, response.size());
     assertEquals(300, response.totalElements());
@@ -526,9 +554,16 @@ class ResultPublicationServiceTest {
 
   @Test
   void supportsUnfilteredEmptyPublicationPages() {
-    when(publications.findCurrentPublishedResults("", PageRequest.of(0, 25)))
+    when(registers.read(
+            eq(PublishedResult.class),
+            any(),
+            eq(Map.of()),
+            any(),
+            any(),
+            eq(Map.of()),
+            eq(PageRequest.of(0, 25))))
         .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
-    var response = service.publishedResults(null, 0, 25);
+    var response = service.publishedResults(null, null, 0, 25, Map.of());
     assertTrue(response.content().isEmpty());
     assertEquals(0, response.totalElements());
   }

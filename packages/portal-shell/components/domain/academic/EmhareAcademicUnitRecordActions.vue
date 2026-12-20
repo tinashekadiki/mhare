@@ -1,38 +1,21 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import { catalogueOwnerOptions } from "../../../utils/academic-catalogue-owners";
+import { useServerRegister } from "../../../composables/useServerRegister";
 
 const props = defineProps<{ unitId: string }>();
 const { hasPermission } = useEmhareAuth();
-const { overview, ensureOverview, loadOverview, loadError, loading } = useAcademicSetup();
-const unit = computed(() => overview.value?.academicUnits.find(({ id }) => id === props.unitId));
-const unitType = computed(() =>
-  overview.value?.academicUnitTypes.find(({ id }) => id === unit.value?.academicUnitTypeId),
+const record = useServerRegister("academicUnits", () => ({ id: props.unitId, size: 1 }));
+const unit = computed(() => record.items.find((row) => row.id === props.unitId));
+const usesDepartmentLabel = computed(
+  () => unit.value?.childTypeName?.toLowerCase() === "department",
 );
-const childType = computed(() =>
-  overview.value?.academicUnitTypes.find(
-    (type) => type.status === "ACTIVE" && type.levelOrder - 1 === unitType.value?.levelOrder,
-  ),
-);
-const hasChildren = computed(() =>
-  overview.value?.academicUnits.some(({ parentId }) => parentId === props.unitId),
-);
-const usesDepartmentLabel = computed(() => childType.value?.name.toLowerCase() === "department");
 const canCreateChild = computed(
   () =>
     hasPermission("ACADEMIC_SETUP_UNIT_CREATE") &&
-    unit.value?.status === "ACTIVE" &&
-    childType.value &&
-    !overview.value?.programmes.some(
-      ({ owningAcademicUnitId }) => owningAcademicUnitId === props.unitId,
-    ) &&
-    !overview.value?.modules.some(
-      ({ owningAcademicUnitId }) => owningAcademicUnitId === props.unitId,
-    ),
+    unit.value?.eligibleParent &&
+    unit.value.childTypeId,
 );
-const canOwnCatalogue = computed(() =>
-  catalogueOwnerOptions(overview.value).some(({ value }) => value === props.unitId),
-);
+const canOwnCatalogue = computed(() => unit.value?.eligibleOwner);
 const canCreateModule = computed(
   () => canOwnCatalogue.value && hasPermission("ACADEMIC_SETUP_MODULE_CREATE"),
 );
@@ -50,12 +33,12 @@ function importTarget(dataset: "units" | "modules" | "programmes") {
   };
 }
 
-onMounted(() => ensureOverview().catch(() => {}));
+onMounted(record.refresh);
 </script>
 
 <template>
   <UButton
-    v-if="childType || hasChildren"
+    v-if="unit?.childTypeId || unit?.hasChildren"
     :label="usesDepartmentLabel ? 'View departments' : 'View child units'"
     icon="i-lucide-network"
     color="neutral"
@@ -71,7 +54,7 @@ onMounted(() => ensureOverview().catch(() => {}));
       :to="importTarget('units')"
     />
     <UButton
-      :label="`New ${childType?.name ?? 'child unit'}`"
+      :label="`New ${unit?.childTypeName ?? 'child unit'}`"
       icon="i-lucide-plus"
       color="neutral"
       variant="outline"
@@ -111,12 +94,12 @@ onMounted(() => ensureOverview().catch(() => {}));
     />
   </template>
   <UButton
-    v-if="loadError && !overview"
+    v-if="record.error"
     label="Retry loading academic unit actions"
     icon="i-lucide-refresh-cw"
     color="neutral"
     variant="outline"
-    :loading="loading"
-    @click="loadOverview().catch(() => {})"
+    :loading="record.loading"
+    @click="record.refresh"
   />
 </template>

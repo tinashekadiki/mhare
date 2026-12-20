@@ -3,12 +3,15 @@ package zw.ac.uz.emhare.communications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +20,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.communications.content.application.CommunicationApplicationService;
 import zw.ac.uz.emhare.communications.content.application.EventCalendarService;
 import zw.ac.uz.emhare.communications.content.application.StructuredContentValidator;
@@ -47,6 +53,7 @@ import zw.ac.uz.emhare.communications.media.infrastructure.CommunicationMediaSto
  */
 @ExtendWith(MockitoExtension.class)
 class CommunicationApplicationServiceBranchTest {
+  private final RegisterReader registers = mock(RegisterReader.class);
 
   private static final Instant NOW = Instant.parse("2026-08-23T12:00:00Z");
 
@@ -68,6 +75,7 @@ class CommunicationApplicationServiceBranchTest {
   void setUp() {
     service =
         new CommunicationApplicationService(
+            registers,
             categoryRepository,
             itemRepository,
             versionRepository,
@@ -230,5 +238,23 @@ class CommunicationApplicationServiceBranchTest {
       ContentKind kind, String externalUrl, EventDetailsCommand eventDetails) {
     return new CreateDraftCommand(
         kind, null, null, "University update", "Summary", "[]", null, externalUrl, eventDetails);
+  }
+
+  @Test
+  void queueScopesLatestVersionBeforePaging() {
+    var params = Map.of("filter.workflowStatus", "DRAFT", "sort", "title");
+    var page = PageRequest.of(1, 25);
+    when(registers.read(
+            eq(CommunicationItem.class),
+            any(),
+            eq(Map.of("query", "%notice%")),
+            any(),
+            any(),
+            eq(params),
+            eq(page)))
+        .thenReturn(Page.empty(page));
+    var result = service.editorialQueue(" Notice ", null, 1, 25, params);
+    assertEquals(1, result.page());
+    assertEquals(0, result.items().size());
   }
 }

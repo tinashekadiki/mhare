@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentConversionRequest;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentEntryOptionPreference;
@@ -166,6 +167,24 @@ public class StudentConversionService {
     StudentConversionRequest conversion = conversion(conversionRequestId);
     if (conversion.recordPortalProvisioning(successful, failureReason))
       completeWhenReady(conversion);
+  }
+
+  public record EnrolmentPage(
+      List<StudentConversionRequestRepository.EnrolmentOption> items, long totalElements) {}
+
+  @Transactional(readOnly = true)
+  public EnrolmentPage studentEnrolments(
+      String search, List<UUID> ids, boolean activeStudent, int page, int size) {
+    if (ids != null && ids.size() > 100)
+      throw new IllegalArgumentException("Select at most 100 enrolments.");
+    var matches =
+        conversionRepository.enrolments(
+            RegisterQuery.pattern(search.trim(), false),
+            activeStudent,
+            ids != null,
+            ids == null ? List.of() : ids,
+            RegisterQuery.page(page, size));
+    return new EnrolmentPage(matches.getContent(), matches.getTotalElements());
   }
 
   @Transactional(readOnly = true)

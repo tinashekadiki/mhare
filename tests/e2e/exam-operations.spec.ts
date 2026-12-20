@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 import { expect, request as playwrightRequest, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -285,8 +286,16 @@ test("presents separate governed setup, timetable, and invigilation workspaces",
     ],
   };
   await page.route("**/api/exams/setup", (route) => route.fulfill({ json: setup }));
-  await page.route("**/api/academic/overview", (route) => route.fulfill({ json: academic }));
-  await page.route("**/api/timetabling/runs", (route) => route.fulfill({ json: [run] }));
+  await page.route(academicPageRoute, (route) => fulfillAcademicPage(route, { json: academic }));
+  await page.route("**/api/timetabling/runs/register?**", (route) =>
+    route.fulfill({ json: { items: [{ ...run, entries: [] }], totalElements: 1 } }),
+  );
+  await page.route("**/api/timetabling/runs/summary**", (route) =>
+    route.fulfill({ json: { [run.status]: 1 } }),
+  );
+  await page.route("**/api/timetabling/runs/*/entries?**", (route) =>
+    route.fulfill({ json: { items: run.entries, totalElements: run.entries.length } }),
+  );
   await page.route("**/api/exams/invigilation", (route) => route.fulfill({ json: invigilation }));
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -301,6 +310,7 @@ test("presents separate governed setup, timetable, and invigilation workspaces",
   await page.goto("/operations/exam-timetables");
   await expect(page.getByText("Candidate-safe timetable governance")).toBeVisible();
   await expect(page.getByText("548", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "View entries" }).click();
   await expect(page.getByText("GREAT-HALL · 320", { exact: true })).toBeVisible();
   await page.goto("/operations/exam-invigilation");
   await expect(page.getByText("Published roster to reconciled room evidence")).toBeVisible();

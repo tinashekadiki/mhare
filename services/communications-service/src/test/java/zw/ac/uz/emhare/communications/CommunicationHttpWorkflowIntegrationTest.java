@@ -310,8 +310,8 @@ class CommunicationHttpWorkflowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                             """
-                            {"code":"INTEGRATION","name":"Integration","description":"Test category","displayOrder":90,"active":true,"expectedVersion":0}
-                            """))
+{"code":"INTEGRATION","name":"Integration","description":"Test category","displayOrder":90,"active":true,"expectedVersion":0}
+"""))
                 .andExpect(status().isOk())
                 .andReturn());
     mockMvc
@@ -323,8 +323,8 @@ class CommunicationHttpWorkflowIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"code":"INTEGRATION","name":"Integration notices","description":"Updated","displayOrder":91,"active":true,"expectedVersion":%d}
-                    """
+{"code":"INTEGRATION","name":"Integration notices","description":"Updated","displayOrder":91,"active":true,"expectedVersion":%d}
+"""
                         .formatted(category.path("expectedVersion").asLong())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("Integration notices"));
@@ -351,6 +351,10 @@ class CommunicationHttpWorkflowIntegrationTest {
             get("/api/communications/editorial/items")
                 .queryParam("query", "integration")
                 .queryParam("kind", "NOTICE")
+                .queryParam("search", "integration")
+                .queryParam("filter.workflowStatus", "reject")
+                .queryParam("sort", "publicationStatus")
+                .queryParam("direction", "desc")
                 .with(author()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalItems").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
@@ -408,8 +412,8 @@ class CommunicationHttpWorkflowIntegrationTest {
   void generatesUniquePublicSlugsFromDraftTitles() throws Exception {
     String draftWithoutSlug =
         """
-        {"kind":"NEWS","title":"Café research showcase","summary":"Public research news.","structuredContent":[{"type":"PARAGRAPH","text":"Research information."}]}
-        """;
+{"kind":"NEWS","title":"Café research showcase","summary":"Public research news.","structuredContent":[{"type":"PARAGRAPH","text":"Research information."}]}
+""";
 
     mockMvc
         .perform(
@@ -484,15 +488,15 @@ class CommunicationHttpWorkflowIntegrationTest {
 
   private String eventDraft(String slug) {
     return """
-        {"kind":"EVENT","slug":"%s","title":"University Open Day","summary":"Meet the university community.","structuredContent":[{"type":"PARAGRAPH","text":"Applicants and families are welcome."}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null}}
-        """
+{"kind":"EVENT","slug":"%s","title":"University Open Day","summary":"Meet the university community.","structuredContent":[{"type":"PARAGRAPH","text":"Applicants and families are welcome."}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null}}
+"""
         .formatted(slug, eventStart, eventEnd);
   }
 
   private String editEvent(long expectedVersion) {
     return """
-        {"title":"University Open Day 2026","summary":"Meet academic teams and student services.","structuredContent":[{"type":"HEADING","text":"Plan your visit","level":2},{"type":"CALLOUT","text":"Admission is free.","tone":"INFO"}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null},"expectedVersion":%d}
-        """
+{"title":"University Open Day 2026","summary":"Meet academic teams and student services.","structuredContent":[{"type":"HEADING","text":"Plan your visit","level":2},{"type":"CALLOUT","text":"Admission is free.","tone":"INFO"}],"event":{"startsAt":"%s","endsAt":"%s","timezone":"Africa/Harare","attendanceMode":"IN_PERSON","venueName":"Great Hall","address":"630 Churchill Avenue","onlineUrl":null},"expectedVersion":%d}
+"""
         .formatted(eventStart, eventEnd, expectedVersion);
   }
 
@@ -500,15 +504,15 @@ class CommunicationHttpWorkflowIntegrationTest {
     String external =
         externalUrl == null ? "null" : objectMapper.valueToTree(externalUrl).toString();
     return """
-        {"kind":"%s","slug":"%s","title":"Integration notice","summary":"A governed public notice.","structuredContent":[{"type":"PARAGRAPH","text":"Public information."}],"externalUrl":%s}
-        """
+{"kind":"%s","slug":"%s","title":"Integration notice","summary":"A governed public notice.","structuredContent":[{"type":"PARAGRAPH","text":"Public information."}],"externalUrl":%s}
+"""
         .formatted(kind, slug, external);
   }
 
   private String scheduleNow() {
     return """
-        {"publishFrom":"%s","publishUntil":"%s","pinned":true,"featured":false,"displayOrder":1}
-        """
+    {"publishFrom":"%s","publishUntil":"%s","pinned":true,"featured":false,"displayOrder":1}
+    """
         .formatted(Instant.now().minusSeconds(60), Instant.now().plusSeconds(86_400));
   }
 

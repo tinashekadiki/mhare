@@ -453,22 +453,23 @@ function selectPeriod(period: EmhareAcademicPeriod) {
             :label="resolvedEnvironment.name"
           />
 
-          <UDropdownMenu v-if="showAcademicPeriodSwitcher" :items="periodItems">
-            <UButton
-              data-testid="academic-period-switcher"
-              icon="i-lucide-calendar-clock"
-              :label="
-                academicPeriodsLoading
-                  ? 'Loading periods'
-                  : (selectedPeriod?.label ?? 'Academic period')
-              "
-              :loading="academicPeriodsLoading"
-              color="neutral"
-              variant="ghost"
-              aria-label="Academic period switcher"
-              :ui="{ label: 'hidden sm:inline' }"
-            />
-          </UDropdownMenu>
+          <slot v-if="showAcademicPeriodSwitcher" name="period-switcher"
+            ><UDropdownMenu :items="periodItems">
+              <UButton
+                data-testid="academic-period-switcher"
+                icon="i-lucide-calendar-clock"
+                :label="
+                  academicPeriodsLoading
+                    ? 'Loading periods'
+                    : (selectedPeriod?.label ?? 'Academic period')
+                "
+                :loading="academicPeriodsLoading"
+                color="neutral"
+                variant="ghost"
+                aria-label="Academic period switcher"
+                :ui="{ label: 'hidden sm:inline' }"
+              /> </UDropdownMenu
+          ></slot>
 
           <UButton
             icon="i-lucide-search"

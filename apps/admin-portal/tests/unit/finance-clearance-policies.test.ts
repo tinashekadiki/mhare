@@ -1,3 +1,4 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -60,7 +61,8 @@ beforeEach(() => {
   request.mockImplementation(async (url: string, options?: { method?: string }) => {
     if (options?.method === "POST") return {};
     if (url === "/api/finance/registration-clearance-policies") return [];
-    if (url === "/api/academic/overview") return { academicPeriods: [] };
+    if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+      return lookupPage(url, { academicPeriods: [] });
     throw new Error(`Unexpected URL: ${url}`);
   });
 });
@@ -101,10 +103,10 @@ describe("Finance registration clearance policies", () => {
             validUntil: null,
           },
         ];
-      if (url === "/api/academic/overview")
-        return {
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, {
           academicPeriods: [{ id: "period-1", code: "2027-S1", name: "Semester 1" }],
-        };
+        });
       throw new Error(`Unexpected URL: ${url}`);
     });
 
@@ -150,7 +152,8 @@ describe("Finance registration clearance policies", () => {
             validUntil: null,
           },
         ];
-      if (url === "/api/academic/overview") return { academicPeriods: [] };
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, { academicPeriods: [] });
       throw new Error(`Unexpected URL: ${url}`);
     });
 
@@ -185,7 +188,7 @@ describe("Finance registration clearance policies", () => {
     vm.form.maximumOutstandingBaseAmount = -1;
     await vm.createPolicy();
 
-    expect(request).not.toHaveBeenCalled();
+    expect(request.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
   });
 
   it("creates a USD threshold policy as a draft", async () => {
@@ -311,11 +314,10 @@ describe("Finance registration clearance policies", () => {
   it("formats policy helper values and closes the drawer from the UI", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
-    vm.academic = {
+    vm.academicSetup.overview.value = {
       academicPeriods: [{ id: "period-1", code: "2027-S1", name: "Semester 1" }],
     };
 
-    expect(vm.periodItems).toHaveLength(2);
     expect(vm.periodLabel(null)).toBe("Institution default");
     expect(vm.periodLabel("period-1")).toBe("2027-S1 · Semester 1");
     expect(vm.periodLabel("missing")).toBe("missing");

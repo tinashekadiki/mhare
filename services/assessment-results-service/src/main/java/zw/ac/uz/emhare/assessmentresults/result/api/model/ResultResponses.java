@@ -1,15 +1,15 @@
 package zw.ac.uz.emhare.assessmentresults.result.api.model;
 
+import zw.ac.uz.emhare.assessmentresults.result.*;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.GradingScheme;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.ModuleResult;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.PublishedResultAmendment;
 import zw.ac.uz.emhare.assessmentresults.result.domain.model.ResultBatch;
 
-import zw.ac.uz.emhare.assessmentresults.result.*;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** @author Tinashe K */
@@ -109,6 +109,11 @@ public final class ResultResponses {
             String remark,
             Instant approvedAt) {
     }
+
+    public record PublishedResultAmendmentPage(
+            List<PublishedResultAmendmentSummary> content,
+            long totalElements,
+            Map<String, Long> counts) {}
 
     public record PublishedResultAmendmentSummary(
             UUID id,

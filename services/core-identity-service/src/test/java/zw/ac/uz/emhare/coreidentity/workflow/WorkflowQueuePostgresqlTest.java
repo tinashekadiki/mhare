@@ -100,6 +100,12 @@ class WorkflowQueuePostgresqlTest {
     task(workflow, role, UUID.randomUUID(), NOW.minusSeconds(60));
     entityManager.flush();
     assertThat(new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase).referenced(unit)).isTrue();
+    assertThat(tasks.countByTaskStatus())
+        .singleElement()
+        .satisfies(group -> {
+          assertThat(group.getStatus()).isEqualTo(WorkflowTaskStatus.OPEN);
+          assertThat(group.getTaskCount()).isEqualTo(4L);
+        });
     assertThat(tasks.findAccessibleQueue(user.getId(), List.of(WorkflowTaskStatus.OPEN), NOW))
         .containsExactly(earlier, later, undated);
   }

@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.studentrecords.reporting.registration;
 
 import java.time.Clock;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest.OutputFormat;
@@ -41,8 +43,14 @@ public class RegistrationReportingService {
   }
 
   @Transactional(readOnly = true)
-  public ReportPage report(RegistrationReportType type, ReportScope scope, int page, int size) {
-    return reports.query(type, scope, page, Math.min(size, 200));
+  public ReportPage report(
+      RegistrationReportType type,
+      ReportScope scope,
+      int page,
+      int size,
+      Map<String, String> parameters) {
+    RegisterQuery.page(page, size);
+    return reports.query(type, scope, page, size, parameters);
   }
 
   @Transactional(readOnly = true)
@@ -58,7 +66,8 @@ public class RegistrationReportingService {
     ReportPage snapshot = reports.query(type, scope, 0, MAXIMUM_EXPORT_ROWS);
     if (snapshot.totalElements() > MAXIMUM_EXPORT_ROWS) {
       throw new IllegalStateException(
-          "Export exceeds 10,000 rows. Narrow the academic period, programme, unit, or Module scope.");
+          "Export exceeds 10,000 rows. Narrow the academic period, programme, unit, or Module"
+              + " scope.");
     }
     RegistrationReportRequest request =
         requests.saveAndFlush(

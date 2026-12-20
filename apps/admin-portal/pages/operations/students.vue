@@ -86,7 +86,7 @@ async function loadWorkspace() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [studentPage, pendingPage, cards] = await Promise.all([
+    const [studentPage, pendingPage] = await Promise.all([
       canRead.value
         ? api.request<PageSummary<StudentProfileSummary>>(
             `/api/student-records/students?page=0&size=25`,
@@ -97,13 +97,9 @@ async function loadWorkspace() {
             "/api/student-records/students/lifecycle-requests/pending?page=0&size=25",
           )
         : Promise.resolve(emptyPage<StudentLifecycleRequestSummary>()),
-      canManageIdentityCards.value
-        ? api.request<StudentIdentityCardSummary[]>("/api/student-records/identity-cards")
-        : Promise.resolve([]),
     ]);
     students.value = studentPage;
     pendingRequests.value = pendingPage;
-    identityCards.value = cards;
   } catch (error) {
     loadError.value = api.errorMessage(error, "The student register could not be loaded.");
   } finally {
@@ -219,17 +215,32 @@ async function recordSelectedIdentityCardReprint() {
   }
 }
 
+let selectionSequence = 0;
 async function selectStudent(student: StudentProfileSummary) {
+  const sequence = ++selectionSequence;
   selectedStudent.value = student;
+  identityCards.value = [];
+  studentRequests.value = emptyPage();
   loadingStudent.value = true;
   try {
-    studentRequests.value = await api.request<PageSummary<StudentLifecycleRequestSummary>>(
-      `/api/student-records/students/${student.id}/lifecycle-requests?page=0&size=25`,
-    );
+    const [history, cards] = await Promise.all([
+      api.request<PageSummary<StudentLifecycleRequestSummary>>(
+        `/api/student-records/students/${student.id}/lifecycle-requests?page=0&size=25`,
+      ),
+      canManageIdentityCards.value
+        ? api.request<StudentIdentityCardSummary[]>(
+            `/api/student-records/identity-cards/students/${student.id}/latest`,
+          )
+        : Promise.resolve([]),
+    ]);
+    if (sequence !== selectionSequence) return;
+    studentRequests.value = history;
+    identityCards.value = cards;
   } catch (error) {
-    await showError("Student history could not be loaded", api.errorMessage(error));
+    if (sequence === selectionSequence)
+      await showError("Student history could not be loaded", api.errorMessage(error));
   } finally {
-    loadingStudent.value = false;
+    if (sequence === selectionSequence) loadingStudent.value = false;
   }
 }
 
@@ -325,12 +336,12 @@ async function decideRequest(
   }
 }
 
-async function loadStudentPage(page: number, size: number) {
-  return (
-    await api.request<PageSummary<StudentProfileSummary>>(
-      `/api/student-records/students?page=${page}&size=${size}`,
-    )
-  ).content;
+async function loadStudentPage(page: number, size: number, parameters: Record<string, string>) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), ...parameters });
+  const result = await api.request<PageSummary<StudentProfileSummary>>(
+    `/api/student-records/students?${params}`,
+  );
+  return { items: result.content, totalElements: result.totalElements };
 }
 
 function formatRequestTarget(request: StudentLifecycleRequestSummary) {
@@ -490,10 +501,6 @@ function emptyPage<T>(): PageSummary<T> {
                 :total-records="students.totalElements"
                 :load-page="loadStudentPage"
                 :loading="loading"
-                :query-fields="{
-                  firstName: ['firstName', 'middleNames', 'lastName', 'studentNumber'],
-                  primaryEmail: ['primaryEmail', 'primaryPhone'],
-                }"
                 ><template #firstName-cell="{ row: { original: student } }">
                   <p class="font-medium text-highlighted">
                     <EmhareCompactRecordLink kind="students" :record-id="student.id">

@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -59,8 +60,8 @@ test("reviews a paginated Module file across departments and skips only existing
     existingCode: true,
     message: "Module code already exists.",
   };
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [{ id: "dept", status: "ACTIVE", leafAllowed: true }],
         academicUnits: ["BIO", "PHY"].map((code) => ({

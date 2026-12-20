@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -46,8 +47,8 @@ test("an existing Academic Structure tab shows a curriculum as soon as it is app
       },
     }),
   );
-  await context.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await context.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [{ id: "DEPT", code: "DEPT", name: "Department", levelOrder: 1 }],
         academicUnits: [
@@ -75,11 +76,11 @@ test("an existing Academic Structure tab shows a curriculum as soon as it is app
       },
     }),
   );
-  await context.route(`**/api/academic/programmes/${programmeId}/versions`, (route) =>
-    route.fulfill({ json: [version] }),
+  await context.route("**/api/academic/{registers,lookups}/programmeVersions?*", (route) =>
+    fulfillAcademicPage(route, { json: [version] }),
   );
-  await context.route(`**/api/academic/programme-versions/${versionId}/curriculum`, (route) =>
-    route.fulfill({
+  await context.route("**/api/academic/{registers,lookups}/curriculumModules?*", (route) =>
+    fulfillAcademicPage(route, {
       json: [
         {
           id: "test-placement",

@@ -426,3 +426,20 @@ export type RegistrationReportRequestSummary = {
   failureReason: string | null;
   version: number;
 };
+
+// Student Records returns only the fields needed by the campus-service forms.
+export type ServiceRegistrationOption = Pick<
+  RegistrationSummary,
+  | "id"
+  | "studentId"
+  | "studentNumber"
+  | "studentName"
+  | "programmeId"
+  | "programmeCode"
+  | "programmeName"
+  | "academicPeriodId"
+  | "academicPeriodCode"
+  | "academicPeriodStartsOn"
+  | "academicPeriodEndsOn"
+  | "programmePeriodNumber"
+>;

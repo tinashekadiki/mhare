@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
-import type { RegistrationSummary } from "@emhare/portal-shell/types/student-records";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import type { ServiceRegistrationOption } from "@emhare/portal-shell/types/student-records";
 import type { AccommodationOperationsRegister } from "@emhare/portal-shell/types/accommodation";
 import type {
   DiningOperationsRegister,
@@ -51,7 +53,10 @@ const setup = ref<DiningSetupRegister>({
   hallAssignmentRules: [],
   attendantAssignments: [],
 });
-const registrations = ref<RegistrationSummary[]>([]);
+const registrations = ref<ServiceRegistrationOption[]>([]);
+const registrationScope = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+}));
 const accommodationOperations = ref<AccommodationOperationsRegister>({
   rates: [],
   applications: [],
@@ -201,11 +206,19 @@ const datasets = computed(() => [
     badge: register.value.workflowEvents.length,
   },
 ]);
-const confirmedRegistrations = computed(() =>
-  registrations.value.filter((item) => item.status === "CONFIRMED"),
-);
+const selectedRegistrationId = ref("");
+function selectRegistration(row?: ServiceRegistrationOption) {
+  if (!row) return;
+  registrations.value = [row];
+  const value = row.studentId + ":" + row.academicPeriodId;
+  if (drawerMode.value === "assignment") {
+    assignmentForm.accommodationAllocationId = "";
+    assignmentForm.studentId = value;
+  } else if (drawerMode.value === "dietary") dietaryForm.studentId = value;
+  else if (drawerMode.value === "attendance") attendanceForm.studentId = value;
+}
 const studentItems = computed(() =>
-  confirmedRegistrations.value.map((item) => ({
+  registrations.value.map((item) => ({
     label: `${item.studentNumber} · ${item.studentName} · ${item.academicPeriodCode}`,
     value: `${item.studentId}:${item.academicPeriodId}`,
     registration: item,
@@ -241,7 +254,15 @@ const openSessionItems = computed(() =>
 );
 const accommodationAllocationItems = computed(() =>
   accommodationOperations.value.allocations
-    .filter((item) => ["ALLOCATED", "CHECKED_IN"].includes(item.status))
+    .filter(
+      (item) =>
+        ["ALLOCATED", "CHECKED_IN"].includes(item.status) &&
+        accommodationOperations.value.applications.some(
+          (application) =>
+            application.id === item.applicationId &&
+            application.studentId === businessStudentId(assignmentForm.studentId),
+        ),
+    )
     .map((item) => ({
       label: `${item.allocationNumber} · ${item.studentNumber} · ${item.residenceHallCode}/${item.roomCode}`,
       value: item.id,
@@ -306,7 +327,12 @@ async function load() {
     await Promise.allSettled([
       api.request<DiningOperationsRegister>("/api/dining/operations"),
       api.request<DiningSetupRegister>("/api/dining/setup"),
-      api.request<RegistrationSummary[]>("/api/student-records/registrations"),
+      requestRegisterPage<ServiceRegistrationOption>(
+        api,
+        "serviceRegistrations",
+        { ...registrationScope.value, size: 1 },
+        true,
+      ),
       api.request<AccommodationOperationsRegister>("/api/accommodation/operations"),
     ]);
 
@@ -373,9 +399,7 @@ async function load() {
   }
 
   if (registrationsResult.status === "fulfilled")
-    registrations.value = registrationsResult.value.filter((registration) =>
-      academicPeriodContext.matchesAcademicPeriod(registration),
-    );
+    registrations.value = registrationsResult.value.items;
   else {
     registrations.value = [];
     dependencyWarnings.value.push(
@@ -384,17 +408,7 @@ async function load() {
   }
 
   if (accommodationResult.status === "fulfilled") {
-    const visibleApplications = accommodationResult.value.applications.filter((application) =>
-      registrations.value.some((registration) => registration.studentId === application.studentId),
-    );
-    const visibleApplicationIds = new Set(visibleApplications.map((application) => application.id));
-    accommodationOperations.value = {
-      ...accommodationResult.value,
-      applications: visibleApplications,
-      allocations: accommodationResult.value.allocations.filter((allocation) =>
-        visibleApplicationIds.has(allocation.applicationId),
-      ),
-    };
+    accommodationOperations.value = accommodationResult.value;
   } else {
     accommodationOperations.value = {
       rates: [],
@@ -450,6 +464,7 @@ function openCreate(mode: Exclude<DrawerMode, "reconcile">) {
   drawerMode.value = mode;
   lastAttendanceResult.value = null;
   const firstStudent = studentItems.value[0];
+  selectedRegistrationId.value = firstStudent?.registration.id ?? "";
   if (mode === "assignment") {
     const registration = firstStudent?.registration;
     Object.assign(assignmentForm, {
@@ -1128,12 +1143,13 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         description="A second authorised operator must activate the prepared assignment."
         class="sm:col-span-2"
       /><UFormField label="Confirmed student registration" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Confirmed student registration"
-          v-model="assignmentForm.studentId"
-          :items="studentItems"
-          value-key="value"
+          v-model="selectedRegistrationId"
+          resource="serviceRegistrations"
+          :params="registrationScope"
+          @selected="selectRegistration"
           class="w-full" /></UFormField
       ><UFormField label="Programme" required
         ><UInput v-model="assignmentForm.programmeCode" readonly class="w-full" /></UFormField
@@ -1175,12 +1191,13 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
     </div>
     <div v-else-if="drawerMode === 'dietary'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Confirmed student registration" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Confirmed student registration"
-          v-model="dietaryForm.studentId"
-          :items="studentItems"
-          value-key="value"
+          v-model="selectedRegistrationId"
+          resource="serviceRegistrations"
+          :params="registrationScope"
+          @selected="selectRegistration"
           class="w-full" /></UFormField
       ><UFormField label="Requirement code" required
         ><UInput
@@ -1281,12 +1298,13 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             value-key="value"
             class="w-full" /></UFormField
         ><UFormField label="Confirmed student registration" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Confirmed student registration"
-            v-model="attendanceForm.studentId"
-            :items="studentItems"
-            value-key="value"
+            v-model="selectedRegistrationId"
+            resource="serviceRegistrations"
+            :params="registrationScope"
+            @selected="selectRegistration"
             class="w-full" /></UFormField
         ><UFormField label="Capture channel" required
           ><USelect

@@ -24,6 +24,7 @@ import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
+import zw.ac.uz.emhare.studentrecords.identitycard.api.controller.StudentIdentityCardController;
 import zw.ac.uz.emhare.studentrecords.identitycard.domain.model.StudentIdentityCard;
 import zw.ac.uz.emhare.studentrecords.identitycard.domain.model.StudentIdentityCardEvent;
 import zw.ac.uz.emhare.studentrecords.identitycard.domain.model.StudentIdentityCardStatus;
@@ -47,6 +48,17 @@ class StudentIdentityCardServiceTest {
   private StudentIdentityCardService service;
   private StudentProfile student;
   private StudentProgrammeEnrolment enrolment;
+
+  @Test
+  void onlyLooksUpLatestCardForSelectedStudent() {
+    UUID id = student.getId();
+    when(cards.findTopByStudentIdAndDeletedAtIsNullOrderByCardVersionDesc(id))
+        .thenReturn(java.util.Optional.empty());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        new StudentIdentityCardController(service, null, null).latest(id).isEmpty());
+    org.mockito.Mockito.verify(cards)
+        .findTopByStudentIdAndDeletedAtIsNullOrderByCardVersionDesc(id);
+  }
 
   @BeforeEach
   void setUp() {

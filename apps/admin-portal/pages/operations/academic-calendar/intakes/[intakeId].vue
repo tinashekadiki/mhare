@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import type {
   AcademicYearSummary,
   IntakeSummary,
-  ProgrammeSummary,
+  IntakeProgrammeLevelSummary,
+  IntakeProgrammeSummary,
 } from "@emhare/portal-shell/types/academic";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
 import type {
@@ -12,12 +15,6 @@ import type {
 } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
-
-type RouteProgrammeMapping = {
-  programmeId: string;
-  programmeCode: string;
-  programmeName: string;
-};
 
 type RouteSectionConfiguration = {
   code: string;
@@ -42,7 +39,7 @@ type ApplicationRouteConfiguration = {
   active: boolean;
   readyForActivation: boolean;
   readinessBlockers: string[];
-  programmes: RouteProgrammeMapping[];
+
   sections: RouteSectionConfiguration[];
   documents: RouteDocumentConfiguration[];
   feePolicyStatus: "UNCONFIGURED" | "FEE_STRUCTURE" | "FEE_FREE";
@@ -52,6 +49,9 @@ type ApplicationRouteConfiguration = {
 type IntakeRouteSetup = {
   applicationType: AdmissionsApplicationTypeSummary;
   configuration: ApplicationRouteConfiguration;
+  total: number;
+  allCoveredByActive: boolean;
+  programmes: Array<{ id: string; code: string; name: string }>;
 };
 
 type ProgrammeQuotaSetup = {
@@ -69,7 +69,7 @@ const route = useRoute();
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
-const academicSetup = useAcademicSetup();
+
 const auth = useEmhareAuth();
 const canEditCapacity = computed(() => auth.hasPermission("ADMISSIONS_SETUP_MANAGE"));
 const saving = ref(false);
@@ -80,8 +80,23 @@ const openingConfigurationLoading = ref(false);
 const openingConfigurationError = ref("");
 const applicationFeeStructures = ref<ApplicationFeeStructureOption[]>([]);
 const intakeRouteSetups = ref<IntakeRouteSetup[]>([]);
-const programmeQuotaSetups = ref<ProgrammeQuotaSetup[]>([]);
-const savedGeneralQuotas = ref<ProgrammeQuotaSetup[]>([]);
+type EditableQuota = ProgrammeQuotaSetup & {
+  programmeLevelId: string;
+  initialCapacity: number;
+  initialReserved: number;
+};
+const programmeQuotaSetups = ref<EditableQuota[]>([]);
+const quotaChanges = ref(new Map<string, EditableQuota>());
+const quotaPage = ref(0);
+const quotaPageSize = 25;
+const quotaTotal = ref(0);
+const quotaSearch = ref("");
+const quotaError = ref("");
+const loadingQuotas = ref(false);
+const coverageTotal = ref(0);
+const initialCapacity = ref(0);
+const unassignedCode = ref<string | null>(null);
+
 const openingChangeReason = ref("");
 const intakeForm = reactive({
   id: null as string | null,
@@ -106,46 +121,38 @@ const routeIntakeId = computed(() => {
   return Array.isArray(value) ? (value[0] ?? "new") : (value ?? "new");
 });
 const isNewIntake = computed(() => routeIntakeId.value === "new");
-const overview = computed(() => academicSetup.overview.value);
-const academicYears = computed(() => overview.value?.academicYears ?? []);
-const programmeLevels = computed(() => overview.value?.programmeLevels ?? []);
-const programmes = computed(() => overview.value?.programmes ?? []);
-const yearItems = computed(() =>
-  academicYears.value
-    .filter((year) => year.status !== "ARCHIVED")
-    .map((year) => ({ label: year.name, value: year.id })),
-);
-const programmeLevelItems = computed(() =>
-  programmeLevels.value
-    .filter((level) => level.status === "ACTIVE" || intakeForm.programmeLevelIds.includes(level.id))
-    .map((level) => ({ label: `${level.code} · ${level.name}`, value: level.id })),
-);
-const specificProgrammeItems = computed(() =>
-  programmes.value
-    .filter((programme) => intakeForm.programmeLevelIds.includes(programme.programmeLevelId))
-    .filter(
-      (programme) =>
-        programme.status === "ACTIVE" || intakeForm.programmeIds.includes(programme.id),
-    )
-    .map((programme) => ({ label: `${programme.code} · ${programme.name}`, value: programme.id })),
-);
-const selectedAcademicYear = computed<AcademicYearSummary | null>(
-  () => academicYears.value.find((year) => year.id === intakeForm.academicYearId) ?? null,
-);
-const selectedProgrammeLevels = computed(() =>
-  programmeLevels.value.filter((level) => intakeForm.programmeLevelIds.includes(level.id)),
-);
-const selectedProgrammes = computed(() =>
-  programmes.value.filter((programme) => intakeForm.programmeIds.includes(programme.id)),
-);
-const programmesCoveredByIntake = computed<ProgrammeSummary[]>(() => {
-  if (selectedProgrammes.value.length) return selectedProgrammes.value;
-  return programmes.value.filter(
-    (programme) =>
-      programme.status === "ACTIVE" &&
-      intakeForm.programmeLevelIds.includes(programme.programmeLevelId),
+const selectedAcademicYear = ref<AcademicYearSummary | null>(null);
+const selectedProgrammeLevels = ref<IntakeProgrammeLevelSummary[]>([]);
+type SelectedProgramme = Pick<IntakeProgrammeSummary, "id" | "code" | "name" | "programmeLevelId">;
+const selectedProgrammes = ref<SelectedProgramme[]>([]);
+const choices = (rows: IntakeProgrammeLevelSummary[]) =>
+  rows.map((row) => ({ label: row.code + " · " + row.name, value: row.id }));
+function updateLevels(records: IntakeProgrammeLevelSummary[]) {
+  selectedProgrammeLevels.value = mergeSelected(
+    selectedProgrammeLevels.value,
+    records,
+    intakeForm.programmeLevelIds,
   );
-});
+  selectedProgrammes.value = selectedProgrammes.value.filter((record) =>
+    intakeForm.programmeLevelIds.includes(record.programmeLevelId),
+  );
+  intakeForm.programmeIds = selectedProgrammes.value.map((record) => record.id);
+}
+function mergeSelected<T extends { id: string }>(old: T[], records: T[], ids: string[]) {
+  const byId = new Map([...old, ...records].map((row) => [row.id, row]));
+  return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+}
+function updateProgrammes(records: SelectedProgramme[]) {
+  selectedProgrammes.value = mergeSelected(
+    selectedProgrammes.value,
+    records,
+    intakeForm.programmeIds,
+  );
+}
+function publishedYear(year?: AcademicYearSummary) {
+  selectedAcademicYear.value = year ?? null;
+}
+
 function publishedFee(applicationRoute: IntakeRouteSetup) {
   return applicationFeeStructures.value.find(
     (fee) =>
@@ -197,30 +204,11 @@ const routeConfigurationIssue = computed(() => {
   if (openingConfigurationLoading.value)
     return "Admissions route and fee configuration is still loading.";
   if (openingConfigurationError.value) return openingConfigurationError.value;
-  if (!programmesCoveredByIntake.value.length)
-    return "Select at least one active Programme for this intake.";
-  const unassignedProgramme = programmesCoveredByIntake.value.find(
-    (programme) =>
-      !intakeRouteSetups.value.some((applicationRoute) =>
-        routeProgrammes(applicationRoute).some(
-          (routeProgramme) => routeProgramme.id === programme.id,
-        ),
-      ),
-  );
-  if (unassignedProgramme)
-    return `${unassignedProgramme.code} has no application route. Configure its Programme mapping in Application Types before continuing.`;
+  if (!coverageTotal.value) return "Select at least one active Programme for this intake.";
+  if (unassignedCode.value)
+    return `${unassignedCode.value} has no application route. Configure its Programme mapping in Application Types before continuing.`;
   for (const applicationRoute of assignedRoutes.value) {
-    if (
-      !applicationRoute.configuration.active &&
-      routeProgrammes(applicationRoute).every((programme) =>
-        assignedRoutes.value.some(
-          (other) =>
-            other.configuration.active &&
-            routeProgrammes(other).some((covered) => covered.id === programme.id),
-        ),
-      )
-    )
-      continue;
+    if (!applicationRoute.configuration.active && applicationRoute.allCoveredByActive) continue;
     const { configuration } = applicationRoute;
     if (configuration.feePolicyStatus !== "FEE_FREE" && !publishedFee(applicationRoute)) {
       return `${configuration.code} needs an active Finance fee or an authorised fee-free decision in Application Types.`;
@@ -235,9 +223,10 @@ const routeConfigurationIssue = computed(() => {
   return "";
 });
 const quotaIssue = computed(() => {
-  if (!programmeQuotaSetups.value.length)
-    return "Add at least one Programme before configuring capacity.";
-  const invalidQuota = programmeQuotaSetups.value.find(
+  if (loadingQuotas.value) return "Loading planning capacities.";
+  if (quotaError.value) return quotaError.value;
+  if (!coverageTotal.value) return "Add at least one Programme before configuring capacity.";
+  const invalidQuota = [...quotaChanges.value.values()].find(
     (quota) =>
       !Number.isInteger(quota.capacity) ||
       quota.capacity < 0 ||
@@ -292,11 +281,12 @@ const setupSteps = computed(() => [
     complete: !openingIssue.value,
   },
 ]);
-const assignedRoutes = computed(() =>
-  intakeRouteSetups.value.filter((applicationRoute) => routeProgrammes(applicationRoute).length),
-);
+const assignedRoutes = computed(() => intakeRouteSetups.value);
 const planningCapacity = computed(() =>
-  programmeQuotaSetups.value.reduce((total, quota) => total + (quota.capacity || 0), 0),
+  [...quotaChanges.value.values()].reduce(
+    (total, quota) => total + (quota.capacity || 0) - quota.initialCapacity,
+    initialCapacity.value,
+  ),
 );
 const currentStepIssue = computed(() => {
   if (setupStep.value === 1) return detailsIssue.value;
@@ -306,59 +296,76 @@ const currentStepIssue = computed(() => {
   return openingIssue.value;
 });
 
+function selection() {
+  return {
+    programmeLevelIds: [...intakeForm.programmeLevelIds],
+    programmeIds: [...intakeForm.programmeIds],
+  };
+}
+let coverageGeneration = 0;
+let quotaGeneration = 0;
 watch(
-  () => intakeForm.programmeLevelIds.slice(),
-  (selectedProgrammeLevelIds) => {
-    intakeForm.programmeIds = intakeForm.programmeIds.filter((programmeId) => {
-      const programme = programmes.value.find((candidate) => candidate.id === programmeId);
-      return Boolean(programme && selectedProgrammeLevelIds.includes(programme.programmeLevelId));
-    });
+  () => JSON.stringify(selection()),
+  () => {
+    coverageGeneration++;
+    quotaGeneration++;
+    coverageTotal.value = 0;
+    initialCapacity.value = 0;
+    quotaPage.value = 0;
+    quotaSearch.value = "";
+    programmeQuotaSetups.value = [];
+    intakeRouteSetups.value = [];
+    for (const [id, row] of quotaChanges.value) {
+      if (
+        !intakeForm.programmeLevelIds.includes(row.programmeLevelId) ||
+        (intakeForm.programmeIds.length && !intakeForm.programmeIds.includes(id))
+      )
+        quotaChanges.value.delete(id);
+    }
   },
 );
-
-watch(programmesCoveredByIntake, (coveredProgrammes) => {
-  const existingQuotaByProgrammeId = new Map(
-    programmeQuotaSetups.value.map((quota) => [quota.programmeId, quota]),
-  );
-  programmeQuotaSetups.value = coveredProgrammes.map(
-    (programme) =>
-      existingQuotaByProgrammeId.get(programme.id) ?? {
-        id: null,
-        programmeId: programme.id,
-        programmeCode: programme.code,
-        programmeName: programme.name,
-        quotaTypeCode: "GENERAL",
-        capacity: 0,
-        reservedCapacity: 0,
-        version: 0,
-      },
-  );
+watch(setupStep, (step) => {
+  if (step === 3) void loadAdmissionsOpeningConfiguration();
+  if (step === 4) void loadQuotas(quotaPage.value);
 });
+watch(quotaSearch, (_, __, onCleanup) => {
+  if (setupStep.value !== 4) return;
+  quotaGeneration++;
+  const timer = setTimeout(() => void loadQuotas(0), 250);
+  onCleanup(() => clearTimeout(timer));
+});
+function trackQuota(quota: EditableQuota) {
+  if (quota.capacity === quota.initialCapacity && quota.reservedCapacity === quota.initialReserved)
+    quotaChanges.value.delete(quota.programmeId);
+  else quotaChanges.value.set(quota.programmeId, quota);
+}
 
 onMounted(loadWorkspace);
 
 function routeProgrammes(applicationRoute: IntakeRouteSetup) {
-  const mappedProgrammeIds = new Set(
-    applicationRoute.configuration.programmes.map((programme) => programme.programmeId),
-  );
-  return programmesCoveredByIntake.value.filter((programme) =>
-    mappedProgrammeIds.has(programme.id),
-  );
+  return applicationRoute.programmes;
 }
 
 async function loadWorkspace() {
   loadingWorkspace.value = true;
   workspaceError.value = "";
   try {
-    await academicSetup.ensureOverview();
     if (isNewIntake.value) {
+      const year = async (params: Record<string, string>) =>
+        (
+          await requestRegisterPage<AcademicYearSummary>(
+            api,
+            "academicYears",
+            { size: 1, ...params },
+            true,
+          )
+        ).items[0];
+      selectedAcademicYear.value =
+        (await year({ status: "OPEN" })) ?? (await year({ excludeStatus: "ARCHIVED" })) ?? null;
       Object.assign(intakeForm, {
         id: null,
         status: "DRAFT",
-        academicYearId:
-          academicYears.value.find((year) => year.status === "OPEN")?.id ??
-          academicYears.value[0]?.id ??
-          "",
+        academicYearId: selectedAcademicYear.value?.id ?? "",
         code: "",
         name: "",
         startsOn: "",
@@ -373,9 +380,12 @@ async function loadWorkspace() {
         expectedVersion: 0,
       });
     } else {
-      const existingIntake = (overview.value?.intakes ?? []).find(
-        (intake) => intake.id === routeIntakeId.value,
-      );
+      const existingIntake = (
+        await requestRegisterPage<IntakeSummary>(api, "intakes", {
+          size: 1,
+          id: routeIntakeId.value,
+        })
+      ).items[0];
       if (!existingIntake)
         throw new Error("The selected intake no longer exists or is unavailable.");
       if (existingIntake.status !== "DRAFT") {
@@ -383,6 +393,17 @@ async function loadWorkspace() {
           "Only draft intakes use this setup workspace. Return to the calendar to correct an open or closed intake.",
         );
       }
+      selectedAcademicYear.value =
+        (
+          await requestRegisterPage<AcademicYearSummary>(
+            api,
+            "academicYears",
+            { size: 1, id: existingIntake.academicYearId },
+            true,
+          )
+        ).items[0] ?? null;
+      selectedProgrammeLevels.value = existingIntake.programmeLevels;
+      selectedProgrammes.value = existingIntake.specificProgrammes;
       Object.assign(intakeForm, {
         id: existingIntake.id,
         status: existingIntake.status,
@@ -401,7 +422,6 @@ async function loadWorkspace() {
         expectedVersion: existingIntake.version,
       });
     }
-    await loadAdmissionsOpeningConfiguration(intakeForm.id);
   } catch (error) {
     workspaceError.value = api.errorMessage(
       error,
@@ -412,56 +432,88 @@ async function loadWorkspace() {
   }
 }
 
-async function loadAdmissionsOpeningConfiguration(intakeId: string | null) {
+async function loadAdmissionsOpeningConfiguration() {
+  const generation = ++coverageGeneration;
   openingConfigurationLoading.value = true;
   openingConfigurationError.value = "";
   try {
-    const [applicationTypes, feeStructureRegister] = await Promise.all([
-      api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
+    const [coverage, feeStructureRegister] = await Promise.all([
+      api.request<{
+        total: number;
+        unassignedCode: string | null;
+        capacity: number;
+        routes: IntakeRouteSetup[];
+      }>("/api/admissions/intakes/coverage", {
+        method: "POST",
+        body: { ...selection(), intakeId: intakeForm.id },
+      }),
       api.request<ApplicationFeeStructureOptions>("/api/admissions/application-fee-structures"),
     ]);
+    if (generation !== coverageGeneration) return;
+    coverageTotal.value = coverage.total;
+    unassignedCode.value = coverage.unassignedCode;
+    initialCapacity.value = coverage.capacity;
+    intakeRouteSetups.value = coverage.routes;
     applicationFeeStructures.value = feeStructureRegister.structures;
-    const configurations = await Promise.all(
-      applicationTypes.map((applicationType) =>
-        api.request<ApplicationRouteConfiguration>(
-          `/api/admissions/application-types/${applicationType.id}/route-configuration`,
-        ),
-      ),
-    );
-    intakeRouteSetups.value = applicationTypes.map((applicationType, index) => ({
-      applicationType,
-      configuration: configurations[index]!,
-    }));
-    if (intakeId) {
-      const quotas = await api.request<ProgrammeQuotaSetup[]>(
-        `/api/admissions/intakes/${intakeId}/programme-quotas`,
-      );
-      savedGeneralQuotas.value = quotas.filter((quota) => quota.quotaTypeCode === "GENERAL");
-      const quotaByProgrammeId = new Map(
-        savedGeneralQuotas.value.map((quota) => [quota.programmeId, quota]),
-      );
-      programmeQuotaSetups.value = programmesCoveredByIntake.value.map((programme) =>
-        quotaByProgrammeId.has(programme.id)
-          ? { ...quotaByProgrammeId.get(programme.id)! }
-          : {
-              id: null,
-              programmeId: programme.id,
-              programmeCode: programme.code,
-              programmeName: programme.name,
-              quotaTypeCode: "GENERAL",
-              capacity: 0,
-              reservedCapacity: 0,
-              version: 0,
-            },
-      );
-    }
   } catch (error) {
-    openingConfigurationError.value = api.errorMessage(
-      error,
-      "Admissions routes, application fees, and Programme quotas could not be loaded.",
-    );
+    if (generation === coverageGeneration)
+      openingConfigurationError.value = api.errorMessage(
+        error,
+        "Admissions route and fee configuration could not be loaded.",
+      );
   } finally {
-    openingConfigurationLoading.value = false;
+    if (generation === coverageGeneration) openingConfigurationLoading.value = false;
+  }
+}
+async function loadQuotas(page: number) {
+  const generation = ++quotaGeneration;
+  loadingQuotas.value = true;
+  quotaError.value = "";
+  try {
+    const programmePage = await api.request<{
+      items: IntakeProgrammeSummary[];
+      totalElements: number;
+    }>("/api/academic/lookups/intake-programmes", {
+      method: "POST",
+      body: { ...selection(), page, size: quotaPageSize, search: quotaSearch.value.trim() },
+    });
+    if (generation !== quotaGeneration) return;
+    const ids = programmePage.items.map((row) => row.id);
+    const saved =
+      intakeForm.id && ids.length
+        ? await api.request<ProgrammeQuotaSetup[]>(
+            `/api/admissions/intakes/${intakeForm.id}/programme-quotas?programmeIds=${ids.join(",")}`,
+          )
+        : [];
+    if (generation !== quotaGeneration) return;
+    const byId = new Map(
+      saved.filter((row) => row.quotaTypeCode === "GENERAL").map((row) => [row.programmeId, row]),
+    );
+    programmeQuotaSetups.value = programmePage.items.map((programme) => {
+      const prior = byId.get(programme.id);
+      return (
+        quotaChanges.value.get(programme.id) ?? {
+          id: prior?.id ?? null,
+          programmeId: programme.id,
+          programmeLevelId: programme.programmeLevelId,
+          programmeCode: programme.code,
+          programmeName: programme.name,
+          quotaTypeCode: "GENERAL",
+          capacity: prior?.capacity ?? 0,
+          reservedCapacity: prior?.reservedCapacity ?? 0,
+          initialCapacity: prior?.capacity ?? 0,
+          initialReserved: prior?.reservedCapacity ?? 0,
+          version: prior?.version ?? 0,
+        }
+      );
+    });
+    quotaPage.value = page;
+    quotaTotal.value = programmePage.totalElements;
+  } catch (error) {
+    if (generation === quotaGeneration)
+      quotaError.value = api.errorMessage(error, "Programme quotas could not be loaded.");
+  } finally {
+    if (generation === quotaGeneration) loadingQuotas.value = false;
   }
 }
 
@@ -476,16 +528,7 @@ function continueSetup() {
 
 async function configureProgrammeQuotas(intakeId: string) {
   if (!canEditCapacity.value) return;
-  const savedByProgramme = new Map(
-    savedGeneralQuotas.value.map((quota) => [quota.programmeId, quota]),
-  );
-  const changed = programmeQuotaSetups.value.filter((quota) => {
-    const saved = savedByProgramme.get(quota.programmeId);
-    return (
-      quota.capacity !== (saved?.capacity ?? 0) ||
-      quota.reservedCapacity !== (saved?.reservedCapacity ?? 0)
-    );
-  });
+  const changed = [...quotaChanges.value.values()];
   if (!changed.length) return;
   const stored = await api.request<ProgrammeQuotaSetup[]>(
     `/api/admissions/intakes/${intakeId}/programme-quotas`,
@@ -499,13 +542,23 @@ async function configureProgrammeQuotas(intakeId: string) {
           quotaTypeCode: "GENERAL",
           capacity: quota.capacity,
           reservedCapacity: quota.reservedCapacity,
-          expectedVersion: savedByProgramme.get(quota.programmeId)?.version ?? 0,
+          expectedVersion: quota.version,
         })),
         changeReason: openingChangeReason.value.trim(),
       },
     },
   );
-  savedGeneralQuotas.value = stored.filter((quota) => quota.quotaTypeCode === "GENERAL");
+  initialCapacity.value = planningCapacity.value;
+  for (const saved of stored) {
+    const edited = quotaChanges.value.get(saved.programmeId);
+    if (edited)
+      Object.assign(edited, {
+        version: saved.version,
+        initialCapacity: saved.capacity,
+        initialReserved: saved.reservedCapacity,
+      });
+  }
+  quotaChanges.value.clear();
 }
 
 async function saveIntake(openAfterSave: boolean) {
@@ -554,7 +607,7 @@ async function saveIntake(openAfterSave: boolean) {
         },
       );
     }
-    await academicSetup.loadOverview();
+
     toast.add({
       title: openAfterSave
         ? `${savedIntake.name} configured and opened`
@@ -706,7 +759,7 @@ function formatDate(value: string) {
                   <div class="flex justify-between gap-3">
                     <dt class="text-muted">Programmes</dt>
                     <dd class="font-semibold text-highlighted">
-                      {{ programmesCoveredByIntake.length }}
+                      {{ coverageTotal }}
                     </dd>
                   </div>
                   <div class="flex justify-between gap-3">
@@ -759,13 +812,13 @@ function formatDate(value: string) {
                     required
                     class="md:col-span-2"
                   >
-                    <USelectMenu
-                      role="combobox"
-                      aria-label="Academic year"
+                    <EmhareRemoteSelect
                       v-model="intakeForm.academicYearId"
-                      :items="yearItems"
-                      value-key="value"
+                      resource="academicYears"
+                      :params="{ excludeStatus: 'ARCHIVED' }"
+                      aria-label="Academic year"
                       class="w-full"
+                      @selected="publishedYear"
                     />
                   </UFormField>
                   <UFormField
@@ -872,15 +925,16 @@ function formatDate(value: string) {
                       required
                       class="mt-4"
                     >
-                      <USelectMenu
+                      <EmhareRemoteSelect
                         v-model="intakeForm.programmeLevelIds"
-                        :items="programmeLevelItems"
-                        value-key="value"
-                        label-key="label"
+                        resource="programmeLevels"
+                        :params="{ status: 'ACTIVE' }"
+                        :items="choices(selectedProgrammeLevels)"
                         multiple
                         aria-label="Programme Levels"
                         placeholder="Search and select Programme Levels"
                         class="w-full"
+                        @selected="updateLevels"
                       />
                     </UFormField>
                   </section>
@@ -895,9 +949,13 @@ function formatDate(value: string) {
                     >
                       <EmhareProgrammePicker
                         v-model="intakeForm.programmeIds"
-                        :items="specificProgrammeItems"
+                        :params="{
+                          status: 'ACTIVE',
+                          programmeLevelIds: intakeForm.programmeLevelIds.join(','),
+                        }"
                         label="Specific Programmes"
                         :disabled="!intakeForm.programmeLevelIds.length"
+                        @selected="updateProgrammes"
                       />
                     </UFormField>
                   </section>
@@ -947,7 +1005,12 @@ function formatDate(value: string) {
                     title="Admissions configuration unavailable"
                     :description="openingConfigurationError"
                   />
-                  <template v-else>
+                  <UButton
+                    v-if="openingConfigurationError"
+                    label="Retry coverage"
+                    @click="loadAdmissionsOpeningConfiguration"
+                  />
+                  <template v-else-if="!openingConfigurationLoading">
                     <UAlert
                       color="primary"
                       variant="soft"
@@ -981,7 +1044,7 @@ function formatDate(value: string) {
                             </h3>
                           </div>
                           <UBadge
-                            :label="`${routeProgrammes(applicationRoute).length} Programme${routeProgrammes(applicationRoute).length === 1 ? '' : 's'}`"
+                            :label="`${applicationRoute.total} Programme${applicationRoute.total === 1 ? '' : 's'}`"
                             color="primary"
                             variant="soft"
                           />
@@ -997,6 +1060,9 @@ function formatDate(value: string) {
                                   Programmes covered in this intake
                                 </p>
                                 <p class="mt-1 text-xs text-muted">Managed in Application Types</p>
+                                <p v-if="applicationRoute.total > 25" class="text-xs text-muted">
+                                  Showing 25 of {{ applicationRoute.total }} programmes
+                                </p>
                               </div>
                               <UButton
                                 label="Open Application Types"
@@ -1095,7 +1161,16 @@ function formatDate(value: string) {
                     title="Planning and reassignment capacity"
                     description="Enter capacity for programmes that can receive automatic reassignments. Leave zero for programmes that should only process original applications."
                   />
-                  <section class="overflow-hidden rounded-xl border border-muted bg-default">
+                  <UInput
+                    v-model="quotaSearch"
+                    type="search"
+                    placeholder="Search eligible programmes"
+                    aria-label="Search eligible programmes"
+                  />
+                  <UButton v-if="quotaError" label="Retry quotas" @click="loadQuotas(quotaPage)" />
+                  <p v-else-if="loadingQuotas" role="status">Loading planning capacities…</p>
+                  <p v-else-if="!quotaTotal">No eligible programmes match this search.</p>
+                  <section v-else class="overflow-hidden rounded-xl border border-muted bg-default">
                     <div
                       class="hidden grid-cols-[minmax(0,1fr)_12rem_12rem] gap-5 border-b border-muted bg-elevated px-6 py-3 text-xs font-bold uppercase tracking-wider text-muted lg:grid"
                     >
@@ -1116,6 +1191,7 @@ function formatDate(value: string) {
                       <UFormField label="Total capacity" class="lg:[&>label]:sr-only">
                         <UInput
                           v-model.number="quota.capacity"
+                          @update:model-value="trackQuota(quota)"
                           :disabled="!canEditCapacity"
                           type="number"
                           min="0"
@@ -1130,6 +1206,7 @@ function formatDate(value: string) {
                       >
                         <UInput
                           v-model.number="quota.reservedCapacity"
+                          @update:model-value="trackQuota(quota)"
                           :disabled="!canEditCapacity"
                           type="number"
                           min="0"
@@ -1140,6 +1217,29 @@ function formatDate(value: string) {
                       </UFormField>
                     </div>
                   </section>
+                  <div
+                    v-if="quotaTotal > quotaPageSize"
+                    class="flex items-center justify-end gap-2"
+                  >
+                    <span class="text-sm"
+                      >{{ quotaPage * quotaPageSize + 1 }}–{{
+                        quotaPage * quotaPageSize + programmeQuotaSetups.length
+                      }}
+                      of {{ quotaTotal }}</span
+                    >
+                    <UButton
+                      label="Previous programmes"
+                      :disabled="loadingQuotas || quotaPage === 0"
+                      variant="outline"
+                      @click="loadQuotas(quotaPage - 1)"
+                    />
+                    <UButton
+                      label="Next programmes"
+                      :disabled="loadingQuotas || (quotaPage + 1) * quotaPageSize >= quotaTotal"
+                      variant="outline"
+                      @click="loadQuotas(quotaPage + 1)"
+                    />
+                  </div>
                   <UAlert
                     v-if="quotaIssue"
                     color="warning"
@@ -1190,7 +1290,7 @@ function formatDate(value: string) {
                     <div class="grid gap-5 border-t border-muted p-5 sm:grid-cols-3 sm:p-6">
                       <div>
                         <p class="text-3xl font-semibold text-highlighted">
-                          {{ programmesCoveredByIntake.length }}
+                          {{ coverageTotal }}
                         </p>
                         <p class="mt-1 text-sm text-muted">Programmes</p>
                       </div>

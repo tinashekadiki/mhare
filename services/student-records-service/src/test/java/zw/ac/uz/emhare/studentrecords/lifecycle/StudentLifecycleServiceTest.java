@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatusEvent;
@@ -38,6 +41,7 @@ import zw.ac.uz.emhare.studentrecords.lifecycle.infrastructure.persistence.Stude
  * @author Tinashe K
  */
 class StudentLifecycleServiceTest {
+  private final RegisterReader registers = mock(RegisterReader.class);
   private static final Instant NOW = Instant.parse("2027-02-01T10:00:00Z");
 
   private StudentProfileRepository students;
@@ -52,7 +56,7 @@ class StudentLifecycleServiceTest {
     requests = mock(StudentLifecycleChangeRequestRepository.class);
     service =
         new StudentLifecycleService(
-            students, statusEvents, requests, Clock.fixed(NOW, ZoneOffset.UTC));
+            registers, students, statusEvents, requests, Clock.fixed(NOW, ZoneOffset.UTC));
     when(requests.save(any(StudentLifecycleChangeRequest.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
     when(students.save(any(StudentProfile.class)))
@@ -79,11 +83,18 @@ class StudentLifecycleServiceTest {
     UUID photoId = UUID.randomUUID();
     student.linkVerifiedPhoto(photoId);
     PageRequest pageable = PageRequest.of(0, 20);
-    when(students.findAllByDeletedAtIsNullOrderByStudentNumberAsc(pageable))
+    when(registers.read(
+            eq(StudentProfile.class),
+            any(),
+            any(),
+            any(),
+            any(),
+            eq(Map.of("search", "Ada")),
+            eq(pageable)))
         .thenReturn(new PageImpl<>(List.of(student), pageable, 1));
     when(students.findByIdAndDeletedAtIsNull(student.getId())).thenReturn(Optional.of(student));
 
-    var listed = service.listStudents(pageable).getContent().getFirst();
+    var listed = service.listStudents(pageable, Map.of("search", "Ada")).getContent().getFirst();
     var loaded = service.student(student.getId());
 
     assertEquals("STU-2027-0000001", listed.studentNumber());

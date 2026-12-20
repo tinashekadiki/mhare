@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import type {
@@ -9,20 +12,14 @@ import type {
   NotificationDeliveryAttemptSummary,
   NotificationEventInboxSummary,
   NotificationProviderCallbackSummary,
-  NotificationRegister,
   NotificationRequestSummary,
   NotificationTemplateSummary,
 } from "@emhare/portal-shell/types/notifications";
 
 definePageMeta({ layout: "dashboard" });
 type DrawerMode = "template" | "consent" | "request";
-type CoreUser = {
-  id: string;
-  displayName: string;
-  email: string;
-  phoneNumber?: string;
-  status: string;
-};
+type Recipient = { id: string; name: string; phoneNumber?: string };
+const selectedRecipient = ref<Recipient>();
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
@@ -33,16 +30,57 @@ const loadError = ref("");
 const activeDataset = ref("requests");
 const drawerMode = ref<DrawerMode>("template");
 const editingId = ref<string | null>(null);
-const register = ref<NotificationRegister>({
-  templates: [],
-  consents: [],
-  requests: [],
-  deliveryAttempts: [],
-  eventInbox: [],
-  providerCallbacks: [],
-  inAppNotifications: [],
-});
-const coreUsers = ref<CoreUser[]>([]);
+const counts = ref<Record<string, number>>({});
+const search = ref("");
+const tables = {
+  requests: useServerRegister(
+    "requests",
+    () => (activeDataset.value === "requests" ? {} : null),
+    search,
+  ),
+  templates: useServerRegister(
+    "templates",
+    () => (activeDataset.value === "templates" ? {} : null),
+    search,
+  ),
+  consents: useServerRegister(
+    "consents",
+    () => (activeDataset.value === "consents" ? {} : null),
+    search,
+  ),
+  eventInbox: useServerRegister(
+    "eventInbox",
+    () => (activeDataset.value === "inbox" ? {} : null),
+    search,
+  ),
+  providerCallbacks: useServerRegister(
+    "providerCallbacks",
+    () => (activeDataset.value === "callbacks" ? {} : null),
+    search,
+  ),
+  deliveryAttempts: useServerRegister(
+    "deliveryAttempts",
+    () => (activeDataset.value === "attempts" ? {} : null),
+    search,
+  ),
+  inAppNotifications: useServerRegister(
+    "inAppNotifications",
+    () => (activeDataset.value === "in-app" ? {} : null),
+    search,
+  ),
+};
+const currentTable = computed(
+  () =>
+    ({
+      requests: tables.requests,
+      templates: tables.templates,
+      consents: tables.consents,
+      inbox: tables.eventInbox,
+      callbacks: tables.providerCallbacks,
+      attempts: tables.deliveryAttempts,
+      "in-app": tables.inAppNotifications,
+    })[activeDataset.value] ?? tables.requests,
+);
 const templateForm = reactive({
   code: "",
   templateVersion: 1,
@@ -152,77 +190,55 @@ const datasets = computed(() => [
     label: "Delivery queue",
     value: "requests",
     icon: "i-lucide-send",
-    badge: register.value.requests.length,
+    badge: counts.value.requests ?? 0,
   },
   {
     label: "Event inbox",
     value: "inbox",
     icon: "i-lucide-inbox",
-    badge: register.value.eventInbox.length,
+    badge: counts.value.eventInbox ?? 0,
   },
   {
     label: "Templates",
     value: "templates",
     icon: "i-lucide-file-code-2",
-    badge: register.value.templates.length,
+    badge: counts.value.templates ?? 0,
   },
   {
     label: "Consent preferences",
     value: "consents",
     icon: "i-lucide-shield-check",
-    badge: register.value.consents.length,
+    badge: counts.value.consents ?? 0,
   },
   {
     label: "Delivery attempts",
     value: "attempts",
     icon: "i-lucide-history",
-    badge: register.value.deliveryAttempts.length,
+    badge: counts.value.deliveryAttempts ?? 0,
   },
   {
     label: "Provider evidence",
     value: "callbacks",
     icon: "i-lucide-webhook",
-    badge: register.value.providerCallbacks.length,
+    badge: counts.value.providerCallbacks ?? 0,
   },
   {
     label: "In-app delivery",
     value: "in-app",
     icon: "i-lucide-bell",
-    badge: register.value.inAppNotifications.length,
+    badge: counts.value.inAppNotifications ?? 0,
   },
 ]);
-const activeTemplates = computed(() =>
-  register.value.templates
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({
-      label: `${item.code} v${item.templateVersion} · ${title(item.channel)}`,
-      value: `${item.code}:${item.channel}`,
-      template: item,
-    })),
+const queuedCount = computed(() =>
+  ["QUEUED", "PROCESSING", "RETRY_SCHEDULED"].reduce(
+    (total, key) => total + (counts.value[key] ?? 0),
+    0,
+  ),
 );
-const recipientUserItems = computed(() =>
-  coreUsers.value
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({ label: `${item.displayName} · ${item.email}`, value: item.id })),
-);
-const queuedCount = computed(
-  () =>
-    register.value.requests.filter((item) =>
-      ["QUEUED", "RETRY_SCHEDULED", "PROCESSING"].includes(item.status),
-    ).length,
-);
-const failedCount = computed(
-  () => register.value.requests.filter((item) => item.status === "FAILED").length,
-);
-const deadEventCount = computed(
-  () => register.value.eventInbox.filter((item) => item.status === "DEAD").length,
-);
-const suppressedCount = computed(
-  () => register.value.requests.filter((item) => item.status === "SUPPRESSED").length,
-);
-const sentCount = computed(
-  () => register.value.requests.filter((item) => item.status === "SENT").length,
-);
+const failedCount = computed(() => counts.value.FAILED ?? 0);
+const deadEventCount = computed(() => counts.value.dead ?? 0);
+const suppressedCount = computed(() => counts.value.SUPPRESSED ?? 0);
+const sentCount = computed(() => counts.value.SENT ?? 0);
 const drawerTitle = computed(() =>
   editingId.value
     ? `Update ${title(drawerMode.value)}`
@@ -230,56 +246,73 @@ const drawerTitle = computed(() =>
       ? "Queue notification"
       : `Create ${title(drawerMode.value)}`,
 );
-watch(
-  () => requestForm.templateCode,
-  (value) => {
-    const selected = activeTemplates.value.find((item) => item.value === value)?.template;
-    if (selected) {
-      requestForm.channel = selected.channel;
-      requestForm.eventType = selected.eventType;
-      requestForm.locale = selected.locale;
-    }
-  },
-);
-watch([() => requestForm.recipientUserId, () => requestForm.channel], () =>
-  applyRequestRecipient(),
-);
-watch(
-  () => consentForm.recipientUserId,
-  () => {
-    const user = coreUsers.value.find((item) => item.id === consentForm.recipientUserId);
-    if (user && !editingId.value) consentForm.recipientKey = user.id;
-  },
-);
-onMounted(load);
+type TemplateOption = Pick<NotificationTemplateSummary, "channel" | "eventType" | "locale" | "id">;
+function chooseTemplate(item?: TemplateOption) {
+  if (!item) return;
+  requestForm.templateCode = item.id;
+  requestForm.channel = item.channel;
+  requestForm.eventType = item.eventType;
+  requestForm.locale = item.locale;
+}
+function selectRecipient(user?: Recipient) {
+  selectedRecipient.value = user;
+  requestForm.recipientKey = "";
+  requestForm.recipientAddress = "";
+  applyRequestRecipient();
+}
+function selectConsent(user?: Recipient) {
+  if (!editingId.value) consentForm.recipientKey = user?.id ?? "";
+}
+watch(() => requestForm.channel, applyRequestRecipient);
+const route = useRoute();
+const target = route.query?.dataset;
+if (typeof target === "string" && datasets.value.some((d) => d.value === target))
+  activeDataset.value = target;
+watch(activeDataset, () => {
+  search.value = "";
+  void currentTable.value.refresh();
+});
+onMounted(async () => {
+  await load();
+  const query = new URLSearchParams({
+    recordKind: String(route.query?.recordKind),
+    recordId: String(route.query?.recordId ?? ""),
+  });
+  await Promise.all([
+    tables.requests.prepareAction(query, "notification-requests"),
+    tables.templates.prepareAction(query, "notification-templates"),
+    tables.consents.prepareAction(query, "notification-consents"),
+    tables.eventInbox.prepareAction(query, "notification-event-inbox"),
+  ]);
+});
 async function load() {
   loading.value = true;
   loadError.value = "";
-  const [notificationResult, userResult] = await Promise.allSettled([
-    api.request<NotificationRegister>("/api/notifications"),
-    api.request<CoreUser[]>("/api/core/users"),
-  ]);
-  if (notificationResult.status === "fulfilled") register.value = notificationResult.value;
-  else
-    loadError.value = api.errorMessage(
-      notificationResult.reason,
-      "Notification operations could not be loaded.",
-    );
-  coreUsers.value = userResult.status === "fulfilled" ? userResult.value : [];
-  loading.value = false;
+  try {
+    const [result] = await Promise.all([
+      api.request<Record<string, number>>("/api/notifications/summary"),
+      currentTable.value.refresh(),
+    ]);
+    counts.value = result;
+  } catch (caught) {
+    loadError.value = api.errorMessage(caught, "Notification operations could not be loaded.");
+  } finally {
+    loading.value = false;
+  }
 }
 function applyRequestRecipient() {
-  const user = coreUsers.value.find((item) => item.id === requestForm.recipientUserId);
-  if (!user) return;
+  const user = selectedRecipient.value;
+  if (!user || user.id !== requestForm.recipientUserId) return;
   requestForm.recipientKey = user.id;
   requestForm.recipientAddress =
     requestForm.channel === "EMAIL"
-      ? user.email
+      ? user.name
       : requestForm.channel === "SMS"
         ? (user.phoneNumber ?? "")
         : user.id;
 }
-function openCreate(mode: DrawerMode) {
+async function openCreate(mode: DrawerMode) {
+  selectedRecipient.value = undefined;
   editingId.value = null;
   drawerMode.value = mode;
   if (mode === "template")
@@ -306,15 +339,15 @@ function openCreate(mode: DrawerMode) {
       evidenceReference: "",
       expectedVersion: null,
     });
-  if (mode === "request")
+  if (mode === "request") {
     Object.assign(requestForm, {
       idempotencyKey: crypto.randomUUID(),
       sourceService: "operations-console",
       sourceEventId: "",
       eventType: "",
-      templateCode: activeTemplates.value[0]?.value ?? "",
-      channel: activeTemplates.value[0]?.template.channel ?? "EMAIL",
-      locale: activeTemplates.value[0]?.template.locale ?? "en-ZW",
+      templateCode: "",
+      channel: "EMAIL",
+      locale: "en-ZW",
       recipientUserId: "",
       recipientKey: "",
       recipientAddress: "",
@@ -323,6 +356,15 @@ function openCreate(mode: DrawerMode) {
       maxAttempts: 5,
       variablesJson: "{}",
     });
+    try {
+      const first = await requestRegisterPage<TemplateOption>(api, "templates", { size: 1 }, true);
+      chooseTemplate(first.items[0]);
+      loadError.value = "";
+    } catch (error) {
+      loadError.value = api.errorMessage(error);
+      return;
+    }
+  }
   drawerOpen.value = true;
 }
 function editTemplate(item: NotificationTemplateSummary) {
@@ -507,7 +549,7 @@ function tone(status: string): "success" | "warning" | "error" | "neutral" | "pr
 const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "notification-templates",
-  () => register.value.templates,
+  () => tables.templates.actionItems,
   { edit: editTemplate },
   () => {
     activeDataset.value = "templates";
@@ -515,7 +557,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "notification-consents",
-  () => register.value.consents,
+  () => tables.consents.actionItems,
   { edit: editConsent },
   () => {
     activeDataset.value = "consents";
@@ -524,7 +566,7 @@ bindCompactAction(
 
 bindWorkflow(
   "notification-templates",
-  () => register.value.templates,
+  () => tables.templates.actionItems,
   {
     activate: (record) => transitionTemplate(record, "ACTIVE"),
     retire: (record) => transitionTemplate(record, "RETIRED"),
@@ -536,7 +578,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "notification-requests",
-  () => register.value.requests,
+  () => tables.requests.actionItems,
   {
     retry: (record) => requestAction(record, "retry"),
     cancel: (record) => requestAction(record, "cancel"),
@@ -548,7 +590,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "notification-event-inbox",
-  () => register.value.eventInbox,
+  () => tables.eventInbox.actionItems,
   { retry: retryEvent },
   undefined,
   () => {
@@ -568,7 +610,7 @@ bindWorkflow(
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
       ><div class="space-y-5">
@@ -608,12 +650,17 @@ bindWorkflow(
           description="Business workflows enqueue notifications idempotently. Provider failures are retried and audited without silently rolling back or advancing the originating business decision."
         />
         <UAlert
-          v-if="loadError"
+          v-if="loadError || currentTable.error"
           color="error"
           variant="soft"
           icon="i-lucide-circle-alert"
           title="Notifications unavailable"
-          :description="loadError"
+          :description="loadError || currentTable.error"
+        />
+        <UInput
+          v-model="search"
+          placeholder="Search this register"
+          aria-label="Search this register"
         />
         <UTabs
           v-model="activeDataset"
@@ -626,14 +673,14 @@ bindWorkflow(
           v-if="activeDataset === 'requests'"
           title="Notification delivery queue"
           description="Rendered, recipient-specific delivery records with idempotency, retry, and provider evidence."
-          :record-count="register.requests.length"
+          :record-count="tables.requests.total"
           ><template #actions
             ><EmhareGuidedActionButton
               label="Queue notification"
               icon="i-lucide-plus"
               guidance-title="Notification template setup required"
               :guidance-instructions="
-                activeTemplates.length
+                counts.active
                   ? []
                   : [
                       'Create and activate at least one notification template before queueing a delivery.',
@@ -645,9 +692,10 @@ bindWorkflow(
           ><EmharePaginatedTable
             record-kind="notification-requests"
             record-column="requestNumber"
-            :data="register.requests"
+            v-bind="tables.requests.table"
+            :data="tables.requests.items"
             :columns="requestColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #priority-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.priority)"
@@ -698,13 +746,14 @@ bindWorkflow(
           v-if="activeDataset === 'inbox'"
           title="Integration event inbox"
           description="Durable notification intents received from business-service outboxes. Dead events require investigated, audited operator recovery."
-          :record-count="register.eventInbox.length"
+          :record-count="tables.eventInbox.total"
           ><EmharePaginatedTable
             record-kind="notification-event-inbox"
             record-column="sourceService"
-            :data="register.eventInbox"
+            v-bind="tables.eventInbox.table"
+            :data="tables.eventInbox.items"
             :columns="inboxColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #status-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.status)"
@@ -731,7 +780,7 @@ bindWorkflow(
           v-if="activeDataset === 'templates'"
           title="Notification templates"
           description="Versioned channel templates with independent maker-checker activation."
-          :record-count="register.templates.length"
+          :record-count="tables.templates.total"
           ><template #actions
             ><UButton
               label="Prepare template"
@@ -740,9 +789,10 @@ bindWorkflow(
           ><EmharePaginatedTable
             record-kind="notification-templates"
             record-column="name"
-            :data="register.templates"
+            v-bind="tables.templates.table"
+            :data="tables.templates.items"
             :columns="templateColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #channel-cell="{ row }">{{ title(row.original.channel) }}</template
             ><template #category-cell="{ row }">{{ title(row.original.category) }}</template
             ><template #status-cell="{ row }"
@@ -779,7 +829,7 @@ bindWorkflow(
           v-if="activeDataset === 'consents'"
           title="Consent preferences"
           description="Recipient, channel, and category-specific evidence. Marketing requires explicit opt-in."
-          :record-count="register.consents.length"
+          :record-count="tables.consents.total"
           ><template #actions
             ><UButton
               label="Record preference"
@@ -788,9 +838,10 @@ bindWorkflow(
           ><EmharePaginatedTable
             record-kind="notification-consents"
             record-column="recipientKey"
-            :data="register.consents"
+            v-bind="tables.consents.table"
+            :data="tables.consents.items"
             :columns="consentColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #channel-cell="{ row }">{{ title(row.original.channel) }}</template
             ><template #category-cell="{ row }">{{ title(row.original.category) }}</template
             ><template #status-cell="{ row }"
@@ -813,13 +864,14 @@ bindWorkflow(
           v-if="activeDataset === 'attempts'"
           title="Delivery attempt evidence"
           description="Append-only provider attempts retained for operational audit and failure analysis."
-          :record-count="register.deliveryAttempts.length"
+          :record-count="tables.deliveryAttempts.total"
           ><EmharePaginatedTable
             record-kind="notification-delivery-attempts"
             record-column="notificationRequestId"
-            :data="register.deliveryAttempts"
+            v-bind="tables.deliveryAttempts.table"
+            :data="tables.deliveryAttempts.items"
             :columns="attemptColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #outcome-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.outcome)"
@@ -833,13 +885,14 @@ bindWorkflow(
           v-if="activeDataset === 'callbacks'"
           title="Provider delivery evidence"
           description="Signature-verified, append-only callbacks linked to the original notification request without rewriting its originating business workflow."
-          :record-count="register.providerCallbacks.length"
+          :record-count="tables.providerCallbacks.total"
           ><EmharePaginatedTable
             record-kind="notification-provider-callbacks"
             record-column="providerCode"
-            :data="register.providerCallbacks"
+            v-bind="tables.providerCallbacks.table"
+            :data="tables.providerCallbacks.items"
             :columns="callbackColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #deliveryStatus-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.deliveryStatus)"
@@ -856,13 +909,14 @@ bindWorkflow(
           v-if="activeDataset === 'in-app'"
           title="In-app delivery register"
           description="Recipient-owned messages delivered to the authenticated user inbox with read evidence and optimistic locking."
-          :record-count="register.inAppNotifications.length"
+          :record-count="tables.inAppNotifications.total"
           ><EmharePaginatedTable
             record-kind="in-app-notifications"
             record-column="title"
-            :data="register.inAppNotifications"
+            v-bind="tables.inAppNotifications.table"
+            :data="tables.inAppNotifications.items"
             :columns="inAppColumns"
-            :loading="loading"
+            :loading="loading || currentTable.loading"
             ><template #deliveredAt-cell="{ row }">{{
               formatDateTime(row.original.deliveredAt)
             }}</template
@@ -936,15 +990,18 @@ bindWorkflow(
       /></UFormField>
     </div>
     <div v-else-if="drawerMode === 'consent'" class="grid gap-4 sm:grid-cols-2">
-      <EmhareFormField
-        v-model="consentForm.recipientUserId"
-        type="searchable-select"
+      <UFormField
         label="Recipient user"
-        :items="recipientUserItems"
-        :disabled="!!editingId"
         description="Select a governed user when this preference belongs to an eMhare identity."
         class="sm:col-span-2"
-      /><UFormField label="Recipient key" required class="sm:col-span-2"
+        ><EmhareRemoteSelect
+          aria-label="Recipient user"
+          resource="users"
+          :params="{ status: 'ACTIVE' }"
+          v-model="consentForm.recipientUserId"
+          @selected="selectConsent"
+          :disabled="!!editingId" /></UFormField
+      ><UFormField label="Recipient key" required class="sm:col-span-2"
         ><UInput
           v-model="consentForm.recipientKey"
           :readonly="!!editingId"
@@ -987,22 +1044,23 @@ bindWorkflow(
       /></UFormField>
     </div>
     <div v-else class="grid gap-4 sm:grid-cols-2">
-      <EmhareFormField
-        v-model="requestForm.templateCode"
-        type="searchable-select"
-        label="Active template"
-        :items="activeTemplates"
-        required
-        class="sm:col-span-2"
-      /><EmhareFormField
-        v-model="requestForm.recipientUserId"
-        type="searchable-select"
+      <UFormField label="Active template" required class="sm:col-span-2"
+        ><EmhareRemoteSelect
+          resource="templates"
+          v-model="requestForm.templateCode"
+          @selected="chooseTemplate" /></UFormField
+      ><UFormField
         label="Recipient user"
-        :items="recipientUserItems"
         :required="requestForm.channel === 'IN_APP'"
         description="Selecting a governed user fills the stable recipient key and channel address."
         class="sm:col-span-2"
-      /><UFormField label="Recipient key" required
+        ><EmhareRemoteSelect
+          aria-label="Recipient user"
+          resource="users"
+          :params="{ status: 'ACTIVE', contact: true }"
+          v-model="requestForm.recipientUserId"
+          @selected="selectRecipient" /></UFormField
+      ><UFormField label="Recipient key" required
         ><UInput v-model="requestForm.recipientKey" class="w-full" /></UFormField
       ><UFormField label="Delivery address" required
         ><UInput v-model="requestForm.recipientAddress" class="w-full" /></UFormField

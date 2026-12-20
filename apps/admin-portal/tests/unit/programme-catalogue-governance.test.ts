@@ -1,3 +1,8 @@
+import {
+  academicQueries,
+  readCount,
+  waitForSearch,
+} from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -92,7 +97,6 @@ let context: ReturnType<typeof operationalContext>;
 const overview = ref<ReturnType<typeof catalogue> | null>(null),
   loadError = ref("");
 const ensureOverview = vi.fn(),
-  loadOverview = vi.fn(),
   confirmAction = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
@@ -108,7 +112,6 @@ beforeEach(() => {
     loadError,
     loading: ref(false),
     ensureOverview,
-    loadOverview,
   }));
   vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction, showError: context.showError }));
 });
@@ -175,7 +178,9 @@ describe("programme catalogue lifecycle and controlled references", () => {
     context.request.mockResolvedValue([]);
     try {
       await render();
-      expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/deleted");
+      expect(academicQueries("programmes")).toContainEqual(
+        expect.objectContaining({ deleted: true, page: 0, size: 25 }),
+      );
       expect(wrapper.text()).toContain("Deleted programmes");
       expect(wrapper.findAll("h2").map((heading) => heading.text())).not.toContain(
         "Programme types",
@@ -220,7 +225,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
         .attributes("to"),
     ).toBe("/operations/curriculum?programmeId=programme");
     await wrapper.get('button[aria-label="Refresh"]').trigger("click");
-    expect(loadOverview).toHaveBeenCalledOnce();
+    expect(readCount("academicUnits")).toBe(2);
   });
   it.each(["bsc", "computing", "department"])(
     "filters programmes by %s and restores cleared results",
@@ -228,10 +233,13 @@ describe("programme catalogue lifecycle and controlled references", () => {
       await render();
       const search = wrapper.get('input[placeholder="Search the current register"]');
       await search.setValue(` ${query} `);
+      await waitForSearch();
       expect(wrapper.text()).toContain("Bachelor of Science");
       await search.setValue("missing");
+      await waitForSearch();
       expect(wrapper.text()).toContain("No programmes configured");
       await search.setValue("");
+      await waitForSearch();
       expect(wrapper.text()).toContain("Bachelor of Science");
     },
   );
@@ -319,7 +327,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
           legacyProgrammeCode: legacy ? "OLD-BSC" : null,
         },
       });
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(readCount("academicUnits")).toBe(2);
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
       expect(
         wrapper.get<HTMLInputElement>('input[placeholder="Search the current register"]').element
@@ -418,7 +426,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
       method: "POST",
       body: { expectedVersion: 7 },
     });
-    expect(loadOverview).toHaveBeenCalledOnce();
+    expect(readCount("academicUnits")).toBe(2);
     expect(context.notify).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Programme activated" }),
     );
@@ -431,7 +439,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
       "Programme could not be activated",
       "Approved curriculum required",
     );
-    expect(loadOverview).not.toHaveBeenCalled();
+    expect(readCount("academicUnits")).toBe(1);
   });
   it.each(["level", "type"] as const)(
     "creates a controlled programme %s and filters to the saved code",
@@ -453,6 +461,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
         wrapper.get<HTMLInputElement>('input[placeholder="Search the current register"]').element
           .value,
       ).toBe("NEW");
+      await waitForSearch();
       expect(wrapper.text()).toContain(`No programme ${kind}s match this view`);
     },
   );
@@ -505,6 +514,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
   ] as const)("searches %s by controlled name", async (tab, query) => {
     await render(tab);
     await wrapper.get('input[placeholder="Search the current register"]').setValue(` ${query} `);
+    await waitForSearch();
     expect(wrapper.get("tbody").text().toLowerCase()).toContain(query);
     expect(wrapper.get("tbody").text()).not.toContain("Old");
   });

@@ -1,5 +1,5 @@
 // Author: Tinashe K
-import EmhareProgrammePicker from "../../../../packages/portal-shell/components/forms/EmhareProgrammePicker.vue";
+
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,9 +35,46 @@ const GuidedAction = defineComponent({
   template:
     '<div><p v-for="instruction in guidanceInstructions" :key="instruction">{{instruction}}</p><button @click="$emit(\'click\')">{{label}}</button><button v-if="guidanceActionLabel" @click="$emit(\'guidance-action\')">{{guidanceActionLabel}}</button></div>',
 });
+const AcademicSelectStub = defineComponent({
+  props: {
+    resource: { type: String, default: "programmes" },
+    modelValue: null,
+    disabled: Boolean,
+    multiple: Boolean,
+    params: Object,
+    label: String,
+  },
+  emits: ["update:modelValue", "selected"],
+  computed: {
+    isMultiple(): boolean {
+      return this.multiple || this.resource === "programmes";
+    },
+    rows(): any[] {
+      return (overview.value?.[this.resource] ?? []).filter(
+        (item: any) =>
+          item.status !== "ARCHIVED" &&
+          (!this.isMultiple || item.status === "ACTIVE" || this.modelValue.includes(item.id)) &&
+          (!this.params?.programmeLevelIds ||
+            this.params.programmeLevelIds.split(",").includes(item.programmeLevelId)),
+      );
+    },
+  },
+  methods: {
+    changed(event: Event) {
+      const node = event.target as HTMLSelectElement;
+      const ids = Array.from(node.selectedOptions, (option) => option.value);
+      const records = this.rows.filter((item) => ids.includes(item.id));
+      this.$emit("update:modelValue", this.isMultiple ? ids : ids[0]);
+      this.$emit("selected", this.isMultiple ? records : records[0]);
+    },
+  },
+  template:
+    '<select :multiple="isMultiple" :aria-label="label" :disabled="disabled" :value="modelValue" @change="changed"><option v-if="!isMultiple" value="">Choose</option><option v-for="item in rows" :key="item.id" :value="item.id">{{item.name}}</option></select>',
+});
 const stubs = {
   ...campusStubs,
-  EmhareProgrammePicker,
+  EmhareRemoteSelect: AcademicSelectStub,
+  EmhareProgrammePicker: AcademicSelectStub,
   USelectMenu: SelectMenu,
   EmhareGuidedActionButton: GuidedAction,
   UDashboardToolbar: defineComponent({
@@ -48,8 +85,7 @@ let context: ReturnType<typeof operationalContext>;
 let wrapper: VueWrapper;
 let routeId: string | string[] | undefined;
 const overview = ref<any>(null);
-const ensureOverview = vi.fn();
-const loadOverview = vi.fn();
+
 let applicationTypes: any[];
 let feeStructures: any[];
 let routeConfigurations: any[];
@@ -77,11 +113,10 @@ function existingIntake(overrides = {}) {
 beforeEach(() => {
   context = operationalContext();
   routeId = "new";
-  ensureOverview.mockReset().mockResolvedValue(undefined);
-  loadOverview.mockReset().mockResolvedValue(undefined);
+
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
   vi.stubGlobal("useRoute", () => ({ params: { intakeId: routeId } }));
-  vi.stubGlobal("useAcademicSetup", () => ({ overview, ensureOverview, loadOverview }));
+
   overview.value = {
     academicYears: [
       {
@@ -191,6 +226,56 @@ beforeEach(() => {
     },
   ];
   context.request.mockImplementation(async (path: string, options?: any) => {
+    if (
+      path.startsWith("/api/academic/registers/") ||
+      path.startsWith("/api/academic/lookups/academicYears")
+    ) {
+      const url = new URL(path, "https://example.test");
+      const rows = (overview.value?.[url.pathname.split("/").at(-1)!] ?? []).filter(
+        (row: any) =>
+          (!url.searchParams.has("status") || url.searchParams.get("status") === row.status) &&
+          row.status !== url.searchParams.get("excludeStatus") &&
+          (!url.searchParams.has("id") || url.searchParams.get("id") === row.id),
+      );
+      return { items: rows, totalElements: rows.length };
+    }
+    if (path.endsWith("/coverage") || path.endsWith("/lookups/intake-programmes")) {
+      const { programmeLevelIds, programmeIds, search, page, size } = options.body;
+      const rows = overview.value.programmes.filter(
+        (row: any) =>
+          row.status === "ACTIVE" &&
+          programmeLevelIds.includes(row.programmeLevelId) &&
+          (!programmeIds.length || programmeIds.includes(row.id)) &&
+          (!search || row.code.includes(search)),
+      );
+      if (!path.endsWith("/coverage"))
+        return { items: rows.slice(page * size, (page + 1) * size), totalElements: rows.length };
+      const routes = routeConfigurations
+        .map((configuration) => {
+          const programmes = rows.filter((row: any) =>
+            configuration.programmes.some((mapping: any) => mapping.programmeId === row.id),
+          );
+          return {
+            applicationType: applicationTypes.find(
+              (type) => type.id === configuration.applicationTypeId,
+            ),
+            configuration,
+            programmes,
+            total: programmes.length,
+            allCoveredByActive: routeConfigurations[0].active,
+          };
+        })
+        .filter((item) => item.total);
+      return {
+        total: rows.length,
+        capacity: 0,
+        unassignedCode: rows.find(
+          (row: any) => !routes.some((route) => route.programmes.includes(row)),
+        )?.code,
+        routes,
+      };
+    }
+    if (path.includes("/programme-quotas?programmeIds=")) return quotas;
     if (options?.method) {
       if (path === "/api/academic/intakes" || path === "/api/academic/intakes/intake")
         return existingIntake({ version: 7, name: options.body.name });
@@ -261,7 +346,12 @@ async function reviewStep() {
   await setField(wrapper, "Opening reason", "  Approved admissions readiness  ");
 }
 function writes() {
-  return context.request.mock.calls.filter(([, options]) => options?.method);
+  return context.request.mock.calls.filter(
+    ([path, options]) =>
+      options?.method &&
+      !path.endsWith("/coverage") &&
+      !path.endsWith("/lookups/intake-programmes"),
+  );
 }
 async function revisitStep(label: string) {
   const button = wrapper
@@ -339,11 +429,13 @@ describe("intake date and eligibility governance", () => {
     expect(wrapper.text()).toContain(
       status === "missing" ? "no longer exists" : "Only draft intakes",
     );
-    expect(context.request).not.toHaveBeenCalled();
+    expect(context.request).toHaveBeenCalledExactlyOnceWith(
+      "/api/academic/registers/intakes?page=0&size=1&id=intake",
+    );
   });
   it("shows initial loading and reports Academic Setup failures", async () => {
     let reject!: (error: Error) => void;
-    ensureOverview.mockImplementationOnce(
+    context.request.mockImplementationOnce(
       () =>
         new Promise((_resolve, fail) => {
           reject = fail;
@@ -360,7 +452,7 @@ describe("intake date and eligibility governance", () => {
     overview.value.intakes = [
       existingIntake({
         programmeLevels: [{ id: "level" }, { id: "inactive-level" }],
-        specificProgrammes: [{ id: "inactive" }],
+        specificProgrammes: [{ id: "inactive", programmeLevelId: "level" }],
       }),
     ];
     await render();
@@ -372,7 +464,7 @@ describe("intake date and eligibility governance", () => {
     expect(wrapper.text()).toContain("Only the 1 selected Programme will be available.");
     await chooseLevels(["inactive-level"]);
     expect(
-      wrapper.get('[aria-label="Specific Programmes"]').findAll("li input:checked"),
+      wrapper.get('[aria-label="Specific Programmes"]').findAll("option:checked"),
     ).toHaveLength(0);
     expect(wrapper.text()).toContain("Programme Level coverage");
   });
@@ -387,12 +479,12 @@ describe("intake date and eligibility governance", () => {
     expect(wrapper.get('[aria-label="Specific Programmes"]').text()).not.toContain(
       "Inactive programme",
     );
-    await wrapper.get('[aria-label="Specific Programmes"] input[value="science"]').setValue(true);
-    await wrapper.get('[aria-label="Specific Programmes"] input[value="arts"]').setValue(true);
+    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science"]);
+    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science", "arts"]);
     expect(wrapper.text()).toContain("Only the 2 selected Programmes will be available.");
     await chooseLevels([]);
     expect(
-      wrapper.get('[aria-label="Specific Programmes"]').findAll("li input:checked"),
+      wrapper.get('[aria-label="Specific Programmes"]').findAll("option:checked"),
     ).toHaveLength(0);
   });
   it("loads optional draft dates safely and keeps setup blocked until required dates are completed", async () => {
@@ -416,6 +508,78 @@ describe("intake date and eligibility governance", () => {
 });
 
 describe("intake route coverage and capacity safeguards", () => {
+  it("searches quotas on the server, retries failures and ignores stale matches", async () => {
+    await routesStep();
+    context.request.mockRejectedValueOnce(new Error("Quota service offline"));
+    await clickButton(wrapper, "Continue to Programme quotas");
+    expect(wrapper.text()).toContain("Quota service offline");
+    await clickButton(wrapper, "Retry quotas");
+    expect(wrapper.get('[aria-label="BSC total capacity"]')).toBeDefined();
+    let resolveStale!: (response: any) => void;
+    context.request.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStale = resolve;
+        }),
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const field = wrapper.get('[aria-label="Search eligible programmes"]');
+      await field.setValue("BSC");
+      await vi.advanceTimersByTimeAsync(300);
+      await field.setValue("BA");
+      await vi.advanceTimersByTimeAsync(300);
+      resolveStale({ items: [], totalElements: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wrapper.find('[aria-label="BSC total capacity"]').exists()).toBe(false);
+      expect(wrapper.get('[aria-label="BA total capacity"]')).toBeDefined();
+      await field.setValue("NONE");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(wrapper.text()).toContain("No eligible programmes match this search.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops edits outside refined coverage and skips unchanged quotas", async () => {
+    await quotasStep();
+    await wrapper.get('[aria-label="BSC total capacity"]').setValue("45");
+    await wrapper.get('[aria-label="BA total capacity"]').setValue("90");
+    await wrapper.get('[aria-label="BA total capacity"]').setValue("0");
+    await revisitStep("Programme eligibility");
+    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["arts"]);
+    await clickButton(wrapper, "Continue to routes and fees");
+    await clickButton(wrapper, "Continue to Programme quotas");
+    await clickButton(wrapper, "Review admissions opening");
+    await setField(wrapper, "Opening reason", "A revised programme scope");
+    await clickButton(wrapper, "Save draft");
+    expect(writes().map(([path]) => path)).toEqual(["/api/academic/intakes"]);
+  });
+  it("keeps edited capacities across quota pages and sends just the changed rows", async () => {
+    const more = Array.from({ length: 25 }, (_, i) => ({
+      id: "extra" + i,
+      code: "X" + i,
+      name: "Extra " + i,
+      programmeLevelId: "level",
+      status: "ACTIVE",
+    }));
+    overview.value.programmes.push(...more);
+    routeConfigurations[0].programmes.push(...more.map((row) => ({ programmeId: row.id })));
+    await quotasStep();
+    expect(wrapper.findAll('input[aria-label$="total capacity"]')).toHaveLength(25);
+    await wrapper.get('[aria-label="BSC total capacity"]').setValue("12");
+    await clickButton(wrapper, "Next programmes");
+    expect(wrapper.findAll('input[aria-label$="total capacity"]')).toHaveLength(2);
+    await wrapper.get('[aria-label="X24 total capacity"]').setValue("34");
+    await clickButton(wrapper, "Previous programmes");
+    expect(
+      (wrapper.get('[aria-label="BSC total capacity"]').element as HTMLInputElement).value,
+    ).toBe("12");
+    await clickButton(wrapper, "Review admissions opening");
+    await setField(wrapper, "Opening reason", "Planning capacity changes");
+    await clickButton(wrapper, "Save draft");
+    expect(writes()[1]![1].body.quotas.map((item: any) => item.capacity)).toEqual([12, 34]);
+  });
   it("uses a configured research route and ignores a draft alternative covering the same programme", async () => {
     applicationTypes[0].code = "RESEARCH";
     routeConfigurations[0].code = "RESEARCH";
@@ -428,7 +592,8 @@ describe("intake route coverage and capacity safeguards", () => {
     await quotasStep();
     expect(wrapper.find('[aria-label="BSC total capacity"]').exists()).toBe(true);
     expect(context.request).toHaveBeenCalledWith(
-      "/api/admissions/application-types/type/route-configuration",
+      "/api/admissions/intakes/coverage",
+      expect.objectContaining({ method: "POST" }),
     );
     expect(writes()).toEqual([]);
   });
@@ -439,7 +604,8 @@ describe("intake route coverage and capacity safeguards", () => {
     expect(wrapper.text()).toContain("Required references");
     expect(wrapper.find('[aria-label="UNDERGRAD fee policy"]').exists()).toBe(false);
     expect(context.request).toHaveBeenCalledWith(
-      "/api/admissions/application-types/ignored/route-configuration",
+      "/api/admissions/intakes/coverage",
+      expect.objectContaining({ method: "POST" }),
     );
   });
   it("reports missing programme-to-route mappings and links to their owning setup", async () => {
@@ -459,7 +625,11 @@ describe("intake route coverage and capacity safeguards", () => {
     expect(wrapper.text()).toContain("Confirm routes and application fees");
   });
   it("surfaces opening configuration failures without concealing the intake form", async () => {
-    context.request.mockRejectedValueOnce(new Error("Admissions configuration offline"));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path.endsWith("/coverage")) throw new Error("Admissions configuration offline");
+      return original(path, options);
+    });
     await routesStep();
     expect(wrapper.text()).toContain("Admissions configuration unavailable");
     expect(wrapper.text()).toContain("Admissions configuration offline");
@@ -508,7 +678,7 @@ describe("intake route coverage and capacity safeguards", () => {
       (wrapper.get('[aria-label="BA total capacity"]').element as HTMLInputElement).value,
     ).toBe("0");
     await revisitStep("Programme eligibility");
-    await wrapper.get('[aria-label="Specific Programmes"] input[value="science"]').setValue(true);
+    await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science"]);
     await clickButton(wrapper, "Continue to routes and fees");
     expect(wrapper.text()).toContain("1 Programme");
     await clickButton(wrapper, "Continue to Programme quotas");
@@ -593,7 +763,7 @@ describe("audited intake draft and opening persistence", () => {
           "/api/academic/intakes/intake/open",
           { method: "POST", body: { expectedVersion: 7 } },
         ]);
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(context.request.mock.calls.some(([path]) => path.includes("/overview"))).toBe(false);
       expect(context.navigateTo).toHaveBeenCalledWith("/operations/academic-calendar");
       expect(context.notify).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -696,4 +866,76 @@ describe("audited intake draft and opening persistence", () => {
     expect(wrapper.text()).toContain("UNDERGRAD needs an active Finance fee");
     expect(writes()).toEqual([]);
   });
+});
+
+describe("bounded intake dependencies", () => {
+  it.each(["new", "intake"])("keeps %s blocked when academic years are unavailable", async (id) => {
+    routeId = id;
+    if (id === "intake") overview.value.intakes = [existingIntake()];
+    overview.value.academicYears = [];
+    await render();
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("/api/academic/lookups/academicYears?page=0&size=1&"),
+    );
+    expect(wrapper.text()).not.toContain("2026 academic year");
+    expect(wrapper.text()).not.toContain("Intake setup unavailable");
+    expect(writes()).toHaveLength(0);
+  });
+  it.each([false, true])(
+    "ignores late stored quota results after search, failed=%s",
+    async (failed) => {
+      routeId = "intake";
+      overview.value.intakes = [existingIntake()];
+      await routesStep();
+      let finish!: () => void;
+      const original = context.request.getMockImplementation()!;
+      context.request.mockImplementation((path, ...args) => {
+        if (path.endsWith("programme-quotas?programmeIds=science,arts"))
+          return new Promise((resolve, reject) => {
+            finish = () => (failed ? reject(new Error("Stale quota error")) : resolve(quotas));
+          });
+        return original(path, ...args);
+      });
+      await clickButton(wrapper, "Continue to Programme quotas");
+      await wrapper.get('[aria-label="Search eligible programmes"]').setValue("BA");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(context.request).toHaveBeenCalledWith(
+        "/api/admissions/intakes/intake/programme-quotas?programmeIds=arts",
+      );
+      finish();
+      await flushPromises();
+      expect(wrapper.find('[aria-label="BA total capacity"]').exists()).toBe(true);
+      expect(wrapper.find('[aria-label="BSC total capacity"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toContain("Stale quota error");
+    },
+  );
+  it.each([false, true])(
+    "rejects superseded route checks when eligibility changes, failed=%s",
+    async (failed) => {
+      await render();
+      await validDetails();
+      await clickButton(wrapper, "Continue to eligibility");
+      await chooseLevels();
+      let finish!: () => void;
+      context.request.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              failed
+                ? reject(new Error("Stale configuration"))
+                : resolve({ total: 1, capacity: 0, unassignedCode: "OUTDATED", routes: [] });
+          }),
+      );
+      await clickButton(wrapper, "Continue to routes and fees");
+      await revisitStep("Programme eligibility");
+      await wrapper.get('[aria-label="Specific Programmes"]').setValue(["science"]);
+      await clickButton(wrapper, "Continue to routes and fees");
+      finish();
+      await flushPromises();
+      expect(wrapper.text()).not.toContain("OUTDATED");
+      expect(wrapper.text()).not.toContain("Stale configuration");
+      await clickButton(wrapper, "Continue to Programme quotas");
+      expect(wrapper.find('[aria-label="BSC total capacity"]').exists()).toBe(true);
+    },
+  );
 });

@@ -12,7 +12,6 @@ import zw.ac.uz.emhare.finance.student.*;
 import zw.ac.uz.emhare.finance.student.domain.model.*;
 
 import java.util.Optional;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -20,5 +19,4 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StudentFinanceAccountRepository extends JpaRepository<StudentFinanceAccount, UUID> {
     Optional<StudentFinanceAccount> findByStudentIdAndDeletedAtIsNull(UUID studentId);
     Optional<StudentFinanceAccount> findByIdAndDeletedAtIsNull(UUID id);
-    List<StudentFinanceAccount> findAllByDeletedAtIsNullOrderByStudentNumberAsc();
 }

@@ -94,7 +94,7 @@ describe("Core user edit access assignments", () => {
           },
         ];
       }
-      if (path === "/api/core/users") return [];
+      if (path.startsWith("/api/core/registers/users?")) return { items: [], totalElements: 26 };
       return undefined;
     });
     vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));

@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -179,7 +180,11 @@ beforeEach(() => {
   overview = ref(academic());
   failPath = undefined;
   failWrites = false;
-  vi.stubGlobal("useAcademicSetup", () => ({ overview, ensureOverview: vi.fn() }));
+  vi.stubGlobal("useAcademicSetup", () => ({
+    overview,
+    remember: vi.fn(),
+    ensureOverview: vi.fn(),
+  }));
   signedInAs({
     permissions: [
       "FINANCE_FEE_STRUCTURE_READ",

@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import "../../../../tests/unit/support/academic-lookup";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -166,12 +167,14 @@ beforeEach(() => {
           },
         ],
       };
-    if (path === "/api/core/users")
-      return [
-        { id: "staff", displayName: "First Staff", username: "STAFF1", status: "ACTIVE" },
-        { id: "second", displayName: "Second Staff", username: "STAFF2", status: "ACTIVE" },
-        { id: "disabled", displayName: "Disabled Staff", username: "DISABLED", status: "DISABLED" },
-      ];
+    if (path.startsWith("/api/core/lookups/users?") && path.includes("status=ACTIVE"))
+      return {
+        items: [
+          { id: "staff", code: "First Staff", username: "STAFF1" },
+          { id: "second", code: "Second Staff", username: "STAFF2" },
+        ],
+        totalElements: 2,
+      };
     throw new Error(`Unexpected request ${path}`);
   });
 });
@@ -398,7 +401,9 @@ describe("Dining setup governance", () => {
     wrapper = await mountCampusPage(DiningPage);
     expect(wrapper.text()).toContain("Limited integration availability");
     expect(wrapper.text()).toContain("fee linking is disabled");
-    expect(wrapper.text()).toContain("new attendant assignments are disabled");
+    expect(context.request).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/core/lookups/users"),
+    );
     expect(wrapper.text()).toContain("Main dining");
   });
   it("shows the primary setup error and recovers on refresh", async () => {

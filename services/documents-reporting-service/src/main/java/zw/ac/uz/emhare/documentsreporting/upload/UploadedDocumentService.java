@@ -245,33 +245,35 @@ public class UploadedDocumentService {
         scanDetails);
   }
 
+  public record EvidenceScope(
+      UUID actorId, boolean administrator, boolean applications, boolean references) {}
+
+  public EvidenceScope evidenceScope() {
+    var user = currentUserResolver.requireCurrentUser();
+    return new EvidenceScope(
+        requireActorUserId(user),
+        isDocumentAdministrator(user),
+        mayManageEvidence(UploadedDocument.OwnerType.APPLICATION, user),
+        mayReadReferences());
+  }
+
   @Transactional(readOnly = true)
   public List<UploadedDocumentSummary> documents(String ownerTypeValue, UUID ownerId) {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
     UUID actorUserId = requireActorUserId(user);
-    boolean administrator = isDocumentAdministrator(user);
-    List<UploadedDocument> documents;
-    if (ownerTypeValue != null || ownerId != null) {
-      if (ownerTypeValue == null || ownerId == null) {
-        throw new IllegalArgumentException("Owner type and owner ID must be supplied together.");
-      }
-      UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
-      documents =
-          (mayManageEvidence(ownerType, user)
-                  || (ownerType == UploadedDocument.OwnerType.APPLICATION
-                      && hasEvidencePermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")))
-              ? repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                  ownerType, ownerId)
-              : repository
-                  .findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                      ownerType, ownerId, actorUserId);
-    } else {
-      documents =
-          administrator
-              ? repository.findAllByDeletedAtIsNullOrderByUploadedAtDesc()
-              : repository.findAllByUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                  actorUserId);
+    if (ownerTypeValue == null || ownerId == null) {
+      throw new IllegalArgumentException("Owner type and owner ID must be supplied together.");
     }
+    UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
+    List<UploadedDocument> documents =
+        (mayManageEvidence(ownerType, user)
+                || (ownerType == UploadedDocument.OwnerType.APPLICATION
+                    && hasEvidencePermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")))
+            ? repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
+                ownerType, ownerId)
+            : repository
+                .findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
+                    ownerType, ownerId, actorUserId);
     return documents.stream()
         .filter(document -> readable(document, user))
         .map(this::summary)
@@ -489,11 +491,15 @@ public class UploadedDocumentService {
 
   private boolean readable(UploadedDocument document, EmhareCurrentUser user) {
     if (document.getOwnerType() == UploadedDocument.OwnerType.REFEREE_INVITATION)
-      return hasEvidencePermission("ADMISSIONS_APPLICATION_REVIEW")
-          || (hasEvidencePermission("ADMISSIONS_CASE_READ")
-              && hasEvidencePermission("ADMISSIONS_REFERENCE_VERIFY"));
+      return mayReadReferences();
     return document.getUploadedByUserId().equals(requireActorUserId(user))
         || canVerifyEvidence(document, user);
+  }
+
+  private boolean mayReadReferences() {
+    return hasEvidencePermission("ADMISSIONS_APPLICATION_REVIEW")
+        || (hasEvidencePermission("ADMISSIONS_CASE_READ")
+            && hasEvidencePermission("ADMISSIONS_REFERENCE_VERIFY"));
   }
 
   private boolean mayManageEvidence(UploadedDocument.OwnerType ownerType, EmhareCurrentUser user) {

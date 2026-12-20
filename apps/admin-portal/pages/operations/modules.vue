@@ -1,34 +1,67 @@
 <script setup lang="ts">
-import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 // Author: Tinashe K
 import type { TableColumn } from "@nuxt/ui";
 import type { AcademicModuleSummary } from "@emhare/portal-shell/types/academic";
 import EmhareRegisterToolbar from "@emhare/portal-shell/components/tables/EmhareRegisterToolbar.vue";
-
-import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
 
 definePageMeta({ layout: "dashboard" });
 
 const api = useEmhareApi();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
-const academicSetup = useAcademicSetup();
+
 const { hasPermission } = useEmhareAuth();
 const search = ref("");
 const requestedUnitId = ref("");
-const selectedOwner = computed(() =>
-  academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
+const ownerScope = () => ({ ownerId: requestedUnitId.value || undefined });
+const ownerRegister = useServerRegister("academicUnits", () => ({
+  id: requestedUnitId.value || undefined,
+  eligibleOwner: true,
+  size: 1,
+}));
+const leafUnits = computed(() =>
+  ownerRegister.items.map((row) => ({ label: row.code + " · " + row.name, value: row.id })),
 );
+const selectedOwner = computed(() => (requestedUnitId.value ? ownerRegister.items[0] : undefined));
+const archiveStatus = ref<"current" | "deleted" | "all">("current");
 const statusFilter = ref("ALL");
-const {
-  status: archiveStatus,
-  rows: deletedModules,
-  loading: archiveLoading,
-  error: archiveError,
-} = useDeletedRegisterRecords<AcademicModuleSummary>(
-  "/api/academic/modules/deleted",
-  api.request,
-  api.errorMessage,
+const moduleRegister = useServerRegister(
+  "modules",
+  () =>
+    statusFilter.value === "DELETED"
+      ? null
+      : {
+          ...ownerScope(),
+          status: statusFilter.value.startsWith("ALL") ? undefined : statusFilter.value,
+        },
+  search,
+);
+const activeModules = useServerRegister("modules", () => ({
+  ...ownerScope(),
+  status: "ACTIVE",
+  size: 1,
+}));
+const draftModules = useServerRegister("modules", () => ({
+  ...ownerScope(),
+  status: "DRAFT",
+  size: 1,
+}));
+const archived = useServerRegister(
+  "modules",
+  () => (archiveStatus.value === "current" ? null : { ...ownerScope(), deleted: true }),
+  search,
+);
+const academicSetup = useServerRegisters(
+  ownerRegister,
+  moduleRegister,
+  activeModules,
+  draftModules,
+  archived,
 );
 const archivedModuleColumns = [
   { accessorKey: "code", header: "Module code" },
@@ -66,38 +99,12 @@ const columns: TableColumn<AcademicModuleSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
-const modules = computed(() =>
-  (academicSetup.overview.value?.modules ?? []).filter(
-    (module) => !requestedUnitId.value || module.owningAcademicUnitId === requestedUnitId.value,
-  ),
-);
-const activeModuleCount = computed(
-  () => modules.value.filter((module) => module.status === "ACTIVE").length,
-);
-const draftModuleCount = computed(
-  () => modules.value.filter((module) => module.status === "DRAFT").length,
-);
-const leafUnits = computed(() => catalogueOwnerOptions(academicSetup.overview.value));
 const moduleOwnerGuidance = computed(() =>
   leafUnits.value.length
     ? []
     : [
         "Create an active academic unit at a hierarchy level that can own academic records, and keep that unit without child units.",
       ],
-);
-const filteredModules = computed(() =>
-  modules.value.filter((module) => {
-    const query = search.value.trim().toLowerCase();
-    return (
-      (!query ||
-        `${module.code} ${module.name} ${module.owningAcademicUnitName}`
-          .toLowerCase()
-          .includes(query)) &&
-      (statusFilter.value === "ALL" ||
-        statusFilter.value === "ALL_WITH_DELETED" ||
-        module.status === statusFilter.value)
-    );
-  }),
 );
 const statusItems = computed(() => [
   { label: "All statuses", value: "ALL" },
@@ -120,10 +127,8 @@ onMounted(async () => {
       statusFilter.value = "DELETED";
     }
     requestedUnitId.value = query.get("unitId") ?? "";
-    if (query.get("refresh") === "1") await academicSetup.loadOverview();
-    else await academicSetup.ensureOverview();
-    const editId = query.get("edit");
-    const existing = modules.value.find((module) => module.id === editId);
+    await academicSetup.refresh();
+    const existing = await moduleRegister.find(query.get("edit"), ownerScope());
     if (existing) editModule(existing);
     else if (query.get("action") === "create") openModuleCreation();
   } catch {
@@ -191,7 +196,7 @@ async function saveModule() {
         },
       },
     );
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     search.value = createdModuleCode;
     statusFilter.value = "ALL";
     moduleModalOpen.value = false;
@@ -229,7 +234,7 @@ async function activateModule(module: AcademicModuleSummary) {
       method: "POST",
       body: { expectedVersion: module.version },
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     toast.add({ title: "Module activated", color: "success", icon: "i-lucide-badge-check" });
   } catch (error) {
     await showError("Module could not be activated", api.errorMessage(error));
@@ -265,7 +270,7 @@ function statusTone(status: string) {
             color="neutral"
             variant="outline"
             :loading="academicSetup.loading.value"
-            @click="academicSetup.loadOverview"
+            @click="academicSetup.refresh"
           />
           <EmhareOwnedCatalogueImport
             dataset="modules"
@@ -307,7 +312,7 @@ function statusTone(status: string) {
             class="w-full sm:w-40"
           />
           <p class="text-sm text-muted">
-            {{ activeModuleCount }} active · {{ draftModuleCount }} draft
+            {{ activeModules.total }} active · {{ draftModules.total }} draft
           </p>
           <UPopover>
             <UButton
@@ -351,7 +356,8 @@ function statusTone(status: string) {
         />
         <UCard v-if="archiveStatus !== 'deleted'" :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
-            :data="filteredModules"
+            v-bind="moduleRegister.table"
+            :data="moduleRegister.items"
             :columns="columns"
             :loading="academicSetup.loading.value"
             :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
@@ -411,10 +417,11 @@ function statusTone(status: string) {
           v-if="archiveStatus !== 'current'"
           title="Deleted Modules"
           kind="modules"
-          :rows="deletedModules"
+          :table="archived.table"
+          :rows="archived.items"
           :columns="archivedModuleColumns"
-          :loading="archiveLoading"
-          :error="archiveError"
+          :loading="archived.loading"
+          :error="archived.error"
         />
       </div>
     </template>
@@ -433,12 +440,12 @@ function statusTone(status: string) {
     <template #body>
       <form id="module-form" class="grid grid-cols-2 gap-3 sm:gap-4" @submit.prevent="saveModule">
         <UFormField label="Owning academic unit" required class="col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Owning academic unit"
             v-model="moduleForm.owningAcademicUnitId"
-            :items="leafUnits"
-            value-key="value"
+            resource="academicUnits"
+            :params="{ eligibleOwner: true }"
             class="w-full"
             :disabled="Boolean(!moduleForm.id && requestedUnitId)"
         /></UFormField>

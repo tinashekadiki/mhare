@@ -1,3 +1,4 @@
+import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { operationalStubs } from "../../../../tests/unit/support/operational-page";
@@ -59,8 +60,13 @@ beforeEach(() => {
   vi.stubGlobal("useToast", () => ({ add: notify }));
   request.mockImplementation(async (url: string, options?: { method?: string }) => {
     if (options?.method === "POST") return {};
-    if (url === "/api/academic/overview")
-      return { academicPeriods: [], programmes: [], academicUnits: [], modules: [] };
+    if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+      return lookupPage(url, {
+        academicPeriods: [],
+        programmes: [],
+        academicUnits: [],
+        modules: [],
+      });
     if (url.includes("/register"))
       return {
         columns: ["Registration number"],
@@ -77,13 +83,13 @@ beforeEach(() => {
 describe("registration reports workspace", () => {
   it("renders scoped report rows and generated export lifecycle states", async () => {
     request.mockImplementation(async (url: string) => {
-      if (url === "/api/academic/overview")
-        return {
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, {
           academicPeriods: [{ id: "period-1", code: "2027-S1", name: "Semester 1" }],
           programmes: [{ id: "programme-1", code: "BCS", name: "Computer Science" }],
           academicUnits: [{ id: "unit-1", code: "COMP", name: "Computer Engineering" }],
           modules: [{ id: "module-1", code: "CSC101", name: "Programming" }],
-        };
+        });
       if (url.includes("/register"))
         return {
           columns: ["Student number", "Student name"],
@@ -168,14 +174,18 @@ describe("registration reports workspace", () => {
   });
 
   it("surfaces initial workspace and focused report failures", async () => {
-    request.mockRejectedValueOnce(new Error("Academic Setup unavailable."));
+    request.mockImplementation(async (url: string) => {
+      if (url.includes("/requests")) throw new Error("Reports unavailable.");
+      return { items: [], rows: [], columns: [], totalElements: 0 };
+    });
     let wrapper = await render();
     let vm = wrapper.vm as unknown as Record<string, any>;
-    expect(vm.loadError).toBe("Academic Setup unavailable.");
+    expect(vm.loadError).toBe("Reports unavailable.");
     wrapper.unmount();
 
     request.mockImplementation(async (url: string) => {
-      if (url === "/api/academic/overview") return { academicPeriods: [] };
+      if (/^\/api\/academic\/(registers|lookups)\//.test(url))
+        return lookupPage(url, { academicPeriods: [] });
       if (url.includes("/register")) throw new Error("Report query failed.");
       if (url.includes("/requests")) return emptyRequests;
       throw new Error(`Unexpected URL: ${url}`);
@@ -293,6 +303,7 @@ describe("registration reports workspace", () => {
     await vm.applyFilters();
     await flushPromises();
     expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 2");
+    request.mockResolvedValueOnce({ ...vm.report, page: 1 });
 
     await wrapper.get("[data-emhare-pagination] nav button:last-child").trigger("click");
     await vm.changeRequestPage(2);
@@ -308,15 +319,11 @@ describe("registration reports workspace", () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
     vm.filters.reportType = "CLASS_LIST";
-    for (const [field, items] of [
-      ["academicPeriodId", vm.periodItems],
-      ["programmeId", vm.programmeItems],
-      ["academicUnitId", vm.unitItems],
-      ["moduleId", vm.moduleItems],
-    ] as const) {
-      expect(items[0].value).not.toBe("");
-      expect(vm.filters[field]).toBe(items[0].value);
+    await flushPromises();
+    for (const field of ["academicPeriodId", "programmeId", "academicUnitId", "moduleId"]) {
+      expect(vm.filters[field]).toBe("__ALL__");
     }
+    expect(wrapper.text()).toContain("All Modules");
     expect(Object.fromEntries(new URLSearchParams(vm.query(0, 50)))).toEqual({
       reportType: "CLASS_LIST",
       page: "0",
@@ -364,27 +371,13 @@ describe("registration reports workspace", () => {
   it("maps selectors, empty states, totals, and report status tones", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
-    vm.academic = {
-      academicPeriods: [{ id: "period-1", code: "2027-S1", name: "Semester 1" }],
-      programmes: [{ id: "programme-1", code: "BCS", name: "Computer Science" }],
-      academicUnits: [{ id: "unit-1", code: "COMP", name: "Computing" }],
-      modules: [{ id: "module-1", code: "CSC101", name: "Programming" }],
-    };
     vm.report.totalElements = 101;
-
-    expect(vm.periodItems).toEqual([
-      { label: "All academic periods", value: "__ALL__" },
-      { label: "2027-S1 · Semester 1", value: "period-1" },
-    ]);
-    expect(vm.programmeItems).toHaveLength(2);
-    expect(vm.unitItems).toHaveLength(2);
-    expect(vm.moduleItems).toHaveLength(2);
-    expect(vm.selectable(undefined, "All")).toEqual([{ label: "All", value: "__ALL__" }]);
+    expect(wrapper.text()).toContain("All academic periods");
     await flushPromises();
     expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 5");
     vm.report.totalElements = 0;
     await flushPromises();
-    expect(wrapper.get("[data-emhare-pagination]").text()).toContain("Page 1 of 1");
+    expect(wrapper.find("[data-emhare-pagination]").exists()).toBe(false);
     expect(vm.statusTone("COMPLETED")).toBe("success");
     expect(vm.statusTone("FAILED")).toBe("error");
     expect(vm.statusTone("REQUESTED")).toBe("info");

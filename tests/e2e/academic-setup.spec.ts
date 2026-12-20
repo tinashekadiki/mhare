@@ -1,3 +1,4 @@
+import { academicPageFixture } from "../support/academic-page-fixture";
 import {
   largeProgrammeCatalogue,
   selectProgrammeFromLargeCatalogue,
@@ -508,32 +509,46 @@ async function exposeFixtureProgrammeThroughApplicationTypes(
   page: Page,
   fixture: AcademicUiFixture,
 ) {
-  await page.route("**/api/admissions/application-types/*/route-configuration", async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
-    const configuration = await response.json();
-    if (configuration.code !== "UNDERGRAD") return route.fulfill({ response });
+  await page.route("**/api/admissions/intakes/coverage", async (route) => {
+    const programme = {
+      id: fixture.programmeId,
+      code: `B${fixture.codeSuffix.slice(0, 4)}`,
+      name: "Bachelor of Science in Information Technology",
+    };
     await route.fulfill({
-      response,
       json: {
-        ...configuration,
-        active: true,
-        readyForActivation: true,
-        readinessBlockers: [],
-        feePolicyStatus: "FEE_FREE",
-        programmes: [
-          ...configuration.programmes.filter(
-            (programme: { programmeId: string }) => programme.programmeId !== fixture.programmeId,
-          ),
+        total: 1,
+        capacity: 0,
+        unassignedCode: null,
+        routes: [
           {
-            programmeId: fixture.programmeId,
-            programmeCode: `B${fixture.codeSuffix.slice(0, 4)}`,
-            programmeName: "Bachelor of Science in Information Technology",
+            applicationType: {
+              id: randomUUID(),
+              code: "UNDERGRAD",
+              name: "Undergraduate",
+              active: true,
+            },
+            configuration: {
+              code: "UNDERGRAD",
+              active: true,
+              readyForActivation: true,
+              readinessBlockers: [],
+              feePolicyStatus: "FEE_FREE",
+              sections: [],
+              documents: [],
+            },
+            allCoveredByActive: true,
+            total: 1,
+            programmes: [programme],
           },
         ],
       },
     });
   });
+}
+
+async function searchSelect(page: Page, query: string) {
+  await page.locator('[data-slot="content"] input[role="combobox"]:visible').last().fill(query);
 }
 
 test.describe("Academic Setup operational UI", () => {
@@ -548,19 +563,31 @@ test.describe("Academic Setup operational UI", () => {
       await loginWithKeycloak(page, fixture);
 
       const hierarchy = page.getByRole("region", { name: "Academic unit tree" });
-      await hierarchy.getByRole("combobox", { name: "Rows per page" }).click();
-      await page.getByRole("option", { name: "100 per page", exact: true }).click();
+      const search = page.getByRole("searchbox", { name: "Search academic structure" });
+      const [filtered] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/academic/registers/academicUnits?") &&
+            new URL(response.url()).searchParams.get("search") === `SCI_${fixture!.codeSuffix}`,
+        ),
+        search.fill(`SCI_${fixture.codeSuffix}`),
+      ]);
+      expect((await filtered.json()).items).toHaveLength(1);
+      await search.fill(fixture.codeSuffix);
       const faculty = hierarchy.getByRole("row").filter({ hasText: `SCI_${fixture.codeSuffix}` });
       await faculty.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
       const departments = page.getByRole("region", { name: "Child academic units" });
+      await search.fill("");
       await departments
         .getByRole("button", { name: "Open Department of Computing", exact: true })
         .click();
       const programmes = page.getByRole("region", { name: "Programmes" });
       const programmeId = fixture.programmeId;
       const [versionsResponse] = await Promise.all([
-        page.waitForResponse((response) =>
-          response.url().endsWith(`/api/academic/programmes/${programmeId}/versions`),
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/academic/registers/programmeVersions?") &&
+            new URL(response.url()).searchParams.get("programmeId") === programmeId,
         ),
         programmes
           .getByRole("button", {
@@ -577,8 +604,10 @@ test.describe("Academic Setup operational UI", () => {
       const versionCode = `${fixture.calendarYear}.1`;
       const versionId = fixture.programmeVersionId;
       const [curriculumResponse] = await Promise.all([
-        page.waitForResponse((response) =>
-          response.url().endsWith(`/api/academic/programme-versions/${versionId}/curriculum`),
+        page.waitForResponse(
+          (response) =>
+            response.url().includes("/api/academic/registers/curriculumModules?") &&
+            new URL(response.url()).searchParams.get("programmeVersionId") === versionId,
         ),
         versions.getByRole("button", { name: `Open version ${versionCode}`, exact: true }).click(),
       ]);
@@ -599,13 +628,22 @@ test.describe("Academic Setup operational UI", () => {
       fixture = await createFixture();
       await exposeFixtureProgrammeThroughApplicationTypes(page, fixture);
       const largeCatalogue = largeProgrammeCatalogue(fixture.programmeLevelId);
-      await page.route("**/api/academic/overview", async (route) => {
-        const response = await route.fetch();
-        const overview = await response.json();
-        await route.fulfill({
-          response,
-          json: { ...overview, programmes: [...largeCatalogue, ...overview.programmes] },
-        });
+      const programmeFixture = {
+        programmes: [
+          ...largeCatalogue,
+          {
+            ...largeCatalogue[0],
+            id: fixture.programmeId,
+            code: `B${fixture.codeSuffix.slice(0, 4)}`,
+            name: "Bachelor of Science in Information Technology",
+          },
+        ],
+      };
+      await page.route("**/api/academic/*/programmes?*", async (route) => {
+        const query = Object.fromEntries(new URL(route.request().url()).searchParams);
+        const result = academicPageFixture(programmeFixture, "programmes", query);
+        expect(result.items.length).toBeLessThanOrEqual(100);
+        await route.fulfill({ json: result });
       });
       await page.goto("/operations/academic-structure");
       await loginWithKeycloak(page, fixture);
@@ -627,6 +665,7 @@ test.describe("Academic Setup operational UI", () => {
       await expect(intakeWorkspace.getByText("Step 1 of 5", { exact: true })).toBeVisible();
       await expect(intakeWorkspace.getByLabel("Programme Levels")).toHaveCount(0);
       await intakeWorkspace.getByLabel("Academic year").click();
+      await searchSelect(page, fixture.academicYearName);
       await page.getByRole("option", { name: fixture.academicYearName }).click();
       await intakeWorkspace.getByLabel("Intake code").fill(`FEB_${fixture.calendarYear}`);
       await intakeWorkspace
@@ -644,6 +683,7 @@ test.describe("Academic Setup operational UI", () => {
 
       await expect(intakeWorkspace.getByText("Step 2 of 5", { exact: true })).toBeVisible();
       await intakeWorkspace.getByLabel("Programme Levels").click();
+      await searchSelect(page, `UG_${fixture.codeSuffix}`);
       await page.getByRole("option", { name: new RegExp(`UG_${fixture.codeSuffix}`) }).click();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("listbox")).toHaveCount(0);
@@ -758,20 +798,11 @@ test.describe("Academic Setup operational UI", () => {
       await page.goto("/operations/academic-structure");
       await loginWithKeycloak(page, fixture);
 
-      await page.route("**/api/academic/overview", async (route) => {
-        const response = await route.fetch();
-        const overview = await response.json();
-        await route.fulfill({
-          response,
-          json: {
-            ...overview,
-            intakes: overview.intakes.filter(
-              (intake: { id: string }) => intake.id === fixture!.intakeId,
-            ),
-          },
-        });
+      await page.route("**/api/academic/registers/intakes?*", async (route) => {
+        const url = new URL(route.request().url());
+        url.searchParams.set("id", fixture!.intakeId);
+        await route.fulfill({ response: await route.fetch({ url: url.href }) });
       });
-
       const correctionReason =
         "Corrected the published intake dates after the approved calendar review.";
       let submittedCorrection: Record<string, unknown> | null = null;
@@ -844,92 +875,97 @@ test.describe("Academic Setup operational UI", () => {
       const firstApplicationId = randomUUID();
       const secondApplicationId = randomUUID();
 
-      await page.route("**/api/academic/overview", async (route) => {
-        const response = await route.fetch();
-        const overview = await response.json();
-        await route.fulfill({
-          response,
-          json: {
-            ...overview,
-            academicYears: [
-              {
-                id: firstAcademicYearId,
-                name: "2026",
-                startDate: "2026-01-01",
-                endDate: "2026-06-30",
-                status: "OPEN",
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-              {
-                id: secondAcademicYearId,
-                name: "2027",
-                startDate: "2026-07-01",
-                endDate: "2026-12-31",
-                status: "OPEN",
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-            ],
-            academicPeriods: [
-              {
-                id: firstAcademicPeriodId,
-                academicYearId: firstAcademicYearId,
-                academicYearName: "2026",
-                academicPeriodTypeId: randomUUID(),
-                academicPeriodTypeName: "Semester",
-                code: "2026-S1",
-                name: "Semester 1",
-                startDate: "2026-01-01",
-                endDate: "2026-06-30",
-                status: "OPEN",
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-              {
-                id: secondAcademicPeriodId,
-                academicYearId: secondAcademicYearId,
-                academicYearName: "2027",
-                academicPeriodTypeId: randomUUID(),
-                academicPeriodTypeName: "Semester",
-                code: "2027-S1",
-                name: "Semester 1",
-                startDate: "2026-07-01",
-                endDate: "2026-12-31",
-                status: "OPEN",
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-            ],
-            intakes: [
-              {
-                id: firstIntakeId,
-                academicYearId: firstAcademicYearId,
-                code: "JAN-2026",
-                name: "January 2026",
-                startsOn: "2025-08-01",
-                endsOn: "2025-12-31",
-                status: "OPEN",
-                maximumProgrammeChoices: 3,
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-              {
-                id: secondIntakeId,
-                academicYearId: secondAcademicYearId,
-                code: "JAN-2027",
-                name: "January 2027",
-                startsOn: "2026-08-01",
-                endsOn: "2026-12-31",
-                status: "OPEN",
-                maximumProgrammeChoices: 3,
-                changeReason: "Browser fixture",
-                version: 0,
-              },
-            ],
+      const calendarFixture = {
+        academicYears: [
+          {
+            id: firstAcademicYearId,
+            name: "2026",
+            startDate: "2026-01-01",
+            endDate: "2026-06-30",
+            status: "OPEN",
+            changeReason: "Browser fixture",
+            version: 0,
           },
-        });
-      });
+          {
+            id: secondAcademicYearId,
+            name: "2027",
+            startDate: "2026-07-01",
+            endDate: "2026-12-31",
+            status: "OPEN",
+            changeReason: "Browser fixture",
+            version: 0,
+          },
+        ],
+        academicPeriods: [
+          {
+            id: firstAcademicPeriodId,
+            academicYearId: firstAcademicYearId,
+            academicYearName: "2026",
+            academicPeriodTypeId: randomUUID(),
+            academicPeriodTypeName: "Semester",
+            code: "2026-S1",
+            name: "Semester 1",
+            startDate: "2026-01-01",
+            endDate: "2026-06-30",
+            status: "OPEN",
+            changeReason: "Browser fixture",
+            version: 0,
+          },
+          {
+            id: secondAcademicPeriodId,
+            academicYearId: secondAcademicYearId,
+            academicYearName: "2027",
+            academicPeriodTypeId: randomUUID(),
+            academicPeriodTypeName: "Semester",
+            code: "2027-S1",
+            name: "Semester 1",
+            startDate: "2026-07-01",
+            endDate: "2026-12-31",
+            status: "OPEN",
+            changeReason: "Browser fixture",
+            version: 0,
+          },
+        ],
+        intakes: [
+          {
+            id: firstIntakeId,
+            academicYearId: firstAcademicYearId,
+            code: "JAN-2026",
+            name: "January 2026",
+            startsOn: "2025-08-01",
+            endsOn: "2025-12-31",
+            status: "OPEN",
+            maximumProgrammeChoices: 3,
+            changeReason: "Browser fixture",
+            version: 0,
+          },
+          {
+            id: secondIntakeId,
+            academicYearId: secondAcademicYearId,
+            code: "JAN-2027",
+            name: "January 2027",
+            startsOn: "2026-08-01",
+            endsOn: "2026-12-31",
+            status: "OPEN",
+            maximumProgrammeChoices: 3,
+            changeReason: "Browser fixture",
+            version: 0,
+          },
+        ],
+      };
+      await page.route(
+        /\/api\/academic\/(registers|lookups)\/(academicYears|academicPeriods|intakes)\?/,
+        async (route) => {
+          const url = new URL(route.request().url());
+          await route.fulfill({
+            json: academicPageFixture(
+              calendarFixture,
+              url.pathname.split("/").pop()!,
+              Object.fromEntries(url.searchParams),
+            ),
+          });
+        },
+      );
       const workItem = (
         applicationId: string,
         applicationNumber: string,
@@ -1051,19 +1087,21 @@ test.describe("Academic Setup operational UI", () => {
       );
       page.on("pageerror", (error) => pageErrors.push(error.message));
 
-      await page.route("**/api/academic/overview", async (route) => {
+      await page.route("**/api/academic/registers/intakes?*", async (route) => {
         const response = await route.fetch();
         if (!response.ok()) {
           await route.fulfill({ response });
           return;
         }
-        const overview = await response.json();
+        const intakePage = await response.json();
         await route.fulfill({
           response,
           json: {
-            ...overview,
-            intakes: overview.intakes.map((intake: Record<string, unknown>) => {
+            ...intakePage,
+            items: intakePage.items.map((intake: Record<string, unknown>) => {
               const legacyIntake = { ...intake };
+              delete legacyIntake.programmeLevelCount;
+              delete legacyIntake.specificProgrammeCount;
               delete legacyIntake.programmeLevels;
               delete legacyIntake.specificProgrammes;
               delete legacyIntake.allProgrammesInSelectedLevels;
@@ -1076,6 +1114,9 @@ test.describe("Academic Setup operational UI", () => {
       await page.goto("/operations/academic-structure");
       await loginWithKeycloak(page, fixture);
       await expect(page.getByRole("heading", { name: "Academic structure" })).toBeVisible();
+      await page
+        .getByRole("searchbox", { name: "Search academic structure" })
+        .fill(fixture.codeSuffix);
       await expect(page.getByText("Faculty of Science", { exact: true }).first()).toBeVisible();
       await expect(
         page.getByText("Department of Computing", { exact: true }).first(),
@@ -1105,7 +1146,7 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
       await expect(page.getByText("0 Programme Levels", { exact: true }).first()).toBeVisible();
       expect(pageErrors).toEqual([]);
-      await page.unroute("**/api/academic/overview");
+      await page.unroute("**/api/academic/registers/intakes?*");
       await page.getByRole("button", { name: "Refresh" }).click();
       await expect(page.getByText("1 Programme Level", { exact: true }).first()).toBeVisible();
       await page.getByRole("tab", { name: /Academic years/ }).click();
@@ -1163,6 +1204,7 @@ test.describe("Academic Setup operational UI", () => {
         }),
       ).toBeVisible();
       await intakeWorkspace.getByLabel("Academic year").click();
+      await searchSelect(page, fixture.academicYearName);
       await page.getByRole("option", { name: fixture.academicYearName }).click();
       await intakeWorkspace.getByLabel("Intake code").fill(`FEB ${fixture.calendarYear}`);
       await intakeWorkspace
@@ -1179,6 +1221,7 @@ test.describe("Academic Setup operational UI", () => {
       await intakeWorkspace.getByRole("button", { name: "Continue to eligibility" }).click();
       await expect(intakeWorkspace.getByText("Step 2 of 5", { exact: true })).toBeVisible();
       await intakeWorkspace.getByLabel("Programme Levels").click();
+      await searchSelect(page, `UG_${fixture.codeSuffix}`);
       await page.getByRole("option", { name: new RegExp(`UG_${fixture.codeSuffix}`) }).click();
       await page.keyboard.press("Escape");
       const programmePicker = intakeWorkspace.getByRole("group", { name: "Specific Programmes" });
@@ -1342,34 +1385,36 @@ test.describe("Academic Setup operational UI", () => {
     let programmeId = "";
     try {
       fixture = await createProgrammeGuidanceFixture();
-      await page.route("**/api/academic/overview", async (route) => {
+      await page.route("**/api/academic/registers/programmes?*", async (route) => {
         const response = await route.fetch();
-        const overview = await response.json();
-        programmeId = overview.programmes[0]?.id ?? "";
-        await route.fulfill({ response, json: { ...overview, academicUnits: [], modules: [] } });
+        programmeId = (await response.json()).items[0]?.id ?? programmeId;
+        await route.fulfill({ response });
       });
-      await page.route("**/api/academic/programmes/*/versions", (route) =>
+      await page.route(
+        /\/api\/academic\/registers\/(academicUnits|modules|curriculumModules)\?/,
+        (route) => route.fulfill({ json: { items: [], totalElements: 0 } }),
+      );
+      await page.route("**/api/academic/registers/programmeVersions?*", (route) =>
         route.fulfill({
-          json: [
-            {
-              id: "00000000-0000-4000-8000-000000000101",
-              programmeId,
-              versionCode: "GUIDANCE.1",
-              effectiveFrom: "2026-08-09",
-              effectiveTo: null,
-              status: "DRAFT",
-              approvedByUserId: null,
-              approvedAt: null,
-              curriculumModuleCount: 0,
-              version: 0,
-            },
-          ],
+          json: {
+            totalElements: 1,
+            items: [
+              {
+                id: "00000000-0000-4000-8000-000000000101",
+                programmeId,
+                versionCode: "GUIDANCE.1",
+                effectiveFrom: "2026-08-09",
+                effectiveTo: null,
+                status: "DRAFT",
+                approvedByUserId: null,
+                approvedAt: null,
+                curriculumModuleCount: 0,
+                version: 0,
+              },
+            ],
+          },
         }),
       );
-      await page.route("**/api/academic/programme-versions/*/curriculum", (route) =>
-        route.fulfill({ json: [] }),
-      );
-
       await page.goto("/operations/programmes");
       await page.locator("#username").fill(fixture.username);
       await page.locator("#password").fill(testPassword);
@@ -1479,6 +1524,7 @@ test.describe("Academic Setup operational UI", () => {
       const moduleDrawer = page.getByRole("region", { name: "Create Module" });
       await expect(moduleDrawer.getByRole("heading", { name: "Create Module" })).toBeVisible();
       await moduleDrawer.getByLabel("Owning academic unit").click();
+      await searchSelect(page, `CRD_${fixture.codeSuffix}`);
       await page.getByRole("option", { name: academicUnitOptionPattern }).click();
       await moduleDrawer.getByLabel("Module code").fill(moduleCode);
       await moduleDrawer.getByLabel("Academic level").fill("2");
@@ -1572,11 +1618,14 @@ test.describe("Academic Setup operational UI", () => {
         programmeDrawer.getByRole("heading", { name: "Create programme" }),
       ).toBeVisible();
       await programmeDrawer.getByLabel("Owning academic unit").click();
+      await searchSelect(page, `CRD_${fixture.codeSuffix}`);
       await page.getByRole("option", { name: academicUnitOptionPattern }).click();
       await programmeDrawer.getByLabel("Programme type").click();
-      await page.getByRole("option", { name: typeName, exact: true }).click();
+      await searchSelect(page, typeName);
+      await page.getByRole("option", { name: typeName }).click();
       await programmeDrawer.getByLabel("Programme level").click();
-      await page.getByRole("option", { name: levelName, exact: true }).click();
+      await searchSelect(page, levelName);
+      await page.getByRole("option", { name: levelName }).click();
       await programmeDrawer.getByPlaceholder("BSCIT").fill(programmeCode);
       await programmeDrawer.getByLabel("Programme name").fill(programmeName);
       await programmeDrawer.getByLabel("Award name").fill("Bachelor of Science Honours Degree");
@@ -1672,6 +1721,7 @@ test.describe("Academic Setup operational UI", () => {
       await page.getByRole("button", { name: "Add Module" }).click();
       const curriculumDrawer = page.getByRole("region", { name: "Add Module to curriculum" });
       await curriculumDrawer.getByLabel("Module").click();
+      await searchSelect(page, moduleCode);
       await page.getByRole("option", { name: new RegExp(moduleCode) }).click();
       await expect(curriculumDrawer.getByLabel("Period number")).toHaveCount(0);
       await expect(curriculumDrawer.getByLabel("Year of study")).toContainText("Year 1");

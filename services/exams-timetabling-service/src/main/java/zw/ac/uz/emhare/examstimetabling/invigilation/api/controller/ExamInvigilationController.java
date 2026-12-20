@@ -8,6 +8,7 @@ import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.examstimetabling.ExamDashboardService;
 import zw.ac.uz.emhare.examstimetabling.invigilation.*;
 import zw.ac.uz.emhare.examstimetabling.invigilation.api.model.*;
 import zw.ac.uz.emhare.examstimetabling.invigilation.api.model.ExamInvigilationApiModels.*;
@@ -20,13 +21,22 @@ import zw.ac.uz.emhare.examstimetabling.invigilation.api.model.ExamInvigilationA
 @RequestMapping("/api/exams/invigilation")
 public class ExamInvigilationController {
   private final GovernedExamInvigilationService invigilationService;
+  private final ExamDashboardService dashboard;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public ExamInvigilationController(
       GovernedExamInvigilationService invigilationService,
-      EmhareCurrentUserResolver currentUserResolver) {
+      EmhareCurrentUserResolver currentUserResolver,
+      ExamDashboardService dashboard) {
+    this.dashboard = dashboard;
     this.invigilationService = invigilationService;
     this.currentUserResolver = currentUserResolver;
+  }
+
+  @RequiresPermission(value = "EXAMS_INVIGILATION_READ", name = "View exam invigilation")
+  @GetMapping("/counts")
+  public ExamDashboardService.InvigilationCounts counts() {
+    return dashboard.invigilation();
   }
 
   @RequiresPermission(value = "EXAMS_INVIGILATION_READ", name = "View exam invigilation")

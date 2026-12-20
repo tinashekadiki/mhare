@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 
 import { computed, defineComponent, nextTick, onMounted, reactive, ref, watch } from "vue";

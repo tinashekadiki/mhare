@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.security.core.Authentication;
@@ -46,12 +47,14 @@ public class RegistrationReportingController {
       @RequestParam(required = false) UUID academicUnitId,
       @RequestParam(required = false) UUID moduleId,
       @RequestParam(defaultValue = "0") @Min(0) int page,
-      @RequestParam(defaultValue = "50") @Min(1) @Max(200) int size) {
+      @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam Map<String, String> parameters) {
     return service.report(
         reportType,
         new ReportScope(academicPeriodId, programmeId, academicUnitId, moduleId),
         page,
-        size);
+        size,
+        parameters);
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")

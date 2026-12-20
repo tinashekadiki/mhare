@@ -8,6 +8,7 @@ import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 import zw.ac.uz.emhare.common.security.permission.PermissionRisk;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
+import zw.ac.uz.emhare.dining.DiningDashboardService;
 import zw.ac.uz.emhare.dining.setup.*;
 import zw.ac.uz.emhare.dining.setup.api.model.*;
 import zw.ac.uz.emhare.dining.setup.api.model.DiningSetupApiModels.*;
@@ -20,11 +21,22 @@ import zw.ac.uz.emhare.dining.setup.api.model.DiningSetupApiModels.*;
 @RequestMapping("/api/dining/setup")
 public class DiningSetupController {
   private final DiningSetupService service;
+  private final DiningDashboardService dashboard;
   private final EmhareCurrentUserResolver users;
 
-  public DiningSetupController(DiningSetupService service, EmhareCurrentUserResolver users) {
+  public DiningSetupController(
+      DiningSetupService service,
+      EmhareCurrentUserResolver users,
+      DiningDashboardService dashboard) {
+    this.dashboard = dashboard;
     this.service = service;
     this.users = users;
+  }
+
+  @RequiresPermission(value = "DINING_SETUP_READ", name = "View dining setup")
+  @GetMapping("/counts")
+  public DiningDashboardService.SetupCounts counts() {
+    return dashboard.setup();
   }
 
   @RequiresPermission(value = "DINING_SETUP_READ", name = "View dining setup")

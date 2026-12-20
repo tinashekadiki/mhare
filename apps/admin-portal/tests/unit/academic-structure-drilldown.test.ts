@@ -1,3 +1,4 @@
+import { academicQueries } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 
 import { flushPromises, mount } from "@vue/test-utils";
@@ -108,10 +109,10 @@ describe("Academic Structure drill-down", () => {
 
   it("returns from a deleted unit to the deleted register without mixing in current units", async () => {
     const context = operationalContext();
-    context.request.mockResolvedValue([
+    const deletedUnits = [
       unit("deleted", "Deleted Faculty", null),
       unit("child", "Deleted Department", "deleted"),
-    ]);
+    ];
     const confirmAction = vi.fn().mockResolvedValue(false);
     vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction }));
     const priorUrl = window.location.href;
@@ -125,7 +126,7 @@ describe("Academic Structure drill-down", () => {
           { id: "DEPARTMENT", levelOrder: 2 },
         ],
       }),
-      loadOverview: vi.fn(),
+      deleted: { academicUnits: deletedUnits },
       loading: ref(false),
       loadError: ref(""),
       ensureOverview: vi.fn(),
@@ -141,7 +142,9 @@ describe("Academic Structure drill-down", () => {
     });
     try {
       await flushPromises();
-      expect(context.request).toHaveBeenCalledWith("/api/academic/units?deletedOnly=true");
+      expect(academicQueries("academicUnits")).toContainEqual(
+        expect.objectContaining({ deleted: true, page: 0, size: 25 }),
+      );
       expect(wrapper.text()).toContain("Deleted Faculty");
       expect(wrapper.text()).not.toContain("Current Faculty");
       const actions = wrapper.get('[data-record-id="deleted"]').findAll("button");
@@ -167,11 +170,115 @@ describe("Academic Structure drill-down", () => {
         disabled: true,
       });
       await view.saveAcademicUnit();
-      expect(context.request.mock.calls[1]?.[1].body).not.toHaveProperty("parentId");
+      expect(context.request.mock.calls[0]?.[1].body).not.toHaveProperty("parentId");
     } finally {
       wrapper.unmount();
       window.history.replaceState(null, "", priorUrl);
       vi.unstubAllGlobals();
     }
   });
+
+  it.each([true, false])(
+    "opens an eligible parent by link and respects the create-child action (%s)",
+    async (createChild) => {
+      operationalContext();
+      const previous = window.location.href;
+      window.history.replaceState(
+        null,
+        "",
+        createChild ? "?unitId=science&action=create-child" : "?unitId=science",
+      );
+      const bind = vi.fn();
+      vi.stubGlobal("useCompactRegisterAction", () => ({ bind }));
+      vi.stubGlobal("useAcademicSetup", () => ({
+        overview: ref({
+          academicUnitTypes: [
+            { id: "FACULTY", name: "Faculty", levelOrder: 1, status: "ACTIVE" },
+            { id: "DEPARTMENT", name: "Department", levelOrder: 2, status: "ACTIVE" },
+          ],
+          academicUnits: [unit("science", "Science", null)],
+        }),
+      }));
+      const wrapper = mount(AcademicStructurePage, { global: { stubs: registerStubs } });
+      try {
+        await flushPromises();
+        const vm = wrapper.vm as any;
+        expect(vm.academicUnitModalOpen).toBe(createChild);
+        if (createChild)
+          expect(vm.academicUnitForm).toMatchObject({
+            academicUnitTypeId: "DEPARTMENT",
+            parentId: "science",
+          });
+        bind.mock.calls[1]![3]();
+        await flushPromises();
+        expect(bind.mock.calls[1]![1]()).toHaveLength(2);
+        await wrapper.get('input[aria-label="Search academic structure"]').setValue("Faculty");
+        expect(vm.search).toBe("Faculty");
+        bind.mock.calls[0]![3]();
+        expect(bind.mock.calls[0]![1]()).toEqual([]);
+      } finally {
+        wrapper.unmount();
+        window.history.replaceState(null, "", previous);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+  it("shows a parent label for a legacy child without depth metadata and starts an empty hierarchy at level one", async () => {
+    operationalContext();
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+    vi.stubGlobal("useAcademicSetup", () => ({
+      overview: ref({
+        academicUnitTypes: [],
+        academicUnits: [
+          unit("science", "Science", null),
+          { ...unit("maths", "Maths", "science"), parentName: "Science" },
+        ],
+      }),
+    }));
+    const wrapper = mount(AcademicStructurePage, { global: { stubs: registerStubs } });
+    await flushPromises();
+    const vm = wrapper.vm as any;
+    expect(vm.nextLevelOrder).toBe(1);
+    expect(wrapper.text()).toContain("Under Science");
+    expect(vm.displayedUnitRows.map((row: any) => row.depth)).toEqual([0, 1]);
+    vm.openAcademicUnitCreation();
+    expect(vm.academicUnitForm.academicUnitTypeId).toBe("");
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([true, false])(
+    "discards stale breadcrumb errors when moving between units (stale=%s)",
+    async (stale) => {
+      const { showError } = operationalContext();
+      vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn() }));
+      vi.stubGlobal("useAcademicSetup", () => ({
+        overview: ref({
+          academicUnitTypes: [],
+          academicUnits: [unit("maths", "Maths", "science")],
+        }),
+      }));
+      const wrapper = mount(AcademicStructurePage, { global: { stubs: registerStubs } });
+      await flushPromises();
+      const vm = wrapper.vm as any;
+      let fail = () => {};
+      vi.spyOn(vm.unitRegister, "find").mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error("offline"));
+          }),
+      );
+      vm.openUnit("maths");
+      await flushPromises();
+      if (stale) {
+        vm.openUnit(null);
+        await flushPromises();
+      }
+      fail();
+      await flushPromises();
+      expect(showError).toHaveBeenCalledTimes(stale ? 0 : 1);
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    },
+  );
 });

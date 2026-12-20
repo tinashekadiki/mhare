@@ -128,8 +128,11 @@ beforeEach(() => {
     if (path === "/api/finance/collections") return structuredClone(register);
     if (path === "/api/finance/billing")
       return { billingPolicies: [], billingEvents: [], invoices: structuredClone(invoices) };
-    if (path === "/api/finance/collections/accounts")
-      return [{ id: "account", studentNumber: "R260001", accountNumber: "ACC-001" }];
+    if (path.startsWith("/api/finance/collections/lookups/studentFinanceAccounts?"))
+      return {
+        items: [{ id: "account", code: "R260001", name: "student@example.org" }],
+        totalElements: 1,
+      };
     throw new Error(`Unexpected ${path}`);
   });
 });
@@ -140,7 +143,18 @@ afterEach(() => {
 });
 async function render() {
   wrapper = mount(CollectionsPage, {
-    global: { stubs: { ...registerStubs, UDropdownMenu: Dropdown } },
+    global: {
+      stubs: {
+        ...registerStubs,
+        UDropdownMenu: Dropdown,
+        USelectMenu: defineComponent({
+          extends: registerStubs.USelectMenu,
+          mounted() {
+            this.$emit("update:open", true);
+          },
+        }),
+      },
+    },
   });
   await flushPromises();
 }
@@ -190,6 +204,9 @@ describe("cash collection workflow", () => {
       payment({ id: "rejected", paymentNumber: "REJECTED-001", reconciliationStatus: "REJECTED" }),
     ];
     await render();
+    expect(
+      context.request.mock.calls.some(([path]) => path.includes("studentFinanceAccounts")),
+    ).toBe(false);
     expect(wrapper.text()).toContain("Unrated");
     expect(wrapper.text()).toContain("REC-001");
     for (const [filter, numbers] of [

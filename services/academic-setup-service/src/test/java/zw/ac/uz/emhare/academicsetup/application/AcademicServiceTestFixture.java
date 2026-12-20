@@ -75,19 +75,13 @@ abstract class AcademicServiceTestFixture {
     Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     query =
         new AcademicCatalogueQueryService(
-            unitTypes,
-            units,
             years,
-            periodTypes,
             periods,
             intakes,
             intakeLevels,
             intakeProgrammes,
-            levels,
-            types,
             programmes,
             versions,
-            modules,
             curricula,
             org.mockito.Mockito.mock(
                 zw.ac.uz.emhare.academicsetup.infrastructure.persistence
@@ -186,8 +180,16 @@ abstract class AcademicServiceTestFixture {
         .thenAnswer(inv -> Optional.ofNullable(storedProgrammes.get(inv.getArgument(0))));
     when(programmes.findAllById(any()))
         .thenAnswer(inv -> selected(storedProgrammes, inv.getArgument(0)));
-    when(programmes.findAllByOrderByCodeAsc())
-        .thenAnswer(inv -> List.copyOf(storedProgrammes.values()));
+    when(programmes.findActiveInLevels(any()))
+        .thenAnswer(
+            inv ->
+                storedProgrammes.values().stream()
+                    .filter(
+                        programme ->
+                            programme.getStatus() == AcademicOfferingStatus.ACTIVE
+                                && inv.<java.util.Set<UUID>>getArgument(0)
+                                    .contains(programme.getProgrammeLevel().getId()))
+                    .toList());
     when(versions.saveAndFlush(any())).thenAnswer(inv -> save(inv.getArgument(0), storedVersions));
     when(versions.findById(any()))
         .thenAnswer(inv -> Optional.ofNullable(storedVersions.get(inv.getArgument(0))));

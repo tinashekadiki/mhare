@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 definePageMeta({ public: false });
 
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import type {
   AcademicPeriodSummary,
-  AcademicSetupOverview,
   RegistrationCatalogue,
 } from "@emhare/portal-shell/types/academic";
 import type {
@@ -35,7 +36,6 @@ const workspace = ref<StudentWorkspaceSummary | null>(null);
 const registrations = ref<RegistrationSummary[]>([]);
 const identityCards = ref<StudentIdentityCardSummary[]>([]);
 const portraitDocuments = ref<UploadedDocumentSummary[]>([]);
-const academicOverview = ref<AcademicSetupOverview | null>(null);
 const registrationDrawerOpen = ref(false);
 const profileDrawerOpen = ref(false);
 const registrationDetailsOpen = ref(false);
@@ -118,6 +118,8 @@ const selectedEnrolment = computed(
       (enrolment) => enrolment.id === registrationForm.programmeEnrolmentId,
     ) ?? null,
 );
+const academicSetup = useAcademicSetup();
+const academicOverview = academicSetup.overview;
 const selectedProgramme = computed(
   () =>
     academicOverview.value?.programmes.find(
@@ -154,6 +156,16 @@ function availableAcademicPeriodsFor(programmeEnrolmentId?: string) {
   );
   return openAcademicPeriods.value.filter((period) => !registeredPeriodIds.has(period.id));
 }
+const excludedPeriods = computed(() =>
+  registrations.value
+    .filter(
+      (row) =>
+        row.programmeEnrolmentId === registrationForm.programmeEnrolmentId &&
+        row.status !== "CANCELLED",
+    )
+    .map((row) => row.academicPeriodId)
+    .join(","),
+);
 const academicPeriodItems = computed(() =>
   availableAcademicPeriods.value.map((period) => ({
     label: `${period.code} · ${period.name}`,
@@ -264,14 +276,20 @@ async function loadWorkspace() {
   loadError.value = "";
   try {
     await auth.syncCoreUser();
-    const [studentWorkspace, ownedRegistrations, overview] = await Promise.all([
+    const [studentWorkspace, ownedRegistrations] = await Promise.all([
       api.request<StudentWorkspaceSummary>("/api/student-records/me"),
       api.request<RegistrationSummary[]>("/api/student-records/registrations/mine"),
-      api.request<AcademicSetupOverview>("/api/academic/overview"),
     ]);
     workspace.value = studentWorkspace;
     registrations.value = ownedRegistrations;
-    academicOverview.value = overview;
+    await academicSetup.ensureOverview({
+      programmes: activeEnrolments.value.map((row) => row.programmeId),
+      academicPeriods: {
+        status: "OPEN",
+        sort: "startDate",
+        size: Math.min(100, ownedRegistrations.length + 1),
+      },
+    });
     const [cards, portraits] = await Promise.all([
       api.request<StudentIdentityCardSummary[]>("/api/student-records/identity-cards/mine"),
       api.request<UploadedDocumentSummary[]>(
@@ -1363,12 +1381,14 @@ function formatDate(value?: string | null) {
             />
           </UFormField>
           <UFormField label="Academic period" required class="sm:col-span-2">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Academic period"
               v-model="registrationForm.academicPeriodId"
-              :items="academicPeriodItems"
-              value-key="value"
+              resource="academicPeriods"
+              :params="{ status: 'OPEN', excludeIds: excludedPeriods }"
+              :lookup="false"
+              @selected="academicSetup.remember('academicPeriods', $event)"
               class="w-full"
             />
           </UFormField>

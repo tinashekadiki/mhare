@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
+import EmhareProgrammePicker from "@emhare/portal-shell/components/forms/EmhareProgrammePicker.vue";
+
 import type { TableColumn } from "@nuxt/ui";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
 import type {
@@ -60,11 +63,10 @@ const toast = useToast();
 const { showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 
-const applicationTypes = ref<AdmissionsApplicationTypeSummary[]>([]);
 const feeStructures = ref<ApplicationFeeStructureOption[]>([]);
 const feeStructuresError = ref("");
 const loading = ref(false);
-const loadError = ref("");
+
 const saving = ref(false);
 const drawerOpen = ref(false);
 const routeConfigurationDrawerOpen = ref(false);
@@ -135,29 +137,14 @@ const activeAcademicProgrammes = computed(() =>
     (programme) => programme.status === "ACTIVE",
   ),
 );
-const routeProgrammeItems = computed(() =>
-  activeAcademicProgrammes.value.map((programme) => ({
-    label: `${programme.code} · ${programme.name}`,
-    value: programme.id,
-    description: `${programme.programmeLevelName} · ${programme.owningAcademicUnitName}`,
-  })),
-);
 
 const editingApplicationType = computed(() => applicationTypeForm.id !== null);
-const filteredApplicationTypes = computed(() => {
-  const normalizedQuery = searchQuery.value.trim().toLowerCase();
-  return applicationTypes.value.filter((applicationType) => {
-    const matchesQuery =
-      !normalizedQuery ||
-      applicationType.code.toLowerCase().includes(normalizedQuery) ||
-      applicationType.name.toLowerCase().includes(normalizedQuery);
-    const matchesStatus =
-      statusFilter.value === "ALL" ||
-      (statusFilter.value === "ACTIVE" && applicationType.active) ||
-      (statusFilter.value === "INACTIVE" && !applicationType.active);
-    return matchesQuery && matchesStatus;
-  });
-});
+const routes = useServerRegister(
+  "applicationTypes",
+  () => ({ active: statusFilter.value === "ALL" ? undefined : statusFilter.value === "ACTIVE" }),
+  searchQuery,
+);
+const loadError = computed(() => routes.error);
 const formGuidance = computed(() => {
   const instructions: string[] = [];
   if (!applicationTypeForm.code.trim()) instructions.push("Enter a stable application type code.");
@@ -198,24 +185,17 @@ const routeConfigurationGuidance = computed(() => {
   return instructions;
 });
 
-onMounted(loadApplicationTypes);
+onMounted(async () => {
+  await loadApplicationTypes();
+  await routes.prepareAction(new URLSearchParams(window.location.search), "application-types");
+});
 
 async function loadApplicationTypes() {
   loading.value = true;
-  loadError.value = "";
-  // Fee options come from Finance through Admissions; if they fail, still show the application types.
-  await Promise.all([loadApplicationTypeRegister(), loadFeeStructureOptions()]);
-  loading.value = false;
-}
 
-async function loadApplicationTypeRegister() {
-  try {
-    applicationTypes.value = await api.request<AdmissionsApplicationTypeSummary[]>(
-      "/api/admissions/application-types",
-    );
-  } catch (error) {
-    loadError.value = api.errorMessage(error, "Application types could not be loaded.");
-  }
+  // Fee options come from Finance through Admissions; if they fail, still show the application types.
+  await Promise.all([routes.refresh(), loadFeeStructureOptions()]);
+  loading.value = false;
 }
 
 async function loadFeeStructureOptions() {
@@ -308,8 +288,10 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
       api.request<ApplicationRouteConfiguration>(
         `/api/admissions/application-types/${applicationType.id}/route-configuration`,
       ),
-      academicSetup.ensureOverview(),
     ]);
+    await academicSetup.ensureOverview({
+      programmes: configuration.programmes.map((row) => row.programmeId),
+    });
     loadedRouteConfiguration.value = configuration;
     Object.assign(routeConfigurationForm, {
       applicationTypeId: configuration.applicationTypeId,
@@ -371,11 +353,12 @@ const requireReferenceLetters = computed(
 
 async function saveRouteConfiguration() {
   if (routeConfigurationGuidance.value.length || !loadedRouteConfiguration.value) return;
-  const programmesById = new Map(
-    activeAcademicProgrammes.value.map((programme) => [programme.id, programme]),
-  );
   savingRouteConfiguration.value = true;
   try {
+    await academicSetup.ensureOverview({ programmes: routeConfigurationForm.programmeIds });
+    const programmesById = new Map(
+      activeAcademicProgrammes.value.map((programme) => [programme.id, programme]),
+    );
     const result = await api.request<ApplicationRouteConfiguration>(
       `/api/admissions/application-types/${routeConfigurationForm.applicationTypeId}/route-configuration`,
       {
@@ -520,7 +503,7 @@ function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
 }
 
 const { bind: bindCompactAction } = useCompactRegisterAction();
-bindCompactAction("application-types", () => applicationTypes.value, { edit: openEditDrawer });
+bindCompactAction("application-types", () => routes.actionItems, { edit: openEditDrawer });
 </script>
 
 <template>
@@ -559,29 +542,25 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <EmhareKpiCard
             label="Application types"
-            :value="applicationTypes.length"
+            :value="routes.counts.total"
             icon="i-lucide-files"
             tone="primary"
           />
           <EmhareKpiCard
             label="Active"
-            :value="applicationTypes.filter((type) => type.active).length"
+            :value="routes.counts.active"
             icon="i-lucide-circle-check"
             tone="success"
           />
           <EmhareKpiCard
             label="Inactive"
-            :value="applicationTypes.filter((type) => !type.active).length"
+            :value="routes.counts.total - routes.counts.active"
             icon="i-lucide-circle-pause"
             tone="warning"
           />
           <EmhareKpiCard
             label="With additional sections"
-            :value="
-              applicationTypes.filter(
-                (type) => type.requiresEmploymentHistory || type.requiresReferees,
-              ).length
-            "
+            :value="routes.counts.additional"
             icon="i-lucide-list-checks"
             tone="neutral"
           />
@@ -598,7 +577,7 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
         <EmhareRegisterPanel
           title="Application type register"
           description="Stable route codes, applicant-facing names, conditional sections, and availability."
-          :record-count="filteredApplicationTypes.length"
+          :record-count="routes.total"
         >
           <template #actions>
             <UInput
@@ -619,14 +598,15 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
             <EmharePaginatedTable
               record-kind="application-types"
               record-column="name"
-              :data="filteredApplicationTypes"
+              v-bind="routes.table"
+              :data="routes.items"
               :query-fields="{
                 feeStructure: feeStructureLabel,
                 requirements: (row) => requirementLabels(row).join(' ') || 'Standard sections',
                 active: (row) => (row.active ? 'Active' : 'Inactive'),
               }"
               :columns="columns"
-              :loading="loading"
+              :loading="loading || routes.loading"
               sticky
             >
               <template #code-cell="{ row }">
@@ -689,7 +669,7 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
                   state="empty"
                   title="No application types found"
                   :description="
-                    applicationTypes.length
+                    routes.counts.total
                       ? 'Adjust the search or status filter.'
                       : 'Create the first application type before opening applications.'
                   "
@@ -913,19 +893,11 @@ bindCompactAction("application-types", () => applicationTypes.value, { edit: ope
             required
           >
             <EmhareProgrammePicker
-              v-model="routeConfigurationForm.programmeIds"
               label="Programme mappings"
-              :items="routeProgrammeItems"
+              v-model="routeConfigurationForm.programmeIds"
+              :params="{ status: 'ACTIVE' }"
             />
           </UFormField>
-          <UAlert
-            v-if="!routeProgrammeItems.length"
-            color="warning"
-            variant="soft"
-            icon="i-lucide-graduation-cap"
-            title="No active Programmes available"
-            description="Create and activate the route's Programmes in Academic Setup before activation."
-          />
         </UCard>
 
         <UCard variant="subtle" :ui="{ body: 'space-y-4' }">

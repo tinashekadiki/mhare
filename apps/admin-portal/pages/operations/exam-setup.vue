@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import Swal from "sweetalert2";
-import type { AcademicSetupOverview } from "@emhare/portal-shell/types/academic";
 import type {
   ExamRequirementSummary,
   ExamSessionSummary,
@@ -20,7 +23,6 @@ const register = ref<ExamSetupRegister>({
   sessions: [],
   requirements: [],
 });
-const academic = ref<AcademicSetupOverview | null>(null);
 const loading = ref(false);
 const saving = ref(false);
 const activeDataset = ref<"sessions" | "venues" | "venue-types" | "requirements">("sessions");
@@ -63,23 +65,6 @@ const requirementForm = reactive({
   specialRequirements: "",
 });
 
-const openPeriods = computed(
-  () =>
-    academic.value?.academicPeriods.filter(
-      (item) => item.status === "OPEN" && academicPeriodContext.matchesAcademicPeriod(item),
-    ) ?? [],
-);
-const periodItems = computed(() =>
-  openPeriods.value.map((item) => ({
-    label: `${item.code} · ${item.name}`,
-    value: item.id,
-  })),
-);
-const moduleItems = computed(() =>
-  (academic.value?.modules ?? [])
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
-);
 const venueTypeItems = computed(() =>
   register.value.venueTypes
     .filter((item) => item.active)
@@ -126,10 +111,7 @@ watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 async function load() {
   loading.value = true;
   try {
-    const [registerResponse, academicResponse] = await Promise.all([
-      api.request<ExamSetupRegister>("/api/exams/setup"),
-      api.request<AcademicSetupOverview>("/api/academic/overview"),
-    ]);
+    const registerResponse = await api.request<ExamSetupRegister>("/api/exams/setup");
     register.value = {
       ...registerResponse,
       sessions: registerResponse.sessions.filter((session) =>
@@ -139,7 +121,6 @@ async function load() {
         academicPeriodContext.matchesAcademicPeriod(requirement),
       ),
     };
-    academic.value = academicResponse;
   } catch (error) {
     await showError("Exam setup could not be loaded", api.errorMessage(error));
   } finally {
@@ -159,12 +140,6 @@ async function save(path: string, body: Record<string, unknown>, success: string
     saving.value = false;
   }
 }
-function selectedPeriod(id: string) {
-  return openPeriods.value.find((item) => item.id === id);
-}
-function selectedModule(id: string) {
-  return academic.value?.modules.find((item) => item.id === id);
-}
 async function createVenueType() {
   await save("/api/exams/setup/venue-types", venueTypeForm, "Venue type created");
 }
@@ -172,7 +147,16 @@ async function createVenue() {
   await save("/api/exams/setup/venues", venueForm, "Exam venue created");
 }
 async function createSession() {
-  const period = selectedPeriod(sessionForm.academicPeriodId);
+  const period =
+    sessionForm.academicPeriodId &&
+    (
+      await requestRegisterPage<{ code: string }>(
+        api,
+        "academicPeriods",
+        { id: sessionForm.academicPeriodId, status: "OPEN", size: 1 },
+        true,
+      )
+    ).items[0];
   if (!period) return showError("Academic period required", "Select an open academic period.");
   await save(
     "/api/exams/setup/sessions",
@@ -181,7 +165,16 @@ async function createSession() {
   );
 }
 async function createRequirement() {
-  const module = selectedModule(requirementForm.moduleId);
+  const module =
+    requirementForm.moduleId &&
+    (
+      await requestRegisterPage<{ code: string; name: string }>(
+        api,
+        "modules",
+        { id: requirementForm.moduleId, status: "ACTIVE", size: 1 },
+        true,
+      )
+    ).items[0];
   if (!module) return showError("Module required", "Select an active Module.");
   await save(
     "/api/exams/setup/requirements",
@@ -706,12 +699,12 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Open academic period" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Open academic period"
             v-model="sessionForm.academicPeriodId"
-            :items="periodItems"
+            resource="academicPeriods"
+            :params="{ status: 'OPEN', id: academicPeriodContext.selectedAcademicPeriodId.value }"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -779,21 +772,20 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Academic period" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Academic period"
             v-model="requirementForm.academicPeriodId"
-            :items="periodItems"
+            resource="academicPeriods"
+            :params="{ status: 'OPEN', id: academicPeriodContext.selectedAcademicPeriodId.value }"
             class="w-full" /></UFormField
         ><UFormField label="Module" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Module"
             v-model="requirementForm.moduleId"
-            :items="moduleItems"
-            searchable
+            resource="modules"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">

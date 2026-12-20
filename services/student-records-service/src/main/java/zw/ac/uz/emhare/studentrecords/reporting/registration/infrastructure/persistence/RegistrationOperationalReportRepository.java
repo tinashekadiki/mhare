@@ -1,12 +1,16 @@
 package zw.ac.uz.emhare.studentrecords.reporting.registration.infrastructure.persistence;
 
 import java.sql.Types;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportType;
 
 /** Read-only, service-owned operational registration registers. @author Tinashe K */
@@ -19,10 +23,37 @@ public class RegistrationOperationalReportRepository {
   }
 
   public ReportPage query(RegistrationReportType type, ReportScope scope, int page, int size) {
+    return query(type, scope, page, size, Map.of());
+  }
+
+  public ReportPage query(
+      RegistrationReportType type,
+      ReportScope scope,
+      int page,
+      int size,
+      Map<String, String> parameters) {
     QueryDefinition definition = definition(type);
-    String filteredSql = "SELECT * FROM (" + definition.sql() + ") source" + filters(type);
-    Object[] arguments = arguments(scope);
-    int[] argumentTypes = argumentTypes();
+    var register = RegisterQuery.sql(definition.columns(), parameters);
+    // Alias only visible report columns. The remaining scope and audit columns keep their names.
+    String aliases =
+        IntStream.range(0, definition.columns().size())
+            .mapToObj(index -> "c" + index)
+            .collect(Collectors.joining(","));
+    String filteredSql =
+        "SELECT * FROM ("
+            + definition.sql()
+            + ") source("
+            + aliases
+            + ")"
+            + filters(type)
+            + register.where();
+    Object[] scopeArguments = arguments(scope);
+    Object[] arguments =
+        Arrays.copyOf(scopeArguments, scopeArguments.length + register.values().size());
+    System.arraycopy(
+        register.values().toArray(), 0, arguments, scopeArguments.length, register.values().size());
+    int[] argumentTypes = Arrays.copyOf(argumentTypes(), arguments.length);
+    Arrays.fill(argumentTypes, scopeArguments.length, arguments.length, Types.VARCHAR);
     long total =
         jdbc.queryForObject(
             "SELECT count(*) FROM (" + filteredSql + ") report_rows",
@@ -37,7 +68,7 @@ public class RegistrationOperationalReportRepository {
     pageArgumentTypes[argumentTypes.length + 1] = Types.INTEGER;
     List<Map<String, String>> rows =
         jdbc.query(
-            filteredSql + " ORDER BY 1, 2 LIMIT ? OFFSET ?",
+            filteredSql + register.order() + " LIMIT ? OFFSET ?",
             pageArguments,
             pageArgumentTypes,
             (resultSet, rowNumber) -> {
@@ -90,7 +121,7 @@ public class RegistrationOperationalReportRepository {
                      s.student_type_code, e.commencement_date, e.programme_id,
                      recent_registration.academic_period_id,
                      recent_registration.owning_academic_unit_id AS academic_unit_id,
-                     e.deleted_at
+                     e.deleted_at, e.id AS report_id
               FROM student_programme_enrolments e JOIN students s ON s.id=e.student_id
               LEFT JOIN LATERAL (
                 SELECT rs.academic_period_id, rs.owning_academic_unit_id
@@ -111,16 +142,16 @@ public class RegistrationOperationalReportRepository {
       case CLASS_LIST ->
           new QueryDefinition(
               """
-              SELECT rm.module_code, rm.module_name, s.student_number,
-                     concat_ws(' ', s.first_name, s.middle_names, s.last_name),
-                     rs.programme_period_number, e.programme_code, rs.academic_period_code,
-                     s.photo_document_id, rs.academic_period_id, e.programme_id,
-                     rs.owning_academic_unit_id AS academic_unit_id, rm.module_id, rm.deleted_at
-              FROM registration_modules rm
-              JOIN registration_sessions rs ON rs.id=rm.registration_session_id AND rs.status='CONFIRMED'
-              JOIN students s ON s.id=rs.student_id
-              JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
-              """,
+SELECT rm.module_code, rm.module_name, s.student_number,
+       concat_ws(' ', s.first_name, s.middle_names, s.last_name),
+       rs.programme_period_number, e.programme_code, rs.academic_period_code,
+       s.photo_document_id, rs.academic_period_id, e.programme_id,
+       rs.owning_academic_unit_id AS academic_unit_id, rm.module_id, rm.deleted_at, rm.id AS report_id
+FROM registration_modules rm
+JOIN registration_sessions rs ON rs.id=rm.registration_session_id AND rs.status='CONFIRMED'
+JOIN students s ON s.id=rs.student_id
+JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
+""",
               List.of(
                   "Module code",
                   "Module name",
@@ -140,7 +171,7 @@ public class RegistrationOperationalReportRepository {
                      se.effective_until, se.changed_at, e.programme_id,
                      recent_registration.academic_period_id,
                      recent_registration.owning_academic_unit_id AS academic_unit_id,
-                     se.deleted_at
+                     se.deleted_at, se.id AS report_id
               FROM student_status_events se
               JOIN students s ON s.id=se.student_id
               LEFT JOIN student_programme_enrolments e ON e.student_id=s.id AND e.status='ACTIVE'
@@ -163,14 +194,14 @@ public class RegistrationOperationalReportRepository {
       case AMENDMENTS ->
           new QueryDefinition(
               """
-              SELECT rs.registration_number, ra.amendment_number, ra.status, ra.reason,
-                     ra.approval_required, ra.requested_at, ra.decided_at, ra.applied_at,
-                     rs.academic_period_id, e.programme_id,
-                     rs.owning_academic_unit_id AS academic_unit_id, ra.deleted_at
-              FROM registration_amendments ra
-              JOIN registration_sessions rs ON rs.id=ra.registration_session_id
-              JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
-              """,
+SELECT rs.registration_number, ra.amendment_number, ra.status, ra.reason,
+       ra.approval_required, ra.requested_at, ra.decided_at, ra.applied_at,
+       rs.academic_period_id, e.programme_id,
+       rs.owning_academic_unit_id AS academic_unit_id, ra.deleted_at, ra.id AS report_id
+FROM registration_amendments ra
+JOIN registration_sessions rs ON rs.id=ra.registration_session_id
+JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
+""",
               List.of(
                   "Registration number",
                   "Amendment",
@@ -183,17 +214,17 @@ public class RegistrationOperationalReportRepository {
       case CAPACITY_EXCEPTIONS ->
           new QueryDefinition(
               """
-              SELECT rs.registration_number, rm.module_code, mcp.capacity_limit, mca.status,
-                     ro.rule_code, ro.request_reason, mca.reserved_at, mca.confirmed_at,
-                     rs.academic_period_id, e.programme_id,
-                     rs.owning_academic_unit_id AS academic_unit_id, mca.deleted_at
-              FROM module_capacity_allocations mca
-              JOIN module_capacity_projections mcp ON mcp.id=mca.capacity_projection_id
-              JOIN registration_sessions rs ON rs.id=mca.registration_session_id
-              JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
-              LEFT JOIN registration_modules rm ON rm.id=mca.registration_module_id
-              JOIN registration_overrides ro ON ro.id=mca.registration_override_id
-              """,
+SELECT rs.registration_number, rm.module_code, mcp.capacity_limit, mca.status,
+       ro.rule_code, ro.request_reason, mca.reserved_at, mca.confirmed_at,
+       rs.academic_period_id, e.programme_id,
+       rs.owning_academic_unit_id AS academic_unit_id, mca.deleted_at, mca.id AS report_id
+FROM module_capacity_allocations mca
+JOIN module_capacity_projections mcp ON mcp.id=mca.capacity_projection_id
+JOIN registration_sessions rs ON rs.id=mca.registration_session_id
+JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id
+LEFT JOIN registration_modules rm ON rm.id=mca.registration_module_id
+JOIN registration_overrides ro ON ro.id=mca.registration_override_id
+""",
               List.of(
                   "Registration number",
                   "Module code",
@@ -206,17 +237,17 @@ public class RegistrationOperationalReportRepository {
       case OVERRIDE_USAGE ->
           new QueryDefinition(
               """
-              SELECT s.student_number, ro.rule_code, ro.scope_type, ro.status,
-                     ro.maximum_uses, ro.consumed_uses, ro.request_reason,
-                     ro.valid_from, ro.valid_until, ro.last_consumed_at,
-                     ro.academic_period_id, e.programme_id,
-                     rs.owning_academic_unit_id AS academic_unit_id, ro.deleted_at
-              FROM registration_overrides ro
-              JOIN students s ON s.id=ro.student_id
-              JOIN student_programme_enrolments e ON e.id=ro.programme_enrolment_id
-              LEFT JOIN registration_sessions rs ON rs.programme_enrolment_id=e.id
-                AND rs.academic_period_id=ro.academic_period_id AND rs.deleted_at IS NULL
-              """,
+SELECT s.student_number, ro.rule_code, ro.scope_type, ro.status,
+       ro.maximum_uses, ro.consumed_uses, ro.request_reason,
+       ro.valid_from, ro.valid_until, ro.last_consumed_at,
+       ro.academic_period_id, e.programme_id,
+       rs.owning_academic_unit_id AS academic_unit_id, ro.deleted_at, ro.id AS report_id
+FROM registration_overrides ro
+JOIN students s ON s.id=ro.student_id
+JOIN student_programme_enrolments e ON e.id=ro.programme_enrolment_id
+LEFT JOIN registration_sessions rs ON rs.programme_enrolment_id=e.id
+  AND rs.academic_period_id=ro.academic_period_id AND rs.deleted_at IS NULL
+""",
               List.of(
                   "Student number",
                   "Rule",
@@ -239,7 +270,7 @@ public class RegistrationOperationalReportRepository {
                e.programme_code, rs.programme_period_number, rs.academic_period_code,
                rs.status, rs.registration_type, rs.late_registration,
                rs.initiated_at, rs.confirmed_at, rs.academic_period_id, e.programme_id,
-               rs.owning_academic_unit_id AS academic_unit_id, rs.deleted_at
+               rs.owning_academic_unit_id AS academic_unit_id, rs.deleted_at, rs.id AS report_id
         FROM registration_sessions rs
         JOIN students s ON s.id=rs.student_id
         JOIN student_programme_enrolments e ON e.id=rs.programme_enrolment_id

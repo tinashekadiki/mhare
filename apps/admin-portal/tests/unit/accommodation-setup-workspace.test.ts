@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -136,6 +137,7 @@ beforeEach(() => {
   context = operationalContext();
   setup = accommodationFixture();
   vi.stubGlobal("useAcademicSetup", () => ({
+    remember: vi.fn(),
     overview: ref({
       academicPeriods: [
         academicPeriod,
@@ -388,6 +390,7 @@ describe("Accommodation setup workspace", () => {
   });
   it("recovers failed setup loading independently from calendar availability", async () => {
     vi.stubGlobal("useAcademicSetup", () => ({
+      remember: vi.fn(),
       overview: ref(null),
       ensureOverview: vi.fn().mockRejectedValue(new Error("Calendar offline")),
     }));

@@ -49,8 +49,6 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrin
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationScopeType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationVersionPolicy;
-import zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService;
-import zw.ac.uz.emhare.coreidentity.rbac.CoreUserSummary;
 
 /** System-administration API for dynamic semantic-capability roles. @author Tinashe K */
 @RestController
@@ -61,24 +59,23 @@ public class AuthorizationGovernanceController {
   private final AuthorizationGovernanceService governanceService;
   private final AuthorizationPolicyService policyService;
   private final EmhareCurrentUserResolver currentUserResolver;
-  private final CoreIdentityService coreIdentityService;
   private final AuthorizationCurrentUserProfileService currentUserProfileService;
 
   public AuthorizationGovernanceController(
       AuthorizationGovernanceService governanceService,
       AuthorizationPolicyService policyService,
       EmhareCurrentUserResolver currentUserResolver,
-      CoreIdentityService coreIdentityService,
       AuthorizationCurrentUserProfileService currentUserProfileService) {
     this.governanceService = governanceService;
     this.policyService = policyService;
     this.currentUserResolver = currentUserResolver;
-    this.coreIdentityService = coreIdentityService;
     this.currentUserProfileService = currentUserProfileService;
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN') or hasAuthority('PERM_CORE_AUTHORIZATION_SYNC')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_SYNC')")
   @DeclaresPermissions({
     "CORE_AUTHORIZATION_ROLE_MANAGE",
     "CORE_AUTHORIZATION_ASSIGN",
@@ -113,24 +110,17 @@ public class AuthorizationGovernanceController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
   @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
   @GetMapping("/roles")
   public List<AuthorizationRoleBundleSummary> roles() {
     return governanceService.listRoleBundles();
   }
 
-  @RequiresPermission(
-      value = "CORE_AUTHORIZATION_ASSIGN",
-      name = "Assign governed roles",
-      risk = PermissionRisk.CRITICAL)
-  @GetMapping("/principals/users")
-  public List<CoreUserSummary> userPrincipals() {
-    return coreIdentityService.listUsers();
-  }
-
   @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
   @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
   @GetMapping("/roles/{roleBundleId}")
   public AuthorizationRoleBundleSummary role(@PathVariable("roleBundleId") UUID roleBundleId) {
@@ -251,7 +241,8 @@ public class AuthorizationGovernanceController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
   @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
   @GetMapping("/effective-access/{userId}")
   public EffectiveAccessSummary effectiveAccess(
@@ -261,7 +252,8 @@ public class AuthorizationGovernanceController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
+          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
   @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
   @PostMapping("/effective-access/simulations")
   public EffectiveAccessSummary simulateEffectiveAccess(

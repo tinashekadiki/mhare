@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import type {
   FinanceStudentAccountStatement,
   FinanceStudentAccountSummary,
@@ -11,37 +12,34 @@ const accounts = ref<FinanceStudentAccountSummary[]>([]);
 const statement = ref<FinanceStudentAccountStatement | null>(null);
 const loading = ref(false);
 const statementLoading = ref(false);
-const search = ref("");
 const selectedAccountId = ref<string | null>(null);
-const visibleAccounts = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return accounts.value.filter(
-    (item) =>
-      !query ||
-      [item.studentNumber, item.accountNumber, item.primaryEmail].some((value) =>
-        value.toLowerCase().includes(query),
-      ),
-  );
-});
-const totals = computed(() => ({
-  debit: accounts.value
-    .filter((item) => item.baseBalance > 0)
-    .reduce((sum, item) => sum + item.baseBalance, 0),
-  credit: Math.abs(
-    accounts.value
-      .filter((item) => item.baseBalance < 0)
-      .reduce((sum, item) => sum + item.baseBalance, 0),
-  ),
-  debtors: accounts.value.filter((item) => item.baseBalance > 0).length,
-  credits: accounts.value.filter((item) => item.baseBalance < 0).length,
-}));
+const accountCount = ref(0);
+type AccountTotals = {
+  active: number;
+  debtors: number;
+  credits: number;
+  debit: number;
+  credit: number;
+};
+const totals = ref<AccountTotals>();
+function loadPage(page: number, size: number, parameters: Record<string, string>) {
+  return requestRegisterPage<FinanceStudentAccountSummary>(api, "studentFinanceAccounts", {
+    page,
+    size,
+    ...parameters,
+  });
+}
 onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    accounts.value = await api.request<FinanceStudentAccountSummary[]>(
-      "/api/finance/collections/accounts",
-    );
+    const [firstPage, summary] = await Promise.all([
+      loadPage(0, 25, {}),
+      api.request<AccountTotals>("/api/finance/collections/accounts/totals"),
+    ]);
+    accounts.value = firstPage.items;
+    accountCount.value = firstPage.totalElements;
+    totals.value = summary;
     if (selectedAccountId.value) await selectAccount(selectedAccountId.value);
   } catch (error) {
     await showError("Student account register could not be loaded", api.errorMessage(error));
@@ -49,17 +47,22 @@ async function load() {
     loading.value = false;
   }
 }
+let statementRequest = 0;
 async function selectAccount(id: string) {
+  const request = ++statementRequest;
   selectedAccountId.value = id;
   statementLoading.value = true;
+  statement.value = null;
   try {
-    statement.value = await api.request<FinanceStudentAccountStatement>(
-      `/api/finance/collections/accounts/${id}/statement`,
+    const result = await api.request<FinanceStudentAccountStatement>(
+      `/api/finance/collections/accounts/${encodeURIComponent(id)}/statement`,
     );
+    if (request === statementRequest) statement.value = result;
   } catch (error) {
-    await showError("Student account statement could not be loaded", api.errorMessage(error));
+    if (request === statementRequest)
+      await showError("Student account statement could not be loaded", api.errorMessage(error));
   } finally {
-    statementLoading.value = false;
+    if (request === statementRequest) statementLoading.value = false;
   }
 }
 function money(value: number, currency = "USD") {
@@ -79,9 +82,14 @@ function lineLabel(value: string) {
 }
 
 const { bindWorkflow } = useCompactRegisterAction();
-bindWorkflow("student-finance-accounts", () => accounts.value, {
-  statement: (record) => selectAccount(record.id),
-});
+const route = useRoute();
+bindWorkflow(
+  "student-finance-accounts",
+  () => (typeof route.query.recordId === "string" ? [{ id: route.query.recordId }] : []),
+  {
+    statement: (record) => selectAccount(record.id),
+  },
+);
 </script>
 
 <template>
@@ -106,10 +114,10 @@ bindWorkflow("student-finance-accounts", () => accounts.value, {
           title="One chronological USD subledger"
           description="Invoices debit the student account. Reconciled payments and posted credit notes credit it. Payment reversals restore the debit. Allocations settle open items without changing the account total."
         />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section v-if="totals" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Active accounts</p>
-            <p class="mt-2 text-2xl font-semibold">{{ accounts.length }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ totals.active }}</p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Student debtors</p>
             <p class="mt-2 text-2xl font-semibold text-warning">
@@ -125,67 +133,61 @@ bindWorkflow("student-finance-accounts", () => accounts.value, {
             <p class="mt-2 text-2xl font-semibold text-primary">USD</p></UCard
           >
         </section>
-        <div class="grid gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <div class="grid gap-5 xl:grid-cols-[minmax(410px,2fr)_minmax(0,3fr)]">
           <UCard :ui="{ body: 'p-0' }"
             ><div class="space-y-3 border-b border-muted p-4">
               <div>
                 <p class="text-xs uppercase text-primary">Account register</p>
                 <h2 class="mt-1 text-lg font-semibold">Students</h2>
               </div>
-              <UInput
-                v-model="search"
-                icon="i-lucide-search"
-                placeholder="Student, account, or email"
-              />
             </div>
-            <EmharePaginatedCollection
-              v-slot="{ items: paginatedAccounts }"
-              :items="visibleAccounts"
-              ><div class="max-h-[680px] divide-y divide-muted overflow-y-auto">
+            <EmharePaginatedTable
+              :data="accounts"
+              :loading="loading"
+              :total-records="accountCount"
+              :load-page="loadPage"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'baseBalance', header: 'USD balance' },
+              ]"
+            >
+              <template #studentNumber-cell="{ row: { original: account } }">
                 <button
-                  v-for="account in paginatedAccounts"
-                  :key="account.id"
                   type="button"
-                  class="w-full p-4 text-left transition hover:bg-muted/30"
-                  :class="selectedAccountId === account.id ? 'bg-primary/5' : ''"
+                  class="block text-left hover:underline"
+                  :class="selectedAccountId === account.id ? 'font-bold text-primary' : ''"
                   @click="selectAccount(account.id)"
                 >
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
-                      <p class="font-medium">{{ account.studentNumber }}</p>
-                      <p class="mt-1 font-mono text-xs text-primary">{{ account.accountNumber }}</p>
-                      <p class="mt-1 truncate text-xs text-muted">{{ account.primaryEmail }}</p>
-                    </div>
-                    <div class="text-right">
-                      <p
-                        class="font-semibold"
-                        :class="
-                          account.baseBalance > 0
-                            ? 'text-warning'
-                            : account.baseBalance < 0
-                              ? 'text-success'
-                              : ''
-                        "
-                      >
-                        {{ money(account.baseBalance) }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        {{
-                          account.baseBalance > 0
-                            ? "Due"
-                            : account.baseBalance < 0
-                              ? "Credit"
-                              : "Settled"
-                        }}
-                      </p>
-                    </div>
-                  </div>
+                  <span class="block">{{ account.studentNumber }}</span>
+                  <span
+                    v-if="account.accountNumber !== account.studentNumber"
+                    class="block font-mono text-xs text-primary"
+                    >{{ account.accountNumber }}</span
+                  >
+                  <span class="block text-xs text-muted">{{ account.primaryEmail }}</span>
                 </button>
-                <p v-if="!visibleAccounts.length" class="p-6 text-center text-sm text-muted">
-                  No student finance accounts match.
+              </template>
+              <template #baseBalance-cell="{ row: { original: account } }">
+                <p
+                  class="font-semibold"
+                  :class="
+                    account.baseBalance > 0
+                      ? 'text-warning'
+                      : account.baseBalance < 0
+                        ? 'text-success'
+                        : ''
+                  "
+                >
+                  {{ money(account.baseBalance) }}
                 </p>
-              </div></EmharePaginatedCollection
-            ></UCard
+                <p class="text-xs text-muted">
+                  {{
+                    account.baseBalance > 0 ? "Due" : account.baseBalance < 0 ? "Credit" : "Settled"
+                  }}
+                </p>
+              </template>
+              <template #empty>No student finance accounts match.</template>
+            </EmharePaginatedTable></UCard
           >
           <UCard :ui="{ body: 'p-0' }"
             ><template v-if="statement"

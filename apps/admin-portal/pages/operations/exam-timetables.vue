@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
 import type {
-  ExamSetupRegister,
+  ExamMasterEntrySummary,
   ExamTimetableRunSummary,
   ExamTimetableStatus,
 } from "@emhare/portal-shell/types/exams";
@@ -12,74 +13,114 @@ const toast = useToast();
 const { showError } = useEmhareConfirm();
 const academicPeriodContext = useAcademicPeriodContext();
 const runs = ref<ExamTimetableRunSummary[]>([]);
-const setup = ref<ExamSetupRegister>({
-  venueTypes: [],
-  venues: [],
-  sessions: [],
-  requirements: [],
-});
+const totalRecords = ref(0);
+const statusCounts = ref<Record<string, number>>({});
+const expandedRunId = ref("");
+const entries = ref<ExamMasterEntrySummary[]>([]);
+const entryTotal = ref(0);
+const linkedRun = ref<ExamTimetableRunSummary[]>([]);
+const route = useRoute();
 const loading = ref(false);
 const generating = ref(false);
 const actingRunId = ref<string | null>(null);
 const generateModalOpen = ref(false);
 const selectedSessionId = ref("");
 const statusFilter = ref<"ALL" | ExamTimetableStatus>("ALL");
-const search = ref("");
-const sessionItems = computed(() =>
-  setup.value.sessions
-    .filter((item) => item.status === "APPROVED")
-    .map((item) => ({
-      label: `${item.academicPeriodCode} · ${item.code} · ${item.name}`,
-      value: item.id,
-    })),
-);
 const counts = computed(() => ({
-  total: runs.value.length,
-  review: runs.value.filter((item) => item.status === "GENERATED" || item.status === "REVIEWED")
-    .length,
-  approved: runs.value.filter((item) => item.status === "APPROVED").length,
-  published: runs.value.filter((item) => item.status === "PUBLISHED").length,
+  total: Object.values(statusCounts.value).reduce((sum, value) => sum + value, 0),
+  review: (statusCounts.value.GENERATED ?? 0) + (statusCounts.value.REVIEWED ?? 0),
+  approved: statusCounts.value.APPROVED ?? 0,
+  published: statusCounts.value.PUBLISHED ?? 0,
 }));
-const visibleRuns = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return runs.value.filter(
-    (item) =>
-      (statusFilter.value === "ALL" || item.status === statusFilter.value) &&
-      (!query ||
-        [item.runNumber, item.sessionCode, item.sessionName].some((value) =>
-          value.toLowerCase().includes(query),
-        )),
-  );
+const periodScope = computed<Record<string, string>>(() => {
+  const params: Record<string, string> = {};
+  const period = academicPeriodContext.selectedAcademicPeriodId.value;
+  if (period) params.academicPeriodId = period;
+  return params;
 });
+type RegisterPage<T> = { items: T[]; totalElements: number };
+function loadPage(page: number, size: number, parameters: Record<string, string>) {
+  const query = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+    ...parameters,
+    ...periodScope.value,
+    status: statusFilter.value,
+  });
+  return api.request<RegisterPage<ExamTimetableRunSummary>>(
+    `/api/timetabling/runs/register?${query}`,
+  );
+}
+function loadEntryPage(page: number, size: number, parameters: Record<string, string>) {
+  const query = new URLSearchParams({ page: String(page), size: String(size), ...parameters });
+  return api.request<RegisterPage<ExamMasterEntrySummary>>(
+    `/api/timetabling/runs/${expandedRunId.value}/entries?${query}`,
+  );
+}
+let entrySequence = 0;
+async function toggleEntries(id: string) {
+  const sequence = ++entrySequence;
+  expandedRunId.value = expandedRunId.value === id ? "" : id;
+  entries.value = [];
+  entryTotal.value = 0;
+  if (!expandedRunId.value) return;
+  try {
+    const result = await loadEntryPage(0, 25, {});
+    if (sequence !== entrySequence) return;
+    entries.value = result.items;
+    entryTotal.value = result.totalElements;
+  } catch (error) {
+    if (sequence !== entrySequence) return;
+    expandedRunId.value = "";
+    await showError("Timetable entries could not be loaded", api.errorMessage(error));
+  }
+}
+watch(
+  () => route.query.recordId,
+  async (id) => {
+    linkedRun.value = [];
+    if (route.query.recordKind !== "exam-timetable-runs" || typeof id !== "string") return;
+    try {
+      const response = await api.request<RegisterPage<ExamTimetableRunSummary>>(
+        `/api/timetabling/runs/register?id=${encodeURIComponent(id)}&size=1`,
+      );
+      if (route.query.recordId === id) linkedRun.value = response.items;
+    } catch (error) {
+      await showError("Timetable run could not be opened", api.errorMessage(error));
+    }
+  },
+  { immediate: true },
+);
 onMounted(load);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => {
+watch([periodScope, statusFilter], () => {
   selectedSessionId.value = "";
   void load();
 });
-
+let loadSequence = 0;
 async function load() {
+  const sequence = ++loadSequence;
   loading.value = true;
+  ++entrySequence;
+  expandedRunId.value = "";
+  runs.value = [];
+  totalRecords.value = 0;
+  statusCounts.value = {};
   try {
-    const [runResponse, setupResponse] = await Promise.all([
-      api.request<ExamTimetableRunSummary[]>("/api/timetabling/runs"),
-      api.request<ExamSetupRegister>("/api/exams/setup"),
-    ]);
-    const sessions = setupResponse.sessions.filter((session) =>
-      academicPeriodContext.matchesAcademicPeriod(session),
-    );
-    const sessionIds = new Set(sessions.map((session) => session.id));
-    setup.value = {
-      ...setupResponse,
-      sessions,
-      requirements: setupResponse.requirements.filter((requirement) =>
-        academicPeriodContext.matchesAcademicPeriod(requirement),
+    const [page, summary] = await Promise.all([
+      loadPage(0, 25, {}),
+      api.request<Record<string, number>>(
+        `/api/timetabling/runs/summary?${new URLSearchParams(periodScope.value)}`,
       ),
-    };
-    runs.value = runResponse.filter((run) => sessionIds.has(run.examSessionId));
+    ]);
+    if (sequence !== loadSequence) return;
+    runs.value = page.items;
+    totalRecords.value = page.totalElements;
+    statusCounts.value = summary;
   } catch (error) {
+    if (sequence !== loadSequence) return;
     await showError("Exam timetables could not be loaded", api.errorMessage(error));
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 }
 async function generate() {
@@ -173,7 +214,7 @@ function timestamp(value: string) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "exam-timetable-runs",
-  () => runs.value,
+  () => linkedRun.value,
   {
     review: (record) => move(record, "review"),
     approve: (record) => move(record, "approve"),
@@ -226,12 +267,8 @@ bindWorkflow(
           >
         </section>
         <UCard :ui="{ body: 'p-4' }"
-          ><div class="grid gap-3 sm:grid-cols-[1fr_220px]">
-            <UInput
-              v-model="search"
-              icon="i-lucide-search"
-              placeholder="Search run or exam session"
-            /><USelect
+          ><div class="max-w-56">
+            <USelect
               v-model="statusFilter"
               :items="[
                 { label: 'All statuses', value: 'ALL' },
@@ -243,9 +280,22 @@ bindWorkflow(
               ]"
             /></div
         ></UCard>
-        <EmharePaginatedCollection :items="visibleRuns" v-slot="{ items: paginatedRuns }"
-          ><div class="space-y-4">
-            <UCard v-for="run in paginatedRuns" :key="run.id" :ui="{ body: 'p-4 sm:p-5' }">
+        <EmharePaginatedTable
+          :key="JSON.stringify([periodScope, statusFilter])"
+          :data="runs"
+          :total-records="totalRecords"
+          :load-page="loadPage"
+          :loading="loading"
+          :columns="[
+            { accessorKey: 'runNumber', header: 'Timetable run' },
+            { accessorKey: 'status', header: 'Status' },
+          ]"
+        >
+          <template #status-cell="{ row: { original: run } }">
+            <UBadge :label="run.status" :color="statusColour(run.status)" variant="subtle" />
+          </template>
+          <template #runNumber-cell="{ row: { original: run } }">
+            <div class="space-y-4 whitespace-normal">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p class="font-mono text-xs text-primary">
@@ -261,7 +311,6 @@ bindWorkflow(
                     {{ run.generationPolicy.algorithm }}
                   </p>
                 </div>
-                <UBadge :label="run.status" :color="statusColour(run.status)" variant="subtle" />
               </div>
               <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-md border border-muted p-3">
@@ -288,19 +337,23 @@ bindWorkflow(
                   <p class="mt-1 text-xl font-semibold">{{ run.version }}</p>
                 </div>
               </div>
+              <UButton
+                :label="expandedRunId === run.id ? 'Hide entries' : 'View entries'"
+                variant="outline"
+                @click="toggleEntries(run.id)"
+              />
               <EmharePaginatedTable
-                :data="run.entries"
+                v-if="expandedRunId === run.id"
+                :key="run.id"
+                :data="entries"
+                :total-records="entryTotal"
+                :load-page="loadEntryPage"
                 :columns="[
                   { accessorKey: 'moduleCode', header: 'Module' },
                   { accessorKey: 'candidateCount', header: 'Candidate count' },
                   { accessorKey: 'slotCode', header: 'Window' },
                   { accessorKey: 'venues', header: 'Venue allocation' },
                 ]"
-                :query-fields="{
-                  moduleCode: ['moduleCode', 'moduleName'],
-                  slotCode: ['slotCode', 'startsAt', 'endsAt'],
-                  venues: ['venues.venueCode', 'venues.allocatedCapacity'],
-                }"
                 ><template #moduleCode-cell="{ row: { original: entry } }">
                   <p class="font-medium">{{ entry.moduleCode }}</p>
                   <p class="text-xs text-muted">
@@ -371,11 +424,11 @@ bindWorkflow(
                     @click="move(run, 'reject')"
                   />
                 </div>
-              </div>
-            </UCard></div
-        ></EmharePaginatedCollection>
+              </div></div
+          ></template>
+        </EmharePaginatedTable>
         <UAlert
-          v-if="!loading && !visibleRuns.length"
+          v-if="!loading && !runs.length"
           color="neutral"
           variant="soft"
           title="No timetable runs match"
@@ -390,12 +443,11 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Approved exam session" required
-          ><USelectMenu
-            role="combobox"
-            value-key="value"
+          ><EmhareRemoteSelect
+            resource="approvedExamSessions"
+            :params="periodScope"
             aria-label="Approved exam session"
             v-model="selectedSessionId"
-            :items="sessionItems"
             class="w-full"
             placeholder="Select session" /></UFormField
         ><UAlert

@@ -63,6 +63,7 @@ const record = (overrides: Partial<OfficialDocumentSummary> = {}): OfficialDocum
   ...overrides,
 });
 beforeEach(() => {
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
   context = operationalContext();
@@ -77,8 +78,44 @@ beforeEach(() => {
     if (path.endsWith("/download"))
       return { downloadUrl: "https://storage.example.test/signed-document" };
     if (options?.method) return upload();
-    if (path === "/api/documents/uploads") return structuredClone(uploads);
-    if (path === "/api/documents") return structuredClone(official);
+    const { pathname, searchParams } = new URL(path, "https://example.test");
+    if (pathname.replace(/\/counts$/, "") === failPath) throw new Error("Unavailable");
+    const rows: any[] = structuredClone(
+      pathname.startsWith("/api/documents/uploads") ? uploads : official,
+    );
+    if (pathname.endsWith("/counts")) {
+      const statuses: Record<string, number> = {};
+      for (const row of rows) {
+        const status = row.status ?? row.verificationStatus;
+        statuses[status] = (statuses[status] ?? 0) + 1;
+      }
+      return { statuses };
+    }
+    if (path.startsWith("/api/documents")) {
+      const filtered = rows.filter(
+        (row) =>
+          (!searchParams.get("id") || row.id === searchParams.get("id")) &&
+          (!searchParams.get("status") ||
+            searchParams.get("status") === (row.status ?? row.verificationStatus)) &&
+          (!searchParams.get("academicPeriodId") ||
+            !row.academicPeriodId ||
+            row.academicPeriodId === searchParams.get("academicPeriodId")) &&
+          Object.values(row)
+            .join(" ")
+            .toLowerCase()
+            .includes((searchParams.get("search") ?? "").toLowerCase()),
+      );
+      const sort = searchParams.get("sort");
+      if (sort)
+        filtered.sort(
+          (a, b) =>
+            String(a[sort]).localeCompare(String(b[sort])) *
+            (searchParams.get("direction") === "desc" ? -1 : 1),
+        );
+      const size = Number(searchParams.get("size")),
+        start = Number(searchParams.get("page")) * size;
+      return { items: filtered.slice(start, start + size), totalElements: filtered.length };
+    }
     throw new Error(`Unexpected request ${path}`);
   });
 });
@@ -135,6 +172,7 @@ describe("governed document workspace", () => {
     expect(wrapper.text()).toContain("1.0 MB");
     for (const status of ["VERIFIED", "REJECTED", "PENDING"]) {
       await wrapper.get("select").setValue(status);
+      await flushPromises();
       expect(wrapper.findAll("article")).toHaveLength(1);
       expect(wrapper.get("article").text()).toContain(status);
     }
@@ -166,7 +204,13 @@ describe("governed document workspace", () => {
     expect(wrapper.findAll("article")).toHaveLength(25);
     await clickButton(wrapper, "Next page");
     expect(wrapper.findAll("article")).toHaveLength(2);
+    expect(
+      context.request.mock.calls.some(([path]) => path.includes("uploads?page=1&size=25")),
+    ).toBe(true);
     await wrapper.get('[aria-label="Search records"]').setValue("  FiLe-00  ");
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    await flushPromises();
+    expect(context.request.mock.calls.some(([path]) => path.includes("search=FiLe-00"))).toBe(true);
     expect(wrapper.findAll("article")).toHaveLength(1);
     expect(wrapper.text()).toContain("1 records");
     await wrapper.get('[aria-label="Search records"]').setValue("");
@@ -189,6 +233,7 @@ describe("governed document workspace", () => {
     expect(wrapper.text()).toContain("In generation: 2");
     for (const status of ["REQUESTED", "GENERATING", "FAILED", "STORED"]) {
       await wrapper.get("select").setValue(status);
+      await flushPromises();
       expect(wrapper.findAll("article")).toHaveLength(1);
       expect(wrapper.get("article").text()).toContain(status);
     }
@@ -357,7 +402,7 @@ describe("governed document workspace", () => {
       "Document is not stored yet",
       "Retry is not available",
     ]);
-    expect(context.request).toHaveBeenCalledTimes(2);
+    expect(context.request).toHaveBeenCalledTimes(4);
   });
   it.each(["cancel", "success", "failure"])(
     "handles generation retry %s without losing audit version",
@@ -396,14 +441,16 @@ describe("governed document workspace", () => {
       .getComponent(RegisterTable)
       .vm.$emit("row-action", { action: { id: "unknown" }, row: official[0] });
     await flushPromises();
-    expect(context.request).toHaveBeenCalledTimes(2);
+    expect(context.request).toHaveBeenCalledTimes(4);
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
 });
 
 it("opens the selected evidence's existing review from Compact", async () => {
   const route = compactRecordActionRoute("uploaded-documents", "evidence", undefined, "review");
+  uploads = [...Array.from({ length: 26 }, (_, index) => upload({ id: String(index) })), upload()];
   await render();
+  expect(context.request.mock.calls.some(([path]) => path.includes("id=evidence"))).toBe(true);
   expect(wrapper.text()).toContain("Review uploaded document");
   expect(route.query).not.toHaveProperty("recordAction");
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
@@ -418,4 +465,44 @@ it("requires confirmation before retrying the selected failed document", async (
     expect.objectContaining({ title: "Retry official document generation?" }),
   );
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it.each([true, false])(
+  "ignores a superseded document page while refreshing (rejected=%s)",
+  async (rejected) => {
+    await render();
+    let finish = () => {};
+    context.request.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          finish = () =>
+            rejected
+              ? reject(new Error("stale"))
+              : resolve({ items: [upload({ originalFileName: "stale.pdf" })], totalElements: 1 });
+        }),
+    );
+    await clickButton(wrapper, "Next page");
+    await clickButton(wrapper, "Sort ascending");
+    finish();
+    await flushPromises();
+    expect(wrapper.text()).toContain("certificate.pdf");
+    expect(wrapper.text()).not.toContain("stale");
+  },
+);
+it("returns to page one when the last result was removed and forwards per-column filters", async () => {
+  await render();
+  await clickButton(wrapper, "Next page");
+  expect(wrapper.text()).toContain("certificate.pdf");
+  const table = wrapper.getComponent(RegisterTable);
+  table.vm.$emit("update:state", {
+    ...table.props("state"),
+    filters: [{ key: "originalFileName", value: "certificate" }],
+  });
+  await new Promise((resolve) => setTimeout(resolve, 270));
+  await flushPromises();
+  expect(
+    context.request.mock.calls.some(([path]) =>
+      path.includes("filter.originalFileName=certificate"),
+    ),
+  ).toBe(true);
 });

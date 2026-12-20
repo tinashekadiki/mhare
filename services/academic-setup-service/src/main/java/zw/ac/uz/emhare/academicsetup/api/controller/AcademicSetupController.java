@@ -240,22 +240,6 @@ public class AcademicSetupController {
     return ResponseEntity.noContent().build();
   }
 
-  @PreAuthorize(
-      "hasAnyAuthority('PERM_ACADEMIC_SETUP_UNIT_CREATE', 'PERM_ACADEMIC_SETUP_UNIT_UPDATE',"
-          + " 'PERM_ACADEMIC_SETUP_UNIT_DELETE')")
-  @DeclaresPermissions(
-      existingOnly = true,
-      value = {
-        "ACADEMIC_SETUP_UNIT_CREATE",
-        "ACADEMIC_SETUP_UNIT_UPDATE",
-        "ACADEMIC_SETUP_UNIT_DELETE"
-      })
-  @GetMapping("/units")
-  public List<AcademicUnitSummary> listAcademicUnits(
-      @RequestParam(defaultValue = "false") boolean deletedOnly) {
-    return academicCatalogueQueryService.academicUnits(deletedOnly);
-  }
-
   @RequiresPermission(
       value = "ACADEMIC_SETUP_YEAR_CREATE",
       name = "Create academic year",
@@ -478,12 +462,6 @@ public class AcademicSetupController {
   }
 
   @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
-  @GetMapping("/programmes/deleted")
-  public List<ProgrammeSummary> deletedProgrammes() {
-    return academicCatalogueQueryService.deletedProgrammes();
-  }
-
-  @RequiresPermission(value = "ACADEMIC_SETUP_PROGRAMME_READ", name = "Read programme details")
   @GetMapping("/programmes/{programmeId}/audit")
   public RecordAuditView programmeAudit(@PathVariable UUID programmeId) {
     return academicSetupService.programmeAudit(programmeId);
@@ -493,12 +471,6 @@ public class AcademicSetupController {
   @GetMapping("/modules/{moduleId}")
   public AcademicModuleSummary moduleDetail(@PathVariable UUID moduleId) {
     return academicSetupService.moduleDetail(moduleId);
-  }
-
-  @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")
-  @GetMapping("/modules/deleted")
-  public List<AcademicModuleSummary> deletedModules() {
-    return academicCatalogueQueryService.deletedModules();
   }
 
   @RequiresPermission(value = "ACADEMIC_SETUP_MODULE_READ", name = "Read Module details")

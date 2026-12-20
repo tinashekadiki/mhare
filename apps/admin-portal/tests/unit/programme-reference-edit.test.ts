@@ -1,3 +1,4 @@
+import { readCount } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
@@ -13,7 +14,6 @@ vi.stubGlobal("definePageMeta", vi.fn());
 
 describe("Programme reference editing", () => {
   const request = vi.fn(async () => undefined);
-  const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
   const level: ProgrammeLevelSummary = {
     id: "level-1",
@@ -54,7 +54,6 @@ describe("Programme reference editing", () => {
       loading: ref(false),
       loadError: ref(null),
       ensureOverview: vi.fn(async () => undefined),
-      loadOverview,
     }));
   });
 
@@ -91,7 +90,7 @@ describe("Programme reference editing", () => {
       await viewModel.saveReference();
 
       expect(request).toHaveBeenCalledWith(endpoint, { method: "PUT", body });
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(readCount("academicUnits")).toBe(2);
       expect(toastAdd).toHaveBeenCalledWith(
         expect.objectContaining({ title: `Programme ${kind} updated` }),
       );

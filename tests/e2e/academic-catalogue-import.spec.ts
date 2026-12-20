@@ -74,11 +74,13 @@ test("imports a catalogue file with a real staff login and verifies the saved re
       await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
       await capture("preview");
       async function exists() {
-        const response = await api.get(gatewayUrl + "/api/academic/overview");
-        expect(response.ok()).toBeTruthy();
-        return (await response.json()).programmeTypes.some(
-          (p: { code: string }) => p.code === code,
+        const response = await api.get(
+          gatewayUrl +
+            "/api/academic/registers/programmeTypes?size=1&code=" +
+            encodeURIComponent(code),
         );
+        expect(response.ok()).toBeTruthy();
+        return (await response.json()).items.some((p: { code: string }) => p.code === code);
       }
       expect(await exists()).toBe(false);
       await page.getByRole("button", { name: "Import records" }).click();

@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -50,8 +51,8 @@ test("Academic Calendar keeps every register and creation flow usable", async ({
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicYears: populated ? [year] : [],
         academicPeriodTypes: populated ? [periodType] : [],

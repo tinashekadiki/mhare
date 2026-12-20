@@ -3,9 +3,9 @@ package zw.ac.uz.emhare.coreidentity.api.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -29,8 +29,8 @@ import zw.ac.uz.emhare.coreidentity.audit.CoreAuditService;
 import zw.ac.uz.emhare.coreidentity.audit.CoreOperationalReport;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationCurrentUserProfileService;
 import zw.ac.uz.emhare.coreidentity.rbac.*;
-import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PermissionCategory;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Country;
+import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PermissionCategory;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.RoleScope;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.UserStatus;
 
@@ -211,7 +211,7 @@ class CoreIdentityControllerTest {
     when(coreIdentityService.institutionProfile()).thenReturn(profile);
     when(coreIdentityService.upsertInstitutionProfile(any())).thenReturn(profile);
     when(coreIdentityService.registerUser(any())).thenReturn(user);
-    when(coreIdentityService.listUsers()).thenReturn(List.of(user));
+    when(coreIdentityService.userSummary(recordId)).thenReturn(user);
     when(coreIdentityService.updateUser(any(), any())).thenReturn(user);
     when(coreIdentityService.createRole(any())).thenReturn(role);
     when(coreIdentityService.listRoles()).thenReturn(List.of(role));

@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.academicsetup.application;
 
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AcademicSetupOverview;
-import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AcademicUnitSummary;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsCatalogue;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsIntakeOption;
 import static zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupResponses.AdmissionsProgrammeOption;
@@ -15,6 +14,7 @@ import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,17 +31,11 @@ import zw.ac.uz.emhare.academicsetup.domain.model.CalendarStatus;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleRequirement;
 import zw.ac.uz.emhare.academicsetup.domain.model.Intake;
-import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeLevelTarget;
-import zw.ac.uz.emhare.academicsetup.domain.model.IntakeProgrammeTarget;
 import zw.ac.uz.emhare.academicsetup.domain.model.ModuleOfferingPolicy;
 import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersionStatus;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicModuleRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicPeriodRepository;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicPeriodTypeRepository;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitRepository;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicYearRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRequirementRepository;
@@ -49,9 +43,7 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeL
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeTargetRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ModuleOfferingPolicyRepository;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
-import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeVersionRepository;
 import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 
@@ -65,19 +57,13 @@ public class AcademicCatalogueQueryService {
 
   @PersistenceContext private EntityManager entityManager;
 
-  private final AcademicUnitTypeRepository academicUnitTypeRepository;
-  private final AcademicUnitRepository academicUnitRepository;
   private final AcademicYearRepository academicYearRepository;
-  private final AcademicPeriodTypeRepository academicPeriodTypeRepository;
   private final AcademicPeriodRepository academicPeriodRepository;
   private final IntakeRepository intakeRepository;
   private final IntakeProgrammeLevelTargetRepository intakeProgrammeLevelTargetRepository;
   private final IntakeProgrammeTargetRepository intakeProgrammeTargetRepository;
-  private final ProgrammeLevelRepository programmeLevelRepository;
-  private final ProgrammeTypeRepository programmeTypeRepository;
   private final ProgrammeRepository programmeRepository;
   private final ProgrammeVersionRepository programmeVersionRepository;
-  private final AcademicModuleRepository academicModuleRepository;
   private final CurriculumModuleRepository curriculumModuleRepository;
   private final zw.ac.uz.emhare.academicsetup.infrastructure.persistence
           .IntakeProgrammeOfferDatesRepository
@@ -87,36 +73,24 @@ public class AcademicCatalogueQueryService {
   private ModuleOfferingPolicyRepository moduleOfferingPolicyRepository;
 
   public AcademicCatalogueQueryService(
-      AcademicUnitTypeRepository academicUnitTypeRepository,
-      AcademicUnitRepository academicUnitRepository,
       AcademicYearRepository academicYearRepository,
-      AcademicPeriodTypeRepository academicPeriodTypeRepository,
       AcademicPeriodRepository academicPeriodRepository,
       IntakeRepository intakeRepository,
       IntakeProgrammeLevelTargetRepository intakeProgrammeLevelTargetRepository,
       IntakeProgrammeTargetRepository intakeProgrammeTargetRepository,
-      ProgrammeLevelRepository programmeLevelRepository,
-      ProgrammeTypeRepository programmeTypeRepository,
       ProgrammeRepository programmeRepository,
       ProgrammeVersionRepository programmeVersionRepository,
-      AcademicModuleRepository academicModuleRepository,
       CurriculumModuleRepository curriculumModuleRepository,
       zw.ac.uz.emhare.academicsetup.infrastructure.persistence.IntakeProgrammeOfferDatesRepository
           offerDates,
       Clock clock) {
-    this.academicUnitTypeRepository = academicUnitTypeRepository;
-    this.academicUnitRepository = academicUnitRepository;
     this.academicYearRepository = academicYearRepository;
-    this.academicPeriodTypeRepository = academicPeriodTypeRepository;
     this.academicPeriodRepository = academicPeriodRepository;
     this.intakeRepository = intakeRepository;
     this.intakeProgrammeLevelTargetRepository = intakeProgrammeLevelTargetRepository;
     this.intakeProgrammeTargetRepository = intakeProgrammeTargetRepository;
-    this.programmeLevelRepository = programmeLevelRepository;
-    this.programmeTypeRepository = programmeTypeRepository;
     this.programmeRepository = programmeRepository;
     this.programmeVersionRepository = programmeVersionRepository;
-    this.academicModuleRepository = academicModuleRepository;
     this.curriculumModuleRepository = curriculumModuleRepository;
     this.clock = clock;
     this.offerDates = offerDates;
@@ -131,78 +105,54 @@ public class AcademicCatalogueQueryService {
   }
 
   public AcademicSetupOverview overview() {
-    Map<UUID, List<IntakeProgrammeLevelTarget>> programmeLevelsByIntake =
-        intakeProgrammeLevelTargetRepository.findAllWithProgrammeLevels().stream()
-            .collect(Collectors.groupingBy(target -> target.getIntake().getId()));
-    Map<UUID, List<IntakeProgrammeTarget>> programmesByIntake =
-        intakeProgrammeTargetRepository.findAllWithProgrammes().stream()
-            .collect(Collectors.groupingBy(target -> target.getIntake().getId()));
+    Map<String, Long> statuses = new LinkedHashMap<>();
+    entityManager
+        .createQuery(
+            "select p.status, count(p) from Programme p group by p.status order by p.status",
+            Object[].class)
+        .getResultList()
+        .forEach(row -> statuses.put(row[0].toString(), (Long) row[1]));
+    var unitCounts =
+        entityManager
+            .createQuery(
+                """
+                select t.name, count(u) from AcademicUnitType t
+                left join AcademicUnit u on u.academicUnitType = t and u.status = ACTIVE
+                where t.status = ACTIVE group by t.id, t.name, t.levelOrder order by t.levelOrder
+                """,
+                Object[].class)
+            .getResultList()
+            .stream()
+            .map(row -> new AcademicSetupResponses.UnitCount((String) row[0], (Long) row[1]))
+            .toList();
+    var counts =
+        entityManager
+            .createQuery(
+                """
+                select (select count(u) from AcademicUnit u where u.status = ACTIVE),
+                       (select count(m) from AcademicModule m where m.status = ACTIVE),
+                       (select count(i) from Intake i where i.status = OPEN),
+                       (select count(p) from AcademicPeriod p where p.status = OPEN),
+                       (select count(y) from AcademicYear y where y.status = DRAFT)
+                       + (select count(p) from AcademicPeriod p where p.status = DRAFT)
+                       + (select count(i) from Intake i where i.status = DRAFT),
+                       (select count(m) from AcademicModule m where m.status <> ACTIVE)
+                """,
+                Object[].class)
+            .getSingleResult();
+    long activeProgrammes = statuses.getOrDefault("ACTIVE", 0L);
+    long inactiveProgrammes =
+        statuses.values().stream().mapToLong(Long::longValue).sum() - activeProgrammes;
     return new AcademicSetupOverview(
-        academicUnitTypeRepository.findAllByOrderByLevelOrderAsc().stream()
-            .map(AcademicSetupSummaryMapper::unitType)
-            .toList(),
-        academicUnits(false),
-        academicYearRepository.findAllByOrderByStartDateDesc().stream()
-            .map(AcademicSetupSummaryMapper::year)
-            .toList(),
-        academicPeriodTypeRepository.findAllByOrderBySortOrderAsc().stream()
-            .map(AcademicSetupSummaryMapper::periodType)
-            .toList(),
-        academicPeriodRepository.findAllByOrderByStartDateDesc().stream()
-            .map(AcademicSetupSummaryMapper::period)
-            .toList(),
-        intakeRepository.findAllByOrderByStartsOnDesc().stream()
-            .map(
-                intake ->
-                    AcademicSetupSummaryMapper.intake(
-                        intake,
-                        programmeLevelsByIntake.getOrDefault(intake.getId(), List.of()),
-                        programmesByIntake.getOrDefault(intake.getId(), List.of())))
-            .toList(),
-        programmeLevelRepository.findAllByOrderBySortOrderAsc().stream()
-            .map(AcademicSetupSummaryMapper::programmeLevel)
-            .toList(),
-        programmeTypeRepository.findAllByOrderByNameAsc().stream()
-            .map(AcademicSetupSummaryMapper::programmeType)
-            .toList(),
-        programmeRepository.findAllByOrderByCodeAsc().stream()
-            .map(AcademicSetupSummaryMapper::programme)
-            .toList(),
-        academicModuleRepository.findAllByOrderByCodeAsc().stream()
-            .map(AcademicSetupSummaryMapper::module)
-            .toList());
-  }
-
-  public List<AcademicUnitSummary> academicUnits(boolean deletedOnly) {
-    if (!deletedOnly) {
-      return academicUnitRepository.findAllByOrderByNameAsc().stream()
-          .map(AcademicSetupSummaryMapper::unit)
-          .toList();
-    }
-    return DeletedRecords.include(
-        entityManager,
-        () ->
-            academicUnitRepository.findAllByDeletedAtIsNotNullOrderByNameAsc().stream()
-                .map(AcademicSetupSummaryMapper::unit)
-                .toList());
-  }
-
-  public List<AcademicSetupResponses.ProgrammeSummary> deletedProgrammes() {
-    return DeletedRecords.include(
-        entityManager,
-        () ->
-            programmeRepository.findAllByDeletedAtIsNotNullOrderByCodeAsc().stream()
-                .map(AcademicSetupSummaryMapper::programme)
-                .toList());
-  }
-
-  public List<AcademicSetupResponses.AcademicModuleSummary> deletedModules() {
-    return DeletedRecords.include(
-        entityManager,
-        () ->
-            academicModuleRepository.findAllByDeletedAtIsNotNullOrderByCodeAsc().stream()
-                .map(AcademicSetupSummaryMapper::module)
-                .toList());
+        (Long) counts[0],
+        activeProgrammes,
+        (Long) counts[1],
+        (Long) counts[2],
+        (Long) counts[3],
+        (Long) counts[4],
+        inactiveProgrammes + (Long) counts[5],
+        statuses,
+        unitCounts);
   }
 
   public List<ProgrammeVersionSummary> programmeVersions(UUID programmeId) {

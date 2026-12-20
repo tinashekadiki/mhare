@@ -43,26 +43,57 @@ class AcademicSetupCatalogueClientTest {
   void feeCatalogueMustProvideBothProgrammeAndLevelCollections() {
     var academic = org.mockito.Mockito.mock(AcademicSetupHttpService.class);
     var catalogueClient = new AcademicSetupCatalogueClient(academic);
-    var valid =
-        new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(
-            java.util.List.of(), java.util.List.of());
-    org.mockito.Mockito.when(academic.programmeFeeCatalogue())
-        .thenReturn(
-            null,
-            new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(null, java.util.List.of()),
-            new AcademicSetupCatalogueClient.ProgrammeFeeCatalogue(java.util.List.of(), null),
-            valid);
+    var id = UUID.randomUUID();
+    var ids = java.util.Set.of(id);
+    var empty = java.util.Set.<UUID>of();
+    assertEquals(java.util.List.of(), catalogueClient.programmeFeeCatalogue(empty).programmes());
+    org.mockito.Mockito.verifyNoInteractions(academic);
+    org.mockito.Mockito.when(academic.feeProgrammes(id.toString()))
+        .thenReturn(null)
+        .thenReturn(new AcademicSetupCatalogueClient.LookupPage<>(null, 0))
+        .thenReturn(new AcademicSetupCatalogueClient.LookupPage<>(java.util.List.of(), 1))
+        .thenThrow(new org.springframework.web.client.ResourceAccessException("offline"));
     for (int invalidResponse = 0; invalidResponse < 3; invalidResponse++) {
       org.assertj.core.api.Assertions.assertThatIllegalStateException()
-          .isThrownBy(catalogueClient::programmeFeeCatalogue)
+          .isThrownBy(() -> catalogueClient.programmeFeeCatalogue(ids))
           .withMessageContaining("incomplete");
     }
-    org.assertj.core.api.Assertions.assertThat(catalogueClient.programmeFeeCatalogue())
-        .isSameAs(valid);
-    org.mockito.Mockito.when(academic.programmeFeeCatalogue())
-        .thenThrow(new org.springframework.web.client.ResourceAccessException("offline"));
-    org.assertj.core.api.Assertions.assertThatThrownBy(catalogueClient::programmeFeeCatalogue)
-        .isInstanceOf(ServiceDependencyUnavailableException.class);
+    assertThrows(
+        ServiceDependencyUnavailableException.class,
+        () -> catalogueClient.programmeFeeCatalogue(ids));
+  }
+
+  @Test
+  void feeReadinessRequestsOnlyMappedProgrammesAndTheirLevels() {
+    UUID programme = UUID.randomUUID();
+    UUID level = UUID.randomUUID();
+    server
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/lookups/programmes?size=100&ids="
+                    + programme))
+        .andRespond(
+            withSuccess(
+                """
+                {"items":[{"id":"%s","status":"ACTIVE","programmeLevelId":"%s"}],"totalElements":1}
+                """
+                    .formatted(programme, level),
+                MediaType.APPLICATION_JSON));
+    server
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/lookups/programmeLevels?size=100&ids="
+                    + level))
+        .andRespond(
+            withSuccess(
+                """
+                {"items":[{"id":"%s","status":"ACTIVE","code":"UG"}],"totalElements":1}
+                """
+                    .formatted(level),
+                MediaType.APPLICATION_JSON));
+    var catalogue = client.programmeFeeCatalogue(java.util.Set.of(programme));
+    assertEquals(programme, catalogue.programmes().getFirst().id());
+    assertEquals("UG", catalogue.programmeLevels().getFirst().code());
   }
 
   @BeforeEach
@@ -104,14 +135,18 @@ class AcademicSetupCatalogueClientTest {
   @Test
   void calendarContractIncludesClosedIntakesAndFiltersByAcademicYear() {
     server
-        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/lookups/intakes?size=100&academicYearId="
+                    + ACADEMIC_YEAR_ID
+                    + "&page=0"))
         .andRespond(
             withSuccess(
                 """
-{"intakes":[
+{"items":[
   {"id":"20000000-0000-0000-0000-000000000002","academicYearId":"10000000-0000-0000-0000-000000000001","status":"CLOSED"},
   {"id":"20000000-0000-0000-0000-000000000003","academicYearId":"10000000-0000-0000-0000-000000000004","status":"OPEN"}
-],"modules":[],"programmes":[]}
+],"totalElements":2}
 """,
                 MediaType.APPLICATION_JSON));
     assertEquals(
@@ -122,7 +157,11 @@ class AcademicSetupCatalogueClientTest {
   @org.junit.jupiter.params.provider.ValueSource(strings = {"null", "{}"})
   void absentIntakeCalendarFailsClosed(String response) {
     server
-        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/lookups/intakes?size=100&academicYearId="
+                    + ACADEMIC_YEAR_ID
+                    + "&page=0"))
         .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
     assertThrows(
         ServiceDependencyUnavailableException.class,
@@ -132,7 +171,11 @@ class AcademicSetupCatalogueClientTest {
   @Test
   void unavailableIntakeCalendarDoesNotSilentlyRemoveTheYearFilter() {
     server
-        .expect(requestTo("http://academic-setup.test/api/academic/overview"))
+        .expect(
+            requestTo(
+                "http://academic-setup.test/api/academic/lookups/intakes?size=100&academicYearId="
+                    + ACADEMIC_YEAR_ID
+                    + "&page=0"))
         .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
     assertThrows(
         ServiceDependencyUnavailableException.class,

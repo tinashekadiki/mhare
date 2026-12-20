@@ -51,7 +51,6 @@ class OfficialDocumentServiceTest {
     when(offerLetter.getOfferType()).thenReturn("FIRM");
     when(offerLetter.getProgrammeName())
         .thenReturn("Bachelor of Science Honours in Computer Science");
-    when(repository.findAllByDeletedAtIsNullOrderByRequestedAtDesc()).thenReturn(List.of(document));
 
     OfficialDocumentService service =
         new OfficialDocumentService(
@@ -62,7 +61,7 @@ class OfficialDocumentServiceTest {
                 null, null, null, null, "documents", true, 300, 10_000_000),
             Clock.systemUTC());
 
-    var summary = service.documents().getFirst();
+    var summary = service.summary(document);
 
     assertEquals(documentId, summary.id());
     assertEquals("APP-2027-0001", summary.studentNumber());
@@ -270,8 +269,6 @@ class OfficialDocumentServiceTest {
         .thenReturn(GeneratedDocument.RegistrationReportOutputFormat.CSV);
     when(report.getRegistrationReportType())
         .thenReturn(GeneratedDocument.RegistrationReportType.CLASS_LIST);
-    when(documents.findAllByDeletedAtIsNullOrderByRequestedAtDesc())
-        .thenReturn(List.of(card, report, result));
     when(documents.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
     OfficialDocumentService service =
         service(
@@ -280,7 +277,7 @@ class OfficialDocumentServiceTest {
             mock(S3Presigner.class),
             5000);
 
-    var summaries = service.documents();
+    var summaries = List.of(card, report, result).stream().map(service::summary).toList();
 
     assertEquals("BSC", summaries.get(0).decisionCode());
     assertEquals("CSV", summaries.get(1).decisionCode());

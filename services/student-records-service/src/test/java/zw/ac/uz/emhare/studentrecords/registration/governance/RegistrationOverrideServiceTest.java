@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
@@ -32,6 +35,7 @@ import zw.ac.uz.emhare.studentrecords.registration.governance.infrastructure.per
  * @author Tinashe K
  */
 class RegistrationOverrideServiceTest {
+  private final RegisterReader registers = mock(RegisterReader.class);
   private static final Instant NOW = Instant.parse("2027-02-01T10:00:00Z");
   private RegistrationOverrideRepository repository;
   private StudentProfileRepository students;
@@ -45,7 +49,7 @@ class RegistrationOverrideServiceTest {
     enrolments = mock(StudentProgrammeEnrolmentRepository.class);
     service =
         new RegistrationOverrideService(
-            repository, students, enrolments, Clock.fixed(NOW, ZoneOffset.UTC));
+            registers, repository, students, enrolments, Clock.fixed(NOW, ZoneOffset.UTC));
     when(repository.saveAndFlush(any(RegistrationOverride.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
   }
@@ -176,10 +180,17 @@ class RegistrationOverrideServiceTest {
   void list_shouldReturnPaginatedSummaries() {
     PageRequest page = PageRequest.of(0, 25);
     RegistrationOverride override = override(UUID.randomUUID());
-    when(repository.findAllByDeletedAtIsNullOrderByRequestedAtDesc(page))
+    when(registers.read(
+            eq(RegistrationOverride.class),
+            any(),
+            any(),
+            any(),
+            any(),
+            eq(Map.of("search", "Ada")),
+            eq(page)))
         .thenReturn(new PageImpl<>(List.of(override), page, 1));
 
-    var result = service.list(page);
+    var result = service.list(page, Map.of("search", "Ada"));
 
     assertEquals(1, result.getTotalElements());
     assertTrue(result.getContent().getFirst().studentName().contains("Ada"));

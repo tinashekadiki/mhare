@@ -98,6 +98,45 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
 
   @Test
+  void searchesRouteTypesBeforePagingAndScopesLookups() throws Exception {
+    var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
+    var url = "/api/admissions/registers/applicationTypes";
+    var selected = new ApplicationType("TST_B", "TST_Alpha", true, true, true);
+    entityManager.persist(selected);
+    entityManager.persist(new ApplicationType("TST_A", "TST_Beta", true, false, true));
+    entityManager.persist(new ApplicationType("TST_C", "TST_Gamma", false, false, false));
+    entityManager.flush();
+    http.perform(
+            get(url)
+                .with(admin)
+                .param("search", "TST_")
+                .param("filter.requirements", "employment")
+                .param("active", "true")
+                .param("sort", "name")
+                .param("direction", "desc")
+                .param("page", "1")
+                .param("size", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].code").value("TST_B"))
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(jsonPath("$.counts.active").isNumber());
+    http.perform(
+            get("/api/admissions/lookups/applicationTypes")
+                .with(admin)
+                .param("ids", selected.getId().toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].name").value("TST_Alpha"))
+        .andExpect(jsonPath("$.totalElements").value(1));
+    http.perform(
+            get(url).with(admin).param("id", selected.getId().toString()).param("active", "false"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(0));
+    http.perform(get(url).with(admin).param("active", "typo")).andExpect(status().isBadRequest());
+    http.perform(get(url).with(admin).param("size", "101")).andExpect(status().isBadRequest());
+    http.perform(get(url).with(jwt())).andExpect(status().isForbidden());
+  }
+
+  @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
     var usage =
         new zw.ac.uz.emhare.admissions.api.controller.AcademicUnitUsageController(usageDatabase);
@@ -383,7 +422,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             (Number)
                 entityManager
                     .createNativeQuery(
-                        "select count(*) from application_status_events where application_id=:id and to_status='WITHDRAWN'")
+                        "select count(*) from application_status_events where application_id=:id"
+                            + " and to_status='WITHDRAWN'")
                     .setParameter("id", application.getId())
                     .getSingleResult())
         .extracting(Number::longValue)
@@ -495,8 +535,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .contentType("application/json")
                 .content(
                     """
-        {"relationshipToApplicant":"Tutor","yearsKnown":3,"recommendation":"RECOMMEND","comments":"Confidential opinion","declarationAccepted":true}
-        """))
+{"relationshipToApplicant":"Tutor","yearsKnown":3,"recommendation":"RECOMMEND","comments":"Confidential opinion","declarationAccepted":true}
+"""))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("SUBMITTED"))
         .andExpect(jsonPath("$.comments").doesNotExist());

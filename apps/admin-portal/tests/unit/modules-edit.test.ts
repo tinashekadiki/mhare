@@ -1,3 +1,8 @@
+import {
+  academicQueries,
+  readCount,
+  waitForSearch,
+} from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
 
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
@@ -26,7 +31,6 @@ describe("Module catalogue editing", () => {
   };
 
   const request = vi.fn<(...argumentsList: unknown[]) => Promise<unknown>>();
-  const loadOverview = vi.fn(async () => undefined);
   const toastAdd = vi.fn();
   const loading = ref(false);
   const loadError = ref("");
@@ -50,7 +54,10 @@ describe("Module catalogue editing", () => {
     overview.value.academicUnits = [owner];
     loading.value = false;
     loadError.value = "";
-    vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: vi.fn() }));
+    vi.stubGlobal("useEmhareApi", () => ({
+      request,
+      errorMessage: (error: Error) => error.message,
+    }));
     vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
     vi.stubGlobal("useToast", () => ({ add: toastAdd }));
     vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction: vi.fn(), showError: vi.fn() }));
@@ -60,7 +67,6 @@ describe("Module catalogue editing", () => {
       loading,
       loadError,
       ensureOverview: vi.fn(async () => undefined),
-      loadOverview,
     }));
   });
 
@@ -74,13 +80,15 @@ describe("Module catalogue editing", () => {
     try {
       await flushPromises();
       expect(viewModel.statusFilter).toBe("DELETED");
-      expect(request).toHaveBeenCalledWith("/api/academic/modules/deleted");
+      expect(academicQueries("modules")).toContainEqual(
+        expect.objectContaining({ deleted: true, page: 0, size: 25 }),
+      );
       viewModel.statusFilter = "ALL_WITH_DELETED";
       await flushPromises();
-      expect(request).toHaveBeenCalledTimes(2);
+      expect(academicQueries("modules").filter((params) => params?.deleted)).toHaveLength(1);
       viewModel.statusFilter = "ACTIVE";
       await flushPromises();
-      expect(request).toHaveBeenCalledTimes(2);
+      expect(academicQueries("modules").filter((params) => params?.deleted)).toHaveLength(1);
     } finally {
       wrapper.unmount();
       window.history.replaceState(null, "", priorUrl);
@@ -120,14 +128,16 @@ describe("Module catalogue editing", () => {
       expect(wrapper.text()).toContain("1 active · 1 draft");
       expect(wrapper.text()).toContain("Active Modules can be reused");
       await wrapper.get('input[aria-label="Search Modules"]').setValue("databases");
+      await waitForSearch();
       expect(
         wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
       ).toEqual(["module-2"]);
       await wrapper.get('select[aria-label="Module status"]').setValue("DRAFT");
+      await flushPromises();
       expect(wrapper.text()).toContain("No Modules match this view");
       expect(wrapper.text()).toContain("1 active · 1 draft");
       await wrapper.get('button[aria-label="Refresh"]').trigger("click");
-      expect(loadOverview).toHaveBeenCalledOnce();
+      expect(readCount("academicUnits")).toBe(2);
       await clickButton(wrapper, "New Module");
       expect(wrapper.get('[role="dialog"]').text()).toContain("Create Module");
       expect(
@@ -141,11 +151,8 @@ describe("Module catalogue editing", () => {
 
   it("shows missing-owner guidance after loading and surfaces catalogue errors", async () => {
     overview.value.academicUnits = [];
-    loading.value = true;
-    const wrapper = await renderRegister();
-    expect(wrapper.text()).not.toContain("No eligible academic owner");
-    loading.value = false;
     loadError.value = "Catalogue read failed";
+    const wrapper = await renderRegister();
     await nextTick();
     expect(wrapper.text()).toContain("No eligible academic owner");
     expect(wrapper.text()).toContain("Catalogue read failed");
@@ -224,7 +231,7 @@ describe("Module catalogue editing", () => {
         expectedVersion: 3,
       },
     });
-    expect(loadOverview).toHaveBeenCalledOnce();
+    expect(readCount("academicUnits")).toBe(2);
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ title: "Module updated" }));
     expect(viewModel.moduleModalOpen).toBe(false);
   });

@@ -179,31 +179,21 @@ class AcademicCatalogueConsumerContractTest extends AcademicServiceTestFixture {
   }
 
   @Test
-  void setupOverviewPreservesLinkedIdentityAndTargetSummariesForOperators() {
+  void intakeDetailPreservesLinkedIdentityAndTargetSummariesForOperators() {
     prepareApprovedProgramme();
     var intake = openEligibleIntake();
-    storedIntakeProgrammes.add(new IntakeProgrammeTarget(intake, programme));
-    var emptyIntake = draftIntake("EMPTY", START, END);
-    save(new AcademicPeriod(year, periodType, "S1", "Semester one", START, END), storedPeriods);
-    var overview = service.overview();
-    assertEquals(owner.getId(), overview.academicUnits().getFirst().id());
-    assertEquals(unitType.getId(), overview.academicUnitTypes().getFirst().id());
-    assertEquals(year.getId(), overview.academicYears().getFirst().id());
-    assertEquals(periodType.getId(), overview.academicPeriodTypes().getFirst().id());
-    assertEquals(1, overview.academicPeriods().size());
-    assertEquals(2, overview.modules().size());
-    assertEquals(programme.getId(), overview.programmes().getFirst().id());
-    assertEquals(level.getId(), overview.programmeLevels().getFirst().id());
-    assertEquals(type.getId(), overview.programmeTypes().getFirst().id());
+    var summary =
+        AcademicSetupSummaryMapper.intake(
+            intake,
+            List.copyOf(storedIntakeLevels),
+            List.of(new IntakeProgrammeTarget(intake, programme)));
+    assertEquals(programme.getId(), summary.specificProgrammes().getFirst().id());
+    assertEquals(level.getId(), summary.programmeLevels().getFirst().id());
+    assertEquals(year.getId(), summary.academicYearId());
+    assertEquals(unitType.getId(), AcademicSetupSummaryMapper.unit(owner).academicUnitTypeId());
     assertEquals(
-        programme.getId(), overview.intakes().getFirst().specificProgrammes().getFirst().id());
-    assertTrue(
-        overview.intakes().stream()
-            .filter(value -> value.id().equals(emptyIntake.getId()))
-            .findFirst()
-            .orElseThrow()
-            .programmeLevels()
-            .isEmpty());
+        owner.getId(), AcademicSetupSummaryMapper.programme(programme).owningAcademicUnitId());
+    assertEquals(type.getId(), AcademicSetupSummaryMapper.programme(programme).programmeTypeId());
   }
 
   @ParameterizedTest

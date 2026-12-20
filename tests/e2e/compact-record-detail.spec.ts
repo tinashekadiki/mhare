@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
@@ -136,7 +137,12 @@ test("opens existing Finance, Documents and Registration actions for the selecte
   await page.route("**/api/finance/fee-catalogues", (route) =>
     route.fulfill({ json: { catalogues: [] } }),
   );
-  await page.route("**/api/documents", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/documents/counts", (route) =>
+    route.fulfill({ json: { statuses: {}, retryAvailable: 0 } }),
+  );
+  await page.route("**/api/documents?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
   await page.route("**/api/core/me", (route) =>
     route.fulfill({
       json: {
@@ -206,20 +212,25 @@ test("opens existing Finance, Documents and Registration actions for the selecte
   );
   await page.route("**/api/documents/uploads**", (route) => {
     if (route.request().method() !== "GET") writes.push(route.request().url());
+    if (route.request().url().endsWith("/counts"))
+      return route.fulfill({ json: { statuses: { PENDING: 1 }, retryAvailable: 0 } });
     return route.fulfill({
-      json: [
-        {
-          id: documentId,
-          documentTypeCode: "TRANSCRIPT",
-          originalFileName: "selected-transcript.pdf",
-          ownerType: "APPLICATION",
-          ownerId: randomUUID(),
-          fileSizeBytes: 512,
-          version: 7,
-          uploadedAt: "2026-12-01T08:00:00Z",
-          verificationStatus: "PENDING",
-        },
-      ],
+      json: {
+        items: [
+          {
+            id: documentId,
+            documentTypeCode: "TRANSCRIPT",
+            originalFileName: "selected-transcript.pdf",
+            ownerType: "APPLICATION",
+            ownerId: randomUUID(),
+            fileSizeBytes: 512,
+            version: 7,
+            uploadedAt: "2026-12-01T08:00:00Z",
+            verificationStatus: "PENDING",
+          },
+        ],
+        totalElements: 1,
+      },
     });
   });
   await page.route(`**/api/documents/compact-records/uploaded-documents/${documentId}`, (route) =>
@@ -231,29 +242,37 @@ test("opens existing Finance, Documents and Registration actions for the selecte
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({ json: { academicYears: [], academicPeriods: [], programmes: [] } }),
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
+      json: { academicYears: [], academicPeriods: [], programmes: [] },
+    }),
   );
-  await page.route("**/api/student-records/conversions", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/student-records/conversions/lookups/studentEnrolments?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
   await page.route("**/api/student-records/registrations**", (route) => {
     if (route.request().method() !== "GET") writes.push(route.request().url());
     return route.fulfill({
-      json: [
-        {
-          id: registrationId,
-          studentName: "Compact registration student",
-          studentNumber: "R-REG-COMPACT",
-          programmeCode: "COMPACT",
-          programmePeriodNumber: 1,
-          academicPeriodCode: "TEST-S1",
-          registrationType: "NORMAL",
-          status: "DRAFT",
-          modules: [],
-          totalCredits: 12,
-          financialClearanceRequestSequence: 1,
-          version: 4,
-        },
-      ],
+      json: {
+        items: [
+          {
+            id: registrationId,
+            studentName: "Compact registration student",
+            studentNumber: "R-REG-COMPACT",
+            programmeCode: "COMPACT",
+            programmePeriodNumber: 1,
+            academicPeriodCode: "TEST-S1",
+            registrationType: "NORMAL",
+            status: "DRAFT",
+            modules: [],
+            totalCredits: 12,
+            financialClearanceRequestSequence: 1,
+            version: 4,
+          },
+        ],
+        totalElements: 1,
+        counts: { DRAFT: 1 },
+      },
     });
   });
   await page.route(

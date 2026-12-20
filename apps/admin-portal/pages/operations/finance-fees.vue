@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+
 import Swal from "sweetalert2";
 import type { ApplicantCategoryOption } from "@emhare/portal-shell/types/admissions";
 import type {
@@ -25,7 +28,7 @@ type ScopeDraft = {
 };
 
 const api = useEmhareApi();
-const { overview: academicOverview, ensureOverview } = useAcademicSetup();
+const { overview: academicOverview, remember } = useAcademicSetup();
 const { studyPeriodLabel } = useProgrammeStudyPeriod();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
@@ -259,15 +262,27 @@ const selectedDiscountProgramme = computed(() =>
     (programme) => programme.id === discountForm.programmeId,
   ),
 );
+const maximumLevelPeriods = ref(2);
+watch(
+  () => discountForm.programmeLevelId,
+  async (programmeLevelId) => {
+    maximumLevelPeriods.value = 2;
+    if (!programmeLevelId) return;
+    try {
+      const page = await requestRegisterPage<{ maximumDurationPeriods: number }>(
+        api,
+        "programmes",
+        { programmeLevelId, size: 1, sort: "maximumDurationPeriods", direction: "desc" },
+      );
+      if (programmeLevelId === discountForm.programmeLevelId)
+        maximumLevelPeriods.value = page.items[0]?.maximumDurationPeriods ?? 2;
+    } catch (error) {
+      await showError("Study levels unavailable", api.errorMessage(error));
+    }
+  },
+);
 const maximumDiscountStudyPeriods = computed(
-  () =>
-    selectedDiscountProgramme.value?.maximumDurationPeriods ??
-    Math.max(
-      2,
-      ...(academicOverview.value?.programmes ?? [])
-        .filter((programme) => programme.programmeLevelId === discountForm.programmeLevelId)
-        .map((programme) => programme.maximumDurationPeriods),
-    ),
+  () => selectedDiscountProgramme.value?.maximumDurationPeriods ?? maximumLevelPeriods.value,
 );
 const programmeStudyLevelItems = computed(() =>
   Array.from({ length: maximumDiscountStudyPeriods.value }, (_, index) => {
@@ -343,7 +358,6 @@ async function load() {
         api
           .request<ApplicantCategoryOption[]>("/api/admissions/applications/applicant-categories")
           .catch(() => []),
-        Promise.resolve(ensureOverview()).catch(() => undefined),
       ]);
     structureRegister.value = structureResult;
     if (catalogueResult) register.value = catalogueResult;
@@ -403,7 +417,7 @@ watch(
   },
 );
 
-function academicUnitDepth(unitId: string) {
+async function academicUnitDepth(unitId: string) {
   const units = academicOverview.value?.academicUnits ?? [];
   let depth = 1;
   let unit = units.find((item) => item.id === unitId);
@@ -411,7 +425,16 @@ function academicUnitDepth(unitId: string) {
   while (unit?.parentId && !visited.has(unit.id)) {
     visited.add(unit.id);
     depth++;
-    unit = units.find((item) => item.id === unit?.parentId);
+    const parentId: string = unit.parentId;
+    unit =
+      units.find((item) => item.id === parentId) ??
+      (
+        await requestRegisterPage<(typeof units)[number]>(api, "academicUnits", {
+          id: parentId,
+          size: 1,
+        })
+      ).items[0];
+    if (!unit) throw new Error("Academic unit parent not found.");
   }
   return depth;
 }
@@ -447,7 +470,7 @@ async function createDiscount() {
         academicUnitId: academicUnit?.id ?? null,
         academicUnitCode: academicUnit?.code ?? null,
         academicUnitName: academicUnit?.name ?? null,
-        academicUnitDepth: academicUnit ? academicUnitDepth(academicUnit.id) : 0,
+        academicUnitDepth: academicUnit ? await academicUnitDepth(academicUnit.id) : 0,
         programmeId: programme?.id ?? null,
         programmeCode: programme?.code ?? null,
         programmeName: programme?.name ?? null,
@@ -1685,6 +1708,7 @@ bindWorkflow(
     :initial-context="structureDrawerContext"
     :catalogues="register.catalogues"
     :academic-overview="academicOverview"
+    @reference="remember"
     :applicant-categories="applicantCategories"
     @created="load"
   />
@@ -1729,11 +1753,11 @@ bindWorkflow(
           </p>
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
             <UFormField label="Programme level" description="UG or PG" required
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 v-model="discountForm.programmeLevelId"
-                :items="programmeLevelItems"
-                value-key="value"
-                searchable
+                resource="programmeLevels"
+                :params="{ status: 'ACTIVE', codes: 'UG,PG' }"
+                @selected="remember('programmeLevels', $event)"
                 class="w-full"
                 placeholder="Select UG or PG"
                 aria-label="Programme level"
@@ -1753,21 +1777,27 @@ bindWorkflow(
                 :disabled="!discountForm.programmeLevelId"
             /></UFormField>
             <UFormField label="Academic unit" description="Optional"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 v-model="discountForm.academicUnitId"
-                :items="academicUnitItems"
-                value-key="value"
-                searchable
+                resource="academicUnits"
+                :params="{ status: 'ACTIVE' }"
+                :lookup="false"
+                @selected="remember('academicUnits', $event)"
                 clearable
                 class="w-full"
                 placeholder="All academic units"
             /></UFormField>
             <UFormField label="Programme" description="Optional"
-              ><USelectMenu
+              ><EmhareRemoteSelect
                 v-model="discountForm.programmeId"
-                :items="programmeItems"
-                value-key="value"
-                searchable
+                resource="programmes"
+                :params="{
+                  status: 'ACTIVE',
+                  ownerId: discountForm.academicUnitId,
+                  programmeLevelId: discountForm.programmeLevelId,
+                }"
+                :lookup="false"
+                @selected="remember('programmes', $event)"
                 clearable
                 class="w-full"
                 placeholder="All programmes"

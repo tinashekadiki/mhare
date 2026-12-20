@@ -145,13 +145,14 @@ class UploadedDocumentGovernanceTest {
               .findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
                   UploadedDocument.OwnerType.APPLICATION, owner, actor))
           .thenReturn(List.of(document));
-    if (!scoped && admin)
-      when(repository.findAllByDeletedAtIsNullOrderByUploadedAtDesc())
-          .thenReturn(List.of(document));
-    if (!scoped && !admin)
-      when(repository.findAllByUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(actor))
-          .thenReturn(List.of(document));
-    var listed = service.documents(scoped ? "application" : null, scoped ? owner : null);
+    if (!scoped) {
+      var scope = service.evidenceScope();
+      assertThat(scope.administrator()).isEqualTo(admin);
+      assertThat(scope.applications()).isEqualTo(admin);
+      assertThat(scope.references()).isEqualTo(admin);
+      return;
+    }
+    var listed = service.documents("application", owner);
     assertThat(listed).hasSize(1);
     assertThat(listed.get(0).id()).isEqualTo(document.getId());
   }

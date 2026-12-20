@@ -1,11 +1,14 @@
 package zw.ac.uz.emhare.studentrecords.registration.governance;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.registration.governance.api.model.RegistrationGovernanceRequests.CreateWindow;
 import zw.ac.uz.emhare.studentrecords.registration.governance.api.model.RegistrationWindowSummary;
 import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindow;
@@ -19,11 +22,13 @@ import zw.ac.uz.emhare.studentrecords.registration.governance.infrastructure.per
 public class RegistrationWindowAdministrationService {
   private final RegistrationWindowRepository repository;
   private final Clock clock;
+  private final RegisterReader registers;
 
   public RegistrationWindowAdministrationService(
-      RegistrationWindowRepository repository, Clock clock) {
+      RegisterReader registers, RegistrationWindowRepository repository, Clock clock) {
     this.repository = repository;
     this.clock = clock;
+    this.registers = registers;
   }
 
   @Transactional
@@ -74,8 +79,35 @@ public class RegistrationWindowAdministrationService {
   }
 
   @Transactional(readOnly = true)
-  public Page<RegistrationWindowSummary> list(Pageable pageable) {
-    return repository.findAllByDeletedAtIsNullOrderByOpensAtDesc(pageable).map(this::summary);
+  public Page<RegistrationWindowSummary> list(Pageable pageable, Map<String, String> parameters) {
+    String scope =
+        "case when r.programmeId is not null then 'Programme' when r.academicUnitId is not null"
+            + " then 'Academic unit' when r.programmeLevelId is not null then 'Programme level'"
+            + " else 'Institution' end";
+    return registers
+        .read(
+            RegistrationWindow.class,
+            "from RegistrationWindow r where r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "name",
+                List.of("r.name", "r.code", "r.windowType"),
+                "scope",
+                List.of(scope, "r.studentType", "r.studyStage"),
+                "opensAt",
+                List.of("r.opensAt", "r.closesAt"),
+                "limits",
+                List.of(
+                    "r.minimumModuleCount",
+                    "r.maximumModuleCount",
+                    "r.minimumCredits",
+                    "r.maximumCredits"),
+                "status",
+                List.of("r.status")),
+            "r.opensAt desc",
+            parameters,
+            pageable)
+        .map(this::summary);
   }
 
   private RegistrationWindow requireWindow(UUID id) {

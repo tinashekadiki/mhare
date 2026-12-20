@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test, type Page } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -50,8 +51,8 @@ async function installCatalogueFixture(page: Page) {
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [
           { id: "DEPT", code: "DEPT", name: "Department", leafAllowed: true, status: "ACTIVE" },
@@ -101,25 +102,26 @@ async function installCatalogueFixture(page: Page) {
       },
     }),
   );
-  await page.route("**/api/academic/programmes/*/versions", (route) => {
+  await page.route("**/api/academic/{registers,lookups}/programmeVersions?*", (route) => {
     const version = { programmeId, effectiveFrom: "2026-01-01", effectiveTo: null, version: 1 };
-    return route.fulfill({
-      json: route.request().url().endsWith(`/${programmeId}/versions`)
-        ? [
-            {
-              ...version,
-              id: approvedVersionId,
-              versionCode: "2026",
-              status: "APPROVED",
-              approvedAt: "2026-01-01T08:00:00Z",
-            },
-            { ...version, id: draftVersionId, versionCode: "2027", status: "DRAFT" },
-          ]
-        : [],
+    return fulfillAcademicPage(route, {
+      json:
+        new URL(route.request().url()).searchParams.get("programmeId") === programmeId
+          ? [
+              {
+                ...version,
+                id: approvedVersionId,
+                versionCode: "2026",
+                status: "APPROVED",
+                approvedAt: "2026-01-01T08:00:00Z",
+              },
+              { ...version, id: draftVersionId, versionCode: "2027", status: "DRAFT" },
+            ]
+          : [],
     });
   });
-  await page.route("**/api/academic/programme-versions/*/curriculum", (route) =>
-    route.fulfill({
+  await page.route("**/api/academic/{registers,lookups}/curriculumModules?*", (route) =>
+    fulfillAcademicPage(route, {
       json: [
         {
           id: "catalogue-placement",

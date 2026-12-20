@@ -3,6 +3,21 @@ package zw.ac.uz.emhare.accommodation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import zw.ac.uz.emhare.accommodation.operations.api.controller.AccommodationOperationsController;
+import zw.ac.uz.emhare.accommodation.setup.api.controller.AccommodationSetupController;
+
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -10,15 +25,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 
 /** @author Tinashe K */
 @Testcontainers
@@ -54,6 +60,23 @@ class AccommodationMigrationTest {
             connection.rollback();
             connection.close();
         }
+    }
+
+    @Test
+    void dashboardCountsUsableCapacityAndProposals() throws SQLException {
+        var counts =
+                new AccommodationDashboardService(
+                        new JdbcTemplate(new SingleConnectionDataSource(connection, true)));
+        assertEquals(0L, counts.setup().usableBeds());
+        var fixture = insertAllocationFixture(3, "ANY", "FEMALE");
+        insertProposedAllocation(fixture);
+        var setup = new AccommodationSetupController(null, null, counts).counts();
+        var operations = new AccommodationOperationsController(null, null, counts).counts();
+        assertEquals(1L, setup.availableRooms());
+        assertEquals(3L, setup.usableBeds());
+        assertEquals(1L, operations.applications());
+        assertEquals(1L, operations.allocations().get("PROPOSED"));
+        assertEquals(0L, operations.billingFailures());
     }
 
     @Test

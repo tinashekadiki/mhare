@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -31,8 +32,10 @@ for (const canConfirm of [false, true]) {
           },
         }),
       );
-      await page.route("**/api/academic/overview", (route) =>
-        route.fulfill({ json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+      await page.route(academicPageRoute, (route) =>
+        fulfillAcademicPage(route, {
+          json: { academicYears: [], academicPeriods: [], intakes: [] },
+        }),
       );
       const path = "**/api/finance/application-payment-references/";
       const fee = {

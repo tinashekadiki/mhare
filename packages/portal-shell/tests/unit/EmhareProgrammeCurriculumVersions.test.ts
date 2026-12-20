@@ -24,8 +24,13 @@ const version = {
   curriculumModuleCount: 1,
   totalCredits: 12,
 };
-const versionsPath = "/api/academic/programmes/computing/versions";
-const curriculumPath = (id: string) => `/api/academic/programme-versions/${id}/curriculum`;
+const versionsPath =
+  "/api/academic/registers/programmeVersions?page=0&size=25&programmeId=computing&versionTab=";
+const curriculumPath = (id: string) =>
+  `/api/academic/registers/curriculumModules?page=0&size=25&programmeVersionId=${id}`;
+function page(...items: unknown[]) {
+  return { items, totalElements: items.length };
+}
 
 function render(initialVersionId?: string) {
   return mount(EmhareProgrammeCurriculumVersions, {
@@ -60,31 +65,40 @@ describe("Programme curriculum versions", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses the Harare date with inclusive effective bounds and opens an inactive version", async () => {
+  it("requests active and inactive version scopes and opens an inactive version", async () => {
     const { request } = operationalContext();
     request
-      .mockResolvedValueOnce([
-        version,
-        { ...version, id: "ends-today", versionCode: "Ends today", effectiveTo: "2026-12-11" },
-        { ...version, id: "expired", versionCode: "Expired", effectiveTo: "2026-12-10" },
-        { ...version, id: "future", versionCode: "Future", effectiveFrom: "2026-12-12" },
-        { ...version, id: "draft", versionCode: "Draft", status: "DRAFT" },
-        { ...version, id: "retired", versionCode: "Retired", status: "RETIRED" },
-      ])
-      .mockResolvedValueOnce([
-        { id: "module", moduleCode: "CSC201", moduleName: "Databases", periodNumber: 4 },
-      ]);
+      .mockResolvedValueOnce(
+        page(version, {
+          ...version,
+          id: "ends-today",
+          versionCode: "Ends today",
+          effectiveTo: "2026-12-11",
+        }),
+      )
+      .mockResolvedValueOnce(
+        page(
+          { ...version, id: "expired", versionCode: "Expired", effectiveTo: "2026-12-10" },
+          { ...version, id: "future", versionCode: "Future", effectiveFrom: "2026-12-12" },
+          { ...version, id: "retired", versionCode: "Retired", status: "RETIRED" },
+        ),
+      )
+      .mockResolvedValueOnce(
+        page({ id: "module", moduleCode: "CSC201", moduleName: "Databases", periodNumber: 4 }),
+      );
     const wrapper = render();
     await flushPromises();
 
-    expect(request).toHaveBeenCalledWith(versionsPath, {
-      cache: "no-store",
+    expect(request).toHaveBeenCalledWith(versionsPath + "active", {
       signal: expect.any(AbortSignal),
     });
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
     ).toEqual(["current", "ends-today"]);
     await clickButton(wrapper, "Inactive");
+    expect(request).toHaveBeenCalledWith(versionsPath + "inactive", {
+      signal: expect.any(AbortSignal),
+    });
     expect(
       wrapper.findAll("[data-record-id]").map((row) => row.attributes("data-record-id")),
     ).toEqual(["expired", "future", "retired"]);
@@ -108,7 +122,7 @@ describe("Programme curriculum versions", () => {
     const { request } = operationalContext();
     request
       .mockRejectedValueOnce(new Error("Version request failed"))
-      .mockResolvedValueOnce([version])
+      .mockResolvedValueOnce(page(version))
       .mockRejectedValueOnce(new Error("Module request failed"));
     const wrapper = render();
     await flushPromises();
@@ -124,8 +138,9 @@ describe("Programme curriculum versions", () => {
   it("shows empty tabs and lets staff close a version with no Modules", async () => {
     const { request } = operationalContext();
     request
-      .mockResolvedValueOnce([{ ...version, status: "DRAFT", effectiveTo: "2026-12-31" }])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce(page())
+      .mockResolvedValueOnce(page({ ...version, status: "DRAFT", effectiveTo: "2026-12-31" }))
+      .mockResolvedValueOnce(page());
     const wrapper = render();
     await flushPromises();
     expect(wrapper.text()).toContain("No active curriculum versions.");
@@ -142,12 +157,12 @@ describe("Programme curriculum versions", () => {
   it("refreshes a version approved elsewhere when the existing window regains focus", async () => {
     vi.stubGlobal("BroadcastChannel", undefined);
     const { request } = operationalContext();
-    request.mockResolvedValueOnce([{ ...version, status: "DRAFT" }]);
+    request.mockResolvedValueOnce(page());
     const wrapper = render();
     await flushPromises();
     expect(wrapper.text()).toContain("No active curriculum versions.");
 
-    request.mockResolvedValue([version]);
+    request.mockResolvedValue(page(version));
     notifyCurriculumVersionApproved(programme.id);
     window.dispatchEvent(new Event("focus"));
     await flushPromises();
@@ -160,15 +175,20 @@ describe("Programme curriculum versions", () => {
 
   it("shows an approval notification without reopening the selected curriculum version", async () => {
     const { request } = operationalContext();
-    request.mockResolvedValueOnce([{ ...version, status: "DRAFT" }]).mockResolvedValueOnce([]);
+    request.mockImplementation(async (path: string) => {
+      if (path.includes("curriculumModules")) return page();
+      return page({ ...version, status: "DRAFT" });
+    });
     const wrapper = render(version.id);
     await flushPromises();
     expect(wrapper.get('[role="dialog"]').text()).toContain("Curriculum version Current");
     expect(wrapper.find('[data-record-id="current"]').exists()).toBe(true);
 
-    request.mockResolvedValue([version]);
+    request.mockImplementation(async (path: string) =>
+      path.includes("versionTab=draft") ? page() : page(version),
+    );
     notifyCurriculumVersionApproved(programme.id);
-    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(5));
     await flushPromises();
 
     expect(wrapper.get('[role="dialog"]').text()).toContain("Curriculum version Current");
@@ -189,12 +209,12 @@ describe("Programme curriculum versions", () => {
           new Promise((resolve, reject) => {
             finishOldRequest = () =>
               outcome === "resolves"
-                ? resolve([{ ...version, status: "DRAFT" }])
+                ? resolve(page({ ...version, status: "DRAFT" }))
                 : reject(new Error("Obsolete request failed"));
           }),
         )
-        .mockResolvedValueOnce([version]);
-      const wrapper = render("unknown-version");
+        .mockResolvedValueOnce(page(version));
+      const wrapper = render();
 
       window.dispatchEvent(new Event("focus"));
       await flushPromises();
@@ -210,14 +230,14 @@ describe("Programme curriculum versions", () => {
 
   it("discards a version's Module response after closing it and opening another", async () => {
     const { request } = operationalContext();
-    let completePrevious: (modules: unknown[]) => void = () => {};
+    let completePrevious: (modules: ReturnType<typeof page>) => void = () => {};
     const previousRequest = new Promise((resolve) => {
       completePrevious = resolve;
     });
     request
-      .mockResolvedValueOnce([version, { ...version, id: "second", versionCode: "Second" }])
+      .mockResolvedValueOnce(page(version, { ...version, id: "second", versionCode: "Second" }))
       .mockReturnValueOnce(previousRequest)
-      .mockResolvedValueOnce([{ id: "new-module", moduleName: "New Module", periodNumber: 1 }]);
+      .mockResolvedValueOnce(page({ id: "new-module", moduleName: "New Module", periodNumber: 1 }));
     const wrapper = render();
     await flushPromises();
     await wrapper.get('button[aria-label="Open version Current"]').trigger("click");
@@ -227,7 +247,7 @@ describe("Programme curriculum versions", () => {
     await wrapper.get('button[aria-label="Open version Second"]').trigger("click");
     await flushPromises();
 
-    completePrevious([{ id: "old-module", moduleName: "Old Module", periodNumber: 1 }]);
+    completePrevious(page({ id: "old-module", moduleName: "Old Module", periodNumber: 1 }));
     await flushPromises();
     expect(wrapper.get('[role="dialog"]').text()).toContain("New Module");
     expect(wrapper.get('[role="dialog"]').text()).not.toContain("Old Module");

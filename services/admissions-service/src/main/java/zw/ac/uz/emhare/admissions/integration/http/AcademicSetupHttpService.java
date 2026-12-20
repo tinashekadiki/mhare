@@ -4,25 +4,41 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
+import org.springframework.web.service.annotation.PostExchange;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsCatalogue;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicIntakeReference;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.FeeProgramme;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.FeeProgrammeLevel;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.LookupPage;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.ProgrammeHierarchyResolution;
 
 /** Consumer-owned Admissions view of Academic Setup. @author Tinashe K */
 @HttpExchange(accept = "application/json")
 public interface AcademicSetupHttpService {
 
-  @GetExchange("/api/academic/overview")
-  zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicIntakeCalendar
-      getIntakeCalendar();
+  record EligibleProgramme(UUID id, String code, String name) {}
 
-  @GetExchange("/api/academic/overview")
-  zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.ProgrammeFeeCatalogue
-      programmeFeeCatalogue();
+  record IntakeProgrammePage(
+      List<UUID> programmeLevelIds, List<UUID> programmeIds, int page, int size, String search) {}
+
+  @PostExchange("/api/academic/lookups/intake-programmes")
+  LookupPage<EligibleProgramme> eligibleProgrammes(@RequestBody IntakeProgrammePage selection);
+
+  @GetExchange("/api/academic/lookups/intakes?size=100")
+  LookupPage<AcademicIntakeReference> getIntakeCalendar(
+      @RequestParam("academicYearId") UUID academicYearId, @RequestParam("page") int page);
+
+  @GetExchange("/api/academic/lookups/programmes?size=100")
+  LookupPage<FeeProgramme> feeProgrammes(@RequestParam("ids") String ids);
+
+  @GetExchange("/api/academic/lookups/programmeLevels?size=100")
+  LookupPage<FeeProgrammeLevel> feeProgrammeLevels(@RequestParam("ids") String ids);
 
   @GetExchange("/api/academic/admissions-catalogue")
   AcademicAdmissionsCatalogue getAdmissionsCatalogue(

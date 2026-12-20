@@ -57,6 +57,21 @@ public interface WorkflowTaskRepository extends JpaRepository<WorkflowTask, UUID
       @Param("statuses") List<WorkflowTaskStatus> statuses,
       @Param("asOf") Instant asOf);
 
+  interface StatusCount {
+    WorkflowTaskStatus getStatus();
+
+    long getTaskCount();
+  }
+
+  @Query(
+      """
+      select task.status as status, count(task) as taskCount
+      from WorkflowTask task
+      where task.deletedAt is null
+      group by task.status
+      """)
+  List<StatusCount> countByTaskStatus();
+
   List<WorkflowTask> findAllByOrderByCreatedAtDesc();
 
   List<WorkflowTask> findAllByWorkflowInstanceIdOrderByCreatedAtAsc(UUID workflowInstanceId);

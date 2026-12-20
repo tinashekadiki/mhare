@@ -277,11 +277,11 @@ public class CoreIdentityService {
   }
 
   @Transactional(readOnly = true)
-  public List<CoreUserSummary> listUsers() {
-    return platformUserRepository.findAll().stream()
-        .filter(user -> !user.isDeleted())
+  public CoreUserSummary userSummary(UUID id) {
+    return platformUserRepository
+        .findById(id)
         .map(CoreUserSummary::from)
-        .toList();
+        .orElseThrow(() -> new IllegalArgumentException("User not found."));
   }
 
   @Transactional(readOnly = true)

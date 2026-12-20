@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "../../forms/EmhareRemoteSelect.vue";
+
 import type { AcademicSetupOverview } from "../../../types/academic";
 import type { ApplicantCategoryOption } from "../../../types/admissions";
 import type {
@@ -26,7 +28,10 @@ const props = defineProps<{
   applicantCategories: ApplicantCategoryOption[];
   initialContext?: FinanceFeeContext;
 }>();
-const emit = defineEmits<{ created: [] }>();
+const emit = defineEmits<{
+  created: [];
+  reference: [resource: keyof AcademicSetupOverview, record: any];
+}>();
 const open = defineModel<boolean>("open", { default: false });
 
 const api = useEmhareApi();
@@ -84,25 +89,6 @@ const linePresets = [
   { label: "Blank line", icon: "i-lucide-plus", code: "", name: "" },
 ];
 
-const academicUnitItems = computed<SelectItem[]>(() =>
-  (props.academicOverview?.academicUnits ?? [])
-    .filter((unit) => unit.status === "ACTIVE")
-    .map((unit) => ({ label: `${unit.code} · ${unit.name}`, value: unit.id })),
-);
-const programmeItems = computed<SelectItem[]>(() =>
-  (props.academicOverview?.programmes ?? [])
-    .filter(
-      (programme) =>
-        programme.status === "ACTIVE" &&
-        (!form.programmeLevelId || programme.programmeLevelId === form.programmeLevelId),
-    )
-    .map((programme) => ({ label: `${programme.code} · ${programme.name}`, value: programme.id })),
-);
-const programmeLevelItems = computed<SelectItem[]>(() =>
-  (props.academicOverview?.programmeLevels ?? [])
-    .filter((level) => level.status === "ACTIVE")
-    .map((level) => ({ label: `${level.code} · ${level.name}`, value: level.id })),
-);
 const applicantCategoryItems = computed<SelectItem[]>(() =>
   props.applicantCategories.map((category) => ({ label: category.label, value: category.code })),
 );
@@ -130,12 +116,6 @@ const submitLabel = computed(() =>
 const selectedContext = computed(() =>
   contextItems.find((item) => item.value === form.feeContext)!,
 );
-const scopeReferenceItems = computed(() => {
-  if (form.scopeType === "ACADEMIC_UNIT") return academicUnitItems.value;
-  if (form.scopeType === "PROGRAMME") return programmeItems.value;
-  if (form.scopeType === "PROGRAMME_LEVEL") return programmeLevelItems.value;
-  return [];
-});
 const selectedScopeReference = computed(() => {
   if (form.scopeType === "ACADEMIC_UNIT")
     return props.academicOverview?.academicUnits.find((item) => item.id === form.scopeReferenceId);
@@ -486,11 +466,11 @@ function localDateTimeValue(date: Date) {
             required
             class="mb-4"
           >
-            <USelectMenu
+            <EmhareRemoteSelect
               v-model="form.programmeLevelId"
-              :items="programmeLevelItems"
-              value-key="value"
-              searchable
+              resource="programmeLevels"
+              :params="{ status: 'ACTIVE' }"
+              @selected="emit('reference', 'programmeLevels', $event)"
               class="w-full"
               placeholder="Select programme level"
               aria-label="Programme level"
@@ -513,11 +493,22 @@ function localDateTimeValue(date: Date) {
                 :label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"
                 required
               >
-                <USelectMenu
+                <EmhareRemoteSelect
                   v-model="form.scopeReferenceId"
-                  :items="scopeReferenceItems"
-                  value-key="value"
-                  searchable
+                  :resource="form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits'"
+                  :params="{
+                    status: 'ACTIVE',
+                    programmeLevelId:
+                      form.scopeType === 'PROGRAMME' ? form.programmeLevelId : undefined,
+                  }"
+                  :lookup="false"
+                  @selected="
+                    emit(
+                      'reference',
+                      form.scopeType === 'PROGRAMME' ? 'programmes' : 'academicUnits',
+                      $event,
+                    )
+                  "
                   class="w-full"
                   placeholder="Search by code or name"
                   :aria-label="form.scopeType === 'PROGRAMME' ? 'Programme' : 'Academic unit'"

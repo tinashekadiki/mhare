@@ -24,6 +24,23 @@ class AdmissionQuotaConfigurationServiceTest {
   @Mock private AdmissionQuotaRepository repository;
 
   @Test
+  void readsOnlyRequestedGeneralCapacitiesForTheIntake() {
+    var service = new AdmissionQuotaConfigurationService(repository);
+    var intake = UUID.randomUUID();
+    var id = UUID.randomUUID();
+    var ids = List.of(id);
+    var general = new AdmissionQuota(intake, id, "MATH", "Maths", "GENERAL", 10, 0);
+    when(repository.generalQuotas(intake, ids)).thenReturn(List.of(general));
+    assertThat(service.current(intake, ids))
+        .extracting(AdmissionQuotaSummary::programmeId)
+        .containsExactly(id);
+    assertThatThrownBy(() -> service.current(intake, List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> service.current(intake, java.util.Collections.nCopies(101, id)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void clearingOneGeneralCapacityPreservesEveryOtherPlanningQuota() {
     var intakeId = UUID.randomUUID();
     var actor = UUID.randomUUID();
@@ -31,7 +48,7 @@ class AdmissionQuotaConfigurationServiceTest {
     var general = new AdmissionQuota(intakeId, programme, "MATH", "Maths", "GENERAL", 10, 0);
     var disability = new AdmissionQuota(intakeId, programme, "MATH", "Maths", "DISABILITY", 5, 1);
     var other = new AdmissionQuota(intakeId, UUID.randomUUID(), "BIO", "Biology", "GENERAL", 3, 0);
-    when(repository.lockGeneralCapacityByIntakeId(intakeId)).thenReturn(List.of(general, other));
+    when(repository.lockGeneralQuotas(intakeId, List.of(programme))).thenReturn(List.of(general));
     var remove =
         new ConfigureAdmissionQuotasRequest.QuotaInput(
             programme, "MATH", "Maths", "GENERAL", 0, 0, 0);
@@ -131,7 +148,7 @@ class AdmissionQuotaConfigurationServiceTest {
                 intake, actor, request(List.of(input(programme, "MBA", 0, 0, 0)))))
         .isEmpty();
     var existing = new AdmissionQuota(intake, programme, "MBA", "MBA", "GENERAL", 8, 0);
-    when(repository.lockGeneralCapacityByIntakeId(intake)).thenReturn(List.of(existing));
+    when(repository.lockGeneralQuotas(intake, List.of(programme))).thenReturn(List.of(existing));
     assertThatThrownBy(
             () ->
                 service.updateGeneral(

@@ -134,13 +134,15 @@ async function applyFilters() {
   await load();
 }
 
-async function loadQueuePage(page: number, size: number) {
+async function loadQueuePage(page: number, size: number, parameters: Record<string, string>) {
   const params = new URLSearchParams(appliedQuery.value);
   params.set("page", String(page));
   params.set("size", String(size));
-  return (
-    await api.request<EditorialCommunicationPage>(`/api/communications/editorial/items?${params}`)
-  ).items;
+  for (const [key, value] of Object.entries(parameters)) params.set(key, value);
+  const result = await api.request<EditorialCommunicationPage>(
+    `/api/communications/editorial/items?${params}`,
+  );
+  return { items: result.items, totalElements: result.totalItems };
 }
 
 function startDraft() {
@@ -561,7 +563,6 @@ function statusTone(status: string) {
                 ]"
                 :total-records="queue.totalItems"
                 :load-page="loadQueuePage"
-                :query-fields="{ title: ['title', 'slug', 'versionNumber'] }"
                 ><template #title-cell="{ row: { original: item } }">
                   <NuxtLink
                     :to="'/operations/records/communications/' + item.itemId"

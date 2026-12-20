@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { nextTick } from "vue";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
-import type {
-  AcademicSetupOverview,
-  ProgrammeVersionSummary,
-  RegistrationCatalogue,
-} from "@emhare/portal-shell/types/academic";
+import type { ProgrammeVersionSummary } from "@emhare/portal-shell/types/academic";
 import type {
   PageSummary,
   ProgrammeTransferSummary,
@@ -39,20 +39,15 @@ const amendmentPage = ref(0);
 const transferPage = ref(0);
 const amendments = ref<PageSummary<RegistrationAmendmentSummary>>(emptyPage());
 const transfers = ref<PageSummary<ProgrammeTransferSummary>>(emptyPage());
-const registrations = ref<RegistrationSummary[]>([]);
-type EligibleEnrolment = {
-  studentId: string;
-  studentNumber: string;
-  programmeEnrolmentId: string;
-  programmeId: string;
-  programmeVersionId: string;
-  programmeCode: string;
-  programmeName: string;
-};
-const eligibleEnrolments = ref<EligibleEnrolment[]>([]);
-const academic = ref<AcademicSetupOverview | null>(null);
-const targetVersions = ref<ProgrammeVersionSummary[]>([]);
-const amendmentCatalogue = ref<RegistrationCatalogue | null>(null);
+type ConfirmedRegistration = Pick<
+  RegistrationSummary,
+  "id" | "academicPeriodId" | "programmeVersionId" | "programmePeriodNumber"
+>;
+type EligibleEnrolment = { id: string; studentId: string };
+const selectedRegistration = ref<ConfirmedRegistration>();
+const selectedEnrolment = ref<EligibleEnrolment>();
+const loadingModules = ref(false);
+const modulesUnavailable = ref(false);
 const amendmentDrawerOpen = ref(false);
 const transferDrawerOpen = ref(false);
 const canRequestAmendment = computed(() => auth.hasPermission("STUDENT_RECORDS_AMENDMENT_REQUEST"));
@@ -74,118 +69,118 @@ const transferForm = reactive({
   equivalenceNotes: "",
   reason: "",
 });
-const registrationItems = computed(() =>
-  registrations.value
-    .filter((item) => item.status === "CONFIRMED")
-    .map((item) => ({
-      label: `${item.registrationNumber} · ${item.programmeCode} · ${item.academicPeriodCode}`,
-      value: item.id,
-    })),
-);
-const enrolmentItems = computed(() =>
-  eligibleEnrolments.value.map((item) => ({
-    label: `${item.studentNumber} · ${item.programmeCode}`,
-    value: item.programmeEnrolmentId,
-  })),
-);
-const programmeItems = computed(() =>
-  (academic.value?.programmes ?? [])
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
-);
-const versionItems = computed(() =>
-  targetVersions.value
-    .filter((item) => item.status === "APPROVED")
-    .map((item) => ({ label: `${item.programmeCode} · ${item.versionCode}`, value: item.id })),
-);
-const moduleItems = computed(() =>
-  (amendmentCatalogue.value?.modules ?? []).map((item) => ({
-    label: `${item.moduleCode} · ${item.moduleName} · ${item.moduleType}`,
-    value: item.curriculumModuleId,
-  })),
-);
-const selectedEnrolment = computed(() =>
-  eligibleEnrolments.value.find(
-    (item) => item.programmeEnrolmentId === transferForm.programmeEnrolmentId,
-  ),
-);
-const selectedTargetProgramme = computed(() =>
-  academic.value?.programmes.find((item) => item.id === transferForm.targetProgrammeId),
-);
-
+const moduleParams = computed(() => ({
+  registrationPeriodId: selectedRegistration.value?.academicPeriodId,
+  programmeVersionId: selectedRegistration.value?.programmeVersionId,
+  periodNumber: selectedRegistration.value?.programmePeriodNumber,
+}));
 onMounted(loadWorkspace);
 watch(
   () => transferForm.targetProgrammeId,
-  async (programmeId) => {
+  async (programmeId, _, onCleanup) => {
     transferForm.targetProgrammeVersionId = "";
-    targetVersions.value = programmeId
-      ? await api.request<ProgrammeVersionSummary[]>(
-          `/api/academic/programmes/${programmeId}/versions`,
-        )
-      : [];
-    transferForm.targetProgrammeVersionId = versionItems.value[0]?.value ?? "";
+    if (!programmeId) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    try {
+      const result = await requestRegisterPage<ProgrammeVersionSummary>(
+        api,
+        "programmeVersions",
+        { programmeId, status: "APPROVED", size: 1 },
+        true,
+        controller.signal,
+      );
+      if (!controller.signal.aborted)
+        transferForm.targetProgrammeVersionId = result.items[0]?.id ?? "";
+    } catch (error) {
+      if (!controller.signal.aborted)
+        await showError("Target versions could not be loaded", api.errorMessage(error));
+    }
   },
 );
-watch(() => amendmentForm.registrationId, loadAmendmentCatalogue);
+watch(
+  () => amendmentForm.registrationId,
+  async (id, _, onCleanup) => {
+    amendmentForm.curriculumModuleIds = [];
+    loadingModules.value = Boolean(id);
+    modulesUnavailable.value = false;
+    if (!id) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    try {
+      const moduleIds = await api.request<string[]>(
+        "/api/student-records/lookups/confirmedRegistrations/" +
+          encodeURIComponent(id) +
+          "/modules",
+        { signal: controller.signal },
+      );
+      if (!controller.signal.aborted) amendmentForm.curriculumModuleIds = moduleIds;
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        modulesUnavailable.value = true;
+        await showError("Registered Modules could not be loaded", api.errorMessage(error));
+      }
+    } finally {
+      if (!controller.signal.aborted) loadingModules.value = false;
+    }
+  },
+);
 
 async function loadWorkspace() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [amendmentData, transferData, registrationData, enrolmentData, academicData] =
-      await Promise.all([
-        canRequestAmendment.value || canApproveAmendment.value
-          ? api.request<PageSummary<RegistrationAmendmentSummary>>(
-              `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${pageSize}`,
-            )
-          : Promise.resolve(emptyPage<RegistrationAmendmentSummary>()),
-        api.request<PageSummary<ProgrammeTransferSummary>>(
-          `/api/student-records/programme-transfers?page=${transferPage.value}&size=${pageSize}`,
-        ),
-        canRequestAmendment.value
-          ? api.request<RegistrationSummary[]>("/api/student-records/registrations")
-          : Promise.resolve([]),
-        canRequestTransfer.value
-          ? api.request<EligibleEnrolment[]>(
-              "/api/student-records/programme-transfers/eligible-enrolments",
-            )
-          : Promise.resolve([]),
-        canRequestTransfer.value
-          ? api.request<AcademicSetupOverview>("/api/academic/overview")
-          : Promise.resolve(null),
-      ]);
+    const [amendmentData, transferData] = await Promise.all([
+      canRequestAmendment.value || canApproveAmendment.value
+        ? api.request<PageSummary<RegistrationAmendmentSummary>>(
+            `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${pageSize}`,
+          )
+        : Promise.resolve(emptyPage<RegistrationAmendmentSummary>()),
+      api.request<PageSummary<ProgrammeTransferSummary>>(
+        `/api/student-records/programme-transfers?page=${transferPage.value}&size=${pageSize}`,
+      ),
+    ]);
     amendments.value = amendmentData;
     transfers.value = transferData;
-    registrations.value = registrationData;
-    eligibleEnrolments.value = enrolmentData;
-    academic.value = academicData;
   } catch (error) {
     loadError.value = api.errorMessage(error, "Registration changes could not be loaded.");
   } finally {
     loading.value = false;
   }
 }
-async function loadAmendmentCatalogue(registrationId: string) {
-  const registration = registrations.value.find((item) => item.id === registrationId);
-  amendmentCatalogue.value = null;
-  amendmentForm.curriculumModuleIds = [];
-  if (!registration) return;
-  amendmentCatalogue.value = await api.request<RegistrationCatalogue>(
-    `/api/academic/registration-catalogue?academicPeriodId=${registration.academicPeriodId}&programmeVersionId=${registration.programmeVersionId}&periodNumber=${registration.programmePeriodNumber}`,
-  );
-  amendmentForm.curriculumModuleIds = registration.modules.map((item) => item.curriculumModuleId);
+async function openAmendment() {
+  try {
+    const result = await requestRegisterPage<ConfirmedRegistration>(
+      api,
+      "confirmedRegistrations",
+      { size: 1 },
+      true,
+    );
+    selectedRegistration.value = result.items[0];
+    amendmentForm.registrationId = "";
+    await nextTick();
+    amendmentForm.reason = "";
+    amendmentForm.registrationId = selectedRegistration.value?.id ?? "";
+    amendmentDrawerOpen.value = true;
+  } catch (error) {
+    await showError("Registrations could not be loaded", api.errorMessage(error));
+  }
 }
-function openAmendment() {
-  Object.assign(amendmentForm, {
-    registrationId: registrationItems.value[0]?.value ?? "",
-    curriculumModuleIds: [],
-    reason: "",
-  });
-  amendmentDrawerOpen.value = true;
-}
-function openTransfer() {
+async function openTransfer() {
+  try {
+    const result = await requestRegisterPage<EligibleEnrolment>(
+      api,
+      "transferEnrolments",
+      { size: 1 },
+      true,
+    );
+    selectedEnrolment.value = result.items[0];
+  } catch (error) {
+    await showError("Enrolments could not be loaded", api.errorMessage(error));
+    return;
+  }
   Object.assign(transferForm, {
-    programmeEnrolmentId: enrolmentItems.value[0]?.value ?? "",
+    programmeEnrolmentId: selectedEnrolment.value?.id ?? "",
     targetProgrammeId: "",
     targetProgrammeVersionId: "",
     transferKind: "INTERNAL_TRANSFER",
@@ -197,6 +192,7 @@ function openTransfer() {
   transferDrawerOpen.value = true;
 }
 async function requestAmendment() {
+  if (loadingModules.value || modulesUnavailable.value || !amendmentForm.registrationId) return;
   saving.value = true;
   try {
     await api.request("/api/student-records/registration-amendments", {
@@ -221,15 +217,20 @@ async function requestAmendment() {
   }
 }
 async function requestTransfer() {
-  if (!selectedEnrolment.value || !selectedTargetProgramme.value) return;
+  if (
+    !selectedEnrolment.value ||
+    selectedEnrolment.value.id !== transferForm.programmeEnrolmentId ||
+    !transferForm.targetProgrammeId
+  )
+    return;
   saving.value = true;
   try {
     await api.request("/api/student-records/programme-transfers", {
       method: "POST",
       body: {
         studentId: selectedEnrolment.value.studentId,
-        sourceEnrolmentId: selectedEnrolment.value.programmeEnrolmentId,
-        targetProgrammeId: selectedTargetProgramme.value.id,
+        sourceEnrolmentId: selectedEnrolment.value.id,
+        targetProgrammeId: transferForm.targetProgrammeId,
         targetProgrammeVersionId: transferForm.targetProgrammeVersionId,
         transferKind: transferForm.transferKind,
         requestedSpecialisation: transferForm.requestedSpecialisation || null,
@@ -583,21 +584,23 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4">
         <UFormField label="Confirmed registration" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Confirmed registration"
             v-model="amendmentForm.registrationId"
-            :items="registrationItems"
+            resource="confirmedRegistrations"
+            :params="{}"
+            @selected="selectedRegistration = $event"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Proposed Modules" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Proposed Modules"
             v-model="amendmentForm.curriculumModuleIds"
-            :items="moduleItems"
+            resource="curriculumModules"
+            :params="moduleParams"
+            :disabled="!selectedRegistration || loadingModules || modulesUnavailable"
             multiple
             searchable
             class="w-full" /></UFormField
@@ -612,7 +615,12 @@ function formatDate(value: string) {
           color="neutral"
           variant="outline"
           @click="amendmentDrawerOpen = false"
-        /><UButton label="Submit amendment" :loading="saving" @click="requestAmendment" /></div
+        /><UButton
+          label="Submit amendment"
+          :loading="saving"
+          :disabled="loadingModules || modulesUnavailable || !amendmentForm.registrationId"
+          @click="requestAmendment"
+        /></div
     ></template>
   </EmhareRecordDrawer>
   <EmhareRecordDrawer
@@ -625,30 +633,31 @@ function formatDate(value: string) {
     <template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Student enrolment" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Student enrolment"
             v-model="transferForm.programmeEnrolmentId"
-            :items="enrolmentItems"
+            resource="transferEnrolments"
+            :params="{}"
+            @selected="selectedEnrolment = $event"
             searchable
             class="w-full" /></UFormField
         ><UFormField label="Target programme" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Target programme"
             v-model="transferForm.targetProgrammeId"
-            :items="programmeItems"
-            searchable
+            resource="programmes"
+            :params="{ status: 'ACTIVE' }"
             class="w-full" /></UFormField
         ><UFormField label="Target version" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Target version"
             v-model="transferForm.targetProgrammeVersionId"
-            :items="versionItems"
+            resource="programmeVersions"
+            :params="{ programmeId: transferForm.targetProgrammeId, status: 'APPROVED' }"
+            :disabled="!transferForm.targetProgrammeId"
             class="w-full" /></UFormField
         ><UFormField label="Transfer kind" required
           ><USelect

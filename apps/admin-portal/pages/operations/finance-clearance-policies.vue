@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 // Author: Tinashe K
 import Swal from "sweetalert2";
-import type { AcademicSetupOverview } from "@emhare/portal-shell/types/academic";
 import type { StudentFinancialClearancePolicySummary } from "@emhare/portal-shell/types/finance";
 
 defineOptions({ name: "FinanceClearancePoliciesPage" });
@@ -22,7 +23,6 @@ const loading = ref(false);
 const saving = ref(false);
 const loadError = ref("");
 const policies = ref<StudentFinancialClearancePolicySummary[]>([]);
-const academic = ref<AcademicSetupOverview | null>(null);
 const drawerOpen = ref(false);
 const canManage = computed(() => auth.hasPermission("FINANCE_CLEARANCE_POLICY_MANAGE"));
 const canApprove = computed(() => auth.hasPermission("FINANCE_CLEARANCE_POLICY_APPROVE"));
@@ -34,26 +34,19 @@ const form = reactive({
   validFrom: "",
   validUntil: "",
 });
-const periodItems = computed(() => [
-  { label: "All academic periods (institution default)", value: "" },
-  ...(academic.value?.academicPeriods ?? []).map((period) => ({
-    label: `${period.code} · ${period.name}`,
-    value: period.id,
-  })),
-]);
-
+const academicSetup = useAcademicSetup();
 onMounted(loadWorkspace);
 
 async function loadWorkspace() {
   loading.value = true;
   loadError.value = "";
   try {
-    [policies.value, academic.value] = await Promise.all([
-      api.request<StudentFinancialClearancePolicySummary[]>(
-        "/api/finance/registration-clearance-policies",
-      ),
-      api.request<AcademicSetupOverview>("/api/academic/overview"),
-    ]);
+    policies.value = await api.request<StudentFinancialClearancePolicySummary[]>(
+      "/api/finance/registration-clearance-policies",
+    );
+    await academicSetup.ensureOverview({
+      academicPeriods: policies.value.map((policy) => policy.academicPeriodId),
+    });
   } catch (error) {
     loadError.value = api.errorMessage(error, "Finance clearance policies could not be loaded.");
   } finally {
@@ -147,7 +140,7 @@ function localDateTime(value: Date) {
 
 function periodLabel(id: string | null) {
   if (!id) return "Institution default";
-  const period = academic.value?.academicPeriods.find((item) => item.id === id);
+  const period = academicSetup.overview.value.academicPeriods.find((item) => item.id === id);
   return period ? `${period.code} · ${period.name}` : id;
 }
 
@@ -301,13 +294,13 @@ bindWorkflow(
           ><UInput v-model="form.name" class="w-full" placeholder="2026 registration clearance"
         /></UFormField>
         <UFormField label="Academic period"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Academic period"
             v-model="form.academicPeriodId"
             class="w-full"
-            :items="periodItems"
+            resource="academicPeriods"
+            :items="[{ label: 'All academic periods (institution default)', value: '' }]"
         /></UFormField>
         <UFormField label="Maximum outstanding amount (USD)" required
           ><UInput

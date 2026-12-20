@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 import {
   largeProgrammeCatalogue,
   selectProgrammeFromLargeCatalogue,
@@ -188,16 +189,11 @@ async function useFixtureAcademicPeriod(
       url: adminPortalUrl,
     },
   ]);
-  await page.route("**/api/academic/overview", async (route) => {
-    const response = await route.fetch();
-    const overview = await response.json();
+  await page.route(academicPageRoute, async (route) => {
     const academicYearId = "00000000-0000-4000-8000-000000002027";
-    await route.fulfill({
-      response,
+    await fulfillAcademicPage(route, {
       json: {
-        ...overview,
         academicYears: [
-          ...overview.academicYears.filter((year: { id: string }) => year.id !== academicYearId),
           {
             id: academicYearId,
             name: "2027 Academic Year",
@@ -208,9 +204,6 @@ async function useFixtureAcademicPeriod(
           },
         ],
         academicPeriods: [
-          ...overview.academicPeriods.filter(
-            (period: { id: string }) => period.id !== academicPeriodId,
-          ),
           {
             id: academicPeriodId,
             academicYearId,
@@ -309,7 +302,7 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     const coreUsersRequests: string[] = [];
     page.on("request", (request) => {
-      if (request.url().endsWith("/api/core/users")) {
+      if (new URL(request.url()).pathname === "/api/core/registers/users") {
         coreUsersRequests.push(request.url());
       }
     });
@@ -338,7 +331,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     const coreRolesRequests: string[] = [];
     const coreStatisticsRequests: string[] = [];
     page.on("request", (request) => {
-      if (request.url().endsWith("/api/core/users")) coreUsersRequests.push(request.url());
+      if (new URL(request.url()).pathname === "/api/core/registers/users")
+        coreUsersRequests.push(request.url());
       if (request.url().endsWith("/api/core/roles")) coreRolesRequests.push(request.url());
       if (request.url().endsWith("/api/core/statistics"))
         coreStatisticsRequests.push(request.url());
@@ -527,11 +521,17 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.route("**/api/admissions/application-fee-structures", (route) =>
       route.fulfill({ json: { structures: [] } }),
     );
-    await page.route("**/api/admissions/application-types", (route) =>
-      route.fulfill({ json: [applicationType] }),
-    );
-    await page.route("**/api/academic/overview", (route) =>
+    await page.route("**/api/admissions/registers/applicationTypes?*", (route) =>
       route.fulfill({
+        json: {
+          items: [applicationType],
+          totalElements: 1,
+          counts: { total: 1, active: 1, additional: 0 },
+        },
+      }),
+    );
+    await page.route(academicPageRoute, (route) =>
+      fulfillAcademicPage(route, {
         json: {
           academicUnitTypes: [],
           academicUnits: [],
@@ -894,15 +894,20 @@ test.describe("Core Identity authentication and RBAC", () => {
         }),
       }),
     );
+    await page.route("**/api/admissions/registers/applicationTypes?*", (route) =>
+      route.fulfill({
+        json: {
+          items: applicationTypeFixtures,
+          totalElements: applicationTypeFixtures.length,
+          counts: {
+            total: applicationTypeFixtures.length,
+            active: applicationTypeFixtures.filter((t) => t.active).length,
+            additional: 0,
+          },
+        },
+      }),
+    );
     await page.route("**/api/admissions/application-types", async (route) => {
-      if (route.request().method() === "GET") {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify(applicationTypeFixtures),
-        });
-        return;
-      }
       createdApplicationTypeRequest = route.request().postDataJSON() as Record<string, unknown>;
       applicationTypeFixtures.push({
         id: "99999999-9999-4999-8999-999999999999",
@@ -965,8 +970,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     const academicYearId = "22222222-2222-4222-8222-222222222222";
     const intakeId = "33333333-3333-4333-8333-333333333333";
     const academicUnitId = "55555555-5555-4555-8555-555555555555";
-    await page.route("**/api/academic/overview", (route) =>
-      route.fulfill({
+    await page.route(academicPageRoute, (route) =>
+      fulfillAcademicPage(route, {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
@@ -1101,8 +1106,8 @@ test.describe("Core Identity authentication and RBAC", () => {
         ]),
       }),
     );
-    await page.route("**/api/academic/overview", (route) =>
-      route.fulfill({
+    await page.route(academicPageRoute, (route) =>
+      fulfillAcademicPage(route, {
         json: {
           academicUnitTypes: [],
           academicUnits: [],
@@ -1219,85 +1224,90 @@ test.describe("Core Identity authentication and RBAC", () => {
     });
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    await page.route("**/api/student-records/conversions", async (route) => {
+    const conversionRecords = [
+      {
+        id: "f81f3ec7-b0b4-485d-9cc4-4ef1294df681",
+        status: "COMPLETED",
+        financeProvisioningStatus: "COMPLETED",
+        portalProvisioningStatus: "COMPLETED",
+        sourceApplicationId: "05a5706e-9de8-48a9-a8c1-467889da1097",
+        sourceOfferId: "c4c2ae87-66bf-4850-9aca-079005b4d5e4",
+        studentId: "a3e29e1b-611d-462f-a358-8e7c090a9d75",
+        studentNumber: "STU-2027-0000142",
+        studentStatus: "ACTIVE",
+        programmeEnrolmentId: "fc85bf92-5cdc-4f85-a93e-ddd2f5203374",
+        programmeCode: "BACC",
+        programmeName: "Bachelor of Accountancy",
+        programmeEnrolmentStatus: "ACTIVE",
+        requestedAt: "2027-01-08T10:15:30Z",
+        completedAt: "2027-01-08T10:16:04Z",
+        failureReason: null,
+        retryCount: 0,
+        lastRetryAt: null,
+        lastRetryByUserId: null,
+        lastRetryReason: null,
+      },
+      {
+        id: "2aa0bc99-d9c7-4557-abf1-c63bd4d5078c",
+        status: "FAILED",
+        financeProvisioningStatus: "COMPLETED",
+        portalProvisioningStatus: "FAILED",
+        sourceApplicationId: "993954ff-f78b-4f96-914e-2d44447c92aa",
+        sourceOfferId: "d676d377-1d8b-48cc-b91d-1c9d7dd3ebd4",
+        studentId: "189e35bf-8fc5-4887-a81f-0bf18f8bf71a",
+        studentNumber: "STU-2027-0000143",
+        studentStatus: "PROVISIONING",
+        programmeEnrolmentId: "0017a106-1355-4d62-b95f-c351583e755a",
+        programmeCode: "BCOM",
+        programmeName: "Bachelor of Commerce",
+        programmeEnrolmentStatus: "PROVISIONING",
+        requestedAt: "2027-01-08T10:18:30Z",
+        completedAt: null,
+        failureReason: "Portal provisioning failed: Keycloak user is missing",
+        retryCount: 0,
+        lastRetryAt: null,
+        lastRetryByUserId: null,
+        lastRetryReason: null,
+      },
+    ];
+    const retriedRecord = {
+      id: "2aa0bc99-d9c7-4557-abf1-c63bd4d5078c",
+      status: "PROVISIONING",
+      financeProvisioningStatus: "COMPLETED",
+      portalProvisioningStatus: "PENDING",
+      sourceApplicationId: "993954ff-f78b-4f96-914e-2d44447c92aa",
+      sourceOfferId: "d676d377-1d8b-48cc-b91d-1c9d7dd3ebd4",
+      studentId: "189e35bf-8fc5-4887-a81f-0bf18f8bf71a",
+      studentNumber: "STU-2027-0000143",
+      studentStatus: "PROVISIONING",
+      programmeEnrolmentId: "0017a106-1355-4d62-b95f-c351583e755a",
+      programmeCode: "BCOM",
+      programmeName: "Bachelor of Commerce",
+      programmeEnrolmentStatus: "PROVISIONING",
+      requestedAt: "2027-01-08T10:18:30Z",
+      completedAt: null,
+      failureReason: null,
+      retryCount: 1,
+      lastRetryAt: "2027-01-08T10:25:00Z",
+      lastRetryByUserId: "1d48dcc1-c07a-4d02-b7a1-492ea3529191",
+      lastRetryReason: "Core Identity user was synchronised from Keycloak.",
+    };
+    let retried = false;
+    await page.route("**/api/student-records/conversions/register?**", async (route) => {
+      const status = new URL(route.request().url()).searchParams.get("status");
+      const records = retried ? [conversionRecords[0]!, retriedRecord] : conversionRecords;
+      const items = records.filter((row) => !status || status === "ALL" || row.status === status);
       await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          {
-            id: "f81f3ec7-b0b4-485d-9cc4-4ef1294df681",
-            status: "COMPLETED",
-            financeProvisioningStatus: "COMPLETED",
-            portalProvisioningStatus: "COMPLETED",
-            sourceApplicationId: "05a5706e-9de8-48a9-a8c1-467889da1097",
-            sourceOfferId: "c4c2ae87-66bf-4850-9aca-079005b4d5e4",
-            studentId: "a3e29e1b-611d-462f-a358-8e7c090a9d75",
-            studentNumber: "STU-2027-0000142",
-            studentStatus: "ACTIVE",
-            programmeEnrolmentId: "fc85bf92-5cdc-4f85-a93e-ddd2f5203374",
-            programmeCode: "BACC",
-            programmeName: "Bachelor of Accountancy",
-            programmeEnrolmentStatus: "ACTIVE",
-            requestedAt: "2027-01-08T10:15:30Z",
-            completedAt: "2027-01-08T10:16:04Z",
-            failureReason: null,
-            retryCount: 0,
-            lastRetryAt: null,
-            lastRetryByUserId: null,
-            lastRetryReason: null,
-          },
-          {
-            id: "2aa0bc99-d9c7-4557-abf1-c63bd4d5078c",
-            status: "FAILED",
-            financeProvisioningStatus: "COMPLETED",
-            portalProvisioningStatus: "FAILED",
-            sourceApplicationId: "993954ff-f78b-4f96-914e-2d44447c92aa",
-            sourceOfferId: "d676d377-1d8b-48cc-b91d-1c9d7dd3ebd4",
-            studentId: "189e35bf-8fc5-4887-a81f-0bf18f8bf71a",
-            studentNumber: "STU-2027-0000143",
-            studentStatus: "PROVISIONING",
-            programmeEnrolmentId: "0017a106-1355-4d62-b95f-c351583e755a",
-            programmeCode: "BCOM",
-            programmeName: "Bachelor of Commerce",
-            programmeEnrolmentStatus: "PROVISIONING",
-            requestedAt: "2027-01-08T10:18:30Z",
-            completedAt: null,
-            failureReason: "Portal provisioning failed: Keycloak user is missing",
-            retryCount: 0,
-            lastRetryAt: null,
-            lastRetryByUserId: null,
-            lastRetryReason: null,
-          },
-        ]),
+        json: {
+          items,
+          totalElements: items.length,
+          counts: retried ? { COMPLETED: 1, PROVISIONING: 1 } : { COMPLETED: 1, FAILED: 1 },
+        },
       });
     });
     await page.route("**/api/student-records/conversions/*/retry", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: "2aa0bc99-d9c7-4557-abf1-c63bd4d5078c",
-          status: "PROVISIONING",
-          financeProvisioningStatus: "COMPLETED",
-          portalProvisioningStatus: "PENDING",
-          sourceApplicationId: "993954ff-f78b-4f96-914e-2d44447c92aa",
-          sourceOfferId: "d676d377-1d8b-48cc-b91d-1c9d7dd3ebd4",
-          studentId: "189e35bf-8fc5-4887-a81f-0bf18f8bf71a",
-          studentNumber: "STU-2027-0000143",
-          studentStatus: "PROVISIONING",
-          programmeEnrolmentId: "0017a106-1355-4d62-b95f-c351583e755a",
-          programmeCode: "BCOM",
-          programmeName: "Bachelor of Commerce",
-          programmeEnrolmentStatus: "PROVISIONING",
-          requestedAt: "2027-01-08T10:18:30Z",
-          completedAt: null,
-          failureReason: null,
-          retryCount: 1,
-          lastRetryAt: "2027-01-08T10:25:00Z",
-          lastRetryByUserId: "1d48dcc1-c07a-4d02-b7a1-492ea3529191",
-          lastRetryReason: "Core Identity user was synchronised from Keycloak.",
-        }),
-      });
+      retried = true;
+      await route.fulfill({ json: retriedRecord });
     });
 
     await page.goto("/operations/student-conversions");
@@ -1389,40 +1399,40 @@ test.describe("Core Identity authentication and RBAC", () => {
       ],
     };
 
-    await page.route("**/api/student-records/registrations", async (route) => {
-      if (route.request().method() === "GET") {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify([submittedRegistration]),
-        });
-        return;
-      }
-      await route.fallback();
+    let registrationRecord = submittedRegistration;
+    await page.route("**/api/student-records/registrations/register?**", async (route) => {
+      await route.fulfill({
+        json: {
+          items: [registrationRecord],
+          totalElements: 1,
+          counts: { [registrationRecord.status]: 1 },
+        },
+      });
     });
     await page.route("**/api/student-records/registrations/*/complete", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          ...submittedRegistration,
-          status: "CONFIRMED",
-          automaticallyConfirmed: true,
-          statusReason: "Registration completed automatically.",
-          confirmedAt: "2027-07-01T08:10:00Z",
-          version: 2,
-        }),
-      });
+      const completed = {
+        ...submittedRegistration,
+        status: "CONFIRMED",
+        automaticallyConfirmed: true,
+        statusReason: "Registration completed automatically.",
+        confirmedAt: "2027-07-01T08:10:00Z",
+        version: 2,
+      };
+      registrationRecord = {
+        ...submittedRegistration,
+        status: completed.status,
+        version: completed.version,
+      };
+      await route.fulfill({ json: completed });
     });
-    await page.route("**/api/student-records/conversions", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: "[]",
-      });
-    });
-    await page.route("**/api/academic/overview", async (route) => {
-      await route.fulfill({
+    await page.route(
+      "**/api/student-records/conversions/lookups/studentEnrolments?**",
+      async (route) => {
+        await route.fulfill({ json: { items: [], totalElements: 0 } });
+      },
+    );
+    await page.route(academicPageRoute, async (route) => {
+      await fulfillAcademicPage(route, {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
@@ -1967,12 +1977,16 @@ test.describe("Core Identity authentication and RBAC", () => {
           body: JSON.stringify([correctionSource]),
         }),
     );
-    await page.route("**/api/results/published-result-amendments", async (route) => {
+    await page.route("**/api/results/published-result-amendments*", async (route) => {
       if (route.request().method() === "GET") {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify(amendmentRequested ? [requestedAmendment()] : []),
+          body: JSON.stringify({
+            content: amendmentRequested ? [requestedAmendment()] : [],
+            totalElements: amendmentRequested ? 1 : 0,
+            counts: { REQUESTED: amendmentRequested ? 1 : 0 },
+          }),
         });
         return;
       }
@@ -2324,12 +2338,16 @@ test.describe("Core Identity authentication and RBAC", () => {
       },
     ];
 
-    await page.route("**/api/documents", (route) =>
+    await page.route("**/api/documents/counts", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(documents()),
+        json: {
+          statuses: { STORED: 1, [failedDocumentStatus]: 1 },
+          retryAvailable: failedDocumentStatus === "FAILED" ? 1 : 0,
+        },
       }),
+    );
+    await page.route("**/api/documents?**", (route) =>
+      route.fulfill({ json: { items: documents(), totalElements: documents().length } }),
     );
     await page.route(
       "**/api/documents/85e44686-caf8-4d75-81f0-1e669b4c519f/retry",

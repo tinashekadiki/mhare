@@ -21,7 +21,12 @@ const publishedResultPage = ref<PublishedResultPage>({
   totalElements: 0,
   totalPages: 0,
 });
-const amendments = ref<PublishedResultAmendmentSummary[]>([]);
+type AmendmentPage = {
+  content: PublishedResultAmendmentSummary[];
+  totalElements: number;
+  counts: Record<string, number>;
+};
+const amendments = ref<AmendmentPage>({ content: [], totalElements: 0, counts: {} });
 const correctionSources = ref<ResultCorrectionSource[]>([]);
 const loading = ref(false);
 const saving = ref(false);
@@ -31,10 +36,10 @@ const searchStudentNumber = ref("");
 const requestForm = reactive({ replacementModuleResultId: "", reason: "" });
 
 const queueCounts = computed(() => ({
-  review: amendments.value.filter((item) => item.status === "REQUESTED").length,
-  approval: amendments.value.filter((item) => item.status === "REVIEWED").length,
-  application: amendments.value.filter((item) => item.status === "APPROVED").length,
-  applied: amendments.value.filter((item) => item.status === "APPLIED").length,
+  review: amendments.value.counts.REQUESTED ?? 0,
+  approval: amendments.value.counts.REVIEWED ?? 0,
+  application: amendments.value.counts.APPROVED ?? 0,
+  applied: amendments.value.counts.APPLIED ?? 0,
 }));
 const correctionSourceItems = computed(() =>
   correctionSources.value.map((source) => ({
@@ -47,61 +52,62 @@ onMounted(() => load());
 watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 
 const appliedStudentNumber = ref("");
-async function loadResultPage(page: number, size: number) {
+const appliedPeriodId = ref<string | null>(null);
+async function loadResultPage(page: number, size: number, parameters: Record<string, string>) {
   const query = new URLSearchParams({
     studentNumber: appliedStudentNumber.value,
     page: String(page),
     size: String(size),
+    ...parameters,
   });
-  return (await api.request<PublishedResultPage>(`/api/results/published-results?${query}`))
-    .content;
+  if (appliedPeriodId.value) query.set("academicPeriodId", appliedPeriodId.value);
+  const result = await api.request<PublishedResultPage>(`/api/results/published-results?${query}`);
+  return { items: result.content, totalElements: result.totalElements };
 }
 
+async function amendmentPage(
+  periodId: string | null,
+  page: number,
+  size: number,
+  parameters: Record<string, string> = {},
+) {
+  const query = new URLSearchParams({ page: String(page), size: String(size), ...parameters });
+  if (periodId) query.set("academicPeriodId", periodId);
+  return api.request<AmendmentPage>(`/api/results/published-result-amendments?${query}`);
+}
+async function loadAmendmentPage(page: number, size: number, parameters: Record<string, string>) {
+  const result = await amendmentPage(appliedPeriodId.value, page, size, parameters);
+  return { items: result.content, totalElements: result.totalElements };
+}
+let requestSequence = 0;
 async function load() {
+  const sequence = ++requestSequence;
   loading.value = true;
   try {
     await academicPeriodContext.ensureAcademicPeriods();
+    if (sequence !== requestSequence) return;
     const studentNumber = searchStudentNumber.value.trim();
     const query = new URLSearchParams({
       studentNumber,
       page: "0",
       size: String(publishedResultPage.value.size),
     });
+    const periodId = academicPeriodContext.selectedAcademicPeriodId.value;
+    if (periodId) query.set("academicPeriodId", periodId);
     const [publishedResults, amendmentResponse] = await Promise.all([
       api.request<PublishedResultPage>(`/api/results/published-results?${query}`),
-      api.request<PublishedResultAmendmentSummary[]>("/api/results/published-result-amendments"),
+      amendmentPage(periodId, 0, 25),
     ]);
+    if (sequence !== requestSequence) return;
     appliedStudentNumber.value = studentNumber;
-    if (!academicPeriodContext.selectedAcademicPeriodId.value) {
-      publishedResultPage.value = publishedResults;
-    } else {
-      // Period membership is evaluated locally, so it must precede pagination.
-      const results = [...publishedResults.content];
-      for (let page = 1; page < publishedResults.totalPages; page++) {
-        query.set("page", String(page));
-        const next = await api.request<PublishedResultPage>(
-          `/api/results/published-results?${query}`,
-        );
-        results.push(...next.content);
-      }
-      const content = results.filter((result) =>
-        academicPeriodContext.matchesAcademicPeriod(result),
-      );
-      publishedResultPage.value = {
-        ...publishedResults,
-        content,
-        totalElements: content.length,
-        totalPages: Math.ceil(content.length / publishedResults.size),
-        page: 0,
-      };
-    }
-    amendments.value = amendmentResponse.filter((amendment) =>
-      academicPeriodContext.matchesAcademicPeriod(amendment),
-    );
+    appliedPeriodId.value = periodId;
+    publishedResultPage.value = publishedResults;
+    amendments.value = amendmentResponse;
   } catch (error) {
+    if (sequence !== requestSequence) return;
     await showError("Published result controls could not be loaded", api.errorMessage(error));
   } finally {
-    loading.value = false;
+    if (sequence === requestSequence) loading.value = false;
   }
 }
 
@@ -388,13 +394,22 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
               side by side.
             </p>
           </div>
-          <EmharePaginatedCollection v-slot="{ items: paginatedAmendments }" :items="amendments">
-            <div class="space-y-3">
-              <UCard
-                v-for="amendment in paginatedAmendments"
-                :key="amendment.id"
-                :ui="{ body: 'p-4' }"
-              >
+          <EmharePaginatedTable
+            :data="amendments.content"
+            :columns="[
+              {
+                accessorKey: 'amendmentNumber',
+                header: 'Correction and evidence',
+                meta: { style: { td: { whiteSpace: 'normal' } } },
+              },
+              { accessorKey: 'status', header: 'Status' },
+            ]"
+            :total-records="amendments.totalElements"
+            :load-page="loadAmendmentPage"
+            :loading="loading"
+          >
+            <template #amendmentNumber-cell="{ row: { original: amendment } }">
+              <UCard :ui="{ body: 'p-4' }">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p class="text-xs font-medium text-primary">
@@ -410,11 +425,6 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
                       Original publication v{{ amendment.originalPublicationVersion }}
                     </p>
                   </div>
-                  <UBadge
-                    :label="amendment.status"
-                    :color="statusColour(amendment.status)"
-                    variant="subtle"
-                  />
                 </div>
                 <div class="mt-4 grid gap-3 md:grid-cols-2">
                   <div class="rounded-md border border-muted p-3">
@@ -459,10 +469,17 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
                   </div>
                 </div>
               </UCard>
-            </div>
-          </EmharePaginatedCollection>
+            </template>
+            <template #status-cell="{ row: { original: amendment } }">
+              <UBadge
+                :label="amendment.status"
+                :color="statusColour(amendment.status)"
+                variant="subtle"
+              />
+            </template>
+          </EmharePaginatedTable>
           <UAlert
-            v-if="!loading && !amendments.length"
+            v-if="!loading && !amendments.content.length"
             color="neutral"
             variant="soft"
             title="No correction requests"

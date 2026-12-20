@@ -1,3 +1,4 @@
+import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -40,13 +41,16 @@ test("staff review a cascade before deleting and can find deleted units for audi
       },
     }),
   );
-  await page.route("**/api/academic/overview", (route) =>
-    route.fulfill({
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
       json: {
         academicUnitTypes: [
           { id: "faculty", name: "Faculty", levelOrder: 1, status: "ACTIVE", leafAllowed: false },
         ],
-        academicUnits: deleted ? [] : [unit, child],
+        academicUnits:
+          deleted === (new URL(route.request().url()).searchParams.get("deleted") === "true")
+            ? [unit, child]
+            : [],
         programmes: [],
         modules: [],
         academicYears: [],

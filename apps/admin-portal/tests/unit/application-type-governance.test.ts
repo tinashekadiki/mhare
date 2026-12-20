@@ -116,7 +116,7 @@ beforeEach(() => {
     programmes: [{ ...programme }, { ...programme, id: "inactive", status: "DRAFT" }],
   };
   ensureOverview.mockReset().mockResolvedValue(undefined);
-  vi.stubGlobal("useAcademicSetup", () => ({ overview, ensureOverview }));
+  vi.stubGlobal("useAcademicSetup", () => ({ remember: vi.fn(), overview, ensureOverview }));
   records = [
     typeFixture(),
     typeFixture({
@@ -152,8 +152,29 @@ beforeEach(() => {
       return path.endsWith("route-configuration")
         ? { ...configuration, active: options.body.activate }
         : records[0];
+    if (path.startsWith("/api/academic/lookups/programmes?"))
+      return { items: [programme], totalElements: 1 };
     if (path.endsWith("route-configuration")) return configuration;
-    if (path === "/api/admissions/application-types") return records;
+    if (path.startsWith("/api/admissions/registers/applicationTypes?")) {
+      const params = new URL(path, "https://test.invalid").searchParams;
+      const items = records.filter(
+        (type) =>
+          (!params.has("active") || String(type.active) === params.get("active")) &&
+          (type.code + " " + type.name)
+            .toLowerCase()
+            .includes(params.get("search")?.toLowerCase() ?? ""),
+      );
+      return {
+        items,
+        totalElements: items.length,
+        counts: {
+          total: records.length,
+          active: records.filter((t) => t.active).length,
+          additional: records.filter((t) => t.requiresEmploymentHistory || t.requiresReferees)
+            .length,
+        },
+      };
+    }
     if (path === "/api/admissions/application-fee-structures") return { structures: fees };
     throw new Error(`Unexpected request ${path}`);
   });
@@ -224,13 +245,22 @@ describe("application-type governance through public form controls", () => {
     expect(wrapper.text()).toContain("Stored Finance snapshot");
     expect(wrapper.text()).toContain("Standard sections");
     await wrapper.get('[placeholder="Search code or name"]').setValue(" postgraduate ");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("search=postgraduate"),
+      expect.anything(),
+    );
     expect(wrapper.findAll("[data-record]")).toHaveLength(1);
     await wrapper.get('[aria-label="Filter by status"]').setValue("ACTIVE");
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(wrapper.text()).toContain("Adjust the search or status filter.");
     await wrapper.get('[placeholder="Search code or name"]').setValue("ug");
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(wrapper.get("[data-record]").attributes("data-record")).toBe("undergrad");
     await wrapper.get('[aria-label="Filter by status"]').setValue("INACTIVE");
+    await new Promise((resolve) => setTimeout(resolve, 300));
     await wrapper.get('[placeholder="Search code or name"]').setValue("");
+    await new Promise((resolve) => setTimeout(resolve, 300));
     expect(wrapper.get("[data-record]").attributes("data-record")).toBe("postgrad");
   });
   it("shows initial empty guidance and renders fee details without category", async () => {
@@ -510,6 +540,7 @@ describe("application-type governance through public form controls", () => {
     await wrapper.get("#application-route-configuration-form").trigger("submit");
     expect(writes()).toHaveLength(0);
     await wrapper.get('[aria-label="Programme mappings"] input[value="programme"]').setValue(true);
+    await flushPromises();
     await wrapper.get('[aria-label="Remove document"]').trigger("click");
     await clickButton(wrapper, "Add document");
     await wrapper.get("#application-route-configuration-form").trigger("submit");
@@ -540,7 +571,7 @@ describe("application-type governance through public form controls", () => {
     await routeReason();
     overview.value = { programmes: [] };
     await flushPromises();
-    expect(wrapper.text()).toContain("No active Programmes available");
+    expect(wrapper.get('[aria-label="Programme mappings"]').text()).not.toContain("Computing");
     await clickButton(wrapper, "Save route configuration");
     expect(writes()).toHaveLength(0);
     expect(context.showError).toHaveBeenCalledWith(
@@ -551,7 +582,7 @@ describe("application-type governance through public form controls", () => {
   it("handles absent overview, configuration fetch failures and save errors", async () => {
     overview.value = null;
     await configure();
-    expect(wrapper.text()).toContain("No active Programmes available");
+    expect(wrapper.get('[aria-label="Programme mappings"]').text()).not.toContain("Computing");
     await clickButton(wrapper, "Cancel");
     context.request.mockRejectedValueOnce(new Error("Route unavailable"));
     await clickButton(wrapper, "Configure");

@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
@@ -176,6 +177,7 @@ beforeEach(() => {
   register = operationsFixture();
   ensureOverview.mockResolvedValue(undefined);
   vi.stubGlobal("useAcademicSetup", () => ({
+    remember: vi.fn(),
     overview: ref({
       programmes: [
         { id: "programme", code: "BSC", name: "Science", status: "ACTIVE" },
@@ -191,6 +193,13 @@ beforeEach(() => {
   } as any);
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) return {};
+    if (path.startsWith("/api/academic/lookups/programmes"))
+      return {
+        items: [
+          { id: "programme", name: "Science", code: "BSC" },
+          { id: "second-programme", code: "BA", name: "Arts" },
+        ],
+      };
     if (path === "/api/accommodation/operations") return structuredClone(register);
     if (path === "/api/accommodation/setup")
       return {
@@ -276,8 +285,9 @@ beforeEach(() => {
         allocations: [],
         creditNotes: [],
       };
-    if (path === "/api/student-records/registrations")
-      return [
+    if (path.startsWith("/api/student-records/lookups/serviceRegistrations?")) {
+      const params = new URL(path, "http://localhost").searchParams;
+      const candidates = [
         registration,
         {
           ...registration,
@@ -302,6 +312,16 @@ beforeEach(() => {
           academicPeriodId: "other",
         },
       ];
+      const rows = candidates
+        .filter(
+          (item) =>
+            item.status === "CONFIRMED" &&
+            (!params.get("academicPeriodId") ||
+              params.get("academicPeriodId") === item.academicPeriodId),
+        )
+        .map((item) => ({ ...item, code: item.studentNumber, name: item.studentName }));
+      return { items: rows.slice(0, Number(params.get("size") ?? 25)), totalElements: rows.length };
+    }
     throw new Error(`Unexpected request ${path}`);
   });
 });

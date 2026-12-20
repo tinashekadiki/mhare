@@ -114,19 +114,6 @@ public class GovernedFinanceCollectionsService {
   }
 
   @Transactional(readOnly = true)
-  public List<StudentAccountSummary> accounts() {
-    return accountRepository.findAllByDeletedAtIsNullOrderByStudentNumberAsc().stream()
-        .map(
-            account ->
-                accountView(
-                    account,
-                    statementEntries(account).stream()
-                        .map(StatementEntry::baseMovement)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add)))
-        .toList();
-  }
-
-  @Transactional(readOnly = true)
   public StudentAccountStatement statement(UUID accountId) {
     StudentFinanceAccount account =
         accountRepository
@@ -623,8 +610,7 @@ public class GovernedFinanceCollectionsService {
 
   private List<StatementEntry> statementEntries(StudentFinanceAccount account) {
     List<StatementEntry> entries = new ArrayList<>();
-    invoiceRepository.findAllByDeletedAtIsNullOrderByPostedAtDescInvoiceNumberDesc().stream()
-        .filter(invoice -> invoice.getStudentFinanceAccount().getId().equals(account.getId()))
+    invoiceRepository.findAllByStudentFinanceAccountId(account.getId()).stream()
         .forEach(
             invoice ->
                 entries.add(
@@ -639,12 +625,9 @@ public class GovernedFinanceCollectionsService {
                         invoice.getGrossBaseAmount(),
                         BigDecimal.ZERO)));
     creditNoteRepository
-        .findAllByDeletedAtIsNullOrderByPreparedAtDescCreditNoteNumberDesc()
+        .findAllByInvoiceStudentFinanceAccountIdAndStatus(
+            account.getId(), FinanceCreditNote.Status.POSTED)
         .stream()
-        .filter(
-            note ->
-                note.getStatus() == FinanceCreditNote.Status.POSTED
-                    && note.getInvoice().getStudentFinanceAccount().getId().equals(account.getId()))
         .forEach(
             note ->
                 entries.add(
@@ -658,15 +641,7 @@ public class GovernedFinanceCollectionsService {
                         note.getTransactionAmount(),
                         BigDecimal.ZERO,
                         note.getBaseAmount())));
-    paymentRepository.findAllByDeletedAtIsNullOrderByPaidAtDescPaymentNumberDesc().stream()
-        .filter(
-            payment ->
-                payment.getReconciliationStatus()
-                        == StudentAccountPayment.ReconciliationStatus.RECONCILED
-                    && Optional.ofNullable(effectiveAccount(payment))
-                        .map(StudentFinanceAccount::getId)
-                        .filter(account.getId()::equals)
-                        .isPresent())
+    paymentRepository.findReconciledForAccount(account.getId()).stream()
         .forEach(
             payment -> {
               entries.add(

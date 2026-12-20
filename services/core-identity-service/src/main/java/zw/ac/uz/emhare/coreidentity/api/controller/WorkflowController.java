@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.coreidentity.api.controller;
 
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,6 +32,7 @@ import zw.ac.uz.emhare.coreidentity.workflow.application.command.*;
 import zw.ac.uz.emhare.coreidentity.workflow.application.command.CreateWorkflowCommand;
 import zw.ac.uz.emhare.coreidentity.workflow.application.command.CreateWorkflowTaskCommand;
 import zw.ac.uz.emhare.coreidentity.workflow.application.command.WorkflowDecisionCommand;
+import zw.ac.uz.emhare.coreidentity.workflow.domain.model.WorkflowTaskStatus;
 
 /**
  * @author Tinashe K
@@ -131,6 +133,15 @@ public class WorkflowController {
   @GetMapping("/{workflowInstanceId}")
   public WorkflowInstanceSummary getWorkflow(@PathVariable UUID workflowInstanceId) {
     return workflowService.getWorkflow(workflowInstanceId);
+  }
+
+  @RequiresPermission(
+      value = "CORE_WORKFLOW_MANAGE",
+      name = "Manage workflow instances",
+      risk = PermissionRisk.ELEVATED)
+  @GetMapping("/tasks/counts")
+  public Map<WorkflowTaskStatus, Long> taskCounts() {
+    return workflowService.taskCounts();
   }
 
   @RequiresPermission(

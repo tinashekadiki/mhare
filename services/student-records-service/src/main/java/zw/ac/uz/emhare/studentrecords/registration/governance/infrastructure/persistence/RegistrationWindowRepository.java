@@ -3,8 +3,6 @@ package zw.ac.uz.emhare.studentrecords.registration.governance.infrastructure.pe
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindow;
 import zw.ac.uz.emhare.studentrecords.registration.governance.domain.model.RegistrationWindowStatus;
@@ -23,6 +21,4 @@ public interface RegistrationWindowRepository extends JpaRepository<Registration
           UUID academicPeriodId,
           RegistrationWindowType windowType,
           RegistrationWindowStatus status);
-
-  Page<RegistrationWindow> findAllByDeletedAtIsNullOrderByOpensAtDesc(Pageable pageable);
 }

@@ -33,6 +33,26 @@ class NotificationLifecycleIntegrationTest {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer("postgres:18-alpine").withDatabaseName("emhare_notifications_lifecycle").withUsername("emhare_service").withPassword("emhare_test_password");
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry){Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).locations("classpath:db/migration").load().migrate();registry.add("spring.datasource.url",postgres::getJdbcUrl);registry.add("spring.datasource.username",postgres::getUsername);registry.add("spring.datasource.password",postgres::getPassword);}
     @Autowired NotificationService service;
+    @Autowired zw.ac.uz.emhare.notifications.api.controller.NotificationRegisterController registers;
+
+    @Test @org.springframework.transaction.annotation.Transactional
+    @org.springframework.security.test.context.support.WithMockUser(authorities="PERM_NOTIFICATIONS_NOTIFICATION_READ")
+    void pageTemplatesAndCheckAllVisibleRegisterFields(){
+        for(int index=0;index<3;index++) service.createTemplate(new CreateTemplate("FILTER_"+index,1,"Filter test "+index,"FILTER_TEST",NotificationTemplate.Channel.EMAIL,NotificationTemplate.Category.TRANSACTIONAL,"en-ZW","Message","Body"),MAKER);
+        var result=registers.read("templates",Map.of("search","FILTER_","filter.name","test","sort","code","direction","desc"),1,1);
+        assertEquals(3,result.totalElements());
+        var row=(TemplateSummary)result.items().getFirst();
+        assertEquals("FILTER_1",row.code());
+        assertEquals(1,registers.read("templates",Map.of("id",row.id().toString()),0,25).totalElements());
+        assertEquals(0,registers.templates(Map.of("search","FILTER_"),0,25).totalElements());
+        service.transitionTemplate(row.id(),new TemplateTransition(NotificationTemplate.Status.ACTIVE,"Template checked and approved",row.version()),CHECKER);
+        assertEquals(1,registers.templates(Map.of("ids","FILTER_1:EMAIL"),0,25).totalElements());
+        assertEquals(0,registers.templates(Map.of("ids","FILTER_2:EMAIL"),0,25).totalElements());
+        assertThrows(IllegalArgumentException.class,()->registers.read("unknown",Map.of(),0,25));
+        for(String dataset:java.util.List.of("templates","consents","requests","eventInbox","deliveryAttempts","providerCallbacks","inAppNotifications"))
+            assertTrue(registers.read(dataset,Map.of("search","No match"),0,25).items().isEmpty());
+        assertTrue(registers.summary().get("templates")>=3);
+    }
     @Autowired NotificationInboxProcessor inboxProcessor;
     @Autowired ObjectMapper objectMapper;
 

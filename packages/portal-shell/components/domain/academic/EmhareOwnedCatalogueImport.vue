@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareRemoteSelect from "../../forms/EmhareRemoteSelect.vue";
 const props = defineProps<{
   dataset: "modules" | "programmes";
   owners: { label: string; value: string }[];
@@ -66,10 +67,10 @@ function importTarget(unitId: string) {
             </p>
           </div>
           <UFormField v-if="owners.length" label="Owning academic unit">
-            <USelectMenu
+            <EmhareRemoteSelect
               v-model="ownerId"
-              :items="owners"
-              value-key="value"
+              resource="academicUnits"
+              :params="{ eligibleOwner: true }"
               aria-label="Owning academic unit"
               placeholder="Select an academic unit"
               class="w-full"

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+
 import type {
   AcademicSetupOverview,
   ProgrammeVersionSummary,
@@ -115,14 +117,7 @@ interface CatalogueImportTarget {
   unitId: string;
 }
 const target = ref<CatalogueImportTarget>();
-const catalogueOverview = ref<AcademicSetupOverview>();
-const eligibleOwners = computed(() => catalogueOwnerOptions(catalogueOverview.value ?? null));
-const activeTypes = computed(() =>
-  catalogueOverview.value?.programmeTypes.filter((type) => type.status === "ACTIVE"),
-);
-const activeLevels = computed(() =>
-  catalogueOverview.value?.programmeLevels.filter((level) => level.status === "ACTIVE"),
-);
+const referenceCodes = ref({ programmeTypes: "", programmeLevels: "", academicUnits: "" });
 const current = computed(() =>
   (correction ? [correctionPreview] : templates.value).find(
     (template) => template.path === requestedDataset && auth.hasPermission(template.permission),
@@ -220,11 +215,25 @@ const exampleCsv = computed(() => {
   );
 });
 
-async function loadTarget(overview: AcademicSetupOverview): Promise<CatalogueImportTarget> {
+async function loadTarget(): Promise<CatalogueImportTarget> {
   if (unitImport) {
-    const unit = overview.academicUnits.find(({ id }) => id === unitId);
+    const unit = (
+      await requestRegisterPage<AcademicSetupOverview["academicUnits"][number]>(
+        api,
+        "academicUnits",
+        { id: unitId, size: 1 },
+      )
+    ).items[0];
     if (!unit) throw new Error("The selected academic unit could not be found.");
-    const parent = overview.academicUnits.find(({ id }) => id === unit.parentId);
+    const parent = unit.parentId
+      ? (
+          await requestRegisterPage<AcademicSetupOverview["academicUnits"][number]>(
+            api,
+            "academicUnits",
+            { id: unit.parentId, size: 1 },
+          )
+        ).items[0]
+      : undefined;
     return {
       id: unit.id,
       unitId: unit.id,
@@ -233,7 +242,12 @@ async function loadTarget(overview: AcademicSetupOverview): Promise<CatalogueImp
     };
   }
   if (programmeImport) {
-    const programme = overview.programmes.find(({ id }) => id === programmeId);
+    const programme = (
+      await requestRegisterPage<AcademicSetupOverview["programmes"][number]>(api, "programmes", {
+        id: programmeId,
+        size: 1,
+      })
+    ).items[0];
     if (!programme) throw new Error("The selected programme could not be found.");
     const label = `${programme.name} (${programme.code})`;
     if (requestedDataset === "programme-versions" && !versionId) {
@@ -245,10 +259,13 @@ async function loadTarget(overview: AcademicSetupOverview): Promise<CatalogueImp
       };
     }
     if (requestedDataset === "curriculum-modules" && versionId) {
-      const versions = await api.request<ProgrammeVersionSummary[]>(
-        `/api/academic/programmes/${programme.id}/versions`,
-      );
-      const version = versions.find(({ id }) => id === versionId);
+      const version = (
+        await requestRegisterPage<ProgrammeVersionSummary>(api, "programmeVersions", {
+          id: versionId,
+          programmeId: programme.id,
+          size: 1,
+        })
+      ).items[0];
       if (!version || version.status !== "DRAFT")
         throw new Error("Select a draft curriculum version to import Modules.");
       return {
@@ -270,11 +287,7 @@ async function loadTemplates() {
     templates.value = await api.request<CatalogueTemplate[]>(
       "/api/academic/catalogue-imports/templates",
     );
-    if ((requiresTarget || ownerCodeImport) && current.value) {
-      const overview = await api.request<AcademicSetupOverview>("/api/academic/overview");
-      if (ownerCodeImport || requestedDataset === "programmes") catalogueOverview.value = overview;
-      if (requiresTarget) target.value = await loadTarget(overview);
-    }
+    if (requiresTarget && current.value) target.value = await loadTarget();
   } catch (e) {
     message.value = api.errorMessage(e);
   } finally {
@@ -425,7 +438,10 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           <p v-else-if="rootImport" class="text-sm text-muted">
             Leave <code>parentCode</code> blank for every top-level academic unit.
           </p>
-          <div v-if="catalogueOverview" class="space-y-3 rounded-md bg-elevated p-3 text-sm">
+          <div
+            v-if="ownerCodeImport || requestedDataset === 'programmes'"
+            class="space-y-3 rounded-md bg-elevated p-3 text-sm"
+          >
             <p v-if="ownerCodeImport">
               Use one row per {{ isModuleDataset ? "Module" : "programme" }}. Enter the owning
               department’s academic unit code in <code>ownerCode</code>. Different rows can use
@@ -453,31 +469,40 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
               <div class="grid gap-3 sm:grid-cols-2">
                 <div>
                   <h3 class="mb-1 font-semibold">Programme type · <code>typeCode</code></h3>
-                  <ul class="space-y-1">
-                    <li v-for="type in activeTypes" :key="type.id">
-                      <code class="font-semibold text-primary">{{ type.code }}</code> ·
-                      {{ type.name }}
-                    </li>
-                  </ul>
+                  <EmhareRemoteSelect
+                    class="w-full"
+                    v-model="referenceCodes.programmeTypes"
+                    aria-label="Programme type codes"
+                    resource="programmeTypes"
+                    :params="{ status: 'ACTIVE' }"
+                    placeholder="Search by code or name"
+                  />
                 </div>
                 <div>
                   <h3 class="mb-1 font-semibold">Programme level · <code>levelCode</code></h3>
-                  <ul class="space-y-1">
-                    <li v-for="level in activeLevels" :key="level.id">
-                      <code class="font-semibold text-primary">{{ level.code }}</code> ·
-                      {{ level.name }}
-                    </li>
-                  </ul>
+                  <EmhareRemoteSelect
+                    class="w-full"
+                    v-model="referenceCodes.programmeLevels"
+                    aria-label="Programme level codes"
+                    resource="programmeLevels"
+                    :params="{ status: 'ACTIVE' }"
+                    placeholder="Search by code or name"
+                  />
                 </div>
               </div>
             </template>
             <details v-if="ownerCodeImport">
               <summary class="cursor-pointer font-semibold">
-                Eligible departments · <code>ownerCode</code> ({{ eligibleOwners.length }})
+                Eligible departments · <code>ownerCode</code>
               </summary>
-              <ul class="mt-2 max-h-56 space-y-1 overflow-auto">
-                <li v-for="owner in eligibleOwners" :key="owner.value">{{ owner.label }}</li>
-              </ul>
+              <EmhareRemoteSelect
+                class="w-full"
+                v-model="referenceCodes.academicUnits"
+                aria-label="Department codes"
+                resource="academicUnits"
+                :params="{ eligibleOwner: true }"
+                placeholder="Search by code or name"
+              />
             </details>
           </div>
           <div v-if="current" class="space-y-2">

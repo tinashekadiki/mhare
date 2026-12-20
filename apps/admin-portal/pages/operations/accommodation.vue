@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import type {
@@ -223,7 +225,10 @@ const nextPeriodStatus = (status: AccommodationPeriodStatus): AccommodationPerio
   })[status] as AccommodationPeriodStatus | null;
 
 onMounted(async () => {
-  await Promise.all([loadRegister(), academicSetup.ensureOverview().catch(() => undefined)]);
+  await Promise.all([
+    loadRegister(),
+    academicSetup.ensureOverview({ academicPeriods: {} }).catch(() => undefined),
+  ]);
 });
 
 watch(
@@ -955,12 +960,13 @@ bindWorkflow(
         class="sm:col-span-2"
       />
       <UFormField label="Academic period" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Academic period"
           v-model="applicationPeriodForm.academicPeriodId"
-          :items="academicPeriodItems"
-          value-key="value"
+          resource="academicPeriods"
+          :lookup="false"
+          @selected="academicSetup.remember('academicPeriods', $event)"
           class="w-full"
       /></UFormField>
       <UFormField label="Code" required

@@ -1,7 +1,7 @@
 package zw.ac.uz.emhare.documentsreporting.document.api.controller;
 
 import jakarta.validation.Valid;
-import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -22,6 +22,9 @@ import zw.ac.uz.emhare.documentsreporting.document.api.model.*;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.DocumentDownload;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.DocumentSummary;
 import zw.ac.uz.emhare.documentsreporting.document.api.model.DocumentResponses.RetryDocument;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister.Counts;
+import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.DocumentRegister.Page;
 import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
 
 /**
@@ -32,14 +35,17 @@ import zw.ac.uz.emhare.documentsreporting.integration.CoreIdentityClient;
 @RequestMapping("/api/documents")
 public class OfficialDocumentController {
 
+  private final DocumentRegister register;
   private final OfficialDocumentService documentService;
   private final CoreIdentityClient coreIdentityClient;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public OfficialDocumentController(
+      DocumentRegister register,
       OfficialDocumentService documentService,
       CoreIdentityClient coreIdentityClient,
       EmhareCurrentUserResolver currentUserResolver) {
+    this.register = register;
     this.documentService = documentService;
     this.coreIdentityClient = coreIdentityClient;
     this.currentUserResolver = currentUserResolver;
@@ -47,8 +53,17 @@ public class OfficialDocumentController {
 
   @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")
   @GetMapping
-  public List<DocumentSummary> documents() {
-    return documentService.documents();
+  public Page<DocumentSummary> documents(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return register.official(page, size, parameters);
+  }
+
+  @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")
+  @GetMapping("/counts")
+  public Counts counts() {
+    return register.officialCounts();
   }
 
   @RequiresPermission(value = "DOCUMENTS_OFFICIAL_READ", name = "Documents official read")

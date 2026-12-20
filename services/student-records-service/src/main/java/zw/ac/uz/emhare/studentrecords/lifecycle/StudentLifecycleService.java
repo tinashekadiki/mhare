@@ -3,11 +3,14 @@ package zw.ac.uz.emhare.studentrecords.lifecycle;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatus;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentStatusEvent;
@@ -28,8 +31,10 @@ public class StudentLifecycleService {
   private final StudentStatusEventRepository statusEventRepository;
   private final StudentLifecycleChangeRequestRepository requestRepository;
   private final Clock clock;
+  private final RegisterReader registers;
 
   public StudentLifecycleService(
+      RegisterReader registers,
       StudentProfileRepository studentRepository,
       StudentStatusEventRepository statusEventRepository,
       StudentLifecycleChangeRequestRepository requestRepository,
@@ -38,12 +43,32 @@ public class StudentLifecycleService {
     this.statusEventRepository = statusEventRepository;
     this.requestRepository = requestRepository;
     this.clock = clock;
+    this.registers = registers;
   }
 
   @Transactional(readOnly = true)
-  public Page<StudentProfileSummary> listStudents(Pageable pageable) {
-    return studentRepository
-        .findAllByDeletedAtIsNullOrderByStudentNumberAsc(pageable)
+  public Page<StudentProfileSummary> listStudents(
+      Pageable pageable, Map<String, String> parameters) {
+    return registers
+        .read(
+            StudentProfile.class,
+            "from StudentProfile r where r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "firstName",
+                    List.of(
+                        "r.firstName",
+                        "r.middleNames",
+                        "r.lastName",
+                        "r.studentNumber",
+                        "concat(r.firstName,' ',r.lastName)"),
+                "primaryEmail", List.of("r.primaryEmail", "r.primaryPhone"),
+                "status", List.of("r.status"),
+                "studentType", List.of("r.studentType"),
+                "studentNumber", List.of("r.studentNumber")),
+            "r.studentNumber",
+            parameters,
+            pageable)
         .map(StudentProfileSummary::from);
   }
 

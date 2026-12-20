@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import {
+  useServerRegister,
+  useServerRegisters,
+} from "@emhare/portal-shell/composables/useServerRegister";
 import Swal from "sweetalert2";
 import type { TableColumn } from "@nuxt/ui";
 import type {
@@ -7,8 +11,6 @@ import type {
   ProgrammeSummary,
   ProgrammeTypeSummary,
 } from "@emhare/portal-shell/types/academic";
-
-import { catalogueOwnerOptions } from "@emhare/portal-shell/utils/academic-catalogue-owners";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -18,22 +20,67 @@ const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const { durationLabel, durationPeriodsFromYears, durationYearsFromPeriods } =
   useProgrammeStudyPeriod();
-const academicSetup = useAcademicSetup();
+
 const search = ref("");
 const requestedUnitId = ref("");
-const selectedOwner = computed(() =>
-  academicSetup.overview.value?.academicUnits.find(({ id }) => id === requestedUnitId.value),
+const ownerScope = () => ({ ownerId: requestedUnitId.value || undefined });
+const ownerRegister = useServerRegister("academicUnits", () => ({
+  id: requestedUnitId.value || undefined,
+  eligibleOwner: true,
+  size: 1,
+}));
+const leafUnits = computed(() =>
+  ownerRegister.items.map((row) => ({ label: row.code + " · " + row.name, value: row.id })),
 );
+const selectedOwner = computed(() => (requestedUnitId.value ? ownerRegister.items[0] : undefined));
+const archiveStatus = ref<"current" | "deleted" | "all">("current");
 const activeDataset = ref<"programmes" | "levels" | "types">("programmes");
-const {
-  status: archiveStatus,
-  rows: deletedProgrammes,
-  loading: archiveLoading,
-  error: archiveError,
-} = useDeletedRegisterRecords<ProgrammeSummary>(
-  "/api/academic/programmes/deleted",
-  api.request,
-  api.errorMessage,
+const programmeRegister = useServerRegister(
+  "programmes",
+  () =>
+    activeDataset.value === "programmes" && archiveStatus.value !== "deleted" ? ownerScope() : null,
+  search,
+);
+const archived = useServerRegister(
+  "programmes",
+  () =>
+    activeDataset.value === "programmes" && archiveStatus.value !== "current"
+      ? { ...ownerScope(), deleted: true }
+      : null,
+  search,
+);
+const activeProgrammes = useServerRegister("programmes", () => ({
+  ...ownerScope(),
+  status: "ACTIVE",
+  size: 1,
+}));
+const levelRegister = useServerRegister(
+  "programmeLevels",
+  () => (activeDataset.value === "levels" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "levels" ? search.value : "")),
+);
+const typeRegister = useServerRegister(
+  "programmeTypes",
+  () => (activeDataset.value === "types" ? {} : { size: 1 }),
+  computed(() => (activeDataset.value === "types" ? search.value : "")),
+);
+const activeLevels = useServerRegister("programmeLevels", () => ({ status: "ACTIVE", size: 1 }));
+const activeTypes = useServerRegister("programmeTypes", () => ({ status: "ACTIVE", size: 1 }));
+const leafTypes = useServerRegister("academicUnitTypes", () => ({
+  status: "ACTIVE",
+  leafAllowed: true,
+  size: 1,
+}));
+const academicSetup = useServerRegisters(
+  ownerRegister,
+  programmeRegister,
+  archived,
+  activeProgrammes,
+  levelRegister,
+  typeRegister,
+  activeLevels,
+  activeTypes,
+  leafTypes,
 );
 const archivedProgrammeColumns = [
   { accessorKey: "code", header: "Programme code" },
@@ -80,33 +127,8 @@ const columns: TableColumn<ProgrammeSummary>[] = [
   { id: "actions", header: "Actions" },
 ];
 
-const overview = computed(() => academicSetup.overview.value);
-const programmes = computed(() =>
-  (overview.value?.programmes ?? []).filter(
-    (programme) =>
-      !requestedUnitId.value || programme.owningAcademicUnitId === requestedUnitId.value,
-  ),
-);
-const programmeLevels = computed(() => overview.value?.programmeLevels ?? []);
-const programmeTypes = computed(() => overview.value?.programmeTypes ?? []);
-const activeLeafUnitTypes = computed(() =>
-  (overview.value?.academicUnitTypes ?? []).filter(
-    (type) => type.status === "ACTIVE" && type.leafAllowed,
-  ),
-);
-const leafUnits = computed(() => catalogueOwnerOptions(academicSetup.overview.value));
-const programmeLevelItems = computed(() =>
-  programmeLevels.value
-    .filter((level) => level.status === "ACTIVE")
-    .map((level) => ({ label: level.name, value: level.id })),
-);
-const programmeTypeItems = computed(() =>
-  programmeTypes.value
-    .filter((type) => type.status === "ACTIVE")
-    .map((type) => ({ label: type.name, value: type.id })),
-);
 const missingProgrammePrerequisites = computed(() => {
-  if (!overview.value) return [];
+  if (academicSetup.loading.value || academicSetup.loadError.value) return [];
 
   const prerequisites: Array<{
     key: "academic-unit" | "programme-level" | "programme-type";
@@ -116,7 +138,7 @@ const missingProgrammePrerequisites = computed(() => {
   }> = [];
 
   if (!leafUnits.value.length) {
-    const instruction = activeLeafUnitTypes.value.length
+    const instruction = leafTypes.total
       ? "Create an active academic unit using a hierarchy level that can own academic records, and keep the unit without child units."
       : "Create and activate an academic hierarchy level that can own academic records, then create an active academic unit at that level without child units.";
     prerequisites.push({
@@ -126,7 +148,7 @@ const missingProgrammePrerequisites = computed(() => {
       target: "/operations/academic-structure",
     });
   }
-  if (!programmeLevelItems.value.length) {
+  if (!activeLevels.total) {
     prerequisites.push({
       key: "programme-level",
       instruction:
@@ -135,7 +157,7 @@ const missingProgrammePrerequisites = computed(() => {
       target: "levels",
     });
   }
-  if (!programmeTypeItems.value.length) {
+  if (!activeTypes.total) {
     prerequisites.push({
       key: "programme-type",
       instruction: "Create and activate at least one programme type from the Programme types tab.",
@@ -149,46 +171,24 @@ const missingProgrammePrerequisites = computed(() => {
 const programmeCreationGuidance = computed(() =>
   missingProgrammePrerequisites.value.map((prerequisite) => prerequisite.instruction).join(" "),
 );
-const filteredProgrammes = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return programmes.value.filter(
-    (programme) =>
-      !query ||
-      `${programme.code} ${programme.name} ${programme.owningAcademicUnitName}`
-        .toLowerCase()
-        .includes(query),
-  );
-});
-const filteredProgrammeLevels = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return programmeLevels.value.filter(
-    (level) => !query || `${level.code} ${level.name}`.toLowerCase().includes(query),
-  );
-});
-const filteredProgrammeTypes = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return programmeTypes.value.filter(
-    (type) => !query || `${type.code} ${type.name}`.toLowerCase().includes(query),
-  );
-});
 const datasetTabs = computed(() => [
   {
     label: "Programmes",
     value: "programmes",
     icon: "i-lucide-graduation-cap",
-    badge: programmes.value.length,
+    badge: programmeRegister.total,
   },
   {
     label: "Programme levels",
     value: "levels",
     icon: "i-lucide-layers",
-    badge: programmeLevels.value.length,
+    badge: levelRegister.total,
   },
   {
     label: "Programme types",
     value: "types",
     icon: "i-lucide-tags",
-    badge: programmeTypes.value.length,
+    badge: typeRegister.total,
   },
 ]);
 
@@ -200,11 +200,11 @@ onMounted(async () => {
     }
     const tab = query.get("tab");
     if (tab === "types" || tab === "levels") activeDataset.value = tab;
-    if (query.get("refresh") === "1") await academicSetup.loadOverview();
-    else await academicSetup.ensureOverview();
     requestedUnitId.value = query.get("unitId") ?? "";
-    const editId = query.get("edit");
-    const existing = programmes.value.find((programme) => programme.id === editId);
+    await academicSetup.refresh();
+    await levelRegister.prepareAction(query, "programme-levels");
+    await typeRegister.prepareAction(query, "programme-types");
+    const existing = await programmeRegister.find(query.get("edit"), ownerScope());
     if (existing) editProgramme(existing);
     else if (query.get("action") === "create") await startProgrammeCreation();
   } catch {
@@ -218,8 +218,8 @@ function initialiseProgrammeForm() {
     id: null,
     status: "DRAFT",
     owningAcademicUnitId: requestedUnitId.value || (leafUnits.value[0]?.value ?? ""),
-    programmeTypeId: programmeTypeItems.value[0]?.value ?? "",
-    programmeLevelId: programmeLevelItems.value[0]?.value ?? "",
+    programmeTypeId: activeTypes.items[0]?.id ?? "",
+    programmeLevelId: activeLevels.items[0]?.id ?? "",
     code: "",
     name: "",
     awardName: "",
@@ -243,7 +243,7 @@ async function startProgrammeCreation() {
     );
     return;
   }
-  if (!overview.value) {
+  if (academicSetup.loading.value || academicSetup.loadError.value) {
     await Swal.fire({
       title: "Programme setup is still loading",
       text: "Wait for the programme catalogue to finish loading, then select New programme again.",
@@ -306,7 +306,7 @@ function openReferenceModal(kind: "level" | "type") {
     id: null,
     code: "",
     name: "",
-    sortOrder: programmeLevels.value.length + 1,
+    sortOrder: levelRegister.total + 1,
     expectedVersion: 0,
   });
   referenceModalOpen.value = true;
@@ -354,7 +354,7 @@ async function saveReference() {
             }
           : { code: referenceForm.code, name: referenceForm.name },
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     search.value = createdReferenceCode;
     referenceModalOpen.value = false;
     toast.add({
@@ -399,7 +399,7 @@ async function saveProgramme() {
         body,
       },
     );
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     search.value = savedProgrammeCode;
     programmeModalOpen.value = false;
     toast.add(
@@ -436,7 +436,7 @@ async function activateProgramme(programme: ProgrammeSummary) {
       method: "POST",
       body: { expectedVersion: programme.version },
     });
-    await academicSetup.loadOverview();
+    await academicSetup.refresh();
     toast.add({ title: "Programme activated", color: "success", icon: "i-lucide-badge-check" });
   } catch (error) {
     await showError("Programme could not be activated", api.errorMessage(error));
@@ -455,7 +455,7 @@ function statusTone(status: string) {
 const { bind: bindCompactAction } = useCompactRegisterAction();
 bindCompactAction(
   "programme-levels",
-  () => programmeLevels.value,
+  () => levelRegister.actionItems,
   { edit: (row) => editReference("level", row) },
   () => {
     activeDataset.value = "levels";
@@ -463,7 +463,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "programme-types",
-  () => programmeTypes.value,
+  () => typeRegister.actionItems,
   { edit: (row) => editReference("type", row) },
   () => {
     activeDataset.value = "types";
@@ -489,7 +489,7 @@ bindCompactAction(
             color="neutral"
             variant="outline"
             :loading="academicSetup.loading.value"
-            @click="academicSetup.loadOverview"
+            @click="academicSetup.refresh"
           />
           <UButton
             v-if="
@@ -566,7 +566,7 @@ bindCompactAction(
             v-model="archiveStatus"
           />
           <span v-if="activeDataset === 'programmes'" class="text-sm text-muted">
-            {{ programmes.filter((programme) => programme.status === "ACTIVE").length }} active
+            {{ activeProgrammes.total }} active
           </span>
           <UPopover>
             <UButton
@@ -597,7 +597,8 @@ bindCompactAction(
           :ui="{ body: 'p-0' }"
         >
           <EmharePaginatedTable
-            :data="filteredProgrammes"
+            v-bind="programmeRegister.table"
+            :data="programmeRegister.items"
             :query-fields="{
               minimumDurationPeriods: (row) =>
                 durationLabel(row.minimumDurationPeriods, row.maximumDurationPeriods),
@@ -675,19 +676,21 @@ bindCompactAction(
           v-if="activeDataset === 'programmes' && archiveStatus !== 'current'"
           title="Deleted programmes"
           kind="programmes"
-          :rows="deletedProgrammes"
+          :table="archived.table"
+          :rows="archived.items"
           :columns="archivedProgrammeColumns"
-          :loading="archiveLoading"
-          :error="archiveError"
+          :loading="archived.loading"
+          :error="archived.error"
         />
         <EmhareRegisterPanel
           v-if="activeDataset === 'levels'"
           title="Programme levels"
           description="Govern the ordered qualification levels used by programme records."
-          :record-count="programmeLevels.length"
+          :record-count="levelRegister.total"
         >
           <EmharePaginatedTable
-            :data="filteredProgrammeLevels"
+            v-bind="levelRegister.table"
+            :data="levelRegister.items"
             :columns="[
               { accessorKey: 'sortOrder', header: 'Order' },
               { accessorKey: 'code', header: 'Code' },
@@ -726,10 +729,11 @@ bindCompactAction(
           v-else-if="activeDataset === 'types'"
           title="Programme types"
           description="Govern programme classifications used throughout academic setup and admissions."
-          :record-count="programmeTypes.length"
+          :record-count="typeRegister.total"
         >
           <EmharePaginatedTable
-            :data="filteredProgrammeTypes"
+            v-bind="typeRegister.table"
+            :data="typeRegister.items"
             :columns="[
               { accessorKey: 'code', header: 'Code' },
               { accessorKey: 'name', header: 'Name' },
@@ -826,31 +830,31 @@ bindCompactAction(
           class="sm:col-span-2"
         />
         <UFormField label="Owning academic unit" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Owning academic unit"
             v-model="programmeForm.owningAcademicUnitId"
-            :items="leafUnits"
-            value-key="value"
+            resource="academicUnits"
+            :params="{ eligibleOwner: true }"
             class="w-full"
             :disabled="Boolean(!programmeForm.id && requestedUnitId)"
         /></UFormField>
         <UFormField label="Programme type" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Programme type"
             v-model="programmeForm.programmeTypeId"
-            :items="programmeTypeItems"
-            value-key="value"
+            resource="programmeTypes"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
         /></UFormField>
         <UFormField label="Programme level" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Programme level"
             v-model="programmeForm.programmeLevelId"
-            :items="programmeLevelItems"
-            value-key="value"
+            resource="programmeLevels"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
         /></UFormField>
         <UFormField
