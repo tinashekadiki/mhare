@@ -1,0 +1,12 @@
+apps/admin-portal/**
+apps/applicant-portal/**
+apps/student-portal/**
+apps/ui-workbench/package.json
+packages/portal-shell/**
+package.json
+package-lock.json
+.dockerignore
+infrastructure/coolify/edge.Dockerfile
+infrastructure/coolify/nginx.conf
+infrastructure/coolify/publish-portals.sh
+docker-compose.coolify.portals.yml

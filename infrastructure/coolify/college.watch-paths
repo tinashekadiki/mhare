@@ -1,0 +1,9 @@
+pom.xml
+libraries/*/pom.xml
+libraries/*/src/main/**
+services/*/pom.xml
+services/*/src/main/**
+.dockerignore
+infrastructure/coolify/backend.Dockerfile
+infrastructure/coolify/start-college-service.sh
+docker-compose.coolify.college.yml

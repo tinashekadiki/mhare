@@ -1,0 +1,60 @@
+#!/bin/sh
+# Author: Tinashe K
+# Last step of the Events build, before Coolify removes the current edge.
+set -eu
+
+project=${1:?Pass the Events portals Compose project name}
+network=${2:-emhare-test-runtime}
+port=${3:-18086}
+standby="$project-standby"
+owner_label=zw.ac.uz.emhare.portal-standby
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+
+active=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+    --filter "label=com.docker.compose.service=edge" --filter health=healthy)
+[ -n "$active" ] && [ "$(echo "$active" | wc -l)" -eq 1 ] ||
+    fail "Expected one healthy Events edge. Keep the existing standby for recovery."
+
+# Compose may already have retagged edge:latest. Use the immutable running image.
+image=$(docker inspect --format '{{.Image}}' "$active")
+release=$(docker exec "$active" cat /usr/share/nginx/html/mhare/release.json)
+[ -n "$release" ] || fail "Missing portal release manifest."
+
+verify_standby() {
+    docker exec "$standby" sh -ec '
+        getent hosts emhare-college-gateway >/dev/null
+        getent hosts emhare-shared-link >/dev/null
+        for path in healthz index.html staff/index.html applicant/index.html; do
+            wget -T 3 -qO /dev/null "http://127.0.0.1/mhare/$path"
+        done
+    ' && [ "$(docker exec "$standby" wget -T 3 -qO - http://127.0.0.1/mhare/release.json)" = "$release" ]
+}
+
+if docker container inspect "$standby" >/dev/null 2>&1; then
+    owner=$(docker inspect --format "{{index .Config.Labels \"$owner_label\"}}" "$standby")
+    [ "$owner" = "$project" ] || fail "Refusing to replace an unrelated container."
+    if [ "$(docker inspect --format '{{.Image}}' "$standby")" = "$image" ] &&
+        [ "$(docker port "$standby" 80/tcp)" = "127.0.0.1:$port" ] && verify_standby; then
+        exit 0
+    fi
+    docker stop "$standby"
+    docker rm "$standby"
+fi
+
+docker run -d --name "$standby" --label "$owner_label=$project" \
+    --restart unless-stopped --network "$network" --publish "127.0.0.1:$port:80" \
+    --env EMHARE_GATEWAY_AUTHORITY=emhare-college-gateway:8080 \
+    --env EMHARE_S3_AUTHORITY=emhare-shared-link:9000 "$image"
+
+for attempt in 1 2 3 4 5; do
+    if verify_standby; then
+        echo "Verified Events portal standby on 127.0.0.1:$port"
+        exit 0
+    fi
+    sleep 1
+done
+fail "Standby unavailable. Aborting before the active portal is removed."

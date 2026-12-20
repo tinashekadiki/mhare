@@ -1,4 +1,5 @@
 """eMhare Coolify deployment contract. Author: Tinashe K."""
+import fnmatch
 import json
 import os
 import re
@@ -25,6 +26,31 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_deploy_test_webhook_routes_only_build_inputs_to_their_owners(self):
+        rules = {name: (ROOT / f"infrastructure/coolify/{name}.watch-paths").read_text().splitlines()
+                 for name in ("college", "portals")}
+
+        def owners(path):
+            return {name for name, patterns in rules.items()
+                    if any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)}
+
+        for path in ("apps/admin-portal/pages/index.vue", "apps/student-portal/package.json",
+                     "apps/applicant-portal/app.vue", "apps/ui-workbench/package.json",
+                     "packages/portal-shell/components/DataTable.vue", "package.json", "package-lock.json",
+                     "infrastructure/coolify/nginx.conf", "infrastructure/coolify/edge.Dockerfile",
+                     "infrastructure/coolify/publish-portals.sh", "docker-compose.coolify.portals.yml"):
+            self.assertEqual({"portals"}, owners(path), path)
+        for path in ("pom.xml", "libraries/common/pom.xml", "libraries/common/src/main/java/Shared.java",
+                     "services/admissions-service/pom.xml", "infrastructure/coolify/backend.Dockerfile",
+                     "infrastructure/coolify/start-college-service.sh", "docker-compose.coolify.college.yml"):
+            self.assertEqual({"college"}, owners(path), path)
+        for service in render("college")["services"]:
+            self.assertEqual({"college"}, owners(f"services/{service}/src/main/java/Service.java"))
+        self.assertEqual({"college", "portals"}, owners(".dockerignore"))
+        for path in ("README.md", "tests/unit/table.spec.ts", "services/core/src/test/java/Test.java",
+                     "docker-compose.coolify.college-foundation.yml", "infrastructure/coolify/college.watch-paths"):
+            self.assertEqual(set(), owners(path), path)
+
     def test_admissions_background_clients_have_credentials_in_every_runtime(self):
         expected = {"academic-setup-background", "confidential-reference-storage", "registry-ownership"}
         local_start = (ROOT / "infrastructure/dev/manage-local-process.sh").read_text()

@@ -227,17 +227,61 @@ Then verify the browser flow:
 
 ### Independent resources for normal releases
 
-GitHub sends signed push events for this repository to the College controller at
-`https://cool.dots.co.zw/webhooks/source/github/events/manual`. The two release
-resources follow `deploy-test` and match their own build inputs. A delivery for
-portal changes queues the edge at the pushed commit. A delivery for Java changes
-queues the backend. The retained infrastructure resource has Auto Deploy disabled.
+GitHub sends signed pushes to `https://cool.dots.co.zw/webhooks/source/github/events/manual`.
+Both active TEST resources track `deploy-test` from the repository root. Set each
+Coolify application's `watch_paths` to the **contents** of its file, one glob per
+line. Coolify does not read the files automatically. For public Git sources the
+dashboard may hide this field. Use the application PATCH API with only
+`watch_paths`, then GET the same resource and compare the saved lines.
 
-College also collects CPU and memory readings from the Events Sentinel agent.
-Its push endpoint is `https://cool.dots.co.zw`. Host NGINX owns ports 80 and 443
-on Events, so Coolify's managed proxy type there is `None`.
+| TEST application | Raw Compose file | Watch paths |
+| --- | --- | --- |
+| eMhare TEST backend on College | `docker-compose.coolify.college.yml` | [College inputs](infrastructure/coolify/college.watch-paths) |
+| eMhare TEST portals on Events | `docker-compose.coolify.portals.yml` | [Events inputs](infrastructure/coolify/portals.watch-paths) |
 
-On the Events test server, release portal changes through `emhare-edge` and Java changes through `emhare-backend`. Host NGINX routes `/mhare/` to the edge on loopback port 18083. Both applications use the `emhare-test-runtime` bridge. The backend builds one service at a time on this single-CPU host. A portal-only release can proceed while all backend services stay up.
+A portal-only push must leave all twelve College services running. A backend-only
+push leaves Events running. Both builds use `.dockerignore`. Documentation and
+top-level tests alone trigger neither. Keep foundation and retained infrastructure
+on manual deployment. Verify the GitHub delivery response for each application.
+The unmatched resource reports “Changed files do not match watch paths”.
+Manual redeploys and pushes without a commit list bypass this protection.
+
+### Events portal standby
+
+Host NGINX owns ports 80 and 443. The primary portal uses `127.0.0.1:18085`.
+On a healthy Events installation, confirm port 18086 is free before initial setup. Run
+`sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID` on Events with
+the portals Compose project UUID. Verify the release manifests on 18085 and 18086 match and check the public
+API through both ports. Back up the host configuration. In the existing
+`emhare_release_edge` upstream use these entries, keeping the existing routing,
+headers and other sites intact.
+
+```nginx
+zone emhare_test 64k;
+server 127.0.0.1:18085 max_fails=1 fail_timeout=2s;
+server 127.0.0.1:18086 backup;
+```
+
+Use `proxy_connect_timeout 1s` in the eMhare location. Preserve the default
+retry policy for connection errors and timeouts. Never enable retries of
+non-idempotent requests. Validate with `nginx -t` before a graceful reload.
+Check public traffic again. Restore the previous configuration and reload if checks fail.
+
+Once the standby is verified, use this Events **Custom Build Command** so the
+running image can serve requests while Coolify replaces the primary. Keep the
+existing Compose start command. The standby uses the current image ID and the
+existing private gateway and storage relays. A failed check aborts the build
+before replacement. For first installation or disaster recovery with no healthy
+primary, use the normal Compose build to bring the primary up first.
+
+```sh
+docker compose --project-name RESOURCE_UUID build && sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID
+```
+
+Rehearse failure and recovery locally with `infrastructure/coolify/test-portal-failover.sh`.
+This checks all three portals with disposable Docker fixtures. It does not stop TEST.
+
+### Historical Events-only deployment
 
 The December 2026 cutover kept the running PostgreSQL 18, ClamAV, Docling and Eureka containers under `emhare-retained-infrastructure` with Auto Deploy off. Their original volumes remain attached. The local RabbitMQ, RustFS and Valkey containers are stopped and their volumes are retained. College now serves eMhare messaging and object storage over the restricted private connection.
 
@@ -250,7 +294,7 @@ For a **new installation**, register four separate Coolify Git applications usin
 | `/docker-compose.coolify.backend.yml` | Gateway and twelve business services | Backend source, shared Java libraries, parent POM, backend Dockerfile or this manifest. |
 | `/docker-compose.coolify.edge.yml` | Edge and the three static portals | Portal source, portal packages, npm manifests, edge Dockerfile, NGINX template or this manifest. |
 
-For automatic application releases, enter one **Watch Path per line**. Backend paths are `services/**`, `libraries/**`, `pom.xml`, `.dockerignore`, `infrastructure/coolify/backend.Dockerfile` and `docker-compose.coolify.backend.yml`. Exclude `!services/discovery-server/**` and `!**/src/test/**` after the includes. Edge paths are `apps/admin-portal/**`, `apps/applicant-portal/**`, `apps/student-portal/**`, `apps/ui-workbench/package.json`, `packages/portal-shell/**`, `package*.json`, `.dockerignore`, `infrastructure/coolify/edge.Dockerfile`, `infrastructure/coolify/nginx.conf` and `docker-compose.coolify.edge.yml`. Include `infrastructure/coolify/compose-build.env` for each resource that uses it. Keep infrastructure webhooks and preview deployments disabled. Configure each resource's Custom Build Command using its own UUID as shown below. The build-only env file supplies interpolation values. Enter the real secrets as runtime-only Coolify variables and keep the default start command.
+Use the College and Events filters above for current TEST releases.
 
 **Service connections.** Use UniAdmin's persistent Keycloak at the existing realm issuer. Point `EMHARE_RABBITMQ_HOST` and `EMHARE_RABBITMQ_PORT` at the Coolify host's encrypted private link. Use `EMHARE_RABBITMQ_USER`, `RABBITMQ_PASSWORD` and `EMHARE_RABBITMQ_VHOST` (default `emhare`) for a user restricted to that vhost. Set the same `EMHARE_S3_AUTHORITY` (private DNS name or IPv4 address and port, e.g. `storage.internal:9000`, without a scheme or path) on backend and edge. Both use HTTP inside the encrypted link so the proxy preserves the exact signed host and object key. Set `EMHARE_S3_ACCESS_KEY` and `EMHARE_S3_SECRET_KEY` on the backend for the `emhare-official-documents` and `emhare-communications` buckets. Retain the existing application credentials, issuer, Eureka password, DB password and SMTP settings where referenced. The platform currently has no Redis client to reconnect, so the split runs without an eMhare Valkey container.
 
@@ -266,7 +310,7 @@ For rollback, quiesce both ends and stop the split resources before starting the
 ### Releasing the academic catalogue importer
 
 1. Use the previously deployed TEST revision for `QUALITY_BASE_REF` and run `npm run quality` against the isolated acceptance stack. The catalogue browser test signs in as synthetic staff, previews an invalid and a valid CSV, confirms the import and looks up the saved code. The Academic Setup database tests exercise all eight published Excel templates, permissions and transaction rollback.
-2. Push the verified commit to `deploy-test`. In Coolify, check both the Events portals deployment and the College business services deployment for that revision. The importer uses the existing Academic Setup schema and requires no separate database change.
+2. Push the verified commit to `deploy-test`. Check the webhook results for both applications. Check each matching deployment for that revision in Coolify. The importer uses the existing Academic Setup schema and requires no separate database change.
 3. Match the Events portal SHA at [the shared TEST release manifest](https://events.uz.ac.zw/mhare/release.json) to the push. Open the [staff guide](https://events.uz.ac.zw/mhare/staff/college-setup-guide/guide.html), check its illustrations and download a workbook. These checks verify portal assets.
 4. Sign in with a staff role that can create the chosen dataset and open the appropriate register under **Academic Setup** and use its import action. Preview an unused synthetic code and confirm the page says no records were saved. Check the catalogue independently. Exercising **Import records** creates audited data, so use the isolated acceptance stack for repeatable commit and rollback checks.
 
