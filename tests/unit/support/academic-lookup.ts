@@ -27,31 +27,36 @@ vi.mock("../../../packages/portal-shell/components/forms/EmhareRemoteSelect.vue"
       onMounted(async () => {
         const query = new URLSearchParams(props.params);
         try {
-          options.value = (
-            await api.request(
-              (props.resource === "templates"
-                ? "/api/notifications"
-                : props.resource === "approvedExamSessions"
-                  ? "/api/timetabling"
-                  : props.resource === "applicationTypes"
-                    ? "/api/admissions"
-                    : props.resource === "users"
-                      ? "/api/core"
-                      : props.resource === "studentEnrolments"
-                        ? "/api/student-records/conversions"
-                        : [
-                              "transferEnrolments",
-                              "confirmedRegistrations",
-                              "serviceRegistrations",
-                            ].includes(props.resource)
-                          ? "/api/student-records"
-                          : "/api/academic") +
-                "/lookups/" +
-                props.resource +
-                "?" +
-                query,
-            )
-          ).items;
+          options.value =
+            (
+              await api.request(
+                props.resource.startsWith("/api/")
+                  ? props.resource + "?" + query
+                  : (props.resource === "templates"
+                      ? "/api/notifications"
+                      : props.resource === "approvedExamSessions"
+                        ? "/api/timetabling"
+                        : props.resource === "applicationTypes"
+                          ? "/api/admissions"
+                          : "users roles permissions roleGrants userAssignments workflowTasks myWorkflowTasks governedRoles authorisationCapabilities authorisationApprovals keycloakSync lookupSets lookupValues countries"
+                                .split(" ")
+                                .includes(props.resource)
+                            ? "/api/core"
+                            : props.resource === "studentEnrolments"
+                              ? "/api/student-records/conversions"
+                              : [
+                                    "transferEnrolments",
+                                    "confirmedRegistrations",
+                                    "serviceRegistrations",
+                                  ].includes(props.resource)
+                                ? "/api/student-records"
+                                : "/api/academic") +
+                      "/lookups/" +
+                      props.resource +
+                      "?" +
+                      query,
+              )
+            ).items ?? [];
         } catch {
           options.value = [];
         }

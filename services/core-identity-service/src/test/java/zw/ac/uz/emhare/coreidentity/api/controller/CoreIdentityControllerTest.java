@@ -106,23 +106,6 @@ class CoreIdentityControllerTest {
   }
 
   @Test
-  void referenceRegistersUseTheDeletedQueriesOnlyWhenRequested() {
-    UUID lookupSetId = UUID.randomUUID();
-    controller.listCountries(false);
-    controller.listCountries(true);
-    controller.listLookupSets(false);
-    controller.listLookupSets(true);
-    controller.listLookupValues(lookupSetId, false);
-    controller.listLookupValues(lookupSetId, true);
-    verify(coreIdentityService).listCountries();
-    verify(coreIdentityService).listDeletedCountries();
-    verify(coreIdentityService).listLookupSets();
-    verify(coreIdentityService).listDeletedLookupSets();
-    verify(coreIdentityService).listLookupValues(lookupSetId);
-    verify(coreIdentityService).listDeletedLookupValues(lookupSetId);
-  }
-
-  @Test
   void readsCountryRegisterDetailsWithExplicitVisibility() {
     EntityManager manager = mock(EntityManager.class);
     UUID countryId = UUID.randomUUID();
@@ -214,10 +197,10 @@ class CoreIdentityControllerTest {
     when(coreIdentityService.userSummary(recordId)).thenReturn(user);
     when(coreIdentityService.updateUser(any(), any())).thenReturn(user);
     when(coreIdentityService.createRole(any())).thenReturn(role);
-    when(coreIdentityService.listRoles()).thenReturn(List.of(role));
+    when(coreIdentityService.roleSummary(recordId)).thenReturn(role);
     when(coreIdentityService.updateRole(any(), any())).thenReturn(role);
     when(coreIdentityService.createPermission(any())).thenReturn(permission);
-    when(coreIdentityService.listPermissions()).thenReturn(List.of(permission));
+    when(coreIdentityService.permissionSummary(recordId)).thenReturn(permission);
     when(coreIdentityService.updatePermission(any(), any())).thenReturn(permission);
     when(coreIdentityService.grantPermissionToRole(any(), any())).thenReturn(grant);
     when(coreIdentityService.assignRole(any())).thenReturn(assignment);

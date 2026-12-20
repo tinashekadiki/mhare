@@ -25,6 +25,19 @@ import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 @Service
 @Transactional(readOnly = true)
 public class AcademicRegisterService {
+  // Rank the complete hierarchy first. The outer query can then match a descendant even
+  // when its parent was filtered out or is on the previous page.
+  private static final String UNIT_TREE =
+      """
+      with Branch as (
+        select root.id as unitId, lower(root.name) as unitName
+        from AcademicUnit root where root.parent is null
+        union all
+        select child.id as unitId, lower(child.name) as unitName
+        from AcademicUnit child join Branch b on child.parent.id = b.unitId
+      ) search depth first by unitName, unitId set traversal
+      """;
+
   private final EntityManager entityManager;
 
   private final Clock clock;
@@ -112,10 +125,22 @@ public class AcademicRegisterService {
             .getSingleResult();
     List<String> columns = register.columns(lookup);
     String selection = columns.stream().map(register::column).collect(Collectors.joining(", "));
-    var rows =
-        query.rows(
-            entityManager.createQuery(
-                "select " + selection + query.from() + query.orderBy(), Object[].class));
+    boolean tree =
+        register.entity().equals("AcademicUnit")
+            && !lookup
+            && !query.deleted()
+            && !params.containsKey("sort")
+            && !params.containsKey("parentId")
+            && !params.containsKey("id");
+    String statement =
+        tree
+            ? UNIT_TREE
+                + "select "
+                + selection
+                + query.from(" left join Branch branch on branch.unitId = e.id")
+                + " order by branch.traversal, e.id"
+            : "select " + selection + query.from() + query.orderBy();
+    var rows = query.rows(entityManager.createQuery(statement, Object[].class));
     var items =
         rows.stream()
             .map(

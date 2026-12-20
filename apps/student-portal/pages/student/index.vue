@@ -33,7 +33,51 @@ const activeSection = ref("OVERVIEW");
 const loading = ref(true);
 const loadError = ref("");
 const workspace = ref<StudentWorkspaceSummary | null>(null);
+type RegistrationPeriod = Pick<
+  RegistrationSummary,
+  "programmeEnrolmentId" | "academicPeriodId" | "programmePeriodNumber" | "status"
+>;
+type RegistrationPage = {
+  items: RegistrationSummary[];
+  totalElements: number;
+  counts: Record<string, number>;
+  context: {
+    periods: RegistrationPeriod[];
+    latestConfirmed: RegistrationSummary | null;
+    confirmedCredits: number;
+  } | null;
+};
 const registrations = ref<RegistrationSummary[]>([]);
+const registrationTotal = ref(0);
+const previousPeriods = ref<RegistrationPeriod[]>([]);
+const previousConfirmed = ref<RegistrationSummary | null>(null);
+const previousCredits = ref(0);
+const previousCount = ref(0);
+const registeredPeriods = computed(() => [...registrations.value, ...previousPeriods.value]);
+const confirmedOnPage = computed(() =>
+  registrations.value.filter((item) => item.status === "CONFIRMED"),
+);
+const visibleCredits = computed(() =>
+  confirmedOnPage.value.reduce((total, item) => total + Number(item.totalCredits), 0),
+);
+
+function registrationPage(page: number, size: number, query: Record<string, string>) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), ...query });
+  return api.request<RegistrationPage>(`/api/student-records/registrations/mine?${params}`);
+}
+
+async function loadRegistrations() {
+  const result = await registrationPage(0, 25, { includeContext: "true" });
+  registrations.value = result.items;
+  registrationTotal.value = result.totalElements;
+  const firstPagePeriods = new Set(result.items.map((row) => row.academicPeriodId));
+  previousPeriods.value = result.context!.periods.filter(
+    (row) => !firstPagePeriods.has(row.academicPeriodId),
+  );
+  previousConfirmed.value = result.context!.latestConfirmed;
+  previousCredits.value = Number(result.context!.confirmedCredits) - visibleCredits.value;
+  previousCount.value = (result.counts.CONFIRMED ?? 0) - confirmedOnPage.value.length;
+}
 const identityCards = ref<StudentIdentityCardSummary[]>([]);
 const portraitDocuments = ref<UploadedDocumentSummary[]>([]);
 const registrationDrawerOpen = ref(false);
@@ -108,16 +152,14 @@ const moduleColumns: TableColumn<RegisteredModuleSummary>[] = [
   { accessorKey: "minimumMarkRequired", header: "Pass mark" },
 ];
 
-const activeEnrolments = computed(
-  () =>
-    workspace.value?.programmeEnrolments.filter((enrolment) => enrolment.status === "ACTIVE") ?? [],
-);
-const selectedEnrolment = computed(
-  () =>
-    activeEnrolments.value.find(
-      (enrolment) => enrolment.id === registrationForm.programmeEnrolmentId,
-    ) ?? null,
-);
+const activeEnrolmentCount = computed(() => workspace.value?.activeProgrammeEnrolmentCount ?? 0);
+const selectedEnrolment = ref<StudentProgrammeEnrolmentSummary | null>(null);
+function enrolmentPage(page: number, size: number, query: Record<string, string>) {
+  const params = new URLSearchParams({ page: String(page), size: String(size), ...query });
+  return api.request<{ items: StudentProgrammeEnrolmentSummary[]; totalElements: number }>(
+    `/api/student-records/me/registers/programmeEnrolments?${params}`,
+  );
+}
 const academicSetup = useAcademicSetup();
 const academicOverview = academicSetup.overview;
 const selectedProgramme = computed(
@@ -129,13 +171,9 @@ const selectedProgramme = computed(
 const yearOfStudyOptions = computed(() =>
   yearOfStudyItems(selectedProgramme.value?.maximumDurationPeriods ?? 2),
 );
-const programmeEnrolmentItems = computed(() =>
-  activeEnrolments.value.map((enrolment) => ({
-    label: `${enrolment.programmeCode} · ${enrolment.programmeName}`,
-    value: enrolment.id,
-    description: `Commenced ${formatDate(enrolment.commencementDate)}`,
-  })),
-);
+function enrolmentLabel(enrolment: StudentProgrammeEnrolmentSummary) {
+  return `${enrolment.programmeCode} · ${enrolment.programmeName} · ${formatDate(enrolment.commencementDate)}`;
+}
 const openAcademicPeriods = computed(() =>
   (academicOverview.value?.academicPeriods ?? [])
     .filter((period) => period.status === "OPEN")
@@ -146,7 +184,7 @@ const availableAcademicPeriods = computed(() => {
 });
 function availableAcademicPeriodsFor(programmeEnrolmentId?: string) {
   const registeredPeriodIds = new Set(
-    registrations.value
+    registeredPeriods.value
       .filter(
         (registration) =>
           registration.programmeEnrolmentId === programmeEnrolmentId &&
@@ -157,7 +195,7 @@ function availableAcademicPeriodsFor(programmeEnrolmentId?: string) {
   return openAcademicPeriods.value.filter((period) => !registeredPeriodIds.has(period.id));
 }
 const excludedPeriods = computed(() =>
-  registrations.value
+  registeredPeriods.value
     .filter(
       (row) =>
         row.programmeEnrolmentId === registrationForm.programmeEnrolmentId &&
@@ -205,7 +243,7 @@ const registrationFormReady = computed(() =>
 );
 const registrationStartGuidance = computed(() => {
   const instructions: string[] = [];
-  if (!activeEnrolments.value.length)
+  if (!activeEnrolmentCount.value)
     instructions.push("Registry must activate your programme enrolment before you can register.");
   if (!availableAcademicPeriods.value.length)
     instructions.push(
@@ -231,14 +269,10 @@ const registrationFormGuidance = computed(() => {
   return instructions;
 });
 const latestConfirmedRegistration = computed(
-  () => registrations.value.find((registration) => registration.status === "CONFIRMED") ?? null,
+  () => confirmedOnPage.value[0] ?? previousConfirmed.value,
 );
 const currentModules = computed(() => latestConfirmedRegistration.value?.modules ?? []);
-const totalConfirmedCredits = computed(() =>
-  registrations.value
-    .filter((registration) => registration.status === "CONFIRMED")
-    .reduce((total, registration) => total + Number(registration.totalCredits), 0),
-);
+const totalConfirmedCredits = computed(() => visibleCredits.value + previousCredits.value);
 const currentIdentityCard = computed(() =>
   identityCards.value.find((card) => ["REQUESTED", "GENERATING", "ISSUED"].includes(card.status)),
 );
@@ -276,30 +310,33 @@ async function loadWorkspace() {
   loadError.value = "";
   try {
     await auth.syncCoreUser();
-    const [studentWorkspace, ownedRegistrations] = await Promise.all([
+    const [studentWorkspace] = await Promise.all([
       api.request<StudentWorkspaceSummary>("/api/student-records/me"),
-      api.request<RegistrationSummary[]>("/api/student-records/registrations/mine"),
+      loadRegistrations(),
     ]);
     workspace.value = studentWorkspace;
-    registrations.value = ownedRegistrations;
     await academicSetup.ensureOverview({
-      programmes: activeEnrolments.value.map((row) => row.programmeId),
+      programmes: studentWorkspace.defaultProgrammeEnrolment
+        ? [studentWorkspace.defaultProgrammeEnrolment.programmeId]
+        : [],
       academicPeriods: {
         status: "OPEN",
         sort: "startDate",
-        size: Math.min(100, ownedRegistrations.length + 1),
+        size: Math.min(100, registeredPeriods.value.length + 1),
       },
     });
     const [cards, portraits] = await Promise.all([
       api.request<StudentIdentityCardSummary[]>("/api/student-records/identity-cards/mine"),
-      api.request<UploadedDocumentSummary[]>(
-        `/api/documents/uploads?ownerType=STUDENT&ownerId=${encodeURIComponent(studentWorkspace.id)}`,
+      Promise.all(
+        ["PENDING", "VERIFIED", "REJECTED"].map((status) =>
+          api.request<{ items: UploadedDocumentSummary[] }>(
+            `/api/documents/uploads?ownerType=STUDENT&ownerId=${encodeURIComponent(studentWorkspace.id)}&documentTypeCode=STUDENT_PHOTO&status=${status}&page=0&size=1`,
+          ),
+        ),
       ),
     ]);
     identityCards.value = cards;
-    portraitDocuments.value = portraits.filter(
-      (document) => document.documentTypeCode === "STUDENT_PHOTO",
-    );
+    portraitDocuments.value = portraits.flatMap((page) => page.items);
   } catch (error) {
     loadError.value = api.errorMessage(error, "The student workspace could not be loaded.");
   } finally {
@@ -508,7 +545,11 @@ async function saveProfile() {
 }
 
 function openRegistrationDrawer() {
-  const firstEnrolment = activeEnrolments.value[0];
+  void selectEnrolment(workspace.value?.defaultProgrammeEnrolment);
+  registrationDrawerOpen.value = true;
+}
+async function selectEnrolment(firstEnrolment?: StudentProgrammeEnrolmentSummary | null) {
+  selectedEnrolment.value = firstEnrolment ?? null;
   const firstPeriod = currentOrNextOpenPeriod(availableAcademicPeriodsFor(firstEnrolment?.id));
   const nextPeriodNumber = nextProgrammePeriodNumber(firstEnrolment?.id);
   const nextStudyStage = fromInternalPeriod(nextPeriodNumber);
@@ -522,11 +563,17 @@ function openRegistrationDrawer() {
   registrationCatalogue.value = null;
   registrationAccess.value = null;
   registrationFormError.value = "";
-  registrationDrawerOpen.value = true;
+  if (firstEnrolment && !selectedProgramme.value) {
+    try {
+      await academicSetup.ensureOverview({ programmes: [firstEnrolment.programmeId] });
+    } catch (error) {
+      registrationFormError.value = api.errorMessage(error);
+    }
+  }
 }
 
 function nextProgrammePeriodNumber(programmeEnrolmentId?: string) {
-  const latestRegistration = registrations.value.find(
+  const latestRegistration = registeredPeriods.value.find(
     (registration) =>
       registration.programmeEnrolmentId === programmeEnrolmentId &&
       registration.status !== "CANCELLED",
@@ -597,7 +644,9 @@ async function createRegistration() {
         },
       },
     );
+    registrationTotal.value++;
     registrations.value = [created, ...registrations.value];
+    if (registrations.value.length > 25) await loadRegistrations();
     registrationDrawerOpen.value = false;
     activeSection.value = "REGISTRATIONS";
     toast.add({
@@ -631,7 +680,7 @@ async function submitRegistration(registration: RegistrationSummary) {
         body: { expectedVersion: registration.version, declarationAccepted: true },
       },
     );
-    replaceRegistration(updated);
+    await replaceRegistration(updated);
     toast.add({
       title: "Registration completed",
       description: "Your registration is automatically approved and your Modules are confirmed.",
@@ -653,7 +702,7 @@ async function refreshFinancialClearance(registration: RegistrationSummary) {
       `/api/student-records/registrations/mine/${registration.id}/refresh-financial-clearance`,
       { method: "POST" },
     );
-    replaceRegistration(updated);
+    await replaceRegistration(updated);
     toast.add({
       title: "Finance clearance requested",
       description:
@@ -673,9 +722,10 @@ function openRegistrationDetails(registration: RegistrationSummary) {
   registrationDetailsOpen.value = true;
 }
 
-function replaceRegistration(updated: RegistrationSummary) {
+async function replaceRegistration(updated: RegistrationSummary) {
   const index = registrations.value.findIndex((registration) => registration.id === updated.id);
   if (index >= 0) registrations.value.splice(index, 1, updated);
+  else await loadRegistrations();
   if (selectedRegistration.value?.id === updated.id) selectedRegistration.value = updated;
 }
 
@@ -804,14 +854,14 @@ function formatDate(value?: string | null) {
               />
               <EmhareKpiCard
                 label="Active programmes"
-                :value="activeEnrolments.length"
+                :value="activeEnrolmentCount"
                 hint="Current programme enrolments"
                 icon="i-lucide-graduation-cap"
                 tone="success"
               />
               <EmhareKpiCard
                 label="Confirmed registrations"
-                :value="registrations.filter((item) => item.status === 'CONFIRMED').length"
+                :value="confirmedOnPage.length + previousCount"
                 hint="Approved academic periods"
                 icon="i-lucide-badge-check"
                 tone="success"
@@ -875,6 +925,8 @@ function formatDate(value?: string | null) {
                 </template>
                 <EmharePaginatedTable
                   :data="workspace.programmeEnrolments"
+                  :load-page="enrolmentPage"
+                  :total-records="workspace.programmeEnrolmentCount"
                   :columns="enrolmentColumns"
                 >
                   <template #programmeCode-cell="{ row }"
@@ -1141,7 +1193,13 @@ function formatDate(value?: string | null) {
                     />
                   </div>
                 </template>
-                <EmharePaginatedTable :data="registrations" :columns="registrationColumns" sticky>
+                <EmharePaginatedTable
+                  :data="registrations"
+                  :columns="registrationColumns"
+                  :load-page="registrationPage"
+                  :total-records="registrationTotal"
+                  sticky
+                >
                   <template #programmeCode-cell="{ row }"
                     ><span class="font-mono font-semibold text-primary">{{
                       row.original.programmeCode
@@ -1371,12 +1429,13 @@ function formatDate(value?: string | null) {
 
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Programme enrolment" required class="sm:col-span-2">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Programme enrolment"
               v-model="registrationForm.programmeEnrolmentId"
-              :items="programmeEnrolmentItems"
-              value-key="value"
+              resource="/api/student-records/me/lookups/programmeEnrolments"
+              :format-label="enrolmentLabel"
+              @selected="selectEnrolment"
               class="w-full"
             />
           </UFormField>

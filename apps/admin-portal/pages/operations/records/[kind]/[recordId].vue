@@ -95,13 +95,17 @@ const academic = computed(() => (record.value && !("item" in record.value) ? rec
 const programme = computed(() =>
   academic.value && "awardName" in academic.value ? academic.value : null,
 );
+const categoryId = computed(() => article.value?.categoryId);
 const categories = await useAsyncData(
   "compact-record-communications-categories",
-  () =>
-    kind.value === "communications" && canRead.value
-      ? api.request<{ id: string; name: string }[]>("/api/communications/editorial/categories")
-      : Promise.resolve([]),
-  { server: false, watch: [kind] },
+  async () => {
+    if (kind.value !== "communications" || !canRead.value || !categoryId.value) return [];
+    const page = await api.request<{ items: { id: string; name: string }[] }>(
+      `/api/communications/editorial/lookups/categories?id=${encodeURIComponent(categoryId.value)}&size=1`,
+    );
+    return page.items;
+  },
+  { server: false, watch: [kind, categoryId] },
 );
 
 const contentRoute = computed(() => {

@@ -96,7 +96,7 @@ describe("Applicant offer-letter access", () => {
   });
 
   it("keeps published offer-letter preview and download available from the application workspace", async () => {
-    request.mockResolvedValueOnce([publishedOffer()]);
+    request.mockResolvedValueOnce({ items: [publishedOffer()] });
     const ApplicantApplicationPage = (await import("../../pages/applications/[applicationId].vue"))
       .default;
     const wrapper = shallowMount(ApplicantApplicationPage, {
@@ -131,7 +131,9 @@ describe("Applicant offer-letter access", () => {
     expect(downloadButton).toBeDefined();
     if (!previewButton || !downloadButton)
       throw new Error("Expected published offer-letter actions.");
-    expect(request).toHaveBeenCalledWith("/api/admissions/offers/mine");
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/registers/myOffers?page=0&size=1&applicationId=application-1",
+    );
     expect(previewButton.props("loading")).toBe(false);
 
     viewModel.openQualification({
@@ -188,7 +190,7 @@ describe("Applicant offer-letter access", () => {
     await nextTick();
     expect(previewButton.props("loading")).toBe(true);
 
-    request.mockResolvedValueOnce([]);
+    request.mockResolvedValueOnce({ items: [] });
     await viewModel.loadApplicationOffer();
     await nextTick();
     expect(wrapper.find('[data-label="Preview offer letter"]').exists()).toBe(false);

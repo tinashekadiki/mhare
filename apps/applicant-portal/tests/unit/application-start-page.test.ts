@@ -13,10 +13,38 @@ const stubs = {
       '<nav><span v-for="step in steps">{{ step.title }} {{ step.description }}</span></nav>',
   },
   EmhareFormField: {
-    props: ["label", "items", "modelValue", "disabled", "description", "required"],
-    emits: ["update:modelValue"],
+    props: [
+      "label",
+      "resource",
+      "params",
+      "items",
+      "modelValue",
+      "disabled",
+      "description",
+      "required",
+    ],
+    computed: {
+      choices(this: {
+        items?: unknown[];
+        resource?: string;
+        params?: { applicationTypeId?: string };
+      }) {
+        return (
+          this.items ??
+          (this.resource?.endsWith("/startTypes")
+            ? journey.applicationRouteCards.value.map((row: { id: string; name: string }) => ({
+                value: row.id,
+                label: row.name,
+              }))
+            : this.params?.applicationTypeId
+              ? journey.intakeItems.value
+              : [])
+        );
+      },
+    },
+    emits: ["update:modelValue", "selected"],
     template:
-      '<label>{{ label }}<select :aria-label="label" :value="modelValue" :disabled="disabled" :required="required" @change="$emit(\'update:modelValue\', $event.target.value)"><option value=""/><option v-for="item in items" :value="item.value">{{ item.label }}</option></select><span>{{ description }}</span></label>',
+      '<label>{{ label }}<select :aria-label="label" :value="modelValue" :disabled="disabled" :required="required" @change="$emit(\'update:modelValue\', $event.target.value)"><option value=""/><option v-for="item in choices" :value="item.value">{{ item.label }}</option></select><span>{{ description }}</span></label>',
   },
   UButton: {
     props: ["label", "loading"],
@@ -36,7 +64,7 @@ beforeEach(() => {
   vi.stubGlobal("definePageMeta", vi.fn());
   journey = {
     auth: { authenticated: ref(true), login: vi.fn() },
-    startOptions: ref({ routes: [{}] }),
+    startOptions: ref({ open: true }),
     loadingOptions: ref(false),
     creatingApplication: ref(false),
     attemptedCreate: ref(false),
@@ -108,7 +136,7 @@ describe("compact application start form", () => {
       page.findAll("select").every((select) => select.attributes("disabled") !== undefined),
     ).toBe(true);
     journey.loadingOptions.value = false;
-    journey.startOptions.value.routes = [];
+    journey.startOptions.value.open = false;
     journey.attemptedCreate.value = true;
     journey.startStepValidationMessage.value =
       "Choose an applicant category, an open application type, and an intake.";

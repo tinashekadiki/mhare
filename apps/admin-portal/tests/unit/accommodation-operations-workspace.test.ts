@@ -1,5 +1,6 @@
 import "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
+import { campusFixtures } from "../../../../tests/unit/support/campus-register";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -324,6 +325,7 @@ beforeEach(() => {
     }
     throw new Error(`Unexpected request ${path}`);
   });
+  campusFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -544,7 +546,10 @@ describe("Accommodation operations workspace", () => {
   );
   it("keeps failed application input editable and reports controlled-action failure", async () => {
     wrapper = await mountCampusPage(AccommodationOperationsPage);
-    context.request.mockRejectedValue(new Error("Conflict"));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation((path, ...args) =>
+      args[0]?.method ? Promise.reject(new Error("Conflict")) : original(path, ...args),
+    );
     await clickButton(wrapper, "Submit application");
     await clickButton(wrapper, "Record");
     expect(context.showError).toHaveBeenCalledWith("Application could not be recorded", "Conflict");
@@ -563,7 +568,7 @@ describe("Accommodation operations workspace", () => {
       const original = context.request.getMockImplementation()!;
       let failed = true;
       context.request.mockImplementation((path, ...args) =>
-        path === failedPath && failed
+        path.startsWith(failedPath + "/") && failed
           ? Promise.reject(new Error("Required data offline"))
           : original(path, ...args),
       );
@@ -590,4 +595,36 @@ describe("Accommodation operations workspace", () => {
     expect(wrapper.text()).toContain("Confirmed registrations are unavailable");
     expect(wrapper.text()).toContain("Academic programme details are unavailable");
   });
+});
+
+it("supports clearing both an eligible application and an exchange rate without stale links", async () => {
+  wrapper = await mountCampusPage(AccommodationOperationsPage);
+  await clickButton(wrapper, "Allocations and occupancy");
+  await clickButton(wrapper, "Propose allocation");
+  await setField(wrapper, "Eligible or waitlisted application", "WAITLISTED");
+  await setField(wrapper, "Eligible or waitlisted application", "");
+  expect(
+    wrapper.get('[data-label="Eligible or waitlisted application"] select').element,
+  ).toHaveProperty("value", "");
+  await clickButton(wrapper, "Cancel");
+  await clickButton(wrapper, "Rates");
+  await clickButton(wrapper, "Prepare rate");
+  await setField(wrapper, "Transaction amount", "2500");
+  await setField(wrapper, "Transaction currency", "ZWG");
+  await setField(wrapper, "Effective Finance exchange rate", "exchange");
+  await setField(wrapper, "Effective Finance exchange rate", "");
+  expect(wrapper.get('[data-label="Indicative USD base amount"] input').element).toHaveProperty(
+    "value",
+    "",
+  );
+});
+it("returns no allocation or rate choices if the initial queries are unavailable", async () => {
+  context.request.mockRejectedValueOnce(new Error("Unavailable"));
+  wrapper = await mountCampusPage(AccommodationOperationsPage);
+  const view = wrapper.vm as unknown as {
+    eligibleApplicationItems: unknown[];
+    activeRateItems: unknown[];
+  };
+  expect(view.eligibleApplicationItems).toEqual([]);
+  expect(view.activeRateItems).toEqual([]);
 });

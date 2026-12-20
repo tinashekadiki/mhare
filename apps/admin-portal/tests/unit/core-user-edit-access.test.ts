@@ -56,43 +56,49 @@ describe("Core user edit access assignments", () => {
       if (path === "/api/core/statistics") {
         return { userCount: 1, roleCount: 1, permissionCount: 1, lookupSetCount: 1 };
       }
-      if (path === "/api/core/roles") {
-        return [
-          {
-            id: roleId,
-            code: "ACADEMIC_REVIEWER",
-            name: "Academic Reviewer",
-            scope: "ACADEMIC_UNIT",
-            systemManaged: true,
-          },
-          {
-            id: systemRoleId,
-            code: "FINANCE_OFFICER",
-            name: "Finance Officer",
-            scope: "SYSTEM",
-            systemManaged: true,
-          },
-        ];
+      if (path.startsWith("/api/core/lookups/roles?")) {
+        return {
+          items: [
+            {
+              id: roleId,
+              code: "ACADEMIC_REVIEWER",
+              name: "Academic Reviewer",
+              scope: "ACADEMIC_UNIT",
+              systemManaged: true,
+            },
+            {
+              id: systemRoleId,
+              code: "FINANCE_OFFICER",
+              name: "Finance Officer",
+              scope: "SYSTEM",
+              systemManaged: true,
+            },
+          ],
+          totalElements: 2,
+        };
       }
-      if (path === `/api/core/users/${userId}/role-assignments`) {
-        return [
-          {
-            id: assignmentId,
-            roleId,
-            roleCode: "ACADEMIC_REVIEWER",
-            roleName: "Academic Reviewer",
-            academicUnitId: originalAcademicUnitId,
-            startsAt: "2026-08-01T08:00:00Z",
-          },
-          {
-            id: systemAssignmentId,
-            roleId: systemRoleId,
-            roleCode: "FINANCE_OFFICER",
-            roleName: "Finance Officer",
-            academicUnitId: null,
-            startsAt: "2026-08-01T08:00:00Z",
-          },
-        ];
+      if (path.startsWith("/api/core/registers/userAssignments?")) {
+        return {
+          items: [
+            {
+              id: assignmentId,
+              roleId,
+              roleCode: "ACADEMIC_REVIEWER",
+              roleName: "Academic Reviewer",
+              academicUnitId: originalAcademicUnitId,
+              startsAt: "2026-08-01T08:00:00Z",
+            },
+            {
+              id: systemAssignmentId,
+              roleId: systemRoleId,
+              roleCode: "FINANCE_OFFICER",
+              roleName: "Finance Officer",
+              academicUnitId: null,
+              startsAt: "2026-08-01T08:00:00Z",
+            },
+          ],
+          totalElements: 2,
+        };
       }
       if (path.startsWith("/api/core/registers/users?")) return { items: [], totalElements: 26 };
       return undefined;

@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { registerRecordsById } from "../../../utils/register-page";
 import type { AmendmentProgrammeOption } from "../../../types/admissions";
 import EmhareRankedProgrammePreferences from "./EmhareRankedProgrammePreferences.vue";
 // Author: Tinashe K
 import type {
   ApplicantApplicationWorkspace,
   ApplicantQualificationSitting,
-  QualificationReferenceData,
 } from "../../../types/admissions";
 const props = defineProps<{ workspace: ApplicantApplicationWorkspace }>();
 const emit = defineEmits<{ saved: [] }>();
@@ -15,9 +15,7 @@ type EntrySection = "profile" | "qualifications" | "programme-choices";
 const editing = ref<EntrySection | null>(null);
 const busy = ref(false);
 const source = ref("");
-const countries = ref<{ label: string; value: string }[]>([]);
 const options = ref<AmendmentProgrammeOption[]>([]);
-const catalog = ref<QualificationReferenceData | null>(null);
 const casePath = computed(() => `/api/admissions/applications/${props.workspace.application.id}`);
 const profile = ref({
   ...props.workspace.profile,
@@ -67,18 +65,6 @@ function qualificationForm(sitting?: ApplicantQualificationSitting) {
 }
 const qualification = ref(qualificationForm());
 const school = computed(() => ["O_LEVEL", "A_LEVEL"].includes(qualification.value.kind));
-const subjects = computed(() =>
-  qualification.value.kind === "A_LEVEL"
-    ? catalog.value?.aLevelSubjects
-    : catalog.value?.oLevelSubjects,
-);
-const grades = computed(
-  () =>
-    (qualification.value.kind === "A_LEVEL"
-      ? catalog.value?.aLevelGrades
-      : catalog.value?.oLevelGrades
-    )?.map((item) => item.grade) ?? [],
-);
 const availableSittings = computed(() => [
   { label: "New qualification", value: "new" },
   ...props.workspace.qualifications.map((item) => ({
@@ -101,8 +87,12 @@ async function open(section: EntrySection) {
   busy.value = true;
   try {
     if (section === "programme-choices") {
-      options.value = await api.request<AmendmentProgrammeOption[]>(
-        `${casePath.value}/assisted-entry/programme-options`,
+      options.value = await registerRecordsById<AmendmentProgrammeOption>(
+        api,
+        "/api/admissions/lookups/assistedProgrammes",
+        props.workspace.application.programmeChoices.map((choice) => choice.programmeId),
+        true,
+        { applicationId: props.workspace.application.id },
       );
       selections.value = props.workspace.application.programmeChoices.map((choice) => ({
         programmeId: choice.programmeId,
@@ -112,13 +102,7 @@ async function open(section: EntrySection) {
       }));
       if (!selections.value.length) selections.value.push({ programmeId: "", entryOptionIds: [] });
     } else {
-      countries.value = (
-        await api.request<{ id: string; name: string }[]>("/api/core/reference/countries")
-      ).map((country) => ({ value: country.id, label: country.name }));
       if (section === "qualifications") {
-        catalog.value = await api.request<QualificationReferenceData>(
-          "/api/admissions/qualification-reference-data",
-        );
         selectSitting("new");
       } else {
         profile.value = {
@@ -223,13 +207,13 @@ async function save() {
           v-model="profile.countryId"
           type="select"
           label="Country of residence"
-          :items="countries"
+          resource="countries"
         />
         <EmhareFormField
           v-model="profile.nationalityCountryId"
           type="select"
           label="Nationality"
-          :items="countries"
+          resource="countries"
         />
         <EmhareStaffSponsorshipFields v-model="profile.staffSponsorship" />
       </div>
@@ -274,14 +258,14 @@ async function save() {
           v-model="qualification.countryId"
           type="select"
           label="Country"
-          :items="countries"
+          resource="countries"
         />
         <template v-if="school">
           <EmhareFormField
             v-model="qualification.examBodyId"
             type="select"
             label="Examination board"
-            :items="catalog?.examBodies.map((item) => ({ value: item.id, label: item.name }))"
+            resource="/api/admissions/lookups/examBodies"
             required
           />
           <EmhareFormField v-model="qualification.centreNumber" label="Centre number" required />
@@ -299,14 +283,16 @@ async function save() {
               v-model="result.subjectId"
               label="Subject"
               type="select"
-              :items="subjects?.map((item) => ({ value: item.id, label: item.name }))"
+              resource="/api/admissions/lookups/subjects"
+              :params="{ level: qualification.kind }"
               required
             />
             <EmhareFormField
               v-model="result.grade"
               label="Grade"
               type="select"
-              :items="grades"
+              resource="/api/admissions/lookups/grades"
+              :params="{ level: qualification.kind }"
               required
             />
             <UCheckbox
@@ -352,7 +338,13 @@ async function save() {
           @uploaded="qualification.documentId = $event.id"
         />
       </div>
-      <EmhareRankedProgrammePreferences v-else v-model="selections" :options="options" />
+      <EmhareRankedProgrammePreferences
+        assisted
+        v-else
+        v-model="selections"
+        :options="options"
+        :application-id="workspace.application.id"
+      />
       <EmhareFormField
         v-model="source"
         label="Source of this entry"

@@ -19,7 +19,6 @@ import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.CreateR
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.Decision;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultRequests.RequestPublishedResultAmendment;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.BatchSummary;
-import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.CorrectionSourceSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.GradingSummary;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentPage;
 import zw.ac.uz.emhare.assessmentresults.result.api.model.ResultResponses.PublishedResultAmendmentSummary;
@@ -113,14 +112,6 @@ public class ResultPublicationController {
       @RequestParam Map<String, String> parameters) {
     return resultPublicationService.publishedResults(
         studentNumber, academicPeriodId, page, size, parameters);
-  }
-
-  @RequiresPermission(
-      value = "ASSESSMENT_RESULTS_CORRECTION_SOURCE_READ",
-      name = "View correction source")
-  @GetMapping("/published-results/{id}/correction-sources")
-  public List<CorrectionSourceSummary> correctionSources(@PathVariable UUID id) {
-    return resultPublicationService.correctionSources(id);
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_AMENDMENT_READ", name = "View amendment")

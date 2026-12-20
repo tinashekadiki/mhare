@@ -2,7 +2,6 @@ package zw.ac.uz.emhare.admissions.application;
 
 import java.time.*;
 import java.util.*;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.admissions.domain.model.*;
@@ -23,6 +22,7 @@ public class AdmissionCorrectionHandoffService {
   private final StudentRecordsReportingHttpService registry;
   private final FinanceHttpService finance;
   private final AdmissionsIntegrationOutboxService notifications;
+  private final AdmissionCorrectionRegister register;
   private final Clock clock;
 
   public AdmissionCorrectionHandoffService(
@@ -32,7 +32,9 @@ public class AdmissionCorrectionHandoffService {
       StudentRecordsReportingHttpService registry,
       FinanceHttpService finance,
       AdmissionsIntegrationOutboxService notifications,
-      Clock clock) {
+      Clock clock,
+      AdmissionCorrectionRegister register) {
+    this.register = register;
     this.corrections = corrections;
     this.applications = applications;
     this.offers = offers;
@@ -42,10 +44,10 @@ public class AdmissionCorrectionHandoffService {
     this.clock = clock;
   }
 
-  public List<AdmissionDecisionCorrectionRepository.PendingHandoff> pending(
-      boolean registry, int page) {
-    return corrections.pendingHandoffs(
-        registry ? "AWAITING_REGISTRY" : "AWAITING_FINANCE", PageRequest.of(page, 25));
+  public AdmissionCorrectionRegister.Queue pending(
+      boolean registry, int page, int size, Map<String, String> parameters) {
+    return register.pending(
+        registry ? "AWAITING_REGISTRY" : "AWAITING_FINANCE", page, size, parameters);
   }
 
   @Transactional

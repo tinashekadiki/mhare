@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
-import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ApplicationFeeStructureOption;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
 
 /**
@@ -35,11 +34,11 @@ public class ApplicationFeeStructureOptionsController {
     "ACADEMIC_SETUP_INTAKE_OPEN"
   })
   @GetMapping
-  public Map<String, java.util.List<ApplicationFeeStructureOption>> applicationFeeStructures(
-      Authentication authentication) {
-    return Map.of(
-        "structures",
-        financeCatalogueClient.applicationFeeStructureOptions(authorization(authentication)));
+  public FinanceCatalogueClient.ApplicationFeeStructureOptions applicationFeeStructures(
+      Authentication authentication,
+      @org.springframework.web.bind.annotation.RequestParam Map<String, String> parameters) {
+    return financeCatalogueClient.applicationFeeStructureOptions(
+        authorization(authentication), parameters);
   }
 
   private String authorization(Authentication authentication) {

@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
-import type { EmhareNotification } from "@emhare/portal-shell/types/emhare-ui";
-import type { InAppNotificationSummary } from "@emhare/portal-shell/types/notifications";
-
+import EmhareNotificationInbox from "@emhare/portal-shell/components/shell/EmhareNotificationInbox.vue";
 const auth = useEmhareAuth();
-const api = useEmhareApi();
 const academicPeriodContext = useAcademicPeriodContext();
 const route = useRoute();
-const inAppNotifications = ref<InAppNotificationSummary[]>([]);
 const { canAccessNavigationGroup, canAccessNavigationItem, visibleItems } = useOperationsAccess();
 
 const navigationGroups = [
@@ -553,44 +549,6 @@ const showAcademicPeriodSwitcher = computed(() => academicPeriodScopedRoutes.has
 watch(showAcademicPeriodSwitcher, (visible) => {
   if (visible) void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
 });
-const notifications = computed<EmhareNotification[]>(() =>
-  inAppNotifications.value.map((notification) => ({
-    id: notification.id,
-    title: notification.title || "Notification",
-    description: notification.body,
-    tone: notification.readAt ? "neutral" : "primary",
-    time: new Intl.DateTimeFormat("en-ZW", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(notification.deliveredAt)),
-    readAt: notification.readAt,
-    version: notification.version,
-  })),
-);
-
-async function loadMyNotifications() {
-  try {
-    inAppNotifications.value = await api.request<InAppNotificationSummary[]>(
-      "/api/notifications/my-inbox",
-    );
-  } catch {
-    inAppNotifications.value = [];
-  }
-}
-
-async function handleNotificationSelection(notification: EmhareNotification) {
-  if (notification.readAt || notification.version === undefined) return;
-  const updated = await api.request<InAppNotificationSummary>(
-    `/api/notifications/my-inbox/${notification.id}/read`,
-    {
-      method: "PATCH",
-      body: { expectedVersion: notification.version },
-    },
-  );
-  const index = inAppNotifications.value.findIndex((item) => item.id === updated.id);
-  if (index >= 0) inAppNotifications.value[index] = updated;
-}
-
 // The sidebar follows the user's current roles: refresh the Core profile when the tab regains focus
 // and periodically, so a role granted or revoked in "Roles and access" shows without signing in.
 const profileRefreshIntervalMs = 120_000;
@@ -619,7 +577,6 @@ function refreshAccessProfileWhenVisible() {
 }
 
 onMounted(() => {
-  void loadMyNotifications();
   if (showAcademicPeriodSwitcher.value)
     void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
   document.addEventListener("visibilitychange", refreshAccessProfileWhenVisible);
@@ -638,13 +595,12 @@ onBeforeUnmount(() => {
     :quick-actions="visibleQuickActions"
     :selected-academic-period-id="academicPeriodContext.selectedAcademicPeriodId.value"
     :show-academic-period-switcher="showAcademicPeriodSwitcher"
-    :notifications="notifications"
     :user-name="auth.displayName.value"
     :user-email="auth.currentUserProfile.value?.user.email"
     profile-to="/operations/profile"
-    @notification-select="handleNotificationSelection"
     @logout="auth.logout"
   >
+    <template #notifications><EmhareNotificationInbox /></template>
     <template #period-switcher>
       <EmhareRemoteSelect
         data-testid="academic-period-switcher"

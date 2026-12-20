@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -224,6 +225,12 @@ public class EditorialCommunicationController {
             request.reason(),
             request.publishUntil(),
             actor(authentication)));
+  }
+
+  @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")
+  @GetMapping("/lookups/categories")
+  public CampusRegister.Page categoryLookup(@RequestParam Map<String, String> params) {
+    return service.categoryLookup(params);
   }
 
   @RequiresPermission(value = "COMMUNICATIONS_READ", name = "Read Communications workspace")

@@ -142,7 +142,8 @@ beforeEach(() => {
   });
   request.mockImplementation(async (url: string) => {
     if (url.endsWith("/audit")) return fixtureAudit;
-    if (url.endsWith("/categories")) return [{ id: "category", name: "General" }];
+    if (url.includes("/lookups/categories?"))
+      return { items: [{ id: "category", name: "General" }] };
     return selected;
   });
   confirmAction.mockResolvedValue(true);
@@ -308,12 +309,16 @@ describe("Compact admin record details", () => {
             },
           ],
         };
-      if (url.endsWith("/categories")) return [];
+      if (url.includes("/lookups/categories?")) return { items: [] };
       return selected;
     });
     expect((await open()).text()).toContain("Article version updated");
     request.mockImplementation(async (url: string) =>
-      url.endsWith("/audit") ? null : url.endsWith("/categories") ? [] : selected,
+      url.endsWith("/audit")
+        ? null
+        : url.includes("/lookups/categories?")
+          ? { items: [] }
+          : selected,
     );
     const missing = await open();
     expect(missing.text()).toContain("Audit history unavailable");
@@ -345,14 +350,14 @@ describe("Compact admin record details", () => {
     request.mockImplementation(async (url: string) =>
       url.endsWith("/audit")
         ? { ...fixtureAudit, entries: [] }
-        : url.endsWith("/categories")
+        : url.includes("/lookups/categories?")
           ? []
           : article,
     );
     expect((await open()).text()).toContain("No revision entries");
     request.mockImplementation(async (url: string) => {
       if (url.endsWith("/audit")) throw new Error("History temporarily unavailable");
-      return url.endsWith("/categories") ? [] : article;
+      return url.includes("/lookups/categories?") ? { items: [] } : article;
     });
     expect((await open()).text()).toContain("History temporarily unavailable");
   });

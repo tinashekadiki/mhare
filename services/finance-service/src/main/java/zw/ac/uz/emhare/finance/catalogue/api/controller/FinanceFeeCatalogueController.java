@@ -29,14 +29,6 @@ public class FinanceFeeCatalogueController {
   }
 
   @RequiresPermission(
-      value = "FINANCE_FEE_CATALOGUE_READ",
-      name = "View fee definitions and prices")
-  @GetMapping
-  public CatalogueRegister register() {
-    return service.register();
-  }
-
-  @RequiresPermission(
       value = "FINANCE_FEE_CATALOGUE_CREATE",
       name = "Create fee definitions",
       risk = PermissionRisk.ELEVATED)

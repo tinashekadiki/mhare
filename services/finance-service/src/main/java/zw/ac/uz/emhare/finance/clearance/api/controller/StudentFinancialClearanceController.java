@@ -7,10 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,12 +33,6 @@ public class StudentFinancialClearanceController {
       StudentFinancialClearanceService service, EmhareCurrentUserResolver currentUsers) {
     this.service = service;
     this.currentUsers = currentUsers;
-  }
-
-  @RequiresPermission(value = "FINANCE_CLEARANCE_POLICY_READ", name = "Read clearance policies")
-  @GetMapping
-  public List<PolicySummary> policies() {
-    return service.policies();
   }
 
   @RequiresPermission(

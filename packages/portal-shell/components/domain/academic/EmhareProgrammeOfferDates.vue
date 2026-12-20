@@ -8,8 +8,7 @@ type Dates = {
 };
 type ExceptionDates = Dates & { programmeId: string; version: number };
 type Catalogue = Dates & {
-  programmes: { programmeId: string; programmeCode: string; programmeName: string }[];
-  programmeOfferDates: ExceptionDates[];
+  exception: ExceptionDates | null;
 };
 const api = useEmhareApi();
 const { showError } = useEmhareConfirm();
@@ -28,14 +27,11 @@ const form = reactive({
   commencementDate: "",
   reason: "",
 });
-const existing = computed(() =>
-  catalogue.value?.programmeOfferDates?.find(
-    (item) => item.programmeId === selectedProgramme.value,
-  ),
-);
-async function load() {
+const existing = computed(() => catalogue.value?.exception);
+async function load(programmeId = "") {
+  const query = programmeId ? "?programmeId=" + encodeURIComponent(programmeId) : "";
   catalogue.value = await api.request<Catalogue>(
-    `/api/academic/admissions-intakes/${props.intakeId}`,
+    `/api/academic/intakes/${props.intakeId}/offer-dates${query}`,
   );
 }
 async function toggle() {
@@ -46,7 +42,7 @@ async function toggle() {
   busy.value = true;
   try {
     await load();
-    selectProgramme("");
+    resetProgramme("");
     open.value = true;
   } catch (error) {
     await showError("Programme dates could not be opened", api.errorMessage(error));
@@ -54,7 +50,19 @@ async function toggle() {
     busy.value = false;
   }
 }
-function selectProgramme(id: string) {
+async function selectProgramme(id: string) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await load(id);
+    resetProgramme(id);
+  } catch (error) {
+    await showError("Programme dates could not be opened", api.errorMessage(error));
+  } finally {
+    busy.value = false;
+  }
+}
+function resetProgramme(id: string) {
   selectedProgramme.value = id;
   for (const [key] of fields) form[key] = existing.value?.[key] ?? "";
   form.reason = "";
@@ -76,8 +84,8 @@ async function save() {
         },
       },
     );
-    await load();
-    selectProgramme(selectedProgramme.value);
+    await load(selectedProgramme.value);
+    resetProgramme(selectedProgramme.value);
   } catch (error) {
     await showError("Programme dates could not be saved", api.errorMessage(error));
   } finally {
@@ -99,12 +107,9 @@ async function save() {
         :model-value="selectedProgramme"
         type="select"
         label="Offered programme"
-        :items="
-          catalogue.programmes.map((item) => ({
-            value: item.programmeId,
-            label: item.programmeCode + ' · ' + item.programmeName,
-          }))
-        "
+        resource="programmes"
+        :params="{ offeredIn: intakeId }"
+        :disabled="busy"
         @update:model-value="selectProgramme(String($event))"
       />
       <template v-if="selectedProgramme">

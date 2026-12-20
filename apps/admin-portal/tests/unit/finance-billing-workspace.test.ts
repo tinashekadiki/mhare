@@ -1,3 +1,4 @@
+import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -82,9 +83,12 @@ beforeEach(() => {
   ];
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) return {};
-    return path === "/api/finance/billing"
-      ? { billingEvents: events, billingPolicies: policies, invoices }
-      : { catalogues };
+    return financeRegisterPage(path, {
+      billingEvents: events,
+      billingPolicies: policies,
+      invoices,
+      catalogues,
+    });
   });
   fire.mockResolvedValue({ isConfirmed: true, value: "  Checked source evidence  " } as never);
 });
@@ -374,5 +378,39 @@ it("prepares an invoice from the chosen approved event", async () => {
   compactRecordActionRoute("billing-events", approvedEvent.id, undefined, "prepare-invoice");
   await render();
   expect(wrapper.text()).toContain("Post invoice");
+  expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+it("preserves an explicit fee selection when the billing-policy default lookup lags", async () => {
+  catalogues.push({ id: "other", code: "RES", name: "Residence", status: "ACTIVE" });
+  const original = context.request.getMockImplementation()!;
+  let complete!: (value: unknown) => void;
+  context.request.mockImplementation(async (path: string, options?: any) => {
+    if (path.includes("/registers/catalogues?page=0&size=1&"))
+      return new Promise((resolve) => {
+        complete = resolve;
+      });
+    return original(path, options);
+  });
+  await render();
+  await clickButton(wrapper, "Billing policies");
+  await clickButton(wrapper, "Create billing policy");
+  await setField(wrapper, "Fee definition", "other");
+  complete({ items: [catalogues[0]], totalElements: 2 });
+  await flushPromises();
+  expect(wrapper.get<HTMLSelectElement>('[data-label="Fee definition"] select').element.value).toBe(
+    "other",
+  );
+});
+it("reports unavailable fee definitions without posting a draft", async () => {
+  await render();
+  await clickButton(wrapper, "Billing policies");
+  context.request.mockRejectedValueOnce(Error("Lookup denied"));
+  await clickButton(wrapper, "Create billing policy");
+  expect(context.showError).toHaveBeenCalledWith(
+    "Fee definitions could not be loaded",
+    "Lookup denied",
+  );
+  await fillPolicy();
+  await clickButton(wrapper, "Create draft policy");
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });

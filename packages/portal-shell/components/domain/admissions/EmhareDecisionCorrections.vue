@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { requestRegisterPage } from "../../../utils/register-page";
 type Acknowledgement = {
   action: string;
   reason: string;
@@ -38,14 +39,19 @@ const loaded = ref(false),
   evidence = ref(""),
   decisionReason = ref(""),
   requestId = ref(crypto.randomUUID());
-const pending = computed(() =>
-  corrections.value.find(
-    (row) =>
-      row.state === "PENDING" ||
-      row.state === "AWAITING_REGISTRY" ||
-      row.state === "AWAITING_FINANCE",
-  ),
-);
+const pending = ref<Correction | null>(null);
+const total = ref(0);
+const columns = [
+  { accessorKey: "originalStatus", header: "Original status" },
+  { accessorKey: "state", header: "State" },
+  { accessorKey: "evidence", header: "Evidence" },
+  { accessorKey: "requestedAt", header: "Requested" },
+  { accessorKey: "decidedAt", header: "Decided" },
+  { accessorKey: "decisionReason", header: "Decision and outcomes" },
+];
+function loadPage(page: number, size: number, params: Record<string, string>) {
+  return requestRegisterPage<Correction>(api, path.value, { page, size, ...params });
+}
 const mayRequest = computed(
   () =>
     props.canRequest &&
@@ -65,7 +71,14 @@ const mayRequest = computed(
 );
 async function load() {
   try {
-    corrections.value = await api.request<Correction[]>(path.value);
+    const history = await api.request<{
+      items: Correction[];
+      totalElements: number;
+      pending: Correction | null;
+    }>(path.value + "?page=0&size=25");
+    corrections.value = history.items;
+    total.value = history.totalElements;
+    pending.value = history.pending;
     loaded.value = true;
   } catch (error) {
     await showError("Could not load decision corrections", api.errorMessage(error));
@@ -110,34 +123,41 @@ async function record(approve?: boolean) {
 </script>
 <template>
   <section
-    v-if="loaded && (mayRequest || corrections.length)"
+    v-if="loaded && (mayRequest || total || pending)"
     class="space-y-3 rounded-lg border border-default p-4"
   >
     <h3 class="font-semibold">Decision corrections</h3>
-    <article
-      v-for="item in corrections"
-      :key="item.id"
-      class="space-y-1 border-b border-default pb-2"
+    <EmharePaginatedTable
+      v-if="total"
+      :columns="columns"
+      :data="corrections"
+      :load-page="loadPage"
+      :total-records="total"
     >
-      <p>
-        {{ item.originalStatus }} ·
+      <template #state-cell="{ row: { original: item } }">
         {{ item.state === "AWAITING_REGISTRY" ? "Awaiting Registry decision" : item.state }}
-      </p>
-      <p>{{ item.evidence }}</p>
-      <p v-if="item.requestedAt" class="text-sm text-muted">
-        Requested {{ new Date(item.requestedAt).toLocaleString() }} · {{ item.requestedBy }}
-      </p>
-      <p v-if="item.decidedAt" class="text-sm text-muted">
-        Decided {{ new Date(item.decidedAt).toLocaleString() }} · {{ item.decidedBy }}
-      </p>
-      <p v-if="item.registry">
-        Registry · {{ item.registry.reason }} · {{ item.registry.recordId ?? item.registry.action }}
-      </p>
-      <p v-if="item.finance">
-        Finance · {{ item.finance.reason }} · {{ item.finance.recordId ?? item.finance.action }}
-      </p>
-      <p v-if="item.decisionReason">{{ item.decisionReason }}</p>
-    </article>
+      </template>
+      <template #requestedAt-cell="{ row: { original: item } }"
+        ><span v-if="item.requestedAt"
+          >{{ new Date(item.requestedAt).toLocaleString() }} · {{ item.requestedBy }}</span
+        ></template
+      >
+      <template #decidedAt-cell="{ row: { original: item } }"
+        ><span v-if="item.decidedAt"
+          >{{ new Date(item.decidedAt).toLocaleString() }} · {{ item.decidedBy }}</span
+        ></template
+      >
+      <template #decisionReason-cell="{ row: { original: item } }">
+        <p v-if="item.registry">
+          Registry · {{ item.registry.reason }} ·
+          {{ item.registry.recordId ?? item.registry.action }}
+        </p>
+        <p v-if="item.finance">
+          Finance · {{ item.finance.reason }} · {{ item.finance.recordId ?? item.finance.action }}
+        </p>
+        <p v-if="item.decisionReason">{{ item.decisionReason }}</p>
+      </template></EmharePaginatedTable
+    >
     <form v-if="mayRequest" class="space-y-2" @submit.prevent="record()">
       <EmhareFormField
         v-model="evidence"
@@ -153,6 +173,7 @@ async function record(approve?: boolean) {
       />
     </form>
     <div v-if="canDecide && pending?.state === 'PENDING'" class="space-y-2">
+      <p>Pending request · {{ pending.originalStatus }} · {{ pending.evidence }}</p>
       <EmhareFormField
         v-model="decisionReason"
         label="Correction decision reason"

@@ -1169,25 +1169,11 @@ test.describe("Applicant programme choices", () => {
           },
         }),
       );
-      await page.route("**/api/admissions/applications/start-options**", (route) =>
-        route.fulfill({
-          json: {
-            applicantCategories: [],
-            applicationTypes: [],
-            intakes: [],
-            routes: [],
-          },
-        }),
+      await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+        route.fulfill({ json: { sections: [] } }),
       );
-      await page.route("**/api/admissions/qualification-reference-data", (route) =>
-        route.fulfill({
-          json: {
-            examBodies: [],
-            subjects: [],
-            qualificationLevels: [],
-            awardTypes: [],
-          },
-        }),
+      await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
       for (const evidence of evidenceDocuments) {
         await page.route(`**/api/documents/uploads/${evidence.documentId}/download`, (route) =>
@@ -1315,41 +1301,41 @@ test.describe("Applicant programme choices", () => {
           },
         }),
       );
-      await page.route("**/api/admissions/applications/start-options**", (route) =>
-        route.fulfill({
-          json: {
-            applicantCategories: [],
-            applicationTypes: [],
-            intakes: [],
-            routes: [],
-          },
-        }),
+      await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+        route.fulfill({ json: { sections: [] } }),
       );
-      await page.route("**/api/admissions/qualification-reference-data", (route) =>
+      await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
+      );
+      await page.route("**/api/admissions/lookups/examBodies?**", (route) =>
         route.fulfill({
           json: {
-            examBodies: [
+            items: [
               { id: examBodyId, code: "ZIMSEC", name: "Zimbabwe School Examinations Council" },
             ],
-            oLevelSubjects: [],
-            aLevelSubjects: subjects,
-            otherSubjects: [],
-            oLevelGrades: [],
-            aLevelGrades: subjects.map(({ grade, points }, sortOrder) => ({
-              id: randomUUID(),
-              grade,
-              points,
-              pass: true,
-              sortOrder,
-              version: 0,
-            })),
+            totalElements: 1,
           },
         }),
       );
-      await page.route("**/api/core/reference/countries", (route) =>
-        route.fulfill({ json: [{ id: countryId, code: "ZW", name: "Zimbabwe" }] }),
+      await page.route("**/api/admissions/lookups/subjects?**", (route) =>
+        route.fulfill({ json: { items: subjects, totalElements: subjects.length } }),
       );
-      await page.route("**/api/documents/uploads?**", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/admissions/lookups/grades?**", (route) =>
+        route.fulfill({
+          json: {
+            items: subjects.map(({ grade }) => ({ id: grade, name: grade })),
+            totalElements: subjects.length,
+          },
+        }),
+      );
+      await page.route("**/api/core/lookups/countries?**", (route) =>
+        route.fulfill({
+          json: { items: [{ id: countryId, code: "ZW", name: "Zimbabwe" }], totalElements: 1 },
+        }),
+      );
+      await page.route("**/api/documents/uploads?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
+      );
       await page.route("**/api/documents/uploads", (route) =>
         route.fulfill({
           json: {
@@ -1586,17 +1572,15 @@ test.describe("Applicant programme choices", () => {
         await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
           route.fulfill({ json: workspace() }),
         );
-        await page.route("**/api/admissions/applications/start-options**", (route) =>
-          route.fulfill({
-            json: { applicantCategories: [], applicationTypes: [], intakes: [], routes: [] },
-          }),
+        await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+          route.fulfill({ json: { sections: [] } }),
         );
-        await page.route("**/api/admissions/qualification-reference-data", (route) =>
-          route.fulfill({
-            json: { examBodies: [], oLevelSubjects: [], aLevelSubjects: [], otherSubjects: [] },
-          }),
+        await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+          route.fulfill({ json: { items: [], totalElements: 0 } }),
         );
-        await page.route("**/api/core/reference/countries", (route) => route.fulfill({ json: [] }));
+        await page.route("**/api/core/lookups/countries?**", (route) =>
+          route.fulfill({ json: { items: [], totalElements: 0 } }),
+        );
         await page.route("**/api/documents/uploads", async (route) => {
           const requestBody = route.request().postData() ?? "";
           const requirementCode = evidenceScenario.requirements.find(([code]) =>
@@ -1816,48 +1800,35 @@ test.describe("Applicant programme choices", () => {
         })),
       }));
       let routesAvailable = false;
-      await page.route("**/api/admissions/applications/start-options**", (route) =>
+      await page.route("**/api/admissions/lookups/startAvailability?**", (route) =>
         route.fulfill({
           json: {
-            applicantCategoryCode: "LOCAL",
             applicantCategories: [{ code: "LOCAL", label: "Local applicant" }],
-            intakes: [intake],
-            applicationTypes: routeDefinitions.map((definition) => ({
-              id: definition.id,
-              code: definition.code,
-              name: definition.name,
-              requiresEmploymentHistory: definition.sections.some(
-                (section) => section.code === "EMPLOYMENT_HISTORY",
-              ),
-              requiresReferees: definition.sections.some((section) => section.code === "REFEREES"),
-              fee: definition.feeRequired
-                ? { required: true, amount: 25, currencyCode: "USD" }
-                : { required: false, amount: null, currencyCode: null },
-              sections: definition.sections,
-            })),
-            routes: routesAvailable
-              ? routeDefinitions.map((definition) => ({
-                  applicationTypeId: definition.id,
-                  applicationTypeCode: definition.code,
-                  applicationTypeName: definition.name,
-                  intakeId,
-                  intakeCode: intake.code,
-                  intakeName: intake.name,
-                  maximumProgrammeChoices: 3,
-                  programmes: Array.from(
-                    { length: definition.routeIndex + 2 },
-                    (_, programmeIndex) => ({
-                      id: randomUUID(),
-                      code: `${definition.code}-${programmeIndex + 1}`,
-                      name: `${definition.name} Programme ${programmeIndex + 1}`,
-                    }),
-                  ),
-                }))
-              : [],
+            open: routesAvailable,
           },
         }),
       );
-
+      await page.route("**/api/admissions/lookups/startTypes?**", (route) => {
+        const items = routeDefinitions.map((definition) => ({
+          id: definition.id,
+          code: definition.code,
+          name: definition.name,
+          requiresEmploymentHistory: definition.sections.some(
+            (section) => section.code === "EMPLOYMENT_HISTORY",
+          ),
+          requiresReferees: definition.sections.some((section) => section.code === "REFEREES"),
+          fee: definition.feeRequired
+            ? { required: true, amount: 25, currencyCode: "USD" }
+            : { required: false, amount: null, currencyCode: null },
+          sections: definition.sections,
+        }));
+        return route.fulfill({ json: { items, totalElements: items.length } });
+      });
+      await page.route("**/api/admissions/lookups/startIntakes?**", (route) =>
+        route.fulfill({
+          json: { items: [{ ...intake, maximumProgrammeChoices: 3 }], totalElements: 1 },
+        }),
+      );
       await page.goto(applicantPortalUrl);
       await login(page, fixture);
       await page.getByRole("link", { name: "Start application" }).first().click();
@@ -2056,34 +2027,37 @@ test.describe("Applicant programme choices", () => {
         conditions: [],
       };
 
-      await page.route("**/api/admissions/offers/mine", (route) =>
+      await page.route("**/api/admissions/registers/myOffers?**", (route) =>
         route.fulfill({
-          json: [
-            {
-              ...commonOffer,
-              id: publishedOfferId,
-              offerNumber: "OFR-PUBLISHED-0001",
-              status: "ACCEPTED",
-              currentDocumentVersionId: documentVersionId,
-              currentPublicationId: publicationId,
-              generatedDocumentId,
-              response: {
-                response: "ACCEPTED",
-                respondedAt: "2098-11-03T10:00:00Z",
-                notes: null,
+          json: {
+            totalElements: 2,
+            items: [
+              {
+                ...commonOffer,
+                id: publishedOfferId,
+                offerNumber: "OFR-PUBLISHED-0001",
+                status: "ACCEPTED",
+                currentDocumentVersionId: documentVersionId,
+                currentPublicationId: publicationId,
+                generatedDocumentId,
+                response: {
+                  response: "ACCEPTED",
+                  respondedAt: "2098-11-03T10:00:00Z",
+                  notes: null,
+                },
               },
-            },
-            {
-              ...commonOffer,
-              id: unpublishedOfferId,
-              offerNumber: "OFR-PREPARING-0002",
-              status: "SENT",
-              currentDocumentVersionId: null,
-              currentPublicationId: null,
-              generatedDocumentId: null,
-              response: null,
-            },
-          ],
+              {
+                ...commonOffer,
+                id: unpublishedOfferId,
+                offerNumber: "OFR-PREPARING-0002",
+                status: "SENT",
+                currentDocumentVersionId: null,
+                currentPublicationId: null,
+                generatedDocumentId: null,
+                response: null,
+              },
+            ],
+          },
         }),
       );
       await page.route(
@@ -2257,20 +2231,18 @@ test.describe("Applicant programme choices", () => {
             },
           }),
       );
-      await page.route("**/api/admissions/applications/start-options**", (route) =>
-        route.fulfill({
-          json: { applicantCategories: [], applicationTypes: [], intakes: [], routes: [] },
-        }),
+      await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+        route.fulfill({ json: { sections: [] } }),
       );
-      await page.route("**/api/admissions/qualification-reference-data", (route) =>
-        route.fulfill({
-          json: { examBodies: [], oLevelSubjects: [], aLevelSubjects: [], otherSubjects: [] },
-        }),
+      await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
-      await page.route("**/api/core/reference/countries", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/core/lookups/countries?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
+      );
 
       await page.route(
-        `**/api/admissions/applications/${publishedApplicationId}/choice-changes`,
+        `**/api/admissions/applications/${publishedApplicationId}/choice-changes?**`,
         (route) =>
           route.fulfill({
             json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
@@ -2430,35 +2402,17 @@ test.describe("Applicant programme choices", () => {
           }),
         }),
       );
-      await page.route("**/api/admissions/applications/start-options**", (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            applicantCategories: [],
-            applicationTypes: [],
-            intakes: [],
-            routes: [],
-          }),
-        }),
+      await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
+        route.fulfill({ json: { sections: [] } }),
       );
-      await page.route("**/api/admissions/qualification-reference-data", (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({
-            examBodies: [],
-            oLevelSubjects: [],
-            aLevelSubjects: [],
-            otherSubjects: [],
-          }),
-        }),
+      await page.route("**/api/admissions/lookups/myProgrammes?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
-      await page.route("**/api/core/reference/countries", (route) =>
+      await page.route("**/api/core/lookups/countries?**", (route) =>
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: "[]",
+          body: JSON.stringify({ items: [], totalElements: 0 }),
         }),
       );
       await page.route(
@@ -2532,13 +2486,14 @@ test.describe("Applicant programme choices", () => {
         }),
       );
       await page.route(
-        `**/api/documents/uploads?ownerType=FINANCE_RECORD&ownerId=${financePaymentReferenceId}`,
+        `**/api/documents/uploads?ownerType=FINANCE_RECORD&ownerId=${financePaymentReferenceId}&**`,
         (route) =>
           route.fulfill({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify(
-              paymentProofUploaded
+            body: JSON.stringify({
+              totalElements: paymentProofUploaded ? 1 : 0,
+              items: paymentProofUploaded
                 ? [
                     {
                       id: "pending-payment-proof",
@@ -2550,7 +2505,7 @@ test.describe("Applicant programme choices", () => {
                     },
                   ]
                 : [],
-            ),
+            }),
           }),
       );
       await page.route("**/api/documents/uploads", (route) => {
@@ -2631,64 +2586,67 @@ test.describe("Applicant programme choices", () => {
       expect(reconciledAttemptId).toBe(checkoutAttemptId);
       await expect(page.getByText("Application fee confirmed", { exact: true })).toBeVisible();
 
-      await page.route("**/api/admissions/applications/mine", (route) =>
+      await page.route("**/api/admissions/registers/myApplications?**", (route) =>
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify([
-            {
-              id: applicationId,
-              applicationNumber: "EMH-PAYMENT-UI-0001",
-              applicantNumber: "APP-PAYMENT-UI-0001",
-              applicantName: "Browser Applicant",
-              intakeId: fixture!.intakeId,
-              intakeCode: `BI_${fixture!.codeSuffix}`,
-              applicationTypeId: fixture!.applicationTypeId,
-              applicationTypeName: fixture!.applicationTypeName,
-              status: "SUBMITTED",
-              paymentRequired: true,
-              feePolicy: {
-                policyStatus: "FEE_STRUCTURE",
-                feeStructureId: randomUUID(),
-                feeStructureCode: "APPLICATION_FEE",
-                feeStructureName: "Application fee",
-                feeStructureVersion: 0,
-                programmeLevelId: fixture!.programmeLevelId,
-                programmeLevelCode: `BUG_${fixture!.codeSuffix}`,
-                applicantCategoryCode: "LOCAL",
-                amount: 25,
-                currencyCode: "USD",
-                effectiveAt: "2026-08-10T06:00:00Z",
-                feeFreeReason: null,
-                feePolicyDecidedByUserId: null,
-                feePolicyDecidedAt: null,
+          body: JSON.stringify({
+            totalElements: 1,
+            items: [
+              {
+                id: applicationId,
+                applicationNumber: "EMH-PAYMENT-UI-0001",
+                applicantNumber: "APP-PAYMENT-UI-0001",
+                applicantName: "Browser Applicant",
+                intakeId: fixture!.intakeId,
+                intakeCode: `BI_${fixture!.codeSuffix}`,
+                applicationTypeId: fixture!.applicationTypeId,
+                applicationTypeName: fixture!.applicationTypeName,
+                status: "SUBMITTED",
+                paymentRequired: true,
+                feePolicy: {
+                  policyStatus: "FEE_STRUCTURE",
+                  feeStructureId: randomUUID(),
+                  feeStructureCode: "APPLICATION_FEE",
+                  feeStructureName: "Application fee",
+                  feeStructureVersion: 0,
+                  programmeLevelId: fixture!.programmeLevelId,
+                  programmeLevelCode: `BUG_${fixture!.codeSuffix}`,
+                  applicantCategoryCode: "LOCAL",
+                  amount: 25,
+                  currencyCode: "USD",
+                  effectiveAt: "2026-08-10T06:00:00Z",
+                  feeFreeReason: null,
+                  feePolicyDecidedByUserId: null,
+                  feePolicyDecidedAt: null,
+                },
+                paymentClearanceStatus: "PENDING",
+                paymentWaiverReason: null,
+                canSubmit: false,
+                canEnterReview: false,
+                calculatedTotalPoints: null,
+                pointsCalculatedAt: null,
+                admissionsClearanceStatus: "NOT_CONFIRMED",
+                confirmedByUserId: null,
+                confirmedAt: null,
+                confirmationReason: null,
+                payment: {
+                  financePaymentReferenceId,
+                  reference: "EMH-PAY-0000000442",
+                  amountDue: 25,
+                  currencyCode: "USD",
+                  baseCurrencyCode: "USD",
+                  baseAmountDue: 25,
+                  ratingStatus: "RATED",
+                  status: "PENDING",
+                  requiredForSubmission: false,
+                  workflowCleared: false,
+                  paidAt: null,
+                },
+                programmeChoices: [],
               },
-              paymentClearanceStatus: "PENDING",
-              paymentWaiverReason: null,
-              canSubmit: false,
-              canEnterReview: false,
-              calculatedTotalPoints: null,
-              pointsCalculatedAt: null,
-              admissionsClearanceStatus: "NOT_CONFIRMED",
-              confirmedByUserId: null,
-              confirmedAt: null,
-              confirmationReason: null,
-              payment: {
-                financePaymentReferenceId,
-                reference: "EMH-PAY-0000000442",
-                amountDue: 25,
-                currencyCode: "USD",
-                baseCurrencyCode: "USD",
-                baseAmountDue: 25,
-                ratingStatus: "RATED",
-                status: "PENDING",
-                requiredForSubmission: false,
-                workflowCleared: false,
-                paidAt: null,
-              },
-              programmeChoices: [],
-            },
-          ]),
+            ],
+          }),
         }),
       );
       await page.route(`**/api/admissions/applications/${applicationId}/documents/mine`, (route) =>

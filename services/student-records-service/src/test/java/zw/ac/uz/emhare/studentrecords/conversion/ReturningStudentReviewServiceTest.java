@@ -41,8 +41,10 @@ class ReturningStudentReviewServiceTest {
   final ReturningStudentReviewRepository reviews = mock(ReturningStudentReviewRepository.class);
   final StudentProfileRepository students = mock(StudentProfileRepository.class);
   final StudentConversionService conversions = mock(StudentConversionService.class);
+  final zw.ac.uz.emhare.common.persistence.RegisterReader reader =
+      mock(zw.ac.uz.emhare.common.persistence.RegisterReader.class);
   final ReturningStudentReviewService service =
-      new ReturningStudentReviewService(reviews, students, conversions, Clock.systemUTC());
+      new ReturningStudentReviewService(reviews, students, conversions, Clock.systemUTC(), reader);
 
   @Test
   void declaredHistoricalIdentityWaitsForRegistryWithoutCreatingAnEnrolment() {
@@ -100,8 +102,16 @@ class ReturningStudentReviewServiceTest {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> service.verify(id, " r190001c ", evidence, actor))
         .withMessageContaining("number not found");
-    when(reviews.findAllByVerifiedAtIsNullOrderByCreatedAtAsc()).thenReturn(List.of(review));
-    assertThat(service.pending())
+    when(reader.read(
+            eq(ReturningStudentReview.class),
+            contains("verifiedAt is null"),
+            anyMap(),
+            anyMap(),
+            anyString(),
+            anyMap(),
+            any()))
+        .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(review)));
+    assertThat(service.pending(0, 25, Map.of()).items())
         .singleElement()
         .satisfies(item -> assertThat(item.resolved()).isFalse());
     review.resolve("R190001C", evidence, actor, Instant.now());

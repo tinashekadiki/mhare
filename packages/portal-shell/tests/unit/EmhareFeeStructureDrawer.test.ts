@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import "../../../../tests/unit/support/finance-register";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FeeStructureDrawer from "../../components/domain/finance/EmhareFeeStructureDrawer.vue";
@@ -9,7 +10,21 @@ import {
 } from "../../../../tests/unit/support/operational-page";
 
 let wrapper: VueWrapper;
-beforeEach(() => operationalContext());
+beforeEach(() => {
+  const { request } = operationalContext();
+  request.mockResolvedValue({
+    items: [
+      {
+        id: "tuition",
+        code: "TUITION",
+        name: "Tuition",
+        receivableAccountCode: "AR-STUDENT",
+        revenueAccountCode: "REV-TUITION",
+      },
+    ],
+    totalElements: 1,
+  });
+});
 afterEach(() => {
   wrapper?.unmount();
   vi.unstubAllGlobals();
@@ -19,6 +34,7 @@ async function render() {
   wrapper = mount(FeeStructureDrawer, {
     props: {
       open: false,
+      canReadCatalogue: true,
       initialContext: "ACADEMIC",
       academicOverview: null,
       applicantCategories: [],
@@ -105,4 +121,10 @@ describe("fee structure compact editor", () => {
     expect(wrapper.find('[data-label="Application fee amount"]').exists()).toBe(true);
     expect(wrapper.find('[data-label="Amount"]').exists()).toBe(false);
   });
+});
+it("keeps inline entry available when catalogue lookup is not permitted", async () => {
+  await render();
+  await wrapper.setProps({ canReadCatalogue: false });
+  expect(wrapper.find('[data-label="Reuse definition"]').exists()).toBe(false);
+  expect(wrapper.find('[data-label="Fee code"]').exists()).toBe(true);
 });

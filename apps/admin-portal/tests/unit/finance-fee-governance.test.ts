@@ -1,5 +1,7 @@
+import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 import "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
+import { requestRegisterPage } from "../../../../packages/portal-shell/utils/register-page";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
@@ -170,9 +172,14 @@ const academic = () => ({
   ],
 });
 let overview: ReturnType<typeof ref<ReturnType<typeof academic> | null>>;
-beforeEach(() => {
+beforeEach(async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../../packages/portal-shell/utils/register-page")
+  >("../../../../packages/portal-shell/utils/register-page");
+
   vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
   vi.resetAllMocks();
+  vi.mocked(requestRegisterPage).mockImplementation(actual.requestRegisterPage);
   context = operationalContext();
   catalogues = [catalogue()];
   structures = [structure()];
@@ -196,11 +203,11 @@ beforeEach(() => {
   });
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Approved schedule  " });
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (path === failPath || (options?.method && failWrites)) throw new Error("Unavailable");
+    if (path === failPath || path.split("?")[0] === failPath || (options?.method && failWrites))
+      throw new Error("Unavailable");
     if (options?.method) return {};
-    if (path === "/api/finance/fee-catalogues") return structuredClone({ catalogues });
-    if (path === "/api/finance/fee-structures") return structuredClone({ structures });
-    if (path === "/api/finance/student-discounts") return structuredClone({ discounts });
+    if (path.startsWith("/api/finance/registers/"))
+      return financeRegisterPage(path, { catalogues, structures, discounts });
     if (path === "/api/admissions/applications/applicant-categories")
       return [{ code: "LOCAL", label: "Local applicants" }];
     throw new Error(`Unexpected ${path}`);
@@ -275,18 +282,20 @@ describe("fee catalogue and effective price governance", () => {
         }),
       );
       await render("Line-item catalogue");
-      await wrapper
-        .get('input[placeholder="Search fee, charge type, or posting account"]')
-        .setValue(` ${query} `);
-      expect(wrapper.get("tbody").text()).toContain("Tuition fee");
-      expect(wrapper.get("tbody").text()).not.toContain("Meals");
+      const page = await (wrapper.vm as any).feeLines.loadPage(0, 25, { search: query });
+      expect(page.items.map((item: any) => item.catalogue.name)).toEqual(["Tuition fee"]);
+      expect(context.request.mock.calls.at(-1)?.[0]).toContain(
+        "search=" + encodeURIComponent(query).replaceAll("%20", "+"),
+      );
     },
   );
   it("combines status and search filters and recovers an empty result", async () => {
     await render("Line-item catalogue");
     await wrapper.get("select").setValue("RETIRED");
+    await flushPromises();
     expect(wrapper.text()).toContain("No fee definitions match");
     await wrapper.get("select").setValue("ACTIVE");
+    await flushPromises();
     expect(wrapper.text()).toContain("No effective price");
   });
   it.each(["Fee code", "Fee name", "Receivable account code", "Revenue account code"])(
@@ -601,7 +610,7 @@ describe("complete schedules and governed student discounts", () => {
     expect(wrapper.get("[data-structure-drawer]").text()).toContain("APPLICATION");
     const before = context.request.mock.calls.length;
     await clickButton(wrapper, "Saved structure");
-    expect(context.request.mock.calls.length).toBe(before + 4);
+    expect(context.request.mock.calls.length).toBe(before + 5);
     await clickButton(wrapper, "Close structure");
     await clickButton(wrapper, "Student fee structures");
     await clickButton(wrapper, "New student fee structure");
@@ -731,7 +740,7 @@ describe("complete schedules and governed student discounts", () => {
     expect(wrapper.get("tbody").findAll("button")).toHaveLength(0);
   });
   it("surfaces register failure and recovers empty registers on refresh", async () => {
-    failPath = "/api/finance/fee-structures";
+    failPath = "/api/finance/registers/structures";
     await render();
     expect(context.showError).toHaveBeenCalledWith(
       "Fee catalogue register could not be loaded",
@@ -815,4 +824,80 @@ it("matches fee scope and reduction columns to the visible description", async (
   expect(query.targetType({ targetType: "FEE", feeCode: "LAB", feeName: "Lab fee" })).toBe(
     "LAB Lab fee",
   );
+});
+it("skips all unrelated registers for a discount reader", async () => {
+  signedInAs({ permissions: ["FINANCE_STUDENT_DISCOUNT_READ"] });
+  await render();
+  const requested = context.request.mock.calls
+    .map(([path]) => path)
+    .filter((path) => path.startsWith("/api/finance/"));
+  expect(requested).toEqual([expect.stringContaining("/registers/discounts?")]);
+});
+it("skips discount lookup and tolerates denied applicant categories for a catalogue reader", async () => {
+  signedInAs({ permissions: ["FINANCE_FEE_CATALOGUE_READ"] });
+  failPath = "/api/admissions/applications/applicant-categories";
+  await render();
+  const requested = context.request.mock.calls
+    .map(([path]) => path)
+    .filter((path) => path.startsWith("/api/finance/"));
+  expect(requested).toEqual([expect.stringContaining("/registers/feeLines?")]);
+  expect(context.showError).not.toHaveBeenCalled();
+});
+it.each(["/api/finance/registers/feeLines", "/api/finance/registers/discounts"])(
+  "still loads fee structures if %s is unavailable",
+  async (path) => {
+    failPath = path;
+    await render();
+    expect(context.showError).not.toHaveBeenCalled();
+    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("/registers/structures?"));
+  },
+);
+it("loads a targeted fee definition outside the first page", async () => {
+  window.history.replaceState(null, "", "/?recordKind=fee-catalogues&recordId=catalogue");
+  try {
+    compactRecordActionRoute("fee-catalogues", "catalogue", undefined, "add-price");
+    failPath = "/api/finance/registers/feeLines";
+    await render();
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("/registers/catalogues?page=0&size=25&id=catalogue"),
+    );
+    expect(wrapper.text()).toContain("Add effective price · TUITION");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+it("hydrates flattened price projections with and without scopes and ignores unpriced lines", async () => {
+  const fallback = context.request.getMockImplementation()!;
+  const flat = {
+    ...catalogue(),
+    ...rule(),
+    catalogueId: "catalogue",
+    ruleId: "rule",
+    ruleRevision: 7,
+    ruleStatus: "DRAFT",
+  };
+  context.request.mockImplementation(async (path: string, options?: any) => {
+    if (path.startsWith("/api/finance/registers/feeLines?"))
+      return {
+        items: [
+          { ...catalogue(), id: "no-price", catalogueId: "no-price" },
+          flat,
+          {
+            ...flat,
+            id: "scoped",
+            ruleId: "scoped",
+            scopeDetails: JSON.stringify([{ scopeDimension: "GLOBAL" }]),
+          },
+        ],
+        totalElements: 3,
+      };
+    return fallback(path, options);
+  });
+  compactRecordActionRoute("fee-rules", "scoped", undefined, "approve");
+  confirm.mockResolvedValue({ isConfirmed: false });
+  await render();
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Approve effective price?" }),
+  );
+  expect(writes()).toHaveLength(0);
 });

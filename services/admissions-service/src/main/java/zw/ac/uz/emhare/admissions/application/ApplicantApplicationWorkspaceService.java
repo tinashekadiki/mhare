@@ -1752,8 +1752,8 @@ public class ApplicantApplicationWorkspaceService {
     Map<UUID, zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeOptionSnapshot>
         available =
             programmeOptionSnapshotRepository
-                .findAllByApplicationIdAndDeletedAtIsNullOrderByProgrammeCodeAsc(
-                    application.getId())
+                .findAllByApplicationIdAndProgrammeIdInAndDeletedAtIsNull(
+                    application.getId(), programmeIds)
                 .stream()
                 .collect(
                     Collectors.toMap(
@@ -1809,7 +1809,7 @@ public class ApplicantApplicationWorkspaceService {
   }
 
   @SuppressWarnings("unchecked")
-  private List<EntryOptionSnapshot> entryOptions(String json) {
+  List<EntryOptionSnapshot> entryOptions(String json) {
     try {
       Object parsed = objectMapper.readValue(json, Object.class);
       if (!(parsed instanceof List<?> values)) return List.of();
@@ -1941,21 +1941,32 @@ public class ApplicantApplicationWorkspaceService {
     return programmeOptionsForCase(applicationId);
   }
 
-  List<AssistedProgrammeOption> programmeOptionsForCase(UUID applicationId) {
+  List<AssistedProgrammeOption> programmeOptionsForCase(UUID applicationId, List<UUID> ids) {
+    return programmeOptionSnapshotRepository
+        .findAllByApplicationIdAndProgrammeIdInAndDeletedAtIsNull(applicationId, ids)
+        .stream()
+        .map(this::assistedOption)
+        .toList();
+  }
+
+  private List<AssistedProgrammeOption> programmeOptionsForCase(UUID applicationId) {
     return programmeOptionSnapshotRepository
         .findAllByApplicationIdAndDeletedAtIsNullOrderByProgrammeCodeAsc(applicationId)
         .stream()
-        .map(
-            option ->
-                new AssistedProgrammeOption(
-                    option.getProgrammeId(),
-                    option.getProgrammeCode(),
-                    option.getProgrammeName(),
-                    option.getOwningAcademicUnitName(),
-                    option.getMinimumEntryOptionSelections(),
-                    option.getMaximumEntryOptionSelections(),
-                    entryOptions(option.getEntryOptionsJson())))
+        .map(this::assistedOption)
         .toList();
+  }
+
+  private AssistedProgrammeOption assistedOption(
+      zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeOptionSnapshot option) {
+    return new AssistedProgrammeOption(
+        option.getProgrammeId(),
+        option.getProgrammeCode(),
+        option.getProgrammeName(),
+        option.getOwningAcademicUnitName(),
+        option.getMinimumEntryOptionSelections(),
+        option.getMaximumEntryOptionSelections(),
+        entryOptions(option.getEntryOptionsJson()));
   }
 
   public record AssistedProgrammeOption(

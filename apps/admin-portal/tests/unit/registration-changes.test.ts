@@ -102,6 +102,26 @@ beforeEach(() => {
 });
 
 describe("registration changes workspace", () => {
+  it("applies search and sort across the entire request queue", async () => {
+    const wrapper = await render();
+    const vm = wrapper.vm as unknown as Record<string, any>;
+    await vm.applyAmendmentQuery("search=Ada&sort=status&direction=asc");
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/registration-amendments?page=0&size=25&search=Ada&sort=status&direction=asc",
+    );
+
+    await vm.applyAmendmentQuery("");
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/registration-amendments?page=0&size=25",
+    );
+    await vm.applyTransferQuery("search=Ada&sort=studentNumber&direction=asc");
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/programme-transfers?page=0&size=25&search=Ada&sort=studentNumber&direction=asc",
+    );
+    await vm.applyTransferQuery("");
+    expect(request).toHaveBeenCalledWith("/api/student-records/programme-transfers?page=0&size=25");
+    wrapper.unmount();
+  });
   it("renders paginated amendment and transfer histories across governed statuses", async () => {
     const amendmentHistory = {
       ...page,

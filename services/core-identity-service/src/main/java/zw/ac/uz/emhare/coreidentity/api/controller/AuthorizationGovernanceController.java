@@ -72,20 +72,6 @@ public class AuthorizationGovernanceController {
     this.currentUserProfileService = currentUserProfileService;
   }
 
-  @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
-          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN') or"
-          + " hasAuthority('PERM_CORE_AUTHORIZATION_SYNC')")
-  @DeclaresPermissions({
-    "CORE_AUTHORIZATION_ROLE_MANAGE",
-    "CORE_AUTHORIZATION_ASSIGN",
-    "CORE_AUTHORIZATION_SYNC"
-  })
-  @GetMapping("/capabilities")
-  public List<AuthorizationCapabilitySummary> capabilities() {
-    return governanceService.listCapabilities();
-  }
-
   @RequiresPermission(
       value = "CORE_AUTHORIZATION_SYNC",
       name = "Manage authorization synchronization",
@@ -107,15 +93,6 @@ public class AuthorizationGovernanceController {
                             capability.riskLevel(),
                             capability.allowedScopeTypes()))
                 .toList()));
-  }
-
-  @PreAuthorize(
-      "hasAuthority('PERM_CORE_AUTHORIZATION_ROLE_MANAGE') or"
-          + " hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
-  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
-  @GetMapping("/roles")
-  public List<AuthorizationRoleBundleSummary> roles() {
-    return governanceService.listRoleBundles();
   }
 
   @PreAuthorize(
@@ -174,17 +151,6 @@ public class AuthorizationGovernanceController {
       value = "CORE_AUTHORIZATION_ASSIGN",
       name = "Assign governed roles",
       risk = PermissionRisk.CRITICAL)
-  @GetMapping("/assignments")
-  public List<AuthorizationAssignmentSummary> assignments(
-      @RequestParam(name = "principalType") AuthorizationPrincipalType principalType,
-      @RequestParam(name = "principalReference") String principalReference) {
-    return governanceService.listAssignments(principalType, principalReference);
-  }
-
-  @RequiresPermission(
-      value = "CORE_AUTHORIZATION_ASSIGN",
-      name = "Assign governed roles",
-      risk = PermissionRisk.CRITICAL)
   @PostMapping("/assignments")
   @ResponseStatus(HttpStatus.CREATED)
   public AuthorizationAssignmentSummary requestAssignment(
@@ -210,15 +176,6 @@ public class AuthorizationGovernanceController {
   public AuthorizationApprovalSummary requestRevocation(
       Authentication authentication, @PathVariable("assignmentId") UUID assignmentId) {
     return governanceService.requestRevocation(assignmentId, actorId(authentication));
-  }
-
-  @RequiresPermission(
-      value = "CORE_AUTHORIZATION_APPROVE",
-      name = "Approve authorization changes",
-      risk = PermissionRisk.CRITICAL)
-  @GetMapping("/approvals")
-  public List<AuthorizationApprovalSummary> approvals() {
-    return governanceService.listPendingApprovals();
   }
 
   @RequiresPermission(
@@ -264,15 +221,6 @@ public class AuthorizationGovernanceController {
         groups,
         governanceService.hypotheticalGrants(
             request.roleBundleId(), request.roleVersionId(), request.scopeBindings()));
-  }
-
-  @RequiresPermission(
-      value = "CORE_AUTHORIZATION_SYNC",
-      name = "Manage authorization synchronization",
-      risk = PermissionRisk.CRITICAL)
-  @GetMapping("/keycloak-sync")
-  public List<AuthorizationSyncSummary> keycloakSync() {
-    return governanceService.listSyncEvents();
   }
 
   @RequiresPermission(

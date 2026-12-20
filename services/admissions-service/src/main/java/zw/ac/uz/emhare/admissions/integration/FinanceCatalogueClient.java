@@ -68,13 +68,14 @@ public class FinanceCatalogueClient {
    * Application fee structures Admissions may link to an application type, read from Finance on the
    * caller's behalf so the admin portal never needs Finance permissions for this.
    */
-  public List<ApplicationFeeStructureOption> applicationFeeStructureOptions(String authorization) {
+  public ApplicationFeeStructureOptions applicationFeeStructureOptions(
+      String authorization, java.util.Map<String, String> parameters) {
     try {
       ApplicationFeeStructureOptions options =
-          financeHttpService.applicationFeeStructureOptions(authorization);
-      return options == null || options.structures() == null
-          ? List.of()
-          : options.structures().stream().map(ApplicationFeeStructureOption::withTotal).toList();
+          financeHttpService.applicationFeeStructureOptions(authorization, parameters);
+      return new ApplicationFeeStructureOptions(
+          options.items().stream().map(ApplicationFeeStructureOption::withTotal).toList(),
+          options.totalElements());
     } catch (RuntimeException exception) {
       throw unavailable(exception);
     }
@@ -251,7 +252,8 @@ public class FinanceCatalogueClient {
       String status) {}
 
   /** Finance's register of application fee structures, as Admissions reads it. */
-  public record ApplicationFeeStructureOptions(List<ApplicationFeeStructureOption> structures) {}
+  public record ApplicationFeeStructureOptions(
+      List<ApplicationFeeStructureOption> items, long totalElements) {}
 
   /** A Finance application fee structure with the details Admissions shows when linking it. */
   public record ApplicationFeeStructureOption(
@@ -274,6 +276,7 @@ public class FinanceCatalogueClient {
       List<ApplicationFeeStructureLine> lines) {
 
     ApplicationFeeStructureOption withTotal() {
+      if (totalTransactionAmount != null) return this;
       List<ApplicationFeeStructureLine> safeLines = lines == null ? List.of() : lines;
       BigDecimal total =
           safeLines.stream()

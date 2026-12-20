@@ -167,14 +167,14 @@ const canViewCapabilities = computed(
 const datasets = computed(() =>
   [
     canViewRoles.value
-      ? { label: "Roles", value: "roles", icon: "i-lucide-layers-3", badge: roles.value.length }
+      ? { label: "Roles", value: "roles", icon: "i-lucide-layers-3", badge: roleRegister.total }
       : null,
     canAssign.value
       ? {
           label: "Assignments",
           value: "assignments",
           icon: "i-lucide-user-round-cog",
-          badge: assignments.value.length,
+          badge: assignmentRegister.total,
         }
       : null,
     canApprove.value
@@ -182,7 +182,7 @@ const datasets = computed(() =>
           label: "Approvals",
           value: "approvals",
           icon: "i-lucide-stamp",
-          badge: approvals.value.length,
+          badge: approvalRegister.total,
         }
       : null,
     canViewRoles.value
@@ -197,7 +197,7 @@ const datasets = computed(() =>
           label: "Keycloak sync",
           value: "sync",
           icon: "i-lucide-refresh-cw",
-          badge: syncEvents.value.filter((event) => event.status !== "SYNCED").length,
+          badge: syncRegister.counts.pending ?? 0,
         }
       : null,
     canViewCapabilities.value
@@ -205,19 +205,12 @@ const datasets = computed(() =>
           label: "Capability catalogue",
           value: "capabilities",
           icon: "i-lucide-package-search",
-          badge: capabilities.value.filter((capability) => capability.assignable).length,
+          badge: capabilityRegister.counts.assignable ?? 0,
         }
       : null,
   ].filter((dataset) => dataset !== null),
 );
-const roleItems = computed(() =>
-  roles.value
-    .filter((role) => role.currentPublishedVersionId)
-    .map((role) => ({ label: `${role.name} · ${role.code}`, value: role.id })),
-);
-const selectedRole = computed(() =>
-  roles.value.find((role) => role.id === assignmentForm.roleBundleId),
-);
+const selectedRole = ref<RoleBundle>();
 const selectedAssignmentVersion = computed(() => {
   const role = selectedRole.value;
   if (!role) return undefined;
@@ -227,11 +220,6 @@ const selectedAssignmentVersion = computed(() => {
       : role.currentPublishedVersionId;
   return role.versions.find((version) => version.id === versionId);
 });
-const versionItems = computed(() =>
-  (selectedRole.value?.versions ?? [])
-    .filter((version) => version.status === "PUBLISHED")
-    .map((version) => ({ label: `Version ${version.versionNumber}`, value: version.id })),
-);
 const scopeTypeItems = [
   { label: "Institution", value: "INSTITUTION" },
   { label: "Academic unit", value: "ACADEMIC_UNIT" },
@@ -245,52 +233,14 @@ const versionPolicyItems = [
   { label: "Follow published versions", value: "FLOATING" },
   { label: "Pin one published version", value: "PINNED" },
 ];
-const capabilityItems = computed(() =>
-  capabilities.value
-    .filter((capability) => capability.assignable)
-    .map((capability) => ({
-      label: `${capability.name} · ${capability.code}`,
-      value: capability.code,
-    })),
-);
+
 // ADR-0023: permissions are grouped by service and by controller group, so a role can take a
 // whole group at once. Adding a group copies its current permissions into the draft version.
 const ALL_GROUPS = "ALL";
 const groupSelection = reactive({ serviceCode: "", groupCode: ALL_GROUPS, scopeSlotKey: "" });
-const assignableCapabilities = computed(() =>
-  capabilities.value.filter((capability) => capability.assignable),
-);
-const groupServiceItems = computed(() => {
-  const counts = new Map<string, number>();
-  for (const capability of assignableCapabilities.value)
-    counts.set(capability.serviceCode, (counts.get(capability.serviceCode) ?? 0) + 1);
-  return [...counts.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([serviceCode, count]) => ({
-      label: `${title(serviceCode)} · ${count} permissions`,
-      value: serviceCode,
-    }));
-});
-const permissionGroupItems = computed(() => {
-  const inService = assignableCapabilities.value.filter(
-    (capability) => capability.serviceCode === groupSelection.serviceCode,
-  );
-  const groups = new Map<string, { name: string; count: number }>();
-  for (const capability of inService)
-    for (const group of capability.groups ?? []) {
-      const known = groups.get(group.code) ?? { name: group.name, count: 0 };
-      known.count += 1;
-      groups.set(group.code, known);
-    }
-  return [
-    { label: `Every group · ${inService.length} permissions`, value: ALL_GROUPS },
-    ...[...groups.entries()]
-      .sort(([, a], [, b]) => a.name.localeCompare(b.name))
-      .map(([code, group]) => ({
-        label: `${group.name} · ${group.count} permissions`,
-        value: code,
-      })),
-  ];
+const grantPage = ref(0);
+watch(groupSelection, () => {
+  grantPage.value = 0;
 });
 const roleScopeItems = computed(() =>
   roleForm.scopeSlots.map((slot) => ({
@@ -298,17 +248,24 @@ const roleScopeItems = computed(() =>
     value: slot.slotKey,
   })),
 );
-const pendingApprovalCount = computed(() => approvals.value.length);
-const failedSyncCount = computed(
-  () => syncEvents.value.filter((event) => ["FAILED", "DRIFTED"].includes(event.status)).length,
-);
-const serviceCount = computed(
-  () => new Set(capabilities.value.map((item) => item.serviceCode)).size,
-);
-
+const pendingApprovalCount = computed(() => approvalRegister.total);
+const failedSyncCount = computed(() => syncRegister.counts.failed ?? 0);
+const serviceCount = computed(() => capabilityRegister.counts.services ?? 0);
 watch(
   () => assignmentForm.roleBundleId,
-  () => {
+  async (id) => {
+    selectedRole.value = roles.value.find((role) => role.id === id);
+    if (id && !selectedRole.value) {
+      try {
+        const detail = await api.request<RoleBundle>(`/api/core/authorization/roles/${id}`);
+        if (id !== assignmentForm.roleBundleId) return;
+        selectedRole.value = detail;
+      } catch (error) {
+        if (id === assignmentForm.roleBundleId)
+          await showError("Role unavailable", api.errorMessage(error));
+        return;
+      }
+    }
     const role = selectedRole.value;
     assignmentForm.roleVersionId = role?.currentPublishedVersionId ?? "";
     assignmentForm.scopeBindings = {};
@@ -320,29 +277,137 @@ watch(
   },
 );
 
+type AccessPage<Row> = { items: Row[]; totalElements: number; counts?: Record<string, number> };
+function accessRegister<Row>(resource: string, items: { value: Row[] }, fields: string[]) {
+  const query = reactive({
+    page: 1,
+    size: 25,
+    search: "",
+    sort: "",
+    direction: "asc",
+    filter: "",
+    value: "",
+  });
+  let generation = 0;
+  let scope: Record<string, string> = {};
+  const state = reactive({ total: 0, counts: {} as Record<string, number>, busy: false });
+  async function load() {
+    if (resource === "governedAssignments" && !scope.principalReference) return;
+    const ticket = ++generation;
+    const params = new URLSearchParams({
+      page: String(query.page - 1),
+      size: String(query.size),
+      ...scope,
+    });
+    if (query.search.trim()) params.set("search", query.search.trim());
+    if (query.sort) {
+      params.set("sort", query.sort);
+      params.set("direction", query.direction);
+    }
+    if (query.filter && query.value.trim())
+      params.set("filter." + query.filter, query.value.trim());
+    state.busy = true;
+    try {
+      const result = await api.request<AccessPage<Row>>(
+        `/api/core/registers/${resource}?${params}`,
+      );
+      if (ticket !== generation) return;
+      items.value = result.items;
+      state.total = result.totalElements;
+      state.counts = result.counts ?? {};
+      const last = Math.max(1, Math.ceil(result.totalElements / query.size));
+      if (query.page > last) {
+        query.page = last;
+        await load();
+      }
+    } catch (error) {
+      if (ticket !== generation) return;
+      items.value = [];
+      state.total = 0;
+      state.counts = {};
+      throw error;
+    } finally {
+      if (ticket === generation) state.busy = false;
+    }
+  }
+  function reset(nextScope: Record<string, string>) {
+    generation++;
+    scope = nextScope;
+    items.value = [];
+    state.total = 0;
+    state.busy = false;
+    Object.assign(query, { page: 1, search: "", sort: "", filter: "", value: "" });
+  }
+  async function change(page = 1) {
+    query.page = page;
+    try {
+      await load();
+    } catch (error) {
+      await showError("Register unavailable", api.errorMessage(error));
+    }
+  }
+  return reactive({
+    query,
+    fields,
+    load,
+    change,
+    reset,
+    get total() {
+      return state.total;
+    },
+    get counts() {
+      return state.counts;
+    },
+    get busy() {
+      return state.busy;
+    },
+  });
+}
+const roleRegister = accessRegister("governedRoles", roles, ["code", "name", "status"]);
+const capabilityRegister = accessRegister("authorisationCapabilities", capabilities, [
+  "code",
+  "name",
+  "serviceCode",
+  "riskLevel",
+]);
+const assignmentRegister = accessRegister("governedAssignments", assignments, [
+  "roleName",
+  "status",
+  "startsAt",
+]);
+const approvalRegister = accessRegister("authorisationApprovals", approvals, [
+  "actionCode",
+  "targetType",
+  "requestedAt",
+]);
+const syncRegister = accessRegister("keycloakSync", syncEvents, [
+  "actionCode",
+  "status",
+  "createdAt",
+]);
+const accessPages: Record<string, typeof roleRegister> = {
+  roles: roleRegister,
+  assignments: assignmentRegister,
+  approvals: approvalRegister,
+  sync: syncRegister,
+  capabilities: capabilityRegister,
+};
+const currentRegister = computed(() => accessPages[activeDataset.value]);
+watch(
+  () => [assignmentForm.principalType, principalReference()],
+  () => assignmentRegister.reset({}),
+);
 onMounted(loadWorkspace);
 
 async function loadWorkspace() {
   loading.value = true;
   try {
-    const [capabilityResult, roleResult, approvalResult, syncResult] = await Promise.all([
-      canViewCapabilities.value
-        ? api.request<Capability[]>("/api/core/authorization/capabilities")
-        : Promise.resolve([]),
-      canViewRoles.value
-        ? api.request<RoleBundle[]>("/api/core/authorization/roles")
-        : Promise.resolve([]),
-      canApprove.value
-        ? api.request<Approval[]>("/api/core/authorization/approvals")
-        : Promise.resolve([]),
-      canSync.value
-        ? api.request<SyncEvent[]>("/api/core/authorization/keycloak-sync")
-        : Promise.resolve([]),
+    await Promise.all([
+      canViewCapabilities.value && capabilityRegister.load(),
+      canViewRoles.value && roleRegister.load(),
+      canApprove.value && approvalRegister.load(),
+      canSync.value && syncRegister.load(),
     ]);
-    capabilities.value = capabilityResult;
-    roles.value = roleResult;
-    approvals.value = approvalResult;
-    syncEvents.value = syncResult;
     if (!datasets.value.some((dataset) => dataset.value === activeDataset.value)) {
       activeDataset.value = datasets.value[0]?.value ?? "capabilities";
     }
@@ -419,15 +484,6 @@ function addCapabilityGrant() {
   });
 }
 
-function selectedGroupCapabilities() {
-  return assignableCapabilities.value.filter(
-    (capability) =>
-      capability.serviceCode === groupSelection.serviceCode &&
-      (groupSelection.groupCode === ALL_GROUPS ||
-        (capability.groups ?? []).some((group) => group.code === groupSelection.groupCode)),
-  );
-}
-
 async function addGroupGrants() {
   const slotKey = groupSelection.scopeSlotKey || roleForm.scopeSlots[0]?.slotKey || "";
   const slot = roleForm.scopeSlots.find((item) => item.slotKey === slotKey);
@@ -438,7 +494,24 @@ async function addGroupGrants() {
     );
     return;
   }
-  const selected = selectedGroupCapabilities();
+  const params = new URLSearchParams({
+    page: String(grantPage.value),
+    size: "100",
+    assignable: "true",
+    serviceCode: groupSelection.serviceCode,
+  });
+  if (groupSelection.groupCode !== ALL_GROUPS) params.set("groupCode", groupSelection.groupCode);
+  let selected: Capability[];
+  try {
+    const result = await api.request<AccessPage<Capability>>(
+      `/api/core/registers/authorisationCapabilities?${params}`,
+    );
+    selected = result.items;
+    grantPage.value = (grantPage.value + 1) * 100 < result.totalElements ? grantPage.value + 1 : 0;
+  } catch (error) {
+    await showError("Permissions unavailable", api.errorMessage(error));
+    return;
+  }
   const compatible = selected.filter((capability) =>
     capability.allowedScopeTypes.includes(slot.scopeType),
   );
@@ -461,7 +534,9 @@ async function addGroupGrants() {
       skipped
         ? `${skipped} cannot be bound to a ${title(slot.scopeType).toLowerCase()} scope and were left out.`
         : "",
-      "Permissions added to this group later need a new role version.",
+      grantPage.value
+        ? "More permissions are available. Select Add next permissions to continue."
+        : "Permissions added to this group later need a new role version.",
     ]
       .filter(Boolean)
       .join(" "),
@@ -668,9 +743,11 @@ async function loadAssignments() {
     return;
   }
   try {
-    assignments.value = await api.request<Assignment[]>(
-      `/api/core/authorization/assignments?principalType=${assignmentForm.principalType}&principalReference=${encodeURIComponent(principalReference())}`,
-    );
+    assignmentRegister.reset({
+      principalType: assignmentForm.principalType,
+      principalReference: principalReference(),
+    });
+    await assignmentRegister.load();
   } catch (error) {
     await showError("Assignments could not be loaded", api.errorMessage(error));
   }
@@ -860,12 +937,12 @@ function statusColour(status: string) {
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Role bundles</p>
-            <p class="mt-2 text-2xl font-semibold text-primary">{{ roles.length }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold text-primary">{{ roleRegister.total }}</p></UCard
           >
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Assignable capabilities</p>
             <p class="mt-2 text-2xl font-semibold text-primary">
-              {{ capabilities.filter((item) => item.assignable).length }}
+              {{ capabilityRegister.counts.assignable ?? 0 }}
             </p></UCard
           >
           <UCard :ui="{ body: 'p-4' }"
@@ -897,6 +974,71 @@ function statusColour(status: string) {
           variant="pill"
         />
 
+        <form
+          v-if="currentRegister"
+          class="flex flex-wrap items-center gap-2"
+          @submit.prevent="currentRegister.change()"
+        >
+          <UInput
+            v-model="currentRegister.query.search"
+            aria-label="Search register"
+            placeholder="Search register"
+            icon="i-lucide-search"
+          />
+          <select
+            v-model="currentRegister.query.filter"
+            aria-label="Filter column"
+            class="rounded border border-muted bg-default p-1.5 text-sm"
+          >
+            <option value="">Filter by</option>
+            <option v-for="field in currentRegister.fields" :key="field" :value="field">
+              {{ title(field.replace(/([A-Z])/g, " $1")) }}
+            </option>
+          </select>
+          <UInput
+            v-if="currentRegister.query.filter"
+            v-model="currentRegister.query.value"
+            aria-label="Filter value"
+            placeholder="Filter value"
+          />
+          <select
+            v-model="currentRegister.query.sort"
+            aria-label="Sort by"
+            class="rounded border border-muted bg-default p-1.5 text-sm"
+          >
+            <option value="">Default order</option>
+            <option v-for="field in currentRegister.fields" :key="field" :value="field">
+              {{ title(field.replace(/([A-Z])/g, " $1")) }}
+            </option>
+          </select>
+          <select
+            v-if="currentRegister.query.sort"
+            v-model="currentRegister.query.direction"
+            aria-label="Direction"
+            class="rounded border border-muted bg-default p-1.5 text-sm"
+          >
+            <option value="asc">Ascending</option>
+            <option value="desc">Descending</option>
+          </select>
+          <UButton label="Apply" type="submit" :loading="currentRegister.busy" />
+          <span class="ml-auto text-xs text-muted">{{ currentRegister.total }} records</span>
+          <select
+            v-model.number="currentRegister.query.size"
+            @change="currentRegister.change()"
+            aria-label="Records per page"
+            class="rounded border border-muted bg-default p-1.5 text-sm"
+          >
+            <option v-for="size in [10, 25, 50, 100]" :key="size" :value="size">
+              {{ size }} per page
+            </option>
+          </select>
+          <UPagination
+            :total="currentRegister.total"
+            :page="currentRegister.query.page"
+            :items-per-page="currentRegister.query.size"
+            @update:page="currentRegister.change($event)"
+          />
+        </form>
         <UCard v-if="activeDataset === 'roles'" :ui="{ body: 'p-0' }">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
             <div>
@@ -908,97 +1050,96 @@ function statusColour(status: string) {
               selected published version.
             </p>
           </div>
-          <EmharePaginatedCollection v-slot="{ items: paginatedRoles }" :items="roles">
-            <div class="divide-y divide-muted">
-              <article v-for="role in paginatedRoles" :key="role.id" class="p-4">
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <p class="font-mono text-xs text-primary">
-                        <EmhareCompactRecordLink kind="authorization-roles" :record-id="role.id">
-                          {{ role.code }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <UBadge
-                        :label="title(role.status)"
-                        :color="statusColour(role.status)"
-                        variant="subtle"
-                      /><UBadge
-                        v-if="role.systemManaged"
-                        label="Migrated system role"
-                        color="neutral"
-                        variant="outline"
-                      />
-                    </div>
-                    <h3 class="mt-1 font-semibold">{{ role.name }}</h3>
-                    <p class="mt-1 text-sm text-muted">
-                      {{ role.description || "No purpose recorded." }}
+
+          <div class="divide-y divide-muted">
+            <article v-for="role in roles" :key="role.id" class="p-4">
+              <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-mono text-xs text-primary">
+                      <EmhareCompactRecordLink kind="authorization-roles" :record-id="role.id">
+                        {{ role.code }}
+                      </EmhareCompactRecordLink>
                     </p>
-                    <p v-if="publishedVersion(role)" class="mt-2 text-xs text-muted">
-                      Published v{{ publishedVersion(role)?.versionNumber }} ·
-                      {{ publishedVersion(role)?.grants.length }} capabilities ·
-                      {{ publishedVersion(role)?.scopeSlots.length }} named scopes
+                    <UBadge
+                      :label="title(role.status)"
+                      :color="statusColour(role.status)"
+                      variant="subtle"
+                    /><UBadge
+                      v-if="role.systemManaged"
+                      label="Migrated system role"
+                      color="neutral"
+                      variant="outline"
+                    />
+                  </div>
+                  <h3 class="mt-1 font-semibold">{{ role.name }}</h3>
+                  <p class="mt-1 text-sm text-muted">
+                    {{ role.description || "No purpose recorded." }}
+                  </p>
+                  <p v-if="publishedVersion(role)" class="mt-2 text-xs text-muted">
+                    Published v{{ publishedVersion(role)?.versionNumber }} ·
+                    {{ publishedVersion(role)?.grants.length }} capabilities ·
+                    {{ publishedVersion(role)?.scopeSlots.length }} named scopes
+                  </p>
+                </div>
+                <UButton
+                  v-if="canManageRoles"
+                  label="Create next version"
+                  icon="i-lucide-copy-plus"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  @click="openRoleVersion(role)"
+                />
+              </div>
+              <div class="mt-4 grid gap-3 lg:grid-cols-2">
+                <div
+                  v-for="version in role.versions"
+                  :key="version.id"
+                  class="rounded-lg border border-muted p-3"
+                >
+                  <div class="flex items-center justify-between gap-3">
+                    <p class="font-medium">
+                      <EmhareCompactRecordLink
+                        kind="authorization-role-versions"
+                        :record-id="version.id"
+                      >
+                        Version {{ version.versionNumber }}
+                      </EmhareCompactRecordLink>
                     </p>
+                    <UBadge
+                      :label="title(version.status)"
+                      :color="statusColour(version.status)"
+                      variant="subtle"
+                    />
                   </div>
-                  <UButton
-                    v-if="canManageRoles"
-                    label="Create next version"
-                    icon="i-lucide-copy-plus"
-                    size="sm"
-                    color="neutral"
-                    variant="outline"
-                    @click="openRoleVersion(role)"
-                  />
-                </div>
-                <div class="mt-4 grid gap-3 lg:grid-cols-2">
-                  <div
-                    v-for="version in role.versions"
-                    :key="version.id"
-                    class="rounded-lg border border-muted p-3"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <p class="font-medium">
-                        <EmhareCompactRecordLink
-                          kind="authorization-role-versions"
-                          :record-id="version.id"
-                        >
-                          Version {{ version.versionNumber }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <UBadge
-                        :label="title(version.status)"
-                        :color="statusColour(version.status)"
-                        variant="subtle"
-                      />
-                    </div>
-                    <p class="mt-1 text-xs text-muted">{{ version.changeSummary }}</p>
-                    <div class="mt-3 flex flex-wrap gap-1">
-                      <UBadge
-                        v-for="grant in version.grants"
-                        :key="`${grant.capabilityCode}:${grant.scopeSlotKey}`"
-                        :label="`${grant.capabilityName || title(grant.capabilityCode)} · ${title(grant.scopeSlotKey)}`"
-                        color="neutral"
-                        variant="outline"
-                      />
-                    </div>
-                    <div class="mt-3 flex items-center justify-between">
-                      <p class="text-xs text-muted">{{ roleScopeSummary(version) }}</p>
-                      <UButton
-                        v-if="canManageRoles && version.status === 'DRAFT'"
-                        label="Submit for approval"
-                        size="xs"
-                        :loading="operatingId === version.id"
-                        @click="submitVersion(role, version)"
-                      />
-                    </div>
+                  <p class="mt-1 text-xs text-muted">{{ version.changeSummary }}</p>
+                  <div class="mt-3 flex flex-wrap gap-1">
+                    <UBadge
+                      v-for="grant in version.grants"
+                      :key="`${grant.capabilityCode}:${grant.scopeSlotKey}`"
+                      :label="`${grant.capabilityName || title(grant.capabilityCode)} · ${title(grant.scopeSlotKey)}`"
+                      color="neutral"
+                      variant="outline"
+                    />
+                  </div>
+                  <div class="mt-3 flex items-center justify-between">
+                    <p class="text-xs text-muted">{{ roleScopeSummary(version) }}</p>
+                    <UButton
+                      v-if="canManageRoles && version.status === 'DRAFT'"
+                      label="Submit for approval"
+                      size="xs"
+                      :loading="operatingId === version.id"
+                      @click="submitVersion(role, version)"
+                    />
                   </div>
                 </div>
-              </article>
-              <p v-if="!roles.length" class="p-8 text-center text-sm text-muted">
-                Create the first capability-based role bundle.
-              </p>
-            </div>
-          </EmharePaginatedCollection>
+              </div>
+            </article>
+            <p v-if="!roles.length" class="p-8 text-center text-sm text-muted">
+              Create the first capability-based role bundle.
+            </p>
+          </div>
         </UCard>
 
         <div
@@ -1041,12 +1182,11 @@ function statusColour(status: string) {
                   placeholder="/faculties/engineering/admissions"
               /></UFormField>
               <UFormField label="Role bundle" required
-                ><USelectMenu
-                  v-model="assignmentForm.roleBundleId"
-                  :items="roleItems"
-                  value-key="value"
+                ><EmhareRemoteSelect
+                  aria-label="Role bundle"
                   class="w-full"
-                  searchable
+                  v-model="assignmentForm.roleBundleId"
+                  resource="governedRoles"
               /></UFormField>
               <UFormField label="Version policy" required
                 ><USelect
@@ -1058,12 +1198,14 @@ function statusColour(status: string) {
                 v-if="assignmentForm.versionPolicy === 'PINNED'"
                 label="Published version"
                 required
-                ><USelectMenu
+                ><EmhareRemoteSelect
+                  v-if="assignmentForm.roleBundleId"
+                  :key="assignmentForm.roleBundleId"
                   role="combobox"
-                  value-key="value"
                   aria-label="Published version"
                   v-model="assignmentForm.roleVersionId"
-                  :items="versionItems"
+                  resource="/api/core/lookups/governedRoleVersions"
+                  :params="{ roleId: assignmentForm.roleBundleId }"
                   class="w-full"
               /></UFormField>
               <UFormField label="Starts at"
@@ -1162,56 +1304,54 @@ function statusColour(status: string) {
               <p class="text-xs uppercase text-primary">Selected principal</p>
               <h2 class="mt-1 text-lg font-semibold">Assignment register</h2>
             </div>
-            <EmharePaginatedCollection v-slot="{ items: paginatedAssignments }" :items="assignments"
-              ><div class="divide-y divide-muted">
-                <div
-                  v-for="assignment in paginatedAssignments"
-                  :key="assignment.id"
-                  class="flex flex-wrap items-start justify-between gap-4 p-4"
-                >
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <p class="font-medium">
-                        <EmhareCompactRecordLink
-                          kind="authorization-assignments"
-                          :record-id="assignment.id"
-                        >
-                          {{ assignment.roleName }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <UBadge
-                        :label="title(assignment.status)"
-                        :color="statusColour(assignment.status)"
-                        variant="subtle"
-                      />
-                    </div>
-                    <p class="mt-1 font-mono text-xs text-primary">
-                      {{ assignment.roleCode }} · {{ title(assignment.versionPolicy) }}
+            <div class="divide-y divide-muted">
+              <div
+                v-for="assignment in assignments"
+                :key="assignment.id"
+                class="flex flex-wrap items-start justify-between gap-4 p-4"
+              >
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-medium">
+                      <EmhareCompactRecordLink
+                        kind="authorization-assignments"
+                        :record-id="assignment.id"
+                      >
+                        {{ assignment.roleName }}
+                      </EmhareCompactRecordLink>
                     </p>
-                    <p class="mt-1 text-xs text-muted">
-                      {{
-                        Object.entries(assignment.scopeBindings)
-                          .map(([key, value]) => `${title(key)}: ${value}`)
-                          .join(" · ")
-                      }}
-                      · starts {{ formatDate(assignment.startsAt) }}
-                    </p>
+                    <UBadge
+                      :label="title(assignment.status)"
+                      :color="statusColour(assignment.status)"
+                      variant="subtle"
+                    />
                   </div>
-                  <UButton
-                    v-if="assignment.status === 'ACTIVE'"
-                    label="Request revocation"
-                    size="xs"
-                    color="error"
-                    variant="outline"
-                    :loading="operatingId === assignment.id"
-                    @click="requestRevocation(assignment)"
-                  />
+                  <p class="mt-1 font-mono text-xs text-primary">
+                    {{ assignment.roleCode }} · {{ title(assignment.versionPolicy) }}
+                  </p>
+                  <p class="mt-1 text-xs text-muted">
+                    {{
+                      Object.entries(assignment.scopeBindings)
+                        .map(([key, value]) => `${title(key)}: ${value}`)
+                        .join(" · ")
+                    }}
+                    · starts {{ formatDate(assignment.startsAt) }}
+                  </p>
                 </div>
-                <p v-if="!assignments.length" class="p-6 text-center text-sm text-muted">
-                  Choose a principal and load their assignments.
-                </p>
-              </div></EmharePaginatedCollection
-            >
+                <UButton
+                  v-if="assignment.status === 'ACTIVE'"
+                  label="Request revocation"
+                  size="xs"
+                  color="error"
+                  variant="outline"
+                  :loading="operatingId === assignment.id"
+                  @click="requestRevocation(assignment)"
+                />
+              </div>
+              <p v-if="!assignments.length" class="p-6 text-center text-sm text-muted">
+                Choose a principal and load their assignments.
+              </p>
+            </div>
           </UCard>
         </div>
 
@@ -1224,61 +1364,59 @@ function statusColour(status: string) {
               authorised checker.
             </p>
           </div>
-          <EmharePaginatedCollection v-slot="{ items: paginatedApprovals }" :items="approvals"
-            ><div class="divide-y divide-muted">
-              <article
-                v-for="approval in paginatedApprovals"
-                :key="approval.id"
-                class="flex flex-wrap items-start justify-between gap-4 p-4"
-              >
-                <div>
-                  <div class="flex items-center gap-2">
-                    <p class="font-medium">
-                      <EmhareCompactRecordLink
-                        kind="authorization-approvals"
-                        :record-id="approval.id"
-                      >
-                        {{ title(approval.actionCode) }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge :label="title(approval.targetType)" color="neutral" variant="outline" />
-                  </div>
-                  <p class="mt-2 text-sm text-muted">
-                    {{
-                      Object.entries(approval.requestSnapshot)
-                        .map(
-                          ([key, value]) =>
-                            `${title(key)}: ${typeof value === "object" ? JSON.stringify(value) : value}`,
-                        )
-                        .join(" · ")
-                    }}
+          <div class="divide-y divide-muted">
+            <article
+              v-for="approval in approvals"
+              :key="approval.id"
+              class="flex flex-wrap items-start justify-between gap-4 p-4"
+            >
+              <div>
+                <div class="flex items-center gap-2">
+                  <p class="font-medium">
+                    <EmhareCompactRecordLink
+                      kind="authorization-approvals"
+                      :record-id="approval.id"
+                    >
+                      {{ title(approval.actionCode) }}
+                    </EmhareCompactRecordLink>
                   </p>
-                  <p class="mt-1 text-xs text-muted">
-                    Requested {{ formatDate(approval.requestedAt) }}
-                  </p>
+                  <UBadge :label="title(approval.targetType)" color="neutral" variant="outline" />
                 </div>
-                <div class="flex gap-2">
-                  <UButton
-                    label="Approve"
-                    size="sm"
-                    :loading="operatingId === approval.id"
-                    :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
-                    @click="decideApproval(approval, true)"
-                  /><UButton
-                    label="Reject"
-                    size="sm"
-                    color="error"
-                    variant="outline"
-                    :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
-                    @click="decideApproval(approval, false)"
-                  />
-                </div>
-              </article>
-              <p v-if="!approvals.length" class="p-8 text-center text-sm text-muted">
-                No authorization changes are awaiting a decision.
-              </p>
-            </div></EmharePaginatedCollection
-          >
+                <p class="mt-2 text-sm text-muted">
+                  {{
+                    Object.entries(approval.requestSnapshot)
+                      .map(
+                        ([key, value]) =>
+                          `${title(key)}: ${typeof value === "object" ? JSON.stringify(value) : value}`,
+                      )
+                      .join(" · ")
+                  }}
+                </p>
+                <p class="mt-1 text-xs text-muted">
+                  Requested {{ formatDate(approval.requestedAt) }}
+                </p>
+              </div>
+              <div class="flex gap-2">
+                <UButton
+                  label="Approve"
+                  size="sm"
+                  :loading="operatingId === approval.id"
+                  :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
+                  @click="decideApproval(approval, true)"
+                /><UButton
+                  label="Reject"
+                  size="sm"
+                  color="error"
+                  variant="outline"
+                  :disabled="!canApprove || !auth.canCheckRecord(approval.requestedByUserId)"
+                  @click="decideApproval(approval, false)"
+                />
+              </div>
+            </article>
+            <p v-if="!approvals.length" class="p-8 text-center text-sm text-muted">
+              No authorization changes are awaiting a decision.
+            </p>
+          </div>
         </UCard>
 
         <div
@@ -1368,55 +1506,50 @@ function statusColour(status: string) {
               @click="resynchronizeKeycloak"
             />
           </div>
-          <EmharePaginatedCollection v-slot="{ items: paginatedSyncEvents }" :items="syncEvents"
-            ><div class="divide-y divide-muted">
-              <div
-                v-for="event in paginatedSyncEvents"
-                :key="event.id"
-                class="flex flex-wrap items-start justify-between gap-4 p-4"
-              >
-                <div>
-                  <div class="flex items-center gap-2">
-                    <p class="font-medium">
-                      <EmhareCompactRecordLink
-                        kind="authorization-sync-events"
-                        :record-id="event.id"
-                      >
-                        {{ title(event.actionCode) }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      :label="title(event.status)"
-                      :color="statusColour(event.status)"
-                      variant="subtle"
-                    />
-                  </div>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ title(event.aggregateType) }} · attempt {{ event.attemptCount
-                    }}<span v-if="event.nextAttemptAt">
-                      · next {{ formatDate(event.nextAttemptAt) }}</span
-                    >
+          <div class="divide-y divide-muted">
+            <div
+              v-for="event in syncEvents"
+              :key="event.id"
+              class="flex flex-wrap items-start justify-between gap-4 p-4"
+            >
+              <div>
+                <div class="flex items-center gap-2">
+                  <p class="font-medium">
+                    <EmhareCompactRecordLink kind="authorization-sync-events" :record-id="event.id">
+                      {{ title(event.actionCode) }}
+                    </EmhareCompactRecordLink>
                   </p>
-                  <p v-if="event.lastError" class="mt-2 text-sm text-error">
-                    {{ event.lastError }}
-                  </p>
+                  <UBadge
+                    :label="title(event.status)"
+                    :color="statusColour(event.status)"
+                    variant="subtle"
+                  />
                 </div>
-                <UButton
-                  v-if="['FAILED', 'DRIFTED'].includes(event.status)"
-                  label="Retry"
-                  icon="i-lucide-refresh-cw"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  :loading="operatingId === event.id"
-                  @click="retrySync(event)"
-                />
+                <p class="mt-1 text-xs text-muted">
+                  {{ title(event.aggregateType) }} · attempt {{ event.attemptCount
+                  }}<span v-if="event.nextAttemptAt">
+                    · next {{ formatDate(event.nextAttemptAt) }}</span
+                  >
+                </p>
+                <p v-if="event.lastError" class="mt-2 text-sm text-error">
+                  {{ event.lastError }}
+                </p>
               </div>
-              <p v-if="!syncEvents.length" class="p-8 text-center text-sm text-muted">
-                No Keycloak projection events are pending.
-              </p>
-            </div></EmharePaginatedCollection
-          >
+              <UButton
+                v-if="['FAILED', 'DRIFTED'].includes(event.status)"
+                label="Retry"
+                icon="i-lucide-refresh-cw"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                :loading="operatingId === event.id"
+                @click="retrySync(event)"
+              />
+            </div>
+            <p v-if="!syncEvents.length" class="p-8 text-center text-sm text-muted">
+              No Keycloak projection events are pending.
+            </p>
+          </div>
         </UCard>
 
         <UCard v-if="activeDataset === 'capabilities'" :ui="{ body: 'p-0' }">
@@ -1439,61 +1572,55 @@ function statusColour(status: string) {
               @click="synchronizeServiceManifests"
             />
           </div>
-          <EmharePaginatedCollection v-slot="{ items: paginatedCapabilities }" :items="capabilities"
-            ><div class="divide-y divide-muted">
-              <article v-for="capability in paginatedCapabilities" :key="capability.id" class="p-4">
-                <div class="flex flex-wrap items-center gap-2">
-                  <p class="font-mono text-xs text-primary">
-                    <EmhareCompactRecordLink
-                      kind="authorization-capabilities"
-                      :record-id="capability.id"
-                    >
-                      {{ capability.code }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <UBadge
-                    :label="capability.serviceCode"
-                    color="neutral"
-                    variant="outline"
-                  /><UBadge
-                    :label="title(capability.riskLevel)"
-                    :color="
-                      capability.riskLevel === 'CRITICAL'
-                        ? 'error'
-                        : capability.riskLevel === 'ELEVATED'
-                          ? 'warning'
-                          : 'neutral'
-                    "
-                    variant="subtle"
-                  /><UBadge
-                    v-if="!capability.assignable"
-                    label="Retired"
-                    color="error"
-                    variant="outline"
-                  />
-                </div>
-                <h3 class="mt-1 font-medium">{{ capability.name }}</h3>
-                <p class="mt-1 text-sm text-muted">{{ capability.description }}</p>
-                <div v-if="capability.groups?.length" class="mt-2 flex flex-wrap gap-1">
-                  <UBadge
-                    v-for="group in capability.groups"
-                    :key="group.code"
-                    :label="group.name"
-                    color="primary"
-                    variant="subtle"
-                    size="sm"
-                  />
-                </div>
-                <p class="mt-2 text-xs text-muted">
-                  Scopes: {{ capability.allowedScopeTypes.map(title).join(", ") }} · manifest
-                  {{ capability.manifestVersion }}
+          <div class="divide-y divide-muted">
+            <article v-for="capability in capabilities" :key="capability.id" class="p-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-mono text-xs text-primary">
+                  <EmhareCompactRecordLink
+                    kind="authorization-capabilities"
+                    :record-id="capability.id"
+                  >
+                    {{ capability.code }}
+                  </EmhareCompactRecordLink>
                 </p>
-              </article>
-              <p v-if="!capabilities.length" class="p-8 text-center text-sm text-muted">
-                Synchronize a service capability manifest before composing roles.
+                <UBadge :label="capability.serviceCode" color="neutral" variant="outline" /><UBadge
+                  :label="title(capability.riskLevel)"
+                  :color="
+                    capability.riskLevel === 'CRITICAL'
+                      ? 'error'
+                      : capability.riskLevel === 'ELEVATED'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+                /><UBadge
+                  v-if="!capability.assignable"
+                  label="Retired"
+                  color="error"
+                  variant="outline"
+                />
+              </div>
+              <h3 class="mt-1 font-medium">{{ capability.name }}</h3>
+              <p class="mt-1 text-sm text-muted">{{ capability.description }}</p>
+              <div v-if="capability.groups?.length" class="mt-2 flex flex-wrap gap-1">
+                <UBadge
+                  v-for="group in capability.groups"
+                  :key="group.code"
+                  :label="group.name"
+                  color="primary"
+                  variant="subtle"
+                  size="sm"
+                />
+              </div>
+              <p class="mt-2 text-xs text-muted">
+                Scopes: {{ capability.allowedScopeTypes.map(title).join(", ") }} · manifest
+                {{ capability.manifestVersion }}
               </p>
-            </div></EmharePaginatedCollection
-          >
+            </article>
+            <p v-if="!capabilities.length" class="p-8 text-center text-sm text-muted">
+              Synchronize a service capability manifest before composing roles.
+            </p>
+          </div>
         </UCard>
       </div>
     </template>
@@ -1610,24 +1737,22 @@ function statusColour(status: string) {
             class="mt-3 grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
           >
             <UFormField label="Service"
-              ><USelectMenu
-                role="combobox"
-                value-key="value"
+              ><EmhareRemoteSelect
                 aria-label="Service"
-                v-model="groupSelection.serviceCode"
-                :items="groupServiceItems"
                 class="w-full"
+                v-model="groupSelection.serviceCode"
+                resource="/api/core/lookups/permissionServices"
                 @update:model-value="groupSelection.groupCode = ALL_GROUPS"
             /></UFormField>
             <UFormField label="Permission group"
-              ><USelectMenu
-                role="combobox"
-                value-key="value"
+              ><EmhareRemoteSelect
                 aria-label="Permission group"
-                v-model="groupSelection.groupCode"
-                :items="permissionGroupItems"
-                :disabled="!groupSelection.serviceCode"
                 class="w-full"
+                v-model="groupSelection.groupCode"
+                resource="/api/core/lookups/permissionGroups"
+                :params="{ serviceCode: groupSelection.serviceCode }"
+                :disabled="!groupSelection.serviceCode"
+                :items="[{ label: 'Every group', value: ALL_GROUPS }]"
             /></UFormField>
             <UFormField label="Scope for added permissions"
               ><USelectMenu
@@ -1641,7 +1766,7 @@ function statusColour(status: string) {
             <div class="flex items-end">
               <UButton
                 type="button"
-                label="Add group permissions"
+                :label="grantPage ? 'Add next permissions' : 'Add group permissions'"
                 icon="i-lucide-list-plus"
                 color="primary"
                 variant="soft"
@@ -1656,12 +1781,11 @@ function statusColour(status: string) {
               class="grid gap-3 rounded-lg border border-muted p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
             >
               <UFormField label="Capability" required
-                ><USelectMenu
-                  v-model="grant.capabilityCode"
-                  :items="capabilityItems"
-                  value-key="value"
+                ><EmhareRemoteSelect
+                  aria-label="Capability"
                   class="w-full"
-                  searchable /></UFormField
+                  v-model="grant.capabilityCode"
+                  resource="authorisationCapabilities" /></UFormField
               ><UFormField label="Bound scope" required
                 ><USelectMenu
                   role="combobox"

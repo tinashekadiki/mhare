@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
+import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
 import type {
-  FinanceBillingRegister,
-  FinanceCollectionsRegister,
   FinanceExchangeRateSummary,
   FinancePaymentAllocationSummary,
   FinancePaymentChannel,
@@ -14,22 +15,26 @@ definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
-const register = ref<FinanceCollectionsRegister>({
-  exchangeRates: [],
-  payments: [],
-  receipts: [],
-  allocations: [],
-  creditNotes: [],
-});
-const billing = ref<FinanceBillingRegister>({
-  billingPolicies: [],
-  billingEvents: [],
-  invoices: [],
-});
+
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
 const queueFilter = ref<"ALL" | "UNRATED" | "PENDING" | "SUSPENSE" | "RECONCILED" | "REVERSED">(
   "ALL",
+);
+const payments = useFinanceRegister<FinanceStudentPaymentSummary>(
+  "payments",
+  "student-payments",
+  () => ({ queue: queueFilter.value }),
+);
+const rates = useFinanceRegister<FinanceExchangeRateSummary>("exchangeRates", "exchange-rates");
+const allocations = useFinanceRegister<FinancePaymentAllocationSummary>(
+  "allocations",
+  "payment-allocations",
+);
+watch(queueFilter, () =>
+  payments
+    .refresh()
+    .catch((error) => showError("Payments could not be loaded", api.errorMessage(error))),
 );
 const activeDataset = ref<"payments" | "rates" | "allocations">("payments");
 const rateModalOpen = ref(false);
@@ -82,73 +87,34 @@ const datasetTabs = computed(() => [
     label: "Payments",
     value: "payments",
     icon: "i-lucide-banknote",
-    badge: register.value.payments.length,
+    badge: payments.total,
   },
   {
     label: "Exchange rates",
     value: "rates",
     icon: "i-lucide-arrow-left-right",
-    badge: register.value.exchangeRates.length,
+    badge: rates.total,
   },
   {
     label: "Allocations",
     value: "allocations",
     icon: "i-lucide-link",
-    badge: register.value.allocations.length,
+    badge: allocations.total,
   },
 ]);
-const invoiceItems = computed(() =>
-  billing.value.invoices
-    .filter(
-      (item) =>
-        !selectedPayment.value ||
-        (item.studentFinanceAccountId === selectedPayment.value.studentFinanceAccountId &&
-          item.transactionCurrencyCode === selectedPayment.value.transactionCurrencyCode),
-    )
-    .map((item) => ({
-      label: `${item.invoiceNumber} · ${item.studentNumber} · ${money(item.grossTransactionAmount, item.transactionCurrencyCode)}`,
-      value: item.id,
-    })),
-);
 const counts = computed(() => ({
-  unrated: register.value.payments.filter((item) => item.ratingStatus === "UNRATED").length,
-  pending: register.value.payments.filter(
-    (item) => item.reconciliationStatus === "PENDING" && item.ratingStatus === "RATED",
-  ).length,
-  suspense: register.value.payments.filter(
-    (item) => item.inSuspense && item.reconciliationStatus === "RECONCILED",
-  ).length,
-  reconciled: register.value.payments.filter(
-    (item) => item.reconciliationStatus === "RECONCILED" && !item.reversed,
-  ).length,
-  reversed: register.value.payments.filter((item) => item.reversed).length,
+  pending: 0,
+  unrated: 0,
+  suspense: 0,
+  reconciled: 0,
+  reversed: 0,
+  ...payments.counts,
 }));
-const visiblePayments = computed(() =>
-  register.value.payments.filter(
-    (item) =>
-      queueFilter.value === "ALL" ||
-      (queueFilter.value === "UNRATED" && item.ratingStatus === "UNRATED") ||
-      (queueFilter.value === "PENDING" &&
-        item.reconciliationStatus === "PENDING" &&
-        item.ratingStatus === "RATED") ||
-      (queueFilter.value === "SUSPENSE" &&
-        item.inSuspense &&
-        item.reconciliationStatus === "RECONCILED") ||
-      (queueFilter.value === "RECONCILED" &&
-        item.reconciliationStatus === "RECONCILED" &&
-        !item.reversed) ||
-      (queueFilter.value === "REVERSED" && item.reversed),
-  ),
-);
-
 onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    [register.value, billing.value] = await Promise.all([
-      api.request<FinanceCollectionsRegister>("/api/finance/collections"),
-      api.request<FinanceBillingRegister>("/api/finance/billing"),
-    ]);
+    await Promise.all([payments.refresh(), rates.refresh(), allocations.refresh()]);
   } catch (error) {
     await showError("Collections workspace could not be loaded", api.errorMessage(error));
   } finally {
@@ -457,7 +423,7 @@ function statusColour(value: string) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "exchange-rates",
-  () => register.value.exchangeRates,
+  () => rates.action,
   {
     approve: (record) => moveRate(record, "approve"),
     retire: (record) => moveRate(record, "retire"),
@@ -469,7 +435,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "student-payments",
-  () => register.value.payments,
+  () => payments.action,
   {
     rate: applyRate,
     reconcile: (record) => decidePayment(record, "reconcile"),
@@ -490,7 +456,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "payment-allocations",
-  () => register.value.allocations,
+  () => allocations.action,
   {
     reverse: reverseAllocation,
   },
@@ -585,7 +551,9 @@ bindWorkflow(
             <USelect v-model="queueFilter" :items="filterItems" class="w-full sm:w-60" />
           </div>
           <EmharePaginatedTable
-            :data="visiblePayments"
+            :data="payments.items"
+            :total-records="payments.total"
+            :load-page="payments.loadPage"
             :columns="[
               { accessorKey: 'paymentNumber', header: 'Payment' },
               { accessorKey: 'payerName', header: 'Payer and provider' },
@@ -658,12 +626,7 @@ bindWorkflow(
             <template #receiptNumber-cell="{ row: { original: payment } }">
               <p class="font-mono text-xs">
                 {{ payment.receiptNumber || "Not issued"
-                }}<EmhareCompactRecordLink
-                  kind="payment-receipts"
-                  :record-id="
-                    register.receipts.find((receipt) => receipt.paymentId === payment.id)?.id
-                  "
-                />
+                }}<EmhareCompactRecordLink kind="payment-receipts" :record-id="payment.receiptId" />
               </p>
             </template>
             <template #actions-cell="{ row: { original: payment } }">
@@ -737,8 +700,9 @@ bindWorkflow(
             <p class="text-xs uppercase text-primary">Treasury control</p>
             <h2 class="mt-1 text-lg font-semibold">Exchange-rate register</h2>
           </div>
-          <EmharePaginatedCollection
-            :items="register.exchangeRates"
+          <EmhareFinanceCollection
+            :register="rates"
+            :fields="['sourceCurrencyCode', 'sourceName', 'rateToBase', 'effectiveFrom', 'status']"
             v-slot="{ items: paginatedExchangeRates }"
           >
             <div class="divide-y divide-muted">
@@ -787,10 +751,10 @@ bindWorkflow(
                   />
                 </div>
               </div>
-              <p v-if="!register.exchangeRates.length" class="p-6 text-center text-sm text-muted">
+              <p v-if="!rates.total" class="p-6 text-center text-sm text-muted">
                 No foreign-currency rates captured.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         >
         <UCard v-else :ui="{ body: 'p-0' }"
@@ -798,8 +762,9 @@ bindWorkflow(
             <p class="text-xs uppercase text-primary">Settlement audit</p>
             <h2 class="mt-1 text-lg font-semibold">Payment allocations</h2>
           </div>
-          <EmharePaginatedCollection
-            :items="register.allocations"
+          <EmhareFinanceCollection
+            :register="allocations"
+            :fields="['allocationNumber', 'paymentNumber', 'invoiceNumber', 'allocatedAt']"
             v-slot="{ items: paginatedAllocations }"
           >
             <div class="divide-y divide-muted">
@@ -851,10 +816,10 @@ bindWorkflow(
                   @click="reverseAllocation(allocation)"
                 />
               </div>
-              <p v-if="!register.allocations.length" class="p-6 text-center text-sm text-muted">
+              <p v-if="!allocations.total" class="p-6 text-center text-sm text-muted">
                 No payment allocations recorded.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         >
       </div></template
@@ -1026,12 +991,17 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Matching posted invoice" required
-          ><USelectMenu
+          ><EmhareFinanceSelect
             role="combobox"
             value-key="value"
             aria-label="Matching posted invoice"
             v-model="allocationForm.invoiceId"
-            :items="invoiceItems"
+            v-if="selectedPayment?.studentFinanceAccountId"
+            resource="invoices"
+            :params="{
+              accountId: selectedPayment.studentFinanceAccountId,
+              currency: selectedPayment.transactionCurrencyCode,
+            }"
             class="w-full" /></UFormField
         ><UFormField label="Transaction amount" required
           ><UInput

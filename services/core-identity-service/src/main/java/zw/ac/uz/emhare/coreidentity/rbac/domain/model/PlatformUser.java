@@ -15,6 +15,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.*;
 
 @Audited
 @Entity
+@org.hibernate.annotations.BatchSize(size = 100)
 @SQLRestriction("deleted_at IS NULL")
 @Table(
     name = "users",

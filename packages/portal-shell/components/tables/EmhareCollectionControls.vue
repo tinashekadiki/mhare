@@ -1,0 +1,70 @@
+<!-- Author: Tinashe K -->
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import type { CollectionQuery } from "../../utils/register-page";
+const props = defineProps<{
+  label: string;
+  total: number;
+  query: CollectionQuery;
+  fields: Record<string, string>;
+  statuses: string[];
+}>();
+const emit = defineEmits<{ change: [query: CollectionQuery] }>();
+const search = ref(props.query.search);
+function change(patch: Partial<CollectionQuery>) {
+  emit("change", { ...props.query, page: 0, ...patch });
+}
+watch(search, (value, _, onCleanup) => {
+  const timer = setTimeout(() => change({ search: value.trim() }), 250);
+  onCleanup(() => clearTimeout(timer));
+});
+</script>
+<template>
+  <div class="flex flex-wrap items-center gap-2 py-2">
+    <UInput
+      type="search"
+      :aria-label="'Search ' + label"
+      v-model="search"
+      :placeholder="'Search ' + label"
+      icon="i-lucide-search"
+    />
+    <USelect
+      :aria-label="'Filter ' + label + ' by status'"
+      :items="[
+        { label: 'All statuses', value: 'ALL' },
+        ...statuses.map((value) => ({ label: value.replaceAll('_', ' '), value })),
+      ]"
+      :model-value="query.status"
+      @update:model-value="change({ status: $event })"
+    />
+    <USelect
+      :aria-label="'Sort ' + label"
+      :items="
+        Object.entries(fields).map(([value, label]) => ({ label: 'Sort by ' + label, value }))
+      "
+      :model-value="query.sort"
+      @update:model-value="change({ sort: $event })"
+    />
+    <UButton
+      :aria-label="'Reverse ' + label + ' order'"
+      variant="outline"
+      color="neutral"
+      :icon="query.direction === 'desc' ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up'"
+      @click="change({ direction: query.direction === 'asc' ? 'desc' : 'asc' })"
+    />
+    <span class="ml-auto text-xs text-muted">{{ total }} records</span>
+    <USelect
+      :aria-label="label + ' per page'"
+      :items="[25, 50, 100]"
+      :model-value="query.size"
+      @update:model-value="change({ size: $event })"
+    />
+    <UPagination
+      v-if="total > query.size"
+      :page="query.page + 1"
+      :total="total"
+      :items-per-page="query.size"
+      @update:page="change({ page: $event - 1 })"
+    />
+  </div>
+</template>

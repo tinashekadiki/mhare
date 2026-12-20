@@ -62,7 +62,7 @@ async function browserApi(page: Page) {
   });
   expect(accessToken).toBeTruthy();
   const setupResponsePromise = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/dining/setup",
+    (response) => new URL(response.url()).pathname === "/api/dining/setup/registers/summary",
   );
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   const setupResponse = await setupResponsePromise;

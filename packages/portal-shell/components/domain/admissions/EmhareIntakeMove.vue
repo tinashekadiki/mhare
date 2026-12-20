@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { requestRegisterPage } from "../../../utils/register-page";
 type Case = { applicationId: string; intakeId: string; applicationNumber: string };
 type Outcome = {
   applicationId: string;
@@ -10,7 +11,13 @@ const props = defineProps<{ cases: Case[] }>();
 const emit = defineEmits<{ saved: [] }>();
 const api = useEmhareApi(),
   { confirmAction, showError } = useEmhareConfirm();
-const options = ref<{ label: string; value: string }[]>([]),
+const scope = computed(() => ({
+  openForApplications: true,
+  excludeId: props.cases.every((row) => row.intakeId === props.cases[0]?.intakeId)
+    ? props.cases[0]?.intakeId
+    : undefined,
+}));
+const available = ref(false),
   destination = ref(""),
   reason = ref(""),
   open = ref(false),
@@ -21,12 +28,8 @@ async function edit() {
   if (busy.value) return;
   busy.value = true;
   try {
-    const intakes = await api.request<{ intakeId: string; name: string }[]>(
-      "/api/academic/admissions-intakes",
-    );
-    options.value = intakes
-      .filter((item) => props.cases.some((row) => row.intakeId !== item.intakeId))
-      .map((item) => ({ label: item.name, value: item.intakeId }));
+    const intakes = await requestRegisterPage(api, "intakes", { ...scope.value, size: 1 }, true);
+    available.value = intakes.totalElements > 0;
     destination.value = "";
     reason.value = "";
     requests = new Map();
@@ -105,12 +108,12 @@ async function move() {
       </h3>
       <p class="text-sm">{{ cases.map((row) => row.applicationNumber).join(", ") }}</p>
       <UFormField label="Destination intake"
-        ><USelectMenu
+        ><EmhareRemoteSelect
+          resource="intakes"
+          :params="scope"
           role="combobox"
-          value-key="value"
           aria-label="Destination intake"
           v-model="destination"
-          :items="options"
           placeholder="Select an open intake"
       /></UFormField>
       <EmhareFormField
@@ -119,7 +122,7 @@ async function move() {
         label="Authority and reason for the move"
         :maxlength="1000"
       />
-      <p v-if="!options.length">There is no other open intake.</p>
+      <p v-if="!available">There is no other open intake.</p>
       <UButton
         type="submit"
         label="Review move"

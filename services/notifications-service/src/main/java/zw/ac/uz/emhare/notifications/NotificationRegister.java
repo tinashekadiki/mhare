@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.notifications.domain.model.*;
@@ -233,5 +234,31 @@ public class NotificationRegister {
 
   private long count(String scope) {
     return manager.createQuery("select count(*) from " + scope, Long.class).getSingleResult();
+  }
+
+  public long unread(UUID recipient) {
+    return manager
+        .createQuery(
+            "select count(r) from InAppNotification r where r.recipientUserId=:recipient and"
+                + " r.readAt is null and r.deletedAt is null",
+            Long.class)
+        .setParameter("recipient", recipient)
+        .getSingleResult();
+  }
+
+  public CampusRegister.Page inbox(UUID recipient, Map<String, String> params) {
+    var scoped = new HashMap<>(params);
+    scoped.put("recipientId", recipient.toString());
+    scoped.remove("state");
+    if (params.containsKey("filter.state")) scoped.put("state", scoped.remove("filter.state"));
+    return new CampusRegister<InAppNotification>(
+            manager, scoped, InAppNotification.class, service::summary, "r.deliveredAt desc")
+        .scope("recipientId", "r.recipientUserId=:recipientId", UUID::fromString)
+        .scope(
+            "state",
+            "(case when r.readAt is null then 'UNREAD' else 'READ' end)=:state",
+            String::trim)
+        .columns("title", "body", "deliveredAt", "readAt")
+        .page(false);
   }
 }

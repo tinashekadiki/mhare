@@ -525,7 +525,7 @@ public class ResultPublicationService {
                                         "Published result amendment was not found."));
     }
 
-    private List<GradingBand> gradingBands(UUID gradingSchemeId) {
+    List<GradingBand> gradingBands(UUID gradingSchemeId) {
         return gradingBandRepository
                 .findAllByGradingSchemeIdAndDeletedAtIsNullOrderBySortOrderAsc(gradingSchemeId);
     }
@@ -534,7 +534,7 @@ public class ResultPublicationService {
         return moduleResultRepository.findAllByResultBatchIdAndDeletedAtIsNull(resultBatchId);
     }
 
-    private GradingSummary gradingView(GradingScheme scheme, List<GradingBand> bands) {
+    GradingSummary gradingView(GradingScheme scheme, List<GradingBand> bands) {
         return new GradingSummary(
                 scheme.getId(),
                 scheme.getCode(),
@@ -554,6 +554,10 @@ public class ResultPublicationService {
     }
 
     private BatchSummary batchView(ResultBatch batch, List<ModuleResult> results) {
+        return batchView(batch, results.size(), results);
+    }
+
+    BatchSummary batchView(ResultBatch batch, int count, List<ModuleResult> results) {
         AssessmentModuleOffering offering = batch.getModuleOffering();
         return new BatchSummary(
                 batch.getId(),
@@ -565,7 +569,7 @@ public class ResultPublicationService {
                 batch.getStatus(),
                 batch.getStatusReason(),
                 batch.getVersion(),
-                results.size(),
+                count,
                 batch.getSubmittedByUserId(),
                 batch.getSubmittedAt(),
                 batch.getModeratedByUserId(),
@@ -609,7 +613,7 @@ public class ResultPublicationService {
                 publishedResult.getPublishedAt());
     }
 
-    private CorrectionSourceSummary correctionSourceView(ModuleResult moduleResult) {
+    CorrectionSourceSummary correctionSourceView(ModuleResult moduleResult) {
         ResultBatch resultBatch = moduleResult.getResultBatch();
         return new CorrectionSourceSummary(
                 moduleResult.getId(),

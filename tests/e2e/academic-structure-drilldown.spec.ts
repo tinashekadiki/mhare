@@ -84,11 +84,11 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
         ],
         academicUnits: [
           unit("science", "Faculty of Science"),
-          unit("arts", "Other Faculty"),
-          unit("history", "History Department", "arts"),
           ...catalogueRows((number) =>
             unit(`department-${number}`, `Science Department ${number}`, "science"),
           ),
+          unit("arts", "Other Faculty"),
+          unit("history", "History Department", "arts"),
         ],
         programmes: [
           programme("other-programme", "Unrelated Programme", "department-01"),
@@ -269,6 +269,8 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   ] as const) {
     if (label === "Department codes") await page.getByText(/Eligible departments/).click();
     await page.getByLabel(label, { exact: true }).click();
+    if (label === "Department codes")
+      await page.getByRole("combobox", { expanded: true }).fill("History");
     await expect(page.getByRole("option", { name: new RegExp(option) })).toBeVisible();
     await page.keyboard.press("Escape");
   }
@@ -309,6 +311,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     /dataset=modules&byOwnerCode=1/,
   );
   await moduleImport.getByRole("button", { name: "Owning academic unit" }).click();
+  await page.getByRole("combobox", { expanded: true }).fill("History");
   await page.getByRole("option", { name: "history · History Department" }).click();
   await expect(moduleImport.getByRole("link", { name: "Continue to import" })).toHaveAttribute(
     "href",
@@ -416,6 +419,10 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(page.getByLabel("Catalogue file")).toHaveCount(0);
 
   await page.goto("/operations/academic-structure");
+  const treeRows = page.getByRole("table").first().locator("tbody tr");
+  await expect(treeRows.nth(0)).toContainText("Faculty of Science");
+  await expect(treeRows.nth(1)).toContainText("Science Department 01");
+  await expect(treeRows.nth(24)).toContainText("Science Department 24");
   await expect(page.getByRole("link", { name: "Catalogue imports", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Import top-level academic units" })).toHaveAttribute(
     "href",
@@ -424,6 +431,9 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await expect(page.getByRole("columnheader", { name: "Parent", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Page 2", exact: true }).click();
   await expect(page.getByText("Under Faculty of Science", { exact: true }).first()).toBeVisible();
+  await expect(treeRows.nth(0)).toContainText("Science Department 25");
+  await expect(treeRows.nth(3)).toContainText("Other Faculty");
+  await expect(treeRows.nth(4)).toContainText("History Department");
   await page.getByRole("button", { name: "Page 1", exact: true }).click();
   await page.getByRole("button", { name: "Open Faculty of Science", exact: true }).click();
   const departments = page.getByRole("region", { name: "Child academic units" });

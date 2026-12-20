@@ -48,8 +48,10 @@ test("an intake officer reviews and moves selected cases, with a separate outcom
   await page.route("**/api/admissions/work-items?*", (route) =>
     route.fulfill({ json: { content: rows, totalElements: 2, totalPages: 1, page: 0, size: 25 } }),
   );
-  await page.route("**/api/academic/admissions-intakes", (route) =>
-    route.fulfill({ json: [{ intakeId: destination, name: "August intake" }] }),
+  await page.route("**/api/academic/lookups/intakes?**", (route) =>
+    route.fulfill({
+      json: { items: [{ id: destination, name: "August intake" }], totalElements: 1 },
+    }),
   );
   let posts = 0;
   await page.route("**/api/admissions/intake-moves", (route) => {

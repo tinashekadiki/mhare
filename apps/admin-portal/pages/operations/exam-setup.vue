@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useCampusRegister } from "@emhare/portal-shell/composables/useCampusRegister";
+
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -23,9 +25,32 @@ const register = ref<ExamSetupRegister>({
   sessions: [],
   requirements: [],
 });
+const activeDataset = ref<"sessions" | "venues" | "venue-types" | "requirements">("sessions");
+const campusScope = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+}));
+const campus = useCampusRegister(
+  api,
+  "/api/exams/setup",
+  register,
+  activeDataset,
+  {
+    sessions: "sessions",
+    "venue-types": "venueTypes",
+    venues: "venues",
+    requirements: "requirements",
+  },
+  () => campusScope.value,
+  {
+    "exam-sessions": "sessions",
+    "exam-venues": "venues",
+    "module-exam-requirements": "requirements",
+  },
+);
+
 const loading = ref(false);
 const saving = ref(false);
-const activeDataset = ref<"sessions" | "venues" | "venue-types" | "requirements">("sessions");
+
 const modal = ref<
   "venueType" | "venue" | "session" | "slot" | "availability" | "requirement" | null
 >(null);
@@ -65,44 +90,33 @@ const requirementForm = reactive({
   specialRequirements: "",
 });
 
-const venueTypeItems = computed(() =>
-  register.value.venueTypes
-    .filter((item) => item.active)
-    .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
-);
-const approvedSessions = computed(
-  () => register.value.sessions.filter((item) => item.status === "APPROVED").length,
-);
-const approvedRequirements = computed(
-  () => register.value.requirements.filter((item) => item.status === "APPROVED").length,
-);
-const availableCapacity = computed(() =>
-  register.value.venues.reduce((sum, item) => sum + item.examinationCapacity, 0),
-);
+const approvedSessions = computed(() => campus.count("sessions", "approved"));
+const approvedRequirements = computed(() => campus.count("requirements", "approved"));
+const availableCapacity = computed(() => campus.count("venues", "capacity"));
 const datasetTabs = computed(() => [
   {
     label: "Sessions",
     value: "sessions",
     icon: "i-lucide-calendar-days",
-    badge: register.value.sessions.length,
+    badge: campus.count("sessions"),
   },
   {
     label: "Venues",
     value: "venues",
     icon: "i-lucide-building-2",
-    badge: register.value.venues.length,
+    badge: campus.count("venues"),
   },
   {
     label: "Venue types",
     value: "venue-types",
     icon: "i-lucide-tags",
-    badge: register.value.venueTypes.length,
+    badge: campus.count("venueTypes"),
   },
   {
     label: "Module requirements",
     value: "requirements",
     icon: "i-lucide-file-check-2",
-    badge: register.value.requirements.length,
+    badge: campus.count("requirements"),
   },
 ]);
 onMounted(load);
@@ -111,16 +125,9 @@ watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 async function load() {
   loading.value = true;
   try {
-    const registerResponse = await api.request<ExamSetupRegister>("/api/exams/setup");
-    register.value = {
-      ...registerResponse,
-      sessions: registerResponse.sessions.filter((session) =>
-        academicPeriodContext.matchesAcademicPeriod(session),
-      ),
-      requirements: registerResponse.requirements.filter((requirement) =>
-        academicPeriodContext.matchesAcademicPeriod(requirement),
-      ),
-    };
+    expanded.value = "";
+    ++detailRequest;
+    await campus.load();
   } catch (error) {
     await showError("Exam setup could not be loaded", api.errorMessage(error));
   } finally {
@@ -266,20 +273,59 @@ function formatTime(value: string) {
   }).format(new Date(value));
 }
 
+const expanded = ref("");
+const details = ref<{ items: any[]; totalElements: number }>({ items: [], totalElements: 0 });
+let detailRequest = 0;
+watch(activeDataset, () => {
+  expanded.value = "";
+  ++detailRequest;
+});
+function loadDetailPage(page: number, size: number, parameters: Record<string, string>) {
+  const resource = activeDataset.value === "sessions" ? "slots" : "availability";
+  return requestRegisterPage<any>(api, "/api/exams/setup/registers/" + resource, {
+    parentId: expanded.value,
+    page,
+    size,
+    ...parameters,
+  });
+}
+async function toggleDetails(id: string) {
+  const ticket = ++detailRequest;
+  expanded.value = expanded.value === id ? "" : id;
+  details.value = { items: [], totalElements: 0 };
+  if (!expanded.value) return;
+  try {
+    const page = await loadDetailPage(0, 25, {});
+    if (ticket === detailRequest) details.value = page;
+  } catch (error) {
+    if (ticket !== detailRequest) return;
+    expanded.value = "";
+    await showError("Exam setup details unavailable", api.errorMessage(error));
+  }
+}
+async function approveSession(record: ExamSessionSummary) {
+  try {
+    const page = await requestRegisterPage(api, "/api/exams/setup/registers/slots", {
+      parentId: record.id,
+      size: 1,
+    });
+    if (page.totalElements) await approve("sessions", record);
+    else
+      await showError(
+        "Exam session cannot be approved yet",
+        "Add at least one exam slot before approving this session.",
+      );
+  } catch (error) {
+    await showError("Exam slots unavailable", api.errorMessage(error));
+  }
+}
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "exam-sessions",
-  () => register.value.sessions,
+  () => campus.current("sessions"),
   {
     "add-slot": openSlot,
-    approve: async (record) => {
-      if (record.slots.length) await approve("sessions", record);
-      else
-        await showError(
-          "Exam session cannot be approved yet",
-          "Add at least one exam slot before approving this session.",
-        );
-    },
+    approve: (record) => approveSession(record),
   },
   undefined,
   () => {
@@ -288,7 +334,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "exam-venues",
-  () => register.value.venues,
+  () => campus.current("venues"),
   {
     "add-availability": openAvailability,
   },
@@ -299,7 +345,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "module-exam-requirements",
-  () => register.value.requirements,
+  () => campus.current("requirements"),
   {
     approve: (record) => approve("requirements", record),
   },
@@ -321,7 +367,7 @@ bindWorkflow(
             color="neutral"
             variant="outline"
             label="Refresh"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body
@@ -329,7 +375,7 @@ bindWorkflow(
         <EmhareWorkspaceSummary
           title="Exam setup overview"
           :metrics="[
-            { label: 'Certified venues', value: register.venues.length },
+            { label: 'Certified venues', value: campus.count('venues') },
             { label: 'Exam capacity', value: availableCapacity },
             { label: 'Approved sessions', value: approvedSessions },
             { label: 'Approved requirements', value: approvedRequirements },
@@ -342,6 +388,7 @@ bindWorkflow(
           title="Approved inputs before scheduling"
           description="Define certified venue capacity and availability, bounded session slots, and versioned Module duration requirements. Timetable generation cannot use drafts or undocumented capacity."
         />
+        <UAlert v-if="campus.error.value" color="error" :description="campus.error.value" />
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UTabs
             v-model="activeDataset"
@@ -368,7 +415,7 @@ bindWorkflow(
             icon="i-lucide-building-2"
             guidance-title="Exam venue setup required"
             :guidance-instructions="
-              register.venueTypes.length
+              campus.count('venueTypes')
                 ? []
                 : ['Create an active exam venue type before creating a venue.']
             "
@@ -392,10 +439,12 @@ bindWorkflow(
           title="Venue types"
           description="Govern reusable examination venue classifications before certifying individual venues."
           framed
-          :record-count="register.venueTypes.length"
+          :record-count="campus.count('venueTypes')"
         >
           <EmharePaginatedTable
             :data="register.venueTypes"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('venueTypes')"
             :columns="[
               { accessorKey: 'code', header: 'Code' },
               { accessorKey: 'name', header: 'Name' },
@@ -431,14 +480,19 @@ bindWorkflow(
           <section v-if="activeDataset === 'sessions'" class="space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-semibold">Sessions and slots</h2>
-              <span class="text-xs text-muted">{{ register.sessions.length }} records</span>
+              <span class="text-xs text-muted">{{ campus.count("sessions") }} records</span>
             </div>
-            <EmharePaginatedCollection
-              v-slot="{ items: paginatedSessions }"
-              :items="register.sessions"
-            >
-              <div class="space-y-3">
-                <UCard v-for="session in paginatedSessions" :key="session.id" :ui="{ body: 'p-4' }"
+            <EmharePaginatedTable
+              :columns="[
+                { accessorKey: 'code', header: 'Exam session' },
+                { accessorKey: 'status', header: 'Status' },
+              ]"
+              :data="register.sessions"
+              :total-records="campus.count('sessions')"
+              :load-page="campus.loadPage"
+              :loading="campus.loading.value"
+              ><template #code-cell="{ row: { original: session } }"
+                ><UCard class="whitespace-normal" :ui="{ body: 'p-4' }"
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
@@ -458,28 +512,24 @@ bindWorkflow(
                       variant="subtle"
                     />
                   </div>
-                  <EmharePaginatedCollection
-                    :items="session.slots"
-                    v-slot="{ items: paginatedSlots }"
+                  <UButton
+                    :label="expanded === session.id ? 'Hide slots' : 'View slots'"
+                    variant="outline"
+                    @click="toggleDetails(session.id)" />
+                  <EmharePaginatedTable
+                    v-if="expanded === session.id"
+                    :data="details.items"
+                    :load-page="loadDetailPage"
+                    :total-records="details.totalElements"
+                    :columns="[{ accessorKey: 'code', header: 'Slot' }]"
                   >
-                    <div class="mt-3 space-y-2">
-                      <div
-                        v-for="slot in paginatedSlots"
-                        :key="slot.id"
-                        class="flex items-center justify-between rounded-md border border-muted px-3 py-2 text-sm"
-                      >
-                        <span class="font-medium"
-                          ><EmhareCompactRecordLink
-                            kind="exam-session-slots"
-                            :record-id="slot.id"
-                            >{{ slot.code }}</EmhareCompactRecordLink
-                          ></span
-                        ><span class="text-muted"
-                          >{{ formatTime(slot.startsAt) }} – {{ formatTime(slot.endsAt) }}</span
-                        >
-                      </div>
-                    </div>
-                  </EmharePaginatedCollection>
+                    <template #code-cell="{ row: { original: slot } }"
+                      ><EmhareCompactRecordLink kind="exam-session-slots" :record-id="slot.id"
+                        >{{ slot.code }} · {{ formatTime(slot.startsAt) }} –
+                        {{ formatTime(slot.endsAt) }}</EmhareCompactRecordLink
+                      ></template
+                    ></EmharePaginatedTable
+                  >
                   <div v-if="session.status === 'DRAFT'" class="mt-4 flex gap-2">
                     <UButton
                       label="Add slot"
@@ -487,22 +537,14 @@ bindWorkflow(
                       color="neutral"
                       variant="outline"
                       @click="openSlot(session)"
-                    /><EmhareGuidedActionButton
+                    /><UButton
                       label="Approve session"
                       icon="i-lucide-badge-check"
-                      guidance-title="Exam session cannot be approved yet"
-                      :guidance-instructions="
-                        session.slots.length
-                          ? []
-                          : ['Add at least one exam slot before approving this session.']
-                      "
-                      @click="approve('sessions', session)"
-                    /></div
-                ></UCard>
-              </div>
-            </EmharePaginatedCollection>
+                      @click="approveSession(session)"
+                    /></div></UCard></template
+            ></EmharePaginatedTable>
             <UAlert
-              v-if="!loading && !register.sessions.length"
+              v-if="!loading && !campus.count('sessions')"
               color="neutral"
               variant="soft"
               title="No exam sessions"
@@ -512,11 +554,19 @@ bindWorkflow(
           <section v-else class="space-y-3">
             <div class="flex items-center justify-between">
               <h2 class="text-base font-semibold">Venues and availability</h2>
-              <span class="text-xs text-muted">{{ register.venues.length }} records</span>
+              <span class="text-xs text-muted">{{ campus.count("venues") }} records</span>
             </div>
-            <EmharePaginatedCollection v-slot="{ items: paginatedVenues }" :items="register.venues">
-              <div class="space-y-3">
-                <UCard v-for="venue in paginatedVenues" :key="venue.id" :ui="{ body: 'p-4' }"
+            <EmharePaginatedTable
+              :columns="[
+                { accessorKey: 'code', header: 'Venue' },
+                { accessorKey: 'examinationCapacity', header: 'Capacity' },
+              ]"
+              :data="register.venues"
+              :total-records="campus.count('venues')"
+              :load-page="campus.loadPage"
+              :loading="campus.loading.value"
+              ><template #code-cell="{ row: { original: venue } }"
+                ><UCard class="whitespace-normal" :ui="{ body: 'p-4' }"
                   ><div class="flex items-start justify-between gap-3">
                     <div>
                       <p class="text-xs font-medium text-primary">
@@ -536,24 +586,24 @@ bindWorkflow(
                       variant="subtle"
                     />
                   </div>
-                  <EmharePaginatedCollection
-                    :items="venue.availability"
-                    v-slot="{ items: paginatedAvailabilityWindows }"
+                  <UButton
+                    :label="expanded === venue.id ? 'Hide availability' : 'View availability'"
+                    variant="outline"
+                    @click="toggleDetails(venue.id)" />
+                  <EmharePaginatedTable
+                    v-if="expanded === venue.id"
+                    :data="details.items"
+                    :load-page="loadDetailPage"
+                    :total-records="details.totalElements"
+                    :columns="[{ accessorKey: 'availableFrom', header: 'Availability' }]"
                   >
-                    <div class="mt-3 flex flex-wrap gap-2">
-                      <template v-for="window in paginatedAvailabilityWindows" :key="window.id"
-                        ><EmhareCompactRecordLink
-                          kind="exam-venue-availability"
-                          :record-id="window.id"
-                        >
-                          <UBadge
-                            :label="`${formatTime(window.availableFrom)} – ${formatTime(window.availableUntil)}`"
-                            color="neutral"
-                            variant="outline"
-                          /> </EmhareCompactRecordLink
-                      ></template>
-                    </div>
-                  </EmharePaginatedCollection>
+                    <template #availableFrom-cell="{ row: { original: slot } }"
+                      ><EmhareCompactRecordLink kind="exam-venue-availability" :record-id="slot.id"
+                        >{{ formatTime(slot.availableFrom) }} –
+                        {{ formatTime(slot.availableUntil) }}</EmhareCompactRecordLink
+                      ></template
+                    ></EmharePaginatedTable
+                  >
                   <UButton
                     class="mt-3"
                     label="Add availability"
@@ -561,12 +611,10 @@ bindWorkflow(
                     size="sm"
                     color="neutral"
                     variant="outline"
-                    @click="openAvailability(venue)"
-                /></UCard>
-              </div>
-            </EmharePaginatedCollection>
+                    @click="openAvailability(venue)" /></UCard></template
+            ></EmharePaginatedTable>
             <UAlert
-              v-if="!loading && !register.venues.length"
+              v-if="!loading && !campus.count('venues')"
               color="neutral"
               variant="soft"
               title="No certified venues"
@@ -576,15 +624,17 @@ bindWorkflow(
         </div>
         <section v-else class="space-y-3">
           <h2 class="text-base font-semibold">Versioned Module exam requirements</h2>
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedRequirements }"
-            :items="register.requirements"
-          >
-            <div class="grid gap-3 lg:grid-cols-2">
-              <UCard
-                v-for="requirement in paginatedRequirements"
-                :key="requirement.id"
-                :ui="{ body: 'p-4' }"
+          <EmharePaginatedTable
+            :columns="[
+              { accessorKey: 'moduleCode', header: 'Module requirement' },
+              { accessorKey: 'status', header: 'Status' },
+            ]"
+            :data="register.requirements"
+            :total-records="campus.count('requirements')"
+            :load-page="campus.loadPage"
+            :loading="campus.loading.value"
+            ><template #moduleCode-cell="{ row: { original: requirement } }"
+              ><UCard class="whitespace-normal" :ui="{ body: 'p-4' }"
                 ><div class="flex items-start justify-between gap-3">
                   <div>
                     <p class="text-xs font-medium text-primary">
@@ -622,10 +672,8 @@ bindWorkflow(
                   class="mt-4"
                   label="Approve requirement"
                   icon="i-lucide-badge-check"
-                  @click="approve('requirements', requirement)"
-              /></UCard>
-            </div>
-          </EmharePaginatedCollection>
+                  @click="approve('requirements', requirement)" /></UCard></template
+          ></EmharePaginatedTable>
         </section></div
     ></template>
   </UDashboardPanel>
@@ -662,12 +710,11 @@ bindWorkflow(
     ><template #body
       ><div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Venue type" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Venue type"
             v-model="venueForm.venueTypeId"
-            :items="venueTypeItems"
+            resource="/api/exams/setup/lookups/venueTypes"
             class="w-full" /></UFormField
         ><UFormField label="Code" required
           ><UInput v-model="venueForm.code" class="w-full" /></UFormField
@@ -804,12 +851,11 @@ bindWorkflow(
           /></UFormField>
         </div>
         <UFormField label="Required venue type"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Required venue type"
             v-model="requirementForm.requiredVenueTypeId"
-            :items="venueTypeItems"
+            resource="/api/exams/setup/lookups/venueTypes"
             class="w-full" /></UFormField
         ><UFormField label="Special requirements"
           ><UTextarea v-model="requirementForm.specialRequirements"

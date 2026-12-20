@@ -43,9 +43,7 @@ public class ApplicationPaymentSubmissionReadinessService {
     }
     try {
       boolean proofUploaded =
-          documentsReportingClient
-              .getUploadedDocuments("FINANCE_RECORD", financePaymentReferenceId)
-              .stream()
+          documentsReportingClient.paymentProofs(financePaymentReferenceId).stream()
               .anyMatch(
                   document ->
                       PAYMENT_PROOF_DOCUMENT_TYPE.equals(document.documentTypeCode())

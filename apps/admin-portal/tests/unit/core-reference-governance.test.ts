@@ -134,48 +134,73 @@ beforeEach(() => {
         ],
         totalElements: 26,
       };
-    if (path === "/api/core/roles")
-      return [
-        role,
-        { ...role, id: "academic", code: "ACADEMIC", name: "Academic", scope: "ACADEMIC_UNIT" },
-      ];
-    if (path === "/api/core/permissions") return [permission];
-    if (path === "/api/core/countries") return [country];
-    if (path === "/api/core/lookup-sets") return [lookupSet];
-    if (path === "/api/core/lookup-sets/set/values")
-      return [value, { ...value, id: "inactive", code: "MRS", name: "Mrs", active: false }];
-    if (path.endsWith("/permissions"))
-      return [
-        {
-          id: "grant",
-          roleId: "role",
-          permissionId: "permission",
-          permissionName: "Read",
-          permissionCode: "CORE_READ",
-          category: "CORE",
-        },
-      ];
-    if (path.endsWith("/role-assignments"))
-      return [
-        {
-          id: "assignment",
-          roleId: "academic",
-          roleName: "Academic",
-          roleCode: "ACADEMIC",
-          academicUnitId: "unit",
-          startsAt: "2026-08-01",
-        },
-        {
-          id: "expired",
-          roleId: "role",
-          roleName: "Registry",
-          roleCode: "REGISTRY",
-          startsAt: "2026-08-01",
-          endsAt: "2026-08-20",
-        },
-      ];
-    if (path === "/api/admissions/qualification-reference-data/manage")
+    if (
+      path.startsWith("/api/core/registers/roles?") ||
+      path.startsWith("/api/core/lookups/roles?")
+    ) {
+      const academic = {
+        ...role,
+        id: "academic",
+        code: "ACADEMIC",
+        name: "Academic",
+        scope: "ACADEMIC_UNIT",
+      };
+      const items = path.includes("search=Academic")
+        ? [academic]
+        : path.includes("direction=asc")
+          ? [academic, role]
+          : [role, academic];
+      return { items, totalElements: items.length };
+    }
+    if (path.startsWith("/api/core/registers/permissions?"))
+      return { items: [permission], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/countries?"))
+      return { items: [country], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/lookupSets?"))
+      return { items: [lookupSet], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/lookupValues?"))
       return {
+        items: [value, { ...value, id: "inactive", code: "MRS", name: "Mrs", active: false }],
+        totalElements: 2,
+      };
+    if (path.startsWith("/api/core/registers/roleGrants?"))
+      return {
+        items: [
+          {
+            id: "grant",
+            roleId: "role",
+            permissionId: "permission",
+            permissionName: "Read",
+            permissionCode: "CORE_READ",
+            category: "CORE",
+          },
+        ],
+        totalElements: 1,
+      };
+    if (path.startsWith("/api/core/registers/userAssignments?"))
+      return {
+        items: [
+          {
+            id: "assignment",
+            roleId: "academic",
+            roleName: "Academic",
+            roleCode: "ACADEMIC",
+            academicUnitId: "unit",
+            startsAt: "2026-08-01",
+          },
+          {
+            id: "expired",
+            roleId: "role",
+            roleName: "Registry",
+            roleCode: "REGISTRY",
+            startsAt: "2026-08-01",
+            endsAt: "2026-08-20",
+          },
+        ],
+        totalElements: 2,
+      };
+    if (path.startsWith("/api/admissions/registers/")) {
+      const data = {
         oLevelSubjects: [
           subject,
           {
@@ -191,6 +216,15 @@ beforeEach(() => {
         oLevelGrades: [grade, { ...grade, id: "fail", grade: "U", points: null, pass: false }],
         aLevelGrades: [grade],
       };
+      const items = path.includes("/grades?")
+        ? path.includes("level=A_LEVEL")
+          ? data.aLevelGrades
+          : data.oLevelGrades
+        : path.includes("level=A_LEVEL")
+          ? data.aLevelSubjects
+          : data.oLevelSubjects;
+      return { items, totalElements: items.length };
+    }
     return [];
   });
 });
@@ -215,7 +249,8 @@ async function render() {
           name: "CoreUserSelect",
           props: ["resource", "modelValue"],
           emits: ["update:modelValue", "selected"],
-          template: "<div/>",
+          template:
+            '<select :value="modelValue" @change="$emit(\'update:modelValue\',$event.target.value)"><option value="set">Titles</option><option value="role">Registry</option></select>',
         }),
         EmhareFormField: Field,
         EmhareRecordDrawer: Drawer,
@@ -305,12 +340,22 @@ const editableDatasets = datasets.filter((scenario) => scenario.tab !== "RBAC");
 
 describe("Core reference and access governance", () => {
   it.each([
-    ["countries", "", "/api/core/countries?deletedOnly=true", "Deleted countries"],
-    ["lookup-sets", "", "/api/core/lookup-sets?deletedOnly=true", "Deleted lookup sets"],
+    [
+      "countries",
+      "",
+      "/api/core/registers/countries?page=0&size=25&deleted=true",
+      "Deleted countries",
+    ],
+    [
+      "lookup-sets",
+      "",
+      "/api/core/registers/lookupSets?page=0&size=25&deleted=true",
+      "Deleted lookup sets",
+    ],
     [
       "lookup-values",
       "&lookupSetId=set",
-      "/api/core/lookup-sets/set/values?deletedOnly=true",
+      "/api/core/registers/lookupValues?page=0&size=25&deleted=true&lookupSetId=set",
       "Deleted lookup values",
     ],
   ])("opens deleted %s explicitly from a record", async (kind, scope, path, title) => {
@@ -429,6 +474,10 @@ describe("Core reference and access governance", () => {
     await clickButton(wrapper, "Sort descending");
     expect(wrapper.findAll(".register-table article")[0]!.text()).toContain("REGISTRY");
     await wrapper.get('[aria-label="Search records"]').setValue(" Academic ");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/core/registers/roles?page=0&size=25&search=Academic&sort=name&direction=desc",
+    );
     expect(wrapper.text()).toContain("1 records");
     expect(wrapper.findAll(".register-table article")).toHaveLength(1);
   });
@@ -528,7 +577,9 @@ it("reads assignments only after selection, clearing stale users and reporting e
   select.vm.$emit("update:modelValue", "user");
   select.vm.$emit("selected", { code: "Selected Officer" });
   await flushPromises();
-  expect(context.request).toHaveBeenCalledWith("/api/core/users/user/role-assignments");
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/userAssignments?page=0&size=25&userId=user",
+  );
   expect(wrapper.text()).toContain("User assignments · Selected Officer");
   expect(wrapper.text()).toContain("2 records");
   select.vm.$emit("update:modelValue", "");
@@ -548,5 +599,301 @@ it("reports an unavailable targeted Compact record without selecting another use
   );
   await render();
   expect(context.showError).toHaveBeenCalledWith("User unavailable", "Missing");
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+});
+
+it("opens country records beyond page one by ID", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation(async (path: string, ...args: any[]) => {
+    if (path.startsWith("/api/core/registers/countries?"))
+      return path.includes("id=country")
+        ? { items: [country], totalElements: 1 }
+        : { items: [], totalElements: 28 };
+    return original(path, ...args);
+  });
+  compactRecordActionRoute("countries", "country");
+  await render();
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/countries?page=0&size=1&id=country",
+  );
+});
+
+it("loads archived countries using a bounded query, including subsequent sorted pages", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.activeTab = "reference";
+  vm.activeReferenceDataset = "lookup-values";
+  vm.selectedLookupSetId = vm.countryReferenceSelectionId;
+  await flushPromises();
+  let release!: (value: unknown) => void;
+  context.request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  vm.referenceStatus = "deleted";
+  await flushPromises();
+  vm.activeReferenceDataset = "lookup-sets";
+  await flushPromises();
+  release({ items: [country], totalElements: 28 });
+  await flushPromises();
+  expect(vm.archiveTotal).toBe(1);
+  const result = await vm.archivePage(1, 10, {
+    sort: "code",
+    direction: "desc",
+    "filter.name": "Titles",
+  });
+  expect(result.items).toEqual([{ ...lookupSet, deleted: true }]);
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/lookupSets?page=1&size=10&deleted=true&sort=code&direction=desc&filter.name=Titles",
+  );
+});
+
+it("hydrates off-page lookup sets and clears an unknown selection", async () => {
+  await render();
+  await navigate("Reference Data", "Lookup values");
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  const picker = wrapper.getComponent({ name: "CoreUserSelect" });
+  const selected = { ...lookupSet, id: "other", name: "Other titles" };
+  picker.vm.$emit("update:modelValue", "other");
+  picker.vm.$emit("selected", selected);
+  await flushPromises();
+  expect(vm.selectedLookupSet).toEqual(selected);
+  vm.selectedLookupSetId = "missing";
+  expect(vm.selectedLookupSet).toBeFalsy();
+  vm.openDrawer("lookup-value");
+  await flushPromises();
+  const selectors = wrapper.findAllComponents({ name: "CoreUserSelect" });
+  selectors.at(-1)!.vm.$emit("update:modelValue", "other");
+  selectors.at(-1)!.vm.$emit("selected", selected);
+  await flushPromises();
+  expect(vm.selectedLookupSet.id).toBe("other");
+});
+
+it("opens assignment pages with a scoped role and blocks navigation while edits are pending", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  const original = context.request.getMockImplementation()!;
+  const active = {
+    id: "assignment-1",
+    roleId: "role",
+    roleCode: "REGISTRY",
+    roleName: "Registry",
+    academicUnitId: null,
+    startsAt: "2026-01-01",
+  };
+  context.request.mockImplementation(async (path: string, ...args: any[]) => {
+    if (path.startsWith("/api/core/registers/userAssignments?"))
+      return {
+        items: [
+          path.includes("page=1")
+            ? { ...active, id: "assignment-26", academicUnitId: "unit" }
+            : active,
+        ],
+        totalElements: 26,
+      };
+    return original(path, ...args);
+  });
+  await vm.editUser({
+    id: "user",
+    username: "registry",
+    displayName: "Registry Officer",
+    email: "registry@example.test",
+    status: "ACTIVE",
+  });
+  await flushPromises();
+  expect(wrapper.text()).toContain("Page 1 of 2");
+  await clickButton(wrapper, "Next assignments");
+  expect(vm.editAssignmentPage).toBe(1);
+  expect(vm.userAccessDrafts[0].assignmentId).toBe("assignment-26");
+  expect(vm.assignmentPageDirty).toBe(false);
+  vm.userAccessDrafts[0].academicUnitId = "other";
+  await flushPromises();
+  expect(wrapper.text()).toContain("Save changes before switching pages.");
+  vm.userAccessDrafts[0].academicUnitId = "unit";
+  vm.userAccessDrafts[0].assignmentId = "different";
+  expect(vm.assignmentPageDirty).toBe(true);
+  vm.userAccessDrafts[0].assignmentId = "assignment-26";
+  await flushPromises();
+  await clickButton(wrapper, "Previous assignments");
+  expect(vm.editAssignmentPage).toBe(0);
+  vm.addUserAccessDraft();
+  await flushPromises();
+  expect(vm.assignmentPageDirty).toBe(true);
+  const select = wrapper.findAllComponents({ name: "CoreUserSelect" }).at(-1);
+  select!.vm.$emit("selected", role);
+  await flushPromises();
+  expect(vm.userAccessDrafts[1].roleId).toBe("role");
+  vm.editAssignmentLoading = true;
+  context.request.mockClear();
+  await vm.changeEditAssignments(1);
+  expect(context.request).not.toHaveBeenCalled();
+  vm.editAssignmentLoading = false;
+  context.request.mockRejectedValueOnce(Error("Version conflict"));
+  await vm.changeEditAssignments(1);
+  expect(context.showError).toHaveBeenCalledWith("Assignments unavailable", "Version conflict");
+  expect(vm.editAssignmentPage).toBe(0);
+});
+
+it("updates the selected role and fetches its access areas only once", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.createUser();
+  vm.rememberRole(undefined);
+  const draft = vm.userAccessDrafts[0];
+  const scoped = { ...role, id: "remote", scope: "ACADEMIC_UNIT" };
+  vm.rememberRole(scoped);
+  expect(vm.roleAccessAreas(scoped.id)).toEqual([]);
+  expect(vm.roleProvidesUsableAccess(scoped.id)).toBe(false);
+  expect(vm.roleProvidesUsableAccess("unknown")).toBe(false);
+  expect(vm.roleAccessAreas("unknown")).toEqual([]);
+  draft.academicUnitId = "unit";
+  context.request.mockResolvedValueOnce(["CORE", "ACADEMIC_SETUP"]);
+  await vm.updateUserProvisioningRole(draft, scoped);
+  expect(draft.academicUnitId).toBe("unit");
+  expect(vm.roleProvidesUsableAccess(scoped.id)).toBe(true);
+  expect(vm.roleAccessAreas(scoped.id)).toHaveLength(2);
+  context.request.mockClear();
+  await vm.updateUserProvisioningRole(draft, scoped);
+  expect(context.request).not.toHaveBeenCalled();
+  await vm.updateUserProvisioningRole(draft, undefined);
+  expect(draft.roleId).toBe("");
+  expect(draft.academicUnitId).toBe("");
+  context.request.mockRejectedValueOnce(Error("No access"));
+  await vm.updateUserProvisioningRole(draft, { ...role, id: "student", code: "STUDENT" });
+  expect(vm.roleAccessAreas("student")).toContain("Student portal");
+  expect(vm.roleProvidesUsableAccess("student")).toBe(true);
+});
+
+it("refreshes each affected scoped register after access mutations", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.openDrawer("grant");
+  await flushPromises();
+  const [roles, permissions] = wrapper.findAllComponents({ name: "CoreUserSelect" });
+  roles!.vm.$emit("update:modelValue", role.id);
+  roles!.vm.$emit("selected", role);
+  permissions!.vm.$emit("update:modelValue", permission.id);
+  await flushPromises();
+  await vm.grantPermission();
+  await vm.revokePermission({ permissionName: "Read", permissionId: "permission", roleId: "role" });
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/roleGrants?page=0&size=25&roleId=role",
+  );
+  vm.openDrawer("assignment");
+  await flushPromises();
+  const [user, selectedRole] = wrapper.findAllComponents({ name: "CoreUserSelect" });
+  user!.vm.$emit("update:modelValue", "user");
+  user!.vm.$emit("selected", { id: "user", code: "Officer" });
+  selectedRole!.vm.$emit("update:modelValue", "role");
+  selectedRole!.vm.$emit("selected", role);
+  await flushPromises();
+  await vm.assignRole();
+  await vm.expireAssignment({ id: "assignment", roleName: "Registry" });
+  expect(context.request).toHaveBeenCalledWith("/api/core/users/user/role-assignments/assignment", {
+    method: "DELETE",
+  });
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/userAssignments?page=0&size=25&userId=user",
+  );
+});
+
+it("does not open a task no longer returned by the scoped lookup", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  context.request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await vm.openWorkflowTask({ id: "missing" });
+  expect(context.showError).toHaveBeenCalledWith(
+    "Task unavailable",
+    "This task is no longer available.",
+  );
+  expect(vm.drawerOpen).toBe(false);
+});
+
+it("reports an unavailable country without displaying an unrelated record", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation(async (path: string, ...args: any[]) => {
+    if (path.includes("id=missing")) throw Error("Removed");
+    return original(path, ...args);
+  });
+  compactRecordActionRoute("countries", "missing");
+  await render();
+  expect(context.showError).toHaveBeenCalledWith("Record unavailable", "Removed");
+});
+
+it("resolves off-page role and country selections by ID and clears a role grant scope", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.openDrawer("profile");
+  await flushPromises();
+  const countrySelect = wrapper.getComponent({ name: "CoreUserSelect" });
+  countrySelect.vm.$emit("update:modelValue", "ZA");
+  expect(vm.profileForm.countryCode).toBe("ZA");
+  vm.drawerOpen = false;
+  await navigate("RBAC", "Role grants");
+  const selector = wrapper.getComponent({ name: "CoreUserSelect" });
+  selector.vm.$emit("update:modelValue", "remote");
+  selector.vm.$emit("selected", { ...role, id: "remote" });
+  await flushPromises();
+  expect(vm.selectedRole.id).toBe("remote");
+  expect(vm.grantTable.total).toBe(1);
+  context.request.mockClear();
+  selector.vm.$emit("update:modelValue", "");
+  selector.vm.$emit("selected", undefined);
+  await flushPromises();
+  expect(vm.grantTable.total).toBe(0);
+  expect(context.request).not.toHaveBeenCalled();
+});
+
+it("drives the user access step through the remote role picker", async () => {
+  await render();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.createUser();
+  vm.userProvisioningStep = "access";
+  await flushPromises();
+  const select = wrapper.getComponent({ name: "CoreUserSelect" });
+  context.request.mockResolvedValueOnce(["CORE"]);
+  select.vm.$emit("selected", role);
+  await flushPromises();
+  expect(vm.userAccessStepComplete()).toBe(true);
+  expect(context.request).toHaveBeenCalledWith("/api/core/roles/role/access-areas");
+  select.vm.$emit("selected", undefined);
+  await flushPromises();
+  expect(vm.userAccessStepComplete()).toBe(false);
+});
+
+it("discards stale targeted country responses when another action replaces the first", async () => {
+  const original = context.request.getMockImplementation()!;
+  let resolveFirst!: (value: unknown) => void;
+  context.request.mockImplementation(async (path: string, ...args: any[]) => {
+    if (path.includes("id=first"))
+      return new Promise((resolve) => {
+        resolveFirst = resolve;
+      });
+    if (path.includes("id=second"))
+      return { items: [{ ...country, id: "second", name: "Replacement" }], totalElements: 1 };
+    return original(path, ...args);
+  });
+  const route = compactRecordActionRoute("countries", "first");
+  await render();
+  route.query.recordId = "second";
+  await flushPromises();
+  resolveFirst({ items: [{ ...country, id: "first", name: "Superseded" }], totalElements: 1 });
+  await flushPromises();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  expect(vm.compactCountries.records().some((item: { id: string }) => item.id === "second")).toBe(
+    true,
+  );
+  expect(vm.compactCountries.records().some((item: { id: string }) => item.id === "first")).toBe(
+    false,
+  );
+});
+
+it("does not send an unscoped lookup-value ID request", async () => {
+  compactRecordActionRoute("lookup-values", "unknown");
+  await render();
+  expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("id=unknown"));
   expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
 });

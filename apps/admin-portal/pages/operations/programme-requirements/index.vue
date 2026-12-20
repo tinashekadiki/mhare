@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import {
+  collectionQuery,
+  collectionParams,
+  registerRecordsById,
+  requestRegisterPage,
+} from "@emhare/portal-shell/utils/register-page";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 import type {
@@ -22,13 +29,6 @@ type QualificationRequirementGroup = {
   minimumSatisfiedItems: number;
   sortOrder: number;
   items: QualificationRequirementItem[];
-};
-type SubjectReferenceOption = {
-  id: string;
-  code: string;
-  name: string;
-  subjectGroupCode: string | null;
-  active: boolean;
 };
 type SubjectRequirement = {
   level: "O_LEVEL" | "A_LEVEL";
@@ -55,10 +55,11 @@ const academicPeriodContext = useAcademicPeriodContext();
 
 const applicationTypes = ref<AdmissionsApplicationTypeSummary[]>([]);
 const requirementSets = ref<ProgrammeRequirementSet[]>([]);
-const qualificationSubjects = ref<{
-  oLevelSubjects: SubjectReferenceOption[];
-  aLevelSubjects: SubjectReferenceOption[];
-}>({ oLevelSubjects: [], aLevelSubjects: [] });
+const criteriaQuery = ref(collectionQuery("effectiveFrom"));
+const total = ref(0);
+const sourceProgramme = ref("");
+const selectedSource = ref<ProgrammeRequirementSet>();
+let revision = 0;
 const loading = ref(false);
 const saving = ref(false);
 const activeRequirementSetId = ref<string | null>(null);
@@ -121,17 +122,8 @@ const subjectRequirementTypeItems = [
   { label: "Excluded", value: "EXCLUDED" },
   { label: "Weighted", value: "WEIGHTED" },
 ];
-const filteredRequirementSets = computed(() =>
-  requirementSets.value.filter(
-    (requirementSet) =>
-      !requirementSet.intakeId ||
-      !academicPeriodContext.selectedAcademicYearId.value ||
-      academicSetup.overview.value.intakes.some(
-        (row) =>
-          row.id === requirementSet.intakeId &&
-          row.academicYearId === academicPeriodContext.selectedAcademicYearId.value,
-      ),
-  ),
+const selectedOwner = computed(
+  () => programmes.value.find((p) => p.id === requirementForm.programmeId)?.owningAcademicUnitId,
 );
 const formGuidance = computed(() => [
   ...(requirementForm.criteriaSourceId &&
@@ -174,38 +166,49 @@ onMounted(async () => {
   await loadRequirements();
   openRequestedCreation();
 });
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadRequirements());
+watch(academicPeriodContext.selectedAcademicYearId, () => {
+  criteriaQuery.value.page = 0;
+  void loadRequirements();
+});
 
 function openRequestedCreation() {
   if (queryValue(route.query.create) === "1") startCreation();
 }
 
 async function loadRequirements() {
+  const ticket = ++revision;
   loading.value = true;
   loadError.value = "";
   try {
-    const [loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
-      api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
-      api.request<ProgrammeRequirementSet[]>("/api/admissions/requirement-sets"),
-      api.request<{
-        oLevelSubjects: SubjectReferenceOption[];
-        aLevelSubjects: SubjectReferenceOption[];
-      }>("/api/admissions/qualification-reference-data/manage"),
+    const response = await requestRegisterPage<ProgrammeRequirementSet>(
+      api,
+      "/api/admissions/registers/requirementSets",
+      {
+        ...collectionParams(criteriaQuery.value),
+        academicYearId: academicPeriodContext.selectedAcademicYearId.value,
+      },
+    );
+    if (ticket !== revision) return;
+    const rows = response.items;
+    const [types] = await Promise.all([
+      registerRecordsById<AdmissionsApplicationTypeSummary>(api, "applicationTypes", [
+        queryValue(route.query.applicationTypeId),
+        ...rows.map((row) => row.applicationTypeId),
+      ]),
+      academicSetup.ensureOverview({
+        programmes: [queryValue(route.query.programmeId), ...rows.map((row) => row.programmeId)],
+        intakes: rows.map((row) => row.intakeId),
+      }),
     ]);
-    await academicSetup.ensureOverview({
-      programmes: [
-        queryValue(route.query.programmeId),
-        ...loadedRequirementSets.map((row) => row.programmeId),
-      ],
-      intakes: loadedRequirementSets.map((row) => row.intakeId),
-    });
-    applicationTypes.value = loadedApplicationTypes;
-    requirementSets.value = loadedRequirementSets;
-    qualificationSubjects.value = loadedSubjects;
+    if (ticket !== revision) return;
+    applicationTypes.value = types;
+    requirementSets.value = rows;
+    total.value = response.totalElements;
   } catch (error) {
-    loadError.value = api.errorMessage(error, "Programme requirements could not be loaded.");
+    if (ticket === revision)
+      loadError.value = api.errorMessage(error, "Programme requirements could not be loaded.");
   } finally {
-    loading.value = false;
+    if (ticket === revision) loading.value = false;
   }
 }
 
@@ -235,6 +238,8 @@ function startCreation() {
     subjectRequirements: [],
     qualificationGroups: [],
   });
+  sourceProgramme.value = requirementForm.programmeId;
+  selectedSource.value = undefined;
   creating.value = true;
 }
 
@@ -246,7 +251,7 @@ const sourceVersions = computed(() => {
   const peers = new Map(
     programmes.value.filter((p) => p.owningAcademicUnitId === unitId).map((p) => [p.id, p.code]),
   );
-  return requirementSets.value
+  return (selectedSource.value ? [selectedSource.value] : requirementSets.value)
     .filter(
       (version) =>
         version.status === "APPROVED" &&
@@ -258,8 +263,10 @@ const sourceVersions = computed(() => {
       value: version.id,
     }));
 });
-function copyCriteria(sourceId: string) {
-  const source = requirementSets.value.find((item) => item.id === sourceId);
+function copyCriteria(value: string | ProgrammeRequirementSet | undefined) {
+  const source =
+    typeof value === "string" ? requirementSets.value.find((item) => item.id === value) : value;
+  selectedSource.value = source;
   if (!source || !sourceVersions.value.some((item) => item.value === source.id)) return;
   Object.assign(requirementForm, {
     criteriaSourceId: source.id,
@@ -310,16 +317,6 @@ function addSubjectRequirement() {
   });
 }
 
-function subjectItems(level: "O_LEVEL" | "A_LEVEL") {
-  const subjects =
-    level === "O_LEVEL"
-      ? qualificationSubjects.value.oLevelSubjects
-      : qualificationSubjects.value.aLevelSubjects;
-  return subjects
-    .filter((subject) => subject.active)
-    .map((subject) => ({ label: `${subject.code} · ${subject.name}`, value: subject.id }));
-}
-
 function addQualificationGroup() {
   requirementForm.qualificationGroups.push({
     code: `ROUTE_${requirementForm.qualificationGroups.length + 1}`,
@@ -356,7 +353,7 @@ async function saveRequirementSet() {
 
   saving.value = true;
   try {
-    const created = await api.request<ProgrammeRequirementSet>("/api/admissions/requirement-sets", {
+    await api.request<ProgrammeRequirementSet>("/api/admissions/requirement-sets", {
       method: "POST",
       body: {
         criteriaSourceId: requirementForm.criteriaSourceId || null,
@@ -391,7 +388,8 @@ async function saveRequirementSet() {
         })),
       },
     });
-    requirementSets.value = [created, ...requirementSets.value];
+    criteriaQuery.value.page = 0;
+    await loadRequirements();
     creating.value = false;
     toast.add({
       title: "Programme requirements saved as draft",
@@ -526,17 +524,23 @@ function formatDate(value: string | null) {
                     resource="programmes"
                     :params="{ status: 'ACTIVE' }"
                     :lookup="false"
-                    @selected="academicSetup.remember('programmes', $event)"
+                    @selected="
+                      academicSetup.remember('programmes', $event);
+                      sourceProgramme = $event?.id ?? '';
+                      requirementForm.criteriaSourceId = '';
+                      selectedSource = undefined;
+                    "
                     aria-label="Programme"
                     class="w-full"
                   />
                 </UFormField>
                 <UFormField label="Application type" required>
-                  <USelectMenu
+                  <EmhareRemoteSelect
                     role="combobox"
                     aria-label="Application type"
                     v-model="requirementForm.applicationTypeId"
-                    :items="applicationTypeItems"
+                    resource="applicationTypes"
+                    :params="{ active: true }"
                     value-key="value"
                     class="w-full"
                   />
@@ -565,19 +569,40 @@ function formatDate(value: string | null) {
                   </p>
                 </UFormField>
                 <UFormField
-                  v-if="sourceVersions.length"
+                  v-if="selectedOwner && requirementForm.applicationTypeId"
                   label="Reuse approved unit criteria"
                   description="Copy an approved version, then adjust the programme rules below."
                 >
-                  <USelectMenu
+                  <EmhareRemoteSelect
+                    aria-label="Source programme"
+                    placeholder="Choose a programme in this unit"
+                    :model-value="sourceProgramme"
+                    resource="programmes"
+                    :lookup="false"
+                    :params="{ ownerId: selectedOwner, status: 'ACTIVE' }"
+                    @selected="academicSetup.remember('programmes', $event)"
+                    @update:model-value="
+                      sourceProgramme = $event;
+                      requirementForm.criteriaSourceId = '';
+                      selectedSource = undefined;
+                    "
+                    class="w-full"
+                  />
+                  <EmhareRemoteSelect
+                    v-if="sourceProgramme"
                     role="combobox"
                     aria-label="Reuse approved unit criteria"
                     :model-value="requirementForm.criteriaSourceId || undefined"
-                    :items="sourceVersions"
+                    resource="/api/admissions/registers/requirementSets"
+                    :params="{
+                      programmeId: sourceProgramme,
+                      applicationTypeId: requirementForm.applicationTypeId,
+                      status: 'APPROVED',
+                    }"
                     value-key="value"
                     placeholder="Choose a source version"
                     class="w-full"
-                    @update:model-value="copyCriteria"
+                    @selected="copyCriteria"
                   />
                 </UFormField>
                 <UFormField label="Version code" required>
@@ -634,9 +659,10 @@ function formatDate(value: string | null) {
                       requirement.level === 'A_LEVEL' ? 'Required A Level subject' : 'Subject'
                     "
                     :required="requirement.level === 'A_LEVEL'"
-                    ><USelectMenu
+                    ><EmhareRemoteSelect
                       v-model="requirement.subjectId"
-                      :items="subjectItems(requirement.level)"
+                      resource="/api/admissions/lookups/subjects"
+                      :params="{ level: requirement.level }"
                       value-key="value"
                       searchable
                       clearable
@@ -917,7 +943,7 @@ function formatDate(value: string | null) {
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-              <span class="text-sm text-muted">{{ filteredRequirementSets.length }} versions</span>
+              <span class="text-sm text-muted">{{ total }} versions</span>
               <UButton
                 v-if="canManageRequirements"
                 label="Add programme requirement"
@@ -929,9 +955,27 @@ function formatDate(value: string | null) {
             </div>
           </div>
 
-          <div v-if="filteredRequirementSets.length" class="grid gap-3 lg:grid-cols-2">
+          <EmhareCollectionControls
+            label="requirements"
+            :total="total"
+            :query="criteriaQuery"
+            :fields="{
+              effectiveFrom: 'effective date',
+              versionCode: 'version',
+              programme: 'programme',
+              applicationType: 'application type',
+              status: 'status',
+              minimumTotalPoints: 'points',
+            }"
+            :statuses="['DRAFT', 'APPROVED', 'RETIRED']"
+            @change="
+              criteriaQuery = $event;
+              loadRequirements();
+            "
+          />
+          <div v-if="requirementSets.length" class="grid gap-3 lg:grid-cols-2">
             <UCard
-              v-for="requirementSet in filteredRequirementSets"
+              v-for="requirementSet in requirementSets"
               :key="requirementSet.id"
               variant="outline"
               ><div class="flex items-start justify-between gap-3">

@@ -104,22 +104,24 @@ test("Admissions filters and counts share one toolbar", async ({ page }) => {
   );
   await page.getByRole("option", { name: "Verification", exact: true }).click();
   expect((await filtered).ok()).toBe(true);
-  await expect(page.getByRole("columnheader", { name: "Payment", exact: true })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Stage", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort by Payment", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort by Stage", exact: true })).toBeVisible();
 });
 
 test("Operations groups service figures into rows and links to their workspaces", async ({
   page,
 }) => {
   await openStaffSession(page);
-  await page.route("**/api/finance/fee-catalogues", (route) =>
-    route.fulfill({ json: { catalogues: [] } }),
+  await page.route("**/api/finance/fee-catalogues/counts", (route) =>
+    route.fulfill({ json: { activeDefinitions: 0, pricingAttention: 0 } }),
   );
-  await page.route("**/api/finance/billing", (route) =>
-    route.fulfill({ json: { invoices: [], billingEvents: [] } }),
+  await page.route("**/api/finance/billing/counts", (route) =>
+    route.fulfill({ json: { postedInvoices: 0, pendingApproval: 0 } }),
   );
-  await page.route("**/api/finance/collections", (route) =>
-    route.fulfill({ json: { payments: [], creditNotes: [] } }),
+  await page.route("**/api/finance/collections/counts", (route) =>
+    route.fulfill({
+      json: { pending: 0, reconciled: 0, rejected: 0, unratedPayments: 0, draftCreditNotes: 0 },
+    }),
   );
   await page.goto("/operations");
   const summaries = page.getByRole("region", { name: "Service summaries" });

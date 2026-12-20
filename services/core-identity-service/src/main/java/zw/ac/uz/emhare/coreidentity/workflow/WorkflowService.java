@@ -106,6 +106,12 @@ public class WorkflowService {
     }
 
     @Transactional(readOnly = true)
+    public WorkflowTaskSummary taskSummary(UUID id) {
+        return workflowTaskRepository.findByIdAndDeletedAtIsNull(id)
+                .map(this::summary).orElseThrow(() -> new IllegalArgumentException("Workflow task not found."));
+    }
+
+    @Transactional(readOnly = true)
     public List<WorkflowTaskSummary> listMyQueue(UUID actorUserId) {
         requireActiveUser(actorUserId);
         return workflowTaskRepository.findAccessibleQueue(actorUserId, ACTIONABLE_STATUSES, clock.instant()).stream()
@@ -249,7 +255,7 @@ public class WorkflowService {
                 .orElseThrow(() -> new IllegalArgumentException("Workflow task was not found in the authorised queue."));
     }
 
-    private PlatformUser requireActiveUser(UUID userId) {
+    PlatformUser requireActiveUser(UUID userId) {
         PlatformUser user = platformUserRepository.findById(userId)
                 .filter(candidate -> !candidate.isDeleted())
                 .orElseThrow(() -> new IllegalArgumentException("Workflow user was not found."));

@@ -153,3 +153,30 @@ describe("common form field contracts", () => {
     expect(wrapper.getComponent({ name: "UCheckbox" }).props("label")).toBe("Accept terms");
   });
 });
+
+it("passes the selected IDs and scope to a remote form control", () => {
+  vi.stubGlobal("computed", computed);
+  const remote = defineComponent({
+    props: ["modelValue", "resource", "params", "multiple"],
+    emits: ["update:modelValue", "selected"],
+    template: "<button/>",
+  });
+  const wrapper = mount(Field, {
+    props: {
+      label: "Subjects",
+      type: "multi-select",
+      resource: "/api/admissions/lookups/subjects",
+      params: { level: "A_LEVEL" },
+      modelValue: ["math"],
+    },
+    global: {
+      stubs: { UFormField: { template: "<div><slot/></div>" }, EmhareRemoteSelect: remote },
+    },
+  });
+  const select = wrapper.getComponent(remote);
+  expect(select.props("multiple")).toBe(true);
+  expect(select.props("modelValue")).toEqual(["math"]);
+  select.vm.$emit("update:modelValue", ["chem"]);
+  select.vm.$emit("selected", [{ id: "chem" }]);
+  expect(wrapper.emitted("selected")?.[0]).toEqual([[{ id: "chem" }]]);
+});

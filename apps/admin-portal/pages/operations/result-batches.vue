@@ -1,80 +1,47 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import {
+  useAssessmentRegister,
+  useAssessmentEvidence,
+} from "@emhare/portal-shell/composables/useAssessmentRegister";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
-import type {
-  AssessmentCalculationRun,
-  AssessmentOfferingSummary,
-  GradingSchemeSummary,
-  ResultBatchSummary,
-} from "@emhare/portal-shell/types/assessment";
+import type { ResultBatchSummary } from "@emhare/portal-shell/types/assessment";
 definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
+const academicPeriodContext = useAcademicPeriodContext();
 const batches = ref<ResultBatchSummary[]>([]);
-const calculations = ref<AssessmentCalculationRun[]>([]);
-const offerings = ref<AssessmentOfferingSummary[]>([]);
-const grading = ref<GradingSchemeSummary[]>([]);
+const queue = useAssessmentRegister(
+  api,
+  "/api/results/registers/batches",
+  batches,
+  "createdAt",
+  academicPeriodContext.selectedAcademicPeriodId,
+  "result-batches",
+);
+const { query, total, count } = queue;
+const evidence = useAssessmentEvidence(
+  api,
+  "/api/results/registers/batchResults",
+  (error) => void showError("Module results could not be loaded", api.errorMessage(error)),
+);
 const loading = ref(false);
 const saving = ref(false);
 const modalOpen = ref(false);
 const form = reactive({ calculationRunId: "", gradingSchemeId: "" });
-const academicPeriodContext = useAcademicPeriodContext();
-const publishableCalculations = computed(() =>
-  calculations.value.filter(
-    (run) =>
-      run.status === "COMPLETED" &&
-      run.incompleteResultCount === 0 &&
-      run.publicationEvidenceAvailable &&
-      !batches.value.some((batch) => batch.calculationRunId === run.id),
-  ),
-);
-const calculationItems = computed(() =>
-  publishableCalculations.value.map((run) => ({
-    label: `${offering(run.offeringId)?.moduleCode ?? "Module"} · ${offering(run.offeringId)?.academicPeriodCode ?? ""} · ${run.completeResultCount} complete · ${new Date(run.initiatedAt).toLocaleString()}`,
-    value: run.id,
-  })),
-);
-const gradingItems = computed(() =>
-  grading.value
-    .filter((item) => item.status === "APPROVED")
-    .map((item) => ({
-      label: `${item.code} v${item.schemeVersion} · ${item.name}`,
-      value: item.id,
-    })),
-);
-const queueCounts = computed(() => ({
-  submitted: batches.value.filter((item) => item.status === "SUBMITTED").length,
-  moderated: batches.value.filter((item) => item.status === "MODERATED").length,
-  approved: batches.value.filter((item) => item.status === "APPROVED").length,
-  published: batches.value.filter((item) => item.status === "PUBLISHED").length,
-}));
-function offering(id: string) {
-  return offerings.value.find((item) => item.id === id);
-}
+
 onMounted(load);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
+watch(academicPeriodContext.selectedAcademicPeriodId, () => {
+  query.value.page = 0;
+  void load();
+});
 async function load() {
   loading.value = true;
   try {
     await academicPeriodContext.ensureAcademicPeriods();
-    const [batchResponse, calculationResponse, offeringResponse, gradingResponse] =
-      await Promise.all([
-        api.request<ResultBatchSummary[]>("/api/results/batches"),
-        api.request<AssessmentCalculationRun[]>("/api/assessment-results/calculations"),
-        api.request<AssessmentOfferingSummary[]>("/api/assessment-results/offerings"),
-        api.request<GradingSchemeSummary[]>("/api/results/grading-schemes"),
-      ]);
-    offerings.value = offeringResponse.filter((offering) =>
-      academicPeriodContext.matchesAcademicPeriod(offering),
-    );
-    const offeringIds = new Set(offerings.value.map((offering) => offering.id));
-    batches.value = batchResponse.filter((batch) =>
-      academicPeriodContext.matchesAcademicPeriod(batch),
-    );
-    calculations.value = calculationResponse.filter((calculation) =>
-      offeringIds.has(calculation.offeringId),
-    );
-    grading.value = gradingResponse;
+    await queue.load();
   } catch (error) {
     await showError("Result governance queue could not be loaded", api.errorMessage(error));
   } finally {
@@ -160,7 +127,7 @@ async function move(batch: ResultBatchSummary) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "result-batches",
-  () => batches.value,
+  queue.records,
   {
     submit: move,
     moderate: move,
@@ -198,82 +165,105 @@ bindWorkflow(
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-info">Moderation</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.submitted }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ count("submitted") }}</p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-warning">Approval</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.moderated }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ count("moderated") }}</p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-primary">Publication</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.approved }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ count("approved") }}</p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-success">Published</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.published }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ count("published") }}</p></UCard
           >
         </section>
-        <EmharePaginatedCollection v-slot="{ items: paginatedBatches }" :items="batches"
-          ><div class="space-y-3">
-            <UCard v-for="batch in paginatedBatches" :key="batch.id" :ui="{ body: 'p-4' }"
-              ><div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs font-medium text-primary">
-                    <EmhareCompactRecordLink kind="result-batches" :record-id="batch.id">
-                      {{ batch.batchNumber }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <h2 class="mt-1 font-semibold">
-                    {{ batch.moduleCode }} · {{ batch.moduleName }}
-                  </h2>
-                  <p class="mt-1 text-sm text-muted">
-                    {{ batch.academicPeriodCode }} · {{ batch.resultCount }} result{{
-                      batch.resultCount === 1 ? "" : "s"
-                    }}
-                  </p>
-                </div>
-                <UBadge
-                  :label="batch.status"
-                  :color="
-                    batch.status === 'PUBLISHED'
-                      ? 'success'
-                      : batch.status === 'APPROVED'
-                        ? 'primary'
-                        : batch.status === 'MODERATED'
-                          ? 'warning'
-                          : 'neutral'
-                  "
-                  variant="subtle"
-                />
+        <EmhareCollectionControls
+          label="result batches"
+          :total="total"
+          :query="query"
+          :fields="{
+            createdAt: 'created at',
+            batchNumber: 'batch number',
+            status: 'status',
+            moduleCode: 'module code',
+          }"
+          :statuses="['DRAFT', 'SUBMITTED', 'MODERATED', 'APPROVED', 'PUBLISHED', 'REJECTED']"
+          @change="
+            query = $event;
+            load();
+          "
+        />
+        <div class="space-y-3">
+          <UCard v-for="batch in batches" :key="batch.id" :ui="{ body: 'p-4' }"
+            ><div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-medium text-primary">
+                  <EmhareCompactRecordLink kind="result-batches" :record-id="batch.id">
+                    {{ batch.batchNumber }}
+                  </EmhareCompactRecordLink>
+                </p>
+                <h2 class="mt-1 font-semibold">{{ batch.moduleCode }} · {{ batch.moduleName }}</h2>
+                <p class="mt-1 text-sm text-muted">
+                  {{ batch.academicPeriodCode }} · {{ batch.resultCount }} result{{
+                    batch.resultCount === 1 ? "" : "s"
+                  }}
+                </p>
               </div>
-              <EmharePaginatedTable
-                :data="batch.results"
-                :columns="[
-                  { accessorKey: 'studentNumber', header: 'Student' },
-                  { accessorKey: 'courseworkMark', header: 'Coursework' },
-                  { accessorKey: 'examinationMark', header: 'Exam' },
-                  { accessorKey: 'finalMark', header: 'Final' },
-                  { accessorKey: 'grade', header: 'Grade' },
-                  { accessorKey: 'remark', header: 'Remark' },
-                ]"
-                ><template #studentNumber-cell="{ row: { original: result } }"
-                  ><div class="font-medium">
-                    <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
-                      {{ result.studentNumber }}
-                    </EmhareCompactRecordLink>
-                  </div></template
-                >
-                <template #finalMark-cell="{ row: { original: result } }"
-                  ><div class="font-semibold">{{ result.finalMark }}</div></template
-                >
-              </EmharePaginatedTable>
-              <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p class="text-xs text-muted">{{ batch.statusReason }}</p>
-                <UButton
-                  v-if="nextAction(batch)"
-                  :label="nextAction(batch)?.label"
-                  icon="i-lucide-arrow-right"
-                  @click="move(batch)"
-                /></div
-            ></UCard></div></EmharePaginatedCollection
-        ><UAlert
+              <UBadge
+                :label="batch.status"
+                :color="
+                  batch.status === 'PUBLISHED'
+                    ? 'success'
+                    : batch.status === 'APPROVED'
+                      ? 'primary'
+                      : batch.status === 'MODERATED'
+                        ? 'warning'
+                        : 'neutral'
+                "
+                variant="subtle"
+              />
+            </div>
+            <UButton
+              label="View Module results"
+              color="neutral"
+              variant="outline"
+              :aria-expanded="evidence.visibleId.value === batch.id"
+              @click="evidence.toggle(batch.id)" />
+            <EmharePaginatedTable
+              v-if="evidence.visibleId.value === batch.id"
+              :data="evidence.page.value.items"
+              :total-records="evidence.page.value.totalElements"
+              :load-page="evidence.loadPage"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'courseworkMark', header: 'Coursework' },
+                { accessorKey: 'examinationMark', header: 'Exam' },
+                { accessorKey: 'finalMark', header: 'Final' },
+                { accessorKey: 'grade', header: 'Grade' },
+                { accessorKey: 'remark', header: 'Remark' },
+              ]"
+              ><template #studentNumber-cell="{ row: { original: result } }"
+                ><div class="font-medium">
+                  <EmhareCompactRecordLink kind="module-results" :record-id="result.id">
+                    {{ result.studentNumber }}
+                  </EmhareCompactRecordLink>
+                </div></template
+              >
+              <template #finalMark-cell="{ row: { original: result } }"
+                ><div class="font-semibold">{{ result.finalMark }}</div></template
+              >
+            </EmharePaginatedTable>
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-muted">{{ batch.statusReason }}</p>
+              <UButton
+                v-if="nextAction(batch)"
+                :label="nextAction(batch)?.label"
+                icon="i-lucide-arrow-right"
+                @click="move(batch)"
+              /></div
+          ></UCard>
+        </div>
+        <UAlert
           v-if="!loading && !batches.length"
           color="neutral"
           variant="soft"
@@ -287,21 +277,23 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Completed calculation"
-          ><USelectMenu
-            role="combobox"
-            value-key="value"
+          ><EmhareRemoteSelect
             aria-label="Completed calculation"
             v-model="form.calculationRunId"
-            :items="calculationItems"
+            resource="/api/assessment-results/lookups/calculations"
+            :params="{ academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value }"
+            :format-label="
+              (row) =>
+                `${row.moduleCode} · ${row.academicPeriodCode} · ${row.completeResultCount} complete · ${new Date(row.initiatedAt).toLocaleString()}`
+            "
             class="w-full"
             placeholder="Select calculation run" /></UFormField
         ><UFormField label="Approved grading scheme"
-          ><USelectMenu
-            role="combobox"
-            value-key="value"
+          ><EmhareRemoteSelect
             aria-label="Approved grading scheme"
             v-model="form.gradingSchemeId"
-            :items="gradingItems"
+            resource="/api/results/lookups/approvedGrading"
+            :format-label="(row) => `${row.code} v${row.schemeVersion} · ${row.name}`"
             class="w-full"
             placeholder="Select grading scheme" /></UFormField
         ><UAlert

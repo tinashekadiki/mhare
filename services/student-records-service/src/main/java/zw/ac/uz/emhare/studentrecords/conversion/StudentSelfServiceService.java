@@ -1,13 +1,16 @@
 package zw.ac.uz.emhare.studentrecords.conversion;
 
-import java.util.UUID;
+import java.util.*;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.api.model.StudentContactUpdateRequest;
 import zw.ac.uz.emhare.studentrecords.conversion.api.model.StudentPhotoLinkRequest;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
+import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
-import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProgrammeEnrolmentRepository;
 import zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient;
 
 /**
@@ -17,15 +20,15 @@ import zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient;
 public class StudentSelfServiceService {
 
   private final StudentProfileRepository studentRepository;
-  private final StudentProgrammeEnrolmentRepository programmeEnrolmentRepository;
+  private final RegisterReader reader;
   private final DocumentsReportingClient documentsReportingClient;
 
   public StudentSelfServiceService(
       StudentProfileRepository studentRepository,
-      StudentProgrammeEnrolmentRepository programmeEnrolmentRepository,
+      RegisterReader reader,
       DocumentsReportingClient documentsReportingClient) {
     this.studentRepository = studentRepository;
-    this.programmeEnrolmentRepository = programmeEnrolmentRepository;
+    this.reader = reader;
     this.documentsReportingClient = documentsReportingClient;
   }
 
@@ -38,10 +41,7 @@ public class StudentSelfServiceService {
                 () ->
                     new IllegalArgumentException(
                         "No student record is linked to the authenticated user."));
-    return StudentWorkspaceSummary.from(
-        student,
-        programmeEnrolmentRepository
-            .findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(student.getId()));
+    return workspace(student);
   }
 
   @Transactional
@@ -72,10 +72,7 @@ public class StudentSelfServiceService {
         request.nextOfKinAddress(),
         request.medicalInformation());
     studentRepository.save(student);
-    return StudentWorkspaceSummary.from(
-        student,
-        programmeEnrolmentRepository
-            .findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(student.getId()));
+    return workspace(student);
   }
 
   @Transactional
@@ -89,10 +86,62 @@ public class StudentSelfServiceService {
             request.photoDocumentId(), student.getId(), userId);
     student.linkVerifiedPhoto(verifiedPhotoDocumentId);
     studentRepository.save(student);
+    return workspace(student);
+  }
+
+  private StudentWorkspaceSummary workspace(StudentProfile student) {
+    var history = readEnrolments(student.getId(), false, Map.of());
+    var current = readEnrolments(student.getId(), true, Map.of("size", "1"));
     return StudentWorkspaceSummary.from(
         student,
-        programmeEnrolmentRepository
-            .findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(student.getId()));
+        history.getContent(),
+        history.getTotalElements(),
+        current.getTotalElements(),
+        current.stream().findFirst().orElse(null));
+  }
+
+  public record EnrolmentPage(
+      List<StudentWorkspaceSummary.ProgrammeEnrolmentSummary> items, long totalElements) {}
+
+  @Transactional(readOnly = true)
+  public EnrolmentPage enrolments(UUID userId, boolean active, Map<String, String> params) {
+    var page = readEnrolments(requireStudent(userId).getId(), active, params);
+    return new EnrolmentPage(
+        page.map(StudentWorkspaceSummary.ProgrammeEnrolmentSummary::from).getContent(),
+        page.getTotalElements());
+  }
+
+  private Page<StudentProgrammeEnrolment> readEnrolments(
+      UUID studentId, boolean active, Map<String, String> params) {
+    String scope =
+        "from StudentProgrammeEnrolment r where r.student.id=:student and r.deletedAt is null";
+    var bindings = new HashMap<String, Object>();
+    bindings.put("student", studentId);
+    if (active) scope += " and r.status=ACTIVE";
+    if (params.containsKey("ids")) {
+      var ids = List.of(params.get("ids").split(","));
+      if (ids.size() > 100) throw new IllegalArgumentException("Select up to 100 enrolments.");
+      scope += " and r.id in :ids";
+      bindings.put("ids", ids.stream().map(UUID::fromString).toList());
+    }
+    return reader.read(
+        StudentProgrammeEnrolment.class,
+        scope,
+        bindings,
+        Map.of(
+            "programmeCode",
+            List.of("r.programmeCode"),
+            "programmeName",
+            List.of("r.programmeName"),
+            "status",
+            List.of("r.status"),
+            "commencementDate",
+            List.of("r.commencementDate")),
+        "r.commencementDate desc",
+        params,
+        RegisterQuery.page(
+            Integer.parseInt(params.getOrDefault("page", "0")),
+            Integer.parseInt(params.getOrDefault("size", "25"))));
   }
 
   private StudentProfile requireStudent(UUID userId) {

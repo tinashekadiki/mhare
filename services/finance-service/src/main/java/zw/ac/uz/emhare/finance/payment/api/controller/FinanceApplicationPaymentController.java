@@ -151,11 +151,15 @@ public class FinanceApplicationPaymentController {
       value = "FINANCE_APPLICATION_PAYMENT_READ",
       name = "View applicant payment references")
   @GetMapping("/api/finance/application-payment-references/ecocash-reconciliation")
-  public List<zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments.ReconciliationItem>
+  public zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments.ReconciliationPage
       awaitingEcoCashReconciliation(
           @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0")
-              @jakarta.validation.constraints.Min(0) int page) {
-    return ecoCashPayments.awaitingReconciliation(page);
+              @jakarta.validation.constraints.Min(0)
+              int page,
+          @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
+          @org.springframework.web.bind.annotation.RequestParam
+              java.util.Map<String, String> parameters) {
+    return ecoCashPayments.awaitingReconciliation(page, size, parameters);
   }
 
   @RequiresPermission(

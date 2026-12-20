@@ -136,15 +136,6 @@ class UploadedDocumentGovernanceTest {
       user = user(UUID.randomUUID(), "admissions-officer");
       setPermission("ADMISSIONS_APPLICATION_REVIEW");
     }
-    if (scoped && admin)
-      when(repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-              UploadedDocument.OwnerType.APPLICATION, owner))
-          .thenReturn(List.of(document));
-    if (scoped && !admin)
-      when(repository
-              .findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                  UploadedDocument.OwnerType.APPLICATION, owner, actor))
-          .thenReturn(List.of(document));
     if (!scoped) {
       var scope = service.evidenceScope();
       assertThat(scope.administrator()).isEqualTo(admin);
@@ -152,7 +143,15 @@ class UploadedDocumentGovernanceTest {
       assertThat(scope.references()).isEqualTo(admin);
       return;
     }
-    var listed = service.documents("application", owner);
+    var ids = List.of(document.getId());
+    when(repository.findAllById(ids)).thenReturn(List.of(document));
+    assertThat(service.ownerScope("APPLICATION", owner).administrator()).isEqualTo(admin);
+    var listed = service.documents("application", owner, ids);
+    assertThat(service.documents("application", UUID.randomUUID(), ids)).isEmpty();
+    assertThatThrownBy(
+            () ->
+                service.documents("application", owner, java.util.Collections.nCopies(101, actor)))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThat(listed).hasSize(1);
     assertThat(listed.get(0).id()).isEqualTo(document.getId());
   }
@@ -162,7 +161,7 @@ class UploadedDocumentGovernanceTest {
   void ownerFilteringRequiresBothPartsOfTheOwnerKey(String missing) {
     assertThatThrownBy(
             () ->
-                service.documents(
+                service.ownerScope(
                     missing.equals("type") ? null : "APPLICATION",
                     missing.equals("id") ? null : owner))
         .isInstanceOf(IllegalArgumentException.class)
@@ -174,7 +173,7 @@ class UploadedDocumentGovernanceTest {
     user =
         new EmhareCurrentUser(
             null, null, "applicant@example.test", "applicant", "Applicant", Set.of("applicant"));
-    assertThatThrownBy(() -> service.documents(null, null))
+    assertThatThrownBy(() -> service.ownerScope(null, null))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("stable identifier");
     assertThatThrownBy(() -> service.upload("APPLICATION", owner, "IDENTITY", null, file()))

@@ -74,6 +74,59 @@ class AuthorizationEffectiveAccessPostgresqlTest {
   }
 
   @Autowired EntityManager entities;
+  @Autowired AuthorizationRegister register;
+
+  @Test
+  void queriesMatchedAuthorizationPagesAndHydratesOnlyRequestedOptions() {
+    var roles = register.roles(Map.of("size", "1", "search", "APPLICANT", "sort", "name"));
+    assertThat(roles.items()).hasSize(1);
+    assertThat(roles.items().getFirst().versions()).isNotEmpty();
+    var options = register.roleOptions(Map.of("ids", roles.items().getFirst().id().toString()));
+    var versionController =
+        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(register);
+    var bundleId = roles.items().getFirst().id();
+    var published =
+        versionController.versionOptions(bundleId, Map.of("search", "Version ", "size", "1"));
+    assertThat(published.items()).hasSize(1);
+    var selection = Map.of("ids", published.items().getFirst().id());
+    assertThat(versionController.versionOptions(bundleId, selection).items())
+        .isEqualTo(published.items());
+    assertThat(versionController.versionOptions(java.util.UUID.randomUUID(), selection).items())
+        .isEmpty();
+    assertThat(options.items()).hasSize(1);
+    assertThat(register.approvals(Map.of("search", "missing")).items()).isEmpty();
+    assertThat(register.sync(Map.of("search", "missing")).items()).isEmpty();
+    assertThat(
+            register
+                .assignments(
+                    AuthorizationPrincipalType.USER, "missing", Map.of("search", "missing"))
+                .items())
+        .isEmpty();
+    var capabilities = register.capabilities(Map.of("size", "1", "search", "ADMISSIONS"));
+    assertThat(capabilities.items()).hasSize(1);
+    var code = capabilities.items().getFirst().code();
+    assertThat(register.capabilityOptions(Map.of("ids", code)).items()).hasSize(1);
+    assertThat(register.groupOptions(Map.of("size", "1"), false).items()).hasSize(1);
+    assertThat(
+            register
+                .groupOptions(Map.of("serviceCode", "ADMISSIONS", "search", "absent"), true)
+                .items())
+        .isEmpty();
+    assertThat(
+            register
+                .capabilities(
+                    Map.of(
+                        "serviceCode", "ADMISSIONS", "groupCode", "absent", "assignable", "true"))
+                .items())
+        .isEmpty();
+    assertThatThrownBy(() -> register.assignments(AuthorizationPrincipalType.USER, "  ", Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> register.roleOptions(Map.of("ids", "id,".repeat(101))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> register.groupOptions(Map.of("size", "101"), false))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   @Autowired AuthorizationGovernanceService governanceService;
   @Autowired AuthorizationPolicyService policyService;
   @Autowired JdbcTemplate jdbcTemplate;
@@ -408,7 +461,8 @@ class AuthorizationEffectiveAccessPostgresqlTest {
           entities.flush();
           assertThat(
                   jdbcTemplate.queryForObject(
-                      "SELECT sysadmin_decisions ->> 'decision' FROM authorization_approval_requests WHERE id = ?",
+                      "SELECT sysadmin_decisions ->> 'decision' FROM"
+                          + " authorization_approval_requests WHERE id = ?",
                       String.class,
                       pending.id()))
               .isEqualTo(maker.toString());

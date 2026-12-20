@@ -105,12 +105,8 @@ class AuthorizationGovernanceControllerTest {
             false,
             null,
             List.of());
-    when(governanceService.listCapabilities()).thenReturn(List.of(capability));
-    when(governanceService.listRoleBundles()).thenReturn(List.of(role));
     when(governanceService.getRoleBundle(roleBundleId)).thenReturn(role);
 
-    assertThat(controller.capabilities()).containsExactly(capability);
-    assertThat(controller.roles()).containsExactly(role);
     assertThat(controller.role(roleBundleId)).isSameAs(role);
 
     CapabilityManifestRequest manifestRequest =
@@ -229,11 +225,7 @@ class AuthorizationGovernanceControllerTest {
             startsAt,
             endsAt);
     when(governanceService.requestAssignment(any(), eq(actorId))).thenReturn(assignment);
-    when(governanceService.listAssignments(AuthorizationPrincipalType.USER, "lecturer@uz.ac.zw"))
-        .thenReturn(List.of(assignment));
     assertThat(controller.requestAssignment(authentication, request)).isSameAs(assignment);
-    assertThat(controller.assignments(AuthorizationPrincipalType.USER, "lecturer@uz.ac.zw"))
-        .containsExactly(assignment);
     ArgumentCaptor<CreateAssignmentCommand> assignmentCommand =
         ArgumentCaptor.forClass(CreateAssignmentCommand.class);
     verify(governanceService).requestAssignment(assignmentCommand.capture(), eq(actorId));
@@ -262,10 +254,8 @@ class AuthorizationGovernanceControllerTest {
             2,
             Instant.parse("2026-09-01T09:00:00Z"),
             "Temporary Keycloak failure");
-    when(governanceService.listPendingApprovals()).thenReturn(List.of(approval));
     when(governanceService.decideApproval(approvalId, actorId, true, "Approved"))
         .thenReturn(approval);
-    assertThat(controller.approvals()).containsExactly(approval);
     assertThat(
             controller.decideApproval(
                 authentication, approvalId, new ApprovalDecisionRequest(true, "Approved")))
@@ -294,9 +284,7 @@ class AuthorizationGovernanceControllerTest {
                     userId, Set.of("/Admissions/Reviewers"), roleBundleId, null, bindings)))
         .isSameAs(access);
 
-    when(governanceService.listSyncEvents()).thenReturn(List.of(sync));
     when(governanceService.retrySync(syncId)).thenReturn(sync);
-    assertThat(controller.keycloakSync()).containsExactly(sync);
     assertThat(controller.retryKeycloakSync(syncId)).isSameAs(sync);
   }
 

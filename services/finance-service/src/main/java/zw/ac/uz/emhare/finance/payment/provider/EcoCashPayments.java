@@ -1,9 +1,13 @@
 package zw.ac.uz.emhare.finance.payment.provider;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.finance.payment.FinanceApplicationPaymentService;
 import zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand;
 import zw.ac.uz.emhare.finance.payment.domain.model.*;
@@ -22,6 +26,7 @@ public class EcoCashPayments {
   private final EcoCashOnlinePayments provider;
   private final FinanceApplicationPaymentService finance;
   private final TransactionTemplate transactions;
+  private final RegisterReader reader;
   private final Clock clock;
 
   public EcoCashPayments(
@@ -32,7 +37,9 @@ public class EcoCashPayments {
       EcoCashOnlinePayments provider,
       FinanceApplicationPaymentService finance,
       org.springframework.transaction.PlatformTransactionManager transactionManager,
-      Clock clock) {
+      Clock clock,
+      RegisterReader reader) {
+    this.reader = reader;
     this.settings = settings;
     this.attempts = attempts;
     this.references = references;
@@ -102,24 +109,47 @@ public class EcoCashPayments {
       String currency,
       String state) {}
 
-  public java.util.List<ReconciliationItem> awaitingReconciliation(int page) {
-    return attempts
-        .findByStateInOrderByCreatedAtAscIdAsc(
-            java.util.List.of("PENDING", "RECONCILIATION_REQUIRED"),
-            org.springframework.data.domain.PageRequest.of(page, 25))
-        .stream()
-        .map(
-            attempt ->
-                new ReconciliationItem(
-                    attempt.getId(),
-                    attempt.referenceCode(),
-                    attempt.correlator(),
-                    attempt.providerReference(),
-                    attempt.phoneEnding(),
-                    attempt.amount(),
-                    attempt.currency(),
-                    attempt.state()))
-        .toList();
+  public record ReconciliationPage(List<ReconciliationItem> items, long totalElements) {}
+
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  public ReconciliationPage awaitingReconciliation(
+      int page, int size, Map<String, String> parameters) {
+    var result =
+        reader.read(
+            EcoCashAttempt.class,
+            "from EcoCashAttempt r where r.state in ('PENDING','RECONCILIATION_REQUIRED')",
+            Map.of(),
+            Map.of(
+                "reference",
+                List.of("r.referenceCode"),
+                "amount",
+                List.of("r.amount", "r.currency"),
+                "state",
+                List.of("r.state"),
+                "correlator",
+                List.of("r.correlator"),
+                "providerReference",
+                List.of("r.providerReference"),
+                "phoneEnding",
+                List.of("right(r.subscriber,4)")),
+            "r.createdAt",
+            parameters,
+            RegisterQuery.page(page, size));
+    return new ReconciliationPage(
+        result.stream()
+            .map(
+                attempt ->
+                    new ReconciliationItem(
+                        attempt.getId(),
+                        attempt.referenceCode(),
+                        attempt.correlator(),
+                        attempt.providerReference(),
+                        attempt.phoneEnding(),
+                        attempt.amount(),
+                        attempt.currency(),
+                        attempt.state()))
+            .toList(),
+        result.getTotalElements());
   }
 
   public Status checkForAccounts(UUID attemptId) {

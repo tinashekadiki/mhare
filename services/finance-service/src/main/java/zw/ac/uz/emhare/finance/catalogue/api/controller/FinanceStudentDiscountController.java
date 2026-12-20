@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.finance.catalogue.api.controller;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,7 +16,6 @@ import zw.ac.uz.emhare.finance.catalogue.*;
 import zw.ac.uz.emhare.finance.catalogue.api.model.*;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceStudentDiscountApiModels.CreateDiscount;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceStudentDiscountApiModels.DiscountDecision;
-import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceStudentDiscountApiModels.DiscountRegister;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceStudentDiscountApiModels.DiscountSummary;
 
 /**
@@ -35,12 +33,6 @@ public class FinanceStudentDiscountController {
       EmhareCurrentUserResolver currentUserResolver) {
     this.service = service;
     this.currentUserResolver = currentUserResolver;
-  }
-
-  @RequiresPermission(value = "FINANCE_STUDENT_DISCOUNT_READ", name = "View student discounts")
-  @GetMapping
-  public DiscountRegister register() {
-    return service.register();
   }
 
   @RequiresPermission(

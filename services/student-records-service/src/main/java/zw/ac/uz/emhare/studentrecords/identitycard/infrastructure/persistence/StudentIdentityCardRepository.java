@@ -12,9 +12,6 @@ import zw.ac.uz.emhare.studentrecords.identitycard.domain.model.StudentIdentityC
  */
 public interface StudentIdentityCardRepository extends JpaRepository<StudentIdentityCard, UUID> {
 
-  List<StudentIdentityCard> findAllByStudentIdAndDeletedAtIsNullOrderByCardVersionDesc(
-      UUID studentId);
-
   Optional<StudentIdentityCard> findTopByStudentIdAndDeletedAtIsNullOrderByCardVersionDesc(
       UUID studentId);
 

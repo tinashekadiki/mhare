@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { applicantLookup } from "../../../../tests/unit/support/applicant-lookup";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,15 +13,30 @@ import {
 } from "../../../../tests/unit/support/operational-page";
 
 const FormField = defineComponent({
-  props: ["label", "type", "modelValue", "items", "disabled", "readonly", "multiple"],
-  emits: ["update:modelValue"],
+  props: [
+    "label",
+    "type",
+    "modelValue",
+    "items",
+    "resource",
+    "params",
+    "disabled",
+    "readonly",
+    "multiple",
+  ],
+  emits: ["update:modelValue", "selected"],
+  computed: {
+    remoteItems() {
+      return applicantLookup(this.resource, this.params);
+    },
+  },
   components: {
     SelectControl: operationalStubs.USelect,
     InputControl: operationalStubs.UInput,
     ToggleControl: operationalStubs.UCheckbox,
   },
   template:
-    '<label class="field" :data-label="label">{{ label }}<SelectControl v-if="type===\'select\'||type===\'searchable-select\'" :model-value="multiple?modelValue[0]:modelValue" :items="items" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',multiple?[$event]:$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" :type="type===\'number\'?\'number\':\'text\'" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
+    '<label class="field" :data-label="label">{{ label }}<SelectControl v-if="type===\'select\'||type===\'searchable-select\'" :model-value="multiple?modelValue[0]:modelValue" :items="items??remoteItems" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',multiple?[$event]:$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" :type="type===\'number\'?\'number\':\'text\'" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
 });
 const InlineForm = InlineFormComponent;
 const EvidenceUploader = defineComponent({
@@ -161,6 +177,18 @@ beforeEach(() => {
   }));
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method || path.endsWith("/workspace")) return structuredClone(workspace);
+    if (path.includes("/lookups/myProgrammes?"))
+      return {
+        items: [{ id: "programme", code: "HCS", name: "Computer Science", entryOptions: [] }],
+      };
+    if (path.includes("/lookups/myRoute?")) return null;
+    if (path.includes("/lookups/countries?"))
+      return {
+        items: [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }],
+      };
+    if (path.includes("/lookups/grades?"))
+      return { items: ["A", "B", "C", "D", "F"].map((name) => ({ name, id: name })) };
+    if (path.includes("/registers/myOffers?")) return { items: [] };
     if (path.includes("/start-options"))
       return {
         applicationTypes: [],
@@ -1104,7 +1132,8 @@ describe("Applicant payment and profile readiness", () => {
         return {
           onlinePayment: { available, availabilityMessage: "Payments temporarily unavailable" },
         };
-      if (path.startsWith("/api/documents/uploads?")) return proofs;
+      if (path.startsWith("/api/documents/uploads?"))
+        return { items: proofs, totalElements: proofs.length };
       if (path.endsWith("/reconcile")) return { status: "PENDING", workflowCleared: false };
       if (path.endsWith("/online-checkouts"))
         return {

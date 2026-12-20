@@ -2,6 +2,10 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { computed, onMounted, reactive, ref } from "vue";
 import { it, expect, vi, beforeEach } from "vitest";
+import {
+  operationalStubs,
+  interactiveTableStubs,
+} from "../../../../tests/unit/support/operational-page";
 import FeeOperations from "../../pages/operations/application-fee-payments.vue";
 const request = vi.fn(),
   confirmAction = vi.fn(),
@@ -19,6 +23,8 @@ const input = {
 };
 const global = {
   stubs: {
+    ...operationalStubs,
+    ...interactiveTableStubs,
     UButton: {
       props: ["label", "type", "disabled"],
       template: '<button :disabled="disabled" :type="type">{{label}}</button>',
@@ -54,18 +60,24 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 it("allows a read-only operator to inspect a reference, change pages and refresh the queue", async () => {
-  request.mockResolvedValueOnce(
-    Array.from({ length: 25 }, (_, i) => ({ ...attempt, id: String(i) })),
-  );
+  request.mockResolvedValueOnce({
+    items: Array.from({ length: 25 }, (_, i) => ({ ...attempt, id: String(i) })),
+    totalElements: 26,
+  });
   const view = mount(FeeOperations, { global });
   await flushPromises();
   expect(view.text()).not.toContain("Check with EcoCash");
   const button = (label: string) => view.findAll("button").find((b) => b.text() === label)!;
-  request.mockResolvedValueOnce([]);
+  request.mockResolvedValueOnce({
+    items: [{ ...attempt, correlator: "last pending attempt" }],
+    totalElements: 26,
+  });
   await button("Next").trigger("click");
   await flushPromises();
-  expect(view.text()).toContain("No pending attempts");
-  request.mockResolvedValueOnce([attempt]);
+  expect(view.text()).toContain("last pending attempt");
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/finance/application-payment-references/ecocash-reconciliation?page=1&size=25",
+  );
   await button("Previous").trigger("click");
   await flushPromises();
   expect(view.text()).toContain("original");
@@ -82,7 +94,7 @@ it("allows a read-only operator to inspect a reference, change pages and refresh
 });
 it("requires matching statement evidence, respects cancellation and posts the original reference once", async () => {
   checker = true;
-  request.mockResolvedValueOnce([attempt]);
+  request.mockResolvedValueOnce({ items: [attempt], totalElements: 1 });
   const view = mount(FeeOperations, { global });
   await flushPromises();
   await view.get("input").setValue("PF-1");
@@ -121,7 +133,9 @@ it("requires matching statement evidence, respects cancellation and posts the or
     },
   );
   expect(view.text()).toContain("Bank payment confirmed");
-  request.mockResolvedValueOnce({ state: "RECONCILIATION_REQUIRED" }).mockResolvedValueOnce([]);
+  request
+    .mockResolvedValueOnce({ state: "RECONCILIATION_REQUIRED" })
+    .mockResolvedValueOnce({ items: [], totalElements: 0 });
   await view
     .findAll("button")
     .find((b) => b.text() === "Check with EcoCash")!
@@ -133,7 +147,7 @@ it("requires matching statement evidence, respects cancellation and posts the or
 it("opens the selected reference for bank reconciliation without submitting any payment", async () => {
   checker = true;
   vi.stubGlobal("useRoute", () => ({ query: { reference: fee.reference } }));
-  request.mockResolvedValueOnce([]).mockResolvedValueOnce(fee);
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 }).mockResolvedValueOnce(fee);
   const view = mount(FeeOperations, { global });
   await flushPromises();
   expect(view.text()).toContain("Reconcile a bank payment");

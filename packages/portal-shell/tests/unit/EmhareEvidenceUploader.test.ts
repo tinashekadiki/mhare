@@ -472,17 +472,14 @@ describe("EmhareEvidenceUploader", () => {
 
   it("recovers only the latest pending replacement for this requirement after refresh", async () => {
     request
-      .mockResolvedValueOnce([
-        { ...storedReplacement, id: "older", uploadedAt: "2026-08-29T10:00:00Z" },
-        { ...storedReplacement, id: "unrelated", replacesDocumentId: "different" },
-        { ...storedReplacement, id: "wrong-type", documentTypeCode: "PASSPORT" },
-        { ...storedReplacement, id: "verified", verificationStatus: "VERIFIED" },
-        storedReplacement,
-      ])
+      .mockResolvedValueOnce({ items: [storedReplacement], totalElements: 1 })
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ status: "COMPLETED" });
     const wrapper = mountRecoverableUploader();
     await flushPromises();
+    expect(request.mock.calls[0]?.[0]).toContain(
+      "documentTypeCode=IDENTITY_DOCUMENT&replacesDocumentId=previous&status=PENDING&page=0&size=1",
+    );
     expect(wrapper.text()).toContain("replacement.pdf is already uploaded");
     await wrapper
       .findAll("button")
@@ -520,14 +517,14 @@ describe("EmhareEvidenceUploader", () => {
     const wrapper = mountRecoverableUploader();
     await wrapper.get('[data-testid="file-input"]').trigger("click");
     await flushPromises();
-    finishLookup([storedReplacement]);
+    finishLookup({ items: [storedReplacement], totalElements: 1 });
     await flushPromises();
     expect(wrapper.text()).not.toContain("Retry attachment");
     expect(wrapper.emitted("uploaded")?.[0]?.[0]).toMatchObject({ id: "new-upload" });
   });
 
   it("prevents retries when disabled, missing a stored upload, or already attaching", async () => {
-    request.mockResolvedValueOnce([storedReplacement]);
+    request.mockResolvedValueOnce({ items: [storedReplacement], totalElements: 1 });
     const wrapper = mountRecoverableUploader(true);
     const vm = wrapper.vm as unknown as { retryAttachment: () => Promise<void> };
     await vm.retryAttachment();
@@ -539,7 +536,7 @@ describe("EmhareEvidenceUploader", () => {
     request.mockReset();
     let finishAttachment!: (value: unknown) => void;
     request
-      .mockResolvedValueOnce([storedReplacement])
+      .mockResolvedValueOnce({ items: [storedReplacement], totalElements: 1 })
       .mockReturnValueOnce(
         new Promise((resolve) => {
           finishAttachment = resolve;

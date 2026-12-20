@@ -46,6 +46,8 @@ import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateAcade
 import zw.ac.uz.emhare.academicsetup.api.model.AcademicSetupRequests.UpdateProgramme;
 import zw.ac.uz.emhare.academicsetup.api.model.IntakeProgrammePageRequest;
 import zw.ac.uz.emhare.academicsetup.application.AcademicSetupService;
+import zw.ac.uz.emhare.academicsetup.application.OpenIntakeLookup;
+import zw.ac.uz.emhare.academicsetup.domain.model.*;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.AcademicUnit;
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModuleType;
@@ -53,6 +55,7 @@ import zw.ac.uz.emhare.academicsetup.domain.model.Programme;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicUnitTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CatalogueCodeLookup;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRepository;
+import zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 
 /**
@@ -94,6 +97,112 @@ class CatalogueDatabaseImportTest {
   @Autowired AcademicUnitTypeRepository unitTypes;
   @Autowired ProgrammeLevelRepository levelsRepository;
   @Autowired AcademicSetupController academic;
+  @Autowired jakarta.persistence.EntityManager manager;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void openIntakesRequireApprovedEffectiveProgrammesAndScopeOfferExceptions() {
+    var actor = UUID.randomUUID();
+    var jwt =
+        Jwt.withTokenValue("test-token").header("alg", "none").subject(actor.toString()).build();
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new JwtAuthenticationToken(
+                jwt, List.of(new SimpleGrantedAuthority("PERM_ACADEMIC_SETUP_UNIT_UPDATE"))));
+    try {
+      var now = LocalDate.now();
+      var year = new AcademicYear("Registration test", now.minusMonths(3), now.plusMonths(3));
+      var types = unitTypes.findAllByOrderByLevelOrderAsc();
+      if (types.isEmpty()) {
+        var type = new AcademicUnitType("RGT", "Registry", 1, true);
+        manager.persist(type);
+        types = List.of(type);
+      }
+      AcademicUnit department = null;
+      for (var type : types) {
+        department =
+            new AcademicUnit(
+                type,
+                department,
+                "REG" + type.getLevelOrder(),
+                "Registry " + type.getLevelOrder(),
+                null,
+                null);
+        manager.persist(department);
+        if (type.isLeafAllowed()) break;
+      }
+      var route = new ProgrammeType("RGT", "Registry");
+      var level = new ProgrammeLevel("RGT", "Registry", 91);
+      var programme =
+          new Programme(department, route, level, "RGT", "Registry", "Degree", 6, 8, null);
+      var version = new ProgrammeVersion(programme, "RG1", now.minusMonths(3), null);
+      var intake = new Intake(year, "RGT", "Registry", now.minusDays(1), now.plusDays(1));
+      for (Object row :
+          List.of(
+              year,
+              route,
+              level,
+              programme,
+              version,
+              intake,
+              new IntakeProgrammeLevelTarget(intake, level))) manager.persist(row);
+      manager.flush();
+      year.open(year.getVersion());
+      intake.open(intake.getVersion());
+      programme.activate(programme.getVersion());
+      var selection =
+          new OpenIntakeLookup.Selection(
+              List.of(programme.getId()),
+              Map.of("ids", intake.getId().toString(), "search", "Regist", "size", "1"));
+      assertThat(pages.startIntakes(selection).items()).isEmpty();
+      version.approve(UUID.randomUUID(), java.time.Instant.now(), version.getVersion());
+      manager.flush();
+      assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
+      assertThat(pages.openProgrammeIds(0)).contains(programme.getId());
+      assertThat(pages.lookup("programmes", Map.of("offeredIn", intake.getId().toString())).items())
+          .hasSize(1);
+      assertThat(
+              pages
+                  .lookup(
+                      "intakes",
+                      Map.of("openForApplications", "false", "ids", intake.getId().toString()))
+                  .items())
+          .hasSize(1);
+      assertThat(pages.offerDates(intake.getId(), null).exception()).isNull();
+      manager.persist(
+          new IntakeProgrammeOfferDates(
+              intake.getId(),
+              new ProgrammeOfferDates(programme.getId(), now, null, null, null),
+              "Authorised change of date"));
+      manager.flush();
+      assertThat(pages.offerDates(intake.getId(), programme.getId()).exception().registrationDate())
+          .isEqualTo(now);
+      assertThatThrownBy(() -> pages.offerDates(UUID.randomUUID(), null))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(academic.overview().activeProgrammes()).isPositive();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Autowired jakarta.persistence.EntityManagerFactory factory;
+
+  @Test
+  void overviewUsesOneDatabaseRoundTripWithoutHydratingEntities() {
+    var statistics = factory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+    boolean previous = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    try {
+      long statements = statistics.getPrepareStatementCount();
+      long entities = statistics.getEntityLoadCount();
+      setup.overview();
+      assertThat(statistics.getPrepareStatementCount() - statements).isEqualTo(1);
+      assertThat(statistics.getEntityLoadCount()).isEqualTo(entities);
+    } finally {
+      statistics.setStatisticsEnabled(previous);
+    }
+  }
+
   @Autowired CompactRegisterController register;
   @Autowired CatalogueCodeLookup lookup;
 
@@ -207,6 +316,51 @@ class CatalogueDatabaseImportTest {
       assertThat(summary.unitCounts()).isNotEmpty();
       assertThat(summary.inactiveCatalogueRecords()).isPositive();
       assertThat(summary.programmeStatusCounts()).containsKey("DRAFT");
+      var eligible =
+          pages.startIntakes(
+              new zw.ac.uz.emhare.academicsetup.application.OpenIntakeLookup.Selection(
+                  List.of(programme.id()), Map.of("size", "1", "search", "no such intake")));
+      assertThat(eligible.totalElements()).isZero();
+      assertThat(
+              pages
+                  .lookup(
+                      "intakes",
+                      Map.of(
+                          "openForApplications",
+                          "true",
+                          "excludeId",
+                          UUID.randomUUID().toString(),
+                          "size",
+                          "1"))
+                  .items()
+                  .size())
+          .isLessThanOrEqualTo(1);
+      assertThat(
+              pages.lookup("programmes", Map.of("offeredIn", UUID.randomUUID().toString())).items())
+          .isEmpty();
+      assertThat(pages.openProgrammeIds(0)).doesNotContain(programme.id());
+      var branchIds =
+          String.join(
+              ",",
+              root.id().toString(),
+              child.id().toString(),
+              unaffected.id().toString(),
+              linked.id().toString());
+      var orderedUnits = List.of(root.id(), child.id(), unaffected.id(), linked.id());
+      for (int index = 0; index < orderedUnits.size(); index++) {
+        var branchPage =
+            pages.register(
+                "academicUnits",
+                Map.of("ids", branchIds, "size", "1", "page", String.valueOf(index)));
+        assertThat(branchPage.totalElements()).isEqualTo(4);
+        assertThat(branchPage.items().getFirst().get("id")).isEqualTo(orderedUnits.get(index));
+      }
+      assertThat(
+              pages
+                  .register("academicUnits", Map.of("ids", branchIds, "sort", "name"))
+                  .items()
+                  .getFirst())
+          .containsEntry("id", child.id());
       var units =
           pages.register(
               "academicUnits",

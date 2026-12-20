@@ -255,10 +255,20 @@ class RegistrationAmendmentServiceBranchTest {
             NOW);
     persisted(amendment);
     PageRequest cappedPage = PageRequest.of(1, 100);
-    when(amendments.findAllByDeletedAtIsNullOrderByRequestedAtDesc(cappedPage))
+    var reader = org.mockito.Mockito.mock(zw.ac.uz.emhare.common.persistence.RegisterReader.class);
+    service.setRegisterReader(reader);
+    when(reader.read(
+            org.mockito.ArgumentMatchers.eq(RegistrationAmendment.class),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.eq(PageRequest.of(1, 100))))
         .thenReturn(new PageImpl<>(List.of(amendment), cappedPage, 101));
 
-    RegistrationAmendmentSummary result = service.list(1, 1000).getContent().getFirst();
+    RegistrationAmendmentSummary result =
+        service.list(1, 100, java.util.Map.of()).getContent().getFirst();
 
     assertThat(result.registrationWindowId()).isEqualTo(window.getId());
     assertThat(result.registrationOverrideId()).isEqualTo(override.getId());

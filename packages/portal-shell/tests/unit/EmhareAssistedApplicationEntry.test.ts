@@ -52,7 +52,7 @@ describe("staff-assisted draft entry", () => {
   beforeEach(() => vi.clearAllMocks());
   it("records the supplied profile source, retains the version and keeps a failed edit open", async () => {
     const wrapper = render();
-    request.mockResolvedValueOnce([{ id: "ZW", name: "Zimbabwe" }]);
+
     await wrapper.get("button").trigger("click");
     await flushPromises();
     await wrapper.get('[aria-label="First name"]').setValue("Rufaro");
@@ -79,15 +79,17 @@ describe("staff-assisted draft entry", () => {
   });
   it("saves original ranked programme and entry preferences with their source", async () => {
     const wrapper = render();
-    request.mockResolvedValueOnce([
-      {
-        id: "programme",
-        code: "ABC",
-        name: "Programme",
-        academicUnit: "Science",
-        entryOptions: [{ id: "honours", name: "Honours" }],
-      },
-    ]);
+    request.mockResolvedValueOnce({
+      items: [
+        {
+          id: "programme",
+          code: "ABC",
+          name: "Programme",
+          academicUnit: "Science",
+          entryOptions: [{ id: "honours", name: "Honours" }],
+        },
+      ],
+    });
     await wrapper.findAll("button")[2]!.trigger("click");
     await flushPromises();
     await wrapper.get('[aria-label="Source of this entry"]').setValue(source);
@@ -106,11 +108,7 @@ describe("staff-assisted draft entry", () => {
   });
   it("preserves failing grades, the sitting version and linked evidence without assigning A Level principal status to O Level results", async () => {
     const wrapper = render();
-    request.mockResolvedValueOnce([]).mockResolvedValueOnce({
-      examBodies: [],
-      oLevelSubjects: [{ id: "maths", name: "Maths" }],
-      oLevelGrades: [{ grade: "F" }],
-    });
+
     await wrapper.findAll("button")[1]!.trigger("click");
     await flushPromises();
     await wrapper.get('[aria-label="Qualification record"]').setValue("sitting");
@@ -143,16 +141,7 @@ describe("capturing an applicant's new qualifications", () => {
     ["CERTIFICATE", "OTHER"],
     ["DIPLOMA", "DIPLOMA"],
   ])("retains %s and submits its academic level and evidence", async (kind, level) => {
-    request
-      .mockReset()
-      .mockResolvedValueOnce([{ id: "zw", name: "Zimbabwe" }])
-      .mockResolvedValueOnce({
-        examBodies: [{ id: "board", name: "ZIMSEC" }],
-        aLevelSubjects: [{ id: "maths", name: "Mathematics" }],
-        oLevelSubjects: [],
-        oLevelGrades: [],
-        aLevelGrades: [{ grade: "B" }],
-      });
+    request.mockReset();
     const wrapper = render();
     const field = (label: string) => wrapper.get('[aria-label="' + label + '"]');
     const button = (label: string) =>

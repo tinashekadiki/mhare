@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRegistrationFilters from "@emhare/portal-shell/components/domain/registry/EmhareRegistrationFilters.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 // Author: Tinashe K
@@ -78,9 +79,14 @@ async function loadReport() {
   }
 }
 
+const exportQuery = ref("");
+async function applyExportQuery(query: string) {
+  exportQuery.value = query ? "&" + query : "";
+  await changeRequestPage(0);
+}
 async function loadRequests() {
   requests.value = await api.request<PageSummary<RegistrationReportRequestSummary>>(
-    `/api/student-records/registration-reports/requests?page=${requestPage.value}&size=${pageSize}`,
+    `/api/student-records/registration-reports/requests?page=${requestPage.value}&size=${pageSize}${exportQuery.value}`,
   );
 }
 
@@ -328,6 +334,16 @@ function statusTone(status: string) {
               @click="loadRequests"
             />
           </div>
+          <EmhareRegistrationFilters
+            label="exports"
+            :fields="{
+              reportType: 'Report',
+              outputFormat: 'Format',
+              requestedAt: 'Requested',
+              status: 'Status',
+            }"
+            @apply="applyExportQuery"
+          />
           <div class="mt-4 divide-y divide-default rounded-lg border border-default">
             <div
               v-for="request in requests.content"

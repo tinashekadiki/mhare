@@ -48,10 +48,12 @@ beforeEach(() => {
 });
 it("shows the inherited and current dates and restores inheritance with an audited reason", async () => {
   const view = mountEditor();
-  request.mockResolvedValue(catalogue);
+  request.mockResolvedValue({ ...catalogue, exception: catalogue.programmeOfferDates[0] });
   await view.get("button").trigger("click");
   await flushPromises();
   await view.get('[aria-label="Offered programme"]').setValue("p");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith("/api/academic/intakes/intake/offer-dates?programmeId=p");
   expect(view.text()).toContain("2027-02-01");
   const date = view.get<HTMLInputElement>('[aria-label="Registration exception"]');
   expect(date.element.value).toBe("2027-02-03");

@@ -1,5 +1,6 @@
-import "../../../../tests/unit/support/academic-register";
+import "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
+import { campusFixtures } from "../../../../tests/unit/support/campus-register";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
@@ -152,9 +153,17 @@ beforeEach(() => {
   } as any);
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (options?.method) return {};
+    if (path.startsWith("/api/academic/lookups/academicPeriods"))
+      return {
+        items: [
+          academicPeriod,
+          { ...academicPeriod, id: "second", code: "SEM2", name: "Semester Two" },
+        ],
+      };
     if (path === "/api/accommodation/setup") return structuredClone(setup);
     throw new Error(`Unexpected request ${path}`);
   });
+  campusFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -165,14 +174,14 @@ describe("Accommodation setup workspace", () => {
     wrapper = await mountCampusPage(AccommodationPage);
     await clickButton(wrapper, "Premises");
     await wrapper.get('[data-record="premise"] button').trigger("click");
-    let finishRefresh!: (value: typeof setup) => void;
-    const refresh = new Promise<typeof setup>((resolve) => {
+    let finishRefresh!: (value: { items: typeof setup.premises; totalElements: number }) => void;
+    const refresh = new Promise<Parameters<typeof finishRefresh>[0]>((resolve) => {
       finishRefresh = resolve;
     });
     context.request.mockResolvedValueOnce({}).mockReturnValueOnce(refresh);
     await clickButton(wrapper, "Save record");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
-    finishRefresh(structuredClone(setup));
+    finishRefresh({ items: structuredClone(setup.premises), totalElements: setup.premises.length });
     await flushPromises();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
@@ -317,6 +326,7 @@ describe("Accommodation setup workspace", () => {
     wrapper = await mountCampusPage(AccommodationPage);
     await clickButton(wrapper, "Application periods");
     await wrapper.get('[data-record="period"] button').trigger("click");
+    await flushPromises();
     await setField(wrapper, "Academic period", "second");
     expect(wrapper.get('[data-label="Code"] input').element).toHaveProperty("value", "RES1");
     await clickButton(wrapper, "Save record");
@@ -348,8 +358,7 @@ describe("Accommodation setup workspace", () => {
         .findAll("button")
         .find((button) => button.text() === label)!;
       await button.trigger("click");
-      await Promise.resolve();
-      await Promise.resolve();
+      await flushPromises();
       expect(context.request).toHaveBeenCalledWith(
         `/api/accommodation/setup/application-periods/${id}/transition`,
         {
@@ -375,7 +384,10 @@ describe("Accommodation setup workspace", () => {
   );
   it("preserves the form after failed saving and reports failed progression", async () => {
     wrapper = await mountCampusPage(AccommodationPage);
-    context.request.mockRejectedValue(new Error("Conflict"));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation((path, ...args) =>
+      args[0]?.method ? Promise.reject(new Error("Conflict")) : original(path, ...args),
+    );
     await clickButton(wrapper, "Create premise");
     await clickButton(wrapper, "Save record");
     expect(context.showError).toHaveBeenCalledWith("Premise could not be saved", "Conflict");

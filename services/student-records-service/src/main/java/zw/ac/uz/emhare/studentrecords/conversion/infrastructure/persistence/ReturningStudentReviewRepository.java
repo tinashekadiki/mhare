@@ -10,8 +10,6 @@ public interface ReturningStudentReviewRepository
     extends JpaRepository<ReturningStudentReview, UUID> {
   boolean existsByOfferId(UUID offerId);
 
-  List<ReturningStudentReview> findAllByVerifiedAtIsNullOrderByCreatedAtAsc();
-
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select r from ReturningStudentReview r where r.id=:id")
   Optional<ReturningStudentReview> lockById(@Param("id") UUID id);

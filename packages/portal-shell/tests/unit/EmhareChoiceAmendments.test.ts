@@ -11,6 +11,7 @@ vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
 vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
 const global = {
   stubs: {
+    EmhareCollectionControls: true,
     UButton: {
       props: ["type", "label", "disabled"],
       template: '<button :type="type" :disabled="disabled">{{label}}</button>',
@@ -41,6 +42,7 @@ const current = [{ programmeId: first.id, entryOptionIds: ["option"] }];
 const state = {
   canRequest: true,
   maximumChoices: 2,
+  totalElements: 1,
   options: [first, second],
   current,
   history: [],
@@ -98,7 +100,11 @@ it.each([true, false])("submits the scoped reviewer decision (approved %s)", asy
   request.mockResolvedValueOnce({ ...state, canRequest: false, history: [proposal] });
   const view = mount(ChoiceRequest, { props: { applicationId: "case1", staff: true }, global });
   await flushPromises();
-  expect(request).toHaveBeenCalledWith("/api/admissions/applications/case1/choice-changes/review");
+  expect(request).toHaveBeenCalledWith(
+    expect.stringContaining(
+      "/api/admissions/applications/case1/choice-changes/review?page=0&size=25",
+    ),
+  );
   await view.get("textarea").setValue(reason);
   request.mockResolvedValueOnce({}).mockResolvedValueOnce({
     ...state,

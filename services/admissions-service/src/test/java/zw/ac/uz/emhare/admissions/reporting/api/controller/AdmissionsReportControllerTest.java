@@ -100,7 +100,7 @@ class AdmissionsReportControllerTest {
                         programmeId.toString(), "HCS", "Computer Science")),
                 List.of(new AdmissionsPipelineReport.FilterOption("LOCAL", "LOCAL", "Local")),
                 List.of(new AdmissionsPipelineReport.FilterOption("FEMALE", "FEMALE", "Female"))));
-    when(pipelineReportService.generate(org.mockito.ArgumentMatchers.any())).thenReturn(report);
+    when(pipelineReportService.dashboard(org.mockito.ArgumentMatchers.any())).thenReturn(report);
     AdmissionsReportController controller =
         new AdmissionsReportController(
             pipelineReportService,
@@ -119,7 +119,7 @@ class AdmissionsReportControllerTest {
     assertEquals(2, response.rankedChoiceCounts().getFirst().choices());
     ArgumentCaptor<AdmissionsPipelineReportQuery> queryCaptor =
         ArgumentCaptor.forClass(AdmissionsPipelineReportQuery.class);
-    verify(pipelineReportService).generate(queryCaptor.capture());
+    verify(pipelineReportService).dashboard(queryCaptor.capture());
     assertEquals(intakeId, queryCaptor.getValue().intakeId());
     assertEquals(programmeId, queryCaptor.getValue().programmeId());
     assertEquals(applicationTypeId, queryCaptor.getValue().applicationTypeId());

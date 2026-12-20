@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
+import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 // Author: Tinashe K
@@ -22,7 +25,7 @@ const toast = useToast();
 const loading = ref(false);
 const saving = ref(false);
 const loadError = ref("");
-const policies = ref<StudentFinancialClearancePolicySummary[]>([]);
+
 const drawerOpen = ref(false);
 const canManage = computed(() => auth.hasPermission("FINANCE_CLEARANCE_POLICY_MANAGE"));
 const canApprove = computed(() => auth.hasPermission("FINANCE_CLEARANCE_POLICY_APPROVE"));
@@ -35,18 +38,24 @@ const form = reactive({
   validUntil: "",
 });
 const academicSetup = useAcademicSetup();
+const policies = useFinanceRegister<StudentFinancialClearancePolicySummary>(
+  "clearancePolicies",
+  "clearance-policies",
+  undefined,
+  undefined,
+  async (rows) => {
+    await academicSetup.ensureOverview({
+      academicPeriods: rows.map((policy) => policy.academicPeriodId),
+    });
+  },
+);
 onMounted(loadWorkspace);
 
 async function loadWorkspace() {
   loading.value = true;
   loadError.value = "";
   try {
-    policies.value = await api.request<StudentFinancialClearancePolicySummary[]>(
-      "/api/finance/registration-clearance-policies",
-    );
-    await academicSetup.ensureOverview({
-      academicPeriods: policies.value.map((policy) => policy.academicPeriodId),
-    });
+    await policies.refresh();
   } catch (error) {
     loadError.value = api.errorMessage(error, "Finance clearance policies could not be loaded.");
   } finally {
@@ -157,7 +166,7 @@ function statusTone(status: string) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "clearance-policies",
-  () => policies.value,
+  () => policies.action,
   {
     activate: (record) => decide(record, "activate"),
     retire: (record) => decide(record, "retire"),
@@ -205,70 +214,82 @@ bindWorkflow(
         <div v-if="loading" class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <USkeleton v-for="index in 3" :key="index" class="h-44" />
         </div>
-        <div v-else-if="policies.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <article
-            v-for="policy in policies"
-            :key="policy.id"
-            class="rounded-xl border border-default bg-default p-5 shadow-sm"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                  <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id">
-                    {{ policy.code }}
-                  </EmhareCompactRecordLink>
-                </p>
-                <h2 class="mt-1 text-base font-semibold text-highlighted">{{ policy.name }}</h2>
+        <EmhareFinanceCollection
+          v-else-if="policies.total"
+          :register="policies"
+          :fields="['code', 'name', 'maximumOutstandingBaseAmount', 'validFrom', 'status']"
+          v-slot="{ items }"
+          ><div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <article
+              v-for="policy in items"
+              :key="policy.id"
+              class="rounded-xl border border-default bg-default p-5 shadow-sm"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                    <EmhareCompactRecordLink kind="clearance-policies" :record-id="policy.id">
+                      {{ policy.code }}
+                    </EmhareCompactRecordLink>
+                  </p>
+                  <h2 class="mt-1 text-base font-semibold text-highlighted">{{ policy.name }}</h2>
+                </div>
+                <EmhareStatusPill :label="policy.status" :tone="statusTone(policy.status)" />
               </div>
-              <EmhareStatusPill :label="policy.status" :tone="statusTone(policy.status)" />
-            </div>
-            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <div>
-                <dt class="text-muted">USD threshold</dt>
-                <dd class="font-semibold text-highlighted">
-                  {{ money(policy.maximumOutstandingBaseAmount) }}
-                </dd>
+              <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt class="text-muted">USD threshold</dt>
+                  <dd class="font-semibold text-highlighted">
+                    {{ money(policy.maximumOutstandingBaseAmount) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted">Scope</dt>
+                  <dd class="font-medium text-highlighted">
+                    {{ periodLabel(policy.academicPeriodId) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted">Valid from</dt>
+                  <dd class="text-highlighted">
+                    {{ new Date(policy.validFrom).toLocaleString() }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted">Valid until</dt>
+                  <dd class="text-highlighted">
+                    {{
+                      policy.validUntil
+                        ? new Date(policy.validUntil).toLocaleString()
+                        : "Open ended"
+                    }}
+                  </dd>
+                </div>
+              </dl>
+              <div
+                v-if="canApprove"
+                class="mt-4 flex justify-end gap-2 border-t border-default pt-4"
+              >
+                <UButton
+                  v-if="policy.status === 'DRAFT'"
+                  label="Activate"
+                  size="sm"
+                  color="primary"
+                  :loading="saving"
+                  @click="decide(policy, 'activate')"
+                />
+                <UButton
+                  v-if="policy.status === 'ACTIVE'"
+                  label="Retire"
+                  size="sm"
+                  color="error"
+                  variant="outline"
+                  :loading="saving"
+                  @click="decide(policy, 'retire')"
+                />
               </div>
-              <div>
-                <dt class="text-muted">Scope</dt>
-                <dd class="font-medium text-highlighted">
-                  {{ periodLabel(policy.academicPeriodId) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-muted">Valid from</dt>
-                <dd class="text-highlighted">{{ new Date(policy.validFrom).toLocaleString() }}</dd>
-              </div>
-              <div>
-                <dt class="text-muted">Valid until</dt>
-                <dd class="text-highlighted">
-                  {{
-                    policy.validUntil ? new Date(policy.validUntil).toLocaleString() : "Open ended"
-                  }}
-                </dd>
-              </div>
-            </dl>
-            <div v-if="canApprove" class="mt-4 flex justify-end gap-2 border-t border-default pt-4">
-              <UButton
-                v-if="policy.status === 'DRAFT'"
-                label="Activate"
-                size="sm"
-                color="primary"
-                :loading="saving"
-                @click="decide(policy, 'activate')"
-              />
-              <UButton
-                v-if="policy.status === 'ACTIVE'"
-                label="Retire"
-                size="sm"
-                color="error"
-                variant="outline"
-                :loading="saving"
-                @click="decide(policy, 'retire')"
-              />
-            </div>
-          </article>
-        </div>
+            </article></div
+        ></EmhareFinanceCollection>
         <UAlert
           v-else
           color="warning"

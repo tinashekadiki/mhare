@@ -1,13 +1,12 @@
 <script setup lang="ts">
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
+import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
 import EmhareProgrammePicker from "@emhare/portal-shell/components/forms/EmhareProgrammePicker.vue";
 
 import type { TableColumn } from "@nuxt/ui";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
-import type {
-  ApplicationFeeStructureOption,
-  ApplicationFeeStructureOptions,
-} from "@emhare/portal-shell/types/finance";
+import type { ApplicationFeeStructureOption } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -118,20 +117,10 @@ const statusItems = [
   { label: "Inactive", value: "INACTIVE" },
 ];
 
-const feeStructureItems = computed(() =>
-  feeStructures.value
-    .filter((structure) => structure.feeContext === "APPLICATION" && structure.status !== "RETIRED")
-    .map((structure) => ({
-      label: `${structure.code} · ${structure.name} · ${feeAmount(structure)}`,
-      value: structure.id,
-    })),
+const selectedFeeStructure = ref<{ id: string; code?: string | null; name?: string | null } | null>(
+  null,
 );
-const selectedFeeStructure = computed(
-  () =>
-    feeStructures.value.find(
-      (structure) => structure.id === applicationTypeForm.financeFeeStructureId,
-    ) ?? null,
-);
+const noFeesAvailable = ref(false);
 const activeAcademicProgrammes = computed(() =>
   (academicSetup.overview.value?.programmes ?? []).filter(
     (programme) => programme.status === "ACTIVE",
@@ -193,24 +182,40 @@ onMounted(async () => {
 async function loadApplicationTypes() {
   loading.value = true;
 
-  // Fee options come from Finance through Admissions; if they fail, still show the application types.
-  await Promise.all([routes.refresh(), loadFeeStructureOptions()]);
+  await routes.refresh();
   loading.value = false;
 }
-
-async function loadFeeStructureOptions() {
-  feeStructuresError.value = "";
-  try {
-    const options = await api.request<ApplicationFeeStructureOptions>(
-      "/api/admissions/application-fee-structures",
-    );
-    feeStructures.value = options.structures;
-  } catch (error) {
+const feeLookup = "/api/admissions/application-fee-structures";
+watch(
+  () => routes.items,
+  async (rows, _, onCleanup) => {
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
     feeStructures.value = [];
-    feeStructuresError.value = api.errorMessage(
-      error,
-      "Application fee structures could not be loaded from Finance.",
-    );
+    try {
+      const items = await registerRecordsById<ApplicationFeeStructureOption>(
+        api,
+        feeLookup,
+        rows.map((item) => item.financeFeeStructureId),
+      );
+      if (!stale) feeStructures.value = items;
+    } catch (error) {
+      if (!stale) feeStructuresError.value = api.errorMessage(error);
+    }
+  },
+);
+async function checkAvailableFees() {
+  feeStructuresError.value = "";
+  noFeesAvailable.value = false;
+  try {
+    const page = await requestRegisterPage<ApplicationFeeStructureOption>(api, feeLookup, {
+      size: 1,
+    });
+    noFeesAvailable.value = page.totalElements === 0;
+  } catch (error) {
+    feeStructuresError.value = api.errorMessage(error);
   }
 }
 
@@ -219,6 +224,8 @@ function feeAmount(structure: ApplicationFeeStructureOption) {
 }
 
 function openCreateDrawer() {
+  selectedFeeStructure.value = null;
+  void checkAvailableFees();
   Object.assign(applicationTypeForm, {
     id: null,
     code: "",
@@ -235,6 +242,14 @@ function openCreateDrawer() {
 }
 
 function openEditDrawer(applicationType: AdmissionsApplicationTypeSummary) {
+  void checkAvailableFees();
+  selectedFeeStructure.value = applicationType.financeFeeStructureId
+    ? {
+        id: applicationType.financeFeeStructureId,
+        code: applicationType.financeFeeStructureCode,
+        name: applicationType.financeFeeStructureName,
+      }
+    : null;
   Object.assign(applicationTypeForm, {
     id: applicationType.id,
     code: applicationType.code,
@@ -746,9 +761,10 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             label="Fee structure"
             description="Create and activate application fee schedules in Finance before applicant go-live."
           >
-            <USelectMenu
+            <EmhareFinanceSelect
               v-model="applicationTypeForm.financeFeeStructureId"
-              :items="feeStructureItems"
+              resource="applicationOptions"
+              @selected="selectedFeeStructure = $event ?? null"
               value-key="value"
               searchable
               clearable
@@ -765,7 +781,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             :description="feeStructuresError"
           />
           <UAlert
-            v-else-if="!feeStructureItems.length"
+            v-else-if="noFeesAvailable"
             color="warning"
             variant="soft"
             icon="i-lucide-badge-dollar-sign"

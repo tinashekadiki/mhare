@@ -83,6 +83,169 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
   }
 
+  @Autowired AdmissionsInteractiveRegister interactive;
+
+  @Test
+  void interactiveLookupsRespectOwnershipAndBoundaries() {
+    var app = application(false);
+    var user = app.getApplicant().getUserId();
+    var programme = UUID.randomUUID();
+    var rule =
+        new AdmissionRequirementSet(
+            programme,
+            app.getApplicationType(),
+            app.getIntakeId(),
+            "SCOPE-TEST",
+            LocalDate.now(),
+            null,
+            BigDecimal.ONE,
+            null,
+            null,
+            false,
+            false,
+            null,
+            null);
+    entityManager.persist(rule);
+    var subject = new AdmissionSubject("SCPTEST", "Scope test", SubjectLevel.O_LEVEL, "SCIENCE");
+    entityManager.persist(subject);
+    entityManager.flush();
+    entityManager.persist(
+        new ApplicationTypeProgrammeMapping(
+            app.getApplicationType(), programme, "P01", "Programme"));
+    entityManager.flush();
+    when(academicSetup.openProgrammeIds(0)).thenReturn(List.of(programme));
+    var route = app.getApplicationType().getId();
+    assertThat(
+            interactive
+                .startTypes(java.util.Map.of("ids", route.toString(), "size", "1"))
+                .items()
+                .getFirst()
+                .id())
+        .isEqualTo(route);
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(user, UUID.randomUUID()));
+    var controller =
+        new zw.ac.uz.emhare.admissions.api.controller.AdmissionsInteractiveRegisterController(
+            interactive, coreIdentity);
+    assertThat(controller.myRoute(null, app.getId()).id()).isEqualTo(route);
+    assertThat(controller.availability("LOCAL").open()).isTrue();
+    var fullPage = java.util.stream.Stream.generate(UUID::randomUUID).limit(100).toList();
+    when(academicSetup.openProgrammeIds(0)).thenReturn(fullPage);
+    when(academicSetup.openProgrammeIds(1)).thenReturn(List.of(programme));
+    assertThat(controller.availability("LOCAL").open()).isTrue();
+    assertThat(controller.startTypes(Map.of()).items()).isNotEmpty();
+    when(academicSetup.openProgrammeIds(0))
+        .thenReturn(java.util.Collections.nCopies(100, programme));
+    assertThat(controller.availability("LOCAL").open()).isTrue();
+    org.mockito.Mockito.clearInvocations(academicSetup);
+    assertThat(controller.startTypes(Map.of("ids", route.toString())).items()).hasSize(1);
+    org.mockito.Mockito.verify(academicSetup, org.mockito.Mockito.never()).openProgrammeIds(1);
+    org.mockito.Mockito.clearInvocations(academicSetup);
+    assertThat(controller.startTypes(Map.of("search", "no-such-route")).items()).isEmpty();
+    org.mockito.Mockito.verifyNoInteractions(academicSetup);
+    var selected = Map.of("applicationTypeId", route.toString());
+    var intakes =
+        new zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.LookupPage<
+            zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService.OpenIntake>(
+            List.of(), 0);
+    when(academicSetup.startIntakes(List.of(programme), selected)).thenReturn(intakes);
+    assertThat(controller.startIntakes(selected)).isSameAs(intakes);
+    assertThat(
+            controller
+                .startIntakes(Map.of("applicationTypeId", UUID.randomUUID().toString()))
+                .items())
+        .isEmpty();
+    assertThat(controller.applications(null, Map.of()).items()).hasSize(1);
+    assertThat(controller.offers(null, Map.of()).items()).isEmpty();
+    assertThat(controller.managedGrades(Map.of()).items()).hasSizeLessThanOrEqualTo(25);
+    assertThat(controller.grades(Map.of("level", "O_LEVEL")).items()).hasSizeLessThanOrEqualTo(25);
+    assertThat(controller.bodies(Map.of("code", "NotConfigured")).items()).isEmpty();
+    assertThat(controller.subjects(Map.of("ids", subject.getId().toString())).items()).hasSize(1);
+    assertThat(
+            controller
+                .managedSubjects(
+                    Map.of("excludeIds", subject.getId().toString(), "search", "SCPTEST"))
+                .items())
+        .isEmpty();
+    assertThatThrownBy(() -> controller.managedSubjects(Map.of("ids", "bad,".repeat(101))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> interactive.myRoute(UUID.randomUUID(), app.getId()))
+        .isInstanceOf(IllegalArgumentException.class);
+    when(academicSetup.openProgrammeIds(0)).thenReturn(List.of());
+    assertThat(controller.availability("LOCAL").open()).isFalse();
+    assertThat(interactive.startTypes(java.util.Map.of()).totalElements()).isZero();
+    var snapshot =
+        new AcademicProgrammeOption(
+            programme,
+            "P01",
+            "Test programme",
+            "Award",
+            UUID.randomUUID(),
+            "2026",
+            UUID.randomUUID(),
+            "Test faculty",
+            6,
+            12);
+    entityManager.persist(new ApplicationProgrammeOptionSnapshot(app, snapshot, "[]"));
+    var chosen =
+        java.util.Map.of(
+            "applicationId",
+            app.getId().toString(),
+            "ids",
+            programme.toString(),
+            "search",
+            "faculty");
+    assertThat(controller.myProgrammes(null, chosen).items().getFirst().id()).isEqualTo(programme);
+    assertThat(interactive.programmes(UUID.randomUUID(), chosen).totalElements()).isZero();
+    assertThat(controller.assistedProgrammes(chosen).totalElements()).isEqualTo(1);
+    assertThat(
+            interactive.grades(java.util.Map.of("level", "O_LEVEL", "ids", "A,B")).items().size())
+        .isLessThanOrEqualTo(2);
+    var year = UUID.randomUUID();
+    when(academicSetup.getIntakeIdsForAcademicYear(year)).thenReturn(List.of(app.getIntakeId()));
+    var params =
+        java.util.Map.of(
+            "applicationTypeId",
+            app.getApplicationType().getId().toString(),
+            "programmeId",
+            programme.toString(),
+            "academicYearId",
+            year.toString(),
+            "search",
+            "scope",
+            "size",
+            "1");
+    assertThat(controller.requirements(params).items().getFirst().id()).isEqualTo(rule.getId());
+    assertThat(
+            interactive
+                .requirements(java.util.Map.of("id", rule.getId().toString(), "status", "APPROVED"))
+                .totalElements())
+        .isZero();
+    assertThat(interactive.applications(user, java.util.Map.of("sort", "status")).totalElements())
+        .isEqualTo(1);
+    assertThat(interactive.applications(UUID.randomUUID(), java.util.Map.of()).items()).isEmpty();
+    assertThat(
+            interactive
+                .offers(user, java.util.Map.of("applicationId", app.getId().toString()))
+                .items())
+        .isEmpty();
+    var subjectParams = java.util.Map.of("level", "O_LEVEL", "ids", subject.getId().toString());
+    assertThat(interactive.subjects(subjectParams, false).items().getFirst().id())
+        .isEqualTo(subject.getId());
+    assertThat(
+            interactive
+                .subjects(
+                    java.util.Map.of("excludeIds", subject.getId().toString(), "search", "SCPTEST"),
+                    true)
+                .items())
+        .isEmpty();
+    assertThat(interactive.examBodies(java.util.Map.of("size", "1")).items().size())
+        .isLessThanOrEqualTo(1);
+    assertThat(interactive.grades(java.util.Map.of("level", "A_LEVEL", "size", "1")).items().size())
+        .isLessThanOrEqualTo(1);
+    assertThatThrownBy(() -> interactive.applications(user, java.util.Map.of("size", "101")))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   @Autowired EntityManager entityManager;
   @Autowired ApplicantRefereeInvitationService refereeInvitations;
 
@@ -281,7 +444,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .isEqualTo("APPLIED");
     assertThat(corrections.decide(caseId, request.id(), true, REASON, checker).state())
         .isEqualTo("APPLIED");
-    assertThat(corrections.list(caseId, maker))
+    assertThat(corrections.list(caseId, maker, 0, 25, java.util.Map.of()).items())
         .singleElement()
         .satisfies(
             row -> {
@@ -365,14 +528,18 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     amendments.request(caseId, owner, requestId, proposal, REASON);
     amendments.request(caseId, owner, requestId, proposal, REASON);
     assertThat(queue(officer)).contains(application);
-    var pending = amendments.inspect(caseId, owner, false);
+    var pending =
+        amendments.inspect(
+            caseId, owner, false, Map.of("size", "1", "sort", "requestedAt", "direction", "desc"));
     assertThat(pending.canRequest()).isFalse();
     var change = pending.history().getFirst();
     assertThat(change.original()).isEqualTo(pending.current());
     amendments.decide(caseId, change.id(), officer, true, REASON);
     amendments.decide(caseId, change.id(), officer, true, REASON);
     entityManager.flush();
-    var result = amendments.inspect(caseId, owner, false);
+    var result =
+        amendments.inspect(
+            caseId, owner, false, Map.of("size", "1", "sort", "requestedAt", "direction", "desc"));
     assertThat(result.current()).isEqualTo(proposal);
     assertThat(result.history())
         .singleElement()

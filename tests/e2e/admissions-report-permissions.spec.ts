@@ -40,12 +40,10 @@ test("a summary reader opens the assigned admissions report without export or ca
   await page.route("**/api/admissions/reports/catalogue", (route) =>
     route.fulfill({ json: [definition] }),
   );
-  await page.route("**/api/admissions/reports/filter-options", (route) =>
-    route.fulfill({
-      json: { intakes: [], applicationTypes: [], programmes: [], categories: [], genders: [] },
-    }),
+  await page.route("**/api/admissions/reports/lookups/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
-  await page.route("**/api/admissions/reports/APPLICATION_DEMAND", (route) =>
+  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/page?**", (route) =>
     route.fulfill({
       json: {
         definition,
@@ -53,6 +51,7 @@ test("a summary reader opens the assigned admissions report without export or ca
         metrics: [{ label: "Applications", value: "2" }],
         columns: [{ key: "programme", label: "Programme" }],
         rows: [["Bachelor of Science"]],
+        totalElements: 1,
         chart: [],
         notes: [],
       },
@@ -63,6 +62,13 @@ test("a summary reader opens the assigned admissions report without export or ca
   await expect(page.getByRole("link", { name: "Applicant registers", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Open report" }).click();
   await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
+  const matching = page.waitForRequest(
+    (request) => new URL(request.url()).searchParams.get("search") === "Science",
+  );
+  await page.getByLabel("Search report").fill("Science");
+  const url = new URL((await matching).url());
+  expect(url.searchParams.get("size")).toBe("25");
+  expect(url.searchParams.get("page")).toBe("0");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("button", { name: /Export Excel workbook|Export PDF/ })).toHaveCount(
     0,

@@ -6,7 +6,6 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationChoiceChange;
 
 public interface ApplicationChoiceChangeRepository
     extends JpaRepository<ApplicationChoiceChange, UUID> {
-  List<ApplicationChoiceChange> findAllByApplicationIdOrderByRequestedAtDesc(UUID applicationId);
 
   Optional<ApplicationChoiceChange> findByApplicationIdAndRequestId(
       UUID applicationId, UUID requestId);

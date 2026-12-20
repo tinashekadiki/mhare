@@ -244,7 +244,7 @@ public class AccommodationOperationsService {
                 .orElseThrow(() -> new IllegalArgumentException("Room allocation was not found."));
     }
 
-    private RateSummary view(AccommodationRate rate) {
+    RateSummary view(AccommodationRate rate) {
         return new RateSummary(rate.getId(), rate.getApplicationPeriod().getId(),
                 rate.getApplicationPeriod().getCode(), rate.getRoomType().getId(), rate.getRoomType().getCode(),
                 rate.getRateVersion(), rate.getFinanceFeeCatalogueId(), rate.getTransactionCurrencyCode(),
@@ -254,7 +254,7 @@ public class AccommodationOperationsService {
                 rate.getApprovedAt(), rate.getApprovalReason(), rate.getVersion());
     }
 
-    private ApplicationSummary view(AccommodationApplication application) {
+    ApplicationSummary view(AccommodationApplication application) {
         AccommodationRoomType preference = application.getPreferredRoomType();
         return new ApplicationSummary(application.getId(), application.getApplicationNumber(),
                 application.getApplicationPeriod().getId(), application.getApplicationPeriod().getCode(),
@@ -269,7 +269,7 @@ public class AccommodationOperationsService {
                 application.getSelectedGroupId(), application.getVersion());
     }
 
-    private WaitlistSummary view(AccommodationWaitlistEntry entry) {
+    WaitlistSummary view(AccommodationWaitlistEntry entry) {
         return new WaitlistSummary(entry.getId(), entry.getApplication().getId(),
                 entry.getApplication().getApplicationNumber(), entry.getApplicationPeriod().getId(),
                 entry.getApplicationPeriod().getCode(), entry.getWaitlistPosition(), entry.getPriorityScore(),
@@ -277,7 +277,7 @@ public class AccommodationOperationsService {
                 entry.getRemovedAt(), entry.getRemovalReason(), entry.getVersion());
     }
 
-    private AllocationSummary view(RoomAllocation allocation) {
+    AllocationSummary view(RoomAllocation allocation) {
         return new AllocationSummary(allocation.getId(), allocation.getAllocationNumber(),
                 allocation.getApplication().getId(), allocation.getApplication().getApplicationNumber(),
                 allocation.getApplication().getStudentNumber(), allocation.getApplication().getStudentName(),
@@ -294,7 +294,7 @@ public class AccommodationOperationsService {
                 allocation.getEndReason(), allocation.getBillingStatus(), allocation.getVersion());
     }
 
-    private AllocationEventSummary view(RoomAllocationEvent event) {
+    AllocationEventSummary view(RoomAllocationEvent event) {
         return new AllocationEventSummary(event.getId(), event.getAllocation().getId(),
                 event.getAllocation().getAllocationNumber(), event.getPreviousStatus(), event.getNewStatus(),
                 event.getEventType(), event.getFromRoom() == null ? null : event.getFromRoom().getId(),

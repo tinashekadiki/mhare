@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import "../../../../tests/unit/support/academic-lookup";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -122,7 +123,11 @@ beforeEach(() => {
         totalPages: scopedResults.length ? 1 : 0,
       };
     }
-    if (path.endsWith("/correction-sources")) return structuredClone(sources);
+    if (path.includes("/correction-sources?"))
+      return {
+        items: sources.map((row) => ({ ...row, id: row.moduleResultId })),
+        totalElements: sources.length,
+      };
     if (path.includes("/published-result-amendments?")) {
       const current = amendments.filter(
         (row) =>
@@ -240,6 +245,9 @@ describe("append-only result correction controls", () => {
   it("requires a replacement and reason, then links rather than modifies the original result", async () => {
     await render();
     await clickButton(wrapper, "Request correction");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/results/published-results/published/correction-sources?page=0&size=1",
+    );
     expect(wrapper.text()).toContain("v1 remains permanent");
     await clickButton(wrapper, "Submit correction request");
     await setField(wrapper, "Approved replacement result batch", "replacement");

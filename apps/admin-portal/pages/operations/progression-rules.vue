@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import type {
   ProgressionDecisionCode,
@@ -27,16 +31,23 @@ const { showError } = useEmhareConfirm();
 const { fromProgrammePeriodNumber, studyPeriodLabel } = useProgrammeStudyPeriod();
 const ruleSets = ref<ProgressionRuleSetSummary[]>([]);
 const rosters = ref<ProgressionRosterSummary[]>([]);
+const queue = useAssessmentRegister(
+  api,
+  "/api/results/progression/registers/rules",
+  ruleSets,
+  "ruleCode",
+  undefined,
+  "progression-rule-sets",
+);
+const { query, total } = queue;
 const loading = ref(false);
 const saving = ref(false);
 const modalOpen = ref(false);
 const form = reactive({ ruleCode: "", ruleName: "", rosterScopeId: "" });
 const outcomes = ref<OutcomeDraft[]>([]);
+const maximumPeriod = ref(0);
 const nextStudyPeriodItems = computed(() => {
-  const configuredMaximum = Math.max(
-    8,
-    ...rosters.value.map((roster) => roster.programmePeriodNumber + 2),
-  );
+  const configuredMaximum = Math.max(8, maximumPeriod.value + 2);
   return [
     { label: "No next year or semester", value: null },
     ...Array.from({ length: configuredMaximum }, (_, index) => ({
@@ -46,19 +57,11 @@ const nextStudyPeriodItems = computed(() => {
   ];
 });
 
-const programmeScopeItems = computed(() => {
-  const uniqueScopes = new Map<string, ProgressionRosterSummary>();
-  for (const roster of rosters.value) {
-    const key = `${roster.programmeVersionId}:${roster.programmePeriodNumber}`;
-    if (!uniqueScopes.has(key)) uniqueScopes.set(key, roster);
-  }
-  return [...uniqueScopes.values()].map((roster) => ({
-    label: `Programme ${shortId(roster.programmeId)} · version ${shortId(roster.programmeVersionId)} · ${studyPeriodLabel(roster.programmePeriodNumber)}`,
-    value: roster.id,
-  }));
-});
+function chooseScope(scope: ProgressionRosterSummary | undefined) {
+  if (scope) rosters.value = [scope];
+}
 const ruleSetGuidance = computed(() =>
-  programmeScopeItems.value.length
+  rosters.value.length
     ? []
     : [
         "Confirm at least one student registration roster so its programme version, year of study, and semester can own progression rules.",
@@ -70,10 +73,17 @@ onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    [ruleSets.value, rosters.value] = await Promise.all([
-      api.request<ProgressionRuleSetSummary[]>("/api/results/progression/rule-sets"),
-      api.request<ProgressionRosterSummary[]>("/api/results/progression/rosters"),
+    const [scope] = await Promise.all([
+      requestRegisterPage<ProgressionRosterSummary>(
+        api,
+        "/api/results/progression/lookups/scopes",
+        { size: 1 },
+      ),
+      queue.load(),
     ]);
+    rosters.value = scope.items;
+    maximumPeriod.value =
+      (scope as { metrics?: { maximumPeriod: number } }).metrics?.maximumPeriod ?? 0;
   } catch (error) {
     await showError("Progression rules could not be loaded", api.errorMessage(error));
   } finally {
@@ -216,7 +226,7 @@ function shortId(value: string) {
 }
 
 const { bindWorkflow } = useCompactRegisterAction();
-bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefined);
+bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
 </script>
 
 <template>
@@ -256,78 +266,92 @@ bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefin
           description="Rules are scoped to an exact programme version, year of study, and semester. Ordered relational thresholds produce one deterministic decision, with a mandatory final fallback and immutable approval evidence."
         />
 
-        <EmharePaginatedCollection :items="ruleSets" v-slot="{ items: paginatedRuleSets }">
-          <div class="grid gap-4 xl:grid-cols-2">
-            <UCard v-for="ruleSet in paginatedRuleSets" :key="ruleSet.id" :ui="{ body: 'p-4' }">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs font-medium text-primary">
-                    <EmhareCompactRecordLink kind="progression-rule-sets" :record-id="ruleSet.id">
-                      {{ ruleSet.ruleCode }} · version {{ ruleSet.ruleVersion }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <h2 class="mt-1 font-semibold">{{ ruleSet.ruleName }}</h2>
-                  <p class="mt-1 text-xs text-muted">
-                    Programme {{ shortId(ruleSet.programmeId) }} ·
-                    {{ studyPeriodLabel(ruleSet.programmePeriodNumber) }}
-                  </p>
-                </div>
-                <UBadge
-                  :label="ruleSet.status"
-                  :color="
-                    ruleSet.status === 'APPROVED'
-                      ? 'success'
-                      : ruleSet.status === 'DRAFT'
-                        ? 'warning'
-                        : 'neutral'
-                  "
-                  variant="subtle"
-                />
+        <EmhareCollectionControls
+          label="rule sets"
+          :total="total"
+          :query="query"
+          :fields="{
+            ruleCode: 'rule code',
+            ruleName: 'rule name',
+            status: 'status',
+            ruleVersion: 'rule version',
+          }"
+          :statuses="['DRAFT', 'APPROVED', 'SUPERSEDED']"
+          @change="
+            query = $event;
+            load();
+          "
+        />
+        <div class="grid gap-4 xl:grid-cols-2">
+          <UCard v-for="ruleSet in ruleSets" :key="ruleSet.id" :ui="{ body: 'p-4' }">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-medium text-primary">
+                  <EmhareCompactRecordLink kind="progression-rule-sets" :record-id="ruleSet.id">
+                    {{ ruleSet.ruleCode }} · version {{ ruleSet.ruleVersion }}
+                  </EmhareCompactRecordLink>
+                </p>
+                <h2 class="mt-1 font-semibold">{{ ruleSet.ruleName }}</h2>
+                <p class="mt-1 text-xs text-muted">
+                  Programme {{ shortId(ruleSet.programmeId) }} ·
+                  {{ studyPeriodLabel(ruleSet.programmePeriodNumber) }}
+                </p>
               </div>
-              <EmharePaginatedCollection
-                :items="ruleSet.outcomes"
-                v-slot="{ items: paginatedOutcomes }"
-              >
-                <div class="mt-4 space-y-2">
-                  <div
-                    v-for="outcome in paginatedOutcomes"
-                    :key="outcome.id"
-                    class="rounded-md border border-muted p-3"
-                  >
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <p class="text-sm font-medium">
-                          <EmhareCompactRecordLink
-                            kind="progression-rule-outcomes"
-                            :record-id="outcome.id"
-                          >
-                            {{ outcome.priority }}. {{ outcome.decisionLabel }}
-                          </EmhareCompactRecordLink>
-                        </p>
-                        <p class="mt-1 text-xs text-muted">{{ thresholdLabel(outcome) }}</p>
-                      </div>
-                      <UBadge
-                        :label="outcome.decisionCode.replaceAll('_', ' ')"
-                        color="neutral"
-                        variant="soft"
-                      />
+              <UBadge
+                :label="ruleSet.status"
+                :color="
+                  ruleSet.status === 'APPROVED'
+                    ? 'success'
+                    : ruleSet.status === 'DRAFT'
+                      ? 'warning'
+                      : 'neutral'
+                "
+                variant="subtle"
+              />
+            </div>
+            <EmharePaginatedCollection
+              :items="ruleSet.outcomes"
+              v-slot="{ items: paginatedOutcomes }"
+            >
+              <div class="mt-4 space-y-2">
+                <div
+                  v-for="outcome in paginatedOutcomes"
+                  :key="outcome.id"
+                  class="rounded-md border border-muted p-3"
+                >
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-sm font-medium">
+                        <EmhareCompactRecordLink
+                          kind="progression-rule-outcomes"
+                          :record-id="outcome.id"
+                        >
+                          {{ outcome.priority }}. {{ outcome.decisionLabel }}
+                        </EmhareCompactRecordLink>
+                      </p>
+                      <p class="mt-1 text-xs text-muted">{{ thresholdLabel(outcome) }}</p>
                     </div>
+                    <UBadge
+                      :label="outcome.decisionCode.replaceAll('_', ' ')"
+                      color="neutral"
+                      variant="soft"
+                    />
                   </div>
                 </div>
-              </EmharePaginatedCollection>
-              <div v-if="ruleSet.status === 'DRAFT'" class="mt-4 flex justify-end">
-                <UButton
-                  label="Approve rule set"
-                  icon="i-lucide-badge-check"
-                  @click="approve(ruleSet)"
-                />
               </div>
-            </UCard>
-          </div>
-        </EmharePaginatedCollection>
+            </EmharePaginatedCollection>
+            <div v-if="ruleSet.status === 'DRAFT'" class="mt-4 flex justify-end">
+              <UButton
+                label="Approve rule set"
+                icon="i-lucide-badge-check"
+                @click="approve(ruleSet)"
+              />
+            </div>
+          </UCard>
+        </div>
 
         <UAlert
-          v-if="!loading && !programmeScopeItems.length"
+          v-if="!loading && !rosters.length"
           color="warning"
           variant="soft"
           title="No registered programme scope"
@@ -355,12 +379,15 @@ bindWorkflow("progression-rule-sets", () => ruleSets.value, { approve }, undefin
       <div class="space-y-4">
         <div class="grid gap-3 md:grid-cols-3">
           <UFormField label="Programme scope" class="md:col-span-3">
-            <USelectMenu
-              role="combobox"
-              value-key="value"
+            <EmhareRemoteSelect
               aria-label="Programme scope"
               v-model="form.rosterScopeId"
-              :items="programmeScopeItems"
+              resource="/api/results/progression/lookups/scopes"
+              @selected="chooseScope"
+              :format-label="
+                (row) =>
+                  `Programme ${shortId(row.programmeId)} · version ${shortId(row.programmeVersionId)} · ${studyPeriodLabel(row.programmePeriodNumber)}`
+              "
               class="w-full"
             />
           </UFormField>

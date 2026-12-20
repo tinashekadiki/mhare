@@ -195,8 +195,15 @@ beforeEach(() => {
         };
       if (path === "/api/core/roles")
         return [{ id: "role", code: "REGISTRY", name: "Registry", scope: "SYSTEM" }];
-      if (path === "/api/core/workflows/tasks" || path === "/api/core/workflows/tasks/mine")
-        return structuredClone(tasks);
+      if (
+        path.startsWith("/api/core/registers/workflowTasks?") ||
+        path.startsWith("/api/core/registers/myWorkflowTasks?")
+      )
+        return {
+          items: structuredClone(tasks),
+          totalElements: 133,
+          counts: { OPEN: 120, CLAIMED: 10, COMPLETED: 3 },
+        };
       if (path.startsWith("/api/core/registers/auditEvents?"))
         return {
           items: [
@@ -252,6 +259,7 @@ async function render() {
     global: {
       stubs: {
         ...registerStubs,
+        EmhareRemoteSelect: true,
         EmhareFormSection: section,
         USeparator: true,
         EmhareJourneyStepper: true,
@@ -540,13 +548,19 @@ describe("Core workflow and audit evidence", () => {
     }));
     await render();
     expect(wrapper.text()).toContain("TASK-001");
-    expect(context.request).toHaveBeenCalledWith("/api/core/workflows/tasks/mine");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/core/registers/myWorkflowTasks?page=0&size=25",
+    );
     expect(context.request).not.toHaveBeenCalledWith("/api/core/users");
     expect(context.request).not.toHaveBeenCalledWith("/api/core/roles");
-    expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks");
+    expect(context.request).not.toHaveBeenCalledWith(
+      "/api/core/registers/workflowTasks?page=0&size=25",
+    );
     await clickButton(wrapper, "Open task");
     await clickButton(wrapper, "Claim task");
-    expect(context.request).toHaveBeenLastCalledWith("/api/core/workflows/tasks/mine");
+    expect(context.request).toHaveBeenLastCalledWith(
+      "/api/core/registers/myWorkflowTasks?page=0&size=25",
+    );
   });
   it.each(["ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"])(
     "makes Identity workflow tasks available with only %s",
@@ -559,8 +573,12 @@ describe("Core workflow and audit evidence", () => {
       await render();
       expect(wrapper.find("emhare-admissions-workflow-tasks-stub").exists()).toBe(true);
       expect(context.request).not.toHaveBeenCalledWith("/api/core/users");
-      expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks");
-      expect(context.request).not.toHaveBeenCalledWith("/api/core/workflows/tasks/mine");
+      expect(context.request).not.toHaveBeenCalledWith(
+        "/api/core/registers/workflowTasks?page=0&size=25",
+      );
+      expect(context.request).not.toHaveBeenCalledWith(
+        "/api/core/registers/myWorkflowTasks?page=0&size=25",
+      );
       expect(wrapper.text()).not.toContain("Institution Profile");
     },
   );
@@ -634,9 +652,9 @@ describe("Core workflow and audit evidence", () => {
   });
   it("reports workflow load/save errors and allows refresh recovery", async () => {
     await render();
-    failPath = "/api/core/workflows/tasks";
+    failPath = "/api/core/registers/workflowTasks?page=0&size=25";
     await clickButton(wrapper, "Workflow Tasks");
-    expect(context.showError).toHaveBeenCalledWith("Workspace could not be loaded", "Unavailable");
+    expect(context.showError).toHaveBeenCalledWith("Workflow tasks unavailable", "Unavailable");
     failPath = undefined;
     await clickButton(wrapper, "Refresh");
     await clickButton(wrapper, "Open task");
@@ -701,4 +719,14 @@ it("keeps audit evidence visible when a login query fails", async () => {
   );
   expect(wrapper.text()).toContain("Branding updated");
   expect(wrapper.text()).not.toContain("SUCCESS");
+});
+
+it("paginates workflow tasks and shows totals for the entire authorised queue", async () => {
+  await render();
+  await clickButton(wrapper, "Workflow Tasks");
+  expect(wrapper.text()).toContain("Open: 120");
+  expect(wrapper.text()).toContain("133 records");
+  await clickButton(wrapper, "Next page");
+  expect(context.request).toHaveBeenCalledWith("/api/core/registers/workflowTasks?page=1&size=25");
+  expect(context.request).not.toHaveBeenCalledWith("/api/core/roles");
 });

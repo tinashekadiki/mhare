@@ -268,14 +268,34 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(finance.findByReferenceCode("  " + reference.toLowerCase() + "  ").applicationId())
         .isEqualTo(application);
     var pending =
-        mobile.awaitingReconciliation(0).stream()
+        mobile
+            .awaitingReconciliation(
+                0,
+                25,
+                java.util.Map.of(
+                    "search",
+                    reference,
+                    "sort",
+                    "amount",
+                    "direction",
+                    "desc",
+                    "filter.phoneEnding",
+                    "4567"))
+            .items()
+            .stream()
             .filter(row -> row.reference().equals(reference))
             .findFirst()
             .orElseThrow();
     assertThat(pending.phoneEnding()).isEqualTo("4567");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
-    assertThat(mobile.awaitingReconciliation(0))
+    assertThat(
+            mobile
+                .awaitingReconciliation(
+                    0, 25, java.util.Map.of("filter.state", "PENDING", "search", reference))
+                .items())
+        .isEmpty();
+    assertThat(mobile.awaitingReconciliation(0, 25, java.util.Map.of()).items())
         .anySatisfy(
             held -> {
               assertThat(held.id()).isEqualTo(pending.id());

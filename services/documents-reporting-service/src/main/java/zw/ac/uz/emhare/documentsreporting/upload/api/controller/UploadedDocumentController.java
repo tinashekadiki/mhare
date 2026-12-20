@@ -84,11 +84,22 @@ public class UploadedDocumentController {
 
   @PreAuthorize("isAuthenticated()")
   @PublicEndpoint("Lists only evidence visible to the authenticated caller.")
-  @GetMapping(params = "ownerType")
-  public List<UploadedDocumentSummary> documents(
+  @GetMapping(params = {"ownerType", "!ids"})
+  public Page<UploadedDocumentSummary> ownedDocuments(
       @RequestParam(name = "ownerType") String ownerType,
-      @RequestParam(name = "ownerId") UUID ownerId) {
-    return service.documents(ownerType, ownerId);
+      @RequestParam(name = "ownerId") UUID ownerId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return register.uploads(service.ownerScope(ownerType, ownerId), page, size, parameters);
+  }
+
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Checks access to each requested attachment.")
+  @GetMapping(params = {"ownerType", "ids"})
+  public List<UploadedDocumentSummary> referencedDocuments(
+      @RequestParam String ownerType, @RequestParam UUID ownerId, @RequestParam List<UUID> ids) {
+    return service.documents(ownerType, ownerId, ids);
   }
 
   @PreAuthorize("isAuthenticated()")

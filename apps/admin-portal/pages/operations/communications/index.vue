@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type {
-  CommunicationCategory,
   CommunicationContentKind,
   CommunicationMediaAsset,
   EditorialCommunicationDetail,
@@ -29,7 +29,7 @@ const queue = ref<EditorialCommunicationPage>({
   totalItems: 0,
   totalPages: 0,
 });
-const categories = ref<CommunicationCategory[]>([]);
+
 const selected = ref<EditorialCommunicationDetail | null>(null);
 const creating = ref(false);
 const decisionReason = ref("");
@@ -67,11 +67,6 @@ const kindItems: Array<{ label: string; value: CommunicationContentKind }> = [
   { label: "Event", value: "EVENT" },
 ];
 
-const categoryItems = computed(() =>
-  categories.value
-    .filter((category) => category.active)
-    .map((category) => ({ label: category.name, value: category.id })),
-);
 const parsedBlocks = computed<StructuredContentBlock[]>(() => form.structuredContent);
 const canEdit = computed(
   () => creating.value || ["DRAFT", "REJECTED"].includes(selected.value?.item.workflowStatus ?? ""),
@@ -116,13 +111,10 @@ async function load() {
     const query = new URLSearchParams({ page: "0", size: "25" });
     if (search.value.trim()) query.set("query", search.value.trim());
     if (kindFilter.value) query.set("kind", kindFilter.value);
-    const [queueResult, categoryResult] = await Promise.all([
-      api.request<EditorialCommunicationPage>(`/api/communications/editorial/items?${query}`),
-      api.request<CommunicationCategory[]>("/api/communications/editorial/categories"),
-    ]);
-    queue.value = queueResult;
+    queue.value = await api.request<EditorialCommunicationPage>(
+      `/api/communications/editorial/items?${query}`,
+    );
     appliedQuery.value = query.toString();
-    categories.value = categoryResult;
   } catch (error) {
     await showError("Communications could not be loaded", api.errorMessage(error));
   } finally {
@@ -649,12 +641,11 @@ function statusTone(status: string) {
                     class="w-full"
                 /></UFormField>
                 <UFormField label="Category"
-                  ><USelectMenu
-                    role="combobox"
+                  ><EmhareRemoteSelect
                     aria-label="Category"
                     v-model="form.categoryId"
-                    :items="categoryItems"
-                    value-key="value"
+                    resource="/api/communications/editorial/lookups/categories"
+                    :format-label="(category) => category.name"
                     :disabled="!canEdit"
                     class="w-full"
                 /></UFormField>

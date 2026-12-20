@@ -61,6 +61,28 @@ class ApplicantRepositoryPostgresqlTest {
 
   @Autowired private ApplicantRepository applicantRepository;
 
+  @Autowired
+  private zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionCorrectionRegister
+      corrections;
+
+  @Test
+  void appliesCorrectionScopesBeforeSearchSortAndPaging() {
+    var params =
+        java.util.Map.of(
+            "search",
+            "100%_",
+            "sort",
+            "originalStatus",
+            "direction",
+            "desc",
+            "filter.evidence",
+            "review");
+    assertEquals(0, corrections.history(UUID.randomUUID(), 0, 25, params).getTotalElements());
+    assertEquals(0, corrections.pending("AWAITING_FINANCE", 1, 1, params).totalElements());
+    assertEquals(
+        0, corrections.pending("AWAITING_REGISTRY", 0, 25, java.util.Map.of()).totalElements());
+  }
+
   @Autowired private MockMvc mockMvc;
 
   @Autowired private EntityManager entityManager;
@@ -188,8 +210,8 @@ class ApplicantRepositoryPostgresqlTest {
                 .contentType("application/json")
                 .content(
                     """
-            {"decision":"ADMIT","reason":"Checked the application evidence"}
-            """))
+                    {"decision":"ADMIT","reason":"Checked the application evidence"}
+                    """))
         .andExpect(status().isForbidden());
   }
 
@@ -208,9 +230,9 @@ class ApplicantRepositoryPostgresqlTest {
                 .contentType("application/json")
                 .content(
                     """
-            {"applicantCategoryCode":"LOCAL","firstName":"A","lastName":"B",
-             "primaryEmail":"a@example.test","changeReason":"Correct the submitted spelling","expectedVersion":0}
-            """))
+{"applicantCategoryCode":"LOCAL","firstName":"A","lastName":"B",
+ "primaryEmail":"a@example.test","changeReason":"Correct the submitted spelling","expectedVersion":0}
+"""))
         .andExpect(status().isForbidden());
   }
 

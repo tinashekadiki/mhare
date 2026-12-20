@@ -224,11 +224,7 @@ describe("Communications editorial workspace", () => {
     await editor.load();
     expect(request).toHaveBeenCalledWith(expect.stringContaining("query=open+day&kind=EVENT"));
 
-    editor.categories = [
-      { id: "active", name: "Active", active: true },
-      { id: "inactive", name: "Inactive", active: false },
-    ];
-    expect(editor.categoryItems).toEqual([{ label: "Active", value: "active" }]);
+    expect(request).not.toHaveBeenCalledWith("/api/communications/editorial/categories");
     editor.form.structuredContent = [];
     expect(editor.parsedBlocks).toEqual([]);
     editor.form.structuredContent = [{ type: "PARAGRAPH", text: "Visible text" }];

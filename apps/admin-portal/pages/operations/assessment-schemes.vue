@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import Swal from "sweetalert2";
 import type {
   AssessmentOfferingSummary,
@@ -14,7 +17,15 @@ const toast = useToast();
 const { showError } = useEmhareConfirm();
 const academicPeriodContext = useAcademicPeriodContext();
 const offerings = ref<AssessmentOfferingSummary[]>([]);
-const rosterSources = ref<AssessmentRosterSource[]>([]);
+
+const queue = useAssessmentRegister(
+  api,
+  "/api/assessment-results/registers/offerings",
+  offerings,
+  "moduleCode",
+  academicPeriodContext.selectedAcademicPeriodId,
+);
+const { query, total, count } = queue;
 const loading = ref(false);
 const saving = ref(false);
 const offeringModalOpen = ref(false);
@@ -27,28 +38,15 @@ const components = ref([
   newComponent("EXAM", "Final examination", "FINAL_EXAM", 60, 100, 2),
 ]);
 
-const availableSources = computed(() =>
-  rosterSources.value.filter((source) => !source.offeringCreated),
-);
-const sourceItems = computed(() =>
-  availableSources.value.map((source) => ({
-    label: `${source.moduleCode} · ${source.moduleName} · ${source.academicPeriodCode} · ${source.eligibleStudentCount} students`,
-    value: `${source.moduleId}:${source.academicPeriodId}`,
-  })),
-);
-const approvedCount = computed(
-  () =>
-    offerings.value.filter((item) => item.schemes.some((scheme) => scheme.status === "APPROVED"))
-      .length,
-);
-const draftCount = computed(
-  () =>
-    offerings.value.filter((item) => item.schemes.some((scheme) => scheme.status === "DRAFT"))
-      .length,
-);
-
+const periodParams = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+}));
+const selectedSource = ref<AssessmentRosterSource>();
 onMounted(loadWorkspace);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => void loadWorkspace());
+watch(academicPeriodContext.selectedAcademicPeriodId, () => {
+  query.value.page = 0;
+  void loadWorkspace();
+});
 
 function newComponent(
   code: string,
@@ -87,16 +85,9 @@ function totalWeight() {
 async function loadWorkspace() {
   loading.value = true;
   try {
-    const [offeringResponse, rosterSourceResponse] = await Promise.all([
-      api.request<AssessmentOfferingSummary[]>("/api/assessment-results/offerings"),
-      api.request<AssessmentRosterSource[]>("/api/assessment-results/roster-sources"),
-    ]);
-    offerings.value = offeringResponse.filter((offering) =>
-      academicPeriodContext.matchesAcademicPeriod(offering),
-    );
-    rosterSources.value = rosterSourceResponse.filter((source) =>
-      academicPeriodContext.matchesAcademicPeriod(source),
-    );
+    selectedRosterSourceKey.value = "";
+    selectedSource.value = undefined;
+    await queue.load();
   } catch (error) {
     await showError("Assessment setup could not be loaded", api.errorMessage(error));
   } finally {
@@ -105,9 +96,7 @@ async function loadWorkspace() {
 }
 
 async function createOffering() {
-  const source = availableSources.value.find(
-    (item) => `${item.moduleId}:${item.academicPeriodId}` === selectedRosterSourceKey.value,
-  );
+  const source = selectedSource.value;
   const instructorUserId = auth.currentUserProfile.value?.user.id;
   if (!source || !instructorUserId)
     return showError(
@@ -241,113 +230,126 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Offerings</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{ offerings.length }}
+              {{ count("total") }}
             </p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-success">Approved</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{ approvedCount }}
+              {{ count("approved") }}
             </p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-warning">Draft review</p>
-            <p class="mt-2 text-2xl font-semibold">{{ draftCount }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ count("draft") }}</p></UCard
           >
         </section>
-        <EmharePaginatedCollection :items="offerings" v-slot="{ items: paginatedOfferings }">
-          <div class="grid gap-4 xl:grid-cols-2">
-            <UCard v-for="offering in paginatedOfferings" :key="offering.id" :ui="{ body: 'p-4' }">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs font-medium text-primary">
-                    <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id">
-                      {{ offering.academicPeriodCode }}
-                    </EmhareCompactRecordLink>
-                  </p>
-                  <h2 class="mt-1 text-base font-semibold">
-                    {{ offering.moduleCode }} · {{ offering.moduleName }}
-                  </h2>
-                  <p class="mt-1 text-sm text-muted">
-                    {{ offering.rosterCount }} eligible student{{
-                      offering.rosterCount === 1 ? "" : "s"
-                    }}
-                  </p>
-                </div>
-                <UBadge
-                  :label="offering.status"
-                  :color="offering.status === 'ACTIVE' ? 'success' : 'neutral'"
-                  variant="subtle"
-                />
+        <EmhareCollectionControls
+          label="Module offerings"
+          :total="total"
+          :query="query"
+          :fields="{
+            moduleCode: 'module code',
+            moduleName: 'module name',
+            academicPeriodCode: 'academic period code',
+            status: 'status',
+          }"
+          :statuses="['DRAFT', 'ACTIVE', 'CLOSED']"
+          @change="
+            query = $event;
+            loadWorkspace();
+          "
+        />
+        <div class="grid gap-4 xl:grid-cols-2">
+          <UCard v-for="offering in offerings" :key="offering.id" :ui="{ body: 'p-4' }">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-medium text-primary">
+                  <EmhareCompactRecordLink kind="assessment-offerings" :record-id="offering.id">
+                    {{ offering.academicPeriodCode }}
+                  </EmhareCompactRecordLink>
+                </p>
+                <h2 class="mt-1 text-base font-semibold">
+                  {{ offering.moduleCode }} · {{ offering.moduleName }}
+                </h2>
+                <p class="mt-1 text-sm text-muted">
+                  {{ offering.rosterCount }} eligible student{{
+                    offering.rosterCount === 1 ? "" : "s"
+                  }}
+                </p>
               </div>
-              <EmharePaginatedCollection
-                v-if="offering.schemes.length"
-                :items="offering.schemes"
-                v-slot="{ items: paginatedSchemes }"
-              >
-                <div class="mt-4 space-y-3">
-                  <div
-                    v-for="scheme in paginatedSchemes"
-                    :key="scheme.id"
-                    class="rounded-md border border-muted p-3"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <p class="font-medium">
-                        <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id">
-                          v{{ scheme.schemeVersion }} · {{ scheme.name }}
-                        </EmhareCompactRecordLink>
-                      </p>
-                      <UBadge
-                        :label="scheme.status"
-                        :color="
-                          scheme.status === 'APPROVED'
-                            ? 'success'
-                            : scheme.status === 'DRAFT'
-                              ? 'warning'
-                              : 'neutral'
-                        "
-                        variant="subtle"
-                      />
-                    </div>
-                    <EmharePaginatedCollection
-                      :items="scheme.components"
-                      v-slot="{ items: paginatedComponents }"
-                    >
-                      <div class="mt-2 flex flex-wrap gap-2">
-                        <template v-for="component in paginatedComponents" :key="component.id"
-                          ><EmhareCompactRecordLink
-                            kind="assessment-components"
-                            :record-id="component.id"
-                          >
-                            <UBadge
-                              :label="`${component.code} ${component.weightPercent}%`"
-                              color="neutral"
-                              variant="outline"
-                            /> </EmhareCompactRecordLink
-                        ></template>
-                      </div>
-                    </EmharePaginatedCollection>
+              <UBadge
+                :label="offering.status"
+                :color="offering.status === 'ACTIVE' ? 'success' : 'neutral'"
+                variant="subtle"
+              />
+            </div>
+            <EmharePaginatedCollection
+              v-if="offering.schemes.length"
+              :items="offering.schemes"
+              v-slot="{ items: paginatedSchemes }"
+            >
+              <div class="mt-4 space-y-3">
+                <div
+                  v-for="scheme in paginatedSchemes"
+                  :key="scheme.id"
+                  class="rounded-md border border-muted p-3"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="font-medium">
+                      <EmhareCompactRecordLink kind="assessment-schemes" :record-id="scheme.id">
+                        v{{ scheme.schemeVersion }} · {{ scheme.name }}
+                      </EmhareCompactRecordLink>
+                    </p>
+                    <UBadge
+                      :label="scheme.status"
+                      :color="
+                        scheme.status === 'APPROVED'
+                          ? 'success'
+                          : scheme.status === 'DRAFT'
+                            ? 'warning'
+                            : 'neutral'
+                      "
+                      variant="subtle"
+                    />
                   </div>
+                  <EmharePaginatedCollection
+                    :items="scheme.components"
+                    v-slot="{ items: paginatedComponents }"
+                  >
+                    <div class="mt-2 flex flex-wrap gap-2">
+                      <template v-for="component in paginatedComponents" :key="component.id"
+                        ><EmhareCompactRecordLink
+                          kind="assessment-components"
+                          :record-id="component.id"
+                        >
+                          <UBadge
+                            :label="`${component.code} ${component.weightPercent}%`"
+                            color="neutral"
+                            variant="outline"
+                          /> </EmhareCompactRecordLink
+                      ></template>
+                    </div>
+                  </EmharePaginatedCollection>
                 </div>
-              </EmharePaginatedCollection>
-              <div class="mt-4 flex gap-2">
-                <UButton
-                  v-if="
-                    !offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')
-                  "
-                  label="New scheme version"
-                  icon="i-lucide-list-plus"
-                  color="neutral"
-                  variant="outline"
-                  @click="openScheme(offering)"
-                /><UButton
-                  v-if="offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
-                  label="Approve draft"
-                  icon="i-lucide-badge-check"
-                  @click="approveScheme(offering)"
-                />
               </div>
-            </UCard>
-          </div>
-        </EmharePaginatedCollection>
+            </EmharePaginatedCollection>
+            <div class="mt-4 flex gap-2">
+              <UButton
+                v-if="!offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
+                label="New scheme version"
+                icon="i-lucide-list-plus"
+                color="neutral"
+                variant="outline"
+                @click="openScheme(offering)"
+              /><UButton
+                v-if="offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"
+                label="Approve draft"
+                icon="i-lucide-badge-check"
+                @click="approveScheme(offering)"
+              />
+            </div>
+          </UCard>
+        </div>
+
         <UAlert
           v-if="!loading && !offerings.length"
           color="neutral"
@@ -366,12 +368,16 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
     ><template #body
       ><div class="space-y-4">
         <UFormField label="Confirmed roster" required
-          ><USelectMenu
-            role="combobox"
-            value-key="value"
+          ><EmhareRemoteSelect
             aria-label="Confirmed roster"
             v-model="selectedRosterSourceKey"
-            :items="sourceItems"
+            resource="/api/assessment-results/lookups/sources"
+            :params="periodParams"
+            @selected="selectedSource = $event"
+            :format-label="
+              (row) =>
+                `${row.moduleCode} · ${row.moduleName} · ${row.academicPeriodCode} · ${row.eligibleStudentCount} students`
+            "
             class="w-full"
             placeholder="Select Module and academic period" /></UFormField
         ><UAlert

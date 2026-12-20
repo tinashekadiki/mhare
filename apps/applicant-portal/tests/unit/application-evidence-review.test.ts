@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { applicantLookup } from "../../../../tests/unit/support/applicant-lookup";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +15,23 @@ import {
 
 vi.mock("sweetalert2", () => ({ default: { fire: vi.fn() } }));
 const FormField = defineComponent({
-  props: ["label", "type", "modelValue", "items", "disabled", "readonly", "multiple"],
-  emits: ["update:modelValue"],
+  props: [
+    "label",
+    "type",
+    "modelValue",
+    "items",
+    "resource",
+    "params",
+    "disabled",
+    "readonly",
+    "multiple",
+  ],
+  emits: ["update:modelValue", "selected"],
+  computed: {
+    remoteItems() {
+      return applicantLookup(this.resource, this.params);
+    },
+  },
   components: {
     SelectControl: campusStubs.USelect,
     InputControl: campusStubs.UInput,
@@ -30,7 +46,7 @@ const FormField = defineComponent({
     },
   },
   template:
-    '<label class="field" :data-label="label">{{label}}<select v-if="type===\'multi-select\'" :value="modelValue" multiple :disabled="disabled" @change="selectMultiple"><option v-for="item in items" :key="item.value" :value="item.value">{{item.label}}</option></select><SelectControl v-else-if="type===\'select\'||type===\'searchable-select\'" :model-value="modelValue" :items="items" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
+    '<label class="field" :data-label="label">{{label}}<select v-if="type===\'multi-select\'" :value="modelValue" multiple :disabled="disabled" @change="selectMultiple"><option v-for="item in items" :key="item.value" :value="item.value">{{item.label}}</option></select><SelectControl v-else-if="type===\'select\'||type===\'searchable-select\'" :model-value="modelValue" :items="items??remoteItems" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
 });
 const Evidence = defineComponent({
   props: ["label", "documentTypeCode", "existingDocumentId", "existingState", "disabled"],
@@ -311,13 +327,29 @@ beforeEach(() => {
     if (path.endsWith("/identity-name-correction/request"))
       return identityCorrection({ id: "request", status: "REQUESTED" });
     if (options?.method || path.endsWith("/workspace")) return structuredClone(workspace);
-    if (path.includes("/start-options")) return structuredClone(startOptions);
+    if (path.includes("/lookups/myProgrammes?"))
+      return { items: structuredClone(startOptions.routes[0]?.programmes ?? []) };
+    if (path.includes("/lookups/myRoute?")) return startOptions.applicationTypes[0] ?? null;
+    if (path.includes("/lookups/grades?"))
+      return {
+        items: (path.includes("level=O_LEVEL")
+          ? referenceData.oLevelGrades
+          : referenceData.aLevelGrades
+        ).map(({ grade }: { grade: string }) => ({ id: grade, name: grade })),
+      };
+    if (path.includes("/lookups/examBodies?")) return { items: referenceData.examBodies };
+    if (path.includes("/lookups/countries?"))
+      return {
+        items: [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }],
+      };
+    if (path.includes("/registers/myOffers?")) return { items: [] };
     if (path === "/api/admissions/qualification-reference-data")
       return structuredClone(referenceData);
     if (path === "/api/core/reference/countries")
       return [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }];
     if (path.endsWith("/payment-options")) return paymentOptions;
-    if (path.startsWith("/api/documents/uploads?")) return paymentProofs;
+    if (path.startsWith("/api/documents/uploads?"))
+      return { items: paymentProofs, totalElements: paymentProofs.length };
     if (path.startsWith("/api/documents/uploads/"))
       return {
         documentId: "evidence",
@@ -785,6 +817,7 @@ describe("applicant profile and programme preference contracts", () => {
         .find((button) => button.text() === "Save")!
         .attributes("disabled"),
     ).toBeDefined();
+    field("Programme choices").vm.$emit("selected", startOptions.routes[0].programmes);
     await emitField("Programme choices", ["science", "arts"]);
     expect(wrapper.text()).toContain("Select between 1 and 2 option(s)");
     await emitField("Specialization or entry preferences", ["physics-option", "maths-option"]);
@@ -831,7 +864,10 @@ describe("applicant profile and programme preference contracts", () => {
     startOptions.routes = [];
     await render();
     await section("Programme choices");
-    expect(field("Programme choices").props("items")).toEqual([]);
+    expect(field("Programme choices").props("items") ?? []).toEqual([]);
+    expect(context.request.mock.calls.some(([path]) => path.includes("/start-options"))).toBe(
+      false,
+    );
     expect(
       wrapper
         .findAll("button")

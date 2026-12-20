@@ -197,3 +197,22 @@ it("keeps selected labels out of unrelated search results and ignores stale fail
   expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([""]);
   wrapper.unmount();
 });
+it("routes scoped register endpoints and labels domain-specific records", async () => {
+  const request = vi
+    .fn()
+    .mockResolvedValue({ items: [{ id: "a", room: "Block B" }], totalElements: 1 });
+  vi.stubGlobal("useEmhareApi", () => ({ request }));
+  const wrapper = mount(EmhareRemoteSelect, {
+    props: {
+      resource: "/api/accommodation/lookups/rooms",
+      modelValue: "a",
+      formatLabel: (item: { room: string }) => item.room,
+    },
+    global: { stubs: { USelectMenu: menu } },
+  });
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith("/api/accommodation/lookups/rooms?page=0&size=1&ids=a");
+  expect(wrapper.text()).toContain("Block B");
+  await requestRegisterPage({ request }, "roles");
+  expect(request).toHaveBeenLastCalledWith("/api/core/registers/roles?page=0&size=25");
+});

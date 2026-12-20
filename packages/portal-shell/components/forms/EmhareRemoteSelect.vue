@@ -27,6 +27,7 @@ const props = withDefaults(
     items?: Choice[];
     lookup?: boolean;
     placeholder?: string;
+    formatLabel?: (item: any) => string;
   }>(),
   { lookup: true },
 );
@@ -50,12 +51,14 @@ const options = computed(() => {
   for (const item of props.items ?? []) entries.set(item.value, item);
   for (const row of rows.value)
     entries.set(row.id, {
-      label: (row.versionCode
-        ? [row.versionCode, row.status]
-        : [row.code ?? row.moduleCode, row.name ?? row.moduleName]
-      )
-        .filter(Boolean)
-        .join(" · "),
+      label:
+        props.formatLabel?.(row) ??
+        (row.versionCode
+          ? [row.versionCode, row.status]
+          : [row.code ?? row.moduleCode, row.name ?? row.moduleName]
+        )
+          .filter(Boolean)
+          .join(" · "),
       value: row.id,
     });
   return [...entries.values()];

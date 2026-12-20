@@ -257,25 +257,32 @@ public class UploadedDocumentService {
         mayReadReferences());
   }
 
-  @Transactional(readOnly = true)
-  public List<UploadedDocumentSummary> documents(String ownerTypeValue, UUID ownerId) {
-    EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
-    UUID actorUserId = requireActorUserId(user);
-    if (ownerTypeValue == null || ownerId == null) {
+  public EvidenceScope ownerScope(String ownerTypeValue, UUID ownerId) {
+    var user = currentUserResolver.requireCurrentUser();
+    UUID actor = requireActorUserId(user);
+    if (ownerTypeValue == null || ownerId == null)
       throw new IllegalArgumentException("Owner type and owner ID must be supplied together.");
-    }
-    UploadedDocument.OwnerType ownerType = parseOwnerType(ownerTypeValue);
-    List<UploadedDocument> documents =
-        (mayManageEvidence(ownerType, user)
-                || (ownerType == UploadedDocument.OwnerType.APPLICATION
-                    && hasEvidencePermission("DOCUMENTS_RESEARCH_APPLICATION_EVIDENCE_VERIFY")))
-            ? repository.findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                ownerType, ownerId)
-            : repository
-                .findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-                    ownerType, ownerId, actorUserId);
-    return documents.stream()
-        .filter(document -> readable(document, user))
+    var type = parseOwnerType(ownerTypeValue);
+    boolean manage = mayManageEvidence(type, user);
+    return new EvidenceScope(actor, manage, manage, mayReadReferences());
+  }
+
+  /** Explicit evidence references only. Research checks still run for each attachment. */
+  @Transactional(readOnly = true)
+  public List<UploadedDocumentSummary> documents(
+      String ownerTypeValue, UUID ownerId, List<UUID> ids) {
+    if (ids.isEmpty() || ids.size() > 100)
+      throw new IllegalArgumentException("Select between one and 100 documents.");
+    var user = currentUserResolver.requireCurrentUser();
+    var actor = requireActorUserId(user);
+    var type = parseOwnerType(ownerTypeValue);
+    return repository.findAllById(ids).stream()
+        .filter(row -> row.getOwnerType() == type && row.getOwnerId().equals(ownerId))
+        .filter(
+            row ->
+                type != UploadedDocument.OwnerType.REFEREE_INVITATION
+                    || actor.equals(row.getUploadedByUserId()))
+        .filter(row -> readable(row, user))
         .map(this::summary)
         .toList();
   }

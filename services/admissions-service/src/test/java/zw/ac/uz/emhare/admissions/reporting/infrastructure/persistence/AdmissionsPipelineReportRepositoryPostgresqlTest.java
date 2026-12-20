@@ -88,6 +88,43 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
             AdmissionsPipelineReportQuery.of(
                 intakeId, computerScienceProgrammeId, applicationTypeId, "local", "female"));
 
+    var dashboard =
+        repository.dashboard(AdmissionsPipelineReportQuery.empty(), java.time.Instant.EPOCH);
+    assertEquals(2, dashboard.totalApplications());
+    assertEquals(2, dashboard.totalApplicants());
+    assertEquals(2, dashboard.programmeStatistics().getFirst().choices());
+    assertEquals(2, dashboard.intakeStatistics().getFirst().applications());
+    assertEquals(2, dashboard.rankedChoiceCounts().size());
+    assertEquals(0, dashboard.filterOptions().programmes().size());
+    assertEquals(
+        1,
+        repository
+            .dashboard(
+                AdmissionsPipelineReportQuery.of(
+                    intakeId, computerScienceProgrammeId, applicationTypeId, "local", "female"),
+                java.time.Instant.EPOCH)
+            .totalApplications());
+    for (String resource :
+        List.of("intakes", "applicationTypes", "categories", "genders", "programmes"))
+      assertEquals(1, repository.options(resource, java.util.Map.of("size", "1")).items().size());
+    var result =
+        repository.options(
+            "programmes",
+            java.util.Map.of("size", "1", "page", "1", "intakeId", intakeId.toString()));
+    assertEquals(2, result.totalElements());
+    assertEquals("HCS", result.items().getFirst().code());
+    assertEquals(
+        1,
+        repository
+            .options(
+                "programmes",
+                java.util.Map.of(
+                    "search", "computer", "ids", computerScienceProgrammeId.toString()))
+            .totalElements());
+    assertEquals(
+        0, repository.options("programmes", java.util.Map.of("search", "%")).totalElements());
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> repository.options("invalid", java.util.Map.of()));
     assertEquals(3, allRows.size());
     assertEquals(1, localComputerScience.size());
     assertEquals(localApplicationId, localComputerScience.getFirst().applicationId());
@@ -118,11 +155,11 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
         applicationId, computerScienceProgrammeId, 2, "HCS", "Bachelor of Computer Science");
     jdbcTemplate.update(
         """
-                UPDATE applications
-                   SET status = 'UNDER_REVIEW', submitted_at = TIMESTAMPTZ '2026-08-13 10:15:00Z',
-                       payment_confirmed_at = TIMESTAMPTZ '2026-08-13 09:00:00Z', calculated_total_points = 14
-                 WHERE id = ?
-                """,
+UPDATE applications
+   SET status = 'UNDER_REVIEW', submitted_at = TIMESTAMPTZ '2026-08-13 10:15:00Z',
+       payment_confirmed_at = TIMESTAMPTZ '2026-08-13 09:00:00Z', calculated_total_points = 14
+ WHERE id = ?
+""",
         applicationId);
 
     List<AdmissionsDetailedExportRow> rows =
@@ -157,7 +194,8 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
             "SELECT id FROM application_types WHERE code = 'UNDERGRAD'", UUID.class);
     UUID applicantId = insertApplicant("LOCAL", "FEMALE", "Report");
     jdbcTemplate.update(
-        "UPDATE applicants SET disability_status_code = 'VISUAL_IMPAIRMENT', sponsor_type_code = 'PRIVATE', staff_dependant = true WHERE id = ?",
+        "UPDATE applicants SET disability_status_code = 'VISUAL_IMPAIRMENT', sponsor_type_code ="
+            + " 'PRIVATE', staff_dependant = true WHERE id = ?",
         applicantId);
     UUID applicationId =
         insertApplication(applicantId, applicationTypeId, intakeId, "APP-OPERATIONAL");
@@ -204,35 +242,35 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     insertChoice(applicationId, programmeId, 1, "HCS", "Bachelor of Computer Science");
     jdbcTemplate.update(
         """
-                UPDATE applications
-                   SET intake_id = ?, intake_code = 'AUG-2026', intake_name = 'August 2026', status = 'ACCEPTED'
-                 WHERE id = ?
-                """,
+UPDATE applications
+   SET intake_id = ?, intake_code = 'AUG-2026', intake_name = 'August 2026', status = 'ACCEPTED'
+ WHERE id = ?
+""",
         newIntakeId,
         applicationId);
     UUID actor = UUID.randomUUID();
     Integer firstRevision =
         jdbcTemplate.queryForObject(
             """
-                INSERT INTO revinfo (revtstmp, actor_user_id, reason)
-                VALUES (1786694400000, ?, 'Initial intake') RETURNING rev
-                """,
+            INSERT INTO revinfo (revtstmp, actor_user_id, reason)
+            VALUES (1786694400000, ?, 'Initial intake') RETURNING rev
+            """,
             Integer.class,
             actor);
     Integer secondRevision =
         jdbcTemplate.queryForObject(
             """
-                INSERT INTO revinfo (revtstmp, actor_user_id, reason)
-                VALUES (1786780800000, ?, 'Approved intake movement') RETURNING rev
-                """,
+            INSERT INTO revinfo (revtstmp, actor_user_id, reason)
+            VALUES (1786780800000, ?, 'Approved intake movement') RETURNING rev
+            """,
             Integer.class,
             actor);
     jdbcTemplate.update(
         """
-                INSERT INTO applications_aud (id, rev, revtype, intake_id, intake_code, intake_name)
-                VALUES (?, ?, 0, ?, 'JAN-2026', 'January 2026'),
-                       (?, ?, 1, ?, 'AUG-2026', 'August 2026')
-                """,
+        INSERT INTO applications_aud (id, rev, revtype, intake_id, intake_code, intake_name)
+        VALUES (?, ?, 0, ?, 'JAN-2026', 'January 2026'),
+               (?, ?, 1, ?, 'AUG-2026', 'August 2026')
+        """,
         applicationId,
         firstRevision,
         previousIntakeId,
@@ -258,11 +296,11 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     UUID applicantId = UUID.randomUUID();
     jdbcTemplate.update(
         """
-                INSERT INTO applicants (
-                    id, user_id, applicant_number, applicant_category_code, first_name, last_name,
-                    gender_code, primary_email, created_at, updated_at, version
-                ) VALUES (?, ?, ?, ?, ?, 'Applicant', ?, ?, now(), now(), 0)
-                """,
+        INSERT INTO applicants (
+            id, user_id, applicant_number, applicant_category_code, first_name, last_name,
+            gender_code, primary_email, created_at, updated_at, version
+        ) VALUES (?, ?, ?, ?, ?, 'Applicant', ?, ?, now(), now(), 0)
+        """,
         applicantId,
         UUID.randomUUID(),
         "A" + applicantId.toString().substring(0, 6),
@@ -278,17 +316,17 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
     UUID applicationId = UUID.randomUUID();
     jdbcTemplate.update(
         """
-                INSERT INTO applications (
-                    id, applicant_id, application_type_id, application_number, payment_required,
-                    application_fee_policy_status, status, created_at, updated_at, version,
-                    intake_id, intake_code, intake_name,
-                    intake_starts_on, intake_ends_on, maximum_programme_choices,
-                    official_first_name, official_last_name
-                ) VALUES (?, ?, ?, ?, true, 'LEGACY_UNSNAPSHOTTED', 'DRAFT', now(), now(), 0,
-                          ?, 'AUG-2026', 'August 2026',
-                          DATE '2026-08-01', DATE '2026-08-31', 3,
-                          'Test', 'Applicant')
-                """,
+        INSERT INTO applications (
+            id, applicant_id, application_type_id, application_number, payment_required,
+            application_fee_policy_status, status, created_at, updated_at, version,
+            intake_id, intake_code, intake_name,
+            intake_starts_on, intake_ends_on, maximum_programme_choices,
+            official_first_name, official_last_name
+        ) VALUES (?, ?, ?, ?, true, 'LEGACY_UNSNAPSHOTTED', 'DRAFT', now(), now(), 0,
+                  ?, 'AUG-2026', 'August 2026',
+                  DATE '2026-08-01', DATE '2026-08-31', 3,
+                  'Test', 'Applicant')
+        """,
         applicationId,
         applicantId,
         applicationTypeId,
@@ -301,12 +339,12 @@ class AdmissionsPipelineReportRepositoryPostgresqlTest {
       UUID applicationId, UUID programmeId, int rank, String code, String name) {
     jdbcTemplate.update(
         """
-                INSERT INTO application_programme_choices (
-                    id, application_id, programme_id, choice_rank, choice_status,
-                    created_at, updated_at, version, programme_code, programme_name,
-                    owning_academic_unit_name, catalogue_snapshot_status
-                ) VALUES (?, ?, ?, ?, 'PENDING', now(), now(), 0, ?, ?, 'Faculty of Business', 'LEGACY_UNRESOLVED')
-                """,
+INSERT INTO application_programme_choices (
+    id, application_id, programme_id, choice_rank, choice_status,
+    created_at, updated_at, version, programme_code, programme_name,
+    owning_academic_unit_name, catalogue_snapshot_status
+) VALUES (?, ?, ?, ?, 'PENDING', now(), now(), 0, ?, ?, 'Faculty of Business', 'LEGACY_UNRESOLVED')
+""",
         UUID.randomUUID(),
         applicationId,
         programmeId,

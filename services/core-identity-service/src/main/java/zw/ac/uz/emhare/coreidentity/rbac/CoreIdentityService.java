@@ -378,6 +378,15 @@ public class CoreIdentityService {
   }
 
   @Transactional(readOnly = true)
+  public RoleSummary roleSummary(UUID id) {
+    return roleRepository
+        .findById(id)
+        .filter(item -> !item.isDeleted())
+        .map(RoleSummary::from)
+        .orElse(null);
+  }
+
+  @Transactional(readOnly = true)
   public List<RoleSummary> listRoles() {
     return roleRepository.findAll().stream()
         .filter(role -> !role.isDeleted())
@@ -418,6 +427,15 @@ public class CoreIdentityService {
                             command.category(),
                             command.description())));
     return PermissionSummary.from(permission);
+  }
+
+  @Transactional(readOnly = true)
+  public PermissionSummary permissionSummary(UUID id) {
+    return permissionRepository
+        .findById(id)
+        .filter(item -> !item.isDeleted())
+        .map(PermissionSummary::from)
+        .orElse(null);
   }
 
   @Transactional(readOnly = true)

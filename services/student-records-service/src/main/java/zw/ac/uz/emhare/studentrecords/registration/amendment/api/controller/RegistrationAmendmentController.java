@@ -32,13 +32,15 @@ public class RegistrationAmendmentController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST') or hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_APPROVE')")
+      "hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_APPROVE')")
   @DeclaresPermissions({"STUDENT_RECORDS_AMENDMENT_REQUEST", "STUDENT_RECORDS_AMENDMENT_APPROVE"})
   @GetMapping
   public Page<RegistrationAmendmentSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
-      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    return service.list(page, size);
+      @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam java.util.Map<String, String> params) {
+    return service.list(page, size, params);
   }
 
   @RequiresPermission(

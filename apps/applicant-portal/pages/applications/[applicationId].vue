@@ -13,7 +13,8 @@ import type {
   ApplicantReferee,
   ApplicationWorkspaceSection,
   ApplicationDocumentRequirementState,
-  ApplicationStartOptions,
+  ApplicationTypeOption,
+  ProgrammeOption,
   AdmissionOfferSummary,
   QualificationReferenceData,
   IdentityName,
@@ -27,11 +28,9 @@ import type {
   ApplicationHostedCheckout,
   ApplicationPaymentOptions,
 } from "@emhare/portal-shell/types/finance";
-import {
-  entryOptionSelectionsByProgramme,
-  routeForApplication,
-} from "@emhare/portal-shell/utils/admissions-route";
+import { entryOptionSelectionsByProgramme } from "@emhare/portal-shell/utils/admissions-route";
 
+import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 definePageMeta({ public: true });
 
 type CountryOption = { id: string; iso2Code: string; name: string; nationalityName: string };
@@ -69,7 +68,7 @@ const workspace = ref<ApplicantApplicationWorkspace | null>(null);
 const identityNameMismatch = ref<IdentityNameCorrectionSummary | null>(null);
 const identityNameCorrectionWorking = ref(false);
 const applicationOffer = ref<AdmissionOfferSummary | null>(null);
-const startOptions = ref<ApplicationStartOptions | null>(null);
+const configuredRoute = ref<ApplicationTypeOption | null>(null);
 const qualificationReferences = ref<QualificationReferenceData | null>(null);
 const countries = ref<CountryOption[]>([]);
 const loading = ref(true);
@@ -91,6 +90,28 @@ const loadingReviewDocumentId = ref<string | null>(null);
 const reviewDocumentError = ref("");
 const paymentOptions = ref<ApplicationPaymentOptions | null>(null);
 const paymentProofDocuments = ref<UploadedDocumentSummary[]>([]);
+const paymentProofTotal = ref(0);
+const paymentProofPage = ref(1);
+let proofGeneration = 0;
+async function loadPaymentProofs(page: number) {
+  const generation = ++proofGeneration;
+  const id = workspace.value?.application.payment?.financePaymentReferenceId;
+  if (!id) return;
+  const result = await api.request<{ items: UploadedDocumentSummary[]; totalElements: number }>(
+    `/api/documents/uploads?ownerType=FINANCE_RECORD&ownerId=${encodeURIComponent(id)}&documentTypeCode=PROOF_OF_PAYMENT&page=${page - 1}&size=25`,
+  );
+  if (generation !== proofGeneration) return;
+  paymentProofDocuments.value = result.items;
+  paymentProofTotal.value = result.totalElements;
+  paymentProofPage.value = page;
+}
+async function changeProofPage(page: number) {
+  try {
+    await loadPaymentProofs(page);
+  } catch (error) {
+    await showError("Payment evidence could not be loaded", api.errorMessage(error));
+  }
+}
 const paymentDetailsLoading = ref(false);
 const paymentReconciliationLoading = ref(false);
 const paymentProofForm = reactive<{ file: File | File[] | null }>({ file: null });
@@ -337,13 +358,6 @@ const applicationJourneySections = computed(() => [
 const activeJourneyStepIndex = computed(
   () => preDraftJourneySteps.value.length + activeSectionIndex.value,
 );
-const selectedRoute = computed(() =>
-  routeForApplication(
-    startOptions.value?.routes ?? [],
-    workspace.value?.application.applicationTypeId,
-    workspace.value?.application.intakeId,
-  ),
-);
 const selectedResultSitting = computed(
   () =>
     workspace.value?.qualifications.find((sitting) => sitting.id === selectedSittingId.value) ??
@@ -354,9 +368,6 @@ const resultQualificationLevel = computed(
 );
 const activeSubjectCatalogueLevel = computed(() =>
   inlineEditor.value === "result" ? resultQualificationLevel.value : qualificationForm.level,
-);
-const resultGradeItems = computed(() =>
-  gradeItemsForQualificationLevel(resultQualificationLevel.value),
 );
 const resultBatchReady = computed(
   () =>
@@ -380,7 +391,7 @@ const qualificationAggregateReady = computed(
         Boolean(qualificationForm.countryId) &&
         (qualificationForm.durationMonths ?? 0) > 0),
 );
-const eligibleProgrammes = computed(() => selectedRoute.value?.programmes ?? []);
+const eligibleProgrammes = ref<ProgrammeOption[]>([]);
 const programmeItems = computed(() =>
   eligibleProgrammes.value.map((programme) => ({
     label: `${programme.code} · ${programme.name}`,
@@ -388,33 +399,6 @@ const programmeItems = computed(() =>
     description: `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`,
   })),
 );
-const countryItems = computed(() =>
-  countries.value.map((country) => ({
-    label: country.name,
-    value: country.id,
-  })),
-);
-const examBodyItems = computed(
-  () =>
-    qualificationReferences.value?.examBodies.map((item) => ({
-      label: `${item.code} · ${item.name}`,
-      value: item.id,
-    })) ?? [],
-);
-const subjectItems = computed(() => {
-  const source =
-    activeSubjectCatalogueLevel.value === "A_LEVEL"
-      ? qualificationReferences.value?.aLevelSubjects
-      : activeSubjectCatalogueLevel.value === "O_LEVEL"
-        ? qualificationReferences.value?.oLevelSubjects
-        : qualificationReferences.value?.otherSubjects;
-  return (
-    source?.map((item) => ({
-      label: item.name,
-      value: item.id,
-    })) ?? []
-  );
-});
 const uploadableRequirements = computed(
   () =>
     supportingDocumentRequirements.value
@@ -511,16 +495,25 @@ async function loadWorkspace(loadReferences = false) {
       `/api/admissions/applications/${applicationId.value}/workspace`,
     );
     if (loadReferences) {
-      const [options, references, countryRows] = await Promise.all([
-        api.request<ApplicationStartOptions>(
-          `/api/admissions/applications/start-options?applicantCategoryCode=${encodeURIComponent(loaded.profile.applicantCategoryCode)}`,
+      [countries.value, eligibleProgrammes.value, configuredRoute.value] = await Promise.all([
+        registerRecordsById<CountryOption>(api, "countries", [
+          loaded.profile.countryId,
+          loaded.profile.nationalityCountryId,
+          ...loaded.qualifications.map((sitting) => sitting.countryId),
+        ]),
+        registerRecordsById<ProgrammeOption>(
+          api,
+          "/api/admissions/lookups/myProgrammes",
+          loaded.application.programmeChoices.map((choice) => choice.programmeId),
+          true,
+          { applicationId: applicationId.value },
         ),
-        api.request<QualificationReferenceData>("/api/admissions/qualification-reference-data"),
-        api.request<CountryOption[]>("/api/core/reference/countries"),
+        loaded.sections?.length
+          ? null
+          : api.request<ApplicationTypeOption>(
+              `/api/admissions/lookups/myRoute?applicationId=${encodeURIComponent(applicationId.value)}`,
+            ),
       ]);
-      startOptions.value = options;
-      qualificationReferences.value = references;
-      countries.value = countryRows;
     }
     let currentWorkspace = loaded;
     if (!pendingPaymentReconciliationChecked && loaded.application.payment?.status === "PENDING") {
@@ -547,7 +540,9 @@ async function loadWorkspace(loadReferences = false) {
 
 async function loadApplicationOffer() {
   try {
-    const offers = await api.request<AdmissionOfferSummary[]>("/api/admissions/offers/mine");
+    const { items: offers } = await api.request<{ items: AdmissionOfferSummary[] }>(
+      `/api/admissions/registers/myOffers?page=0&size=1&applicationId=${encodeURIComponent(applicationId.value)}`,
+    );
     applicationOffer.value =
       offers.find((offer) => offer.applicationId === applicationId.value) ?? null;
   } catch (error) {
@@ -559,23 +554,20 @@ async function loadPaymentDetails() {
   const payment = workspace.value?.application.payment;
   if (!workspace.value?.application.paymentRequired || !payment) {
     paymentOptions.value = null;
+    proofGeneration++;
+    paymentProofTotal.value = 0;
     paymentProofDocuments.value = [];
     return;
   }
   paymentDetailsLoading.value = true;
   try {
-    const [options, documents] = await Promise.all([
+    const [options] = await Promise.all([
       api.request<ApplicationPaymentOptions>(
         `/api/finance/application-payment-references/by-application/${applicationId.value}/payment-options`,
       ),
-      api.request<UploadedDocumentSummary[]>(
-        `/api/documents/uploads?ownerType=FINANCE_RECORD&ownerId=${encodeURIComponent(payment.financePaymentReferenceId)}`,
-      ),
+      loadPaymentProofs(1),
     ]);
     paymentOptions.value = options;
-    paymentProofDocuments.value = documents.filter(
-      (document) => document.documentTypeCode === "PROOF_OF_PAYMENT",
-    );
   } catch (error) {
     await showError("Payment options could not be loaded", api.errorMessage(error));
   } finally {
@@ -591,9 +583,16 @@ async function uploadPaymentProof() {
   if (!payment || !file) return;
   working.value = true;
   try {
-    const rejectedProof = paymentProofDocuments.value.find(
-      (document) => document.verificationStatus === "REJECTED",
-    );
+    const rejectedProof =
+      paymentProofTotal.value > 25
+        ? (
+            await api.request<{ items: UploadedDocumentSummary[] }>(
+              `/api/documents/uploads?ownerType=FINANCE_RECORD&ownerId=${encodeURIComponent(payment.financePaymentReferenceId)}&documentTypeCode=PROOF_OF_PAYMENT&status=REJECTED&page=0&size=1`,
+            )
+          ).items[0]
+        : paymentProofDocuments.value.find(
+            (document) => document.verificationStatus === "REJECTED",
+          );
     const formData = new FormData();
     formData.append("ownerType", "FINANCE_RECORD");
     formData.append("ownerId", payment.financePaymentReferenceId);
@@ -862,9 +861,7 @@ function normaliseWorkspaceSections(
       )
       .sort((left, right) => left.sortOrder - right.sortOrder);
   }
-  const configuredSections = startOptions.value?.applicationTypes.find(
-    (applicationType) => applicationType.id === value.application.applicationTypeId,
-  )?.sections;
+  const configuredSections = configuredRoute.value?.sections;
   const sourceSections = configuredSections?.length
     ? configuredSections
     : fallbackApplicationSections(value);
@@ -1461,6 +1458,7 @@ function openResult(sitting: ApplicantQualificationSitting, record?: ApplicantQu
   resultForms.value = [createResultDraft(record)];
   if (
     resultForms.value[0]!.grade &&
+    qualificationReferences.value &&
     !gradeItemsForQualificationLevel(sitting.level).includes(resultForms.value[0]!.grade)
   ) {
     resultForms.value[0]!.grade = "";
@@ -1490,17 +1488,12 @@ function removeResultDraft(index: number) {
   resultForms.value.splice(index, 1);
 }
 
-function subjectItemsForResultDraft(index: number) {
-  const currentSubjectId = resultForms.value[index]?.subjectId;
-  const otherDraftSubjectIds = new Set(
-    resultForms.value
-      .filter((_, resultIndex) => resultIndex !== index)
-      .map((result) => result.subjectId)
-      .filter(Boolean),
-  );
-  return subjectItems.value.filter(
-    (item) => item.value === currentSubjectId || !otherDraftSubjectIds.has(item.value),
-  );
+function otherSubjectIds(index: number) {
+  return resultForms.value
+    .filter((_, i) => i !== index)
+    .map((row) => row.subjectId)
+    .filter(Boolean)
+    .join(",");
 }
 
 function qualificationEvidenceTypeCode() {
@@ -1541,9 +1534,16 @@ async function applyDocumentPrefill(documentId: string, qualificationLevel?: str
         typeof fields.examBodyCode === "string" ? fields.examBodyCode.trim().toUpperCase() : "";
       if (examBodyCode && !qualificationForm.examBodyId) {
         qualificationForm.examBodyId =
-          qualificationReferences.value?.examBodies.find(
-            (examBody) => examBody.code.toUpperCase() === examBodyCode,
-          )?.id ?? "";
+          (
+            qualificationReferences.value?.examBodies ??
+            (
+              await requestRegisterPage<{ id: string; code: string }>(
+                api,
+                "/api/admissions/lookups/examBodies",
+                { code: examBodyCode, size: 1 },
+              )
+            ).items
+          ).find((examBody) => examBody.code.toUpperCase() === examBodyCode)?.id ?? "";
       }
       if (typeof fields.schoolOrInstitution === "string" && !qualificationForm.institutionName) {
         qualificationForm.institutionName = fields.schoolOrInstitution.trim();
@@ -1565,15 +1565,34 @@ async function applyDocumentPrefill(documentId: string, qualificationLevel?: str
       }
       if (!qualificationForm.countryId && fields.countryCode === "ZWE") {
         qualificationForm.countryId =
-          countries.value.find((country) => country.name.toUpperCase() === "ZIMBABWE")?.id ?? "";
+          countries.value.find((country) => country.name.toUpperCase() === "ZIMBABWE")?.id ??
+          (
+            await requestRegisterPage<CountryOption>(
+              api,
+              "countries",
+              { iso3Code: "ZWE", size: 1 },
+              true,
+            )
+          ).items[0]?.id ??
+          "";
       }
       if (prefill.qualificationResults.length) {
-        resultForms.value = prefill.qualificationResults.slice(0, 20).map((proposal) => ({
+        const proposals = prefill.qualificationResults.slice(0, 20);
+        const validGrades = qualificationReferences.value
+          ? gradeItemsForQualificationLevel(qualificationLevel)
+          : (
+              await registerRecordsById<{ id: string }>(
+                api,
+                "/api/admissions/lookups/grades",
+                proposals.map((row) => row.grade),
+                true,
+                { level: qualificationLevel },
+              )
+            ).map((row) => row.id);
+        resultForms.value = proposals.map((proposal) => ({
           clientId: nextResultDraftId++,
           subjectId: proposal.confirmationRequired ? "" : (proposal.subjectId ?? ""),
-          grade: gradeItemsForQualificationLevel(qualificationLevel).includes(proposal.grade)
-            ? proposal.grade
-            : "",
+          grade: validGrades.includes(proposal.grade) ? proposal.grade : "",
           principalSubject: qualificationLevel === "A_LEVEL",
           expectedVersion: 0,
         }));
@@ -2468,7 +2487,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.countryId"
                     type="searchable-select"
                     label="Country of residence"
-                    :items="countryItems"
+                    resource="countries"
                     required
                     :disabled="!isDraft"
                     :error="fieldErrors['Country of residence']"
@@ -2477,7 +2496,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.nationalityCountryId"
                     type="searchable-select"
                     label="Nationality"
-                    :items="countryItems"
+                    resource="countries"
                     required
                     :disabled="!isDraft"
                     :error="fieldErrors['Nationality']"
@@ -3186,7 +3205,7 @@ function formatStatus(value: string) {
                       v-model="qualificationForm.examBodyId"
                       type="searchable-select"
                       label="Exam body"
-                      :items="examBodyItems"
+                      resource="/api/admissions/lookups/examBodies"
                       required
                       :error="fieldErrors['Exam body']"
                     />
@@ -3239,7 +3258,7 @@ function formatStatus(value: string) {
                       :required="!schoolQualification"
                       type="searchable-select"
                       label="Country"
-                      :items="countryItems"
+                      resource="countries"
                       :error="fieldErrors['Country']"
                     />
                   </div>
@@ -3276,7 +3295,11 @@ function formatStatus(value: string) {
                           v-model="result.subjectId"
                           type="searchable-select"
                           label="Subject"
-                          :items="subjectItemsForResultDraft(resultIndex)"
+                          resource="/api/admissions/lookups/subjects"
+                          :params="{
+                            level: activeSubjectCatalogueLevel,
+                            excludeIds: otherSubjectIds(resultIndex),
+                          }"
                           required
                           :error="fieldErrors['Subject']"
                         />
@@ -3284,7 +3307,8 @@ function formatStatus(value: string) {
                           v-model="result.grade"
                           type="select"
                           label="Grade"
-                          :items="resultGradeItems"
+                          resource="/api/admissions/lookups/grades"
+                          :params="{ level: activeSubjectCatalogueLevel }"
                           required
                           :error="fieldErrors['Grade']"
                         />
@@ -3394,7 +3418,9 @@ function formatStatus(value: string) {
                 v-model="programmeIds"
                 type="multi-select"
                 label="Programme choices"
-                :items="programmeItems"
+                resource="/api/admissions/lookups/myProgrammes"
+                :params="{ applicationId }"
+                @selected="eligibleProgrammes = $event"
                 required
                 :disabled="!isDraft"
                 placeholder="Search programmes"
@@ -3762,6 +3788,13 @@ function formatStatus(value: string) {
                     </p>
                   </header>
                   <div class="divide-y divide-muted">
+                    <UPagination
+                      v-if="paymentProofTotal > 25"
+                      :total="paymentProofTotal"
+                      :items-per-page="25"
+                      :page="paymentProofPage"
+                      @update:page="changeProofPage"
+                    />
                     <div
                       v-for="document in paymentProofDocuments"
                       :key="document.id"
@@ -4507,6 +4540,13 @@ function formatStatus(value: string) {
                     Proof of payment
                   </p>
                   <div class="mt-3 space-y-2">
+                    <UPagination
+                      v-if="paymentProofTotal > 25"
+                      :total="paymentProofTotal"
+                      :items-per-page="25"
+                      :page="paymentProofPage"
+                      @update:page="changeProofPage"
+                    />
                     <div
                       v-for="document in paymentProofDocuments"
                       :key="document.id"

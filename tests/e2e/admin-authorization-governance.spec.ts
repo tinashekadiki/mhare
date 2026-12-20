@@ -135,9 +135,9 @@ async function waitForProjection(api: APIRequestContext, aggregateId: string) {
   await expect
     .poll(
       async () => {
-        const response = await api.get("/api/core/authorization/keycloak-sync");
+        const response = await api.get(`/api/core/registers/keycloakSync?search=${aggregateId}`);
         expect(response.ok(), await response.text()).toBeTruthy();
-        const events = (await response.json()) as Array<{
+        const events = (await response.json()).items as Array<{
           aggregateId: string;
           status: string;
         }>;
@@ -212,6 +212,8 @@ test("a Sysadmin can approve and reject their own role submissions in the approv
       const pending = await submission.json();
       await maker.page.reload();
       await maker.page.getByRole("tab", { name: /Approvals/ }).click();
+      await maker.page.getByLabel("Search register").fill(pending.targetId);
+      await maker.page.getByRole("button", { name: "Apply", exact: true }).click();
       const row = maker.page.locator("article").filter({ hasText: roleCode });
       const verb = approved ? "Approve" : "Reject";
       await row.getByRole("button", { name: verb, exact: true }).click();
@@ -353,9 +355,11 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   });
   expect(assignmentResponse.status(), await assignmentResponse.text()).toBe(201);
   const assignment = await assignmentResponse.json();
-  const pendingApprovalsResponse = await checker.api.get("/api/core/authorization/approvals");
+  const pendingApprovalsResponse = await checker.api.get(
+    `/api/core/registers/authorisationApprovals?search=${assignment.id}`,
+  );
   expect(pendingApprovalsResponse.ok(), await pendingApprovalsResponse.text()).toBeTruthy();
-  const assignmentApproval = (await pendingApprovalsResponse.json()).find(
+  const assignmentApproval = (await pendingApprovalsResponse.json()).items.find(
     (approval: { targetType: string; targetId: string }) =>
       approval.targetType === "ASSIGNMENT" && approval.targetId === assignment.id,
   );
@@ -423,7 +427,9 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
     `/api/academic/registration-rules/requirements?programmeVersionId=${programmeVersion.id}`,
   );
   expect(academicRules.ok(), await academicRules.text()).toBeTruthy();
-  const financePolicies = await facultyApi.get("/api/finance/registration-clearance-policies");
+  const financePolicies = await facultyApi.get(
+    "/api/finance/registers/clearancePolicies?page=0&size=25",
+  );
   expect(financePolicies.ok(), await financePolicies.text()).toBeTruthy();
   await waitForProjection(checker.api, assignment.id);
 

@@ -8,7 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import zw.ac.uz.emhare.admissions.application.AdmissionCorrectionHandoffService;
-import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionDecisionCorrectionRepository;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionCorrectionRegister;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 
@@ -41,9 +41,11 @@ public class AdmissionCorrectionHandoffController {
   @PreAuthorize("hasAuthority('PERM_STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM')")
   @DeclaresPermissions("STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM")
   @GetMapping("/registry")
-  public List<AdmissionDecisionCorrectionRepository.PendingHandoff> registryQueue(
-      @RequestParam(defaultValue = "0") @Min(0) int page) {
-    return service.pending(true, page);
+  public AdmissionCorrectionRegister.Queue registryQueue(
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return service.pending(true, page, size, parameters);
   }
 
   @PreAuthorize("hasAuthority('PERM_STUDENT_RECORDS_ADMISSION_CORRECTION_CONFIRM')")
@@ -64,9 +66,11 @@ public class AdmissionCorrectionHandoffController {
   @PreAuthorize("hasAuthority('PERM_FINANCE_ADMISSION_CORRECTION_CONFIRM')")
   @DeclaresPermissions("FINANCE_ADMISSION_CORRECTION_CONFIRM")
   @GetMapping("/finance")
-  public List<AdmissionDecisionCorrectionRepository.PendingHandoff> financeQueue(
-      @RequestParam(defaultValue = "0") @Min(0) int page) {
-    return service.pending(false, page);
+  public AdmissionCorrectionRegister.Queue financeQueue(
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return service.pending(false, page, size, parameters);
   }
 
   @PreAuthorize("hasAuthority('PERM_FINANCE_ADMISSION_CORRECTION_CONFIRM')")

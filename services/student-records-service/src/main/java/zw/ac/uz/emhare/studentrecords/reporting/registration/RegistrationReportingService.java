@@ -1,15 +1,16 @@
 package zw.ac.uz.emhare.studentrecords.reporting.registration;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest.OutputFormat;
@@ -42,6 +43,13 @@ public class RegistrationReportingService {
     this.clock = clock;
   }
 
+  private RegisterReader registerReader;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRegisterReader(RegisterReader registerReader) {
+    this.registerReader = registerReader;
+  }
+
   @Transactional(readOnly = true)
   public ReportPage report(
       RegistrationReportType type,
@@ -54,9 +62,24 @@ public class RegistrationReportingService {
   }
 
   @Transactional(readOnly = true)
-  public Page<ReportRequestSummary> requests(int page, int size) {
-    return requests
-        .findAllByDeletedAtIsNullOrderByRequestedAtDesc(PageRequest.of(page, Math.min(size, 100)))
+  public Page<ReportRequestSummary> requests(int page, int size, Map<String, String> params) {
+    return registerReader
+        .read(
+            RegistrationReportRequest.class,
+            "from RegistrationReportRequest r where r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "status",
+                List.of("r.status"),
+                "requestedAt",
+                List.of("r.requestedAt"),
+                "reportType",
+                List.of("r.reportType"),
+                "outputFormat",
+                List.of("r.outputFormat")),
+            "r.requestedAt desc",
+            params,
+            RegisterQuery.page(page, size))
         .map(this::summary);
   }
 

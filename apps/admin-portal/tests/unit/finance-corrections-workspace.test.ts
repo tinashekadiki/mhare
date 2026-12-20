@@ -1,3 +1,4 @@
+import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { type VueWrapper } from "@vue/test-utils";
@@ -81,11 +82,13 @@ beforeEach(() => {
     ],
   };
   context.request.mockImplementation(async (path: string) =>
-    path.endsWith("/collections")
-      ? collections
-      : path.endsWith("/billing")
-        ? { billingPolicies: [], billingEvents: [], invoices: [invoice] }
-        : {},
+    path.startsWith("/api/finance/registers/")
+      ? financeRegisterPage(path, {
+          ...collections,
+          invoices: [invoice],
+          invoiceLines: invoice.lines,
+        })
+      : {},
   );
   fire.mockResolvedValue({ isConfirmed: true, value: " Independent evidence " });
 });

@@ -1,3 +1,4 @@
+import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -123,11 +124,10 @@ beforeEach(() => {
   };
   invoices = [invoice];
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (path === failPath) throw new Error("Unavailable");
+    if (path === failPath || path.split("?")[0] === failPath) throw new Error("Unavailable");
     if (options?.method) return {};
-    if (path === "/api/finance/collections") return structuredClone(register);
-    if (path === "/api/finance/billing")
-      return { billingPolicies: [], billingEvents: [], invoices: structuredClone(invoices) };
+    if (path.startsWith("/api/finance/registers/"))
+      return financeRegisterPage(path, { ...register, invoices });
     if (path.startsWith("/api/finance/collections/lookups/studentFinanceAccounts?"))
       return {
         items: [{ id: "account", code: "R260001", name: "student@example.org" }],
@@ -217,15 +217,17 @@ describe("cash collection workflow", () => {
       ["REVERSED", ["REVERSED-001"]],
     ] as const) {
       await wrapper.get("select").setValue(filter);
+      await flushPromises();
       const body = wrapper.get("tbody");
       expect(body.findAll("tr")).toHaveLength(numbers.length);
       for (const number of numbers) expect(body.text()).toContain(number);
     }
     await wrapper.get("select").setValue("ALL");
+    await flushPromises();
     expect(wrapper.get("tbody").findAll("tr")).toHaveLength(6);
   });
   it("shows empty queues and recovers a failed data dependency on refresh", async () => {
-    failPath = "/api/finance/billing";
+    failPath = "/api/finance/registers/payments";
     await render();
     expect(context.showError).toHaveBeenCalledWith(
       "Collections workspace could not be loaded",

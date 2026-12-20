@@ -1,3 +1,5 @@
+import "../../../../tests/unit/support/academic-lookup";
+import { invigilationFixture } from "../../../../tests/support/invigilation-fixture";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,9 +82,10 @@ beforeEach(() => {
   failPath = undefined;
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Independent room evidence  " });
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
-    if (path === failPath) throw new Error("Unavailable");
+    if (path === failPath || failPath === "/api/exams/invigilation") throw new Error("Unavailable");
     if (options?.method) return {};
-    if (path === "/api/exams/invigilation") return { venueOperations: structuredClone(operations) };
+    if (path.includes("/api/exams/invigilation/"))
+      return invigilationFixture(path, structuredClone(operations));
     throw new Error(`Unexpected ${path}`);
   });
 });
@@ -130,19 +133,27 @@ describe("exam invigilation controls", () => {
       ["NOT_OPENED", "UNOPENED"],
     ] as const) {
       await wrapper.get("select").setValue(status);
+      await flushPromises();
       expect(wrapper.text()).toContain(code);
       expect(wrapper.findAll("h2").filter((heading) => heading.text().includes("·"))).toHaveLength(
         1,
       );
     }
     await wrapper.get("select").setValue("ALL");
-    const search = wrapper.get('input[placeholder="Search Module, venue, or run"]');
+    const search = wrapper.get('input[placeholder="Search rooms"]');
     for (const query of ["  cSc101  ", "computing", "great hall", "hall", "run-001"]) {
       await search.setValue(query);
+      await vi.waitFor(() =>
+        expect(context.request).toHaveBeenCalledWith(
+          expect.stringContaining(
+            "search=" + encodeURIComponent(query.trim()).replaceAll("%20", "+"),
+          ),
+        ),
+      );
       expect(wrapper.text()).not.toContain("No room operations match");
     }
     await search.setValue("missing");
-    expect(wrapper.text()).toContain("No room operations match");
+    await vi.waitFor(() => expect(wrapper.text()).toContain("No room operations match"));
   });
   it("recovers failed workspace loads", async () => {
     failPath = "/api/exams/invigilation";
@@ -254,7 +265,7 @@ describe("exam invigilation controls", () => {
       await setField(wrapper, "Occurred at", "2026-08-01T09:15");
       await setField(wrapper, "Incident type", "MEDICAL");
       await setField(wrapper, "Severity", "HIGH");
-      if (candidate) await setField(wrapper, "Candidate or room", "entry");
+      if (candidate) await setField(wrapper, "Candidate or room", "record");
       await clickButton(wrapper, "Record incident");
       expect(writes()[0]).toEqual([
         "/api/exams/invigilation/attendance-sessions/attendance/incidents",
@@ -323,5 +334,74 @@ describe("exam invigilation controls", () => {
       ]);
       expect(context.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "success" }));
     },
+  );
+});
+
+it.each([true, false])(
+  "retains only the latest room operation and suppresses stale errors, failure=%s",
+  async (failed) => {
+    await render();
+    const stale = Promise.withResolvers<any>();
+    context.request.mockReturnValueOnce(stale.promise);
+    await clickButton(wrapper, "Refresh");
+    await clickButton(wrapper, "Refresh");
+    if (failed) stale.reject(new Error("old"));
+    else stale.resolve({ items: [], metrics: {}, totalElements: 0 });
+    await flushPromises();
+    expect(wrapper.text()).toContain("R260001");
+    expect(context.showError).not.toHaveBeenCalled();
+  },
+);
+
+function twoRoomFixtures() {
+  operations.push({
+    ...structuredClone(operation),
+    venueAllocationId: "another",
+    moduleCode: "CSC102",
+    attendanceSession: {
+      ...structuredClone(attendance),
+      id: "second",
+      attendanceRecords: [{ ...attendance.attendanceRecords[0]!, studentNumber: "R260002" }],
+      incidents: [incident],
+    },
+  });
+}
+it.each([true, false])(
+  "keeps the latest selected room when the first attendance and incidents calls finish late, failure=%s",
+  async (failed) => {
+    twoRoomFixtures();
+    await render();
+    const stale = Promise.withResolvers<any>();
+    context.request.mockReturnValueOnce(stale.promise).mockReturnValueOnce(stale.promise);
+    await clickButton(wrapper, "View attendance and incidents");
+    await clickButton(wrapper, "View attendance and incidents");
+    if (failed) stale.reject(new Error("old"));
+    else stale.resolve({ items: [], totalElements: 0 });
+    await flushPromises();
+    expect(wrapper.text()).toContain("R260002");
+    expect(wrapper.text()).toContain("INC-001");
+    expect(context.showError).not.toHaveBeenCalled();
+  },
+);
+it("surfaces independent room evidence failures", async () => {
+  twoRoomFixtures();
+  await render();
+  context.request
+    .mockRejectedValueOnce(new Error("attendance"))
+    .mockRejectedValueOnce(new Error("incidents"));
+  await clickButton(wrapper, "View attendance and incidents");
+  expect(context.showError).toHaveBeenCalledWith("Attendance could not be loaded", "attendance");
+  expect(context.showError).toHaveBeenCalledWith("Incidents could not be loaded", "incidents");
+});
+it("lets the invigilator switch a candidate incident to a room-wide report", async () => {
+  await render();
+  await clickButton(wrapper, "Report incident");
+  await setField(wrapper, "Candidate or room", "record");
+  await setField(wrapper, "Candidate or room", "__ROOM_WIDE_INCIDENT__");
+  await setField(wrapper, "Factual incident description", "Faulty alarm");
+  await clickButton(wrapper, "Record incident");
+  expect(context.request).toHaveBeenCalledWith(
+    expect.stringContaining("/attendance/incidents"),
+    expect.objectContaining({ body: expect.objectContaining({ studentTimetableEntryId: null }) }),
   );
 });

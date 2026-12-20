@@ -39,9 +39,13 @@ public class AdmissionDecisionCorrectionController {
     "ADMISSIONS_DECISION_CORRECTION_REQUEST",
     "ADMISSIONS_DECISION_CORRECTION_APPROVE"
   })
-  public List<AdmissionDecisionCorrectionService.View> list(
-      @PathVariable UUID applicationId, Authentication auth) {
-    return service.list(applicationId, core.syncCurrentUser(auth));
+  public AdmissionDecisionCorrectionService.History list(
+      @PathVariable UUID applicationId,
+      Authentication auth,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return service.list(applicationId, core.syncCurrentUser(auth), page, size, parameters);
   }
 
   @PostMapping

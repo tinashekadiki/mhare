@@ -1,3 +1,4 @@
+import { financePageRoute, fulfillFinancePage } from "./finance-page-route";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { randomUUID } from "node:crypto";
@@ -134,7 +135,7 @@ test("opens existing Finance, Documents and Registration actions for the selecte
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 403, json: { detail: "Unavailable to the browser fixture" } }),
   );
-  await page.route("**/api/finance/fee-catalogues", (route) =>
+  await page.route(financePageRoute("fee-catalogues"), (route) =>
     route.fulfill({ json: { catalogues: [] } }),
   );
   await page.route("**/api/documents/counts", (route) =>
@@ -155,9 +156,9 @@ test("opens existing Finance, Documents and Registration actions for the selecte
     }),
   );
 
-  await page.route("**/api/finance/billing**", (route) => {
+  await page.route(financePageRoute("billing"), (route) => {
     if (route.request().method() !== "GET") writes.push(route.request().url());
-    return route.fulfill({
+    return fulfillFinancePage(route, {
       json: {
         invoices: [],
         billingPolicies: [],

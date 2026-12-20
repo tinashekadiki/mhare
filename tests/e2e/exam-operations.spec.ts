@@ -1,3 +1,4 @@
+import { invigilationFixture } from "../support/invigilation-fixture";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 import { expect, request as playwrightRequest, test, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
@@ -285,7 +286,17 @@ test("presents separate governed setup, timetable, and invigilation workspaces",
       },
     ],
   };
-  await page.route("**/api/exams/setup", (route) => route.fulfill({ json: setup }));
+  await page.route("**/api/exams/setup/**", (route) => {
+    const url = new URL(route.request().url());
+    const key = url.pathname.split("/").pop()!;
+    const rows = (setup as Record<string, any[]>)[key] ?? [];
+    const metrics = Object.fromEntries(
+      Object.entries(setup).map(([name, data]) => [name, { total: data.length }]),
+    );
+    return route.fulfill({
+      json: key === "summary" ? metrics : { items: rows, totalElements: rows.length },
+    });
+  });
   await page.route(academicPageRoute, (route) => fulfillAcademicPage(route, { json: academic }));
   await page.route("**/api/timetabling/runs/register?**", (route) =>
     route.fulfill({ json: { items: [{ ...run, entries: [] }], totalElements: 1 } }),
@@ -296,7 +307,11 @@ test("presents separate governed setup, timetable, and invigilation workspaces",
   await page.route("**/api/timetabling/runs/*/entries?**", (route) =>
     route.fulfill({ json: { items: run.entries, totalElements: run.entries.length } }),
   );
-  await page.route("**/api/exams/invigilation", (route) => route.fulfill({ json: invigilation }));
+  await page.route("**/api/exams/invigilation/**", (route) =>
+    route.fulfill({
+      json: invigilationFixture(route.request().url(), invigilation.venueOperations),
+    }),
+  );
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));

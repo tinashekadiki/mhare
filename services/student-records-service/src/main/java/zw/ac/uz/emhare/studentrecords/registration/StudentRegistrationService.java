@@ -519,20 +519,8 @@ public class StudentRegistrationService {
   }
 
   @Transactional(readOnly = true)
-  public List<RegistrationSummary> list() {
-    return registrationSessionRepository.findAllByDeletedAtIsNullOrderByInitiatedAtDesc().stream()
-        .map(registration -> summary(registration, modules(registration.getId())))
-        .toList();
-  }
-
-  @Transactional(readOnly = true)
-  public List<RegistrationSummary> listForUser(UUID actorUserId) {
-    StudentProfile student = requireStudentForUser(actorUserId);
-    return registrationSessionRepository
-        .findAllByStudentIdAndDeletedAtIsNullOrderByInitiatedAtDesc(student.getId())
-        .stream()
-        .map(registration -> summary(registration, modules(registration.getId())))
-        .toList();
+  public UUID studentIdForUser(UUID actorUserId) {
+    return requireStudentForUser(actorUserId).getId();
   }
 
   @Transactional(readOnly = true)

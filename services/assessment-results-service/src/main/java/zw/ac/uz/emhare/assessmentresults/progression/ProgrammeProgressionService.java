@@ -381,7 +381,7 @@ public class ProgrammeProgressionService {
                 .orElseThrow(() -> new IllegalArgumentException("Progression decision was not found."));
     }
 
-    private List<ProgressionRuleOutcome> outcomes(UUID ruleSetId) {
+    List<ProgressionRuleOutcome> outcomes(UUID ruleSetId) {
         return ruleOutcomeRepository.findAllByRuleSetIdAndDeletedAtIsNullOrderByPriorityAsc(ruleSetId);
     }
 
@@ -389,7 +389,7 @@ public class ProgrammeProgressionService {
         return decisionResultRepository.findAllByDecisionIdAndDeletedAtIsNullOrderByModuleCodeAsc(decisionId);
     }
 
-    private RuleSetSummary ruleSetView(ProgressionRuleSet ruleSet, List<ProgressionRuleOutcome> outcomes) {
+    RuleSetSummary ruleSetView(ProgressionRuleSet ruleSet, List<ProgressionRuleOutcome> outcomes) {
         return new RuleSetSummary(
                 ruleSet.getId(),
                 ruleSet.getRuleCode(),
@@ -420,7 +420,7 @@ public class ProgrammeProgressionService {
                 outcome.isFallbackOutcome());
     }
 
-    private DecisionSummary decisionView(
+    DecisionSummary decisionView(
             StudentOverallDecision decision,
             List<StudentOverallDecisionResult> evidence) {
         return new DecisionSummary(
@@ -460,7 +460,7 @@ public class ProgrammeProgressionService {
                 evidence.stream().map(this::decisionResultView).toList());
     }
 
-    private DecisionResultSummary decisionResultView(StudentOverallDecisionResult result) {
+    DecisionResultSummary decisionResultView(StudentOverallDecisionResult result) {
         return new DecisionResultSummary(
                 result.getPublishedResult().getId(),
                 result.getModuleCode(),

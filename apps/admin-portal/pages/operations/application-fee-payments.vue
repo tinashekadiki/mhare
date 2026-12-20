@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import { checkEcoCashPayment } from "../../utils/check-ecocash-payment";
 definePageMeta({ layout: "dashboard" });
 type FeeReference = {
@@ -31,7 +32,7 @@ const path = "/api/finance/application-payment-references";
 const referenceCode = ref("");
 const selected = ref<FeeReference | null>(null);
 const queue = ref<MobileAttempt[]>([]);
-const page = ref(0);
+const total = ref(0);
 const busy = ref(false);
 const message = ref("");
 const bank = reactive({ reference: "", amount: "", currency: "", paidAt: "" });
@@ -44,10 +45,28 @@ const matches = computed(
     bank.currency.trim().toUpperCase() === selected.value.currencyCode &&
     !!bank.paidAt,
 );
-async function loadPage(next: number) {
-  const rows = await api.request<MobileAttempt[]>(path + "/ecocash-reconciliation?page=" + next);
-  page.value = next;
-  queue.value = rows;
+const columns = computed(() => [
+  { accessorKey: "reference", header: "Reference" },
+  { accessorKey: "amount", header: "Amount" },
+  { accessorKey: "phoneEnding", header: "Mobile" },
+  { accessorKey: "state", header: "State" },
+  { accessorKey: "correlator", header: "Correlator" },
+  { accessorKey: "providerReference", header: "Provider reference" },
+  ...(canConfirm.value
+    ? [{ id: "actions", header: "Actions", enableSorting: false, enableColumnFilter: false }]
+    : []),
+]);
+function loadPage(page: number, size: number, params: Record<string, string>) {
+  return requestRegisterPage<MobileAttempt>(api, path + "/ecocash-reconciliation", {
+    page,
+    size,
+    ...params,
+  });
+}
+async function refresh() {
+  const result = await loadPage(0, 25, {});
+  queue.value = result.items;
+  total.value = result.totalElements;
 }
 async function run(action: () => Promise<void>) {
   if (busy.value) return;
@@ -62,7 +81,7 @@ async function run(action: () => Promise<void>) {
   }
 }
 onMounted(async () => {
-  await run(() => loadPage(0));
+  await run(refresh);
   const reference = route.query.reference;
   if (typeof reference === "string" && reference.trim()) {
     referenceCode.value = reference;
@@ -116,7 +135,7 @@ function checkAttempt(attempt: MobileAttempt) {
   return run(async () => {
     if (!canConfirm.value) return;
     const state = await checkEcoCashPayment(api.request, attempt.id);
-    await loadPage(page.value);
+    await refresh();
     message.value = attempt.reference + " · " + state;
   });
 }
@@ -171,46 +190,39 @@ function checkAttempt(attempt: MobileAttempt) {
     <section class="emhare-panel space-y-3 p-4">
       <div class="flex items-center justify-between">
         <h2 class="font-semibold">EcoCash payments awaiting reconciliation</h2>
-        <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(() => loadPage(0))" />
+        <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(refresh)" />
       </div>
-      <p v-if="!queue.length && !busy" class="text-sm text-muted">
-        No pending attempts on this page.
-      </p>
-      <article v-for="attempt in queue" :key="attempt.id" class="border-t border-default py-2">
-        <p>
-          <EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">
-            {{ attempt.reference }} · {{ attempt.currency }} {{ attempt.amount }} · mobile ending
-            {{ attempt.phoneEnding }}
-          </EmhareCompactRecordLink>
-        </p>
-        <p class="text-sm text-muted">
-          {{ attempt.state.replaceAll("_", " ").toLowerCase() }} · {{ attempt.correlator }}
-          <span v-if="attempt.providerReference">· {{ attempt.providerReference }}</span>
-        </p>
-        <UButton
-          v-if="canConfirm"
-          label="Check with EcoCash"
-          variant="outline"
-          :disabled="busy"
-          @click="checkAttempt(attempt)"
-        />
-      </article>
-      <div v-if="page || queue.length === 25" class="flex gap-2">
-        <UButton
-          v-if="page"
-          label="Previous"
-          variant="ghost"
-          :disabled="busy"
-          @click="run(() => loadPage(page - 1))"
-        />
-        <UButton
-          v-if="queue.length === 25"
-          label="Next"
-          variant="ghost"
-          :disabled="busy"
-          @click="run(() => loadPage(page + 1))"
-        />
-      </div>
+      <EmharePaginatedTable
+        :columns="columns"
+        :loading="busy"
+        :data="queue"
+        :load-page="loadPage"
+        :total-records="total"
+      >
+        <template #empty>No pending attempts on this page.</template>
+        <template #reference-cell="{ row: { original: attempt } }"
+          ><EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">{{
+            attempt.reference
+          }}</EmhareCompactRecordLink></template
+        >
+        <template #amount-cell="{ row: { original: attempt } }"
+          >{{ attempt.currency }} {{ attempt.amount }}</template
+        >
+        <template #phoneEnding-cell="{ row: { original: attempt } }"
+          >mobile ending {{ attempt.phoneEnding }}</template
+        >
+        <template #state-cell="{ row: { original: attempt } }">{{
+          attempt.state.replaceAll("_", " ").toLowerCase()
+        }}</template>
+        <template #actions-cell="{ row: { original: attempt } }">
+          <UButton
+            label="Check with EcoCash"
+            variant="outline"
+            :disabled="busy"
+            @click="checkAttempt(attempt)"
+          />
+        </template>
+      </EmharePaginatedTable>
     </section>
     <p role="status">{{ message }}</p>
   </main>

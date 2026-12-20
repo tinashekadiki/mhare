@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
-import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import { requestRegisterPage, registerRecordsById } from "@emhare/portal-shell/utils/register-page";
 import EmhareWorkspaceSummary from "@emhare/portal-shell/components/display/EmhareWorkspaceSummary.vue";
 import type {
   AcademicYearSummary,
@@ -9,10 +9,7 @@ import type {
   IntakeProgrammeSummary,
 } from "@emhare/portal-shell/types/academic";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
-import type {
-  ApplicationFeeStructureOptions,
-  ApplicationFeeStructureOption,
-} from "@emhare/portal-shell/types/finance";
+import type { ApplicationFeeStructureOption } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -437,24 +434,27 @@ async function loadAdmissionsOpeningConfiguration() {
   openingConfigurationLoading.value = true;
   openingConfigurationError.value = "";
   try {
-    const [coverage, feeStructureRegister] = await Promise.all([
-      api.request<{
-        total: number;
-        unassignedCode: string | null;
-        capacity: number;
-        routes: IntakeRouteSetup[];
-      }>("/api/admissions/intakes/coverage", {
-        method: "POST",
-        body: { ...selection(), intakeId: intakeForm.id },
-      }),
-      api.request<ApplicationFeeStructureOptions>("/api/admissions/application-fee-structures"),
-    ]);
+    const coverage = await api.request<{
+      total: number;
+      unassignedCode: string | null;
+      capacity: number;
+      routes: IntakeRouteSetup[];
+    }>("/api/admissions/intakes/coverage", {
+      method: "POST",
+      body: { ...selection(), intakeId: intakeForm.id },
+    });
+    if (generation !== coverageGeneration) return;
+    const linkedFees = await registerRecordsById<ApplicationFeeStructureOption>(
+      api,
+      "/api/admissions/application-fee-structures",
+      coverage.routes.map((route) => route.applicationType.financeFeeStructureId),
+    );
     if (generation !== coverageGeneration) return;
     coverageTotal.value = coverage.total;
     unassignedCode.value = coverage.unassignedCode;
     initialCapacity.value = coverage.capacity;
     intakeRouteSetups.value = coverage.routes;
-    applicationFeeStructures.value = feeStructureRegister.structures;
+    applicationFeeStructures.value = linkedFees;
   } catch (error) {
     if (generation === coverageGeneration)
       openingConfigurationError.value = api.errorMessage(

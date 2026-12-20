@@ -59,7 +59,9 @@ for (const canConfirm of [false, true]) {
       };
       let queries = 0,
         posts = 0;
-      await page.route(path + "ecocash-reconciliation?*", (r) => r.fulfill({ json: [attempt] }));
+      await page.route(path + "ecocash-reconciliation?*", (r) =>
+        r.fulfill({ json: { items: [attempt], totalElements: 1 } }),
+      );
       await page.route(path + "lookup?*", (r) => r.fulfill({ json: fee }));
       await page.route(path + "ecocash-reconciliation/*/check", (r) => {
         queries++;

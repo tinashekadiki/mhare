@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  useCampusRegister,
+  firstCampusOption,
+} from "@emhare/portal-shell/composables/useCampusRegister";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 import type { TableColumn } from "@nuxt/ui";
@@ -39,6 +44,36 @@ const register = ref<AccommodationSetupRegister>({
   rooms: [],
   applicationPeriods: [],
 });
+const campusScope = computed(() => ({}));
+const campus = useCampusRegister(
+  api,
+  "/api/accommodation/setup",
+  register,
+  activeDataset,
+  {
+    premises: "premises",
+    "room-types": "roomTypes",
+    "residence-halls": "residenceHalls",
+    rooms: "rooms",
+    "application-periods": "applicationPeriods",
+  },
+  () => campusScope.value,
+  {
+    "accommodation-premises": "premises",
+    "accommodation-room-types": "roomTypes",
+    "residence-halls": "residenceHalls",
+    "accommodation-rooms": "rooms",
+    "accommodation-application-periods": "applicationPeriods",
+  },
+);
+const defaults = ref<Record<string, any[]>>({});
+async function options(
+  resource: string,
+  params: Record<string, any> = {},
+  path = "/api/accommodation/setup",
+) {
+  return firstCampusOption<any>(api, path + "/lookups/" + resource, params);
+}
 
 const premiseForm = reactive({
   code: "",
@@ -143,45 +178,45 @@ const datasets = computed(() => [
     label: "Premises",
     value: "premises",
     icon: "i-lucide-map-pin-house",
-    badge: register.value.premises.length,
+    badge: campus.count("premises"),
   },
   {
     label: "Room types",
     value: "room-types",
     icon: "i-lucide-bed-single",
-    badge: register.value.roomTypes.length,
+    badge: campus.count("roomTypes"),
   },
   {
     label: "Residence halls",
     value: "residence-halls",
     icon: "i-lucide-building-2",
-    badge: register.value.residenceHalls.length,
+    badge: campus.count("residenceHalls"),
   },
   {
     label: "Rooms",
     value: "rooms",
     icon: "i-lucide-door-open",
-    badge: register.value.rooms.length,
+    badge: campus.count("rooms"),
   },
   {
     label: "Application periods",
     value: "application-periods",
     icon: "i-lucide-calendar-range",
-    badge: register.value.applicationPeriods.length,
+    badge: campus.count("applicationPeriods"),
   },
 ]);
 const premiseItems = computed(() =>
-  register.value.premises
+  (defaults.value.premises ?? [])
     .filter((item) => item.active)
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const roomTypeItems = computed(() =>
-  register.value.roomTypes
+  (defaults.value.roomTypes ?? [])
     .filter((item) => item.active)
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const residenceHallItems = computed(() =>
-  register.value.residenceHalls
+  (defaults.value.residenceHalls ?? [])
     .filter((item) => item.active)
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
@@ -202,16 +237,8 @@ const conditionItems = ["AVAILABLE", "MAINTENANCE", "OUT_OF_SERVICE"].map((value
   label: title(value),
   value,
 }));
-const totalBedCapacity = computed(() =>
-  register.value.rooms
-    .filter((item) => item.active)
-    .reduce((total, item) => total + item.capacity, 0),
-);
-const availableBedCapacity = computed(() =>
-  register.value.rooms
-    .filter((item) => item.active && item.conditionStatus === "AVAILABLE")
-    .reduce((total, item) => total + item.capacity, 0),
-);
+const totalBedCapacity = computed(() => campus.count("rooms", "totalCapacity"));
+const availableBedCapacity = computed(() => campus.count("rooms", "availableCapacity"));
 const drawerTitle = computed(
   () => `${editingId.value ? "Update" : "Create"} ${title(drawerMode.value)}`,
 );
@@ -250,7 +277,13 @@ async function loadRegister() {
   loading.value = true;
   loadError.value = "";
   try {
-    register.value = await api.request<AccommodationSetupRegister>("/api/accommodation/setup");
+    const [, premises, residenceHalls, roomTypes] = await Promise.all([
+      campus.load(),
+      options("premises"),
+      options("residenceHalls"),
+      options("roomTypes"),
+    ]);
+    defaults.value = { premises, residenceHalls, roomTypes };
   } catch (error) {
     loadError.value = api.errorMessage(error, "Accommodation setup could not be loaded.");
   } finally {
@@ -476,7 +509,7 @@ function statusTone(value: string) {
 const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "accommodation-premises",
-  () => register.value.premises,
+  () => campus.current("premises"),
   { edit: (row) => openEdit("premise", row) },
   () => {
     activeDataset.value = "premises";
@@ -484,7 +517,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "accommodation-room-types",
-  () => register.value.roomTypes,
+  () => campus.current("roomTypes"),
   { edit: (row) => openEdit("room-type", row) },
   () => {
     activeDataset.value = "room-types";
@@ -492,7 +525,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "residence-halls",
-  () => register.value.residenceHalls,
+  () => campus.current("residenceHalls"),
   { edit: (row) => openEdit("residence-hall", row) },
   () => {
     activeDataset.value = "residence-halls";
@@ -500,7 +533,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "accommodation-rooms",
-  () => register.value.rooms,
+  () => campus.current("rooms"),
   { edit: (row) => openEdit("room", row) },
   () => {
     activeDataset.value = "rooms";
@@ -508,7 +541,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "accommodation-application-periods",
-  () => register.value.applicationPeriods,
+  () => campus.current("applicationPeriods"),
   { edit: (row) => openEdit("application-period", row) },
   () => {
     activeDataset.value = "application-periods";
@@ -517,7 +550,7 @@ bindCompactAction(
 
 bindWorkflow(
   "accommodation-application-periods",
-  () => register.value.applicationPeriods,
+  () => campus.current("applicationPeriods"),
   {
     "open-applications": transitionPeriod,
     "close-applications": transitionPeriod,
@@ -542,7 +575,7 @@ bindWorkflow(
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             @click="loadRegister"
         /></template>
       </UDashboardNavbar>
@@ -553,13 +586,13 @@ bindWorkflow(
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <EmhareKpiCard
             label="Premises"
-            :value="register.premises.filter((item) => item.active).length"
+            :value="campus.count('premises', 'active')"
             icon="i-lucide-map-pin-house"
             tone="primary"
           />
           <EmhareKpiCard
             label="Residence halls"
-            :value="register.residenceHalls.filter((item) => item.active).length"
+            :value="campus.count('residenceHalls', 'active')"
             icon="i-lucide-building-2"
             tone="success"
           />
@@ -585,12 +618,12 @@ bindWorkflow(
           description="Premises, room capacity, accessibility, condition, application windows, and allocation readiness are controlled records. Application periods require independent maker-checker progression."
         />
         <UAlert
-          v-if="loadError"
+          v-if="loadError || campus.error.value"
           color="error"
           variant="soft"
           icon="i-lucide-circle-alert"
           title="Accommodation setup unavailable"
-          :description="loadError"
+          :description="loadError || campus.error.value"
         />
         <UTabs
           v-model="activeDataset"
@@ -604,7 +637,7 @@ bindWorkflow(
           v-if="activeDataset === 'premises'"
           title="Premises"
           description="Institution-owned and leased locations that contain residence halls."
-          :record-count="register.premises.length"
+          :record-count="campus.count('premises')"
         >
           <template #actions
             ><UButton label="Create premise" icon="i-lucide-plus" @click="openCreate('premise')"
@@ -613,8 +646,10 @@ bindWorkflow(
             record-kind="accommodation-premises"
             record-column="name"
             :data="register.premises"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('premises')"
             :columns="premisesColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #active-cell="{ row }"
               ><EmhareStatusPill
@@ -637,7 +672,7 @@ bindWorkflow(
           v-if="activeDataset === 'room-types'"
           title="Room types"
           description="Capacity defaults and accommodation classifications used by rates and allocation."
-          :record-count="register.roomTypes.length"
+          :record-count="campus.count('roomTypes')"
         >
           <template #actions
             ><UButton
@@ -649,8 +684,10 @@ bindWorkflow(
             record-kind="accommodation-room-types"
             record-column="name"
             :data="register.roomTypes"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('roomTypes')"
             :columns="roomTypeColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #active-cell="{ row }"
               ><EmhareStatusPill
@@ -673,7 +710,7 @@ bindWorkflow(
           v-if="activeDataset === 'residence-halls'"
           title="Residence halls"
           description="Managed halls, wardens, and resident eligibility policy."
-          :record-count="register.residenceHalls.length"
+          :record-count="campus.count('residenceHalls')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -691,8 +728,10 @@ bindWorkflow(
             record-kind="residence-halls"
             record-column="name"
             :data="register.residenceHalls"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('residenceHalls')"
             :columns="residenceHallColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #residentGenderPolicy-cell="{ row }"
               ><EmhareStatusPill :label="title(row.original.residentGenderPolicy)" tone="primary"
@@ -718,7 +757,7 @@ bindWorkflow(
           v-if="activeDataset === 'rooms'"
           title="Rooms and bed capacity"
           description="Allocatable room inventory with accessibility and condition controls."
-          :record-count="register.rooms.length"
+          :record-count="campus.count('rooms')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -735,8 +774,10 @@ bindWorkflow(
             record-kind="accommodation-rooms"
             record-column="code"
             :data="register.rooms"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('rooms')"
             :columns="roomColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #conditionStatus-cell="{ row }"
               ><EmhareStatusPill
@@ -764,7 +805,7 @@ bindWorkflow(
           v-if="activeDataset === 'application-periods'"
           title="Application periods"
           description="Controlled application, occupancy, and allocation windows linked to the Academic Calendar."
-          :record-count="register.applicationPeriods.length"
+          :record-count="campus.count('applicationPeriods')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -786,8 +827,10 @@ bindWorkflow(
             record-kind="accommodation-application-periods"
             record-column="name"
             :data="register.applicationPeriods"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('applicationPeriods')"
             :columns="applicationPeriodColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #applicationsOpenAt-cell="{ row }"
               ><span
@@ -880,12 +923,11 @@ bindWorkflow(
 
     <div v-else-if="drawerMode === 'residence-hall'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Premise" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Premise"
           v-model="residenceHallForm.premiseId"
-          :items="premiseItems"
-          value-key="value"
+          resource="/api/accommodation/setup/lookups/premises"
           class="w-full"
       /></UFormField>
       <UFormField label="Code" required
@@ -912,21 +954,19 @@ bindWorkflow(
 
     <div v-else-if="drawerMode === 'room'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Residence hall" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Residence hall"
           v-model="roomForm.residenceHallId"
-          :items="residenceHallItems"
-          value-key="value"
+          resource="/api/accommodation/setup/lookups/residenceHalls"
           class="w-full"
       /></UFormField>
       <UFormField label="Room type" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Room type"
           v-model="roomForm.roomTypeId"
-          :items="roomTypeItems"
-          value-key="value"
+          resource="/api/accommodation/setup/lookups/roomTypes"
           class="w-full"
       /></UFormField>
       <UFormField label="Room code" required

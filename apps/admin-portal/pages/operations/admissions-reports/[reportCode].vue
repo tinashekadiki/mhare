@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { watch } from "vue";
+import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import type {
   AdmissionsOperationalReport,
-  AdmissionsPipelineReport,
   AdmissionsReportDefinition,
-  AdmissionsReportFilterOption,
 } from "@emhare/portal-shell/types/admissions";
 
 defineOptions({ name: "AdmissionsOperationalReportPage" });
@@ -19,7 +20,7 @@ const exportingFormat = ref<"xlsx" | "pdf" | null>(null);
 const errorMessage = ref("");
 const exportErrorMessage = ref("");
 const report = ref<AdmissionsOperationalReport | null>(null);
-const filterOptions = ref<AdmissionsPipelineReport["filterOptions"]>(emptyFilterOptions());
+
 const filters = ref({
   intakeId: ALL_FILTER_OPTION_VALUE,
   programmeId: ALL_FILTER_OPTION_VALUE,
@@ -50,37 +51,47 @@ const maximumChartValue = computed(() =>
   Math.max(1, ...(report.value?.chart.map((point) => point.value) ?? [1])),
 );
 
-onMounted(async () => {
-  await Promise.all([loadFilterOptions(), loadReport()]);
-  loading.value = false;
+const page = ref(1),
+  size = ref(25),
+  search = ref(""),
+  total = ref(0);
+const columns = ref<ColumnQuery>({});
+let requestId = 0;
+let searchTimer: ReturnType<typeof setTimeout>;
+onMounted(loadReport);
+watch(search, (_, __, onCleanup) => {
+  searchTimer = setTimeout(resetReport, 250);
+  onCleanup(() => clearTimeout(searchTimer));
 });
-
-async function loadFilterOptions() {
-  try {
-    filterOptions.value = await api.request<AdmissionsPipelineReport["filterOptions"]>(
-      "/api/admissions/reports/filter-options",
-    );
-  } catch {
-    filterOptions.value = emptyFilterOptions();
-  }
+function resetReport() {
+  page.value = 1;
+  void loadReport();
 }
-
 async function loadReport() {
+  const ticket = ++requestId;
   loading.value = true;
   errorMessage.value = "";
   try {
     const query = reportQueryParameters();
-    const suffix = query.size ? `?${query}` : "";
-    report.value = await api.request<AdmissionsOperationalReport>(
-      `/api/admissions/reports/${reportCode.value}${suffix}`,
+    query.set("page", String(page.value - 1));
+    query.set("size", String(size.value));
+    if (search.value.trim()) query.set("search", search.value.trim());
+    for (const [key, value] of Object.entries(columnParameters(columns.value)))
+      query.set(key, value);
+    const response = await api.request<AdmissionsOperationalReport & { totalElements: number }>(
+      `/api/admissions/reports/${reportCode.value}/page?${query}`,
     );
+    if (ticket !== requestId) return;
+    report.value = response;
+    total.value = response.totalElements;
   } catch (error) {
-    report.value = null;
+    if (ticket !== requestId) return;
     errorMessage.value = api.errorMessage(
       error,
       "The requested admissions report could not be loaded.",
     );
   } finally {
+    if (ticket !== requestId) return;
     loading.value = false;
   }
 }
@@ -148,14 +159,7 @@ function clearFilters() {
     categoryCode: ALL_FILTER_OPTION_VALUE,
     genderCode: ALL_FILTER_OPTION_VALUE,
   };
-  void loadReport();
-}
-
-function options(items: AdmissionsReportFilterOption[], allLabel: string) {
-  return [
-    { label: allLabel, value: ALL_FILTER_OPTION_VALUE },
-    ...items.map((item) => ({ label: `${item.code} · ${item.label}`, value: item.value })),
-  ];
+  resetReport();
 }
 
 function exportLabel(format: "XLSX" | "PDF") {
@@ -164,10 +168,6 @@ function exportLabel(format: "XLSX" | "PDF") {
 
 function exportIcon(format: "XLSX" | "PDF") {
   return format === "XLSX" ? "i-lucide-file-spreadsheet" : "i-lucide-file-down";
-}
-
-function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
-  return { intakes: [], applicationTypes: [], programmes: [], categories: [], genders: [] };
 }
 </script>
 
@@ -202,7 +202,7 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
             color="neutral"
             variant="outline"
             :loading="loading"
-            @click="loadReport"
+            @click="resetReport"
           />
         </template>
       </UDashboardNavbar>
@@ -251,50 +251,55 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
             class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
           >
             <UFormField label="Intake">
-              <USelectMenu
+              <EmhareRemoteSelect
                 role="combobox"
                 aria-label="Intake"
                 v-model="filters.intakeId"
-                :items="options(filterOptions.intakes, 'All intakes')"
+                resource="/api/admissions/reports/lookups/intakes"
+                :items="[{ label: 'All intakes', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Application route">
-              <USelectMenu
+              <EmhareRemoteSelect
                 role="combobox"
                 aria-label="Application route"
                 v-model="filters.applicationTypeId"
-                :items="options(filterOptions.applicationTypes, 'All routes')"
+                resource="/api/admissions/reports/lookups/applicationTypes"
+                :items="[{ label: 'All routes', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Programme">
-              <USelectMenu
+              <EmhareRemoteSelect
                 v-model="filters.programmeId"
-                :items="options(filterOptions.programmes, 'All Programmes')"
+                resource="/api/admissions/reports/lookups/programmes"
+                :items="[{ label: 'All Programmes', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
                 searchable
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Applicant category">
-              <USelectMenu
+              <EmhareRemoteSelect
                 role="combobox"
                 aria-label="Applicant category"
                 v-model="filters.categoryCode"
-                :items="options(filterOptions.categories, 'All categories')"
+                resource="/api/admissions/reports/lookups/categories"
+                :items="[{ label: 'All categories', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Gender">
-              <USelectMenu
+              <EmhareRemoteSelect
                 role="combobox"
                 aria-label="Gender"
                 v-model="filters.genderCode"
-                :items="options(filterOptions.genders, 'All genders')"
+                resource="/api/admissions/reports/lookups/genders"
+                :items="[{ label: 'All genders', value: ALL_FILTER_OPTION_VALUE }]"
                 value-key="value"
                 class="w-full"
               />
@@ -305,7 +310,7 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
                 icon="i-lucide-filter"
                 class="flex-1 justify-center"
                 :loading="loading"
-                @click="loadReport"
+                @click="resetReport"
               />
               <UButton
                 icon="i-lucide-rotate-ccw"
@@ -369,7 +374,13 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
               <h2 id="report-results-heading" class="font-semibold text-highlighted">
                 Report results
               </h2>
-              <span class="text-xs text-muted">{{ report.rows.length }} rows</span>
+              <UInput
+                v-model="search"
+                type="search"
+                aria-label="Search report"
+                placeholder="Search report"
+              />
+              <span class="text-xs text-muted">{{ total }} rows</span>
             </div>
             <div
               class="overflow-x-auto rounded-xl border border-muted bg-default"
@@ -378,6 +389,23 @@ function emptyFilterOptions(): AdmissionsPipelineReport["filterOptions"] {
             >
               <EmharePaginatedTable
                 :data="report.rows"
+                manual-pagination
+                server-columns
+                :page="page"
+                :page-size="size"
+                :total-records="total"
+                @update:page="
+                  page = $event;
+                  loadReport();
+                "
+                @update:page-size="
+                  size = $event;
+                  resetReport();
+                "
+                @update:columns-query="
+                  columns = $event;
+                  resetReport();
+                "
                 :columns="
                   report.columns.map((column, index) => ({
                     accessorKey: String(index),

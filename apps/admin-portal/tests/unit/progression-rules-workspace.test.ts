@@ -1,3 +1,4 @@
+import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
 import { type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +86,7 @@ beforeEach(() => {
     path.endsWith("/rosters") ? rosters : path.endsWith("/rule-sets") ? rules : {},
   );
   fire.mockResolvedValue({ isConfirmed: true, value: " Academic board approval " });
+  assessmentFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -240,4 +242,17 @@ describe("progression rule governance", () => {
       expect(context.notify).not.toHaveBeenCalled();
     },
   );
+});
+
+it("allows clearing the selected scope and handles a missing maximum period", async () => {
+  context.request.mockResolvedValueOnce({ items: [rosters[0]], totalElements: 1 });
+  wrapper = await renderOperationalPage(RulesPage);
+  await clickButton(wrapper, "New rule set");
+  await setField(wrapper, "Programme scope", "");
+  expect(wrapper.get('[data-label="Programme scope"] select').element).toHaveProperty("value", "");
+  expect(
+    wrapper
+      .findAll('[data-label="Next year and semester"] option')
+      .some((item) => item.attributes("value") === "8"),
+  ).toBe(true);
 });

@@ -3,7 +3,12 @@ import type { Page } from "@playwright/test";
 
 export async function installStaffSession(page: Page, userId: string, email: string) {
   // The staff shell fetches its inbox on every page. This fixture has no server-issued token.
-  await page.route("**/api/notifications/my-inbox", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/notifications/my-inbox/unread-count", (route) =>
+    route.fulfill({ json: 0 }),
+  );
+  await page.route("**/api/notifications/my-inbox?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
   const issuer =
     process.env.NUXT_PUBLIC_OIDC_ISSUER ??
     process.env.VITE_EMHARE_OIDC_ISSUER ??

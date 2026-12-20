@@ -69,12 +69,21 @@ class RegistrationReportingServiceTest {
     when(reports.query(RegistrationReportType.ENROLMENT, scope, 2, 100, Map.of()))
         .thenReturn(reportPage);
     RegistrationReportRequest request = reportRequest();
-    when(requests.findAllByDeletedAtIsNullOrderByRequestedAtDesc(PageRequest.of(1, 100)))
+    var reader = org.mockito.Mockito.mock(zw.ac.uz.emhare.common.persistence.RegisterReader.class);
+    service.setRegisterReader(reader);
+    when(reader.read(
+            org.mockito.ArgumentMatchers.eq(RegistrationReportRequest.class),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.anyString(),
+            org.mockito.ArgumentMatchers.anyMap(),
+            org.mockito.ArgumentMatchers.eq(PageRequest.of(1, 100))))
         .thenReturn(new PageImpl<>(List.of(request), PageRequest.of(1, 100), 101));
 
     assertEquals(
         reportPage, service.report(RegistrationReportType.ENROLMENT, scope, 2, 100, Map.of()));
-    var requestPage = service.requests(1, 500);
+    var requestPage = service.requests(1, 100, Map.of());
     assertEquals(101, requestPage.getTotalElements());
     assertEquals(
         RegistrationReportRequest.Status.REQUESTED, requestPage.getContent().getFirst().status());

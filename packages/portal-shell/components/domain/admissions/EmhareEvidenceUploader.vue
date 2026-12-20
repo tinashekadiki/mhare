@@ -150,17 +150,10 @@ async function retryAttachment() {
 onMounted(async () => {
   if (!props.linkToRequirement || !props.existingDocumentId || props.disabled) return;
   try {
-    const stored = await api.request<UploadedDocumentSummary[]>(
-      `/api/documents/uploads?ownerType=APPLICATION&ownerId=${encodeURIComponent(props.applicationId)}`,
+    const stored = await api.request<{ items: UploadedDocumentSummary[] }>(
+      `/api/documents/uploads?ownerType=APPLICATION&ownerId=${encodeURIComponent(props.applicationId)}&documentTypeCode=${encodeURIComponent(props.documentTypeCode)}&replacesDocumentId=${encodeURIComponent(props.existingDocumentId)}&status=PENDING&page=0&size=1`,
     );
-    const replacement = stored
-      .filter(
-        (document) =>
-          document.replacesDocumentId === props.existingDocumentId &&
-          document.documentTypeCode === props.documentTypeCode &&
-          document.verificationStatus === "PENDING",
-      )
-      .sort((left, right) => Date.parse(right.uploadedAt) - Date.parse(left.uploadedAt))[0];
+    const replacement = stored.items[0];
     if (!replacement || uploadState.value !== "idle") return;
     uploadedDocument.value = replacement;
     failureStage.value = "attachment";

@@ -199,6 +199,21 @@ class OfficialDocumentsMigrationTest {
             .originalFileName());
     assertEquals(0, reader.uploads(another, 0, 25, Map.of()).totalElements());
     assertEquals(0, reader.uploads(admin, 0, 25, Map.of()).totalElements());
+    var target =
+        Map.of(
+            "ownerType",
+            "APPLICATION",
+            "ownerId",
+            "20000000-0000-4000-8000-000000000001",
+            "documentTypeCode",
+            "NATIONAL_ID",
+            "excludeRejected",
+            "true");
+    assertEquals(1L, reader.uploads(own, 0, 1, target).totalElements());
+    assertEquals(0L, reader.uploads(another, 0, 1, target).totalElements());
+    var mismatch = new java.util.HashMap<>(target);
+    mismatch.put("replacesDocumentId", UUID.randomUUID().toString());
+    assertEquals(0L, reader.uploads(own, 0, 1, mismatch).totalElements());
     assertEquals(1L, reader.uploadCounts(own).statuses().get("PENDING"));
     assertEquals(0, reader.uploadCounts(another).statuses().size());
     try (PreparedStatement verify =

@@ -64,8 +64,8 @@ test("Academic Calendar keeps every register and creation flow usable", async ({
     }),
   );
   await page.route("**/api/admissions/application-types", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/admissions/application-fee-structures", (route) =>
-    route.fulfill({ json: { structures: [] } }),
+  await page.route("**/api/admissions/application-fee-structures?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
 
   await page.goto(calendarPath);

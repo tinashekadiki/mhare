@@ -96,6 +96,29 @@ class AcademicSetupCatalogueClientTest {
     assertEquals("UG", catalogue.programmeLevels().getFirst().code());
   }
 
+  @Test
+  void scopedIntakeDiscoveryUsesPageKeysAndPropagatesOutages() {
+    String url = "http://academic-setup.test/api/academic/lookups/";
+    server
+        .expect(requestTo(url + "open-programme-ids?page=2"))
+        .andRespond(withSuccess("[\"" + INTAKE_ID + "\"]", MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo(url + "start-intakes"))
+        .andRespond(withSuccess("{\"items\":[],\"totalElements\":0}", MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo(url + "open-programme-ids?page=0"))
+        .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    server
+        .expect(requestTo(url + "start-intakes"))
+        .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    var ids = java.util.List.of(INTAKE_ID);
+    assertEquals(ids, client.openProgrammeIds(2));
+    assertEquals(0L, client.startIntakes(ids, Map.of()).totalElements());
+    assertThrows(ServiceDependencyUnavailableException.class, () -> client.openProgrammeIds(0));
+    assertThrows(
+        ServiceDependencyUnavailableException.class, () -> client.startIntakes(ids, Map.of()));
+  }
+
   @BeforeEach
   void setUp() {
     RestClient.Builder restClientBuilder = RestClient.builder();

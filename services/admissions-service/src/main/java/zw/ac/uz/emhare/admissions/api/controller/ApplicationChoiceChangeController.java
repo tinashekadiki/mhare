@@ -60,8 +60,9 @@ public class ApplicationChoiceChangeController {
 
   @SelfServiceEndpoint
   @GetMapping("/applications/{id}/choice-changes")
-  public ApplicationChoiceChangeService.CaseView mine(@PathVariable UUID id, Authentication auth) {
-    return changes.inspect(id, core.syncCurrentUser(auth), false);
+  public ApplicationChoiceChangeService.CaseView mine(
+      @PathVariable UUID id, Authentication auth, @RequestParam Map<String, String> params) {
+    return changes.inspect(id, core.syncCurrentUser(auth), false, params);
   }
 
   @SelfServiceEndpoint
@@ -78,8 +79,8 @@ public class ApplicationChoiceChangeController {
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/applications/{id}/choice-changes/review")
   public ApplicationChoiceChangeService.CaseView review(
-      @PathVariable UUID id, Authentication auth) {
-    return changes.inspect(id, core.syncCurrentUser(auth), true);
+      @PathVariable UUID id, Authentication auth, @RequestParam Map<String, String> params) {
+    return changes.inspect(id, core.syncCurrentUser(auth), true, params);
   }
 
   @RequiresPermission(

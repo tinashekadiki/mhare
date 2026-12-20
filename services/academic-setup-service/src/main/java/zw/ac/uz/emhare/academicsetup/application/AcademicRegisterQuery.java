@@ -63,7 +63,7 @@ final class AcademicRegisterQuery {
     }
     params.forEach(
         (key, value) -> {
-          if (!CONTROLS.contains(key)) scope(key, value.strip(), params);
+          if (!CONTROLS.contains(key)) scope(key, value.strip(), params, today);
         });
   }
 
@@ -74,7 +74,7 @@ final class AcademicRegisterQuery {
     if (flag(params, "recommended")) {
       requireResource("AcademicPeriod");
       return "case when e.status = OPEN and current_date between e.startDate and e.endDate then 0"
-                 + " when e.status = OPEN then 1 else 2 end, e.startDate desc";
+          + " when e.status = OPEN then 1 else 2 end, e.startDate desc";
     }
     return params.containsKey("sort")
         ? register.column(params.get("sort")) + " " + direction
@@ -121,12 +121,30 @@ final class AcademicRegisterQuery {
     }
   }
 
-  private void scope(String key, String value, Map<String, String> params) {
+  private void scope(String key, String value, Map<String, String> params, LocalDate today) {
     if (key.startsWith("filter.")) {
       predicates.add(matches(register.filterColumn(key.substring(7)), bind(pattern(value))));
       return;
     }
     switch (key) {
+      case "openForApplications" -> {
+        requireResource("Intake");
+        if (flag(params, key))
+          predicates.add(
+              "e.status=OPEN and e.academicYear.status=OPEN and "
+                  + bind(today)
+                  + " between e.startsOn and e.endsOn");
+      }
+      case "offeredIn" -> {
+        requireResource("Programme");
+        predicates.add(
+            "exists(select 1 from ProgrammeVersion v join v.programme p, Intake r where r.id="
+                + bind(UUID.fromString(value))
+                + " and p=e and exists(select 1 from IntakeProgrammeLevelTarget l where l.intake=r)"
+                + " and "
+                + OpenIntakeLookup.ELIGIBLE
+                + ")");
+      }
       case "id",
           "parentId",
           "academicYearId",
@@ -258,10 +276,15 @@ final class AcademicRegisterQuery {
   }
 
   String from() {
+    return from("");
+  }
+
+  String from(String scopeJoin) {
     String joins = register.entity().equals("AcademicUnit") ? " left join e.parent parentUnit" : "";
     return " from "
         + register.entity()
         + " e"
+        + scopeJoin
         + joins
         + " where "
         + String.join(" and ", predicates);

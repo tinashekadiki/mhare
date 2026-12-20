@@ -30,6 +30,7 @@ class DecisionCorrectionAccessTest {
   private final AdmissionOfferRepository offers = mock();
   private final AdmissionsIntegrationOutboxService events = mock();
   private final ApplicantApplicationWorkspaceService workspace = mock();
+  private final AdmissionCorrectionRegister register = mock();
   private final AdmissionDecisionCorrectionService service =
       new AdmissionDecisionCorrectionService(
           applications,
@@ -43,7 +44,8 @@ class DecisionCorrectionAccessTest {
           mock(),
           workspace,
           events,
-          Clock.fixed(now, ZoneOffset.UTC));
+          Clock.fixed(now, ZoneOffset.UTC),
+          register);
   private final Application application = mock();
   private final CoreCurrentUserProfile requester = profile(maker, CASE, REQUEST),
       approver = profile(checker, CASE, APPROVE);
@@ -82,16 +84,22 @@ class DecisionCorrectionAccessTest {
     for (String duty : List.of(REQUEST, APPROVE)) {
       var staff = profile(maker, grant, duty);
       if (permitted) {
-        when(corrections.findByApplicationIdOrderByRequestedAtDesc(caseId))
-            .thenReturn(List.of(newCorrection(ApplicationStatus.ACCEPTED)));
-        assertThat(service.list(caseId, staff))
+        var row = newCorrection(ApplicationStatus.ACCEPTED);
+        when(register.history(caseId, 1, 25, Map.of("search", "evidence")))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(row)));
+        when(corrections.findFirstByApplicationIdAndStateInOrderByRequestedAtDesc(
+                eq(caseId), anyList()))
+            .thenReturn(Optional.of(row));
+        var result = service.list(caseId, staff, 1, 25, Map.of("search", "evidence"));
+        assertThat(result.pending().evidence()).isEqualTo(evidence);
+        assertThat(result.items())
             .extracting(AdmissionDecisionCorrectionService.View::evidence)
             .containsExactly(evidence);
       } else
-        assertThatThrownBy(() -> service.list(caseId, staff))
+        assertThatThrownBy(() -> service.list(caseId, staff, 0, 25, Map.of()))
             .isInstanceOf(AccessDeniedException.class);
     }
-    assertThatThrownBy(() -> service.list(caseId, profile(maker, grant)))
+    assertThatThrownBy(() -> service.list(caseId, profile(maker, grant), 0, 25, Map.of()))
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> service.request(caseId, requestId, evidence, approver))
         .isInstanceOf(AccessDeniedException.class);
@@ -127,7 +135,7 @@ class DecisionCorrectionAccessTest {
     assertThatThrownBy(() -> service.decide(caseId, requestId, true, evidence, approver))
         .hasMessageContaining("Correction not found");
     when(applications.lockActiveApplication(caseId)).thenReturn(Optional.empty());
-    assertThatThrownBy(() -> service.list(caseId, requester))
+    assertThatThrownBy(() -> service.list(caseId, requester, 0, 25, Map.of()))
         .hasMessageContaining("Application not found");
     verify(corrections, never()).saveAndFlush(any());
   }

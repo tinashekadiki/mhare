@@ -13,6 +13,9 @@ const props = withDefaults(
   defineProps<{
     modelValue?: unknown;
     academicUnit?: boolean;
+    resource?: string;
+    params?: import("../../utils/register-page").RegisterParams;
+    formatLabel?: (row: any) => string;
     name?: string;
     label: string;
     error?: string;
@@ -78,6 +81,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  selected: [record: any];
   "unit-selected": [record: import("../../types/academic").AcademicUnitSummary];
   "update:modelValue": [value: unknown];
 }>();
@@ -190,6 +194,20 @@ function update(value: unknown) {
       @update:model-value="update"
     />
 
+    <EmhareRemoteSelect
+      v-else-if="resource"
+      :resource="resource"
+      :params="params"
+      :format-label="formatLabel"
+      :multiple="type === 'multi-select' || multiple"
+      :model-value="modelValue as string | string[] | undefined"
+      :aria-label="label"
+      :placeholder="selectPlaceholder"
+      :disabled="disabled || readonly"
+      class="w-full"
+      @update:model-value="update"
+      @selected="emit('selected', $event)"
+    />
     <EmhareRemoteSelect
       v-else-if="academicUnit"
       resource="academicUnits"

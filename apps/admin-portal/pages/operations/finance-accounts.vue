@@ -9,7 +9,18 @@ definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const { showError } = useEmhareConfirm();
 const accounts = ref<FinanceStudentAccountSummary[]>([]);
-const statement = ref<FinanceStudentAccountStatement | null>(null);
+type StatementPage = FinanceStudentAccountStatement & { totalElements: number };
+const statement = ref<StatementPage | null>(null);
+async function statementPage(page: number, size: number, parameters: Record<string, string>) {
+  const id = selectedAccountId.value!;
+  const result = await api.request<StatementPage>(
+    "/api/finance/collections/accounts/" +
+      encodeURIComponent(id) +
+      "/statement?" +
+      new URLSearchParams({ ...parameters, page: String(page), size: String(size) }),
+  );
+  return { items: result.lines, totalElements: result.totalElements };
+}
 const loading = ref(false);
 const statementLoading = ref(false);
 const selectedAccountId = ref<string | null>(null);
@@ -54,7 +65,7 @@ async function selectAccount(id: string) {
   statementLoading.value = true;
   statement.value = null;
   try {
-    const result = await api.request<FinanceStudentAccountStatement>(
+    const result = await api.request<StatementPage>(
       `/api/finance/collections/accounts/${encodeURIComponent(id)}/statement`,
     );
     if (request === statementRequest) statement.value = result;
@@ -233,6 +244,8 @@ bindWorkflow(
               </div>
               <EmharePaginatedTable
                 :data="statement.lines"
+                :total-records="statement.totalElements"
+                :load-page="statementPage"
                 :columns="[
                   { accessorKey: 'reference', header: 'Date and reference' },
                   { accessorKey: 'description', header: 'Entry' },

@@ -15,6 +15,8 @@ vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
 vi.stubGlobal("useEmhareConfirm", () => ({ showError, confirmAction }));
 const global = {
   stubs: {
+    EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
+    EmhareCompactRecordLink: { template: "<span><slot/></span>" },
     UButton: {
       props: ["label", "type", "disabled"],
       template: '<button :type="type" :disabled="disabled">{{label}}</button>',
@@ -26,6 +28,11 @@ const global = {
       template: `<textarea :value="modelValue" @input="$emit('update:modelValue',$event.target.value)"></textarea>`,
     },
     USelect: operationalStubs.USelect,
+    EmhareRemoteSelect: {
+      props: ["modelValue", "params"],
+      emits: ["update:modelValue"],
+      template: `<select :data-origin="params.excludeId" @change="$emit('update:modelValue',$event.target.value)"><option value="next">Destination</option></select>`,
+    },
     USelectMenu: operationalStubs.USelectMenu,
   },
 };
@@ -51,7 +58,7 @@ beforeEach(() => {
   confirmAction.mockResolvedValue(true);
 });
 it("retains the correction identifier across an ambiguous request and refreshes the history", async () => {
-  request.mockResolvedValueOnce([]);
+  request.mockResolvedValueOnce({ items: [], totalElements: 0, pending: null });
   const view = correction(true, false);
   await flushPromises();
   await view.get("form").trigger("submit");
@@ -62,7 +69,9 @@ it("retains the correction identifier across an ambiguous request and refreshes 
   await flushPromises();
   expect(showError).toHaveBeenCalledOnce();
   const attempt = request.mock.calls[1];
-  request.mockResolvedValueOnce(pending).mockResolvedValueOnce([pending]);
+  request
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValueOnce({ items: [pending], totalElements: 1, pending });
   await view.get("form").trigger("submit");
   await flushPromises();
   expect(request.mock.calls[2]).toEqual(attempt);
@@ -71,7 +80,7 @@ it("retains the correction identifier across an ambiguous request and refreshes 
   expect(view.find("form").exists()).toBe(false);
 });
 it.each([true, false])("confirms and saves a checker decision (approve %s)", async (approve) => {
-  request.mockResolvedValueOnce([pending]);
+  request.mockResolvedValueOnce({ items: [pending], totalElements: 1, pending });
   const view = correction(false, true);
   await flushPromises();
   await view.get("textarea").setValue(evidence);
@@ -80,11 +89,13 @@ it.each([true, false])("confirms and saves a checker decision (approve %s)", asy
   await button.trigger("click");
   await flushPromises();
   expect(request).toHaveBeenCalledTimes(1);
-  request
-    .mockResolvedValueOnce({})
-    .mockResolvedValueOnce([
+  request.mockResolvedValueOnce({}).mockResolvedValueOnce({
+    items: [
       { ...pending, state: approve ? "AWAITING_REGISTRY" : "REJECTED", decisionReason: evidence },
-    ]);
+    ],
+    totalElements: 1,
+    pending: null,
+  });
   await button.trigger("click");
   await flushPromises();
   expect(request).toHaveBeenCalledWith(
@@ -100,20 +111,19 @@ it("handles unreadable and ineligible correction cases", async () => {
   await flushPromises();
   expect(showError).toHaveBeenCalledOnce();
   expect(failed.text()).toBe("");
-  request.mockResolvedValueOnce([]);
+  request.mockResolvedValueOnce({ items: [], totalElements: 0, pending: null });
   const draft = correction(true, false, "DRAFT");
   await flushPromises();
   expect(draft.text()).toBe("");
 });
 it("preserves per-case move identifiers and displays independent outcomes", async () => {
-  request.mockResolvedValueOnce([
-    { intakeId: "old", name: "Origin" },
-    { intakeId: "next", name: "Destination" },
-  ]);
+  request.mockResolvedValueOnce({ items: [{ id: "next", name: "Destination" }], totalElements: 1 });
   const view = mount(EmhareIntakeMove, { props: { cases }, global });
   await view.get("button").trigger("click");
   await flushPromises();
   expect(view.text()).not.toContain("Origin");
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("/api/academic/lookups/intakes?"));
+  expect(view.get("select").attributes("data-origin")).toBe("old");
   await view.get("select").setValue("next");
   await view.get("textarea").setValue(evidence);
   confirmAction.mockResolvedValueOnce(false);
@@ -136,7 +146,9 @@ it("preserves per-case move identifiers and displays independent outcomes", asyn
   expect(view.emitted("saved")).toHaveLength(1);
 });
 it("lets the operator cancel and handles an empty intake catalogue and catalogue outage", async () => {
-  request.mockRejectedValueOnce(Error("unavailable")).mockResolvedValueOnce([]);
+  request
+    .mockRejectedValueOnce(Error("unavailable"))
+    .mockResolvedValueOnce({ items: [], totalElements: 0 });
   const view = mount(EmhareIntakeMove, { props: { cases }, global });
   await view.get("button").trigger("click");
   await flushPromises();
@@ -167,7 +179,7 @@ it.each(["registry", "finance"] as const)(
       decisionReason: evidence,
       registryAction: owner === "finance" ? "NO_CHANGE" : null,
     };
-    request.mockResolvedValueOnce([row]);
+    request.mockResolvedValueOnce({ items: [row], totalElements: 1 });
     const view = mount(EmhareCorrectionHandoffs, { props: { owner }, global });
     await flushPromises();
     await view.get("button").trigger("click");
@@ -188,7 +200,9 @@ it.each(["registry", "finance"] as const)(
     await form.trigger("submit");
     await flushPromises();
     expect(showError).toHaveBeenCalledOnce();
-    request.mockResolvedValueOnce({ state: "RECONCILED" }).mockResolvedValueOnce([]);
+    request
+      .mockResolvedValueOnce({ state: "RECONCILED" })
+      .mockResolvedValueOnce({ items: [], totalElements: 0 });
     await form.trigger("submit");
     await flushPromises();
     expect(request).toHaveBeenCalledWith(
@@ -206,7 +220,7 @@ it("confirms a decision to retain an existing enrolment and paginates", async ()
     evidence,
     decisionReason: evidence,
   }));
-  request.mockResolvedValueOnce(rows);
+  request.mockResolvedValueOnce({ items: rows, totalElements: 26 });
   const view = mount(EmhareCorrectionHandoffs, { props: { owner: "registry" }, global });
   await flushPromises();
   const click = (label: string) =>
@@ -214,11 +228,17 @@ it("confirms a decision to retain an existing enrolment and paginates", async ()
       .findAll("button")
       .find((b) => b.text() === label)!
       .trigger("click");
-  request.mockResolvedValueOnce([]);
-  await click("Next");
-  await flushPromises();
-  request.mockResolvedValueOnce(rows);
-  await click("Previous");
+  const table = view.getComponent(operationalStubs.EmharePaginatedTable);
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await table.props("loadPage")(1, 25, {
+    search: "case",
+    sort: "applicationNumber",
+    direction: "desc",
+    "filter.originalStatus": "CONV",
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/admissions/correction-handoffs/registry?page=1&size=25&search=case&sort=applicationNumber&direction=desc&filter.originalStatus=CONV",
+  );
   await flushPromises();
   await click("Review outcome");
   await click("Cancel");
@@ -253,7 +273,7 @@ it("uses the verified permanent number and lets Registry resolve a failed verifi
       .findAll("button")
       .find((b) => b.text() === label)!
       .trigger("click");
-  request.mockResolvedValueOnce([item]);
+  request.mockResolvedValueOnce({ items: [item], totalElements: 1 });
   await click("Refresh identity reviews");
   await flushPromises();
   await click("Review identity");
@@ -267,7 +287,7 @@ it("uses the verified permanent number and lets Registry resolve a failed verifi
   await view.get("form").trigger("submit");
   await flushPromises();
   expect(showError).toHaveBeenCalledOnce();
-  request.mockResolvedValueOnce({}).mockResolvedValueOnce([]);
+  request.mockResolvedValueOnce({}).mockResolvedValueOnce({ items: [], totalElements: 0 });
   await view.get("form").trigger("submit");
   await flushPromises();
   expect(request).toHaveBeenCalledWith(
@@ -276,3 +296,120 @@ it("uses the verified permanent number and lets Registry resolve a failed verifi
   );
   expect(view.emitted("verified")).toHaveLength(1);
 });
+
+it("submits literal search and column criteria for every registration queue", async () => {
+  const { default: Filters } =
+    await import("../../components/domain/registry/EmhareRegistrationFilters.vue");
+  const view = mount(Filters, {
+    props: { label: "exports", fields: { status: "Status", reportType: "Report" } },
+    global,
+  });
+  const query = view.get('input[type="search"]');
+  await query.trigger("keydown.enter");
+  expect(view.emitted("apply")?.[0]).toEqual([""]);
+  await query.setValue(" A&B ");
+  await view.get('[aria-label="Filter by"]').setValue("status");
+  await view.get('[aria-label="Filter value"]').setValue("FAILED");
+  await view.get('[aria-label="Sort by"]').setValue("reportType");
+  await view.get('[aria-label="Direction"]').setValue("desc");
+  await view.get("button").trigger("click");
+  expect(view.emitted("apply")?.[1]).toEqual([
+    "search=A%26B&filter.status=FAILED&sort=reportType&direction=desc",
+  ]);
+  view.unmount();
+});
+
+it("keeps a pending correction visible when it is outside the displayed history", async () => {
+  const detail = {
+    ...pending,
+    state: "RECONCILED",
+    requestedBy: "Maker",
+    requestedAt: "2026-12-20T10:00:00Z",
+    decidedAt: "2026-12-20T11:00:00Z",
+    decidedBy: "Checker",
+    registry: { reason: "Registration clarified", action: "NO_CHANGE" },
+    finance: { reason: "Fee reversed", recordId: "payment-id" },
+  };
+  request.mockResolvedValueOnce({
+    items: [detail],
+    totalElements: 26,
+    pending: { ...pending, evidence: "Evidence outside this page" },
+  });
+  const view = correction(true, true);
+  await flushPromises();
+  expect(view.text()).toContain("Evidence outside this page");
+  expect(view.text()).toContain("Registration clarified");
+  expect(view.text()).toContain("payment-id");
+  expect(view.find("form").exists()).toBe(false);
+  request.mockResolvedValueOnce({ items: [], totalElements: 0, pending });
+  await view.getComponent(operationalStubs.EmharePaginatedTable).props("loadPage")(1, 10, {
+    search: "registration",
+    sort: "requestedAt",
+    direction: "asc",
+  });
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/admissions/applications/a/decision-corrections?page=1&size=10&search=registration&sort=requestedAt&direction=asc",
+  );
+});
+
+it("pages through returning-student reviews and returns to a valid page after verification", async () => {
+  const item = {
+    id: "r1",
+    applicationNumber: "A1",
+    applicantName: "Applicant",
+    programmeName: "Arts",
+    declaredStudentNumber: "R01",
+  };
+  request.mockResolvedValueOnce({ items: [item], totalElements: 26 });
+  const view = mount(EmhareReturningStudentReviews, { global });
+  await flushPromises();
+  const vm = view.vm as unknown as Record<string, any>;
+  request.mockResolvedValueOnce({ items: [{ ...item, id: "r2" }], totalElements: 26 });
+  await vm.changePage(2);
+  expect(vm.reviews[0].id).toBe("r2");
+  request
+    .mockResolvedValueOnce({ items: [], totalElements: 25 })
+    .mockResolvedValueOnce({ items: [item], totalElements: 25 });
+  await vm.load();
+  expect(vm.page).toBe(1);
+  expect(vm.reviews[0].id).toBe("r1");
+  request.mockResolvedValueOnce({ items: [item], totalElements: 1 });
+  await vm.apply("sort=applicantName&search=Tariro");
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/student-records/conversions/identity-reviews?page=0&size=25&sort=applicantName&search=Tariro",
+  );
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await vm.apply("");
+  expect(request).toHaveBeenLastCalledWith(
+    "/api/student-records/conversions/identity-reviews?page=0&size=25",
+  );
+  expect(view.text()).toContain("No identities await verification");
+  view.unmount();
+});
+
+it.each([false, true])(
+  "ignores an earlier identity search when the filter has changed, reject=%s",
+  async (reject) => {
+    let settle!: () => void;
+    request.mockImplementationOnce(
+      () =>
+        new Promise((resolve, fail) => {
+          settle = () =>
+            reject ? fail(Error("Stale request")) : resolve({ items: [], totalElements: 0 });
+        }),
+    );
+    const view = mount(EmhareReturningStudentReviews, { global });
+    const vm = view.vm as unknown as Record<string, any>;
+    request.mockResolvedValueOnce({
+      items: [{ id: "r1", applicantName: "Matched applicant" }],
+      totalElements: 1,
+    });
+    await vm.apply("search=matched");
+    settle();
+    await flushPromises();
+    expect(view.text()).toContain("Matched applicant");
+    expect(vm.errorMessage).toBe("");
+    expect(vm.loading).toBe(false);
+    view.unmount();
+  },
+);

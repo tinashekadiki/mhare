@@ -183,7 +183,10 @@ class AdmissionsDocumentServiceTest {
     when(qualificationSittingRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(application.getId()))
         .thenReturn(List.of(ordinary, advanced));
-    when(documentsReportingClient.getUploadedDocuments("APPLICATION", application.getId()))
+    when(documentsReportingClient.getUploadedDocuments(
+            org.mockito.Mockito.eq("APPLICATION"),
+            org.mockito.Mockito.eq(application.getId()),
+            org.mockito.Mockito.anyList()))
         .thenReturn(
             List.of(
                 qualificationDocument(ordinaryDocumentId, "O_LEVEL", "PENDING"),
@@ -296,7 +299,7 @@ class AdmissionsDocumentServiceTest {
     configureQualificationRegister("A_LEVEL", List.of(ordinary), null);
     assertThrows(IllegalStateException.class, () -> service.assertReadyForSubmission(application));
     verify(documentsReportingClient, org.mockito.Mockito.never())
-        .getUploadedDocuments(any(), any());
+        .getUploadedDocuments(any(), any(), any());
   }
 
   @Test
@@ -362,7 +365,10 @@ class AdmissionsDocumentServiceTest {
             .findAllByApplicationIdAndDeletedAtIsNullOrderByYearWrittenDesc(application.getId()))
         .thenReturn(sittings);
     if (uploads != null && sittings.stream().anyMatch(sitting -> sitting.getDocumentId() != null))
-      when(documentsReportingClient.getUploadedDocuments("APPLICATION", application.getId()))
+      when(documentsReportingClient.getUploadedDocuments(
+              org.mockito.Mockito.eq("APPLICATION"),
+              org.mockito.Mockito.eq(application.getId()),
+              org.mockito.Mockito.anyList()))
           .thenReturn(uploads);
   }
 
@@ -374,13 +380,17 @@ class AdmissionsDocumentServiceTest {
         List.of(qualificationSitting(QualificationLevel.A_LEVEL, documentId)),
         null);
     org.mockito.Mockito.lenient()
-        .when(documentsReportingClient.getUploadedDocuments("APPLICATION", application.getId()))
+        .when(
+            documentsReportingClient.getUploadedDocuments(
+                org.mockito.Mockito.eq("APPLICATION"),
+                org.mockito.Mockito.eq(application.getId()),
+                org.mockito.Mockito.anyList()))
         .thenThrow(
             new IllegalStateException(
                 "There is no user bearer token on the message listener thread"));
     assertFalse(service.isReadyForReview(application));
     verify(documentsReportingClient, org.mockito.Mockito.never())
-        .getUploadedDocuments(any(), any());
+        .getUploadedDocuments(any(), any(), any());
   }
 
   @Test
@@ -435,7 +445,7 @@ class AdmissionsDocumentServiceTest {
     service.applyVerification(event);
     assertEquals(1, projections.size());
     verify(documentsReportingClient, org.mockito.Mockito.never())
-        .getUploadedDocuments(any(), any());
+        .getUploadedDocuments(any(), any(), any());
     if (!ready)
       verify(integrationOutboxService)
           .enqueueMissingDocumentsNotification(

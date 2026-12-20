@@ -235,9 +235,9 @@ test.describe("Core Identity authentication and RBAC", () => {
       await officerApi.dispose();
       const admin = await identities.systemAdministrator();
       const authorizationUrl = "/api/core/authorization";
-      const roles = await admin.get(`${authorizationUrl}/roles`);
+      const roles = await admin.get("/api/core/registers/governedRoles?search=FINANCE_OFFICER");
       expect(roles.ok()).toBeTruthy();
-      const financeBundle = (await roles.json()).find(
+      const financeBundle = (await roles.json()).items.find(
         (role: { code: string }) => role.code === "FINANCE_OFFICER",
       );
       expect(financeBundle).toBeTruthy();
@@ -253,9 +253,11 @@ test.describe("Core Identity authentication and RBAC", () => {
       });
       expect(assignment.status(), await assignment.text()).toBe(201);
       const assignmentId = (await assignment.json()).id;
-      const approvals = await admin.get(`${authorizationUrl}/approvals`);
+      const approvals = await admin.get(
+        `/api/core/registers/authorisationApprovals?search=${assignmentId}`,
+      );
       expect(approvals.ok()).toBeTruthy();
-      const pending = (await approvals.json()).find(
+      const pending = (await approvals.json()).items.find(
         (approval: { targetType: string; targetId: string }) =>
           approval.targetType === "ASSIGNMENT" && approval.targetId === assignmentId,
       );
@@ -333,7 +335,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     page.on("request", (request) => {
       if (new URL(request.url()).pathname === "/api/core/registers/users")
         coreUsersRequests.push(request.url());
-      if (request.url().endsWith("/api/core/roles")) coreRolesRequests.push(request.url());
+      if (new URL(request.url()).pathname === "/api/core/registers/roles")
+        coreRolesRequests.push(request.url());
       if (request.url().endsWith("/api/core/statistics"))
         coreStatisticsRequests.push(request.url());
     });
@@ -518,8 +521,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     let configuredRouteRequest: Record<string, unknown> | null = null;
 
     await ensureSystemAdminUser(username);
-    await page.route("**/api/admissions/application-fee-structures", (route) =>
-      route.fulfill({ json: { structures: [] } }),
+    await page.route("**/api/admissions/application-fee-structures?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
     );
     await page.route("**/api/admissions/registers/applicationTypes?*", (route) =>
       route.fulfill({
@@ -860,12 +863,13 @@ test.describe("Core Identity authentication and RBAC", () => {
         version: 0,
       },
     ];
-    await page.route("**/api/admissions/application-fee-structures", (route) =>
+    await page.route("**/api/admissions/application-fee-structures?**", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          structures: [
+          totalElements: 1,
+          items: [
             {
               id: "12345678-1234-4234-8234-123456789abc",
               code: "APP-PG-LOCAL",
@@ -1533,32 +1537,38 @@ test.describe("Core Identity authentication and RBAC", () => {
       ],
     };
     await useFixtureAcademicPeriod(page, offering.academicPeriodId);
-    await page.route("**/api/assessment-results/offerings", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([offering]),
-      }),
+    await page.route("**/api/assessment-results/lookups/approvedOfferings?**", (route) =>
+      route.fulfill({ json: { items: [offering], totalElements: 1 } }),
     );
-    await page.route(`**/api/assessment-results/components/${componentId}/roster`, (route) =>
+    await page.route("**/api/assessment-results/lookups/components?**", (route) =>
+      route.fulfill({ json: { items: offering.schemes[0]!.components, totalElements: 1 } }),
+    );
+    await page.route("**/api/assessment-results/registers/roster?**", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([
-          {
-            rosterEntryId,
-            studentId: "54dc989b-fe73-4db5-abeb-532648eb2687",
-            studentNumber: "STU-2027-0000214",
-            studentName: "Tariro Moyo",
-            componentId,
-            componentCode: "CWK",
-            markId: markStatus ? markId : null,
-            revisionNumber: markStatus ? 1 : null,
-            score,
-            status: markStatus,
-            markVersion,
+        body: JSON.stringify({
+          items: [
+            {
+              rosterEntryId,
+              studentId: "54dc989b-fe73-4db5-abeb-532648eb2687",
+              studentNumber: "STU-2027-0000214",
+              studentName: "Tariro Moyo",
+              componentId,
+              componentCode: "CWK",
+              markId: markStatus ? markId : null,
+              revisionNumber: markStatus ? 1 : null,
+              score,
+              status: markStatus,
+              markVersion,
+            },
+          ],
+          totalElements: 1,
+          metrics: {
+            submitted: markStatus === "SUBMITTED" ? 1 : 0,
+            captured: markStatus === "CAPTURED" ? 1 : 0,
           },
-        ]),
+        }),
       }),
     );
     await page.route(`**/api/assessment-results/components/${componentId}/marks`, async (route) => {
@@ -1770,25 +1780,29 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await useFixtureAcademicPeriod(page, offerings[0]!.academicPeriodId);
 
-    await page.route("**/api/assessment-results/calculations", (route) =>
+    await page.route("**/api/assessment-results/lookups/calculations?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(calculationRuns),
+        json: {
+          items: calculationRuns.map((run) => ({
+            ...run,
+            moduleCode: offerings[0]!.moduleCode,
+            academicPeriodCode: offerings[0]!.academicPeriodCode,
+          })),
+          totalElements: calculationRuns.length,
+        },
       }),
     );
-    await page.route("**/api/assessment-results/offerings", (route) =>
+    await page.route("**/api/results/lookups/approvedGrading?**", (route) =>
+      route.fulfill({ json: { items: gradingSchemes, totalElements: gradingSchemes.length } }),
+    );
+    await page.route("**/api/results/registers/batches?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(offerings),
+        json: { items: batchCreated ? [resultBatch()] : [], totalElements: batchCreated ? 1 : 0 },
       }),
     );
-    await page.route("**/api/results/grading-schemes", (route) =>
+    await page.route("**/api/results/registers/batchResults?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(gradingSchemes),
+        json: { items: resultBatch().results, totalElements: resultBatch().results.length },
       }),
     );
     await page.route("**/api/results/batches**", async (route) => {
@@ -1851,6 +1865,7 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page.getByText("Draft result batch created", { exact: true })).toBeVisible();
     await expect(page.getByText("RES-2027-S1-ACC101-001")).toBeVisible();
+    await page.getByRole("button", { name: "View Module results" }).click();
     await expect(page.getByText("STU-2027-0000214")).toBeVisible();
     await expect(page.getByRole("cell", { name: "74", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Submit for moderation" }).click();
@@ -1969,12 +1984,15 @@ test.describe("Core Identity authentication and RBAC", () => {
       }),
     );
     await page.route(
-      `**/api/results/published-results/${publishedResultId}/correction-sources`,
+      `**/api/results/published-results/${publishedResultId}/correction-sources?**`,
       (route) =>
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify([correctionSource]),
+          body: JSON.stringify({
+            items: [{ ...correctionSource, id: correctionSource.moduleResultId }],
+            totalElements: 1,
+          }),
         }),
     );
     await page.route("**/api/results/published-result-amendments*", async (route) => {
@@ -2185,18 +2203,25 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await useFixtureAcademicPeriod(page, roster.academicPeriodId);
 
-    await page.route("**/api/results/progression/rosters", (route) =>
+    for (const path of ["lookups/rosters", "lookups/scopes"])
+      await page.route(`**/api/results/progression/${path}?**`, (route) =>
+        route.fulfill({ json: { items: [roster], totalElements: 1 } }),
+      );
+    for (const path of ["lookups/approvedRules", "registers/rules"])
+      await page.route(`**/api/results/progression/${path}?**`, (route) =>
+        route.fulfill({ json: { items: [ruleSet], totalElements: 1 } }),
+      );
+    await page.route("**/api/results/progression/registers/decisions?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([roster]),
+        json: {
+          items: decisionCalculated ? [decision()] : [],
+          totalElements: decisionCalculated ? 1 : 0,
+        },
       }),
     );
-    await page.route("**/api/results/progression/rule-sets", (route) =>
+    await page.route("**/api/results/progression/registers/decisionResults?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([ruleSet]),
+        json: { items: decision().results, totalElements: decision().results.length },
       }),
     );
     await page.route("**/api/results/progression/decisions", async (route) => {
@@ -2245,6 +2270,7 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page.getByText("Progression decision calculated", { exact: true })).toBeVisible();
     await expect(page.getByText("PRG-2027-S1-STU-2027-0000214-V1-001")).toBeVisible();
+    await page.getByRole("button", { name: "View Module results" }).click();
     await expect(page.getByText("STU-2027-0000214 · Proceed to programme period 2")).toBeVisible();
     await expect(page.getByText("72%", { exact: true })).toBeVisible();
     await expect(page.getByText("ACC101", { exact: true })).toBeVisible();
@@ -2607,15 +2633,15 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     const applicationId = "2fe27a8a-af58-4a08-93d8-d816823bc1f9";
     await page.route(
-      `**/api/admissions/applications/${applicationId}/choice-changes/review`,
+      `**/api/admissions/applications/${applicationId}/choice-changes/review?**`,
       (route) =>
         route.fulfill({
           json: { canRequest: false, maximumChoices: 2, options: [], current: [], history: [] },
         }),
     );
     await page.route(
-      `**/api/admissions/applications/${applicationId}/decision-corrections`,
-      (route) => route.fulfill({ json: [] }),
+      `**/api/admissions/applications/${applicationId}/decision-corrections?**`,
+      (route) => route.fulfill({ json: { items: [], totalElements: 0, pending: null } }),
     );
     const documentId = "6c33eb11-8a23-448c-819e-ec2aa4b4511f";
     const offerId = "76c0b172-499f-4057-a016-d31f03f6046d";

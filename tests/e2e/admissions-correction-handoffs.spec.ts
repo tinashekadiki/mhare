@@ -34,22 +34,27 @@ for (const owner of ["registry", "finance"])
 
     const id = "00000000-0000-4000-8000-000000000001";
     let submitted = false;
-    await page.route("**/api/admissions/correction-handoffs/" + owner + "?page=0", (route) =>
-      route.fulfill({
-        json: submitted
-          ? []
-          : [
-              {
-                id,
-                applicationId: id,
-                applicationNumber: "CASE-50",
-                originalStatus: "CONVERTED",
-                evidence: "Incorrect decision recorded",
-                decisionReason: "Original case compared",
-                registryAction: owner === "finance" ? "NO_CHANGE" : null,
-              },
-            ],
-      }),
+    await page.route(
+      "**/api/admissions/correction-handoffs/" + owner + "?page=0&size=25",
+      (route) =>
+        route.fulfill({
+          json: {
+            totalElements: submitted ? 0 : 1,
+            items: submitted
+              ? []
+              : [
+                  {
+                    id,
+                    applicationId: id,
+                    applicationNumber: "CASE-50",
+                    originalStatus: "CONVERTED",
+                    evidence: "Incorrect decision recorded",
+                    decisionReason: "Original case compared",
+                    registryAction: owner === "finance" ? "NO_CHANGE" : null,
+                  },
+                ],
+          },
+        }),
     );
     await page.route("**/api/admissions/correction-handoffs/" + owner + "/" + id, (route) => {
       expect(route.request().postDataJSON()).toEqual({

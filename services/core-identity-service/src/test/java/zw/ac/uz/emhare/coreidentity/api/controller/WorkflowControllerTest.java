@@ -54,7 +54,7 @@ class WorkflowControllerTest {
         when(actor.getId()).thenReturn(actorId);
         when(currentUserResolver.fromAuthentication(authentication)).thenReturn(Optional.of(currentUser));
         when(platformUserRepository.findById(actorId)).thenReturn(Optional.of(actor));
-        controller = new WorkflowController(workflowService, currentUserResolver, platformUserRepository, auditService);
+        controller = new WorkflowController(workflowService, currentUserResolver, platformUserRepository, auditService, mock());
         task = new WorkflowTaskSummary(taskId, workflowId, "APPLICATION_REVIEW", "APPLICATION", UUID.randomUUID(), "APP-1", "TASK-1", "Review", "Review case", WorkflowAssigneeType.USER, actorId, "Admin", null, null, WorkflowScopeType.INSTITUTION, null, WorkflowTaskStatus.OPEN, Instant.now(), null, null, null, null, null, null, 0, List.of());
     }
 
@@ -63,7 +63,7 @@ class WorkflowControllerTest {
         WorkflowInstanceSummary workflow = new WorkflowInstanceSummary(workflowId, "APPLICATION_REVIEW", "APPLICATION", UUID.randomUUID(), "APP-1", "Review application", WorkflowStatus.ACTIVE, actorId, Instant.now(), null, 0, List.of(task));
         when(workflowService.createWorkflow(any(), any())).thenReturn(workflow);
         when(workflowService.addTask(any(), any())).thenReturn(task);
-        when(workflowService.listAllTasks()).thenReturn(List.of(task));
+        when(workflowService.taskSummary(taskId)).thenReturn(task);
         when(workflowService.claimTask(any(), any(Long.class), any())).thenReturn(task);
         when(workflowService.decideTask(any(), any(), any())).thenReturn(task);
 

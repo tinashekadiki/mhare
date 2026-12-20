@@ -198,7 +198,8 @@ public class AdmissionsSelectionOfferService {
       boolean active) {
     if (active) {
       throw new IllegalArgumentException(
-          "Create application routes as inactive, then use route configuration to validate and activate them.");
+          "Create application routes as inactive, then use route configuration to validate and"
+              + " activate them.");
     }
     String normalizedCode = requiredText(code, "Application type code").toUpperCase(Locale.ROOT);
     if (applicationTypeRepository.existsByCodeIgnoreCaseAndDeletedAtIsNull(normalizedCode)) {
@@ -670,8 +671,7 @@ public class AdmissionsSelectionOfferService {
         .toList();
   }
 
-  private AdmissionRequirementSetSummary requirementSetSummary(
-      AdmissionRequirementSet requirementSet) {
+  AdmissionRequirementSetSummary requirementSetSummary(AdmissionRequirementSet requirementSet) {
     return AdmissionRequirementSetSummary.from(requirementSet)
         .withRequirements(
             subjectRequirementRepository
@@ -1048,7 +1048,7 @@ public class AdmissionsSelectionOfferService {
         .toList();
   }
 
-  private AdmissionOfferSummary offerSummary(AdmissionOffer offer) {
+  AdmissionOfferSummary offerSummary(AdmissionOffer offer) {
     return AdmissionOfferSummary.from(
         offer,
         offerConditionRepository.findAllByOfferIdAndDeletedAtIsNullOrderByConditionCodeAsc(

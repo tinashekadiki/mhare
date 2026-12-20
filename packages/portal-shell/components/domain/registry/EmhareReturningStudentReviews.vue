@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareRegistrationFilters from "./EmhareRegistrationFilters.vue";
 type Review = {
   id: string;
   applicationNumber: string;
@@ -17,15 +18,39 @@ const evidence = ref("");
 const loading = ref(false);
 const errorMessage = ref("");
 const path = "/api/student-records/conversions/identity-reviews";
-async function load() {
+const page = ref(1);
+const total = ref(0);
+const filters = ref("");
+let generation = 0;
+async function apply(query: string) {
+  filters.value = query ? "&" + query : "";
+  page.value = 1;
+  await load();
+}
+async function changePage(next: number) {
+  page.value = next;
+  await load();
+}
+async function load(): Promise<void> {
+  const ticket = ++generation;
   loading.value = true;
   errorMessage.value = "";
   try {
-    reviews.value = await api.request<Review[]>(path);
+    const result = await api.request<{ items: Review[]; totalElements: number }>(
+      `${path}?page=${page.value - 1}&size=25${filters.value}`,
+    );
+    if (ticket !== generation) return;
+    reviews.value = result.items;
+    total.value = result.totalElements;
+    if (page.value > 1 && !reviews.value.length)
+      await changePage(Math.max(1, Math.ceil(total.value / 25)));
   } catch (error) {
+    if (ticket !== generation) return;
+    reviews.value = [];
+    total.value = 0;
     errorMessage.value = api.errorMessage(error);
   } finally {
-    loading.value = false;
+    if (ticket === generation) loading.value = false;
   }
 }
 onMounted(load);
@@ -59,6 +84,23 @@ async function verify() {
       <h2 class="font-semibold">Returning students awaiting identity verification</h2>
       <UButton label="Refresh identity reviews" variant="ghost" :loading="loading" @click="load" />
     </div>
+    <EmhareRegistrationFilters
+      label="identity reviews"
+      :fields="{
+        applicationNumber: 'Application',
+        applicantName: 'Applicant',
+        programmeName: 'Programme',
+        declaredStudentNumber: 'Previous number',
+      }"
+      @apply="apply"
+    />
+    <UPagination
+      v-if="total > 25"
+      :page="page"
+      :total="total"
+      :items-per-page="25"
+      @update:page="changePage"
+    />
     <p v-if="errorMessage" role="alert">{{ errorMessage }}</p>
     <p v-else-if="!loading && !reviews.length" class="text-sm text-muted">
       No identities await verification.

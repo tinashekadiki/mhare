@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AuthorizationPage from "../../pages/operations/authorization.vue";
 import {
   clickButton,
+  interactiveTableStubs,
   operationalStubs,
   setField,
 } from "../../../../tests/unit/support/operational-page";
@@ -133,6 +134,19 @@ beforeEach(() => {
   vi.stubGlobal("useAcademicSetup", () => ({
     remember: vi.fn(),
     overview: ref({
+      governedRoles: [publishedRole],
+      "/api/core/lookups/governedRoleVersions": [
+        { id: "version-1", name: "Version 1", roleId: "role-1" },
+      ],
+      authorisationCapabilities: [
+        "ADMISSIONS_APPLICATION_REVIEW",
+        "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+        "ADMISSIONS_SELECTION_APPROVE",
+      ].map((code) => ({ id: code, code, name: code })),
+      "/api/core/lookups/permissionServices": [{ id: "ADMISSIONS", name: "Admissions" }],
+      "/api/core/lookups/permissionGroups": [
+        { id: "ADMISSIONS_APPLICATIONS", name: "Applications · 2 permissions" },
+      ],
       userPrincipals: [
         { id: "user-1", code: "Faculty Officer", name: "faculty@example.test", status: "ACTIVE" },
       ],
@@ -168,8 +182,8 @@ beforeEach(() => {
       }
       return {};
     }
-    if (path === "/api/core/authorization/capabilities") {
-      return [
+    if (path.startsWith("/api/core/registers/authorisationCapabilities?")) {
+      const values = [
         {
           id: "cap-1",
           code: "ADMISSIONS_APPLICATION_REVIEW",
@@ -221,11 +235,19 @@ beforeEach(() => {
           assignable: false,
         },
       ];
+      const items = path.includes("groupCode=ADMISSIONS_APPLICATIONS")
+        ? values.slice(0, 2)
+        : values;
+      return { items, totalElements: items.length, counts: { assignable: 3, services: 1 } };
     }
-    if (path === "/api/core/authorization/roles") return [publishedRole];
-    if (path === "/api/core/authorization/approvals") return [pendingApproval];
-    if (path === "/api/core/authorization/keycloak-sync") return [failedSyncEvent];
-    if (path.startsWith("/api/core/authorization/assignments?")) return [activeAssignment];
+    if (path.startsWith("/api/core/registers/governedRoles?"))
+      return { items: [publishedRole], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/authorisationApprovals?"))
+      return { items: [pendingApproval], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/keycloakSync?"))
+      return { items: [failedSyncEvent], totalElements: 1, counts: { failed: 1, pending: 1 } };
+    if (path.startsWith("/api/core/registers/governedAssignments?"))
+      return { items: [activeAssignment], totalElements: 1 };
     if (path === "/api/core/authorization/effective-access/user-1") {
       return {
         userId: "user-1",
@@ -438,6 +460,12 @@ describe("Authorization governance workspace", () => {
     await setField(wrapper, "Role bundle", "role-1");
     await setField(wrapper, "Version policy", "PINNED");
     await setField(wrapper, "Published version", "version-1");
+    expect(
+      wrapper
+        .findAllComponents({ name: "AcademicSelectStub" })
+        .find((item) => item.props("resource") === "/api/core/lookups/governedRoleVersions")
+        ?.props("params"),
+    ).toEqual({ roleId: publishedRole.id });
     await setField(wrapper, "Faculty", "unit-1");
     await setField(wrapper, "Starts at", "2026-09-01T08:00");
     await setField(wrapper, "Ends at", "2026-12-01T08:00");
@@ -694,8 +722,8 @@ describe("Authorization governance workspace", () => {
     };
     const originalRequest = request.getMockImplementation()!;
     request.mockImplementation(async (path: string, options?: { method?: string; body?: any }) => {
-      if (path === "/api/core/authorization/roles" && !options?.method) {
-        return [publishedRole, selfRole];
+      if (path.startsWith("/api/core/registers/governedRoles?") && !options?.method) {
+        return { items: [publishedRole, selfRole], totalElements: 2 };
       }
       return originalRequest(path, options);
     });
@@ -722,4 +750,209 @@ describe("Authorization governance workspace", () => {
       }),
     );
   });
+});
+
+it("filters and sorts governed roles on the server and recovers from a disappearing last page", async () => {
+  await renderPage();
+  const page = wrapper.vm as unknown as Record<string, any>;
+  request.mockClear();
+  Object.assign(page.roleRegister.query, {
+    search: "Research",
+    sort: "code",
+    direction: "desc",
+    filter: "status",
+    value: "ACTIVE",
+  });
+  await page.roleRegister.change(3);
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoles?page=2&size=25&search=Research&sort=code&direction=desc&filter.status=ACTIVE",
+  );
+  expect(page.roleRegister.query.page).toBe(1);
+  expect(page.roleRegister.busy).toBe(false);
+  expect(page.roleRegister.total).toBe(1);
+  request.mockRejectedValueOnce(Error("Unavailable"));
+  await page.roleRegister.change();
+  expect(showError).toHaveBeenCalledWith("Register unavailable", "Unavailable");
+  expect(page.roles).toEqual([]);
+});
+it("hydrates a published role outside the current page and ignores stale page responses", async () => {
+  await renderPage();
+  const page = wrapper.vm as unknown as Record<string, any>;
+  let release!: (value: unknown) => void;
+  request.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  const stale = page.roleRegister.load();
+  await page.roleRegister.load();
+  release({ items: [], totalElements: 0 });
+  await stale;
+  expect(page.roles).toHaveLength(1);
+  request.mockResolvedValueOnce({ ...publishedRole, id: "outside" });
+  page.assignmentForm.roleBundleId = "outside";
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith("/api/core/authorization/roles/outside");
+  expect(page.selectedRole.id).toBe("outside");
+  request.mockRejectedValueOnce(Error("No longer assigned"));
+  page.assignmentForm.roleBundleId = "unavailable";
+  await flushPromises();
+  expect(showError).toHaveBeenCalledWith("Role unavailable", "No longer assigned");
+});
+
+it("applies typed search, sort, filter and page controls to the governing role queue", async () => {
+  await renderPage();
+  await wrapper.get('[aria-label="Search register"]').setValue("Main & Admin");
+  await wrapper.get('[aria-label="Filter column"]').setValue("status");
+  await wrapper.get('[aria-label="Filter value"]').setValue("ACTIVE");
+  await wrapper.get('[aria-label="Sort by"]').setValue("name");
+  await wrapper.get('[aria-label="Direction"]').setValue("desc");
+  await wrapper.get('[aria-label="Records per page"]').setValue("10");
+  await wrapper.get("form").trigger("submit");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoles?page=0&size=10&search=Main+%26+Admin&sort=name&direction=desc&filter.status=ACTIVE",
+  );
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  request.mockClear();
+  await vm.assignmentRegister.load();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("offers subsequent permissions only on request, and reports group fetch errors", async () => {
+  await renderPage();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.openRoleCreation();
+  Object.assign(vm.groupSelection, {
+    serviceCode: "ADMISSIONS",
+    groupCode: "ALL",
+    scopeSlotKey: "institution",
+  });
+  await flushPromises();
+  request.mockResolvedValueOnce({
+    items: [{ code: "VIEW", allowedScopeTypes: ["INSTITUTION"] }],
+    totalElements: 102,
+  });
+  await clickButton(wrapper, "Add group permissions");
+  expect(wrapper.text()).toContain("Add next permissions");
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/authorisationCapabilities?page=0&size=100&assignable=true&serviceCode=ADMISSIONS",
+  );
+  request.mockRejectedValueOnce(Error("Network unavailable"));
+  await clickButton(wrapper, "Add next permissions");
+  expect(showError).toHaveBeenCalledWith("Permissions unavailable", "Network unavailable");
+  request.mockResolvedValueOnce({
+    items: [{ code: "REVIEW", allowedScopeTypes: ["INSTITUTION"] }],
+    totalElements: 102,
+  });
+  await clickButton(wrapper, "Add next permissions");
+  expect(
+    vm.roleForm.grants.map((grant: { capabilityCode: string }) => grant.capabilityCode),
+  ).toEqual(["VIEW", "REVIEW"]);
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/authorisationCapabilities?page=1&size=100&assignable=true&serviceCode=ADMISSIONS",
+  );
+  expect(vm.grantPage).toBe(0);
+});
+
+it.each([true, false])(
+  "ignores stale selected-role lookups and superseded page errors, reject=%s",
+  async (reject) => {
+    await renderPage();
+    const vm = wrapper.vm as unknown as Record<string, any>;
+    let settle!: () => void;
+    request.mockImplementationOnce(
+      () =>
+        new Promise((resolve, fail) => {
+          settle = () =>
+            reject ? fail(Error("Stale")) : resolve({ ...publishedRole, id: "stale" });
+        }),
+    );
+    vm.assignmentForm.roleBundleId = "stale";
+    await nextTick();
+    vm.assignmentForm.roleBundleId = publishedRole.id;
+    await nextTick();
+    settle();
+    await flushPromises();
+    expect(vm.selectedRole.id).toBe(publishedRole.id);
+    request.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          settle = () => fail(Error("Stale register"));
+        }),
+    );
+    const oldPage = vm.roleRegister.change(2);
+    await vm.roleRegister.change(1);
+    settle();
+    await oldPage;
+    expect(showError).not.toHaveBeenCalled();
+    expect(vm.roleRegister.total).toBe(1);
+  },
+);
+
+it("renders an incomplete role catalogue and empty approvals and sync queues under restricted access", async () => {
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: (code: string) => code !== "CORE_AUTHORIZATION_ROLE_MANAGE",
+    canCheckRecord: () => true,
+    isCurrentActor: () => false,
+  }));
+  await renderPage();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.roles = [
+    {
+      ...publishedRole,
+      currentPublishedVersionId: null,
+      description: null,
+      systemManaged: true,
+      versions: [
+        {
+          ...publishedRole.versions[0],
+          grants: [{ capabilityCode: "READ", scopeSlotKey: "institution", capabilityName: null }],
+        },
+      ],
+    },
+  ];
+  await nextTick();
+  expect(wrapper.text()).toContain("No purpose recorded.");
+  expect(wrapper.text()).not.toContain("Create next version");
+  vm.activeDataset = "approvals";
+  vm.approvals = [];
+  await nextTick();
+  expect(wrapper.findAll("article")).toHaveLength(0);
+  vm.syncEvents = [{ ...failedSyncEvent, nextAttemptAt: null, lastError: null }];
+  vm.activeDataset = "sync";
+  await nextTick();
+  expect(wrapper.text()).not.toContain("Keycloak unavailable");
+  vm.syncEvents = [];
+  await nextTick();
+  expect(wrapper.findAll("article")).toHaveLength(0);
+});
+
+it("requests only the next 25 published role entries when paging", async () => {
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async (path: string, options?: { method?: string; body?: any }) => {
+    if (path.startsWith("/api/core/registers/governedRoles?")) {
+      return {
+        items: [
+          {
+            ...publishedRole,
+            name: path.includes("page=1") ? "Second-page role" : "First-page role",
+          },
+        ],
+        totalElements: 26,
+      };
+    }
+    return original(path, options);
+  });
+  wrapper = mount(AuthorizationPage, {
+    global: { stubs: { ...operationalStubs, UPagination: interactiveTableStubs.UPagination } },
+  });
+  await flushPromises();
+  expect(wrapper.text()).toContain("First-page role");
+  expect(request).not.toHaveBeenCalledWith("/api/core/registers/governedRoles?page=1&size=25");
+  await clickButton(wrapper, "Next");
+  expect(request).toHaveBeenCalledWith("/api/core/registers/governedRoles?page=1&size=25");
+  expect(wrapper.text()).toContain("Second-page role");
+  expect(wrapper.text()).not.toContain("First-page role");
 });

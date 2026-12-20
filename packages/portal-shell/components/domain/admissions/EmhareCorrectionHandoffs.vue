@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { requestRegisterPage } from "../../../utils/register-page";
 type Case = {
   id: string;
   applicationNumber: string;
@@ -12,7 +13,7 @@ const props = defineProps<{ owner: "registry" | "finance" }>();
 const api = useEmhareApi(),
   { confirmAction, showError } = useEmhareConfirm();
 const cases = ref<Case[]>([]),
-  page = ref(0),
+  total = ref(0),
   busy = ref(false),
   current = ref<Case | null>(null),
   action = ref(""),
@@ -40,17 +41,30 @@ const canConfirm = computed(
     (action.value === "NO_CHANGE" ||
       /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(recordId.value.trim())),
 );
-async function load(next: number) {
+const columns = computed(() => [
+  { accessorKey: "applicationNumber", header: "Application" },
+  { accessorKey: "originalStatus", header: "Original status" },
+  { accessorKey: "evidence", header: "Evidence" },
+  { accessorKey: "decisionReason", header: "Decision reason" },
+  ...(props.owner === "finance"
+    ? [{ accessorKey: "registryAction", header: "Registry outcome" }]
+    : []),
+  { id: "actions", header: "Actions", enableSorting: false, enableColumnFilter: false },
+]);
+function loadPage(page: number, size: number, params: Record<string, string>) {
+  return requestRegisterPage<Case>(api, path.value, { page, size, ...params });
+}
+async function load() {
   try {
-    const result = await api.request<Case[]>(path.value + "?page=" + next);
-    cases.value = result;
-    page.value = next;
+    const result = await loadPage(0, 25, {});
+    cases.value = result.items;
+    total.value = result.totalElements;
     current.value = null;
   } catch (cause) {
     await showError("Could not load correction reviews", api.errorMessage(cause));
   }
 }
-onMounted(() => load(0));
+onMounted(load);
 function review(row: Case) {
   current.value = row;
   action.value = "";
@@ -77,7 +91,8 @@ async function save() {
         reason: reason.value.trim(),
       },
     });
-    await load(page.value);
+    current.value = null;
+    await load();
   } catch (error) {
     await showError("The outcome could not be confirmed", api.errorMessage(error));
   } finally {
@@ -90,56 +105,65 @@ async function save() {
     <h2 class="text-lg font-semibold">
       {{ owner === "registry" ? "Registry" : "Finance" }} review
     </h2>
-    <p v-if="!cases.length">No cases awaiting review on this page.</p>
-    <article
-      v-for="row in cases"
-      :key="row.id"
-      class="rounded-lg border border-default p-4 space-y-2"
+    <EmharePaginatedTable
+      :columns="columns"
+      :data="cases"
+      :load-page="loadPage"
+      :total-records="total"
     >
-      <h3 class="font-semibold">
+      <template #empty>No cases awaiting review on this page.</template>
+      <template #applicationNumber-cell="{ row: { original: item } }">
         <EmhareCompactRecordLink
           :kind="owner === 'registry' ? 'registry-corrections' : 'finance-corrections'"
-          :record-id="row.id"
+          :record-id="item.id"
+          >{{ item.applicationNumber }}</EmhareCompactRecordLink
         >
-          {{ row.applicationNumber }} · {{ row.originalStatus }}
-        </EmhareCompactRecordLink>
-      </h3>
-      <p>{{ row.evidence }}</p>
-      <p>{{ row.decisionReason }}</p>
-      <p v-if="row.registryAction">
-        Registry outcome · {{ row.registryAction.replaceAll("_", " ").toLowerCase() }}
+      </template>
+      <template #registryAction-cell="{ row: { original: item } }">{{
+        item.registryAction?.replaceAll("_", " ").toLowerCase()
+      }}</template>
+      <template #actions-cell="{ row: { original: item } }"
+        ><UButton
+          label="Review outcome"
+          variant="outline"
+          :disabled="busy || current?.id === item.id"
+          @click="review(item)"
+      /></template>
+    </EmharePaginatedTable>
+    <form v-if="current" class="space-y-3 max-w-xl" @submit.prevent="save">
+      <h3 class="font-semibold">{{ current.applicationNumber }} · {{ current.originalStatus }}</h3>
+      <p>{{ current.evidence }}</p>
+      <p>{{ current.decisionReason }}</p>
+      <p v-if="current.registryAction">
+        Registry outcome · {{ current.registryAction.replaceAll("_", " ").toLowerCase() }}
       </p>
-      <UButton
-        v-if="current?.id !== row.id"
-        label="Review outcome"
-        variant="outline"
-        @click="review(row)"
+      <UFormField label="Recorded outcome"
+        ><USelect v-model="action" :items="actions" placeholder="Choose an outcome"
+      /></UFormField>
+      <EmhareFormField
+        v-if="action && action !== 'NO_CHANGE'"
+        v-model="recordId"
+        label="ID of the applied or posted record"
       />
-      <form v-else class="space-y-3 max-w-xl" @submit.prevent="save">
-        <UFormField label="Recorded outcome"
-          ><USelect v-model="action" :items="actions" placeholder="Choose an outcome"
-        /></UFormField>
-        <EmhareFormField
-          v-if="action && action !== 'NO_CHANGE'"
-          v-model="recordId"
-          label="ID of the applied or posted record"
-        />
-        <EmhareFormField
-          v-model="reason"
-          label="Evidence checked and reason"
-          type="textarea"
-          :maxlength="1000"
-        />
-        <UButton
-          type="submit"
-          label="Confirm outcome"
-          :loading="busy"
-          :disabled="!canConfirm || busy"
-        />
-        <UButton type="button" label="Cancel" variant="ghost" @click="current = null" />
-      </form>
-    </article>
-    <UButton v-if="page > 0" label="Previous" variant="ghost" @click="load(page - 1)" />
-    <UButton v-if="cases.length === 25" label="Next" variant="ghost" @click="load(page + 1)" />
+      <EmhareFormField
+        v-model="reason"
+        label="Evidence checked and reason"
+        type="textarea"
+        :maxlength="1000"
+      />
+      <UButton
+        type="submit"
+        label="Confirm outcome"
+        :loading="busy"
+        :disabled="!canConfirm || busy"
+      />
+      <UButton
+        type="button"
+        label="Cancel"
+        :disabled="busy"
+        variant="ghost"
+        @click="current = null"
+      />
+    </form>
   </section>
 </template>

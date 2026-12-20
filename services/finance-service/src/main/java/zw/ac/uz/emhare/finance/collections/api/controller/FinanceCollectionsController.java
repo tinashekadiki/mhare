@@ -36,12 +36,6 @@ public class FinanceCollectionsController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @RequiresPermission(value = "FINANCE_COLLECTIONS_READ", name = "View collections")
-  @GetMapping
-  public CollectionsRegister register() {
-    return service.register();
-  }
-
   @RequiresPermission(
       value = "FINANCE_STUDENT_ACCOUNT_READ",
       name = "View student accounts and statements")
@@ -85,8 +79,12 @@ public class FinanceCollectionsController {
       value = "FINANCE_STUDENT_ACCOUNT_READ",
       name = "View student accounts and statements")
   @GetMapping("/accounts/{id}/statement")
-  public StudentAccountStatement statement(@PathVariable UUID id) {
-    return service.statement(id);
+  public Statement statement(
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> parameters) {
+    return accountRegister.statement(id, page, size, parameters);
   }
 
   @RequiresPermission(

@@ -89,6 +89,7 @@ describe("Admissions operational report page", () => {
         { key: "choices", label: "Choices" },
       ],
       rows: [["HCS · Computer Science", "3"]],
+      totalElements: 1,
       chart: [{ label: "HCS", value: 3, series: "Programme choices" }],
       notes: ["Applications and applicants are distinct."],
     };
@@ -108,6 +109,7 @@ describe("Admissions operational report page", () => {
           UBadge: DefaultSlotStub,
           USelect: FilterSelectStub,
           USelectMenu: FilterSelectStub,
+          EmhareRemoteSelect: FilterSelectStub,
           USkeleton: SkeletonStub,
         },
       },
@@ -145,8 +147,10 @@ describe("Admissions operational report page", () => {
     const wrapper = mountReportPage(ReportPage);
     await flushPromises();
 
-    expect(request).toHaveBeenCalledWith("/api/admissions/reports/filter-options");
-    expect(request).toHaveBeenCalledWith("/api/admissions/reports/APPLICATION_DEMAND");
+    expect(request).not.toHaveBeenCalledWith("/api/admissions/reports/filter-options");
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/reports/APPLICATION_DEMAND/page?page=0&size=25",
+    );
     expect(wrapper.findAll("h1").map((heading) => heading.text())).toEqual([
       "Programme and academic-unit demand",
     ]);
@@ -172,7 +176,7 @@ describe("Admissions operational report page", () => {
     await flushPromises();
 
     expect(request).toHaveBeenLastCalledWith(
-      "/api/admissions/reports/APPLICATION_DEMAND?intakeId=intake-1&programmeId=programme-1",
+      "/api/admissions/reports/APPLICATION_DEMAND/page?intakeId=intake-1&programmeId=programme-1&page=0&size=25",
     );
   });
 
@@ -218,7 +222,9 @@ describe("Admissions operational report page", () => {
     await wrapper.get('[aria-label="Clear report filters"]').trigger("click");
     await flushPromises();
 
-    expect(request).toHaveBeenLastCalledWith("/api/admissions/reports/APPLICATION_DEMAND");
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/admissions/reports/APPLICATION_DEMAND/page?page=0&size=25",
+    );
     const optionValues = wrapper
       .findAllComponents(FilterSelectStub)
       .flatMap((select) =>

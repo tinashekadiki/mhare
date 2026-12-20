@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.coreidentity.api.controller;
 
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -12,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
@@ -27,6 +27,7 @@ import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PlatformUser;
 import zw.ac.uz.emhare.coreidentity.rbac.infrastructure.persistence.PlatformUserRepository;
 import zw.ac.uz.emhare.coreidentity.workflow.WorkflowInstanceSummary;
 import zw.ac.uz.emhare.coreidentity.workflow.WorkflowService;
+import zw.ac.uz.emhare.coreidentity.workflow.WorkflowTaskRegister;
 import zw.ac.uz.emhare.coreidentity.workflow.WorkflowTaskSummary;
 import zw.ac.uz.emhare.coreidentity.workflow.application.command.*;
 import zw.ac.uz.emhare.coreidentity.workflow.application.command.CreateWorkflowCommand;
@@ -39,10 +40,11 @@ import zw.ac.uz.emhare.coreidentity.workflow.domain.model.WorkflowTaskStatus;
  */
 @RestController
 @PermissionGroup(code = "CORE_WORKFLOWS", name = "Workflows")
-@RequestMapping("/api/core/workflows")
+@RequestMapping("/api/core")
 public class WorkflowController {
 
   private final WorkflowService workflowService;
+  private final WorkflowTaskRegister register;
   private final EmhareCurrentUserResolver currentUserResolver;
   private final PlatformUserRepository platformUserRepository;
   private final CoreAuditService coreAuditService;
@@ -51,7 +53,9 @@ public class WorkflowController {
       WorkflowService workflowService,
       EmhareCurrentUserResolver currentUserResolver,
       PlatformUserRepository platformUserRepository,
-      CoreAuditService coreAuditService) {
+      CoreAuditService coreAuditService,
+      WorkflowTaskRegister register) {
+    this.register = register;
     this.workflowService = workflowService;
     this.currentUserResolver = currentUserResolver;
     this.platformUserRepository = platformUserRepository;
@@ -62,7 +66,7 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_MANAGE",
       name = "Manage workflow instances",
       risk = PermissionRisk.ELEVATED)
-  @PostMapping
+  @PostMapping("/workflows")
   @ResponseStatus(HttpStatus.CREATED)
   public WorkflowInstanceSummary createWorkflow(
       Authentication authentication, @Valid @RequestBody CreateWorkflowRequest request) {
@@ -98,7 +102,7 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_MANAGE",
       name = "Manage workflow instances",
       risk = PermissionRisk.ELEVATED)
-  @PostMapping("/{workflowInstanceId}/tasks")
+  @PostMapping("/workflows/{workflowInstanceId}/tasks")
   @ResponseStatus(HttpStatus.CREATED)
   public WorkflowTaskSummary addTask(
       Authentication authentication,
@@ -130,7 +134,7 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_MANAGE",
       name = "Manage workflow instances",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping("/{workflowInstanceId}")
+  @GetMapping("/workflows/{workflowInstanceId}")
   public WorkflowInstanceSummary getWorkflow(@PathVariable UUID workflowInstanceId) {
     return workflowService.getWorkflow(workflowInstanceId);
   }
@@ -139,7 +143,7 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_MANAGE",
       name = "Manage workflow instances",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping("/tasks/counts")
+  @GetMapping("/workflows/tasks/counts")
   public Map<WorkflowTaskStatus, Long> taskCounts() {
     return workflowService.taskCounts();
   }
@@ -148,9 +152,9 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_MANAGE",
       name = "Manage workflow instances",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping("/tasks")
-  public List<WorkflowTaskSummary> listAllTasks() {
-    return workflowService.listAllTasks();
+  @GetMapping({"/workflows/tasks", "/registers/workflowTasks"})
+  public WorkflowTaskRegister.TaskPage listAllTasks(@RequestParam Map<String, String> params) {
+    return register.read(params, null);
   }
 
   @PreAuthorize("@coreRbac.hasAcrossScopes(authentication, 'CORE_WORKFLOW_TASK')")
@@ -158,23 +162,20 @@ public class WorkflowController {
       value = "CORE_WORKFLOW_TASK",
       name = "Work assigned workflow tasks",
       scopes = {"INSTITUTION", "ACADEMIC_UNIT"})
-  @GetMapping("/tasks/mine")
-  public List<WorkflowTaskSummary> listMyQueue(Authentication authentication) {
-    return workflowService.listMyQueue(actorUserId(authentication));
+  @GetMapping({"/workflows/tasks/mine", "/registers/myWorkflowTasks"})
+  public WorkflowTaskRegister.TaskPage listMyQueue(
+      Authentication authentication, @RequestParam Map<String, String> params) {
+    return register.read(params, actorUserId(authentication));
   }
 
   @RequiresPermission(value = "CORE_WORKFLOW_TASK", name = "Work assigned workflow tasks")
-  @PostMapping("/tasks/{workflowTaskId}/claim")
+  @PostMapping("/workflows/tasks/{workflowTaskId}/claim")
   public WorkflowTaskSummary claimTask(
       Authentication authentication,
       @PathVariable UUID workflowTaskId,
       @Valid @RequestBody WorkflowTaskVersionRequest request) {
     UUID actorUserId = actorUserId(authentication);
-    WorkflowTaskSummary before =
-        workflowService.listAllTasks().stream()
-            .filter(task -> task.id().equals(workflowTaskId))
-            .findFirst()
-            .orElse(null);
+    WorkflowTaskSummary before = workflowService.taskSummary(workflowTaskId);
     WorkflowTaskSummary result =
         workflowService.claimTask(workflowTaskId, request.expectedVersion(), actorUserId);
     coreAuditService.record(
@@ -189,17 +190,13 @@ public class WorkflowController {
   }
 
   @RequiresPermission(value = "CORE_WORKFLOW_TASK", name = "Work assigned workflow tasks")
-  @PostMapping("/tasks/{workflowTaskId}/decision")
+  @PostMapping("/workflows/tasks/{workflowTaskId}/decision")
   public WorkflowTaskSummary decideTask(
       Authentication authentication,
       @PathVariable UUID workflowTaskId,
       @Valid @RequestBody WorkflowTaskDecisionRequest request) {
     UUID actorUserId = actorUserId(authentication);
-    WorkflowTaskSummary before =
-        workflowService.listAllTasks().stream()
-            .filter(task -> task.id().equals(workflowTaskId))
-            .findFirst()
-            .orElse(null);
+    WorkflowTaskSummary before = workflowService.taskSummary(workflowTaskId);
     WorkflowTaskSummary result =
         workflowService.decideTask(
             workflowTaskId,

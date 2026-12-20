@@ -22,6 +22,17 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.Progr
 @HttpExchange(accept = "application/json")
 public interface AcademicSetupHttpService {
 
+  record OpenIntake(
+      UUID id, String code, String name, java.time.LocalDate endsOn, int maximumProgrammeChoices) {}
+
+  record IntakeSelection(List<UUID> programmeIds, java.util.Map<String, String> params) {}
+
+  @PostExchange("/api/academic/lookups/start-intakes")
+  LookupPage<OpenIntake> startIntakes(@RequestBody IntakeSelection request);
+
+  @GetExchange("/api/academic/lookups/open-programme-ids")
+  List<UUID> openProgrammeIds(@RequestParam("page") int page);
+
   record EligibleProgramme(UUID id, String code, String name) {}
 
   record IntakeProgrammePage(

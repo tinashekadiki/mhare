@@ -87,6 +87,22 @@ select u.id as report_id, u.document_type_code c0,u.original_file_name c1,u.owne
   (select o.status from document_ocr_extractions o where o.uploaded_document_id=u.id and o.deleted_at is null) as extraction_status
 """
             + EVIDENCE_SCOPE;
+    var bindings = new ArrayList<>(access(scope));
+    if (parameters.containsKey("ownerType")) {
+      source += " and u.owner_type=? and u.owner_id=?";
+      bindings.add(parameters.get("ownerType").trim().toUpperCase(java.util.Locale.ROOT));
+      bindings.add(UUID.fromString(parameters.get("ownerId")));
+    }
+    if (parameters.containsKey("documentTypeCode")) {
+      source += " and u.document_type_code=?";
+      bindings.add(parameters.get("documentTypeCode"));
+    }
+    if (parameters.containsKey("replacesDocumentId")) {
+      source += " and u.replaces_document_id=?";
+      bindings.add(UUID.fromString(parameters.get("replacesDocumentId")));
+    }
+    if (Boolean.parseBoolean(parameters.get("excludeRejected")))
+      source += " and u.verification_status<>'REJECTED'";
     String fields =
         """
 report_id as id,c0 as document_type_code,c1 as original_file_name,c2 as owner_type,c3 as owner_id,
@@ -108,7 +124,7 @@ version,extraction_status
             "verificationStatus",
             "verifiedAt",
             "uploadedByUserId"),
-        access(scope),
+        bindings,
         "c6",
         "uploadedAt",
         page,

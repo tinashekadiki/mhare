@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
+import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import Swal from "sweetalert2";
 import type {
   FinanceBillingRegister,
@@ -16,18 +19,17 @@ type CreditLineDraft = {
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
-const collections = ref<FinanceCollectionsRegister>({
-  exchangeRates: [],
-  payments: [],
-  receipts: [],
-  allocations: [],
-  creditNotes: [],
-});
-const billing = ref<FinanceBillingRegister>({
-  billingPolicies: [],
-  billingEvents: [],
-  invoices: [],
-});
+const notes = useFinanceRegister<FinanceCreditNoteSummary>("creditNotes", "credit-notes");
+const reversedAllocations = useFinanceRegister<FinanceCollectionsRegister["allocations"][number]>(
+  "allocations",
+  undefined,
+  () => ({ reversed: true }),
+);
+const reversedPayments = useFinanceRegister<FinanceCollectionsRegister["payments"][number]>(
+  "payments",
+  undefined,
+  () => ({ queue: "REVERSED" }),
+);
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
 const modalOpen = ref(false);
@@ -40,45 +42,24 @@ const form = reactive({
   preparationReason: "",
   lines: [emptyLine()] as CreditLineDraft[],
 });
-const invoiceItems = computed(() =>
-  billing.value.invoices.map((item) => ({
-    label: `${item.invoiceNumber} · ${item.studentNumber} · ${money(item.grossTransactionAmount, item.transactionCurrencyCode)}`,
-    value: item.id,
-  })),
-);
-const selectedInvoice = computed(
-  () => billing.value.invoices.find((item) => item.id === form.invoiceId) ?? null,
-);
-const invoiceLineItems = computed(
-  () =>
-    selectedInvoice.value?.lines.map((item) => ({
-      label: `Line ${item.lineNumber} · ${item.feeCode} · ${money(item.transactionAmount, selectedInvoice.value!.transactionCurrencyCode)}`,
-      value: item.id,
-    })) ?? [],
-);
+const selectedInvoice = ref<FinanceBillingRegister["invoices"][number] | null>(null);
 const totals = computed(() => ({
   transaction: form.lines.reduce((sum, line) => sum + (line.transactionAmount || 0), 0),
   base: form.lines.reduce((sum, line) => sum + (line.baseAmount || 0), 0),
 }));
-const reversedAllocations = computed(() =>
-  collections.value.allocations.filter((item) => item.reversed),
-);
-const reversedPayments = computed(() => collections.value.payments.filter((item) => item.reversed));
 const counts = computed(() => ({
-  draft: collections.value.creditNotes.filter((item) => item.status === "DRAFT").length,
-  posted: collections.value.creditNotes.filter((item) => item.status === "POSTED").length,
-  postedBase: collections.value.creditNotes
-    .filter((item) => item.status === "POSTED")
-    .reduce((sum, item) => sum + item.baseAmount, 0),
-  reversedPayments: collections.value.payments.filter((item) => item.reversed).length,
-  reversedAllocations: collections.value.allocations.filter((item) => item.reversed).length,
+  draft: notes.counts.draft ?? 0,
+  posted: notes.counts.posted ?? 0,
+  postedBase: notes.counts.postedBase ?? 0,
+  reversedPayments: reversedPayments.total,
+  reversedAllocations: reversedAllocations.total,
 }));
 const datasetTabs = computed(() => [
   {
     label: "Credit notes",
     value: "credit-notes",
     icon: "i-lucide-file-minus-2",
-    badge: collections.value.creditNotes.length,
+    badge: notes.total,
   },
   {
     label: "Allocation reversals",
@@ -97,10 +78,7 @@ onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    [collections.value, billing.value] = await Promise.all([
-      api.request<FinanceCollectionsRegister>("/api/finance/collections"),
-      api.request<FinanceBillingRegister>("/api/finance/billing"),
-    ]);
+    await Promise.all([notes.refresh(), reversedAllocations.refresh(), reversedPayments.refresh()]);
   } catch (error) {
     await showError("Correction register could not be loaded", api.errorMessage(error));
   } finally {
@@ -108,6 +86,7 @@ async function load() {
   }
 }
 function openModal() {
+  selectedInvoice.value = null;
   Object.assign(form, {
     invoiceId: "",
     creditNoteDate: new Date().toISOString().slice(0, 10),
@@ -208,7 +187,7 @@ function date(value: string) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "credit-notes",
-  () => collections.value.creditNotes,
+  () => notes.action,
   { post: postCredit },
   undefined,
   () => {
@@ -296,7 +275,9 @@ bindWorkflow(
             <h2 class="mt-1 text-lg font-semibold">Invoice credit notes</h2>
           </div>
           <EmharePaginatedTable
-            :data="collections.creditNotes"
+            :data="notes.items"
+            :total-records="notes.total"
+            :load-page="notes.loadPage"
             :columns="[
               { accessorKey: 'creditNoteNumber', header: 'Credit note' },
               { accessorKey: 'invoiceNumber', header: 'Original invoice' },
@@ -336,7 +317,7 @@ bindWorkflow(
               </div></template
             >
             <template #lines-cell="{ row: { original: note } }">
-              <p>{{ note.lines.length }} linked line{{ note.lines.length === 1 ? "" : "s" }}</p>
+              <p>{{ note.lines }} linked line{{ note.lines === 1 ? "" : "s" }}</p>
               <p class="text-xs text-muted">No original invoice value changed</p>
             </template>
             <template #status-cell="{ row: { original: note } }">
@@ -368,8 +349,9 @@ bindWorkflow(
             <p class="text-xs uppercase text-primary">Allocation corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversal evidence</h2>
           </div>
-          <EmharePaginatedCollection
-            :items="reversedAllocations"
+          <EmhareFinanceCollection
+            :register="reversedAllocations"
+            :fields="['allocationNumber', 'paymentNumber', 'invoiceNumber', 'allocatedAt']"
             v-slot="{ items: paginatedReversedAllocations }"
           >
             <div class="divide-y divide-muted">
@@ -401,15 +383,16 @@ bindWorkflow(
               <p v-if="!counts.reversedAllocations" class="p-6 text-center text-sm text-muted">
                 No allocation reversals.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         ><UCard v-else :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
             <p class="text-xs uppercase text-primary">Payment corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversed payments</h2>
           </div>
-          <EmharePaginatedCollection
-            :items="reversedPayments"
+          <EmhareFinanceCollection
+            :register="reversedPayments"
+            :fields="['paymentNumber', 'payerName', 'paidAt', 'transactionAmount']"
             v-slot="{ items: paginatedReversedPayments }"
           >
             <div class="divide-y divide-muted">
@@ -435,7 +418,7 @@ bindWorkflow(
               <p v-if="!counts.reversedPayments" class="p-6 text-center text-sm text-muted">
                 No payment reversals.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         >
       </div></template
@@ -450,12 +433,13 @@ bindWorkflow(
     ><template #body
       ><div class="space-y-5">
         <UFormField label="Posted invoice" required
-          ><USelectMenu
+          ><EmhareFinanceSelect
             role="combobox"
             value-key="value"
             aria-label="Posted invoice"
             v-model="form.invoiceId"
-            :items="invoiceItems"
+            resource="invoices"
+            @selected="selectedInvoice = $event"
             class="w-full"
             @update:model-value="invoiceChanged"
         /></UFormField>
@@ -493,12 +477,14 @@ bindWorkflow(
               class="grid gap-3 rounded-md bg-muted/30 p-3 sm:grid-cols-[1.4fr_0.7fr_0.7fr_1.5fr_auto]"
             >
               <UFormField label="Invoice line" required
-                ><USelectMenu
+                ><EmhareFinanceSelect
                   role="combobox"
                   value-key="value"
                   aria-label="Invoice line"
                   v-model="line.invoiceLineId"
-                  :items="invoiceLineItems"
+                  v-if="form.invoiceId"
+                  resource="invoiceLines"
+                  :params="{ invoiceId: form.invoiceId }"
                   class="w-full" /></UFormField
               ><UFormField
                 :label="`${selectedInvoice?.transactionCurrencyCode || 'Transaction'} amount`"

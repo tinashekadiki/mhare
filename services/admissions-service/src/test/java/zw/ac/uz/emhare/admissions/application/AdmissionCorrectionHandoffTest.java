@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageRequest;
 import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence;
 
@@ -66,6 +65,10 @@ class AdmissionCorrectionHandoffTest {
     var finance = mock(zw.ac.uz.emhare.admissions.integration.http.FinanceHttpService.class);
     var notifications =
         mock(zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService.class);
+    var register =
+        mock(
+            zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionCorrectionRegister
+                .class);
     var service =
         new AdmissionCorrectionHandoffService(
             corrections,
@@ -74,7 +77,8 @@ class AdmissionCorrectionHandoffTest {
             registry,
             finance,
             notifications,
-            java.time.Clock.systemUTC());
+            java.time.Clock.systemUTC(),
+            register);
     var caseId = UUID.randomUUID();
     var id = UUID.randomUUID();
     var actor = UUID.randomUUID();
@@ -94,10 +98,11 @@ class AdmissionCorrectionHandoffTest {
     assertThatThrownBy(
             () -> service.confirm(id, true, "NO_CHANGE", null, "Read the original file", actor))
         .hasMessageContaining("not found");
-    service.pending(true, 1);
-    verify(corrections).pendingHandoffs("AWAITING_REGISTRY", PageRequest.of(1, 25));
-    service.pending(false, 0);
-    verify(corrections).pendingHandoffs("AWAITING_FINANCE", PageRequest.of(0, 25));
+    var params = java.util.Map.of("sort", "applicationNumber");
+    service.pending(true, 1, 25, params);
+    verify(register).pending("AWAITING_REGISTRY", 1, 25, params);
+    service.pending(false, 0, 50, params);
+    verify(register).pending("AWAITING_FINANCE", 0, 50, params);
     row.decide(true, "Confirmed original error", actor, now, true);
     when(corrections.lockForHandoff(id)).thenReturn(java.util.Optional.of(row));
     when(apps.findById(caseId)).thenReturn(java.util.Optional.of(app));

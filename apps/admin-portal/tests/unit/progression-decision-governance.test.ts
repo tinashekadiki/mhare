@@ -1,3 +1,4 @@
+import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
@@ -127,6 +128,7 @@ beforeEach(() => {
     if (path.endsWith("/decisions")) return structuredClone(decisions);
     throw new Error(`Unexpected ${path}`);
   });
+  assessmentFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -160,6 +162,8 @@ describe("programme progression decision workflow", () => {
     expect(wrapper.get('[data-label="Applicable approved rule"] select').text()).not.toMatch(
       /DRAFT|OTHER/,
     );
+    expect(wrapper.text()).not.toContain("CSC101");
+    await clickButton(wrapper, "View Module results");
     expect(wrapper.text()).toContain("CSC101");
   });
   it("clears stale selection after academic-period changes and tolerates empty workspace", async () => {
@@ -229,15 +233,24 @@ describe("programme progression decision workflow", () => {
     profile.value = { user: { id: actor } };
     await render();
     expect(wrapper.text()).toContain(message);
-    expect(wrapper.findAll("button").map((button) => button.text())).not.toContain(
-      "Record independent review",
-    );
-    expect(wrapper.findAll("button").map((button) => button.text())).not.toContain(
-      "Approve decision",
-    );
-    expect(wrapper.findAll("button").map((button) => button.text())).not.toContain(
-      "Publish decision",
-    );
+    expect(
+      wrapper
+        .findAll("button")
+        .map((button) => button.text())
+        .filter(Boolean),
+    ).not.toContain("Record independent review");
+    expect(
+      wrapper
+        .findAll("button")
+        .map((button) => button.text())
+        .filter(Boolean),
+    ).not.toContain("Approve decision");
+    expect(
+      wrapper
+        .findAll("button")
+        .map((button) => button.text())
+        .filter(Boolean),
+    ).not.toContain("Publish decision");
   });
   it.each([
     ["CALCULATED", "Record independent review", "review"],
@@ -286,10 +299,43 @@ describe("programme progression decision workflow", () => {
       profile.value = null;
       await render();
       expect(wrapper.text()).toContain(status);
-      expect(wrapper.findAll("button").map((button) => button.text())).toEqual([
-        "Refresh",
-        "Calculate decision",
-      ]);
+      expect(
+        wrapper
+          .findAll("button")
+          .map((button) => button.text())
+          .filter(Boolean),
+      ).toEqual(["Refresh", "Calculate decision", "View Module results"]);
     },
   );
+});
+
+it("does not reuse rule answers after changing a selected roster", async () => {
+  await render();
+  const pending = Promise.withResolvers<any>();
+  context.request.mockReturnValueOnce(pending.promise);
+  const view = wrapper.vm as unknown as {
+    chooseRoster: (row?: ProgressionRosterSummary) => Promise<void>;
+    selectedRuleSetId: string;
+    load: () => Promise<void>;
+  };
+  const first = view.chooseRoster({ ...roster, id: "previous" });
+  await view.chooseRoster();
+  pending.resolve({ items: [rule], totalElements: 1 });
+  await first;
+  expect(view.selectedRuleSetId).toBe("");
+  context.request.mockRejectedValueOnce(new Error("Rules service error"));
+  await view.chooseRoster(roster);
+  expect(context.showError).toHaveBeenCalledWith(
+    "Progression rules could not be loaded",
+    "Rules service error",
+  );
+  const stale = Promise.withResolvers<any>();
+  context.request.mockReturnValueOnce(stale.promise);
+  const previousPeriod = view.load();
+  await flushPromises();
+  context.selectedAcademicPeriodId.value = "other";
+  await flushPromises();
+  stale.resolve({ items: [roster], totalElements: 1 });
+  await previousPeriod;
+  expect(wrapper.text()).toContain("No complete result set");
 });

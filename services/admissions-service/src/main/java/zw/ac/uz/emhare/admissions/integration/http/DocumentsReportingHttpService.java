@@ -18,7 +18,14 @@ public interface DocumentsReportingHttpService {
 
   @GetExchange("/api/documents/uploads")
   List<UploadedDocumentSnapshot> getUploadedDocuments(
-      @RequestParam("ownerType") String ownerType, @RequestParam("ownerId") UUID ownerId);
+      @RequestParam("ownerType") String ownerType,
+      @RequestParam("ownerId") UUID ownerId,
+      @RequestParam("ids") List<UUID> ids);
+
+  @GetExchange(
+      "/api/documents/uploads?ownerType=FINANCE_RECORD&documentTypeCode=PROOF_OF_PAYMENT&excludeRejected=true&page=0&size=1")
+  zw.ac.uz.emhare.admissions.integration.DocumentsReportingClient.UploadPage paymentProofs(
+      @RequestParam("ownerId") UUID ownerId);
 
   @GetExchange("/api/documents/uploads/{documentId}/ocr-extraction")
   DocumentOcrExtractionSnapshot getOcrExtraction(@PathVariable("documentId") UUID documentId);

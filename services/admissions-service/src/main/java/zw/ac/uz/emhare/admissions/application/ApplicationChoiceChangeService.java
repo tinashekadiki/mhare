@@ -34,7 +34,8 @@ public class ApplicationChoiceChangeService {
       int maximumChoices,
       List<AssistedProgrammeOption> options,
       List<ProgrammeChoiceSelection> current,
-      List<Change> history) {}
+      List<Change> history,
+      long totalElements) {}
 
   private final IntakeChoiceChangeWindowRepository windows;
   private final ApplicationChoiceChangeRepository changes;
@@ -46,6 +47,7 @@ public class ApplicationChoiceChangeService {
   private final ApplicationStatusEventRepository history;
   private final AdmissionsRollingWorkflowService workflow;
   private final Clock clock;
+  private final zw.ac.uz.emhare.common.persistence.RegisterReader reader;
 
   public ApplicationChoiceChangeService(
       IntakeChoiceChangeWindowRepository windows,
@@ -57,7 +59,9 @@ public class ApplicationChoiceChangeService {
       AcademicReviewRepository reviews,
       ApplicationStatusEventRepository history,
       AdmissionsRollingWorkflowService workflow,
-      Clock clock) {
+      Clock clock,
+      zw.ac.uz.emhare.common.persistence.RegisterReader reader) {
+    this.reader = reader;
     this.windows = windows;
     this.changes = changes;
     this.cases = cases;
@@ -89,22 +93,46 @@ public class ApplicationChoiceChangeService {
     return new Window(row.opensAt(), row.closesAt(), row.getVersion());
   }
 
-  public CaseView inspect(UUID caseId, CoreCurrentUserProfile profile, boolean staff) {
+  public CaseView inspect(
+      UUID caseId, CoreCurrentUserProfile profile, boolean staff, Map<String, String> params) {
     var application = load(caseId);
     authorize(application, profile, staff);
-    var previous =
-        changes.findAllByApplicationIdOrderByRequestedAtDesc(caseId).stream()
-            .map(this::changeView)
-            .toList();
+    var page =
+        reader.read(
+            ApplicationChoiceChange.class,
+            "from ApplicationChoiceChange r where r.applicationId=:application and r.deletedAt is"
+                + " null",
+            Map.of("application", caseId),
+            Map.of(
+                "status",
+                List.of("r.outcome"),
+                "requestedAt",
+                List.of("r.requestedAt"),
+                "reason",
+                List.of("r.requestReason", "r.decisionReason")),
+            "r.requestedAt desc",
+            params,
+            zw.ac.uz.emhare.common.persistence.RegisterQuery.page(
+                Integer.parseInt(params.getOrDefault("page", "0")),
+                Integer.parseInt(params.getOrDefault("size", "25"))));
+    var previous = page.stream().map(this::changeView).toList();
+    var current = workspace.savedPreferenceOrder(caseId);
+    var referenced = new LinkedHashSet<UUID>();
+    current.forEach(item -> referenced.add(item.programmeId()));
+    for (var change : previous) {
+      change.original().forEach(item -> referenced.add(item.programmeId()));
+      change.requested().forEach(item -> referenced.add(item.programmeId()));
+    }
     return new CaseView(
         !staff
             && open(application)
             && undecided(application)
-            && previous.stream().noneMatch(item -> "PENDING".equals(item.outcome())),
+            && !changes.existsByApplicationIdAndOutcome(caseId, "PENDING"),
         application.getMaximumProgrammeChoices(),
-        workspace.programmeOptionsForCase(caseId),
-        workspace.savedPreferenceOrder(caseId),
-        previous);
+        workspace.programmeOptionsForCase(caseId, List.copyOf(referenced)),
+        current,
+        previous,
+        page.getTotalElements());
   }
 
   public void request(

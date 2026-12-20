@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
+import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels.StatementLine;
 import zw.ac.uz.emhare.finance.collections.api.model.FinanceCollectionsApiModels.StudentAccountSummary;
 import zw.ac.uz.emhare.finance.student.domain.model.StudentFinanceAccount;
 
@@ -59,6 +60,103 @@ with movements(account_id,amount) as (
 
   public record Totals(
       long active, long debtors, long credits, BigDecimal debit, BigDecimal credit) {}
+
+  public record Statement(
+      StudentAccountSummary account, List<StatementLine> lines, long totalElements) {}
+
+  private static final String ACCOUNT_MOVEMENTS =
+      """
+with payment as (
+select p.* from student_account_payments p
+left join student_payment_suspense_resolutions s on s.payment_id=p.id and s.deleted_at is null
+where p.reconciliation_status='RECONCILED' and p.deleted_at is null and coalesce(p.student_finance_account_id,s.student_finance_account_id)=?
+), entries(report_id,c0,c1,line_type,c2,c3,c4,c5,c6,c7) as (
+select id,posted_at,invoice_number,'INVOICE','Posted student invoice',
+gross_transaction_amount,0,gross_base_amount,0,transaction_currency_code
+from finance_invoices where student_finance_account_id=? and deleted_at is null
+union all
+select c.id,c.posted_at,c.credit_note_number,'CREDIT_NOTE','Posted invoice correction',
+0,c.transaction_amount,0,c.base_amount,c.transaction_currency_code
+from finance_credit_notes c join finance_invoices i on i.id=c.invoice_id
+where i.student_finance_account_id=? and c.status='POSTED' and c.deleted_at is null and i.deleted_at is null
+union all
+select id,reconciled_at,payment_number,'PAYMENT','Reconciled student payment',
+0,transaction_amount,0,base_amount,transaction_currency_code from payment
+union all
+select v.id,v.reversed_at,v.reversal_number,'PAYMENT_REVERSAL','Payment reversal',
+p.transaction_amount,0,p.base_amount,0,p.transaction_currency_code
+from payment p join student_payment_reversals v on v.payment_id=p.id and v.deleted_at is null
+), statement_rows as (
+select *,sum(c5-c6) over(order by c0,c1,report_id) c8 from entries
+)
+""";
+
+  public BigDecimal baseBalance(UUID id) {
+    return database
+        .sql(ACCOUNT_MOVEMENTS + "select coalesce(sum(c5-c6),0) from entries")
+        .params(id, id, id)
+        .query(BigDecimal.class)
+        .single();
+  }
+
+  /** Apply search outside the running total so hidden entries still affect the balance. */
+  public Statement statement(UUID id, int page, int size, Map<String, String> parameters) {
+    var pagination = RegisterQuery.page(page, size);
+    var query =
+        RegisterQuery.sql(
+            List.of(
+                "occurredAt",
+                "reference",
+                "description",
+                "transactionDebit",
+                "transactionCredit",
+                "baseDebit",
+                "baseCredit",
+                "transactionCurrencyCode",
+                "runningBaseBalance"),
+            parameters);
+    var account =
+        database
+            .sql(
+                ACCOUNT_MOVEMENTS
+                    + """
+                    select id, account_number, student_id, student_number, primary_email, status,
+                    (select coalesce(sum(c5-c6),0) from entries) base_balance
+                    from student_finance_accounts where id=? and deleted_at is null
+                    """)
+            .params(id, id, id, id)
+            .query(StudentAccountSummary.class)
+            .optional()
+            .orElseThrow(
+                () -> new IllegalArgumentException("Student finance account was not found."));
+    String scope = " from statement_rows where true" + query.where();
+    long total =
+        database
+            .sql(ACCOUNT_MOVEMENTS + "select count(*)" + scope)
+            .params(id, id, id)
+            .params(query.values())
+            .query(Long.class)
+            .single();
+    var rows =
+        database
+            .sql(
+                ACCOUNT_MOVEMENTS
+                    + """
+select line_type,c1 as reference,c0 as occurred_at,c2 as description,c7 as transaction_currency_code,
+c3 as transaction_debit,c4 as transaction_credit,'USD' as base_currency_code,
+c5 as base_debit,c6 as base_credit,c8 as running_base_balance
+"""
+                    + scope
+                    + query.order()
+                    + " limit ? offset ?")
+            .params(id, id, id)
+            .params(query.values())
+            .param(size)
+            .param(pagination.getOffset())
+            .query(StatementLine.class)
+            .list();
+    return new Statement(account, rows, total);
+  }
 
   public long count() {
     return database

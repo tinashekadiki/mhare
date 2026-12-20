@@ -107,6 +107,9 @@ export type StudentWorkspaceSummary = {
   activatedAt: string | null;
   version?: number;
   programmeEnrolments: StudentProgrammeEnrolmentSummary[];
+  programmeEnrolmentCount?: number;
+  activeProgrammeEnrolmentCount?: number;
+  defaultProgrammeEnrolment?: StudentProgrammeEnrolmentSummary | null;
 };
 
 export type StudentProfileSummary = Omit<

@@ -300,13 +300,6 @@ public class CoreIdentityController {
         null);
   }
 
-  @PreAuthorize("hasAuthority('PERM_CORE_ROLE_MANAGE') or hasAuthority('PERM_CORE_ROLE_ASSIGN')")
-  @DeclaresPermissions({"CORE_ROLE_MANAGE", "CORE_ROLE_ASSIGN"})
-  @GetMapping("/roles")
-  public java.util.List<RoleSummary> listRoles() {
-    return coreIdentityService.listRoles();
-  }
-
   @RequiresPermission(
       value = "CORE_ROLE_MANAGE",
       name = "Manage roles",
@@ -339,11 +332,7 @@ public class CoreIdentityController {
       Authentication authentication,
       @PathVariable("roleId") UUID roleId,
       @Valid @RequestBody UpdateRoleRequest request) {
-    RoleSummary before =
-        coreIdentityService.listRoles().stream()
-            .filter(role -> role.id().equals(roleId))
-            .findFirst()
-            .orElse(null);
+    RoleSummary before = coreIdentityService.roleSummary(roleId);
     RoleSummary result =
         coreIdentityService.updateRole(
             roleId,
@@ -366,22 +355,9 @@ public class CoreIdentityController {
   @DeleteMapping("/roles/{roleId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deleteRole(Authentication authentication, @PathVariable("roleId") UUID roleId) {
-    RoleSummary before =
-        coreIdentityService.listRoles().stream()
-            .filter(role -> role.id().equals(roleId))
-            .findFirst()
-            .orElse(null);
+    RoleSummary before = coreIdentityService.roleSummary(roleId);
     coreIdentityService.softDeleteRole(roleId, actorUserId(authentication));
     recordAudit(authentication, "CORE_ROLE_DELETED", "ROLE", roleId, "Deleted role.", before, null);
-  }
-
-  @RequiresPermission(
-      value = "CORE_PERMISSION_MANAGE",
-      name = "Manage permissions",
-      risk = PermissionRisk.ELEVATED)
-  @GetMapping("/permissions")
-  public java.util.List<PermissionSummary> listPermissions() {
-    return coreIdentityService.listPermissions();
   }
 
   @RequiresPermission(
@@ -416,11 +392,7 @@ public class CoreIdentityController {
       Authentication authentication,
       @PathVariable("permissionId") UUID permissionId,
       @Valid @RequestBody UpdatePermissionRequest request) {
-    PermissionSummary before =
-        coreIdentityService.listPermissions().stream()
-            .filter(permission -> permission.id().equals(permissionId))
-            .findFirst()
-            .orElse(null);
+    PermissionSummary before = coreIdentityService.permissionSummary(permissionId);
     PermissionSummary result =
         coreIdentityService.updatePermission(
             permissionId,
@@ -444,11 +416,7 @@ public class CoreIdentityController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deletePermission(
       Authentication authentication, @PathVariable("permissionId") UUID permissionId) {
-    PermissionSummary before =
-        coreIdentityService.listPermissions().stream()
-            .filter(permission -> permission.id().equals(permissionId))
-            .findFirst()
-            .orElse(null);
+    PermissionSummary before = coreIdentityService.permissionSummary(permissionId);
     coreIdentityService.softDeletePermission(permissionId, actorUserId(authentication));
     recordAudit(
         authentication,
@@ -458,14 +426,6 @@ public class CoreIdentityController {
         "Deleted permission.",
         before,
         null);
-  }
-
-  @PreAuthorize("hasAuthority('PERM_CORE_ROLE_MANAGE') or hasAuthority('PERM_CORE_ROLE_ASSIGN')")
-  @DeclaresPermissions({"CORE_ROLE_MANAGE", "CORE_ROLE_ASSIGN"})
-  @GetMapping("/roles/{roleId}/permissions")
-  public java.util.List<RolePermissionSummary> listRolePermissions(
-      @PathVariable("roleId") UUID roleId) {
-    return coreIdentityService.listRolePermissions(roleId);
   }
 
   @RequiresPermission(
@@ -510,13 +470,6 @@ public class CoreIdentityController {
         "Revoked permission from role.",
         Map.of("permissionId", permissionId),
         null);
-  }
-
-  @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
-  @GetMapping("/users/{userId}/role-assignments")
-  public java.util.List<zw.ac.uz.emhare.coreidentity.rbac.UserRoleAssignmentSummary>
-      listUserRoleAssignments(@PathVariable("userId") UUID userId) {
-    return coreIdentityService.listUserRoleAssignments(userId);
   }
 
   @RequiresPermission(value = "CORE_ROLE_ASSIGN", name = "Assign roles")
@@ -592,18 +545,6 @@ public class CoreIdentityController {
     return coreIdentityService.can(userId, permissionCode, academicUnitId);
   }
 
-  @RequiresPermission(
-      value = "CORE_REFERENCE_MANAGE",
-      name = "Manage reference data",
-      risk = PermissionRisk.ELEVATED)
-  @GetMapping("/countries")
-  public java.util.List<CountrySummary> listCountries(
-      @RequestParam(defaultValue = "false") boolean deletedOnly) {
-    return deletedOnly
-        ? coreIdentityService.listDeletedCountries()
-        : coreIdentityService.listCountries();
-  }
-
   @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/reference/countries")
   public java.util.List<CountrySummary> listActiveCountryReferenceData() {
@@ -656,18 +597,6 @@ public class CoreIdentityController {
       value = "CORE_REFERENCE_MANAGE",
       name = "Manage reference data",
       risk = PermissionRisk.ELEVATED)
-  @GetMapping("/lookup-sets")
-  public java.util.List<LookupSetSummary> listLookupSets(
-      @RequestParam(defaultValue = "false") boolean deletedOnly) {
-    return deletedOnly
-        ? coreIdentityService.listDeletedLookupSets()
-        : coreIdentityService.listLookupSets();
-  }
-
-  @RequiresPermission(
-      value = "CORE_REFERENCE_MANAGE",
-      name = "Manage reference data",
-      risk = PermissionRisk.ELEVATED)
   @PostMapping("/lookup-sets")
   @ResponseStatus(HttpStatus.CREATED)
   public LookupSetSummary upsertLookupSet(
@@ -703,19 +632,6 @@ public class CoreIdentityController {
         "Deleted lookup set.",
         null,
         null);
-  }
-
-  @RequiresPermission(
-      value = "CORE_REFERENCE_MANAGE",
-      name = "Manage reference data",
-      risk = PermissionRisk.ELEVATED)
-  @GetMapping("/lookup-sets/{lookupSetId}/values")
-  public java.util.List<LookupValueSummary> listLookupValues(
-      @PathVariable("lookupSetId") UUID lookupSetId,
-      @RequestParam(defaultValue = "false") boolean deletedOnly) {
-    return deletedOnly
-        ? coreIdentityService.listDeletedLookupValues(lookupSetId)
-        : coreIdentityService.listLookupValues(lookupSetId);
   }
 
   @RequiresPermission(

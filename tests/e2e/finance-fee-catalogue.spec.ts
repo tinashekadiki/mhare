@@ -1,3 +1,4 @@
+import { financePageRoute, fulfillFinancePage } from "./finance-page-route";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 import {
   expect,
@@ -84,9 +85,9 @@ test.afterAll(async () => {
 async function login(
   page: Page,
   discountRoute: ((route: Route) => Promise<void> | void) | null = (route) =>
-    route.fulfill({ json: { discounts: [] } }),
+    fulfillFinancePage(route, { json: { discounts: [] } }),
   applicantCategoryRoute: ((route: Route) => Promise<void> | void) | null = (route) =>
-    route.fulfill({
+    fulfillFinancePage(route, {
       json: [
         { code: "LOCAL", label: "Local applicant" },
         { code: "SADC", label: "SADC applicant" },
@@ -95,7 +96,7 @@ async function login(
       ],
     }),
 ) {
-  if (discountRoute) await page.route("**/api/finance/student-discounts", discountRoute);
+  if (discountRoute) await page.route(financePageRoute("student-discounts"), discountRoute);
   if (applicantCategoryRoute)
     await page.route("**/api/admissions/applications/applicant-categories", applicantCategoryRoute);
   await page.locator("#username").fill(username);
@@ -226,11 +227,11 @@ for (const viewport of [
     await page.route(academicPageRoute, (route) =>
       fulfillAcademicPage(route, { json: academicOverviewFixture().overview }),
     );
-    await page.route("**/api/finance/fee-catalogues", (route) =>
-      route.fulfill({ json: { catalogues: [] } }),
+    await page.route(financePageRoute("fee-catalogues"), (route) =>
+      fulfillFinancePage(route, { json: { catalogues: [] } }),
     );
-    await page.route("**/api/finance/fee-structures", (route) =>
-      route.fulfill({ json: { structures: [] } }),
+    await page.route(financePageRoute("fee-structures"), (route) =>
+      fulfillFinancePage(route, { json: { structures: [] } }),
     );
     await page.goto("/operations/finance-fees");
     await login(page);
@@ -364,13 +365,15 @@ for (const viewport of [
         },
       ],
     };
-    await page.route("**/api/finance/fee-catalogues", (route) => route.fulfill({ json: register }));
+    await page.route(financePageRoute("fee-catalogues"), (route) =>
+      fulfillFinancePage(route, { json: register }),
+    );
     const academic = academicOverviewFixture();
     await page.route(academicPageRoute, (route) =>
       fulfillAcademicPage(route, { json: academic.overview }),
     );
-    await page.route("**/api/finance/fee-structures", (route) =>
-      route.fulfill({
+    await page.route(financePageRoute("fee-structures"), (route) =>
+      fulfillFinancePage(route, {
         json: {
           structures: [
             {
@@ -491,18 +494,18 @@ test("creates a complete academic fee structure with governed line items", async
   await page.route(academicPageRoute, (route) =>
     fulfillAcademicPage(route, { json: academic.overview }),
   );
-  await page.route("**/api/finance/fee-catalogues", (route) =>
-    route.fulfill({ json: { catalogues: [] } }),
+  await page.route(financePageRoute("fee-catalogues"), (route) =>
+    fulfillFinancePage(route, { json: { catalogues: [] } }),
   );
-  await page.route("**/api/finance/fee-structures", async (route) => {
+  await page.route(financePageRoute("fee-structures"), async (route) => {
     if (route.request().method() === "POST") {
       submittedStructure = route.request().postDataJSON();
-      await route.fulfill({
+      await fulfillFinancePage(route, {
         json: { id: randomUUID(), ...submittedStructure, status: "DRAFT", version: 0, lines: [] },
       });
       return;
     }
-    await route.fulfill({ json: { structures: [] } });
+    await fulfillFinancePage(route, { json: { structures: [] } });
   });
 
   await page.goto("/operations/finance-fees");
@@ -562,18 +565,18 @@ test("scopes an application fee by programme level and a portal applicant catego
   await page.route(academicPageRoute, (route) =>
     fulfillAcademicPage(route, { json: academic.overview }),
   );
-  await page.route("**/api/finance/fee-catalogues", (route) =>
-    route.fulfill({ json: { catalogues: [] } }),
+  await page.route(financePageRoute("fee-catalogues"), (route) =>
+    fulfillFinancePage(route, { json: { catalogues: [] } }),
   );
-  await page.route("**/api/finance/fee-structures", async (route) => {
+  await page.route(financePageRoute("fee-structures"), async (route) => {
     if (route.request().method() === "POST") {
       submittedStructure = route.request().postDataJSON();
-      await route.fulfill({
+      await fulfillFinancePage(route, {
         json: { id: randomUUID(), ...submittedStructure, status: "DRAFT", version: 0, lines: [] },
       });
       return;
     }
-    await route.fulfill({ json: { structures: [] } });
+    await fulfillFinancePage(route, { json: { structures: [] } });
   });
 
   await page.goto("/operations/finance-fees");
@@ -627,18 +630,18 @@ test("configures a standalone institution attachment discount", async ({ page })
   await page.route(academicPageRoute, (route) =>
     fulfillAcademicPage(route, { json: academic.overview }),
   );
-  await page.route("**/api/finance/fee-catalogues", (route) =>
-    route.fulfill({ json: { catalogues: [] } }),
+  await page.route(financePageRoute("fee-catalogues"), (route) =>
+    fulfillFinancePage(route, { json: { catalogues: [] } }),
   );
-  await page.route("**/api/finance/fee-structures", (route) =>
-    route.fulfill({ json: { structures: [] } }),
+  await page.route(financePageRoute("fee-structures"), (route) =>
+    fulfillFinancePage(route, { json: { structures: [] } }),
   );
 
   await page.goto("/operations/finance-fees");
   await login(page, async (route) => {
     if (route.request().method() === "POST") {
       submittedDiscount = route.request().postDataJSON();
-      await route.fulfill({
+      await fulfillFinancePage(route, {
         json: {
           id: randomUUID(),
           ...submittedDiscount,
@@ -649,7 +652,7 @@ test("configures a standalone institution attachment discount", async ({ page })
       });
       return;
     }
-    await route.fulfill({ json: { discounts: [] } });
+    await fulfillFinancePage(route, { json: { discounts: [] } });
   });
 
   await page.getByRole("tab", { name: /Student discounts/ }).click();
@@ -1014,11 +1017,11 @@ test("presents the governed billing, collections, corrections, and student accou
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-  await page.route("**/api/finance/fee-catalogues", (route) =>
-    route.fulfill({ json: { catalogues: [] } }),
+  await page.route(financePageRoute("fee-catalogues"), (route) =>
+    fulfillFinancePage(route, { json: { catalogues: [] } }),
   );
-  await page.route("**/api/finance/fee-structures", (route) =>
-    route.fulfill({ json: { structures: [] } }),
+  await page.route(financePageRoute("fee-structures"), (route) =>
+    fulfillFinancePage(route, { json: { structures: [] } }),
   );
   await page.route(academicPageRoute, (route) =>
     fulfillAcademicPage(route, { json: academicOverviewFixture().overview }),
@@ -1026,20 +1029,22 @@ test("presents the governed billing, collections, corrections, and student accou
 
   await page.goto("/operations/finance-fees");
   await login(page);
-  await page.route("**/api/finance/billing", (route) => route.fulfill({ json: billingRegister }));
-  await page.route("**/api/finance/collections", (route) =>
-    route.fulfill({ json: collectionsRegister }),
+  await page.route(financePageRoute("billing"), (route) =>
+    fulfillFinancePage(route, { json: billingRegister }),
+  );
+  await page.route(financePageRoute("collections"), (route) =>
+    fulfillFinancePage(route, { json: collectionsRegister }),
   );
   await page.route("**/api/finance/collections/registers/studentFinanceAccounts?**", (route) =>
-    route.fulfill({ json: { items: [account], totalElements: 1 } }),
+    fulfillFinancePage(route, { json: { items: [account], totalElements: 1 } }),
   );
   await page.route("**/api/finance/collections/accounts/totals", (route) =>
-    route.fulfill({
+    fulfillFinancePage(route, {
       json: { active: 1, debtors: 1, credits: 0, credit: 0, debit: account.baseBalance },
     }),
   );
   await page.route(`**/api/finance/collections/accounts/${accountId}/statement`, (route) =>
-    route.fulfill({ json: statement }),
+    fulfillFinancePage(route, { json: statement }),
   );
 
   await page.goto("/operations/finance-billing");

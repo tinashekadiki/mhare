@@ -49,8 +49,11 @@ async function openOwnRequest(page: Page, sysadmin: boolean) {
       },
     }),
   );
-  await page.route("**/api/core/authorization/approvals", (route) =>
-    route.fulfill({ json: [approval] }),
+  await page.route("**/api/core/registers/*?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/registers/authorisationApprovals?**", (route) =>
+    route.fulfill({ json: { items: [approval], totalElements: 1 } }),
   );
   await page.goto("/operations/authorization");
   await page.getByRole("tab", { name: /Approvals/ }).click();

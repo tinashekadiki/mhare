@@ -1,5 +1,6 @@
 import "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
+import { campusFixtures } from "../../../../tests/unit/support/campus-register";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { computed, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -311,6 +312,7 @@ beforeEach(() => {
       };
     throw new Error(`Unexpected request ${path}`);
   });
+  campusFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -336,7 +338,9 @@ describe("Dining operations workspace", () => {
     context.selectedAcademicPeriodId.value = null;
     await flushPromises();
     expect(
-      context.request.mock.calls.filter(([path]) => path === "/api/dining/operations").length,
+      context.request.mock.calls.filter(([path]) =>
+        path.startsWith("/api/dining/operations/registers/summary"),
+      ).length,
     ).toBe(2);
   });
   it("prepares an assignment from a confirmed registration and active plan", async () => {
@@ -574,7 +578,10 @@ describe("Dining operations workspace", () => {
     ["Meal attendance", "Reverse", "Attendance could not be reversed"],
   ])("reports failed %s actions", async (tab, action, title) => {
     wrapper = await mountCampusPage(DiningOperationsPage);
-    context.request.mockRejectedValue(new Error("Conflict"));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation((path, ...args) =>
+      args[0]?.method ? Promise.reject(new Error("Conflict")) : original(path, ...args),
+    );
     await clickButton(wrapper, tab);
     await clickButton(wrapper, action);
     expect(context.showError).toHaveBeenCalledWith(title, "Conflict");
@@ -582,7 +589,7 @@ describe("Dining operations workspace", () => {
   it("preserves failed captures and tolerates unavailable independent services", async () => {
     const original = context.request.getMockImplementation()!;
     context.request.mockImplementation((path, ...args) =>
-      path === "/api/dining/operations"
+      path.startsWith("/api/dining/operations/") && !args[0]?.method
         ? original(path, ...args)
         : Promise.reject(new Error("Offline")),
     );
@@ -605,4 +612,60 @@ describe("Dining operations workspace", () => {
     expect(wrapper.text()).not.toContain("Operations offline");
     expect(wrapper.text()).toContain("ASSIGN-ACTIVE");
   });
+});
+
+it("keeps dining available when the accommodation count is zero and clears an active plan selection", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation((path, ...args) =>
+    path === "/api/accommodation/operations/counts"
+      ? Promise.resolve({ allocations: 0 })
+      : original(path, ...args),
+  );
+  wrapper = await mountCampusPage(DiningOperationsPage);
+  expect(wrapper.text()).not.toContain("Accommodation allocation data is temporarily unavailable");
+  await clickButton(wrapper, "Prepare assignment");
+  await setField(wrapper, "Dining plan", "second-plan");
+  await setField(wrapper, "Dining plan", "");
+  expect(wrapper.get('[data-label="Dining plan"] select').element).toHaveProperty("value", "");
+});
+it("discards previous student restrictions and reports incomplete or unavailable dietary evidence", async () => {
+  wrapper = await mountCampusPage(DiningOperationsPage);
+  await clickButton(wrapper, "Meal attendance");
+  await clickButton(wrapper, "Capture attendance");
+  const deferred = Promise.withResolvers<unknown>();
+  context.request.mockReturnValueOnce(deferred.promise);
+  await setField(wrapper, "Confirmed student registration", "second-registration");
+  context.request.mockResolvedValueOnce({ items: [], totalElements: 120 });
+  await setField(wrapper, "Confirmed student registration", "registration");
+  deferred.resolve({ items: [{ description: "Stale restriction" }], totalElements: 1 });
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("Stale restriction");
+  expect(context.showError).toHaveBeenCalledWith(
+    "Additional restrictions",
+    expect.stringContaining("Review all"),
+  );
+  context.request.mockRejectedValueOnce(new Error("restrictions offline"));
+  await setField(wrapper, "Confirmed student registration", "second-registration");
+  expect(context.showError).toHaveBeenCalledWith(
+    "Dietary requirements unavailable",
+    "restrictions offline",
+  );
+  const view = wrapper.vm as unknown as {
+    attendanceForm: { studentId: string };
+    selectedAttendanceDietary: unknown[];
+  };
+  view.attendanceForm.studentId = "";
+  await flushPromises();
+  expect(view.selectedAttendanceDietary).toEqual([]);
+});
+it("never selects an open session when the default query fails", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation((path, ...args) =>
+    path.includes("/lookups/sessions?")
+      ? Promise.reject(new Error("sessions offline"))
+      : original(path, ...args),
+  );
+  wrapper = await mountCampusPage(DiningOperationsPage);
+  const view = wrapper.vm as unknown as { openSessionItems: unknown[] };
+  expect(view.openSessionItems).toEqual([]);
 });

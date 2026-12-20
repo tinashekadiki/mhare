@@ -193,7 +193,8 @@ public class AdmissionsDocumentService {
     if (current != null) {
       if (!current.getDocumentId().equals(document.replacesDocumentId())) {
         throw new IllegalArgumentException(
-            "Replacement must identify the current document. Refresh the application and try again.");
+            "Replacement must identify the current document. Refresh the application and try"
+                + " again.");
       }
       current.supersede(application.getStatus() == ApplicationStatus.DRAFT);
       // Release the unique current-requirement slot before Hibernate inserts its replacement.
@@ -370,7 +371,14 @@ public class AdmissionsDocumentService {
     Map<UUID, UploadedDocumentSnapshot> uploads =
         hasQualificationEvidence && refreshEvidence
             ? documentsReportingClient
-                .getUploadedDocuments("APPLICATION", application.getId())
+                .getUploadedDocuments(
+                    "APPLICATION",
+                    application.getId(),
+                    sittings.stream()
+                        .map(ApplicantQualificationSitting::getDocumentId)
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .toList())
                 .stream()
                 .filter(
                     document ->
@@ -644,7 +652,8 @@ public class AdmissionsDocumentService {
     }
     if (java.time.LocalDate.now(clock).isAfter(application.getIntakeEndsOn())) {
       throw new IllegalStateException(
-          "The application document deadline has passed. Contact Admissions for an authorised exception.");
+          "The application document deadline has passed. Contact Admissions for an authorised"
+              + " exception.");
     }
   }
 

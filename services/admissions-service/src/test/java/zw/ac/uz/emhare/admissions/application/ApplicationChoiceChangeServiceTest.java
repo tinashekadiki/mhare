@@ -29,6 +29,7 @@ class ApplicationChoiceChangeServiceTest {
   private final ProgrammeChoiceDecisionRepository decisions = mock();
   private final AcademicReviewRepository reviews = mock();
   private final AdmissionsRollingWorkflowService workflow = mock();
+  private final zw.ac.uz.emhare.common.persistence.RegisterReader reader = mock();
   private final ApplicationChoiceChangeService service =
       new ApplicationChoiceChangeService(
           windows,
@@ -40,7 +41,8 @@ class ApplicationChoiceChangeServiceTest {
           reviews,
           mock(),
           workflow,
-          Clock.fixed(now, ZoneOffset.UTC));
+          Clock.fixed(now, ZoneOffset.UTC),
+          reader);
   private final Application application = mock();
   private final List<ProgrammeChoiceSelection> original =
       List.of(new ProgrammeChoiceSelection(UUID.randomUUID(), List.of()));
@@ -62,6 +64,7 @@ class ApplicationChoiceChangeServiceTest {
 
   @BeforeEach
   void activeUndecidedCase() {
+    history(List.of());
     when(cases.lockActiveApplication(caseId)).thenReturn(Optional.of(application));
     var identity = mock(Applicant.class);
     when(application.getApplicant()).thenReturn(identity);
@@ -70,6 +73,20 @@ class ApplicationChoiceChangeServiceTest {
     when(application.getIntakeId()).thenReturn(intakeId);
     when(application.permitsUndecidedChoiceChange()).thenReturn(true);
     when(workspace.savedPreferenceOrder(caseId)).thenReturn(original);
+  }
+
+  private void history(List<ApplicationChoiceChange> items) {
+    when(reader.read(
+            eq(ApplicationChoiceChange.class),
+            anyString(),
+            eq(Map.of("application", caseId)),
+            anyMap(),
+            anyString(),
+            anyMap(),
+            any()))
+        .thenReturn(new org.springframework.data.domain.PageImpl<>(items));
+    when(changes.existsByApplicationIdAndOutcome(caseId, "PENDING"))
+        .thenReturn(items.stream().anyMatch(row -> "PENDING".equals(row.outcome())));
   }
 
   IntakeChoiceChangeWindow openWindow() {
@@ -105,20 +122,23 @@ class ApplicationChoiceChangeServiceTest {
 
   @Test
   void ownerSeesChoiceRequestAvailabilityAndDecisionHistory() {
-    assertThat(service.inspect(caseId, applicant, false).canRequest()).isFalse();
+    assertThat(service.inspect(caseId, applicant, false, Map.of()).canRequest()).isFalse();
     openWindow();
-    assertThat(service.inspect(caseId, applicant, false).canRequest()).isTrue();
-    when(changes.findAllByApplicationIdOrderByRequestedAtDesc(caseId))
-        .thenReturn(List.of(change()));
-    var pending = service.inspect(caseId, applicant, false);
+    assertThat(service.inspect(caseId, applicant, false, Map.of()).canRequest()).isTrue();
+    history(List.of(change()));
+    var pending = service.inspect(caseId, applicant, false, Map.of());
     assertThat(pending.canRequest()).isFalse();
+    assertThat(pending.totalElements()).isEqualTo(1);
+    verify(workspace)
+        .programmeOptionsForCase(
+            caseId, List.of(original.getFirst().programmeId(), proposed.getFirst().programmeId()));
     assertThat(pending.history().getFirst().requested()).isEqualTo(proposed);
     var decided = change();
     decided.decide(false, "Applicant retained original choice", officer.user().id(), now);
-    when(changes.findAllByApplicationIdOrderByRequestedAtDesc(caseId)).thenReturn(List.of(decided));
-    assertThat(service.inspect(caseId, applicant, false).canRequest()).isTrue();
+    history(List.of(decided));
+    assertThat(service.inspect(caseId, applicant, false, Map.of()).canRequest()).isTrue();
     when(application.permitsUndecidedChoiceChange()).thenReturn(false);
-    assertThat(service.inspect(caseId, applicant, false).canRequest()).isFalse();
+    assertThat(service.inspect(caseId, applicant, false, Map.of()).canRequest()).isFalse();
   }
 
   @ParameterizedTest
@@ -131,13 +151,14 @@ class ApplicationChoiceChangeServiceTest {
       String scope, boolean research, boolean allowed) {
     when(application.isResearchCase()).thenReturn(research);
     var checker = profile(UUID.randomUUID(), "ADMISSIONS_CHOICE_CHANGE_DECIDE", scope);
-    if (allowed) assertThat(service.inspect(caseId, checker, true).canRequest()).isFalse();
+    if (allowed)
+      assertThat(service.inspect(caseId, checker, true, Map.of()).canRequest()).isFalse();
     else
-      assertThatThrownBy(() -> service.inspect(caseId, checker, true))
+      assertThatThrownBy(() -> service.inspect(caseId, checker, true, Map.of()))
           .isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(() -> service.inspect(caseId, checker, false))
+    assertThatThrownBy(() -> service.inspect(caseId, checker, false, Map.of()))
         .isInstanceOf(AccessDeniedException.class);
-    assertThatThrownBy(() -> service.inspect(caseId, applicant, true))
+    assertThatThrownBy(() -> service.inspect(caseId, applicant, true, Map.of()))
         .isInstanceOf(AccessDeniedException.class);
   }
 
@@ -160,8 +181,9 @@ class ApplicationChoiceChangeServiceTest {
     service.request(caseId, applicant, requestId, proposed, reason);
     verify(workspace).checkProgrammeSelections(application, proposed);
     verify(changes).save(any(ApplicationChoiceChange.class));
+    history(List.of());
     when(cases.lockActiveApplication(caseId)).thenReturn(Optional.empty());
-    assertThatThrownBy(() -> service.inspect(caseId, applicant, false))
+    assertThatThrownBy(() -> service.inspect(caseId, applicant, false, Map.of()))
         .hasMessageContaining("not found");
   }
 

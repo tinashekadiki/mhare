@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { collectionQuery, collectionParams } from "../../../utils/register-page";
 import type {
   AmendmentProgrammeOption,
   RankedProgrammePreference,
@@ -19,6 +20,7 @@ type CaseView = {
   options: AmendmentProgrammeOption[];
   current: RankedProgrammePreference[];
   history: Change[];
+  totalElements: number;
 };
 const props = defineProps<{ applicationId: string; staff?: boolean }>();
 const emit = defineEmits<{ saved: [] }>();
@@ -33,11 +35,21 @@ const state = ref<CaseView | null>(null),
 const path = computed(
   () => "/api/admissions/applications/" + props.applicationId + "/choice-changes",
 );
+const query = ref(collectionQuery("requestedAt"));
+let generation = 0;
 async function load() {
+  const ticket = ++generation;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(collectionParams(query.value)))
+    if (value != null) params.set(key, String(value));
   try {
-    state.value = await api.request<CaseView>(path.value + (props.staff ? "/review" : ""));
+    const result = await api.request<CaseView>(
+      path.value + (props.staff ? "/review" : "") + "?" + params,
+    );
+    if (ticket === generation) state.value = result;
   } catch (error) {
-    await showError("Choice changes could not be loaded", api.errorMessage(error));
+    if (ticket === generation)
+      await showError("Choice changes could not be loaded", api.errorMessage(error));
   }
 }
 onMounted(load);
@@ -82,10 +94,24 @@ async function save(change?: Change, approve?: boolean) {
 </script>
 <template>
   <section
-    v-if="state && (state.canRequest || state.history.length)"
+    v-if="
+      state && (state.canRequest || state.history.length || query.search || query.status !== 'ALL')
+    "
     class="space-y-3 rounded-lg border border-default bg-default p-4"
   >
     <h3 class="font-semibold">Programme choice changes</h3>
+    <EmhareCollectionControls
+      v-if="state.totalElements || query.search || query.status !== 'ALL'"
+      label="choice changes"
+      :total="state.totalElements"
+      :query="query"
+      :fields="{ status: 'Outcome', requestedAt: 'Requested', reason: 'Reason' }"
+      :statuses="['PENDING', 'APPROVED', 'REJECTED']"
+      @change="
+        query = $event;
+        load();
+      "
+    />
     <article
       v-for="change in state.history"
       :key="change.id"
@@ -122,6 +148,7 @@ async function save(change?: Change, approve?: boolean) {
       <EmhareRankedProgrammePreferences
         v-model="selections"
         :options="state.options"
+        :application-id="applicationId"
         :maximum="state.maximumChoices"
       />
       <EmhareFormField

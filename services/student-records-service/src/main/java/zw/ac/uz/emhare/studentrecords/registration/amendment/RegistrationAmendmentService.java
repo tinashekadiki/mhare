@@ -12,11 +12,12 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
 import zw.ac.uz.emhare.studentrecords.registration.AcademicRegistrationCatalogueClient;
 import zw.ac.uz.emhare.studentrecords.registration.AcademicRegistrationCatalogueClient.RegistrationCatalogue;
@@ -80,10 +81,34 @@ public class RegistrationAmendmentService {
     this.capacityService = capacityService;
   }
 
+  private RegisterReader registerReader;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRegisterReader(RegisterReader registerReader) {
+    this.registerReader = registerReader;
+  }
+
   @Transactional(readOnly = true)
-  public Page<RegistrationAmendmentSummary> list(int page, int size) {
-    return amendmentRepository
-        .findAllByDeletedAtIsNullOrderByRequestedAtDesc(PageRequest.of(page, Math.min(size, 100)))
+  public Page<RegistrationAmendmentSummary> list(int page, int size, Map<String, String> params) {
+    return registerReader
+        .read(
+            RegistrationAmendment.class,
+            "from RegistrationAmendment r where r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "status",
+                List.of("r.status"),
+                "requestedAt",
+                List.of("r.requestedAt"),
+                "registrationNumber",
+                List.of("r.registrationSession.registrationNumber"),
+                "amendmentNumber",
+                List.of("r.amendmentNumber"),
+                "reason",
+                List.of("r.reason")),
+            "r.requestedAt desc",
+            params,
+            RegisterQuery.page(page, size))
         .map(this::summary);
   }
 

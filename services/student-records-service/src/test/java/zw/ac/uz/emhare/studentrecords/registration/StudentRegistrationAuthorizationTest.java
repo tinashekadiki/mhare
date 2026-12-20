@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import jakarta.validation.Validation;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -65,14 +66,23 @@ class StudentRegistrationAuthorizationTest {
     }
 
     @Bean
+    StudentOperationsRegister register() {
+      return mock(StudentOperationsRegister.class);
+    }
+
+    @Bean
     StudentRegistrationController registrationController(
-        StudentRegistrationService service, CoreIdentityClient identity) {
-      return new StudentRegistrationController(service, new EmhareCurrentUserResolver(), identity);
+        StudentRegistrationService service,
+        CoreIdentityClient identity,
+        StudentOperationsRegister register) {
+      return new StudentRegistrationController(
+          service, new EmhareCurrentUserResolver(), identity, register);
     }
   }
 
   @Autowired private StudentRegistrationController controller;
   @Autowired private StudentRegistrationService service;
+  @Autowired private StudentOperationsRegister register;
   @Autowired private CoreIdentityClient identity;
   @Autowired private StudentRecordsRbacGuard rbac;
   private final UUID localUser = UUID.randomUUID(), registrationId = UUID.randomUUID();
@@ -80,7 +90,7 @@ class StudentRegistrationAuthorizationTest {
 
   @BeforeEach
   void resetBoundaries() {
-    reset(service, identity, rbac);
+    reset(service, identity, rbac, register);
   }
 
   @AfterEach
@@ -92,16 +102,15 @@ class StudentRegistrationAuthorizationTest {
   @ValueSource(strings = {"system-admin", "registry-officer", "academic-admin"})
   void staffRegisterAllowsAuthorisedAcademicAndRegistryReaders(String role) {
     authenticate(role);
-    when(service.list()).thenReturn(List.of());
-    assertTrue(controller.list().isEmpty());
-    verify(service).list();
+    controller.list(0, 25, Map.of());
+    verify(register).registrations(null, "ALL", 0, 25, Map.of());
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"student", "finance-officer", "applicant"})
   void nonStaffCannotReadTheWholeRegistrationRegister(String role) {
     authenticate(role);
-    assertThrows(AccessDeniedException.class, controller::list);
+    assertThrows(AccessDeniedException.class, () -> controller.list(0, 25, Map.of()));
     verifyNoInteractions(service, identity);
   }
 
@@ -189,8 +198,11 @@ class StudentRegistrationAuthorizationTest {
     authenticate("student");
     UUID studentUser = UUID.randomUUID();
     when(identity.syncCurrentUserId(authentication)).thenReturn(studentUser);
-    when(service.listForUser(studentUser)).thenReturn(List.of());
-    assertTrue(controller.listMine(authentication).isEmpty());
+    UUID studentId = UUID.randomUUID();
+    when(service.studentIdForUser(studentUser)).thenReturn(studentId);
+    var query = Map.of("studentId", UUID.randomUUID().toString(), "search", "2026");
+    controller.listMine(authentication, 1, 10, query);
+    verify(register).myRegistrations(studentId, 1, 10, query);
     var request = new CreateOwnRegistration(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of());
     var summary = mock(RegistrationSummary.class);
     when(summary.id()).thenReturn(registrationId);
@@ -205,7 +217,8 @@ class StudentRegistrationAuthorizationTest {
   @ValueSource(strings = {"registry-officer", "academic-admin", "applicant"})
   void nonStudentsCannotUseSelfServiceOwnershipEndpoints(String role) {
     authenticate(role);
-    assertThrows(AccessDeniedException.class, () -> controller.listMine(authentication));
+    assertThrows(
+        AccessDeniedException.class, () -> controller.listMine(authentication, 0, 25, Map.of()));
     assertThrows(
         AccessDeniedException.class,
         () ->

@@ -400,7 +400,8 @@ class StudentRegistrationGovernanceTest {
     verify(outbox)
         .enqueueRegistrationActionNotification(
             registration,
-            "Registration for Semester one is complete and was confirmed automatically. No staff approval is required.");
+            "Registration for Semester one is complete and was confirmed automatically. No staff"
+                + " approval is required.");
   }
 
   @Test
@@ -652,7 +653,7 @@ class StudentRegistrationGovernanceTest {
         () ->
             service.createForUser(
                 new CreateOwnRegistration(enrolment.getId(), periodId, 1, Set.of()), actor));
-    assertThrows(IllegalArgumentException.class, () -> service.listForUser(actor));
+    assertThrows(IllegalArgumentException.class, () -> service.studentIdForUser(actor));
     assertThrows(
         IllegalArgumentException.class,
         () -> service.complete(UUID.randomUUID(), 0, "Staff-assisted completion", actor));
@@ -672,30 +673,33 @@ class StudentRegistrationGovernanceTest {
   }
 
   @Test
-  void staffAndStudentRegistersUseDistinctRepositoryScopesAndReturnSameAuthoritativeEvidence() {
-    when(registrations.findAllByDeletedAtIsNullOrderByInitiatedAtDesc())
-        .thenReturn(List.of(registration));
-    when(registrations.findAllByStudentIdAndDeletedAtIsNullOrderByInitiatedAtDesc(student.getId()))
-        .thenReturn(List.of(registration));
-    assertEquals(service.list(), service.listForUser(actor));
-    verify(registrations)
-        .findAllByStudentIdAndDeletedAtIsNullOrderByInitiatedAtDesc(student.getId());
-    assertEquals("Tariro Moyo", service.list().getFirst().studentName());
+  void registrationQueueUsesLinkedStudentIdentity() {
+    assertEquals(student.getId(), service.studentIdForUser(actor));
   }
 
   @Test
   void selfServiceWorkspaceProjectsLinkedStudentAndEnrolmentWithoutCrossStudentLookup() {
-    when(enrolments.findAllByStudentIdAndDeletedAtIsNullOrderByCommencementDateDesc(
-            student.getId()))
-        .thenReturn(List.of(enrolment));
+    var reader = mock(zw.ac.uz.emhare.common.persistence.RegisterReader.class);
+    when(reader.read(
+            eq(StudentProgrammeEnrolment.class),
+            anyString(),
+            eq(java.util.Map.of("student", student.getId())),
+            anyMap(),
+            anyString(),
+            anyMap(),
+            any()))
+        .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(enrolment)));
     var workspace =
         new StudentSelfServiceService(
                 students,
-                enrolments,
+                reader,
                 mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
             .workspaceForUser(actor);
     assertEquals(student.getStudentNumber(), workspace.studentNumber());
     assertEquals(1, workspace.programmeEnrolments().size());
+    assertEquals(1, workspace.programmeEnrolmentCount());
+    assertEquals(1, workspace.activeProgrammeEnrolmentCount());
+    assertEquals(workspace.programmeEnrolments().getFirst(), workspace.defaultProgrammeEnrolment());
     assertEquals(
         enrolment.getProgrammeVersionId(),
         workspace.programmeEnrolments().getFirst().programmeVersionId());
@@ -705,7 +709,7 @@ class StudentRegistrationGovernanceTest {
         () ->
             new StudentSelfServiceService(
                     students,
-                    enrolments,
+                    reader,
                     mock(zw.ac.uz.emhare.studentrecords.integration.DocumentsReportingClient.class))
                 .workspaceForUser(actor));
   }

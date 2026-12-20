@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
 import Swal from "sweetalert2";
 import type { MarkAmendmentSummary } from "@emhare/portal-shell/types/assessment";
 definePageMeta({ layout: "dashboard" });
@@ -6,14 +8,23 @@ const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const amendments = ref<MarkAmendmentSummary[]>([]);
+const queue = useAssessmentRegister(
+  api,
+  "/api/assessment-results/registers/amendments",
+  amendments,
+  "requestedAt",
+  undefined,
+  "mark-amendments",
+);
+const { query, total, count } = queue;
 const loading = ref(false);
 const activeId = ref<string | null>(null);
-const pending = computed(() => amendments.value.filter((item) => item.status === "REQUESTED"));
+
 onMounted(loadQueue);
 async function loadQueue() {
   loading.value = true;
   try {
-    amendments.value = await api.request("/api/assessment-results/amendments");
+    await queue.load();
   } catch (error) {
     await showError("Amendment queue could not be loaded", api.errorMessage(error));
   } finally {
@@ -62,7 +73,7 @@ async function decide(item: MarkAmendmentSummary, action: "approve" | "reject") 
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "mark-amendments",
-  () => amendments.value,
+  queue.records,
   {
     approve: (record) => decide(record, "approve"),
     reject: (record) => decide(record, "reject"),
@@ -96,68 +107,83 @@ bindWorkflow(
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">All requests</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{ amendments.length }}
+              {{ count("total") }}
             </p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-warning">Awaiting decision</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{ pending.length }}
+              {{ count("requested") }}
             </p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-success">Approved</p>
             <p class="mt-2 text-2xl font-semibold">
-              {{ amendments.filter((item) => item.status === "APPROVED").length }}
+              {{ count("approved") }}
             </p></UCard
           >
         </section>
-        <EmharePaginatedCollection :items="amendments" v-slot="{ items: paginatedAmendments }">
-          <div class="space-y-3">
-            <UCard v-for="item in paginatedAmendments" :key="item.id" :ui="{ body: 'p-4' }"
-              ><div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs text-muted">
-                    Requested {{ new Date(item.requestedAt).toLocaleString() }}
-                  </p>
-                  <h2 class="mt-1 font-semibold">
-                    <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id">
-                      {{ item.originalScore }} → {{ item.proposedScore }}
-                    </EmhareCompactRecordLink>
-                  </h2>
-                  <p class="mt-2 text-sm">{{ item.reason }}</p>
-                </div>
-                <UBadge
-                  :label="item.status"
-                  :color="
-                    item.status === 'APPROVED'
-                      ? 'success'
-                      : item.status === 'REJECTED'
-                        ? 'error'
-                        : 'warning'
-                  "
-                  variant="subtle"
-                />
+        <EmhareCollectionControls
+          label="amendments"
+          :total="total"
+          :query="query"
+          :fields="{
+            requestedAt: 'requested at',
+            reason: 'reason',
+            proposedScore: 'proposed score',
+            status: 'status',
+          }"
+          :statuses="['REQUESTED', 'APPROVED', 'REJECTED']"
+          @change="
+            query = $event;
+            loadQueue();
+          "
+        />
+        <div class="space-y-3">
+          <UCard v-for="item in amendments" :key="item.id" :ui="{ body: 'p-4' }"
+            ><div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p class="text-xs text-muted">
+                  Requested {{ new Date(item.requestedAt).toLocaleString() }}
+                </p>
+                <h2 class="mt-1 font-semibold">
+                  <EmhareCompactRecordLink kind="mark-amendments" :record-id="item.id">
+                    {{ item.originalScore }} → {{ item.proposedScore }}
+                  </EmhareCompactRecordLink>
+                </h2>
+                <p class="mt-2 text-sm">{{ item.reason }}</p>
               </div>
-              <div v-if="item.status === 'REQUESTED'" class="mt-4 flex justify-end gap-2">
-                <UButton
-                  label="Reject"
-                  color="error"
-                  variant="soft"
-                  :loading="activeId === item.id"
-                  @click="decide(item, 'reject')"
-                /><UButton
-                  label="Approve new revision"
-                  icon="i-lucide-badge-check"
-                  :loading="activeId === item.id"
-                  @click="decide(item, 'approve')"
-                />
-              </div>
-              <p v-else-if="item.decisionReason" class="mt-3 rounded-md bg-elevated p-3 text-sm">
-                <span class="font-medium">Decision:</span>
-                {{ item.decisionReason }}
-              </p></UCard
-            >
-          </div>
-        </EmharePaginatedCollection>
+              <UBadge
+                :label="item.status"
+                :color="
+                  item.status === 'APPROVED'
+                    ? 'success'
+                    : item.status === 'REJECTED'
+                      ? 'error'
+                      : 'warning'
+                "
+                variant="subtle"
+              />
+            </div>
+            <div v-if="item.status === 'REQUESTED'" class="mt-4 flex justify-end gap-2">
+              <UButton
+                label="Reject"
+                color="error"
+                variant="soft"
+                :loading="activeId === item.id"
+                @click="decide(item, 'reject')"
+              /><UButton
+                label="Approve new revision"
+                icon="i-lucide-badge-check"
+                :loading="activeId === item.id"
+                @click="decide(item, 'approve')"
+              />
+            </div>
+            <p v-else-if="item.decisionReason" class="mt-3 rounded-md bg-elevated p-3 text-sm">
+              <span class="font-medium">Decision:</span>
+              {{ item.decisionReason }}
+            </p></UCard
+          >
+        </div>
+
         <UAlert
           v-if="!loading && !amendments.length"
           color="neutral"

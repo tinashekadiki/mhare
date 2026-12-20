@@ -1,3 +1,4 @@
+import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
@@ -89,6 +90,7 @@ beforeEach(() => {
     if (path === "/api/assessment-results/roster-sources") return structuredClone(sources);
     throw new Error(`Unexpected ${path}`);
   });
+  assessmentFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -150,7 +152,7 @@ describe("assessment scheme governance", () => {
     ).toHaveLength(1);
   });
   it("recovers failed workspace reads and displays an empty register", async () => {
-    failPath = "/api/assessment-results/roster-sources";
+    failPath = "/api/assessment-results/offerings";
     await render();
     expect(context.showError).toHaveBeenCalledWith(
       "Assessment setup could not be loaded",

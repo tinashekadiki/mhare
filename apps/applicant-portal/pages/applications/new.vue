@@ -12,8 +12,7 @@ const {
   activeStartStep,
   form,
   applicantCategoryItems,
-  applicationRouteCards,
-  intakeItems,
+  applyApplicationType,
   selectedApplicationType,
   activeStartStepTitle,
   applicationJourneySteps,
@@ -26,12 +25,9 @@ const {
   loadStartOptions,
 } = useApplicationStartJourney();
 
-const applicationTypeItems = computed(() =>
-  applicationRouteCards.value.map((applicationType) => ({
-    label: applicationType.name,
-    value: applicationType.id,
-  })),
-);
+function intakeLabel(intake: { name: string; endsOn: string; maximumProgrammeChoices: number }) {
+  return `${intake.name} · Closes ${intake.endsOn} · up to ${intake.maximumProgrammeChoices} choices`;
+}
 const navigationSteps = computed(() =>
   applicationJourneySteps.value.map((step) => ({ ...step, description: undefined })),
 );
@@ -134,9 +130,10 @@ const navigationSteps = computed(() =>
                 name="applicationTypeId"
                 type="select"
                 label="Application type"
-                :items="applicationTypeItems"
+                resource="/api/admissions/lookups/startTypes"
+                @selected="applyApplicationType"
                 required
-                :disabled="loadingOptions || !applicationTypeItems.length"
+                :disabled="loadingOptions || !startOptions?.open"
                 @update:model-value="selectApplicationType($event as string)"
               />
               <EmhareFormField
@@ -144,12 +141,14 @@ const navigationSteps = computed(() =>
                 name="intakeId"
                 type="select"
                 label="Intake"
-                :items="intakeItems"
+                resource="/api/admissions/lookups/startIntakes"
+                :params="{ applicationTypeId: form.applicationTypeId }"
+                :format-label="intakeLabel"
                 required
                 :disabled="loadingOptions || !form.applicationTypeId"
               />
               <UAlert
-                v-if="startOptions && !startOptions.routes.length"
+                v-if="startOptions && !startOptions.open"
                 color="warning"
                 variant="soft"
                 icon="i-lucide-calendar-x-2"

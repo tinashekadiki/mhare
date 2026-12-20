@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import {
+  useCampusRegister,
+  firstCampusOption,
+} from "@emhare/portal-shell/composables/useCampusRegister";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import type { ServiceRegistrationOption } from "@emhare/portal-shell/types/student-records";
-import type { AccommodationOperationsRegister } from "@emhare/portal-shell/types/accommodation";
+
 import type {
   DiningOperationsRegister,
   DiningAttendanceStatisticSummary,
@@ -44,6 +49,43 @@ const register = ref<DiningOperationsRegister>({
   workflowEvents: [],
   attendanceStatistics: [],
 });
+const campusScope = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+  academicPeriodCode: academicPeriodContext.selectedAcademicPeriodCode.value,
+  startDate: academicPeriodContext.selectedAcademicPeriod.value?.startDate,
+  endDate: academicPeriodContext.selectedAcademicPeriod.value?.endDate,
+}));
+const campus = useCampusRegister(
+  api,
+  "/api/dining/operations",
+  register,
+  activeDataset,
+  {
+    assignments: "assignments",
+    dietary: "dietaryRequirements",
+    sessions: "sessions",
+    attendance: "attendanceEvents",
+    statistics: "attendanceStatistics",
+    history: "workflowEvents",
+  },
+  () => campusScope.value,
+  {
+    "student-dining-assignments": "assignments",
+    "dietary-requirements": "dietaryRequirements",
+    "meal-service-sessions": "sessions",
+    "meal-attendance-events": "attendanceEvents",
+    "dining-workflow-events": "workflowEvents",
+  },
+);
+const defaults = ref<Record<string, any[]>>({});
+async function options(
+  resource: string,
+  params: Record<string, any> = {},
+  path = "/api/dining/setup",
+) {
+  return firstCampusOption<any>(api, path + "/lookups/" + resource, params);
+}
+
 const setup = ref<DiningSetupRegister>({
   diningHalls: [],
   mealOptions: [],
@@ -57,13 +99,6 @@ const registrations = ref<ServiceRegistrationOption[]>([]);
 const registrationScope = computed(() => ({
   academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
 }));
-const accommodationOperations = ref<AccommodationOperationsRegister>({
-  rates: [],
-  applications: [],
-  waitlistEntries: [],
-  allocations: [],
-  allocationEvents: [],
-});
 
 const assignmentForm = reactive({
   studentId: "",
@@ -173,7 +208,7 @@ const datasets = computed(() => [
     label: "Student assignments",
     value: "assignments",
     icon: "i-lucide-users-round",
-    badge: register.value.assignments.length,
+    badge: campus.count("assignments"),
   },
   {
     label: "Dietary requirements",
@@ -185,25 +220,25 @@ const datasets = computed(() => [
     label: "Service sessions",
     value: "sessions",
     icon: "i-lucide-calendar-clock",
-    badge: register.value.sessions.length,
+    badge: campus.count("sessions"),
   },
   {
     label: "Meal attendance",
     value: "attendance",
     icon: "i-lucide-scan-line",
-    badge: register.value.attendanceEvents.length,
+    badge: campus.count("attendanceEvents"),
   },
   {
     label: "Attendance statistics",
     value: "statistics",
     icon: "i-lucide-chart-no-axes-column-increasing",
-    badge: register.value.attendanceStatistics.length,
+    badge: campus.count("attendanceStatistics"),
   },
   {
     label: "Workflow history",
     value: "history",
     icon: "i-lucide-history",
-    badge: register.value.workflowEvents.length,
+    badge: campus.count("workflowEvents"),
   },
 ]);
 const selectedRegistrationId = ref("");
@@ -245,52 +280,40 @@ const mealItems = computed(() =>
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const openSessionItems = computed(() =>
-  register.value.sessions
+  (defaults.value.sessions ?? [])
     .filter((item) => item.status === "OPEN")
     .map((item) => ({
       label: `${item.sessionNumber} · ${item.diningHallCode} · ${item.mealOptionCode}`,
       value: item.id,
     })),
 );
-const accommodationAllocationItems = computed(() =>
-  accommodationOperations.value.allocations
-    .filter(
-      (item) =>
-        ["ALLOCATED", "CHECKED_IN"].includes(item.status) &&
-        accommodationOperations.value.applications.some(
-          (application) =>
-            application.id === item.applicationId &&
-            application.studentId === businessStudentId(assignmentForm.studentId),
-        ),
-    )
-    .map((item) => ({
-      label: `${item.allocationNumber} · ${item.studentNumber} · ${item.residenceHallCode}/${item.roomCode}`,
-      value: item.id,
-    })),
-);
-const activeAssignmentCount = computed(
-  () => register.value.assignments.filter((item) => item.status === "ACTIVE").length,
-);
-const activeDietaryCount = computed(
-  () => register.value.dietaryRequirements.filter((item) => item.status === "ACTIVE").length,
-);
-const openSessionCount = computed(
-  () => register.value.sessions.filter((item) => item.status === "OPEN").length,
-);
-const todayNetAttendance = computed(
-  () =>
-    register.value.attendanceEvents.filter(
-      (item) =>
-        item.outcome === "ADMITTED" &&
-        !item.reversed &&
-        item.capturedAt.slice(0, 10) === new Date().toISOString().slice(0, 10),
-    ).length,
-);
-const selectedAttendanceDietary = computed(() =>
-  register.value.dietaryRequirements.filter(
-    (item) =>
-      item.studentId === businessStudentId(attendanceForm.studentId) && item.status === "ACTIVE",
-  ),
+const activeAssignmentCount = computed(() => campus.count("assignments", "active"));
+const activeDietaryCount = computed(() => campus.count("dietaryRequirements", "active"));
+const openSessionCount = computed(() => campus.count("sessions", "open"));
+const todayNetAttendance = computed(() => campus.count("attendanceEvents", "today"));
+const selectedAttendanceDietary = ref<StudentDietaryRequirementSummary[]>([]);
+watch(
+  () => attendanceForm.studentId,
+  async (value) => {
+    selectedAttendanceDietary.value = [];
+    if (!value) return;
+    try {
+      const result = await requestRegisterPage<StudentDietaryRequirementSummary>(
+        api,
+        "/api/dining/operations/registers/dietaryRequirements",
+        { ...campusScope.value, studentId: businessStudentId(value), status: "ACTIVE", size: 100 },
+      );
+      if (value !== attendanceForm.studentId) return;
+      selectedAttendanceDietary.value = result.items;
+      if (result.totalElements > result.items.length)
+        await showError(
+          "Additional restrictions",
+          "Review all dietary requirements for the student before recording attendance.",
+        );
+    } catch (error) {
+      await showError("Dietary requirements unavailable", api.errorMessage(error));
+    }
+  },
 );
 const drawerTitle = computed(
   () =>
@@ -325,65 +348,34 @@ async function load() {
   await academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
   const [operationsResult, setupResult, registrationsResult, accommodationResult] =
     await Promise.allSettled([
-      api.request<DiningOperationsRegister>("/api/dining/operations"),
-      api.request<DiningSetupRegister>("/api/dining/setup"),
+      Promise.all([
+        campus.load(),
+        options("sessions", campusScope.value, "/api/dining/operations"),
+      ]),
+      Promise.all([
+        options("diningHalls"),
+        options("mealOptions"),
+        options("diningPlans", { status: "ACTIVE" }),
+      ]),
       requestRegisterPage<ServiceRegistrationOption>(
         api,
         "serviceRegistrations",
         { ...registrationScope.value, size: 1 },
         true,
       ),
-      api.request<AccommodationOperationsRegister>("/api/accommodation/operations"),
+      api.request("/api/accommodation/operations/counts"),
     ]);
-
-  if (operationsResult.status === "fulfilled") {
-    const visibleAssignments = operationsResult.value.assignments.filter((assignment) =>
-      academicPeriodContext.matchesAcademicPeriod(assignment),
-    );
-    const visibleStudentIds = new Set(visibleAssignments.map((assignment) => assignment.studentId));
-    const selectedPeriod = academicPeriodContext.selectedAcademicPeriod.value;
-    const visibleSessions = operationsResult.value.sessions.filter(
-      (session) =>
-        !selectedPeriod ||
-        (session.serviceDate >= selectedPeriod.startDate &&
-          session.serviceDate <= selectedPeriod.endDate),
-    );
-    const visibleSessionIds = new Set(visibleSessions.map((session) => session.id));
-    const visibleAttendance = operationsResult.value.attendanceEvents.filter((event) =>
-      visibleSessionIds.has(event.sessionId),
-    );
-    const visibleAttendanceIds = new Set(visibleAttendance.map((event) => event.id));
-    const visibleAggregateIds = new Set([
-      ...visibleAssignments.map((assignment) => assignment.id),
-      ...visibleSessions.map((session) => session.id),
-    ]);
-    register.value = {
-      assignments: visibleAssignments,
-      dietaryRequirements: operationsResult.value.dietaryRequirements.filter((requirement) =>
-        visibleStudentIds.has(requirement.studentId),
-      ),
-      sessions: visibleSessions,
-      attendanceEvents: visibleAttendance,
-      reversals: operationsResult.value.reversals.filter((reversal) =>
-        visibleAttendanceIds.has(reversal.attendanceEventId),
-      ),
-      workflowEvents: operationsResult.value.workflowEvents.filter((event) =>
-        visibleAggregateIds.has(event.aggregateId),
-      ),
-      attendanceStatistics: operationsResult.value.attendanceStatistics.filter(
-        (statistic) =>
-          statistic.dimension === "ACADEMIC_PERIOD" &&
-          statistic.groupCode === academicPeriodContext.selectedAcademicPeriodCode.value,
-      ),
-    };
-  } else
+  if (operationsResult.status === "fulfilled")
+    defaults.value = { sessions: operationsResult.value[1] };
+  else
     loadError.value = api.errorMessage(
       operationsResult.reason,
       "Dining operations could not be loaded.",
     );
-
-  if (setupResult.status === "fulfilled") setup.value = setupResult.value;
-  else {
+  if (setupResult.status === "fulfilled") {
+    const [diningHalls, mealOptions, diningPlans] = setupResult.value;
+    Object.assign(setup.value, { diningHalls, mealOptions, diningPlans });
+  } else {
     setup.value = {
       diningHalls: [],
       mealOptions: [],
@@ -407,16 +399,7 @@ async function load() {
     );
   }
 
-  if (accommodationResult.status === "fulfilled") {
-    accommodationOperations.value = accommodationResult.value;
-  } else {
-    accommodationOperations.value = {
-      rates: [],
-      applications: [],
-      waitlistEntries: [],
-      allocations: [],
-      allocationEvents: [],
-    };
+  if (accommodationResult.status === "rejected") {
     dependencyWarnings.value.push(
       "Accommodation allocation data is temporarily unavailable. Dining assignments can still be prepared without an accommodation link.",
     );
@@ -783,7 +766,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body>
@@ -819,12 +802,12 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           description="The service decides entitlement at capture time. Attendance is immutable; corrections create compensating reversal evidence. Assignments, dietary controls, and sessions preserve workflow decisions."
         />
         <UAlert
-          v-if="loadError"
+          v-if="loadError || campus.error.value"
           color="error"
           variant="soft"
           icon="i-lucide-circle-alert"
           title="Dining operations unavailable"
-          :description="loadError"
+          :description="loadError || campus.error.value"
         />
         <UAlert
           v-if="dependencyWarnings.length"
@@ -846,7 +829,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'assignments'"
           title="Student dining assignments"
           description="Period-bound, hall-specific student entitlements with maker-checker activation."
-          :record-count="register.assignments.length"
+          :record-count="campus.count('assignments')"
           ><template #actions
             ><EmhareGuidedActionButton
               label="Prepare assignment"
@@ -862,8 +845,10 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             record-kind="student-dining-assignments"
             record-column="assignmentNumber"
             :data="register.assignments"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('assignments')"
             :columns="assignmentColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #billingStatus-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.billingStatus)"
@@ -918,7 +903,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'dietary'"
           title="Dietary requirements"
           description="Time-bound meal safety controls, with clinical document linkage where supplied."
-          :record-count="register.dietaryRequirements.length"
+          :record-count="campus.count('dietaryRequirements')"
           ><template #actions
             ><EmhareGuidedActionButton
               label="Record requirement"
@@ -936,8 +921,10 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             record-kind="dietary-requirements"
             record-column="studentNumber"
             :data="register.dietaryRequirements"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('dietaryRequirements')"
             :columns="dietaryColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #severity-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.severity)"
@@ -978,7 +965,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'sessions'"
           title="Meal service sessions"
           description="Controlled meal windows with maker-checker opening, closing, and reconciliation."
-          :record-count="register.sessions.length"
+          :record-count="campus.count('sessions')"
           ><template #actions
             ><EmhareGuidedActionButton
               label="Plan session"
@@ -993,8 +980,10 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             record-kind="meal-service-sessions"
             record-column="sessionNumber"
             :data="register.sessions"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('sessions')"
             :columns="sessionColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #scheduledOpensAt-cell="{ row }"
               >{{ formatDateTime(row.original.scheduledOpensAt) }} –
               {{ formatDateTime(row.original.scheduledClosesAt) }}</template
@@ -1031,7 +1020,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'attendance'"
           title="Meal attendance evidence"
           description="Append-only admission and denial decisions. Reversals remain separately auditable."
-          :record-count="register.attendanceEvents.length"
+          :record-count="campus.count('attendanceEvents')"
           ><template #actions
             ><EmhareGuidedActionButton
               label="Capture attendance"
@@ -1046,8 +1035,10 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
             record-kind="meal-attendance-events"
             record-column="eventNumber"
             :data="register.attendanceEvents"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('attendanceEvents')"
             :columns="attendanceColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #outcome-cell="{ row }"
               ><EmhareStatusPill
                 :label="title(row.original.outcome)"
@@ -1078,11 +1069,13 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'statistics'"
           title="Attendance statistics"
           description="PostgreSQL-aggregated totals by hall, meal, academic period, programme, and student group. Net attendance excludes reversals."
-          :record-count="register.attendanceStatistics.length"
+          :record-count="campus.count('attendanceStatistics')"
           ><EmharePaginatedTable
             :data="register.attendanceStatistics"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('attendanceStatistics')"
             :columns="statisticColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #dimension-cell="{ row }">{{
               title(row.original.dimension)
             }}</template></EmharePaginatedTable
@@ -1092,13 +1085,15 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           v-if="activeDataset === 'history'"
           title="Dining workflow history"
           description="State changes and their recorded decision evidence."
-          :record-count="register.workflowEvents.length"
+          :record-count="campus.count('workflowEvents')"
           ><EmharePaginatedTable
             record-kind="dining-workflow-events"
             record-column="occurredAt"
             :data="register.workflowEvents"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('workflowEvents')"
             :columns="workflowColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #occurredAt-cell="{ row }">{{
               formatDateTime(row.original.occurredAt)
             }}</template
@@ -1159,31 +1154,43 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
           class="w-full"
           placeholder="COHORT-A" /></UFormField
       ><UFormField label="Dining hall" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining hall"
           v-model="assignmentForm.diningHallId"
-          :items="hallItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningHalls"
           class="w-full" /></UFormField
       ><UFormField label="Dining plan" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining plan"
           v-model="assignmentForm.diningPlanId"
-          :items="planItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningPlans"
+          :params="{ status: 'ACTIVE' }"
+          @selected="setup.diningPlans = $event ? [$event] : []"
+          :format-label="(row) => row.code + ' v' + row.planVersion + ' · ' + row.name"
           class="w-full" /></UFormField
       ><UFormField label="Effective from" required
         ><UInput v-model="assignmentForm.effectiveFrom" type="date" class="w-full" /></UFormField
       ><UFormField label="Effective until" required
         ><UInput v-model="assignmentForm.effectiveUntil" type="date" class="w-full" /></UFormField
       ><UFormField label="Accommodation allocation" hint="Optional" class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           v-model="assignmentForm.accommodationAllocationId"
-          :items="accommodationAllocationItems"
-          value-key="value"
-          label-key="label"
+          resource="/api/accommodation/operations/lookups/allocations"
+          :params="{ ...registrationScope, studentId: businessStudentId(assignmentForm.studentId) }"
+          :key="assignmentForm.studentId"
+          :disabled="!assignmentForm.studentId"
+          :format-label="
+            (row) =>
+              row.allocationNumber +
+              ' · ' +
+              row.studentNumber +
+              ' · ' +
+              row.residenceHallCode +
+              '/' +
+              row.roomCode
+          "
           aria-label="Accommodation allocation"
           placeholder="Search active allocations"
           class="w-full"
@@ -1234,20 +1241,18 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         description="The operator who plans this session cannot open it."
         class="sm:col-span-2"
       /><UFormField label="Dining hall" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining hall"
           v-model="sessionForm.diningHallId"
-          :items="hallItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningHalls"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Meal option"
           v-model="sessionForm.mealOptionId"
-          :items="mealItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/mealOptions"
           class="w-full" /></UFormField
       ><UFormField label="Service date" required
         ><UInput v-model="sessionForm.serviceDate" type="date" class="w-full" /></UFormField
@@ -1290,12 +1295,15 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
       />
       <div class="grid gap-4 sm:grid-cols-2">
         <UFormField label="Open meal session" required class="sm:col-span-2"
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             aria-label="Open meal session"
             v-model="attendanceForm.sessionId"
-            :items="openSessionItems"
-            value-key="value"
+            resource="/api/dining/operations/lookups/sessions"
+            :params="campusScope"
+            :format-label="
+              (row) => row.sessionNumber + ' · ' + row.diningHallCode + ' · ' + row.mealOptionCode
+            "
             class="w-full" /></UFormField
         ><UFormField label="Confirmed student registration" required class="sm:col-span-2"
           ><EmhareRemoteSelect

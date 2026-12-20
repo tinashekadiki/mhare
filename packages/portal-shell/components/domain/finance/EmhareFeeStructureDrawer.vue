@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareFinanceSelect from "./EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "../../forms/EmhareRemoteSelect.vue";
 
 import type { AcademicSetupOverview } from "../../../types/academic";
@@ -24,6 +25,7 @@ type LineDraft = {
 
 const props = defineProps<{
   catalogues: FinanceFeeCatalogueSummary[];
+  canReadCatalogue?: boolean;
   academicOverview: AcademicSetupOverview | null;
   applicantCategories: ApplicantCategoryOption[];
   initialContext?: FinanceFeeContext;
@@ -93,15 +95,6 @@ const applicantCategoryItems = computed<SelectItem[]>(() =>
   props.applicantCategories.map((category) => ({ label: category.label, value: category.code })),
 );
 const isApplicationFee = computed(() => form.feeContext === "APPLICATION");
-const catalogueItems = computed<SelectItem[]>(() =>
-  props.catalogues
-    .filter(
-      (catalogue) =>
-        catalogue.status !== "RETIRED" &&
-        (!isApplicationFee.value || catalogue.chargeType === "APPLICATION"),
-    )
-    .map((catalogue) => ({ label: `${catalogue.code} · ${catalogue.name}`, value: catalogue.id })),
-);
 const drawerTitle = computed(() =>
   isApplicationFee.value ? "Configure application fee" : "Create fee structure",
 );
@@ -270,9 +263,9 @@ function addLine(code = "", name = "") {
   form.lines.push(newLine(code, name));
 }
 
-function useExistingDefinition(line: LineDraft) {
+function useExistingDefinition(line: LineDraft, selected?: FinanceFeeCatalogueSummary) {
   if (!line.feeCatalogueId) return;
-  const catalogue = props.catalogues.find((item) => item.id === line.feeCatalogueId);
+  const catalogue = selected ?? props.catalogues.find((item) => item.id === line.feeCatalogueId);
   if (!catalogue) return;
   Object.assign(line, {
     feeCode: catalogue.code,
@@ -616,16 +609,25 @@ function localDateTimeValue(date: Date) {
             <div
               class="grid grid-cols-1 items-end gap-x-4 gap-y-3 @xl:grid-cols-2 @3xl:grid-cols-4"
             >
-              <UFormField label="Reuse definition" hint="Optional" class="min-w-0">
-                <USelectMenu
+              <UFormField
+                v-if="canReadCatalogue !== false"
+                label="Reuse definition"
+                hint="Optional"
+                class="min-w-0"
+              >
+                <EmhareFinanceSelect
                   v-model="line.feeCatalogueId"
-                  :items="catalogueItems"
+                  resource="catalogues"
+                  :params="{
+                    excludeStatus: 'RETIRED',
+                    chargeType: isApplicationFee ? 'APPLICATION' : undefined,
+                  }"
                   value-key="value"
                   searchable
                   clearable
                   class="w-full"
                   placeholder="Create inline definition"
-                  @update:model-value="useExistingDefinition(line)"
+                  @selected="useExistingDefinition(line, $event)"
                 />
               </UFormField>
               <UFormField v-if="!line.feeCatalogueId" label="Fee code" required class="min-w-0">

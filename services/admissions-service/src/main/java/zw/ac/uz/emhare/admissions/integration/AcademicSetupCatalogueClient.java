@@ -131,6 +131,24 @@ public class AcademicSetupCatalogueClient {
 
   public record AcademicIntakeReference(UUID id, UUID academicYearId) {}
 
+  public List<UUID> openProgrammeIds(int page) {
+    try {
+      return academicSetupHttpService.openProgrammeIds(page);
+    } catch (RestClientException exception) {
+      throw unavailable(exception);
+    }
+  }
+
+  public LookupPage<AcademicSetupHttpService.OpenIntake> startIntakes(
+      List<UUID> programmeIds, java.util.Map<String, String> params) {
+    try {
+      return academicSetupHttpService.startIntakes(
+          new AcademicSetupHttpService.IntakeSelection(programmeIds, params));
+    } catch (RestClientException exception) {
+      throw unavailable(exception);
+    }
+  }
+
   public List<AcademicAdmissionsIntake> getOpenAdmissionsIntakes() {
     try {
       List<AcademicAdmissionsIntake> intakes = academicSetupHttpService.getOpenAdmissionsIntakes();

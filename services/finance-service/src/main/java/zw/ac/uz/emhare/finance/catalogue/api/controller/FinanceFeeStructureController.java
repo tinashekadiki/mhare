@@ -20,7 +20,6 @@ import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.CreateStructure;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.ResolveStructure;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.StructureDecision;
-import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.StructureRegister;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.StructureSummary;
 
 /**
@@ -31,21 +30,20 @@ import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.
 @RequestMapping("/api/finance/fee-structures")
 public class FinanceFeeStructureController {
   private final GovernedFinanceFeeStructureService service;
+  private final zw.ac.uz.emhare.finance.FinanceRegisters registers;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public FinanceFeeStructureController(
-      GovernedFinanceFeeStructureService service, EmhareCurrentUserResolver currentUserResolver) {
+      GovernedFinanceFeeStructureService service,
+      EmhareCurrentUserResolver currentUserResolver,
+      zw.ac.uz.emhare.finance.FinanceRegisters registers) {
+    this.registers = registers;
     this.service = service;
     this.currentUserResolver = currentUserResolver;
   }
 
   // Method rules replace the class rule. Viewing and preparing structures can be granted to other
   // roles; activating and retiring stay with Finance roles (maker-checker).
-  @RequiresPermission(value = "FINANCE_FEE_STRUCTURE_READ", name = "View fee structures")
-  @GetMapping
-  public StructureRegister register() {
-    return service.register();
-  }
 
   /**
    * Application fee options for Admissions to link to application types; any signed-in user may
@@ -53,8 +51,12 @@ public class FinanceFeeStructureController {
    */
   @PublicEndpoint("Admissions links application fees; lists codes, names and amounts only.")
   @GetMapping("/application-options")
-  public StructureRegister applicationOptions() {
-    return service.applicationOptions();
+  public zw.ac.uz.emhare.finance.FinanceRegisters.Page applicationOptions(
+      @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+      @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
+      @org.springframework.web.bind.annotation.RequestParam
+          java.util.Map<String, String> parameters) {
+    return registers.page("applicationOptions", page, size, parameters);
   }
 
   @PublicEndpoint("Applicants and staff see the price of a fee structure they are offered.")

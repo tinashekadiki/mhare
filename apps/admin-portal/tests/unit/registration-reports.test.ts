@@ -81,6 +81,21 @@ beforeEach(() => {
 });
 
 describe("registration reports workspace", () => {
+  it("applies search and sort across the entire request queue", async () => {
+    const wrapper = await render();
+    const vm = wrapper.vm as unknown as Record<string, any>;
+    await vm.applyExportQuery("search=Ada&sort=status&direction=asc");
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/registration-reports/requests?page=0&size=25&search=Ada&sort=status&direction=asc",
+    );
+
+    vm.requestPage = 2;
+    await vm.applyExportQuery("");
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/student-records/registration-reports/requests?page=0&size=25",
+    );
+    wrapper.unmount();
+  });
   it("renders scoped report rows and generated export lifecycle states", async () => {
     request.mockImplementation(async (url: string) => {
       if (/^\/api\/academic\/(registers|lookups)\//.test(url))

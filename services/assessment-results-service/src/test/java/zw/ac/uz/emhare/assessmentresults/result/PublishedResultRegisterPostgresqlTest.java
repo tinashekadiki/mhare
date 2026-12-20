@@ -62,4 +62,96 @@ class PublishedResultRegisterPostgresqlTest {
     assertThat(queue.counts()).isEmpty();
     assertThat(service.amendments(null, 0, 25, Map.of()).totalElements()).isZero();
   }
+
+  @Autowired zw.ac.uz.emhare.assessmentresults.assessment.AssessmentRegister assessmentRegister;
+
+  @Test
+  void assessmentQueuesSupportScopeAndSearch() {
+    var assessment =
+        new zw.ac.uz.emhare.assessmentresults.assessment.api.controller
+            .AssessmentRegisterController(assessmentRegister);
+    var id = UUID.randomUUID().toString();
+    var params =
+        Map.of(
+            "academicPeriodId",
+            id,
+            "parentId",
+            id,
+            "rosterId",
+            id,
+            "search",
+            "U",
+            "size",
+            "10",
+            "page",
+            "1");
+    assessment.offerings(params);
+    assessment.approvedOfferings(params);
+    assessment.components(params);
+    assessment.sources(params);
+    assessment.roster(params);
+    assessment.amendments(params);
+    assessment.calculations(params);
+  }
+
+  @Autowired zw.ac.uz.emhare.assessmentresults.result.PublicationRegister resultRegister;
+
+  @Test
+  void resultQueuesSupportScopeAndSearch() {
+    var result =
+        new zw.ac.uz.emhare.assessmentresults.result.api.controller.PublicationRegisterController(
+            resultRegister);
+    var id = UUID.randomUUID().toString();
+    var params =
+        Map.of(
+            "academicPeriodId",
+            id,
+            "parentId",
+            id,
+            "rosterId",
+            id,
+            "search",
+            "U",
+            "size",
+            "10",
+            "page",
+            "1");
+    assertThat(result.correctionSources(UUID.randomUUID(), params).items()).isEmpty();
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> result.correctionSources(UUID.randomUUID(), Map.of("sort", "bogus")));
+    result.grading(params);
+    result.approvedGrading(params);
+    result.batches(params);
+    result.batchResults(params);
+  }
+
+  @Autowired zw.ac.uz.emhare.assessmentresults.progression.ProgressionRegister progressionRegister;
+
+  @Test
+  void progressionQueuesSupportScopeAndSearch() {
+    var progression =
+        new zw.ac.uz.emhare.assessmentresults.progression.api.controller
+            .ProgressionRegisterController(progressionRegister);
+    var id = UUID.randomUUID().toString();
+    var params =
+        Map.of(
+            "academicPeriodId",
+            id,
+            "parentId",
+            id,
+            "rosterId",
+            id,
+            "search",
+            "U",
+            "size",
+            "10",
+            "page",
+            "1");
+    progression.rules(params);
+    progression.approvedRules(params);
+    progression.scopes(params);
+    progression.rosters(params);
+    progression.decisions(params);
+    progression.decisionResults(params);
+  }
 }

@@ -55,7 +55,7 @@ class StudentRecordsWorkflowControllersTest {
             Map.of()))
         .thenReturn(reportPage);
     Page<ReportRequestSummary> requests = Page.empty();
-    when(service.requests(1, 10)).thenReturn(requests);
+    when(service.requests(1, 10, Map.of())).thenReturn(requests);
     ReportRequestSummary exportSummary = mock(ReportRequestSummary.class);
     var export =
         new RegistrationReportingController.ExportRequest(
@@ -83,7 +83,7 @@ class StudentRecordsWorkflowControllersTest {
             2,
             25,
             Map.of()));
-    assertSame(requests, controller.requests(1, 10));
+    assertSame(requests, controller.requests(1, 10, Map.of()));
     assertSame(exportSummary, controller.requestExport(user.authentication(), export));
   }
 
@@ -111,18 +111,7 @@ class StudentRecordsWorkflowControllersTest {
     ProgrammeTransferController controller =
         new ProgrammeTransferController(service, user.resolver());
     Page<ProgrammeTransferSummary> page = Page.empty();
-    when(service.list(2, 30)).thenReturn(page);
-    List<ProgrammeTransferService.EligibleEnrolment> eligible =
-        List.of(
-            new ProgrammeTransferService.EligibleEnrolment(
-                UUID.randomUUID(),
-                "R260001",
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                "HCS",
-                "Computer Science"));
-    when(service.eligibleEnrolments()).thenReturn(eligible);
+    when(service.list(2, 30, Map.of())).thenReturn(page);
     ProgrammeTransferSummary summary = mock(ProgrammeTransferSummary.class);
     when(service.request(any(ProgrammeTransferService.Request.class), any(UUID.class)))
         .thenReturn(summary);
@@ -138,8 +127,7 @@ class StudentRecordsWorkflowControllersTest {
             Map.of("credits", 120),
             "Documented academic transfer request");
 
-    assertSame(page, controller.list(2, 30));
-    assertSame(eligible, controller.eligibleEnrolments());
+    assertSame(page, controller.list(2, 30, Map.of()));
     assertSame(summary, controller.request(user.authentication(), request));
     verify(service)
         .request(

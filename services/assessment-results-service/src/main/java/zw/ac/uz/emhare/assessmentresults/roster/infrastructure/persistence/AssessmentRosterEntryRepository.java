@@ -19,4 +19,6 @@ public interface AssessmentRosterEntryRepository extends JpaRepository<Assessmen
     List<AssessmentRosterEntry> findAllByModuleIdAndRosterImportAcademicPeriodIdAndEligibilityStatusOrderByRosterImportStudentNumberAsc(
             UUID moduleId, UUID academicPeriodId, String eligibilityStatus);
     List<AssessmentRosterEntry> findAllByEligibilityStatusOrderByModuleCodeAsc(String eligibilityStatus);
+    int countByModuleIdAndRosterImportAcademicPeriodIdAndEligibilityStatusAndDeletedAtIsNull(
+            UUID moduleId, UUID academicPeriodId, String eligibilityStatus);
 }

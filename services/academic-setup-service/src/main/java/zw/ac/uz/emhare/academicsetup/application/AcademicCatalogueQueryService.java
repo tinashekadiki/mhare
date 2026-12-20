@@ -105,52 +105,67 @@ public class AcademicCatalogueQueryService {
   }
 
   public AcademicSetupOverview overview() {
+    // Each branch returns aggregates only. A single snapshot keeps all card counts consistent.
+    var rows =
+        entityManager
+            .createQuery(
+                """
+select 'programme' as kind, cast(p.status as string) as label, count(p) as amount, 0L as secondary, 0 as position
+  from Programme p group by p.status
+union all
+select 'unit', t.name, count(u), 0L, t.levelOrder
+  from AcademicUnitType t left join AcademicUnit u on u.academicUnitType=t and u.status=ACTIVE
+  where t.status=ACTIVE group by t.id,t.name,t.levelOrder
+union all
+select 'units', '', count(u), 0L, 0 from AcademicUnit u where u.status=ACTIVE
+union all
+select 'modules', '', count(m) filter (where m.status=ACTIVE), count(m) filter (where m.status<>ACTIVE), 0 from AcademicModule m
+union all
+select 'intakes', '', count(i) filter (where i.status=OPEN), count(i) filter (where i.status=DRAFT), 0 from Intake i
+union all
+select 'periods', '', count(p) filter (where p.status=OPEN), count(p) filter (where p.status=DRAFT), 0 from AcademicPeriod p
+union all
+select 'years', '', count(y), 0L, 0 from AcademicYear y where y.status=DRAFT
+order by 5,2
+""",
+                Object[].class)
+            .getResultList();
     Map<String, Long> statuses = new LinkedHashMap<>();
-    entityManager
-        .createQuery(
-            "select p.status, count(p) from Programme p group by p.status order by p.status",
-            Object[].class)
-        .getResultList()
-        .forEach(row -> statuses.put(row[0].toString(), (Long) row[1]));
-    var unitCounts =
-        entityManager
-            .createQuery(
-                """
-                select t.name, count(u) from AcademicUnitType t
-                left join AcademicUnit u on u.academicUnitType = t and u.status = ACTIVE
-                where t.status = ACTIVE group by t.id, t.name, t.levelOrder order by t.levelOrder
-                """,
-                Object[].class)
-            .getResultList()
-            .stream()
-            .map(row -> new AcademicSetupResponses.UnitCount((String) row[0], (Long) row[1]))
-            .toList();
-    var counts =
-        entityManager
-            .createQuery(
-                """
-                select (select count(u) from AcademicUnit u where u.status = ACTIVE),
-                       (select count(m) from AcademicModule m where m.status = ACTIVE),
-                       (select count(i) from Intake i where i.status = OPEN),
-                       (select count(p) from AcademicPeriod p where p.status = OPEN),
-                       (select count(y) from AcademicYear y where y.status = DRAFT)
-                       + (select count(p) from AcademicPeriod p where p.status = DRAFT)
-                       + (select count(i) from Intake i where i.status = DRAFT),
-                       (select count(m) from AcademicModule m where m.status <> ACTIVE)
-                """,
-                Object[].class)
-            .getSingleResult();
-    long activeProgrammes = statuses.getOrDefault("ACTIVE", 0L);
-    long inactiveProgrammes =
-        statuses.values().stream().mapToLong(Long::longValue).sum() - activeProgrammes;
+    var unitCounts = new java.util.ArrayList<AcademicSetupResponses.UnitCount>();
+    long units = 0, modules = 0, intakes = 0, periods = 0, drafts = 0, inactive = 0;
+    for (var row : rows) {
+      String label = (String) row[1];
+      long count = (Long) row[2], secondary = (Long) row[3];
+      switch ((String) row[0]) {
+        case "programme" -> {
+          statuses.put(label, count);
+          if (!"ACTIVE".equals(label)) inactive += count;
+        }
+        case "unit" -> unitCounts.add(new AcademicSetupResponses.UnitCount(label, count));
+        case "units" -> units = count;
+        case "modules" -> {
+          modules = count;
+          inactive += secondary;
+        }
+        case "intakes" -> {
+          intakes = count;
+          drafts += secondary;
+        }
+        case "periods" -> {
+          periods = count;
+          drafts += secondary;
+        }
+        case "years" -> drafts += count;
+      }
+    }
     return new AcademicSetupOverview(
-        (Long) counts[0],
-        activeProgrammes,
-        (Long) counts[1],
-        (Long) counts[2],
-        (Long) counts[3],
-        (Long) counts[4],
-        inactiveProgrammes + (Long) counts[5],
+        units,
+        statuses.getOrDefault("ACTIVE", 0L),
+        modules,
+        intakes,
+        periods,
+        drafts,
+        inactive,
         statuses,
         unitCounts);
   }

@@ -34,5 +34,7 @@ public interface FinanceHttpService {
 
   @GetExchange("/api/finance/fee-structures/application-options")
   ApplicationFeeStructureOptions applicationFeeStructureOptions(
-      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization);
+      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+      @org.springframework.web.bind.annotation.RequestParam
+          java.util.Map<String, String> parameters);
 }

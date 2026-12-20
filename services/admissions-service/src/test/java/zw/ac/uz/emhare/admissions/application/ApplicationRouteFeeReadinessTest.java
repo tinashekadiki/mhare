@@ -35,7 +35,9 @@ class ApplicationRouteFeeReadinessTest {
                 programmes,
                 List.of(
                     new AcademicSetupCatalogueClient.FeeProgrammeLevel(levelId, "UG", "ACTIVE"))));
-    when(finance.applicationFeeStructureOptions("token")).thenReturn(List.of(price));
+    when(finance.applicationFeeStructureOptions(
+            "token", java.util.Map.of("id", feeId.toString(), "size", "1")))
+        .thenReturn(new FinanceCatalogueClient.ApplicationFeeStructureOptions(List.of(price), 1));
     when(price.id()).thenReturn(feeId);
     when(price.status()).thenReturn("ACTIVE");
     when(price.effectiveFrom()).thenReturn(future);
@@ -91,7 +93,10 @@ class ApplicationRouteFeeReadinessTest {
     when(price.id()).thenReturn(feeId);
     when(price.status()).thenReturn("ACTIVE");
     when(price.effectiveUntil()).thenReturn(today.plusSeconds(3600));
-    when(finance.applicationFeeStructureOptions("token")).thenReturn(List.of(other, price));
+    when(finance.applicationFeeStructureOptions(
+            "token", java.util.Map.of("id", feeId.toString(), "size", "1")))
+        .thenReturn(
+            new FinanceCatalogueClient.ApplicationFeeStructureOptions(List.of(other, price), 2));
     var eligible = new AcademicSetupCatalogueClient.FeeProgramme(programmeId, levelId, "ACTIVE");
     var unrelated =
         new AcademicSetupCatalogueClient.FeeProgramme(UUID.randomUUID(), levelId, "ACTIVE");

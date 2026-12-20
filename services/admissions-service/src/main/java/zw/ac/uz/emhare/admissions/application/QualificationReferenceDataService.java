@@ -211,7 +211,7 @@ public class QualificationReferenceDataService {
         .orElseGet(List::of);
   }
 
-  private SubjectReferenceOption subjectOption(AdmissionSubject subject) {
+  SubjectReferenceOption subjectOption(AdmissionSubject subject) {
     return new SubjectReferenceOption(
         subject.getId(),
         subject.getCode(),
@@ -224,7 +224,7 @@ public class QualificationReferenceDataService {
         subject.getVersion());
   }
 
-  private GradeReferenceOption gradeOption(GradingScaleValue value) {
+  GradeReferenceOption gradeOption(GradingScaleValue value) {
     return new GradeReferenceOption(
         value.getId(),
         value.getGrade(),

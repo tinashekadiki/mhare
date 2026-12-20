@@ -17,6 +17,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
  */
 @Audited
 @Entity
+@org.hibernate.annotations.BatchSize(size = 100)
 @SQLRestriction("deleted_at IS NULL")
 @Table(
     name = "authorization_role_bundles",

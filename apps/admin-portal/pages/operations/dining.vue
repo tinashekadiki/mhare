@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+  useCampusRegister,
+  firstCampusOption,
+} from "@emhare/portal-shell/composables/useCampusRegister";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
@@ -40,6 +46,41 @@ const register = ref<DiningSetupRegister>({
   hallAssignmentRules: [],
   attendantAssignments: [],
 });
+const campusScope = computed(() => ({}));
+const campus = useCampusRegister(
+  api,
+  "/api/dining/setup",
+  register,
+  activeDataset,
+  {
+    halls: "diningHalls",
+    meals: "mealOptions",
+    "service-times": "serviceTimes",
+    plans: "diningPlans",
+    "plan-meals": "planMeals",
+    rules: "hallAssignmentRules",
+    attendants: "attendantAssignments",
+  },
+  () => campusScope.value,
+  {
+    "dining-halls": "diningHalls",
+    "meal-options": "mealOptions",
+    "meal-service-times": "serviceTimes",
+    "dining-plans": "diningPlans",
+    "dining-plan-meals": "planMeals",
+    "dining-hall-assignment-rules": "hallAssignmentRules",
+    "dining-attendants": "attendantAssignments",
+  },
+);
+const defaults = ref<Record<string, any[]>>({});
+async function options(
+  resource: string,
+  params: Record<string, any> = {},
+  path = "/api/dining/setup",
+) {
+  return firstCampusOption<any>(api, path + "/lookups/" + resource, params);
+}
+
 const finance = ref<FinanceFeeCatalogueRegister>({ catalogues: [] });
 
 const hallForm = reactive({
@@ -168,57 +209,57 @@ const datasets = computed(() => [
     label: "Dining halls",
     value: "halls",
     icon: "i-lucide-utensils",
-    badge: register.value.diningHalls.length,
+    badge: campus.count("diningHalls"),
   },
   {
     label: "Meal options",
     value: "meals",
     icon: "i-lucide-soup",
-    badge: register.value.mealOptions.length,
+    badge: campus.count("mealOptions"),
   },
   {
     label: "Service times",
     value: "service-times",
     icon: "i-lucide-clock-3",
-    badge: register.value.serviceTimes.length,
+    badge: campus.count("serviceTimes"),
   },
   {
     label: "Dining plans",
     value: "plans",
     icon: "i-lucide-notebook-tabs",
-    badge: register.value.diningPlans.length,
+    badge: campus.count("diningPlans"),
   },
   {
     label: "Plan entitlements",
     value: "plan-meals",
     icon: "i-lucide-list-checks",
-    badge: register.value.planMeals.length,
+    badge: campus.count("planMeals"),
   },
   {
     label: "Hall routing rules",
     value: "rules",
     icon: "i-lucide-route",
-    badge: register.value.hallAssignmentRules.length,
+    badge: campus.count("hallAssignmentRules"),
   },
   {
     label: "Attendant assignments",
     value: "attendants",
     icon: "i-lucide-contact-round",
-    badge: register.value.attendantAssignments.length,
+    badge: campus.count("attendantAssignments"),
   },
 ]);
 const hallItems = computed(() =>
-  register.value.diningHalls
+  (defaults.value.diningHalls ?? [])
     .filter((item) => item.active)
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const mealItems = computed(() =>
-  register.value.mealOptions
+  (defaults.value.mealOptions ?? [])
     .filter((item) => item.active)
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
 const draftPlanItems = computed(() =>
-  register.value.diningPlans
+  (defaults.value.diningPlans ?? [])
     .filter((item) => item.status === "DRAFT")
     .map((item) => ({ label: `${item.code} v${item.planVersion} · ${item.name}`, value: item.id })),
 );
@@ -227,15 +268,9 @@ const diningFeeItems = computed(() =>
     .filter((item) => item.status === "ACTIVE" && item.chargeType === "DINING")
     .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
 );
-const activeHallCount = computed(
-  () => register.value.diningHalls.filter((item) => item.active).length,
-);
-const activePlanCount = computed(
-  () => register.value.diningPlans.filter((item) => item.status === "ACTIVE").length,
-);
-const activeAttendantCount = computed(
-  () => register.value.attendantAssignments.filter((item) => item.active).length,
-);
+const activeHallCount = computed(() => campus.count("diningHalls", "active"));
+const activePlanCount = computed(() => campus.count("diningPlans", "active"));
+const activeAttendantCount = computed(() => campus.count("attendantAssignments", "active"));
 const drawerTitle = computed(
   () => `${editingId.value ? "Update" : "Create"} ${title(drawerMode.value)}`,
 );
@@ -253,14 +288,24 @@ async function load() {
   loadError.value = "";
   dependencyWarnings.value = [];
   const [setupResult, financeResult] = await Promise.allSettled([
-    api.request<DiningSetupRegister>("/api/dining/setup"),
-    api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
+    Promise.all([
+      campus.load(),
+      options("diningHalls"),
+      options("mealOptions"),
+      options("diningPlans", { status: "DRAFT" }),
+    ]),
+    firstCampusOption<any>(api, "/api/finance/registers/catalogues", {
+      status: "ACTIVE",
+      chargeType: "DINING",
+    }),
   ]);
+  if (setupResult.status === "fulfilled") {
+    const [, diningHalls, mealOptions, diningPlans] = setupResult.value;
+    defaults.value = { diningHalls, mealOptions, diningPlans };
+  } else
+    loadError.value = api.errorMessage(setupResult.reason, "Dining setup could not be loaded.");
 
-  if (setupResult.status === "fulfilled") register.value = setupResult.value;
-  else loadError.value = api.errorMessage(setupResult.reason, "Dining setup could not be loaded.");
-
-  if (financeResult.status === "fulfilled") finance.value = financeResult.value;
+  if (financeResult.status === "fulfilled") finance.value = { catalogues: financeResult.value };
   else {
     finance.value = { catalogues: [] };
     dependencyWarnings.value.push(
@@ -482,7 +527,7 @@ function dayLabel(day: number) {
 const { bind: bindCompactAction, bindWorkflow } = useCompactRegisterAction();
 bindCompactAction(
   "dining-halls",
-  () => register.value.diningHalls,
+  () => campus.current("diningHalls"),
   { edit: (row) => openEdit("hall", row) },
   () => {
     activeDataset.value = "halls";
@@ -490,7 +535,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "meal-options",
-  () => register.value.mealOptions,
+  () => campus.current("mealOptions"),
   { edit: (row) => openEdit("meal", row) },
   () => {
     activeDataset.value = "meals";
@@ -498,7 +543,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "meal-service-times",
-  () => register.value.serviceTimes,
+  () => campus.current("serviceTimes"),
   { edit: (row) => openEdit("service-time", row) },
   () => {
     activeDataset.value = "service-times";
@@ -506,7 +551,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "dining-hall-assignment-rules",
-  () => register.value.hallAssignmentRules,
+  () => campus.current("hallAssignmentRules"),
   { edit: (row) => openEdit("rule", row) },
   () => {
     activeDataset.value = "rules";
@@ -514,7 +559,7 @@ bindCompactAction(
 );
 bindCompactAction(
   "dining-attendants",
-  () => register.value.attendantAssignments,
+  () => campus.current("attendantAssignments"),
   { edit: (row) => openEdit("attendant", row) },
   () => {
     activeDataset.value = "attendants";
@@ -523,7 +568,7 @@ bindCompactAction(
 
 bindWorkflow(
   "dining-plans",
-  () => register.value.diningPlans,
+  () => campus.current("diningPlans"),
   {
     activate: (record) => transitionPlan(record, "ACTIVE"),
     retire: (record) => transitionPlan(record, "RETIRED"),
@@ -546,7 +591,7 @@ bindWorkflow(
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             @click="load"
         /></template>
       </UDashboardNavbar>
@@ -581,12 +626,12 @@ bindWorkflow(
           description="Dining plans are versioned and maker-checker controlled. Hall routing and attendant assignments are explicit operational records, not free-text settings."
         />
         <UAlert
-          v-if="loadError"
+          v-if="loadError || campus.error.value"
           color="error"
           variant="soft"
           icon="i-lucide-circle-alert"
           title="Dining setup unavailable"
-          :description="loadError"
+          :description="loadError || campus.error.value"
         />
         <UAlert
           v-if="dependencyWarnings.length"
@@ -608,7 +653,7 @@ bindWorkflow(
           v-if="activeDataset === 'halls'"
           title="Dining halls"
           description="Service locations and safe throughput capacity."
-          :record-count="register.diningHalls.length"
+          :record-count="campus.count('diningHalls')"
         >
           <template #actions
             ><UButton label="Create dining hall" icon="i-lucide-plus" @click="openCreate('hall')"
@@ -617,8 +662,10 @@ bindWorkflow(
             record-kind="dining-halls"
             record-column="name"
             :data="register.diningHalls"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('diningHalls')"
             :columns="hallColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #active-cell="{ row }"
               ><EmhareStatusPill
@@ -641,7 +688,7 @@ bindWorkflow(
           v-if="activeDataset === 'meals'"
           title="Meal options"
           description="Governed meal catalogue used by plans and service sessions."
-          :record-count="register.mealOptions.length"
+          :record-count="campus.count('mealOptions')"
         >
           <template #actions
             ><UButton label="Create meal option" icon="i-lucide-plus" @click="openCreate('meal')"
@@ -650,8 +697,10 @@ bindWorkflow(
             record-kind="meal-options"
             record-column="name"
             :data="register.mealOptions"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('mealOptions')"
             :columns="mealColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #mealCategory-cell="{ row }"
               ><EmhareStatusPill :label="title(row.original.mealCategory)" tone="primary"
@@ -677,7 +726,7 @@ bindWorkflow(
           v-if="activeDataset === 'service-times'"
           title="Service times"
           description="Hall-specific meal windows and controlled grace periods."
-          :record-count="register.serviceTimes.length"
+          :record-count="campus.count('serviceTimes')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -694,8 +743,10 @@ bindWorkflow(
             record-kind="meal-service-times"
             record-column="diningHallCode"
             :data="register.serviceTimes"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('serviceTimes')"
             :columns="serviceTimeColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #dayOfWeek-cell="{ row }">{{ dayLabel(row.original.dayOfWeek) }}</template>
             <template #active-cell="{ row }"
@@ -719,7 +770,7 @@ bindWorkflow(
           v-if="activeDataset === 'plans'"
           title="Dining plans"
           description="Versioned student entitlements with optional Finance fee linkage."
-          :record-count="register.diningPlans.length"
+          :record-count="campus.count('diningPlans')"
         >
           <template #actions
             ><UButton label="Prepare dining plan" icon="i-lucide-plus" @click="openCreate('plan')"
@@ -728,8 +779,10 @@ bindWorkflow(
             record-kind="dining-plans"
             record-column="name"
             :data="register.diningPlans"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('diningPlans')"
             :columns="planColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #validFrom-cell="{ row }"
               >{{ row.original.validFrom }} –
@@ -767,7 +820,7 @@ bindWorkflow(
           v-if="activeDataset === 'plan-meals'"
           title="Plan entitlements"
           description="Meals, allowed weekdays, and servings for each draft plan."
-          :record-count="register.planMeals.length"
+          :record-count="campus.count('planMeals')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -784,8 +837,10 @@ bindWorkflow(
             record-kind="dining-plan-meals"
             record-column="diningPlanCode"
             :data="register.planMeals"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('planMeals')"
             :columns="planMealColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             ><template #serviceDays-cell="{ row }">{{
               row.original.serviceDays.map(dayLabel).join(", ")
             }}</template></EmharePaginatedTable
@@ -796,7 +851,7 @@ bindWorkflow(
           v-if="activeDataset === 'rules'"
           title="Hall routing rules"
           description="Priority-ordered defaults for assigning student groups to dining halls."
-          :record-count="register.hallAssignmentRules.length"
+          :record-count="campus.count('hallAssignmentRules')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -814,8 +869,10 @@ bindWorkflow(
             record-kind="dining-hall-assignment-rules"
             record-column="priorityRank"
             :data="register.hallAssignmentRules"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('hallAssignmentRules')"
             :columns="ruleColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #ruleDimension-cell="{ row }">{{
               title(row.original.ruleDimension)
@@ -844,7 +901,7 @@ bindWorkflow(
           v-if="activeDataset === 'attendants'"
           title="Attendant assignments"
           description="Named operational responsibility by hall, role, and effective window."
-          :record-count="register.attendantAssignments.length"
+          :record-count="campus.count('attendantAssignments')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -860,8 +917,10 @@ bindWorkflow(
             record-kind="dining-attendants"
             record-column="staffNumber"
             :data="register.attendantAssignments"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('attendantAssignments')"
             :columns="attendantColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #roleCode-cell="{ row }">{{ title(row.original.roleCode) }}</template
             ><template #effectiveFrom-cell="{ row }"
@@ -934,20 +993,18 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'service-time'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining hall"
           v-model="serviceTimeForm.diningHallId"
-          :items="hallItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningHalls"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Meal option"
           v-model="serviceTimeForm.mealOptionId"
-          :items="mealItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/mealOptions"
           class="w-full" /></UFormField
       ><UFormField label="Day" required
         ><USelect
@@ -984,12 +1041,12 @@ bindWorkflow(
       ><UFormField label="Name" required class="sm:col-span-2"
         ><UInput v-model="planForm.name" class="w-full" /></UFormField
       ><UFormField label="Finance fee" hint="Optional" class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareFinanceSelect
           role="combobox"
           aria-label="Finance fee"
           v-model="planForm.financeFeeCatalogueId"
-          :items="diningFeeItems"
-          value-key="value"
+          resource="catalogues"
+          :params="{ status: 'ACTIVE', chargeType: 'DINING' }"
           class="w-full"
           placeholder="No fee linked" /></UFormField
       ><UFormField label="Valid from" required
@@ -1002,20 +1059,19 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'plan-meal'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Draft dining plan" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Draft dining plan"
           v-model="planMealForm.diningPlanId"
-          :items="draftPlanItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningPlans"
+          :params="{ status: 'DRAFT' }"
           class="w-full" /></UFormField
       ><UFormField label="Meal option" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Meal option"
           v-model="planMealForm.mealOptionId"
-          :items="mealItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/mealOptions"
           class="w-full" /></UFormField
       ><UFormField label="Servings per service" required
         ><UInput
@@ -1034,12 +1090,11 @@ bindWorkflow(
     </div>
     <div v-else-if="drawerMode === 'rule'" class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required class="sm:col-span-2"
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining hall"
           v-model="ruleForm.diningHallId"
-          :items="hallItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningHalls"
           class="w-full" /></UFormField
       ><UFormField label="Student dimension" required
         ><USelect
@@ -1070,12 +1125,11 @@ bindWorkflow(
     </div>
     <div v-else class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Dining hall" required
-        ><USelectMenu
+        ><EmhareRemoteSelect
           role="combobox"
           aria-label="Dining hall"
           v-model="attendantForm.diningHallId"
-          :items="hallItems"
-          value-key="value"
+          resource="/api/dining/setup/lookups/diningHalls"
           class="w-full" /></UFormField
       ><UFormField label="Staff member" required
         ><EmhareRemoteSelect

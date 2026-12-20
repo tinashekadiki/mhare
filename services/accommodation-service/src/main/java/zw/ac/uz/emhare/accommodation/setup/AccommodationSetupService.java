@@ -151,26 +151,26 @@ public class AccommodationSetupService {
         return applicationPeriodRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Accommodation application period was not found."));
     }
 
-    private PremiseSummary view(AccommodationPremise item) {
+    PremiseSummary view(AccommodationPremise item) {
         return new PremiseSummary(item.getId(), item.getCode(), item.getName(), item.getAddressLine(),
                 item.getSuburb(), item.getLandlordName(), item.getContactDetails(), item.isActive(), item.getVersion());
     }
-    private RoomTypeSummary view(AccommodationRoomType item) {
+    RoomTypeSummary view(AccommodationRoomType item) {
         return new RoomTypeSummary(item.getId(), item.getCode(), item.getName(), item.getDescription(),
                 item.getDefaultCapacity(), item.isActive(), item.getVersion());
     }
-    private ResidenceHallSummary view(ResidenceHall item) {
+    ResidenceHallSummary view(ResidenceHall item) {
         return new ResidenceHallSummary(item.getId(), item.getPremise().getId(), item.getPremise().getCode(),
                 item.getCode(), item.getName(), item.getResidentGenderPolicy(), item.getWardenName(),
                 item.getWardenContact(), item.isActive(), item.getVersion());
     }
-    private RoomSummary view(AccommodationRoom item) {
+    RoomSummary view(AccommodationRoom item) {
         return new RoomSummary(item.getId(), item.getResidenceHall().getId(), item.getResidenceHall().getCode(),
                 item.getRoomType().getId(), item.getRoomType().getCode(), item.getCode(), item.getFloorLabel(),
                 item.getCapacity(), item.isAccessibilityReady(), item.getConditionStatus(), item.getConditionNotes(),
                 item.getReservedForGroupId(), item.isActive(), item.getVersion());
     }
-    private ApplicationPeriodSummary view(AccommodationApplicationPeriod item) {
+    ApplicationPeriodSummary view(AccommodationApplicationPeriod item) {
         return new ApplicationPeriodSummary(item.getId(), item.getAcademicPeriodId(), item.getAcademicPeriodCode(),
                 item.getCode(), item.getName(), item.getApplicationsOpenAt(), item.getApplicationsCloseAt(),
                 item.getOccupancyStartsOn(), item.getOccupancyEndsOn(), item.getAllocationCutoffAt(), item.getStatus(),

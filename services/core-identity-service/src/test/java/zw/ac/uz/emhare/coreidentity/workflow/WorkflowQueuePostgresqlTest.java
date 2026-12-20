@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class WorkflowQueuePostgresqlTest {
   }
 
   @Autowired WorkflowTaskRepository tasks;
+  @Autowired WorkflowService workflowService;
+  @Autowired zw.ac.uz.emhare.common.persistence.RegisterReader reader;
+  @Autowired zw.ac.uz.emhare.coreidentity.rbac.CoreAccessRegister access;
   @Autowired EntityManager entityManager;
   private static final Instant NOW = Instant.parse("2026-08-30T10:00:00Z");
 
@@ -61,8 +65,10 @@ class WorkflowQueuePostgresqlTest {
 
   @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {
-    var usage = new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase);
-    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID())).isFalse();
+    var usage =
+        new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase);
+    org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID()))
+        .isFalse();
   }
 
   @Test
@@ -76,6 +82,7 @@ class WorkflowQueuePostgresqlTest {
     String reference = UUID.randomUUID().toString();
     PlatformUser user =
         new PlatformUser(UUID.randomUUID(), reference, reference + "@example.test", "Task Staff");
+    user.activate();
     entityManager.persist(user);
     Role role =
         entityManager
@@ -99,13 +106,57 @@ class WorkflowQueuePostgresqlTest {
     var earlier = task(workflow, role, unit, NOW);
     task(workflow, role, UUID.randomUUID(), NOW.minusSeconds(60));
     entityManager.flush();
-    assertThat(new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(usageDatabase).referenced(unit)).isTrue();
+    assertThat(
+            new zw.ac.uz.emhare.coreidentity.api.controller.AcademicUnitUsageController(
+                    usageDatabase)
+                .referenced(unit))
+        .isTrue();
+    var register =
+        new WorkflowTaskRegister(
+            reader, tasks, workflowService, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+    var mine =
+        register.read(
+            Map.of("search", "Review", "sort", "assignedTo", "size", "1", "page", "1"),
+            user.getId());
+    assertThat(mine.items()).hasSize(1);
+    assertThat(mine.totalElements()).isEqualTo(3);
+    assertThat(mine.counts().get(WorkflowTaskStatus.OPEN)).isEqualTo(3);
+    assertThat(register.read(Map.of("id", earlier.getId().toString()), null).items()).hasSize(1);
+    assertThat(
+            register
+                .read(Map.of("filter.title", "Review", "sort", "scopeLabel"), null)
+                .totalElements())
+        .isEqualTo(4);
+    assertThat(access.roles(Map.of("search", "ACADEMIC_UNIT_STAFF", "size", "1")).items())
+        .hasSize(1);
+    assertThat(access.permissions(Map.of("search", "core", "size", "1")).items()).hasSize(1);
+    assertThat(
+            access
+                .grants(Map.of("roleId", role.getId().toString(), "search", "read"))
+                .totalElements())
+        .isNotNegative();
+    assertThat(access.accessAreas(role.getId())).isNotNull();
+    assertThat(
+            access
+                .assignments(
+                    Map.of("userId", user.getId().toString(), "current", "true", "search", "staff"))
+                .items())
+        .hasSize(1);
+    assertThat(access.countries(Map.of("search", "ZW", "deleted", "true")).items()).isEmpty();
+    assertThat(access.lookupSets(Map.of("search", "test", "deleted", "true")).items()).isEmpty();
+    assertThat(
+            access
+                .lookupValues(
+                    Map.of("lookupSetId", UUID.randomUUID().toString(), "deleted", "true"))
+                .items())
+        .isEmpty();
     assertThat(tasks.countByTaskStatus())
         .singleElement()
-        .satisfies(group -> {
-          assertThat(group.getStatus()).isEqualTo(WorkflowTaskStatus.OPEN);
-          assertThat(group.getTaskCount()).isEqualTo(4L);
-        });
+        .satisfies(
+            group -> {
+              assertThat(group.getStatus()).isEqualTo(WorkflowTaskStatus.OPEN);
+              assertThat(group.getTaskCount()).isEqualTo(4L);
+            });
     assertThat(tasks.findAccessibleQueue(user.getId(), List.of(WorkflowTaskStatus.OPEN), NOW))
         .containsExactly(earlier, later, undated);
   }

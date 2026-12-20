@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
 import Swal from "sweetalert2";
 import type { GradingSchemeSummary } from "@emhare/portal-shell/types/assessment";
 definePageMeta({ layout: "dashboard" });
@@ -6,6 +8,15 @@ const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const schemes = ref<GradingSchemeSummary[]>([]);
+const queue = useAssessmentRegister(
+  api,
+  "/api/results/registers/grading",
+  schemes,
+  "code",
+  undefined,
+  "grading-schemes",
+);
+const { query, total } = queue;
 const loading = ref(false);
 const saving = ref(false);
 const modalOpen = ref(false);
@@ -59,7 +70,7 @@ onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    schemes.value = await api.request("/api/results/grading-schemes");
+    await queue.load();
   } catch (error) {
     await showError("Grading schemes could not be loaded", api.errorMessage(error));
   } finally {
@@ -122,7 +133,7 @@ async function approve(scheme: GradingSchemeSummary) {
 }
 
 const { bindWorkflow } = useCompactRegisterAction();
-bindWorkflow("grading-schemes", () => schemes.value, { approve }, undefined);
+bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
 </script>
 <template>
   <UDashboardPanel
@@ -146,60 +157,75 @@ bindWorkflow("grading-schemes", () => schemes.value, { approve }, undefined);
           title="Versioned grading policy"
           description="Approved schemes must cover every two-decimal mark from 0.00 to 100.00 without gaps or overlaps. Approval locks the bands as result evidence."
         />
-        <EmharePaginatedCollection :items="schemes" v-slot="{ items: paginatedSchemes }">
-          <div class="grid gap-4 xl:grid-cols-2">
-            <UCard v-for="scheme in paginatedSchemes" :key="scheme.id" :ui="{ body: 'p-4' }"
-              ><div class="flex items-start justify-between gap-3">
-                <div>
-                  <p class="text-xs font-medium text-primary">
-                    {{ scheme.code }} · version {{ scheme.schemeVersion }}
-                  </p>
-                  <h2 class="mt-1 font-semibold">
-                    <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id">{{
-                      scheme.name
-                    }}</EmhareCompactRecordLink>
-                  </h2>
-                </div>
-                <UBadge
-                  :label="scheme.status"
-                  :color="
-                    scheme.status === 'APPROVED'
-                      ? 'success'
-                      : scheme.status === 'DRAFT'
-                        ? 'warning'
-                        : 'neutral'
-                  "
-                  variant="subtle"
-                />
+        <EmhareCollectionControls
+          label="grading schemes"
+          :total="total"
+          :query="query"
+          :fields="{
+            code: 'code',
+            name: 'name',
+            schemeVersion: 'scheme version',
+            status: 'status',
+          }"
+          :statuses="['DRAFT', 'APPROVED', 'SUPERSEDED']"
+          @change="
+            query = $event;
+            load();
+          "
+        />
+        <div class="grid gap-4 xl:grid-cols-2">
+          <UCard v-for="scheme in schemes" :key="scheme.id" :ui="{ body: 'p-4' }"
+            ><div class="flex items-start justify-between gap-3">
+              <div>
+                <p class="text-xs font-medium text-primary">
+                  {{ scheme.code }} · version {{ scheme.schemeVersion }}
+                </p>
+                <h2 class="mt-1 font-semibold">
+                  <EmhareCompactRecordLink kind="grading-schemes" :record-id="scheme.id">{{
+                    scheme.name
+                  }}</EmhareCompactRecordLink>
+                </h2>
               </div>
-              <EmharePaginatedCollection :items="scheme.bands" v-slot="{ items: paginatedBands }">
-                <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div
-                    v-for="band in paginatedBands"
-                    :key="band.id"
-                    class="rounded-md border border-muted p-2"
-                  >
-                    <p class="font-semibold">
-                      <EmhareCompactRecordLink kind="grading-bands" :record-id="band.id">
-                        {{ band.grade }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <p class="text-xs text-muted">
-                      {{ band.minimumMark }}–{{ band.maximumMark }} ·
-                      {{ band.remark }}
-                    </p>
-                  </div>
+              <UBadge
+                :label="scheme.status"
+                :color="
+                  scheme.status === 'APPROVED'
+                    ? 'success'
+                    : scheme.status === 'DRAFT'
+                      ? 'warning'
+                      : 'neutral'
+                "
+                variant="subtle"
+              />
+            </div>
+            <EmharePaginatedCollection :items="scheme.bands" v-slot="{ items: paginatedBands }">
+              <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div
+                  v-for="band in paginatedBands"
+                  :key="band.id"
+                  class="rounded-md border border-muted p-2"
+                >
+                  <p class="font-semibold">
+                    <EmhareCompactRecordLink kind="grading-bands" :record-id="band.id">
+                      {{ band.grade }}
+                    </EmhareCompactRecordLink>
+                  </p>
+                  <p class="text-xs text-muted">
+                    {{ band.minimumMark }}–{{ band.maximumMark }} ·
+                    {{ band.remark }}
+                  </p>
                 </div>
-              </EmharePaginatedCollection>
-              <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
-                <UButton
-                  label="Approve scheme"
-                  icon="i-lucide-badge-check"
-                  @click="approve(scheme)"
-                /></div
-            ></UCard>
-          </div>
-        </EmharePaginatedCollection>
+              </div>
+            </EmharePaginatedCollection>
+            <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
+              <UButton
+                label="Approve scheme"
+                icon="i-lucide-badge-check"
+                @click="approve(scheme)"
+              /></div
+          ></UCard>
+        </div>
+
         <UAlert
           v-if="!loading && !schemes.length"
           color="neutral"

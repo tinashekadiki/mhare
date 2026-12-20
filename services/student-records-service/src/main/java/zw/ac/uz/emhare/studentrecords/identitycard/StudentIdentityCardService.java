@@ -67,11 +67,7 @@ public class StudentIdentityCardService {
   @Transactional(readOnly = true)
   public List<StudentIdentityCardSummary> listForUser(UUID userId) {
     StudentProfile student = requireStudentForUser(userId);
-    return cardRepository
-        .findAllByStudentIdAndDeletedAtIsNullOrderByCardVersionDesc(student.getId())
-        .stream()
-        .map(StudentIdentityCardSummary::from)
-        .toList();
+    return latest(student.getId());
   }
 
   @Transactional

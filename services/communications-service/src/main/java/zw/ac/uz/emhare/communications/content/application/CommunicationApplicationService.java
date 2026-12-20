@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.communications.content.application;
 
 import jakarta.persistence.EntityManager;
+import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import jakarta.persistence.PersistenceContext;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -613,6 +614,15 @@ public class CommunicationApplicationService {
               .orElseThrow(() -> race);
       return new ReadReceiptView(publicationId, receipt.getReadAt());
     }
+  }
+
+  @Transactional(readOnly = true)
+  public CampusRegister.Page categoryLookup(Map<String, String> params) {
+    return new CampusRegister<CommunicationCategory>(
+            entityManager, params, CommunicationCategory.class, this::categoryView, "r.displayOrder")
+        .columns("code", "name")
+        .lookup("r.active=true", "code", "name")
+        .page(true);
   }
 
   @Transactional(readOnly = true)

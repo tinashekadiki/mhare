@@ -288,7 +288,8 @@ beforeEach(() => {
       return {};
     }
     if (path === "/api/admissions/application-types") return applicationTypes;
-    if (path === "/api/admissions/application-fee-structures") return { structures: feeStructures };
+    if (path.startsWith("/api/admissions/application-fee-structures?"))
+      return { items: feeStructures, totalElements: feeStructures.length };
     if (path.endsWith("/programme-quotas")) return quotas;
     if (path.endsWith("/route-configuration"))
       return (

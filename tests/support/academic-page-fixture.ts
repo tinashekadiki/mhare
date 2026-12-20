@@ -92,6 +92,7 @@ export function academicPageFixture(overview: any, resource: string, params: Rec
           const active = row.status === "ACTIVE";
           return {
             ...row,
+            ...(params.deleted === "true" ? { deleted: true } : {}),
             parentName: source.find((item: any) => item.id === row.parentId)?.name,
             levelOrder: type?.levelOrder,
             childTypeName: child?.name,

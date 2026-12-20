@@ -42,7 +42,10 @@ class FinanceApplicationFeeProviderContractTest {
     when(service.resolve(any(ResolveStructure.class))).thenReturn(structureSummary());
     MockMvc mockMvc =
         MockMvcBuilders.standaloneSetup(
-                new FinanceFeeStructureController(service, mock(EmhareCurrentUserResolver.class)))
+                new FinanceFeeStructureController(
+                    service,
+                    mock(EmhareCurrentUserResolver.class),
+                    mock(zw.ac.uz.emhare.finance.FinanceRegisters.class)))
             .build();
 
     mockMvc
@@ -51,14 +54,14 @@ class FinanceApplicationFeeProviderContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                                {
-                                  "feeContext": "APPLICATION",
-                                  "effectiveAt": "2027-01-15T10:00:00Z",
-                                  "programmeLevelId": "10000000-0000-0000-0000-000000000001",
-                                  "programmeLevelCode": "UNDERGRADUATE",
-                                  "applicantCategoryCode": "LOCAL"
-                                }
-                                """))
+                    {
+                      "feeContext": "APPLICATION",
+                      "effectiveAt": "2027-01-15T10:00:00Z",
+                      "programmeLevelId": "10000000-0000-0000-0000-000000000001",
+                      "programmeLevelCode": "UNDERGRADUATE",
+                      "applicantCategoryCode": "LOCAL"
+                    }
+                    """))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(STRUCTURE_ID.toString()))
         .andExpect(jsonPath("$.feeContext").value("APPLICATION"))

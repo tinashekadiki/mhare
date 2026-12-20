@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import {
+  useCampusRegister,
+  firstCampusOption,
+} from "@emhare/portal-shell/composables/useCampusRegister";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
+
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 import type { TableColumn } from "@nuxt/ui";
@@ -46,6 +52,39 @@ const register = ref<AccommodationOperationsRegister>({
   allocations: [],
   allocationEvents: [],
 });
+const campusScope = computed(() => ({
+  academicPeriodId: academicPeriodContext.selectedAcademicPeriodId.value,
+}));
+const campus = useCampusRegister(
+  api,
+  "/api/accommodation/operations",
+  register,
+  activeDataset,
+  {
+    applications: "applications",
+    waitlist: "waitlistEntries",
+    allocations: "allocations",
+    rates: "rates",
+    history: "allocationEvents",
+  },
+  () => campusScope.value,
+  {
+    "accommodation-applications": "applications",
+    "accommodation-waitlist": "waitlistEntries",
+    "room-allocations": "allocations",
+    "accommodation-rates": "rates",
+    "allocation-events": "allocationEvents",
+  },
+);
+const defaults = ref<Record<string, any[]>>({});
+async function options(
+  resource: string,
+  params: Record<string, any> = {},
+  path = "/api/accommodation/setup",
+) {
+  return firstCampusOption<any>(api, path + "/lookups/" + resource, params);
+}
+
 const setup = ref<AccommodationSetupRegister>({
   premises: [],
   roomTypes: [],
@@ -177,7 +216,7 @@ const datasets = computed(() => [
     label: "Applications",
     value: "applications",
     icon: "i-lucide-files",
-    badge: register.value.applications.length,
+    badge: campus.count("applications"),
   },
   {
     label: "Wait-list",
@@ -195,30 +234,24 @@ const datasets = computed(() => [
     label: "Rates",
     value: "rates",
     icon: "i-lucide-badge-dollar-sign",
-    badge: register.value.rates.length,
+    badge: campus.count("rates"),
   },
   {
     label: "Workflow history",
     value: "history",
     icon: "i-lucide-history",
-    badge: register.value.allocationEvents.length,
+    badge: campus.count("allocationEvents"),
   },
 ]);
-const activeWaitlist = computed(
-  () => register.value.waitlistEntries.filter((item) => item.status === "ACTIVE").length,
-);
+const activeWaitlist = computed(() => campus.count("waitlistEntries", "active"));
 const activeAllocations = computed(
   () =>
-    register.value.allocations.filter((item) =>
-      ["PROPOSED", "ALLOCATED", "CHECKED_IN"].includes(item.status),
-    ).length,
+    campus.count("allocations", "proposed") +
+    campus.count("allocations", "allocated") +
+    campus.count("allocations", "checked_in"),
 );
-const occupiedBeds = computed(
-  () => register.value.allocations.filter((item) => item.status === "CHECKED_IN").length,
-);
-const pendingEvaluation = computed(
-  () => register.value.applications.filter((item) => item.status === "SUBMITTED").length,
-);
+const occupiedBeds = computed(() => campus.count("allocations", "checked_in"));
+const pendingEvaluation = computed(() => campus.count("applications", "submitted"));
 const periodItems = computed(() =>
   setup.value.applicationPeriods
     .filter((item) => item.status !== "CLOSED")
@@ -276,7 +309,7 @@ const exchangeRateItems = computed(() =>
     })),
 );
 const eligibleApplicationItems = computed(() =>
-  register.value.applications
+  (defaults.value.applications ?? [])
     .filter((item) => ["ELIGIBLE", "WAITLISTED"].includes(item.status))
     .map((item) => ({
       label: `${item.applicationNumber} · ${item.studentNumber} · ${item.studentName}`,
@@ -284,7 +317,7 @@ const eligibleApplicationItems = computed(() =>
     })),
 );
 const activeRateItems = computed(() =>
-  register.value.rates
+  (defaults.value.rates ?? [])
     .filter((item) => item.status === "ACTIVE" && item.ratingStatus === "RATED")
     .map((item) => ({
       label: `${item.applicationPeriodCode} · ${item.roomTypeCode} · ${money(item.indicativeTransactionAmount, item.transactionCurrencyCode)}`,
@@ -360,10 +393,7 @@ watch(
 watch(
   () => allocationForm.applicationId,
   (id) => {
-    const application = register.value.applications.find((item) => item.id === id);
-    const period = setup.value.applicationPeriods.find(
-      (item) => item.id === application?.applicationPeriodId,
-    );
+    const period = defaults.value.applications?.find((item) => item.id === id);
     if (period)
       Object.assign(allocationForm, {
         occupancyStartsOn: period.occupancyStartsOn,
@@ -385,10 +415,25 @@ async function load() {
       registrationsResult,
       academicResult,
     ] = await Promise.allSettled([
-      api.request<AccommodationOperationsRegister>("/api/accommodation/operations"),
-      api.request<AccommodationSetupRegister>("/api/accommodation/setup"),
-      api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
-      api.request<FinanceCollectionsRegister>("/api/finance/collections"),
+      Promise.all([
+        campus.load(),
+        options("applications", campusScope.value, "/api/accommodation/operations"),
+        options("rates", campusScope.value, "/api/accommodation/operations"),
+      ]),
+      Promise.all([
+        options("applicationPeriods", campusScope.value),
+        options("applicationPeriods", { ...campusScope.value, status: "APPLICATION_OPEN" }),
+        options("rooms"),
+        options("roomTypes"),
+      ]),
+      firstCampusOption<any>(api, "/api/finance/registers/catalogues", {
+        status: "ACTIVE",
+        chargeType: "ACCOMMODATION",
+      }),
+      firstCampusOption<any>(api, "/api/finance/registers/exchangeRates", {
+        status: "ACTIVE",
+        sourceCurrencyCode: "ZWG",
+      }),
       requestRegisterPage<ServiceRegistrationOption>(
         api,
         "serviceRegistrations",
@@ -399,39 +444,17 @@ async function load() {
     ]);
     if (operationsResult.status === "rejected") throw operationsResult.reason;
     if (setupResult.status === "rejected") throw setupResult.reason;
-    const applicationPeriods = setupResult.value.applicationPeriods.filter((period) =>
-      academicPeriodContext.matchesAcademicPeriod(period),
-    );
-    const applicationPeriodIds = new Set(applicationPeriods.map((period) => period.id));
-    const applications = operationsResult.value.applications.filter((application) =>
-      applicationPeriodIds.has(application.applicationPeriodId),
-    );
-    const applicationIds = new Set(applications.map((application) => application.id));
-    const allocations = operationsResult.value.allocations.filter((allocation) =>
-      applicationIds.has(allocation.applicationId),
-    );
-    const allocationIds = new Set(allocations.map((allocation) => allocation.id));
-    register.value = {
-      rates: operationsResult.value.rates.filter((rate) =>
-        applicationPeriodIds.has(rate.applicationPeriodId),
-      ),
-      applications,
-      waitlistEntries: operationsResult.value.waitlistEntries.filter((entry) =>
-        applicationPeriodIds.has(entry.applicationPeriodId),
-      ),
-      allocations,
-      allocationEvents: operationsResult.value.allocationEvents.filter((event) =>
-        allocationIds.has(event.allocationId),
-      ),
-    };
-    setup.value = { ...setupResult.value, applicationPeriods };
-    if (financeResult.status === "fulfilled") finance.value = financeResult.value;
+    const [, applications, rates] = operationsResult.value;
+    defaults.value = { applications, rates };
+    const [periods, open, rooms, roomTypes] = setupResult.value;
+    Object.assign(setup.value, { applicationPeriods: [...periods, ...open], rooms, roomTypes });
+    if (financeResult.status === "fulfilled") finance.value = { catalogues: financeResult.value };
     else
       loadWarnings.value.push(
         "Finance fee catalogues are unavailable; rate preparation is temporarily disabled.",
       );
     if (collectionsResult.status === "fulfilled")
-      financeCollections.value = collectionsResult.value;
+      financeCollections.value.exchangeRates = collectionsResult.value;
     else
       loadWarnings.value.push(
         "Exchange rates are unavailable; non-USD rate preparation is temporarily disabled.",
@@ -684,7 +707,7 @@ function tone(status: string) {
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body>
@@ -723,12 +746,12 @@ function tone(status: string) {
           description="Applications, wait-list ranking, room proposals, independent approval, check-in, check-out, and immutable workflow evidence are separated into auditable states."
         />
         <UAlert
-          v-if="loadError"
+          v-if="loadError || campus.error.value"
           color="error"
           variant="soft"
           icon="i-lucide-circle-alert"
           title="Accommodation operations unavailable"
-          :description="loadError"
+          :description="loadError || campus.error.value"
         />
         <UAlert
           v-if="loadWarnings.length"
@@ -750,7 +773,7 @@ function tone(status: string) {
           v-if="activeDataset === 'applications'"
           title="Accommodation applications"
           description="Student and programme snapshots evaluated against the governed application period."
-          :record-count="register.applications.length"
+          :record-count="campus.count('applications')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -768,8 +791,10 @@ function tone(status: string) {
             record-kind="accommodation-applications"
             record-column="applicationNumber"
             :data="register.applications"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('applications')"
             :columns="applicationColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #studentNumber-cell="{ row }"
               ><div>
@@ -806,14 +831,16 @@ function tone(status: string) {
           v-if="activeDataset === 'waitlist'"
           title="Prioritised wait-list"
           description="Serialized positions prevent two applicants from receiving the same active rank."
-          :record-count="register.waitlistEntries.length"
+          :record-count="campus.count('waitlistEntries')"
         >
           <EmharePaginatedTable
             record-kind="accommodation-waitlist"
             record-column="waitlistPosition"
             :data="register.waitlistEntries"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('waitlistEntries')"
             :columns="waitlistColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #status-cell="{ row }"
               ><EmhareStatusPill
@@ -828,7 +855,7 @@ function tone(status: string) {
           v-if="activeDataset === 'allocations'"
           title="Room allocations and occupancy"
           description="Capacity-safe proposals progress through independent approval, check-in, and check-out."
-          :record-count="register.allocations.length"
+          :record-count="campus.count('allocations')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -848,8 +875,10 @@ function tone(status: string) {
             record-kind="room-allocations"
             record-column="allocationNumber"
             :data="register.allocations"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('allocations')"
             :columns="allocationColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #roomCode-cell="{ row }"
               ><div>
@@ -922,7 +951,7 @@ function tone(status: string) {
           v-if="activeDataset === 'rates'"
           title="Accommodation rates"
           description="Finance-linked room-type rates. USD is the base currency; unrated foreign-currency rates cannot be activated."
-          :record-count="register.rates.length"
+          :record-count="campus.count('rates')"
         >
           <template #actions
             ><EmhareGuidedActionButton
@@ -942,8 +971,10 @@ function tone(status: string) {
             record-kind="accommodation-rates"
             record-column="applicationPeriodCode"
             :data="register.rates"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('rates')"
             :columns="rateColumns"
-            :loading="loading"
+            :loading="loading || campus.loading.value"
           >
             <template #indicativeTransactionAmount-cell="{ row }"
               ><div>
@@ -1005,11 +1036,13 @@ function tone(status: string) {
           v-if="activeDataset === 'history'"
           title="Immutable allocation history"
           description="Append-only evidence for proposals, approvals, occupancy changes, and endings."
-          :record-count="register.allocationEvents.length"
+          :record-count="campus.count('allocationEvents')"
           ><EmharePaginatedTable
             record-kind="allocation-events"
             record-column="occurredAt"
             :data="register.allocationEvents"
+            :load-page="campus.loadPage"
+            :total-records="campus.count('allocationEvents')"
             :columns="eventColumns"
             ><template #occurredAt-cell="{ row }">{{
               formatDate(row.original.occurredAt)
@@ -1048,30 +1081,30 @@ function tone(status: string) {
       <div v-if="drawerMode === 'rate'" class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Application period" required
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Application period"
               v-model="rateForm.applicationPeriodId"
-              :items="periodItems"
+              resource="/api/accommodation/setup/lookups/applicationPeriods"
+              :params="campusScope"
+              :format-label="(row) => row.code + ' · ' + title(row.status)"
               class="w-full" /></UFormField
           ><UFormField label="Room type" required
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Room type"
               v-model="rateForm.roomTypeId"
-              :items="roomTypeItems"
+              resource="/api/accommodation/setup/lookups/roomTypes"
               class="w-full"
           /></UFormField>
         </div>
         <UFormField label="Finance accommodation fee" required
-          ><USelectMenu
+          ><EmhareFinanceSelect
             role="combobox"
-            value-key="value"
             aria-label="Finance accommodation fee"
             v-model="rateForm.financeFeeCatalogueId"
-            :items="feeItems"
+            resource="catalogues"
+            :params="{ status: 'ACTIVE', chargeType: 'ACCOMMODATION' }"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-3">
@@ -1107,11 +1140,11 @@ function tone(status: string) {
         />
         <div v-if="rateForm.transactionCurrencyCode !== 'USD'" class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Effective Finance exchange rate"
-            ><USelectMenu
+            ><EmhareFinanceSelect
               v-model="rateForm.exchangeRateId"
-              :items="exchangeRateItems"
-              value-key="value"
-              label-key="label"
+              resource="exchangeRates"
+              :params="{ status: 'ACTIVE', sourceCurrencyCode: rateForm.transactionCurrencyCode }"
+              @selected="financeCollections.exchangeRates = $event ? [$event] : []"
               aria-label="Effective Finance exchange rate"
               placeholder="Search effective exchange rates"
               class="w-full" /></UFormField
@@ -1137,12 +1170,13 @@ function tone(status: string) {
       </div>
       <div v-if="drawerMode === 'application'" class="space-y-4">
         <UFormField label="Open application period" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Open application period"
             v-model="applicationForm.applicationPeriodId"
-            :items="periodItems"
+            resource="/api/accommodation/setup/lookups/applicationPeriods"
+            :params="campusScope"
+            :format-label="(row) => row.code + ' · ' + title(row.status)"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -1203,12 +1237,11 @@ function tone(status: string) {
               :items="['PAID', 'WAIVED', 'PART_PAID', 'UNPAID', 'UNKNOWN']"
               class="w-full" /></UFormField
           ><UFormField label="Preferred room type"
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Preferred room type"
               v-model="applicationForm.preferredRoomTypeId"
-              :items="roomTypeItems"
+              resource="/api/accommodation/setup/lookups/roomTypes"
               class="w-full" /></UFormField
           ><UFormField label="Disability code"
             ><UInput v-model="applicationForm.disabilityCode" class="w-full"
@@ -1258,30 +1291,44 @@ function tone(status: string) {
           title="Maker-checker proposal"
           description="Only a Sysadmin may approve their own proposed allocation. PostgreSQL locks the room while validating overlapping capacity."
         /><UFormField label="Eligible or waitlisted application" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
-            value-key="value"
             aria-label="Eligible or waitlisted application"
             v-model="allocationForm.applicationId"
-            :items="eligibleApplicationItems"
+            resource="/api/accommodation/operations/lookups/applications"
+            :params="campusScope"
+            :format-label="
+              (row) => row.applicationNumber + ' · ' + row.studentNumber + ' · ' + row.studentName
+            "
+            @selected="defaults.applications = $event ? [$event] : []"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Available room" required
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Available room"
               v-model="allocationForm.roomId"
-              :items="roomItems"
+              resource="/api/accommodation/setup/lookups/rooms"
+              :format-label="
+                (row) => row.residenceHallCode + ' · ' + row.code + ' · ' + row.capacity + ' beds'
+              "
               class="w-full" /></UFormField
           ><UFormField label="Active rated price" required
-            ><USelectMenu
+            ><EmhareRemoteSelect
               role="combobox"
-              value-key="value"
               aria-label="Active rated price"
               v-model="allocationForm.accommodationRateId"
-              :items="activeRateItems"
+              resource="/api/accommodation/operations/lookups/rates"
+              :params="campusScope"
+              :format-label="
+                (row) =>
+                  row.applicationPeriodCode +
+                  ' · ' +
+                  row.roomTypeCode +
+                  ' · ' +
+                  money(row.indicativeTransactionAmount, row.transactionCurrencyCode)
+              "
               class="w-full" /></UFormField
           ><UFormField label="Occupancy starts" required
             ><UInput

@@ -491,15 +491,17 @@ function selectPeriod(period: EmhareAcademicPeriod) {
             />
           </UDropdownMenu>
 
-          <UDropdownMenu :items="notificationItems">
-            <UButton
-              icon="i-lucide-bell"
-              color="neutral"
-              variant="ghost"
-              :label="unreadNotificationCount ? String(unreadNotificationCount) : undefined"
-              aria-label="Notifications"
-            />
-          </UDropdownMenu>
+          <slot name="notifications">
+            <UDropdownMenu :items="notificationItems">
+              <UButton
+                icon="i-lucide-bell"
+                color="neutral"
+                variant="ghost"
+                :label="unreadNotificationCount ? String(unreadNotificationCount) : undefined"
+                aria-label="Notifications"
+              />
+            </UDropdownMenu>
+          </slot>
         </div>
       </header>
 

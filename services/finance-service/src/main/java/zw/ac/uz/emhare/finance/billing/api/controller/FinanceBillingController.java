@@ -28,12 +28,6 @@ public class FinanceBillingController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @RequiresPermission(value = "FINANCE_BILLING_READ", name = "View billing")
-  @GetMapping
-  public BillingRegister register() {
-    return service.register();
-  }
-
   @RequiresPermission(
       value = "FINANCE_BILLING_EVENT_CREATE",
       name = "Create billing events",

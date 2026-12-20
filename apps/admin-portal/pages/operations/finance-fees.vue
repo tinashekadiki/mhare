@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { shallowReactive } from "vue";
+import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
+import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 
@@ -6,14 +10,11 @@ import Swal from "sweetalert2";
 import type { ApplicantCategoryOption } from "@emhare/portal-shell/types/admissions";
 import type {
   FinanceChargeType,
-  FinanceFeeCatalogueRegister,
   FinanceFeeCatalogueSummary,
   FinanceFeeRuleSummary,
   FinanceFeeScopeDimension,
   FinanceFeeContext,
-  FinanceFeeStructureRegister,
   FinanceFeeStructureSummary,
-  FinanceStudentDiscountRegister,
   FinanceStudentDiscountSummary,
   FinanceStudentDiscountTargetType,
 } from "@emhare/portal-shell/types/finance";
@@ -42,16 +43,64 @@ const canApproveStructures = computed(() => can("FINANCE_FEE_STRUCTURE_APPROVE")
 const canReadCatalogue = computed(() => can("FINANCE_FEE_CATALOGUE_READ"));
 const canReadDiscounts = computed(() => can("FINANCE_STUDENT_DISCOUNT_READ"));
 const canPrepareStructures = computed(() => can("FINANCE_FEE_STRUCTURE_CREATE"));
-const register = ref<FinanceFeeCatalogueRegister>({ catalogues: [] });
-const structureRegister = ref<FinanceFeeStructureRegister>({ structures: [] });
-const discountRegister = ref<FinanceStudentDiscountRegister>({ discounts: [] });
+type StructureRow = FinanceFeeStructureSummary & {
+  amount: number;
+  unrated: boolean;
+  lineCount: number;
+};
+type FeeRow = {
+  id: string;
+  catalogue: FinanceFeeCatalogueSummary;
+  rule: FinanceFeeRuleSummary | null;
+};
+const applications = useFinanceRegister<StructureRow>("structures", "fee-structures", () => ({
+  application: true,
+}));
+const structures = useFinanceRegister<StructureRow>("structures", "fee-structures", () => ({
+  application: false,
+}));
+const discounts = useFinanceRegister<FinanceStudentDiscountSummary>(
+  "discounts",
+  "student-discount-rules",
+);
+const catalogueAction = useFinanceRegister<FinanceFeeCatalogueSummary>(
+  "catalogues",
+  "fee-catalogues",
+  () => ({ id: new URLSearchParams(window.location.search).get("recordId"), size: 1 }),
+);
+const feeLines = useFinanceRegister<FeeRow>(
+  "feeLines",
+  "fee-rules",
+  () => ({ status: statusFilter.value }),
+  (row) => ({
+    id: row.id,
+    catalogue: { ...row, id: row.catalogueId },
+    rule: row.ruleId
+      ? (row.rule ?? {
+          ...row,
+          id: row.ruleId,
+          status: row.ruleStatus,
+          version: row.ruleRevision,
+          scopes: JSON.parse(row.scopeDetails ?? "[]"),
+        })
+      : null,
+  }),
+);
+const structureLines = shallowReactive<
+  Record<string, ReturnType<typeof useFinanceRegister<{ id: string }>>>
+>({});
 const applicantCategories = ref<ApplicantCategoryOption[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const operatingId = ref<string | null>(null);
-const search = ref("");
+
 const statusFilter = ref<"ALL" | "DRAFT" | "ACTIVE" | "RETIRED">("ALL");
-const selectedCatalogueId = ref<string | null>(null);
+const selectedCatalogue = ref<FinanceFeeCatalogueSummary | null>(null);
+watch(statusFilter, () =>
+  feeLines
+    .refresh()
+    .catch((error) => showError("Fee definitions could not be loaded", api.errorMessage(error))),
+);
 const catalogueModalOpen = ref(false);
 const ruleModalOpen = ref(false);
 const structureDrawerOpen = ref(false);
@@ -129,44 +178,33 @@ const discountTargetItems = [
   { label: "One fee line", value: "FEE_LINE" },
 ];
 const counts = computed(() => ({
-  total: register.value.catalogues.length,
-  draft: register.value.catalogues.filter((item) => item.status === "DRAFT").length,
-  active: register.value.catalogues.filter((item) => item.status === "ACTIVE").length,
-  pendingRate: register.value.catalogues
-    .flatMap((item) => item.rules)
-    .filter((item) => item.status === "PENDING_RATE").length,
-  awaitingApproval: register.value.catalogues
-    .flatMap((item) => item.rules)
-    .filter((item) => item.status === "DRAFT").length,
+  total: 0,
+  draft: 0,
+  active: 0,
+  pendingRate: 0,
+  awaitingApproval: 0,
+  ...feeLines.counts,
 }));
-const applicationFeeStructures = computed(() =>
-  structureRegister.value.structures.filter((structure) => structure.feeContext === "APPLICATION"),
-);
-const studentFeeStructures = computed(() =>
-  structureRegister.value.structures.filter((structure) => structure.feeContext !== "APPLICATION"),
-);
 const applicationFeeCounts = computed(() => ({
-  total: applicationFeeStructures.value.length,
-  draft: applicationFeeStructures.value.filter((item) => item.status === "DRAFT").length,
-  active: applicationFeeStructures.value.filter((item) => item.status === "ACTIVE").length,
-  unrated: applicationFeeStructures.value.filter((item) =>
-    item.lines.some((line) => line.ratingStatus === "UNRATED"),
-  ).length,
+  total: 0,
+  draft: 0,
+  active: 0,
+  unrated: 0,
+  ...applications.counts,
 }));
 const structureCounts = computed(() => ({
-  total: studentFeeStructures.value.length,
-  draft: studentFeeStructures.value.filter((item) => item.status === "DRAFT").length,
-  active: studentFeeStructures.value.filter((item) => item.status === "ACTIVE").length,
-  unrated: studentFeeStructures.value.filter((item) =>
-    item.lines.some((line) => line.ratingStatus === "UNRATED"),
-  ).length,
+  total: 0,
+  draft: 0,
+  active: 0,
+  unrated: 0,
+  ...structures.counts,
 }));
 const discountCounts = computed(() => ({
-  total: discountRegister.value.discounts.length,
-  active: discountRegister.value.discounts.filter((item) => item.status === "ACTIVE").length,
-  draft: discountRegister.value.discounts.filter((item) => item.status === "DRAFT").length,
-  programme: discountRegister.value.discounts.filter((item) => item.scopeType === "PROGRAMME")
-    .length,
+  total: 0,
+  draft: 0,
+  active: 0,
+  programme: 0,
+  ...discounts.counts,
 }));
 const registerTabs = computed(() => [
   {
@@ -202,34 +240,7 @@ const registerTabs = computed(() => [
       ]
     : []),
 ]);
-const visibleCatalogues = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return register.value.catalogues.filter(
-    (catalogue) =>
-      (statusFilter.value === "ALL" || catalogue.status === statusFilter.value) &&
-      (!query ||
-        [
-          catalogue.code,
-          catalogue.name,
-          catalogue.chargeType,
-          catalogue.receivableAccountCode,
-          catalogue.revenueAccountCode,
-        ].some((value) => value.toLowerCase().includes(query))),
-  );
-});
-const visibleLineRows = computed(() =>
-  visibleCatalogues.value.flatMap((catalogue) =>
-    catalogue.rules.length
-      ? catalogue.rules.map((rule) => ({ rowKey: rule.id, catalogue, rule }))
-      : [
-          {
-            rowKey: `catalogue-${catalogue.id}`,
-            catalogue,
-            rule: null as FinanceFeeRuleSummary | null,
-          },
-        ],
-  ),
-);
+
 const academicUnitItems = computed(() =>
   (academicOverview.value?.academicUnits ?? [])
     .filter((unit) => unit.status === "ACTIVE")
@@ -251,12 +262,7 @@ const programmeItems = computed(() =>
     )
     .map((programme) => ({ label: `${programme.code} · ${programme.name}`, value: programme.id })),
 );
-const feeLineItems = computed(() =>
-  register.value.catalogues.map((catalogue) => ({
-    label: `${catalogue.code} · ${catalogue.name}`,
-    value: catalogue.id,
-  })),
-);
+
 const selectedDiscountProgramme = computed(() =>
   (academicOverview.value?.programmes ?? []).find(
     (programme) => programme.id === discountForm.programmeId,
@@ -317,9 +323,7 @@ const discountFormValid = computed(() =>
       selectedDiscountProgramme.value.programmeLevelId === discountForm.programmeLevelId),
   ),
 );
-const selectedCatalogue = computed(
-  () => register.value.catalogues.find((item) => item.id === selectedCatalogueId.value) ?? null,
-);
+
 const ruleFormValid = computed(
   () =>
     ruleForm.transactionAmount > 0 &&
@@ -340,29 +344,24 @@ async function load() {
   loading.value = true;
   try {
     // Each register loads only for those who may read it; a failure in one must not hide the others.
-    const [structureResult, catalogueResult, discountResult, applicantCategoryResult] =
-      await Promise.all([
-        canReadStructures.value
-          ? api.request<FinanceFeeStructureRegister>("/api/finance/fee-structures")
-          : { structures: [] },
-        canReadCatalogue.value
-          ? api
-              .request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues")
-              .catch(() => null)
-          : null,
-        canReadDiscounts.value
-          ? api
-              .request<FinanceStudentDiscountRegister>("/api/finance/student-discounts")
-              .catch(() => null)
-          : null,
-        api
-          .request<ApplicantCategoryOption[]>("/api/admissions/applications/applicant-categories")
-          .catch(() => []),
-      ]);
-    structureRegister.value = structureResult;
-    if (catalogueResult) register.value = catalogueResult;
-    if (discountResult) discountRegister.value = discountResult;
-    applicantCategories.value = applicantCategoryResult;
+    const query = new URLSearchParams(window.location.search);
+    await Promise.all([
+      canReadStructures.value ? applications.refresh() : null,
+      canReadStructures.value ? structures.refresh() : null,
+      canReadCatalogue.value ? feeLines.refresh().catch(() => null) : null,
+      canReadCatalogue.value &&
+      query.get("recordKind") === "fee-catalogues" &&
+      query.get("recordId")
+        ? catalogueAction.refresh()
+        : null,
+      canReadDiscounts.value ? discounts.refresh().catch(() => null) : null,
+      api
+        .request<ApplicantCategoryOption[]>("/api/admissions/applications/applicant-categories")
+        .then((rows) => {
+          applicantCategories.value = rows;
+        })
+        .catch(() => []),
+    ]);
   } catch (error) {
     await showError("Fee catalogue register could not be loaded", api.errorMessage(error));
   } finally {
@@ -388,7 +387,22 @@ function openDiscountDrawer() {
   discountDrawerOpen.value = true;
 }
 
-function openStructureDrawer(context: FinanceFeeContext) {
+const applicationDefaults = ref<FinanceFeeCatalogueSummary[]>([]);
+async function openStructureDrawer(context: FinanceFeeContext) {
+  applicationDefaults.value = [];
+  if (context === "APPLICATION" && canReadCatalogue.value) {
+    try {
+      applicationDefaults.value = (
+        await requestRegisterPage<FinanceFeeCatalogueSummary>(
+          api,
+          "/api/finance/registers/catalogues",
+          { chargeType: "APPLICATION", excludeStatus: "RETIRED", size: 2, lookup: true },
+        )
+      ).items;
+    } catch (error) {
+      await showError("Fee definitions could not be loaded", api.errorMessage(error));
+    }
+  }
   structureDrawerContext.value = context;
   structureDrawerOpen.value = true;
 }
@@ -625,7 +639,7 @@ async function moveCatalogue(catalogue: FinanceFeeCatalogueSummary, action: "act
 }
 
 function openRuleModal(catalogue: FinanceFeeCatalogueSummary) {
-  selectedCatalogueId.value = catalogue.id;
+  selectedCatalogue.value = catalogue;
   Object.assign(ruleForm, {
     transactionCurrencyCode: "USD",
     transactionAmount: 0,
@@ -793,16 +807,16 @@ function structureScope(structure: FinanceFeeStructureSummary) {
   return scope;
 }
 function structureTotal(structure: FinanceFeeStructureSummary) {
-  return structure.lines.reduce((total, line) => total + line.transactionAmount, 0);
+  return (structure as StructureRow).amount;
 }
 function lineItemsLabel(structure: FinanceFeeStructureSummary) {
-  return `${structureDetailsOpen(structure.id) ? "Hide" : "Show"} line items (${structure.lines.length})`;
+  return `${structureDetailsOpen(structure.id) ? "Hide" : "Show"} line items (${(structure as StructureRow).lineCount})`;
 }
 function structureDetailsOpen(structureId: string) {
   return expandedStructureIds.value.includes(structureId);
 }
 function structureHasUnratedLines(structure: FinanceFeeStructureSummary) {
-  return structure.lines.some((line) => line.ratingStatus === "UNRATED");
+  return Boolean((structure as StructureRow).unrated);
 }
 function applicationFeeCategory(structure: FinanceFeeStructureSummary) {
   if (!structure.applicantCategoryCode) return "All applicant categories";
@@ -815,6 +829,15 @@ function applicationFeeReady(structure: FinanceFeeStructureSummary) {
   return structure.status === "ACTIVE" && !structureHasUnratedLines(structure);
 }
 function toggleStructureDetails(structureId: string, open: boolean) {
+  if (open) {
+    const lines = useFinanceRegister<{ id: string }>("structureLines", undefined, () => ({
+      structureId,
+    }));
+    structureLines[structureId] = lines;
+    void lines
+      .refresh()
+      .catch((error) => showError("Fee lines could not be loaded", api.errorMessage(error)));
+  } else delete structureLines[structureId];
   expandedStructureIds.value = open
     ? [...new Set([...expandedStructureIds.value, structureId])]
     : expandedStructureIds.value.filter((id) => id !== structureId);
@@ -823,7 +846,7 @@ function toggleStructureDetails(structureId: string, open: boolean) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "fee-structures",
-  () => structureRegister.value.structures,
+  () => [...applications.action, ...structures.action],
   {
     activate: (record) => moveStructure(record, "activate"),
     retire: (record) => moveStructure(record, "retire"),
@@ -839,7 +862,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "fee-catalogues",
-  () => register.value.catalogues,
+  () => [...catalogueAction.action, ...feeLines.items.map((item) => item.catalogue)],
   {
     activate: (record) => moveCatalogue(record, "activate"),
     "add-price": openRuleModal,
@@ -851,7 +874,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "fee-rules",
-  () => register.value.catalogues.flatMap((catalogue) => catalogue.rules),
+  () => feeLines.action.flatMap((item) => (item.rule ? [item.rule] : [])),
   {
     rate: async (record) => {
       const result = await Swal.fire({
@@ -872,7 +895,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "student-discount-rules",
-  () => discountRegister.value.discounts,
+  () => discounts.action,
   {
     activate: (record) => moveDiscount(record, "activate"),
     retire: (record) => moveDiscount(record, "retire"),
@@ -1076,10 +1099,11 @@ bindWorkflow(
           <EmhareRegisterPanel
             title="Application fee register"
             description="One clear charge per programme level and applicant category. Active, rated fees can be linked to Admissions application types."
-            :record-count="applicationFeeStructures.length"
+            :record-count="applications.total"
           >
-            <EmharePaginatedCollection
-              :items="applicationFeeStructures"
+            <EmhareFinanceCollection
+              :register="applications"
+              :fields="['code', 'name', 'status', 'effectiveFrom', 'amount']"
               v-slot="{ items: paginatedApplicationFees }"
             >
               <div class="grid gap-4 lg:grid-cols-2">
@@ -1145,8 +1169,8 @@ bindWorkflow(
                     <div>
                       <p class="text-xs uppercase text-muted">Posting</p>
                       <p class="mt-1 font-medium">
-                        {{ structure.lines[0]?.receivableAccountCode }} →
-                        {{ structure.lines[0]?.revenueAccountCode }}
+                        {{ structure.receivableAccountCode }} →
+                        {{ structure.revenueAccountCode }}
                       </p>
                     </div>
                   </div>
@@ -1178,13 +1202,13 @@ bindWorkflow(
                   </div>
                 </UCard>
                 <EmhareFeedbackState
-                  v-if="!loading && !applicationFeeStructures.length"
+                  v-if="!loading && !applications.total"
                   state="empty"
                   title="No application fees configured"
                   description="Configure the first fee by programme level. Add category-specific fees only when the amount differs."
                 />
               </div>
-            </EmharePaginatedCollection>
+            </EmhareFinanceCollection>
           </EmhareRegisterPanel>
         </div>
 
@@ -1200,10 +1224,11 @@ bindWorkflow(
           <EmhareRegisterPanel
             title="Fee structure register"
             description="Complete fee schedules, their precedence scope, effective window, line total, and maker-checker state."
-            :record-count="studentFeeStructures.length"
+            :record-count="structures.total"
           >
-            <EmharePaginatedCollection
-              :items="studentFeeStructures"
+            <EmhareFinanceCollection
+              :register="structures"
+              :fields="['code', 'name', 'status', 'effectiveFrom', 'amount']"
               v-slot="{ items: paginatedStructures }"
             >
               <div class="space-y-4">
@@ -1262,7 +1287,9 @@ bindWorkflow(
                         </div>
                         <div>
                           <p class="text-xs uppercase text-muted">Lines</p>
-                          <p class="font-medium">{{ structure.lines.length }} governed charges</p>
+                          <p class="font-medium">
+                            {{ (structure as StructureRow).lineCount }} governed charges
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -1307,7 +1334,7 @@ bindWorkflow(
                         size="sm"
                       />
                       <p class="hidden text-xs text-muted sm:block">
-                        {{ structure.lines.length }} lines ·
+                        {{ (structure as StructureRow).lineCount }} lines ·
                         {{ money(structureTotal(structure), structure.transactionCurrencyCode) }}
                       </p>
                     </div>
@@ -1315,7 +1342,10 @@ bindWorkflow(
                       <div class="space-y-4 p-4 sm:p-5">
                         <div class="overflow-x-auto rounded-md border border-muted">
                           <EmharePaginatedTable
-                            :data="structure.lines"
+                            v-if="structureLines[structure.id]"
+                            :data="structureLines[structure.id]!.items"
+                            :total-records="structureLines[structure.id]!.total"
+                            :load-page="structureLines[structure.id]!.loadPage"
                             :columns="[
                               { accessorKey: 'lineNumber', header: 'Line item' },
                               { accessorKey: 'description', header: 'Invoice description' },
@@ -1377,13 +1407,13 @@ bindWorkflow(
                   </UCollapsible>
                 </UCard>
                 <EmhareFeedbackState
-                  v-if="!loading && !studentFeeStructures.length"
+                  v-if="!loading && !structures.total"
                   state="empty"
                   title="No student fee structures configured"
                   description="Create the institution fallback or a programme-specific structure, then add Tuition, Student Levy, Sport Fees, and other invoice lines."
                 />
               </div>
-            </EmharePaginatedCollection>
+            </EmhareFinanceCollection>
           </EmhareRegisterPanel>
         </div>
 
@@ -1391,20 +1421,18 @@ bindWorkflow(
           <EmhareRegisterPanel
             title="Line-item catalogue"
             description="Reusable posting definitions and advanced prices for programme, Module, dining, graduation, and other event billing."
-            :record-count="visibleLineRows.length"
+            :record-count="feeLines.total"
           >
             <div class="space-y-4">
               <UCard :ui="{ body: 'p-4' }"
                 ><div class="grid gap-3 sm:grid-cols-[1fr_220px]">
-                  <UInput
-                    v-model="search"
-                    icon="i-lucide-search"
-                    placeholder="Search fee, charge type, or posting account"
-                  /><USelect v-model="statusFilter" :items="statusItems" /></div
+                  <USelect v-model="statusFilter" :items="statusItems" /></div
               ></UCard>
               <UCard :ui="{ body: 'p-0' }">
                 <EmharePaginatedTable
-                  :data="visibleLineRows"
+                  :data="feeLines.items"
+                  :total-records="feeLines.total"
+                  :load-page="feeLines.loadPage"
                   :columns="[
                     { accessorKey: 'definition', header: 'Definition' },
                     { accessorKey: 'posting', header: 'Posting' },
@@ -1555,7 +1583,7 @@ bindWorkflow(
                 </EmharePaginatedTable>
               </UCard>
               <UAlert
-                v-if="!loading && !visibleCatalogues.length"
+                v-if="!loading && !feeLines.total"
                 color="neutral"
                 variant="soft"
                 title="No fee definitions match"
@@ -1576,11 +1604,13 @@ bindWorkflow(
           <EmhareRegisterPanel
             title="Student discount register"
             description="Standalone percentage reductions for attachment and other authorised student arrangements."
-            :record-count="discountRegister.discounts.length"
+            :record-count="discounts.total"
           >
             <UCard :ui="{ body: 'p-0' }">
               <EmharePaginatedTable
-                :data="discountRegister.discounts"
+                :data="discounts.items"
+                :total-records="discounts.total"
+                :load-page="discounts.loadPage"
                 :columns="[
                   { accessorKey: 'code', header: 'Discount' },
                   { accessorKey: 'scope', header: 'Priority scope' },
@@ -1692,7 +1722,7 @@ bindWorkflow(
               </EmharePaginatedTable>
             </UCard>
             <EmhareFeedbackState
-              v-if="!loading && !discountRegister.discounts.length"
+              v-if="!loading && !discounts.total"
               state="empty"
               title="No student discounts configured"
               description="Create an institution, academic-unit, or programme discount and record the approving authority."
@@ -1706,7 +1736,8 @@ bindWorkflow(
   <EmhareFeeStructureDrawer
     v-model:open="structureDrawerOpen"
     :initial-context="structureDrawerContext"
-    :catalogues="register.catalogues"
+    :catalogues="applicationDefaults"
+    :can-read-catalogue="canReadCatalogue"
     :academic-overview="academicOverview"
     @reference="remember"
     :applicant-categories="applicantCategories"
@@ -1820,12 +1851,10 @@ bindWorkflow(
                 class="w-full"
                 @update:model-value="changeDiscountTarget" /></UFormField
             ><UFormField v-if="discountForm.targetType === 'FEE_LINE'" label="Fee line" required
-              ><USelectMenu
-                role="combobox"
-                value-key="value"
+              ><EmhareFinanceSelect
                 aria-label="Fee line"
                 v-model="discountForm.feeCatalogueId"
-                :items="feeLineItems"
+                resource="catalogues"
                 class="w-full"
                 searchable
             /></UFormField>

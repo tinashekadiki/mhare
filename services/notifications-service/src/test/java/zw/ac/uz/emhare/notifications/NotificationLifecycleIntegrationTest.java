@@ -33,6 +33,7 @@ class NotificationLifecycleIntegrationTest {
     @Container static final PostgreSQLContainer postgres=new PostgreSQLContainer("postgres:18-alpine").withDatabaseName("emhare_notifications_lifecycle").withUsername("emhare_service").withPassword("emhare_test_password");
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry){Flyway.configure().dataSource(postgres.getJdbcUrl(),postgres.getUsername(),postgres.getPassword()).locations("classpath:db/migration").load().migrate();registry.add("spring.datasource.url",postgres::getJdbcUrl);registry.add("spring.datasource.username",postgres::getUsername);registry.add("spring.datasource.password",postgres::getPassword);}
     @Autowired NotificationService service;
+    @Autowired NotificationRegister inboxRegister;
     @Autowired zw.ac.uz.emhare.notifications.api.controller.NotificationRegisterController registers;
 
     @Test @org.springframework.transaction.annotation.Transactional
@@ -90,7 +91,14 @@ class NotificationLifecycleIntegrationTest {
         assertEquals(NotificationRequest.ProviderDeliveryStatus.DELIVERED,delivered.providerDeliveryStatus());
         assertEquals("IN_APP",delivered.providerCode());
         InAppSummary inboxItem=service.myInAppNotifications(recipientUserId).stream().filter(item->item.notificationRequestId().equals(queued.id())).findFirst().orElseThrow();
+        assertEquals(1L, inboxRegister.unread(recipientUserId));
+        assertEquals(1L, inboxRegister.inbox(recipientUserId,Map.of("size","1","search","ADM-REVIEW","sort","deliveredAt","filter.state","UNREAD")).totalElements());
+        assertEquals(0L, inboxRegister.inbox(UUID.randomUUID(),Map.of("recipientId",recipientUserId.toString())).totalElements());
+        assertThrows(IllegalArgumentException.class,()->inboxRegister.inbox(recipientUserId,Map.of("size","101")));
         InAppSummary read=service.markInAppRead(inboxItem.id(),recipientUserId,inboxItem.version());
+        assertEquals(0L, inboxRegister.unread(recipientUserId));
+        assertEquals(0L, inboxRegister.inbox(recipientUserId,Map.of("filter.state","UNREAD")).totalElements());
+        assertEquals(1L, inboxRegister.inbox(recipientUserId,Map.of("filter.state","READ")).totalElements());
         assertNotNull(read.readAt());assertEquals(recipientUserId,read.readByUserId());
         assertThrows(java.util.NoSuchElementException.class,()->service.markInAppRead(inboxItem.id(),UUID.randomUUID(),read.version()));
     }

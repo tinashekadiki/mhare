@@ -26,7 +26,7 @@ import zw.ac.uz.emhare.finance.clearance.domain.model.StudentFinancialClearanceE
 import zw.ac.uz.emhare.finance.clearance.domain.model.StudentFinancialClearancePolicy;
 import zw.ac.uz.emhare.finance.clearance.infrastructure.persistence.StudentFinancialClearanceEvaluationRepository;
 import zw.ac.uz.emhare.finance.clearance.infrastructure.persistence.StudentFinancialClearancePolicyRepository;
-import zw.ac.uz.emhare.finance.collections.GovernedFinanceCollectionsService;
+import zw.ac.uz.emhare.finance.collections.infrastructure.persistence.StudentAccountRegister;
 import zw.ac.uz.emhare.finance.integration.FinanceIntegrationOutboxService;
 import zw.ac.uz.emhare.finance.student.domain.model.StudentFinanceAccount;
 import zw.ac.uz.emhare.finance.student.infrastructure.persistence.StudentFinanceAccountRepository;
@@ -38,7 +38,7 @@ class StudentFinancialClearanceServiceTest {
   @Mock private StudentFinancialClearancePolicyRepository policies;
   @Mock private StudentFinancialClearanceEvaluationRepository evaluations;
   @Mock private StudentFinanceAccountRepository accounts;
-  @Mock private GovernedFinanceCollectionsService collections;
+  @Mock private StudentAccountRegister collections;
   @Mock private FinanceIntegrationOutboxService outbox;
   @Mock private StudentFinanceAccount account;
   private StudentFinancialClearanceService service;

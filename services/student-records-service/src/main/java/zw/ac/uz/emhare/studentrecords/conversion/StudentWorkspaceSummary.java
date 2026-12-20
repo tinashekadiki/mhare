@@ -45,7 +45,10 @@ public record StudentWorkspaceSummary(
     String currentSpecialisation,
     Instant activatedAt,
     long version,
-    List<ProgrammeEnrolmentSummary> programmeEnrolments) {
+    List<ProgrammeEnrolmentSummary> programmeEnrolments,
+    long programmeEnrolmentCount,
+    long activeProgrammeEnrolmentCount,
+    ProgrammeEnrolmentSummary defaultProgrammeEnrolment) {
 
   public record ProgrammeEnrolmentSummary(
       UUID id,
@@ -75,7 +78,11 @@ public record StudentWorkspaceSummary(
   }
 
   static StudentWorkspaceSummary from(
-      StudentProfile student, List<StudentProgrammeEnrolment> programmeEnrolments) {
+      StudentProfile student,
+      List<StudentProgrammeEnrolment> programmeEnrolments,
+      long total,
+      long active,
+      StudentProgrammeEnrolment defaultEnrolment) {
     return new StudentWorkspaceSummary(
         student.getId(),
         student.getStudentNumber(),
@@ -108,6 +115,9 @@ public record StudentWorkspaceSummary(
         student.getCurrentSpecialisation(),
         student.getActivatedAt(),
         student.getVersion(),
-        programmeEnrolments.stream().map(ProgrammeEnrolmentSummary::from).toList());
+        programmeEnrolments.stream().map(ProgrammeEnrolmentSummary::from).toList(),
+        total,
+        active,
+        defaultEnrolment == null ? null : ProgrammeEnrolmentSummary.from(defaultEnrolment));
   }
 }

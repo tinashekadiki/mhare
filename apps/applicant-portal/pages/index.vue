@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
+import {
+  collectionParams,
+  collectionQuery,
+  requestRegisterPage,
+} from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import EmharePublicGatewayHeader from "../../../packages/portal-shell/components/public/EmharePublicGatewayHeader.vue";
 import EmhareApplicantPublicLanding from "../../../packages/portal-shell/components/public/EmhareApplicantPublicLanding.vue";
@@ -18,6 +24,12 @@ const toast = useToast();
 const { confirmAction, showError, showSuccess } = useEmhareConfirm();
 const { openingOfferId, openOfferLetter } = useApplicantOfferLetter();
 
+const applicationQuery = ref(collectionQuery()),
+  offerQuery = ref(collectionQuery());
+const applicationTotal = ref(0),
+  offerTotal = ref(0);
+let applicationTicket = 0,
+  offerTicket = 0;
 const applications = ref<AdmissionsApplicationSummary[]>([]);
 const offers = ref<AdmissionOfferSummary[]>([]);
 const loadingApplications = ref(false);
@@ -80,21 +92,28 @@ onMounted(async () => {
 });
 
 async function loadApplications() {
+  const ticket = ++applicationTicket;
   loadingApplications.value = true;
   applicationListLoaded.value = false;
   loadError.value = "";
   try {
-    applications.value = await api.request<AdmissionsApplicationSummary[]>(
-      "/api/admissions/applications/mine",
+    const response = await requestRegisterPage<AdmissionsApplicationSummary>(
+      api,
+      "/api/admissions/registers/myApplications",
+      collectionParams(applicationQuery.value),
     );
+    if (ticket !== applicationTicket) return;
+    applications.value = response.items;
+    applicationTotal.value = response.totalElements;
     applicationListLoaded.value = true;
     await Promise.all(
       applications.value.map((application) => loadDocumentRegister(application, false)),
     );
   } catch (error) {
-    loadError.value = api.errorMessage(error, "Applications could not be loaded.");
+    if (ticket === applicationTicket)
+      loadError.value = api.errorMessage(error, "Applications could not be loaded.");
   } finally {
-    loadingApplications.value = false;
+    if (ticket === applicationTicket) loadingApplications.value = false;
   }
 }
 
@@ -178,10 +197,19 @@ async function uploadApplicationDocument() {
 }
 
 async function loadOffers() {
+  const ticket = ++offerTicket;
   try {
-    offers.value = await api.request<AdmissionOfferSummary[]>("/api/admissions/offers/mine");
+    const response = await requestRegisterPage<AdmissionOfferSummary>(
+      api,
+      "/api/admissions/registers/myOffers",
+      collectionParams(offerQuery.value),
+    );
+    if (ticket !== offerTicket) return;
+    offers.value = response.items;
+    offerTotal.value = response.totalElements;
   } catch (error) {
-    loadError.value = api.errorMessage(error, "Offers could not be loaded.");
+    if (ticket === offerTicket)
+      loadError.value = api.errorMessage(error, "Offers could not be loaded.");
   }
 }
 
@@ -314,7 +342,8 @@ function paymentStatusLabel(status: AdmissionsApplicationSummary["paymentClearan
   }[status];
 }
 
-function formatStatus(status: string) {
+function formatStatus(status: string | null) {
+  if (!status) return "—";
   return status
     .toLowerCase()
     .split("_")
@@ -424,7 +453,8 @@ function formatMoney(amount: number | null, currencyCode: string | null) {
   }).format(amount);
 }
 
-function formatDate(value: string) {
+function formatDate(value: string | null) {
+  if (!value) return "—";
   return new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium" }).format(new Date(value));
 }
 </script>
@@ -510,7 +540,7 @@ function formatDate(value: string) {
       />
 
       <section
-        v-if="offers.length"
+        v-if="offers.length || offerQuery.search || offerQuery.status !== 'ALL'"
         class="mb-6 space-y-3"
         aria-labelledby="admission-offers-heading"
       >
@@ -523,163 +553,211 @@ function formatDate(value: string) {
           <span class="text-xs text-muted">Responses are permanent</span>
         </div>
 
-        <EmharePaginatedCollection v-slot="{ items: paginatedOffers }" :items="offers">
-          <div class="space-y-3">
-            <UCard
-              v-for="offer in paginatedOffers"
-              :key="offer.id"
-              :data-testid="`admission-offer-${offer.id}`"
-              variant="outline"
-            >
-              <template #header>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <p class="font-mono text-xs text-muted">
-                      {{ offer.offerNumber }}
-                    </p>
-                    <h3 class="mt-1 text-lg font-semibold text-highlighted">
-                      {{ offer.programmeCode }} · {{ offer.programmeName }}
-                    </h3>
-                  </div>
-                  <EmhareStatusPill
-                    :label="formatStatus(offer.status)"
-                    :tone="offerStatusTone(offer.status)"
-                  />
-                </div>
-              </template>
-
-              <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-                <div class="space-y-3">
-                  <dl class="grid gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                      <dt class="text-xs text-muted">Offer type</dt>
-                      <dd class="mt-1 font-medium text-highlighted">
-                        {{ formatStatus(offer.offerType) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-muted">Respond by</dt>
-                      <dd class="mt-1 font-medium text-highlighted">
-                        {{ formatDate(offer.acceptanceDeadline) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-muted">Commencement</dt>
-                      <dd class="mt-1 font-medium text-highlighted">
-                        {{ formatDate(offer.commencementDate) }}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <UAlert
-                    v-if="offer.offerType === 'CONDITIONAL'"
-                    color="warning"
-                    variant="soft"
-                    icon="i-lucide-list-checks"
-                    title="Conditional offer"
-                    :description="
-                      offer.conditionsText || 'Review the listed conditions before responding.'
-                    "
-                  />
-                  <EmharePaginatedCollection
-                    v-if="offer.conditions.length"
-                    :items="offer.conditions"
-                    :initial-page-size="5"
-                    v-slot="{ items: paginatedConditions }"
-                    ><ul
-                      class="space-y-2 rounded-lg border border-muted bg-elevated/40 p-3 text-sm"
-                    >
-                      <li
-                        v-for="condition in paginatedConditions"
-                        :key="condition.code"
-                        class="flex items-start justify-between gap-3"
-                      >
-                        <span>{{ condition.description }}</span>
-                        <EmhareStatusPill
-                          :label="formatStatus(condition.status)"
-                          :tone="condition.status === 'PENDING' ? 'warning' : 'success'"
-                        />
-                      </li></ul
-                  ></EmharePaginatedCollection>
-                  <p v-if="offer.response" class="text-sm text-muted">
-                    Response recorded
-                    {{ formatDate(offer.response.respondedAt) }}. This record cannot be changed.
+        <EmhareCollectionControls
+          label="offers"
+          :total="offerTotal"
+          :query="offerQuery"
+          :fields="{
+            createdAt: 'date',
+            offerNumber: 'offer',
+            programmeName: 'programme',
+            status: 'status',
+          }"
+          :statuses="['SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'WITHDRAWN', 'CONVERTED']"
+          @change="
+            offerQuery = $event;
+            loadOffers();
+          "
+        />
+        <div class="space-y-3">
+          <UCard
+            v-for="offer in offers"
+            :key="offer.id"
+            :data-testid="`admission-offer-${offer.id}`"
+            variant="outline"
+          >
+            <template #header>
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p class="font-mono text-xs text-muted">
+                    {{ offer.offerNumber }}
                   </p>
-                  <UAlert
-                    v-if="offer.convertedStudentNumber"
-                    color="success"
-                    variant="soft"
-                    icon="i-lucide-graduation-cap"
-                    title="Student registration complete"
-                    :description="`Your student number is ${offer.convertedStudentNumber}. Your student record and portal access are active.`"
-                  />
-                  <UAlert
-                    v-else-if="offer.conversionRequestedAt"
-                    color="info"
-                    variant="soft"
-                    icon="i-lucide-loader-circle"
-                    title="Student registration in progress"
-                    description="Your student account is being prepared. Access will appear here when it is ready."
-                  />
+                  <h3 class="mt-1 text-lg font-semibold text-highlighted">
+                    {{ offer.programmeCode }} · {{ offer.programmeName }}
+                  </h3>
                 </div>
-
-                <div v-if="offer.currentPublicationId || offer.status === 'SENT'" class="space-y-3">
-                  <div v-if="offer.currentPublicationId" class="flex flex-wrap justify-end gap-2">
-                    <UButton
-                      label="Preview"
-                      icon="i-lucide-eye"
-                      color="neutral"
-                      variant="outline"
-                      :loading="openingOfferId === offer.id"
-                      @click="openOfferLetter(offer, 'inline')"
-                    />
-                    <UButton
-                      label="Download"
-                      icon="i-lucide-download"
-                      color="neutral"
-                      variant="outline"
-                      :loading="openingOfferId === offer.id"
-                      @click="openOfferLetter(offer, 'attachment')"
-                    />
-                    <UButton
-                      v-if="offer.status === 'SENT' && !offer.amendmentPending"
-                      label="Decline"
-                      color="error"
-                      variant="outline"
-                      :loading="respondingOfferId === offer.id"
-                      @click="declineOffer(offer)"
-                    />
-                    <UButton
-                      v-if="offer.status === 'SENT' && !offer.amendmentPending"
-                      label="Accept offer"
-                      icon="i-lucide-badge-check"
-                      color="primary"
-                      :loading="respondingOfferId === offer.id"
-                      @click="acceptOffer(offer)"
-                    />
-                  </div>
-                  <UAlert
-                    v-if="offer.status === 'SENT' && !offer.currentPublicationId"
-                    color="info"
-                    variant="soft"
-                    icon="i-lucide-file-clock"
-                    title="Offer letter being prepared"
-                    description="Admissions has not published the current offer letter yet. Preview, download and response actions will appear after publication."
-                  />
-                  <UAlert
-                    v-else-if="offer.status === 'SENT' && offer.amendmentPending"
-                    color="warning"
-                    variant="soft"
-                    title="Updated letter pending"
-                    description="Admissions is preparing a replacement letter. Accept and decline will return after it is published."
-                  />
-                </div>
+                <EmhareStatusPill
+                  :label="formatStatus(offer.status)"
+                  :tone="offerStatusTone(offer.status)"
+                />
               </div>
-            </UCard>
-          </div>
-        </EmharePaginatedCollection>
+            </template>
+
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+              <div class="space-y-3">
+                <dl class="grid gap-3 text-sm sm:grid-cols-3">
+                  <div>
+                    <dt class="text-xs text-muted">Offer type</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatStatus(offer.offerType) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-muted">Respond by</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatDate(offer.acceptanceDeadline) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-muted">Commencement</dt>
+                    <dd class="mt-1 font-medium text-highlighted">
+                      {{ formatDate(offer.commencementDate) }}
+                    </dd>
+                  </div>
+                </dl>
+
+                <UAlert
+                  v-if="offer.offerType === 'CONDITIONAL'"
+                  color="warning"
+                  variant="soft"
+                  icon="i-lucide-list-checks"
+                  title="Conditional offer"
+                  :description="
+                    offer.conditionsText || 'Review the listed conditions before responding.'
+                  "
+                />
+                <EmharePaginatedCollection
+                  v-if="offer.conditions.length"
+                  :items="offer.conditions"
+                  :initial-page-size="5"
+                  v-slot="{ items: paginatedConditions }"
+                  ><ul class="space-y-2 rounded-lg border border-muted bg-elevated/40 p-3 text-sm">
+                    <li
+                      v-for="condition in paginatedConditions"
+                      :key="condition.code"
+                      class="flex items-start justify-between gap-3"
+                    >
+                      <span>{{ condition.description }}</span>
+                      <EmhareStatusPill
+                        :label="formatStatus(condition.status)"
+                        :tone="condition.status === 'PENDING' ? 'warning' : 'success'"
+                      />
+                    </li></ul
+                ></EmharePaginatedCollection>
+                <p v-if="offer.response" class="text-sm text-muted">
+                  Response recorded
+                  {{ formatDate(offer.response.respondedAt) }}. This record cannot be changed.
+                </p>
+                <UAlert
+                  v-if="offer.convertedStudentNumber"
+                  color="success"
+                  variant="soft"
+                  icon="i-lucide-graduation-cap"
+                  title="Student registration complete"
+                  :description="`Your student number is ${offer.convertedStudentNumber}. Your student record and portal access are active.`"
+                />
+                <UAlert
+                  v-else-if="offer.conversionRequestedAt"
+                  color="info"
+                  variant="soft"
+                  icon="i-lucide-loader-circle"
+                  title="Student registration in progress"
+                  description="Your student account is being prepared. Access will appear here when it is ready."
+                />
+              </div>
+
+              <div v-if="offer.currentPublicationId || offer.status === 'SENT'" class="space-y-3">
+                <div v-if="offer.currentPublicationId" class="flex flex-wrap justify-end gap-2">
+                  <UButton
+                    label="Preview"
+                    icon="i-lucide-eye"
+                    color="neutral"
+                    variant="outline"
+                    :loading="openingOfferId === offer.id"
+                    @click="openOfferLetter(offer, 'inline')"
+                  />
+                  <UButton
+                    label="Download"
+                    icon="i-lucide-download"
+                    color="neutral"
+                    variant="outline"
+                    :loading="openingOfferId === offer.id"
+                    @click="openOfferLetter(offer, 'attachment')"
+                  />
+                  <UButton
+                    v-if="offer.status === 'SENT' && !offer.amendmentPending"
+                    label="Decline"
+                    color="error"
+                    variant="outline"
+                    :loading="respondingOfferId === offer.id"
+                    @click="declineOffer(offer)"
+                  />
+                  <UButton
+                    v-if="offer.status === 'SENT' && !offer.amendmentPending"
+                    label="Accept offer"
+                    icon="i-lucide-badge-check"
+                    color="primary"
+                    :loading="respondingOfferId === offer.id"
+                    @click="acceptOffer(offer)"
+                  />
+                </div>
+                <UAlert
+                  v-if="offer.status === 'SENT' && !offer.currentPublicationId"
+                  color="info"
+                  variant="soft"
+                  icon="i-lucide-file-clock"
+                  title="Offer letter being prepared"
+                  description="Admissions has not published the current offer letter yet. Preview, download and response actions will appear after publication."
+                />
+                <UAlert
+                  v-else-if="offer.status === 'SENT' && offer.amendmentPending"
+                  color="warning"
+                  variant="soft"
+                  title="Updated letter pending"
+                  description="Admissions is preparing a replacement letter. Accept and decline will return after it is published."
+                />
+              </div>
+            </div>
+          </UCard>
+        </div>
       </section>
 
+      <EmhareCollectionControls
+        label="applications"
+        :total="applicationTotal"
+        :query="applicationQuery"
+        :fields="{
+          createdAt: 'date',
+          applicationNumber: 'application',
+          intakeCode: 'intake',
+          applicationType: 'route',
+          status: 'status',
+        }"
+        :statuses="[
+          'DRAFT',
+          'SUBMITTED',
+          'PAYMENT_PENDING',
+          'UNDER_REVIEW',
+          'INCOMPLETE',
+          'ELIGIBLE',
+          'NOT_ELIGIBLE',
+          'UNDER_ACADEMIC_REVIEW',
+          'ADMITTED',
+          'REJECTED',
+          'SHORTLISTED',
+          'WAITLISTED',
+          'SELECTED',
+          'OFFERED',
+          'ACCEPTED',
+          'DECLINED',
+          'WITHDRAWN',
+          'CONVERTED',
+        ]"
+        @change="
+          applicationQuery = $event;
+          loadApplications();
+        "
+      />
       <div
         v-if="loadingApplications && !applications.length"
         class="space-y-3"
@@ -692,7 +770,11 @@ function formatDate(value: string) {
         v-else-if="applicationListLoaded && !applications.length"
         variant="subtle"
         icon="i-lucide-file-plus-2"
-        title="No applications yet"
+        :title="
+          applicationQuery.search || applicationQuery.status !== 'ALL'
+            ? 'No matching applications'
+            : 'No applications yet'
+        "
         description="Select an open application type and intake to create a draft."
       >
         <template #actions>
@@ -711,7 +793,7 @@ function formatDate(value: string) {
             <h2 class="mt-1 text-xl font-semibold text-highlighted">My applications</h2>
           </div>
           <span class="text-xs text-muted">
-            {{ applications.length }} application{{ applications.length === 1 ? "" : "s" }}
+            {{ applicationTotal }} application{{ applicationTotal === 1 ? "" : "s" }}
           </span>
         </div>
 

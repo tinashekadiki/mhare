@@ -61,8 +61,9 @@ public class RegistrationReportingController {
   @GetMapping("/requests")
   public Page<ReportRequestSummary> requests(
       @RequestParam(defaultValue = "0") @Min(0) int page,
-      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    return service.requests(page, size);
+      @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam java.util.Map<String, String> params) {
+    return service.requests(page, size, params);
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")

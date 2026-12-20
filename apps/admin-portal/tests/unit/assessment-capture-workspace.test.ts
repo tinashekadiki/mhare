@@ -1,3 +1,4 @@
+import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +6,7 @@ import CapturePage from "../../pages/operations/assessment-capture.vue";
 import {
   clickButton,
   operationalContext,
+  operationalStubs,
   renderOperationalPage,
   setField,
 } from "../../../../tests/unit/support/operational-page";
@@ -93,6 +95,7 @@ beforeEach(() => {
     return {};
   });
   fire.mockResolvedValue({ isConfirmed: true, value: " Evidence corrected " });
+  assessmentFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -120,8 +123,23 @@ describe("assessment capture workspace", () => {
     context.selectedAcademicPeriodId.value = "other";
     await flushPromises();
     expect(wrapper.find("tbody").exists()).toBe(false);
-    expect(context.request.mock.calls.filter(([path]) => path.endsWith("/offerings"))).toHaveLength(
-      2,
+    expect(
+      context.request.mock.calls.filter(([path]) => path.includes("lookups/approvedOfferings?")),
+    ).toHaveLength(2);
+  });
+
+  it("searches the roster through the server and clears searches without losing the register", async () => {
+    await openCapture();
+    const input = wrapper.get('input[placeholder="Search roster"]');
+    await input.setValue("R0002");
+    await vi.waitFor(() =>
+      expect(context.request).toHaveBeenCalledWith(expect.stringContaining("search=R0002")),
+    );
+    await input.setValue("");
+    await vi.waitFor(() =>
+      expect(context.request).toHaveBeenLastCalledWith(
+        expect.stringMatching(/registers\/roster\?page=0&size=25&parentId=component/),
+      ),
     );
   });
 
@@ -249,13 +267,8 @@ describe("assessment capture workspace", () => {
     expect(context.notify).not.toHaveBeenCalled();
   });
 
-  it("reports offering and roster loading failures and supports refresh", async () => {
-    context.request.mockRejectedValueOnce(new Error("Offerings offline"));
+  it("reports roster loading failures and supports refresh", async () => {
     wrapper = await renderOperationalPage(CapturePage);
-    expect(context.showError).toHaveBeenCalledWith(
-      "Assessment offerings could not be loaded",
-      "Offerings offline",
-    );
     await clickButton(wrapper, "Refresh");
     await setField(wrapper, "Module offering", "offering");
     context.request.mockRejectedValueOnce(new Error("Roster offline"));
@@ -265,4 +278,69 @@ describe("assessment capture workspace", () => {
       "Roster offline",
     );
   });
+});
+
+it("preserves unsaved marks while paging and sends filters to the database after a reset", async () => {
+  await openCapture();
+  const table = wrapper.getComponent(operationalStubs.EmharePaginatedTable);
+  const query = {
+    sort: [{ key: "score", direction: "desc" }],
+    filters: [{ key: "studentNumber", value: "R00" }],
+  };
+  table.vm.$emit("update:page", 3);
+  await vi.waitFor(() =>
+    expect(context.request).toHaveBeenLastCalledWith(expect.stringContaining("page=2&size=25")),
+  );
+  table.vm.$emit("update:pageSize", 50);
+  await vi.waitFor(() =>
+    expect(context.request).toHaveBeenLastCalledWith(expect.stringContaining("page=0&size=50")),
+  );
+  table.vm.$emit("update:columnsQuery", query);
+  await vi.waitFor(() =>
+    expect(context.request).toHaveBeenLastCalledWith(
+      expect.stringContaining("sort=score&direction=desc&filter.studentNumber=R00"),
+    ),
+  );
+  const calls = context.request.mock.calls.length;
+  const mark = wrapper.findAll("tbody input")[0]!;
+  await mark.setValue("72");
+  table.vm.$emit("update:page", 4);
+  table.vm.$emit("update:pageSize", 100);
+  table.vm.$emit("update:columnsQuery", {});
+  await flushPromises();
+  expect(wrapper.text()).toContain("Save the marks on this page");
+  expect(context.request).toHaveBeenCalledTimes(calls);
+  expect(table.attributes("page")).toBe("1");
+  expect(table.attributes("page-size")).toBe("50");
+});
+
+it.each([true, false])(
+  "ignores a stale roster when changing the selected period, failure=%s",
+  async (failed) => {
+    await openCapture();
+    const pending = Promise.withResolvers<any>();
+    context.request.mockReturnValueOnce(pending.promise);
+    wrapper.getComponent(operationalStubs.EmharePaginatedTable).vm.$emit("update:page", 2);
+    await vi.waitFor(() =>
+      expect(context.request).toHaveBeenLastCalledWith(expect.stringContaining("page=1&size=25")),
+    );
+    context.selectedAcademicPeriodId.value = null;
+    await flushPromises();
+    if (failed) pending.reject(new Error("Old service response"));
+    else pending.resolve({ items: roster, totalElements: 3 });
+    await flushPromises();
+    expect(context.showError).not.toHaveBeenCalled();
+    expect(wrapper.find("tbody").exists()).toBe(false);
+  },
+);
+
+it("does not overwrite an edit started while the search delay was running", async () => {
+  await openCapture();
+  const calls = context.request.mock.calls.length;
+  const input = wrapper.get('input[placeholder="Search roster"]');
+  await input.setValue("R0001");
+  await wrapper.findAll("tbody input")[0]!.setValue("84");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(context.request).toHaveBeenCalledTimes(calls);
+  expect(wrapper.text()).toContain("Save the marks on this page");
 });

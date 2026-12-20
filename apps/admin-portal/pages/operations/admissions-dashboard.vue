@@ -1,9 +1,9 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type {
   AdmissionsPipelineReport,
   AdmissionsReportDimensionCount,
-  AdmissionsReportFilterOption,
 } from "@emhare/portal-shell/types/admissions";
 
 defineOptions({ name: "AdmissionsDashboardPage" });
@@ -232,13 +232,6 @@ function clearFilters() {
   void loadDashboard();
 }
 
-function options(items: AdmissionsReportFilterOption[] | undefined, allLabel: string) {
-  return [
-    { label: allLabel, value: ALL_FILTER_OPTION_VALUE },
-    ...(items ?? []).map((item) => ({ label: `${item.code} · ${item.label}`, value: item.value })),
-  ];
-}
-
 function toneClasses(tone: DashboardTone) {
   return {
     neutral: "border-muted bg-elevated/40 text-muted",
@@ -319,51 +312,56 @@ function generatedAtLabel(value: string | undefined) {
           class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
         >
           <UFormField label="Intake">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Intake"
               v-model="filters.intakeId"
               data-testid="admissions-dashboard-intake-filter"
-              :items="options(report?.filterOptions.intakes, 'All intakes')"
+              resource="/api/admissions/reports/lookups/intakes"
+              :items="[{ label: 'All intakes', value: ALL_FILTER_OPTION_VALUE }]"
               value-key="value"
               class="w-full"
             />
           </UFormField>
           <UFormField label="Application route">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Application route"
               v-model="filters.applicationTypeId"
-              :items="options(report?.filterOptions.applicationTypes, 'All routes')"
+              resource="/api/admissions/reports/lookups/applicationTypes"
+              :items="[{ label: 'All routes', value: ALL_FILTER_OPTION_VALUE }]"
               value-key="value"
               class="w-full"
             />
           </UFormField>
           <UFormField label="Programme">
-            <USelectMenu
+            <EmhareRemoteSelect
               v-model="filters.programmeId"
-              :items="options(report?.filterOptions.programmes, 'All Programmes')"
+              resource="/api/admissions/reports/lookups/programmes"
+              :items="[{ label: 'All Programmes', value: ALL_FILTER_OPTION_VALUE }]"
               value-key="value"
               searchable
               class="w-full"
             />
           </UFormField>
           <UFormField label="Applicant category">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Applicant category"
               v-model="filters.categoryCode"
-              :items="options(report?.filterOptions.categories, 'All categories')"
+              resource="/api/admissions/reports/lookups/categories"
+              :items="[{ label: 'All categories', value: ALL_FILTER_OPTION_VALUE }]"
               value-key="value"
               class="w-full"
             />
           </UFormField>
           <UFormField label="Gender">
-            <USelectMenu
+            <EmhareRemoteSelect
               role="combobox"
               aria-label="Gender"
               v-model="filters.genderCode"
-              :items="options(report?.filterOptions.genders, 'All genders')"
+              resource="/api/admissions/reports/lookups/genders"
+              :items="[{ label: 'All genders', value: ALL_FILTER_OPTION_VALUE }]"
               value-key="value"
               class="w-full"
             />

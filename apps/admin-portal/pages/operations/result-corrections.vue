@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import type {
   PublishedResultAmendmentSummary,
   PublishedResultPage,
   PublishedResultSummary,
-  ResultCorrectionSource,
 } from "@emhare/portal-shell/types/assessment";
 
 definePageMeta({ layout: "dashboard" });
@@ -27,7 +28,7 @@ type AmendmentPage = {
   counts: Record<string, number>;
 };
 const amendments = ref<AmendmentPage>({ content: [], totalElements: 0, counts: {} });
-const correctionSources = ref<ResultCorrectionSource[]>([]);
+
 const loading = ref(false);
 const saving = ref(false);
 const requestModalOpen = ref(false);
@@ -41,13 +42,7 @@ const queueCounts = computed(() => ({
   application: amendments.value.counts.APPROVED ?? 0,
   applied: amendments.value.counts.APPLIED ?? 0,
 }));
-const correctionSourceItems = computed(() =>
-  correctionSources.value.map((source) => ({
-    label: `${source.batchNumber} · ${source.finalMark}% · ${source.grade} · ${source.remark}`,
-    value: source.moduleResultId,
-  })),
-);
-
+const sourcePath = (id: string) => `/api/results/published-results/${id}/correction-sources`;
 onMounted(() => load());
 watch(academicPeriodContext.selectedAcademicPeriodId, () => void load());
 
@@ -120,10 +115,8 @@ async function openRequest(publishedResult: PublishedResultSummary) {
   requestForm.replacementModuleResultId = "";
   requestForm.reason = "";
   try {
-    correctionSources.value = await api.request<ResultCorrectionSource[]>(
-      `/api/results/published-results/${publishedResult.id}/correction-sources`,
-    );
-    if (!correctionSources.value.length) {
+    const page = await requestRegisterPage(api, sourcePath(publishedResult.id), { size: 1 });
+    if (!page.totalElements) {
       await showError(
         "No approved replacement evidence",
         "Complete the mark amendment, recalculate the Module result, and independently approve its replacement result batch first.",
@@ -506,12 +499,14 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
           :description="`${selectedPublishedResult.studentNumber} · ${selectedPublishedResult.moduleCode} · v${selectedPublishedResult.publicationVersion} remains permanent.`"
         />
         <UFormField label="Approved replacement result batch" required>
-          <USelectMenu
-            role="combobox"
-            value-key="value"
+          <EmhareRemoteSelect
+            v-if="selectedPublishedResult"
             aria-label="Approved replacement result batch"
             v-model="requestForm.replacementModuleResultId"
-            :items="correctionSourceItems"
+            :resource="sourcePath(selectedPublishedResult.id)"
+            :format-label="
+              (row) => `${row.batchNumber} · ${row.finalMark}% · ${row.grade} · ${row.remark}`
+            "
             class="w-full"
             placeholder="Select replacement evidence"
           />

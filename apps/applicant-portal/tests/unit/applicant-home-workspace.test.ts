@@ -139,8 +139,10 @@ beforeEach(() => {
         status: options.body.response,
         response: { respondedAt: "2026-08-30T10:00:00Z" },
       };
-    if (path === "/api/admissions/applications/mine") return applications;
-    if (path === "/api/admissions/offers/mine") return offers;
+    if (path.startsWith("/api/admissions/registers/myApplications?"))
+      return { items: applications, totalElements: applications.length };
+    if (path.startsWith("/api/admissions/registers/myOffers?"))
+      return { items: offers, totalElements: offers.length };
     const applicationId = path.match(/\/applications\/([^/]+)\/documents\/mine/)?.[1];
     if (applicationId) {
       if (registers[applicationId] instanceof Error) throw registers[applicationId];
@@ -205,7 +207,7 @@ describe("applicant home authenticated workspace", () => {
     expect(auth.logout).toHaveBeenCalledOnce();
   });
   it("shows loading before application data arrives", async () => {
-    let resolve!: (value: any[]) => void;
+    let resolve!: (value: { items: any[]; totalElements: number }) => void;
     context.request.mockImplementationOnce(
       () =>
         new Promise((done) => {
@@ -214,7 +216,7 @@ describe("applicant home authenticated workspace", () => {
     );
     await render();
     expect(wrapper.find('[aria-label="Loading applications"]').exists()).toBe(true);
-    resolve(applications);
+    resolve({ items: applications, totalElements: applications.length });
     await flushPromises();
     expect(wrapper.find('[aria-label="Loading applications"]').exists()).toBe(false);
   });
@@ -225,7 +227,12 @@ describe("applicant home authenticated workspace", () => {
       const original = context.request.getMockImplementation()!;
       let failed = false;
       context.request.mockImplementation(async (path: string, options?: any) => {
-        if (!failed && path === `/api/admissions/${resource}/mine`) {
+        if (
+          !failed &&
+          path.startsWith(
+            `/api/admissions/registers/my${resource === "applications" ? "Applications" : "Offers"}?`,
+          )
+        ) {
           failed = true;
           throw new Error(`${resource} offline`);
         }
@@ -551,7 +558,9 @@ describe("applicant home offer decisions", () => {
     expect(offerCard().text()).not.toContain("Accept offer");
     expect(offerCard("other").text()).toContain("OFFER-002");
     expect(
-      context.request.mock.calls.filter(([path]) => path === "/api/admissions/applications/mine"),
+      context.request.mock.calls.filter(([path]) =>
+        path.startsWith("/api/admissions/registers/myApplications?"),
+      ),
     ).toHaveLength(2);
   });
   it.each(["  Changed plans  ", "  ", undefined])(

@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import zw.ac.uz.emhare.studentrecords.conversion.domain.model.ProgrammeEnrolmentStatus;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProgrammeEnrolment;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.StudentProfileRepository;
@@ -62,30 +62,38 @@ public class ProgrammeTransferService {
     this.clock = clock;
   }
 
-  @Transactional(readOnly = true)
-  public Page<ProgrammeTransferSummary> list(int page, int size) {
-    return requestRepository
-        .findAllByDeletedAtIsNull(PageRequest.of(page, Math.min(size, 100)))
-        .map(this::summary);
+  private RegisterReader registerReader;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setRegisterReader(RegisterReader registerReader) {
+    this.registerReader = registerReader;
   }
 
   @Transactional(readOnly = true)
-  public List<EligibleEnrolment> eligibleEnrolments() {
-    return enrolmentRepository
-        .findAllByStatusAndDeletedAtIsNullOrderByCommencementDateDesc(
-            ProgrammeEnrolmentStatus.ACTIVE)
-        .stream()
-        .map(
-            enrolment ->
-                new EligibleEnrolment(
-                    enrolment.getStudent().getId(),
-                    enrolment.getStudent().getStudentNumber(),
-                    enrolment.getId(),
-                    enrolment.getProgrammeId(),
-                    enrolment.getProgrammeVersionId(),
-                    enrolment.getProgrammeCode(),
-                    enrolment.getProgrammeName()))
-        .toList();
+  public Page<ProgrammeTransferSummary> list(int page, int size, Map<String, String> params) {
+    return registerReader
+        .read(
+            ProgrammeTransferRequest.class,
+            "from ProgrammeTransferRequest r where r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "status",
+                List.of("r.status"),
+                "requestedAt",
+                List.of("r.requestedAt"),
+                "studentNumber",
+                List.of("r.student.studentNumber"),
+                "programme",
+                List.of(
+                    "r.targetProgrammeCode",
+                    "r.targetProgrammeName",
+                    "r.sourceEnrolment.programmeCode"),
+                "reason",
+                List.of("r.reason")),
+            "r.requestedAt desc",
+            params,
+            RegisterQuery.page(page, size))
+        .map(this::summary);
   }
 
   @Transactional
@@ -312,13 +320,4 @@ public class ProgrammeTransferService {
       String reason) {}
 
   public record Decision(boolean approve, String reason, Map<String, Object> evidence) {}
-
-  public record EligibleEnrolment(
-      UUID studentId,
-      String studentNumber,
-      UUID programmeEnrolmentId,
-      UUID programmeId,
-      UUID programmeVersionId,
-      String programmeCode,
-      String programmeName) {}
 }

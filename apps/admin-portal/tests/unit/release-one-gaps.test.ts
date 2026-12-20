@@ -1,3 +1,4 @@
+import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 
 import {
@@ -186,10 +187,15 @@ describe("Release 1 Core and Admissions operator usability", () => {
     requirementSet.criteriaSourceId = sourceCriteria.id;
     const request = vi.fn(async (path: string) => {
       if (failLoad) throw new Error("detail unavailable");
-      if (path === "/api/admissions/application-types") {
-        return [{ id: "type-1", code: "UNDERGRAD", name: "Undergraduate", active: true }];
+      if (path.startsWith("/api/admissions/lookups/applicationTypes?")) {
+        return {
+          items: [{ id: "type-1", code: "UNDERGRAD", name: "Undergraduate", active: true }],
+        };
       }
-      if (path === "/api/admissions/requirement-sets") return [requirementSet, sourceCriteria];
+      if (path.startsWith("/api/admissions/registers/requirementSets?"))
+        return { items: [requirementSet, sourceCriteria].filter((row) => path.includes(row.id)) };
+      if (path.startsWith("/api/admissions/registers/subjects?"))
+        return { items: [{ id: "subject-1", code: "MATH", name: "Mathematics", active: true }] };
       if (path === "/api/admissions/qualification-reference-data/manage") {
         return {
           oLevelSubjects: [],
@@ -1039,8 +1045,10 @@ describe("Release 1 Core and Admissions operator usability", () => {
     const request = vi.fn(async (path: string, options?: { method?: string }) => {
       if (failRequirementLoad && options?.method !== "POST")
         throw new Error("catalogue unavailable");
-      if (path === "/api/admissions/application-types") {
-        return [{ id: "type-1", code: "UNDERGRAD", name: "Undergraduate", active: true }];
+      if (path.startsWith("/api/admissions/lookups/applicationTypes?")) {
+        return {
+          items: [{ id: "type-1", code: "UNDERGRAD", name: "Undergraduate", active: true }],
+        };
       }
       if (path === "/api/admissions/qualification-reference-data/manage") {
         return {
@@ -1086,8 +1094,11 @@ describe("Release 1 Core and Admissions operator usability", () => {
         if (failRequirementApproval) throw new Error("approval unavailable");
         return requirementSet;
       }
-      if (path === "/api/admissions/requirement-sets")
-        return [requirementSet, approvedRequirementSet, retiredRequirementSet];
+      if (path.startsWith("/api/admissions/registers/requirementSets?"))
+        return {
+          items: [requirementSet, approvedRequirementSet, retiredRequirementSet],
+          totalElements: 3,
+        };
       return undefined;
     });
     const ensureOverview = vi.fn(async () => undefined);
@@ -1265,7 +1276,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
     await nextTick();
     expect(wrapper.text()).toContain("HCS-AUG-2026.1");
 
-    expect(ensureOverview).toHaveBeenCalledOnce();
+    expect(ensureOverview).toHaveBeenCalledTimes(2);
     expect(request).toHaveBeenCalledWith(
       "/api/admissions/requirement-sets",
       expect.objectContaining({
@@ -1295,13 +1306,10 @@ describe("Release 1 Core and Admissions operator usability", () => {
     );
     viewModel.requirementForm.allIntakes = false;
 
-    expect(viewModel.subjectItems("O_LEVEL")).toEqual([
-      { label: "ENG · English Language", value: "subject-olevel-active" },
-    ]);
-    expect(viewModel.subjectItems("A_LEVEL")).toEqual([
-      { label: "MATH · Mathematics", value: "subject-1" },
-    ]);
-
+    expect(request).not.toHaveBeenCalledWith("/api/admissions/qualification-reference-data/manage");
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("/api/admissions/registers/requirementSets?page=0&size=25"),
+    );
     viewModel.startCreation();
     viewModel.addSubjectRequirement();
     viewModel.requirementForm.subjectRequirements[0]!.level = "O_LEVEL";
@@ -1605,10 +1613,12 @@ describe("Release 1 Finance application-fee usability", () => {
     };
     const academicFee = { ...applicationFee, id: "academic-fee-1", feeContext: "ACADEMIC" };
     const request = vi.fn(async (path: string) => {
-      if (path === "/api/finance/fee-catalogues") return { catalogues: [] };
-      if (path === "/api/finance/fee-structures")
-        return { structures: [applicationFee, academicFee] };
-      if (path === "/api/finance/student-discounts") return { discounts: [] };
+      if (path.startsWith("/api/finance/registers/"))
+        return financeRegisterPage(path, {
+          ...{ catalogues: [] },
+          ...{ structures: [applicationFee, academicFee] },
+          ...{ discounts: [] },
+        });
       if (path === "/api/admissions/applications/applicant-categories")
         return [{ code: "LOCAL", label: "Local applicant" }];
       return undefined;
@@ -1624,17 +1634,15 @@ describe("Release 1 Finance application-fee usability", () => {
     await flushPromises();
     const viewModel = wrapper.vm as unknown as {
       activeRegisterTab: string;
-      applicationFeeStructures: Array<{ id: string }>;
+      applications: { items: Array<{ id: string }> };
       structureDrawerContext: string;
       structureDrawerOpen: boolean;
       openStructureDrawer: (context: string) => void;
     };
 
     expect(viewModel.activeRegisterTab).toBe("application-fees");
-    expect(viewModel.applicationFeeStructures.map((item) => item.id)).toEqual([
-      "application-fee-1",
-    ]);
-    viewModel.openStructureDrawer("APPLICATION");
+    expect(viewModel.applications.items.map((item) => item.id)).toEqual(["application-fee-1"]);
+    await viewModel.openStructureDrawer("APPLICATION");
     expect(viewModel.structureDrawerContext).toBe("APPLICATION");
     expect(viewModel.structureDrawerOpen).toBe(true);
   });
@@ -1801,114 +1809,114 @@ describe("Release 1 Finance application-fee usability", () => {
       applicantCategoryCode: null,
     };
     const request = vi.fn(async (path: string) => {
-      if (path === "/api/finance/fee-catalogues")
-        return {
-          catalogues: [
-            {
-              id: "catalogue-1",
-              code: "APPLICATION-FEE",
-              name: "Application fee",
-              chargeType: "APPLICATION",
-              receivableAccountCode: "AR-APPLICATION",
-              revenueAccountCode: "REV-APPLICATION-FEES",
-              baseCurrencyCode: "USD",
-              status: "ACTIVE",
-              preparedByUserId: "user-1",
-              version: 1,
-              rules: [
-                {
-                  id: "price-1",
-                  ruleVersion: 1,
-                  transactionCurrencyCode: "USD",
-                  transactionAmount: 25,
-                  baseCurrencyCode: "USD",
-                  baseAmount: 25,
-                  ratingStatus: "RATED",
-                  effectiveFrom: "2026-08-01T00:00:00Z",
-                  status: "DRAFT",
-                  preparedByUserId: "user-1",
-                  version: 0,
-                  scopes: [],
-                },
-                {
-                  id: "price-2",
-                  ruleVersion: 2,
-                  transactionCurrencyCode: "ZWG",
-                  transactionAmount: 1000,
-                  baseCurrencyCode: "USD",
-                  baseAmount: null,
-                  ratingStatus: "UNRATED",
-                  effectiveFrom: "2026-08-01T00:00:00Z",
-                  status: "PENDING_RATE",
-                  preparedByUserId: "user-1",
-                  version: 0,
-                  scopes: [],
-                },
-              ],
-            },
-            {
-              id: "catalogue-2",
-              code: "TUITION",
-              name: "Tuition",
-              chargeType: "PROGRAMME",
-              receivableAccountCode: "AR-STUDENT",
-              revenueAccountCode: "REV-TUITION",
-              baseCurrencyCode: "USD",
-              status: "DRAFT",
-              preparedByUserId: "user-1",
-              version: 0,
-              rules: [],
-            },
-          ],
-        };
-      if (path === "/api/finance/fee-structures")
-        return { structures: [activeFee, draftFee, retiredFee, studentFee] };
-      if (path === "/api/finance/student-discounts")
-        return {
-          discounts: [
-            {
-              id: "discount-1",
-              code: "GLOBAL",
-              name: "Global",
-              scopeType: "INSTITUTION",
-              academicUnitDepth: 0,
-              programmeLevelId: "level-1",
-              programmeLevelCode: "UG",
-              programmeLevelName: "Undergraduate",
-              programmeStudyLevel: "1.1",
-              targetType: "ALL_FEES",
-              discountPercentage: 10,
-              authorityReference: "Minute 1",
-              effectiveFrom: "2026-08-01T00:00:00Z",
-              status: "ACTIVE",
-              preparedByUserId: "user-1",
-              version: 1,
-            },
-            {
-              id: "discount-2",
-              code: "PROGRAMME",
-              name: "Programme",
-              scopeType: "PROGRAMME",
-              academicUnitDepth: 2,
-              programmeId: "programme-1",
-              programmeCode: "BACC",
-              programmeName: "Accountancy",
-              programmeLevelId: "level-1",
-              programmeLevelCode: "UG",
-              programmeLevelName: "Undergraduate",
-              programmeStudyLevel: "3.1",
-              targetType: "FEE_LINE",
-              feeCode: "TUITION",
-              feeName: "Tuition",
-              discountPercentage: 15,
-              authorityReference: "Minute 2",
-              effectiveFrom: "2026-08-01T00:00:00Z",
-              status: "DRAFT",
-              preparedByUserId: "user-1",
-              version: 0,
-            },
-          ],
-        };
+      if (path.startsWith("/api/finance/registers/"))
+        return financeRegisterPage(path, {
+          ...{
+            catalogues: [
+              {
+                id: "catalogue-1",
+                code: "APPLICATION-FEE",
+                name: "Application fee",
+                chargeType: "APPLICATION",
+                receivableAccountCode: "AR-APPLICATION",
+                revenueAccountCode: "REV-APPLICATION-FEES",
+                baseCurrencyCode: "USD",
+                status: "ACTIVE",
+                preparedByUserId: "user-1",
+                version: 1,
+                rules: [
+                  {
+                    id: "price-1",
+                    ruleVersion: 1,
+                    transactionCurrencyCode: "USD",
+                    transactionAmount: 25,
+                    baseCurrencyCode: "USD",
+                    baseAmount: 25,
+                    ratingStatus: "RATED",
+                    effectiveFrom: "2026-08-01T00:00:00Z",
+                    status: "DRAFT",
+                    preparedByUserId: "user-1",
+                    version: 0,
+                    scopes: [],
+                  },
+                  {
+                    id: "price-2",
+                    ruleVersion: 2,
+                    transactionCurrencyCode: "ZWG",
+                    transactionAmount: 1000,
+                    baseCurrencyCode: "USD",
+                    baseAmount: null,
+                    ratingStatus: "UNRATED",
+                    effectiveFrom: "2026-08-01T00:00:00Z",
+                    status: "PENDING_RATE",
+                    preparedByUserId: "user-1",
+                    version: 0,
+                    scopes: [],
+                  },
+                ],
+              },
+              {
+                id: "catalogue-2",
+                code: "TUITION",
+                name: "Tuition",
+                chargeType: "PROGRAMME",
+                receivableAccountCode: "AR-STUDENT",
+                revenueAccountCode: "REV-TUITION",
+                baseCurrencyCode: "USD",
+                status: "DRAFT",
+                preparedByUserId: "user-1",
+                version: 0,
+                rules: [],
+              },
+            ],
+          },
+          ...{ structures: [activeFee, draftFee, retiredFee, studentFee] },
+          ...{
+            discounts: [
+              {
+                id: "discount-1",
+                code: "GLOBAL",
+                name: "Global",
+                scopeType: "INSTITUTION",
+                academicUnitDepth: 0,
+                programmeLevelId: "level-1",
+                programmeLevelCode: "UG",
+                programmeLevelName: "Undergraduate",
+                programmeStudyLevel: "1.1",
+                targetType: "ALL_FEES",
+                discountPercentage: 10,
+                authorityReference: "Minute 1",
+                effectiveFrom: "2026-08-01T00:00:00Z",
+                status: "ACTIVE",
+                preparedByUserId: "user-1",
+                version: 1,
+              },
+              {
+                id: "discount-2",
+                code: "PROGRAMME",
+                name: "Programme",
+                scopeType: "PROGRAMME",
+                academicUnitDepth: 2,
+                programmeId: "programme-1",
+                programmeCode: "BACC",
+                programmeName: "Accountancy",
+                programmeLevelId: "level-1",
+                programmeLevelCode: "UG",
+                programmeLevelName: "Undergraduate",
+                programmeStudyLevel: "3.1",
+                targetType: "FEE_LINE",
+                feeCode: "TUITION",
+                feeName: "Tuition",
+                discountPercentage: 15,
+                authorityReference: "Minute 2",
+                effectiveFrom: "2026-08-01T00:00:00Z",
+                status: "DRAFT",
+                preparedByUserId: "user-1",
+                version: 0,
+              },
+            ],
+          },
+        });
       if (path === "/api/admissions/applications/applicant-categories")
         return [{ code: "LOCAL", label: "Local applicant" }];
       return undefined;
@@ -1961,7 +1969,7 @@ describe("Release 1 Finance application-fee usability", () => {
     expect(viewModel.applicationFeeCategory(retiredFee)).toBe("Unknown");
     expect(viewModel.applicationFeeReady(activeFee)).toBe(true);
     expect(viewModel.applicationFeeReady(draftFee)).toBe(false);
-    expect(viewModel.applicationFeeReady({ ...activeFee, lines: draftFee.lines })).toBe(false);
+    expect(viewModel.applicationFeeReady({ ...activeFee, unrated: true })).toBe(false);
     viewModel.toggleStructureDetails("student-fee", true);
     expect(viewModel.structureDetailsOpen("student-fee")).toBe(true);
     viewModel.toggleStructureDetails("student-fee", false);

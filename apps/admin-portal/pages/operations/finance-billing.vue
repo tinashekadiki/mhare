@@ -1,26 +1,29 @@
 <script setup lang="ts">
+import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
+import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
+import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import Swal from "sweetalert2";
 import type {
   FinanceBillingEventSummary,
   FinanceBillingPolicySummary,
   FinanceBillingRegister,
-  FinanceFeeCatalogueRegister,
 } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
-const register = ref<FinanceBillingRegister>({
-  billingPolicies: [],
-  billingEvents: [],
-  invoices: [],
-});
-const catalogues = ref<FinanceFeeCatalogueRegister>({ catalogues: [] });
+const events = useFinanceRegister<FinanceBillingEventSummary>("billingEvents", "billing-events");
+const policies = useFinanceRegister<FinanceBillingPolicySummary>(
+  "billingPolicies",
+  "billing-policies",
+);
+const invoices = useFinanceRegister<FinanceBillingRegister["invoices"][number]>("invoices");
 const loading = ref(false);
 const operatingId = ref<string | null>(null);
 const activeDataset = ref("events");
-const selectedEventIds = ref<string[]>([]);
+const selectedEvents = ref<FinanceBillingEventSummary[]>([]);
+const selectedEventIds = computed(() => selectedEvents.value.map((event) => event.id));
 const policyModalOpen = ref(false);
 const invoiceModalOpen = ref(false);
 const policyForm = reactive({
@@ -36,18 +39,12 @@ const policyForm = reactive({
 });
 const invoiceForm = reactive({ invoiceDate: today(), dueDate: today(30), postingReason: "" });
 const counts = computed(() => ({
-  pending: register.value.billingEvents.filter((item) => item.status === "PENDING_APPROVAL").length,
-  approved: register.value.billingEvents.filter((item) => item.status === "APPROVED").length,
-  invoiced: register.value.billingEvents.filter((item) => item.status === "INVOICED").length,
-  invoices: register.value.invoices.length,
-  activePolicies: register.value.billingPolicies.filter((item) => item.status === "ACTIVE").length,
+  pending: events.counts.pending ?? 0,
+  approved: events.counts.approved ?? 0,
+  invoiced: events.counts.invoiced ?? 0,
+  invoices: invoices.total,
+  activePolicies: policies.counts.active ?? 0,
 }));
-const approvedEvents = computed(() =>
-  register.value.billingEvents.filter((item) => item.status === "APPROVED"),
-);
-const selectedEvents = computed(() =>
-  approvedEvents.value.filter((item) => selectedEventIds.value.includes(item.id)),
-);
 const selectionCompatible = computed(
   () =>
     !selectedEvents.value.length ||
@@ -60,11 +57,7 @@ const selectionCompatible = computed(
 const selectedTotal = computed(() =>
   selectedEvents.value.reduce((sum, item) => sum + item.transactionAmount, 0),
 );
-const catalogueItems = computed(() =>
-  catalogues.value.catalogues
-    .filter((item) => item.status === "ACTIVE")
-    .map((item) => ({ label: `${item.code} · ${item.name}`, value: item.id })),
-);
+
 const lineBasisItems = [
   { label: "One charge per registration", value: "REGISTRATION" },
   { label: "One charge per registered Module", value: "REGISTERED_MODULE" },
@@ -78,19 +71,19 @@ const datasets = computed(() => [
     label: "Billing events",
     value: "events",
     icon: "i-lucide-receipt-text",
-    badge: register.value.billingEvents.length,
+    badge: events.total,
   },
   {
     label: "Billing policies",
     value: "policies",
     icon: "i-lucide-git-branch",
-    badge: register.value.billingPolicies.length,
+    badge: policies.total,
   },
   {
     label: "Invoices",
     value: "invoices",
     icon: "i-lucide-file-check-2",
-    badge: register.value.invoices.length,
+    badge: invoices.total,
   },
 ]);
 
@@ -98,13 +91,8 @@ onMounted(load);
 async function load() {
   loading.value = true;
   try {
-    [register.value, catalogues.value] = await Promise.all([
-      api.request<FinanceBillingRegister>("/api/finance/billing"),
-      api.request<FinanceFeeCatalogueRegister>("/api/finance/fee-catalogues"),
-    ]);
-    selectedEventIds.value = selectedEventIds.value.filter((id) =>
-      approvedEvents.value.some((item) => item.id === id),
-    );
+    await Promise.all([events.refresh(), policies.refresh(), invoices.refresh()]);
+    selectedEvents.value = [];
   } catch (error) {
     await showError("Billing workspace could not be loaded", api.errorMessage(error));
   } finally {
@@ -137,9 +125,9 @@ async function decideEvent(event: FinanceBillingEventSummary, action: "approve" 
   );
 }
 function toggleEvent(event: FinanceBillingEventSummary) {
-  selectedEventIds.value = selectedEventIds.value.includes(event.id)
-    ? selectedEventIds.value.filter((id) => id !== event.id)
-    : [...selectedEventIds.value, event.id];
+  selectedEvents.value = selectedEventIds.value.includes(event.id)
+    ? selectedEvents.value.filter((row) => row.id !== event.id)
+    : [...selectedEvents.value, event];
 }
 function openInvoice() {
   if (!selectedEvents.value.length || !selectionCompatible.value) return;
@@ -160,7 +148,7 @@ async function postInvoice() {
       },
     });
     invoiceModalOpen.value = false;
-    selectedEventIds.value = [];
+    selectedEvents.value = [];
     await load();
     toast.add({
       title: "Invoice posted",
@@ -173,12 +161,12 @@ async function postInvoice() {
     operatingId.value = null;
   }
 }
-function openPolicy() {
+async function openPolicy() {
   Object.assign(policyForm, {
     code: "",
     name: "",
     sourceEventType: "student-records.registration-confirmed.v1",
-    feeCatalogueId: catalogueItems.value[0]?.value ?? "",
+    feeCatalogueId: "",
     lineBasis: "REGISTRATION",
     quantityBasis: "FIXED",
     fixedQuantity: 1,
@@ -186,6 +174,14 @@ function openPolicy() {
     effectiveUntil: "",
   });
   policyModalOpen.value = true;
+  try {
+    const { items } = await api.request<{ items: { id: string }[] }>(
+      "/api/finance/registers/catalogues?page=0&size=1&status=ACTIVE&lookup=true",
+    );
+    if (!policyForm.feeCatalogueId) policyForm.feeCatalogueId = items[0]?.id ?? "";
+  } catch (error) {
+    await showError("Fee definitions could not be loaded", api.errorMessage(error));
+  }
 }
 async function createPolicy() {
   if (
@@ -287,12 +283,12 @@ function statusColour(status: string) {
 const { bindWorkflow } = useCompactRegisterAction();
 bindWorkflow(
   "billing-events",
-  () => register.value.billingEvents,
+  () => events.action,
   {
     approve: (record) => decideEvent(record, "approve"),
     reject: (record) => decideEvent(record, "reject"),
     "prepare-invoice": (record) => {
-      selectedEventIds.value = [record.id];
+      selectedEvents.value = [record];
       openInvoice();
     },
   },
@@ -303,7 +299,7 @@ bindWorkflow(
 );
 bindWorkflow(
   "billing-policies",
-  () => register.value.billingPolicies,
+  () => policies.action,
   {
     activate: (record) => movePolicy(record, "activate"),
     retire: (record) => movePolicy(record, "retire"),
@@ -398,7 +394,9 @@ bindWorkflow(
             description="One invoice must contain one student finance account and one transaction currency."
             class="m-4"
           /><EmharePaginatedTable
-            :data="register.billingEvents"
+            :data="events.items"
+            :total-records="events.total"
+            :load-page="events.loadPage"
             :columns="[
               { id: 'select', header: 'Select' },
               { accessorKey: 'eventNumber', header: 'Event and source' },
@@ -494,9 +492,10 @@ bindWorkflow(
               @click="openPolicy"
             />
           </div>
-          <EmharePaginatedCollection
+          <EmhareFinanceCollection
             v-slot="{ items: paginatedPolicies }"
-            :items="register.billingPolicies"
+            :register="policies"
+            :fields="['code', 'name', 'policyVersion', 'effectiveFrom', 'status']"
             ><div class="divide-y divide-muted">
               <div
                 v-for="policy in paginatedPolicies"
@@ -541,10 +540,10 @@ bindWorkflow(
                   />
                 </div>
               </div>
-              <p v-if="!register.billingPolicies.length" class="p-6 text-center text-sm text-muted">
+              <p v-if="!policies.total" class="p-6 text-center text-sm text-muted">
                 No billing policies configured.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         >
         <UCard v-if="activeDataset === 'invoices'" :ui="{ body: 'p-0' }"
@@ -552,9 +551,10 @@ bindWorkflow(
             <p class="text-xs uppercase text-primary">Posted receivables</p>
             <h2 class="mt-1 text-lg font-semibold">Invoice register</h2>
           </div>
-          <EmharePaginatedCollection
+          <EmhareFinanceCollection
             v-slot="{ items: paginatedInvoices }"
-            :items="register.invoices"
+            :register="invoices"
+            :fields="['invoiceNumber', 'studentNumber', 'dueDate', 'grossTransactionAmount']"
             ><div class="divide-y divide-muted">
               <div v-for="invoice in paginatedInvoices" :key="invoice.id" class="p-4">
                 <div class="flex items-start justify-between gap-3">
@@ -568,8 +568,8 @@ bindWorkflow(
                       {{ invoice.studentNumber }} · {{ invoice.accountNumber }}
                     </p>
                     <p class="mt-1 text-xs text-muted">
-                      {{ invoice.lines.length }} line{{ invoice.lines.length === 1 ? "" : "s" }} ·
-                      due {{ date(invoice.dueDate) }}
+                      {{ invoice.lineCount }} line{{ invoice.lineCount === 1 ? "" : "s" }} · due
+                      {{ date(invoice.dueDate) }}
                     </p>
                   </div>
                   <div class="text-right">
@@ -580,10 +580,10 @@ bindWorkflow(
                   </div>
                 </div>
               </div>
-              <p v-if="!register.invoices.length" class="p-6 text-center text-sm text-muted">
+              <p v-if="!invoices.total" class="p-6 text-center text-sm text-muted">
                 No posted invoices.
               </p>
-            </div></EmharePaginatedCollection
+            </div></EmhareFinanceCollection
           ></UCard
         >
       </div></template
@@ -610,12 +610,13 @@ bindWorkflow(
         <UFormField label="Source event type" required
           ><UInput v-model="policyForm.sourceEventType" class="w-full" /></UFormField
         ><UFormField label="Fee definition" required
-          ><USelectMenu
+          ><EmhareFinanceSelect
             role="combobox"
             value-key="value"
             aria-label="Fee definition"
             v-model="policyForm.feeCatalogueId"
-            :items="catalogueItems"
+            resource="catalogues"
+            :params="{ status: 'ACTIVE' }"
             class="w-full"
         /></UFormField>
         <div class="grid gap-4 sm:grid-cols-3">

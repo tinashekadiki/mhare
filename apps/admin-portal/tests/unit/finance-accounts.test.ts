@@ -44,7 +44,7 @@ async function render() {
         ],
         totalElements: 130,
       };
-    if (path.endsWith("/statement")) return { account, lines: [] };
+    if (path.includes("/statement")) return { account, lines: [], totalElements: 0 };
     throw new Error(path);
   });
   const wrapper = mount(FinanceAccounts, {
@@ -126,3 +126,18 @@ it.each([true, false])(
     wrapper.unmount();
   },
 );
+
+it("requests the selected statement page with server filtering and sorting", async () => {
+  const { wrapper, request } = await render();
+  await wrapper.get("tbody button").trigger("click");
+  await flushPromises();
+  await (wrapper.vm as any).statementPage(1, 25, {
+    "filter.reference": "CR",
+    sort: "reference",
+    direction: "desc",
+  });
+  expect(request).toHaveBeenCalledWith(
+    base +
+      "accounts/account/statement?filter.reference=CR&sort=reference&direction=desc&page=1&size=25",
+  );
+});

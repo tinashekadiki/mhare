@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import zw.ac.uz.emhare.common.security.permission.PermissionCoverageInspector;
 import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 import zw.ac.uz.emhare.finance.catalogue.api.controller.FinanceFeeStructureController;
+import zw.ac.uz.emhare.finance.catalogue.api.controller.FinanceFeeStructureRegisterController;
 
 /**
  * ADR-0023: every Finance endpoint declares its own assignable permission, and fee-structure
@@ -26,9 +27,12 @@ class FinanceFeeStructureAccessRulesTest {
 
   @Test
   void viewingCreatingAndActivatingFeeStructuresAreSeparatePermissions() {
-    assertThat(permission("register")).isEqualTo("FINANCE_FEE_STRUCTURE_READ");
-    assertThat(permission("create")).isEqualTo("FINANCE_FEE_STRUCTURE_CREATE");
-    assertThat(permission("move")).isEqualTo("FINANCE_FEE_STRUCTURE_APPROVE");
+    assertThat(permission(FinanceFeeStructureRegisterController.class, "page"))
+        .isEqualTo("FINANCE_FEE_STRUCTURE_READ");
+    assertThat(permission(FinanceFeeStructureController.class, "create"))
+        .isEqualTo("FINANCE_FEE_STRUCTURE_CREATE");
+    assertThat(permission(FinanceFeeStructureController.class, "move"))
+        .isEqualTo("FINANCE_FEE_STRUCTURE_APPROVE");
   }
 
   @Test
@@ -36,9 +40,9 @@ class FinanceFeeStructureAccessRulesTest {
     assertThat(FinanceFeeStructureController.class.getAnnotation(PreAuthorize.class)).isNull();
   }
 
-  private static String permission(String methodName) {
+  private static String permission(Class<?> controller, String methodName) {
     Method method =
-        Arrays.stream(FinanceFeeStructureController.class.getDeclaredMethods())
+        Arrays.stream(controller.getDeclaredMethods())
             .filter(candidate -> candidate.getName().equals(methodName))
             .findFirst()
             .orElseThrow();

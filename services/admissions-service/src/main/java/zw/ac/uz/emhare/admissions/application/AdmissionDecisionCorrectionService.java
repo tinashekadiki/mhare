@@ -38,6 +38,7 @@ public class AdmissionDecisionCorrectionService {
   private final ApplicationEvaluationRepository evaluations;
   private final ApplicantApplicationWorkspaceService workspace;
   private final AdmissionsIntegrationOutboxService events;
+  private final AdmissionCorrectionRegister register;
   private final Clock clock;
 
   public AdmissionDecisionCorrectionService(
@@ -52,7 +53,9 @@ public class AdmissionDecisionCorrectionService {
       ApplicationEvaluationRepository evaluations,
       ApplicantApplicationWorkspaceService workspace,
       AdmissionsIntegrationOutboxService events,
-      Clock clock) {
+      Clock clock,
+      AdmissionCorrectionRegister register) {
+    this.register = register;
     this.applications = applications;
     this.corrections = corrections;
     this.offers = offers;
@@ -67,14 +70,27 @@ public class AdmissionDecisionCorrectionService {
     this.clock = clock;
   }
 
-  public List<View> list(UUID caseId, CoreCurrentUserProfile staff) {
+  public record History(List<View> items, long totalElements, View pending) {}
+
+  public History list(
+      UUID caseId,
+      CoreCurrentUserProfile staff,
+      int page,
+      int size,
+      Map<String, String> parameters) {
     if (!staff.hasCapability("ADMISSIONS_DECISION_CORRECTION_REQUEST")
         && !staff.hasCapability("ADMISSIONS_DECISION_CORRECTION_APPROVE"))
       throw new AccessDeniedException("Correction access is required.");
     scopedCase(caseId, staff);
-    return corrections.findByApplicationIdOrderByRequestedAtDesc(caseId).stream()
-        .map(this::view)
-        .toList();
+    var result = register.history(caseId, page, size, parameters);
+    var pending =
+        corrections
+            .findFirstByApplicationIdAndStateInOrderByRequestedAtDesc(
+                caseId, List.of("PENDING", "AWAITING_REGISTRY", "AWAITING_FINANCE"))
+            .map(this::view)
+            .orElse(null);
+    return new History(
+        result.stream().map(this::view).toList(), result.getTotalElements(), pending);
   }
 
   public View request(UUID caseId, UUID requestId, String evidence, CoreCurrentUserProfile staff) {

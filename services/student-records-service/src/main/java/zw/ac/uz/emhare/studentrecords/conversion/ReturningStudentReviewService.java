@@ -5,6 +5,8 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.messaging.AcceptedOfferReadyForConversionEvent;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.persistence.RegisterReader;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.*;
 import zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence.*;
 
@@ -25,12 +27,15 @@ public class ReturningStudentReviewService {
   private final StudentProfileRepository students;
   private final StudentConversionService conversions;
   private final Clock clock;
+  private final RegisterReader reader;
 
   public ReturningStudentReviewService(
       ReturningStudentReviewRepository reviews,
       StudentProfileRepository students,
       StudentConversionService conversions,
-      Clock clock) {
+      Clock clock,
+      RegisterReader reader) {
+    this.reader = reader;
     this.reviews = reviews;
     this.students = students;
     this.conversions = conversions;
@@ -48,8 +53,28 @@ public class ReturningStudentReviewService {
   }
 
   @Transactional(readOnly = true)
-  public List<View> pending() {
-    return reviews.findAllByVerifiedAtIsNullOrderByCreatedAtAsc().stream().map(this::view).toList();
+  public record ReviewPage(List<View> items, long totalElements) {}
+
+  public ReviewPage pending(int page, int size, Map<String, String> params) {
+    var rows =
+        reader.read(
+            ReturningStudentReview.class,
+            "from ReturningStudentReview r where r.verifiedAt is null and r.deletedAt is null",
+            Map.of(),
+            Map.of(
+                "applicationNumber", List.of(field("applicationNumber")),
+                "applicantName",
+                    List.of("concat(" + field("firstName") + ",' '," + field("lastName") + ")"),
+                "programmeName", List.of(field("programmeName")),
+                "declaredStudentNumber", List.of(field("previousRegistrationNumber"))),
+            "r.createdAt",
+            params,
+            RegisterQuery.page(page, size));
+    return new ReviewPage(rows.map(this::view).getContent(), rows.getTotalElements());
+  }
+
+  private static String field(String key) {
+    return "function(jsonb_extract_path_text as String,r.acceptedOffer,'" + key + "')";
   }
 
   @Transactional
@@ -82,7 +107,8 @@ public class ReturningStudentReviewService {
                         "Historical student number not found. The offer remains pending."));
     if (!profile.getUserId().equals(row.event().applicantUserId()))
       throw new IllegalStateException(
-          "The historical identity and the applicant account differ. Resolve the identity before linking.");
+          "The historical identity and the applicant account differ. Resolve the identity before"
+              + " linking.");
     row.resolve(number, evidence.strip(), actor, clock.instant());
     reviews.saveAndFlush(row);
     conversions.startForVerifiedStudent(row.event(), profile);

@@ -52,6 +52,7 @@ class ReturningStudentConversionPostgresqlTest {
 
   @Autowired ReturningStudentReviewService review;
   @Autowired StudentConversionService conversions;
+  @Autowired StudentSelfServiceService selfService;
   @Autowired zw.ac.uz.emhare.studentrecords.lifecycle.StudentLifecycleService lifecycle;
   @Autowired JdbcTemplate database;
   @Autowired zw.ac.uz.emhare.studentrecords.registration.StudentOperationsRegister operations;
@@ -95,6 +96,35 @@ class ReturningStudentConversionPostgresqlTest {
     assertThat(controller.overview(null).confirmedModules()).isZero();
     assertThat(controller.overview(UUID.randomUUID()).months()).isEmpty();
     assertThat(operations.registrations(null, "ALL", 0, 25, Map.of()).totalElements()).isZero();
+    var own =
+        operations.myRegistrations(
+            UUID.randomUUID(),
+            0,
+            25,
+            Map.of("sort", "totalCredits", "search", "2026", "includeContext", "true"));
+    assertThat(own.totalElements()).isZero();
+    assertThat(own.context().confirmedCredits()).isZero();
+    assertThat(own.context().periods()).isEmpty();
+    assertThat(own.context().latestConfirmed()).isNull();
+    assertThat(operations.myRegistrations(UUID.randomUUID(), 1, 10, Map.of()).context()).isNull();
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> operations.myRegistrations(null, 0, 25, Map.of()));
+  }
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.registration.amendment.RegistrationAmendmentService amendments;
+
+  @Autowired zw.ac.uz.emhare.studentrecords.transfer.ProgrammeTransferService transfers;
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationReportingService exports;
+
+  @Test
+  void filtersRequestQueuesUsingTheSameSearchAndSortContract() {
+    var query = Map.of("sort", "status", "search", "unmatched");
+    assertThat(amendments.list(0, 25, query)).isEmpty();
+    assertThat(transfers.list(0, 25, query)).isEmpty();
+    assertThat(exports.requests(0, 25, query)).isEmpty();
   }
 
   @Autowired RegistrationWindowAdministrationService windows;
@@ -200,6 +230,24 @@ class ReturningStudentConversionPostgresqlTest {
             () ->
                 controller.studentEnrolments(
                     "", Collections.nCopies(101, first.id()), false, 0, 25));
+    var workspace = selfService.workspaceForUser(user);
+    assertThat(workspace.programmeEnrolmentCount()).isOne();
+    var enrolment = workspace.defaultProgrammeEnrolment();
+    assertThat(
+            selfService
+                .enrolments(
+                    user,
+                    true,
+                    Map.of("search", enrolment.programmeCode(), "ids", enrolment.id().toString()))
+                .items())
+        .containsExactly(enrolment);
+    assertThat(selfService.enrolments(user, false, Map.of("page", "1", "size", "1")).items())
+        .isEmpty();
+    assertThat(
+            selfService.enrolments(user, true, Map.of("ids", UUID.randomUUID().toString())).items())
+        .isEmpty();
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> selfService.enrolments(user, true, Map.of("ids", "id,".repeat(101))));
     var lookup = controller.studentEnrolments(first.studentNumber(), null, true, 0, 25);
     assertThat(lookup.totalElements()).isOne();
     assertThat(lookup.items().getFirst().getId()).isEqualTo(first.id());
@@ -221,7 +269,11 @@ class ReturningStudentConversionPostgresqlTest {
     review.receive(next);
     assertThat(reports.governsApplication(next.applicationId())).isTrue();
     assertThat(reports.governsApplication(UUID.randomUUID())).isFalse();
-    var request = review.pending().getFirst();
+    var request =
+        review
+            .pending(0, 25, Map.of("sort", "applicantName", "search", first.studentNumber()))
+            .items()
+            .getFirst();
     assertThatThrownBy(
             () ->
                 review.verify(
@@ -308,7 +360,7 @@ class ReturningStudentConversionPostgresqlTest {
     assertThat(second.studentId()).isEqualTo(first.studentId());
     assertThat(second.studentNumber()).isEqualTo(first.studentNumber());
     assertThat(second.programmeEnrolmentId()).isNotEqualTo(first.programmeEnrolmentId());
-    assertThat(review.pending()).isEmpty();
+    assertThat(review.pending(0, 25, Map.of()).items()).isEmpty();
     assertThat(reports.findOutcomes())
         .filteredOn(row -> next.offerId().equals(row.sourceOfferId()))
         .singleElement()

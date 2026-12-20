@@ -81,6 +81,9 @@ const workspace = {
   photoDocumentId: "photo-document-1",
   version: 3,
   programmeEnrolments: [enrolment],
+  programmeEnrolmentCount: 1,
+  activeProgrammeEnrolmentCount: 1,
+  defaultProgrammeEnrolment: enrolment,
 };
 
 const draftRegistration = {
@@ -250,7 +253,8 @@ describe("student workspace at /student", () => {
         };
       }
       if (url === "/api/student-records/identity-cards/mine") return [];
-      if (url.startsWith("/api/documents/uploads?ownerType=STUDENT")) return [];
+      if (url.startsWith("/api/documents/uploads?ownerType=STUDENT"))
+        return { items: [], totalElements: 0 };
       if (url === "/api/student-records/me/photo" && options?.method === "PUT") {
         return { ...workspace, photoDocumentId: "verified-photo-1", version: 4 };
       }
@@ -260,7 +264,13 @@ describe("student workspace at /student", () => {
       if (url === "/api/student-records/registrations/mine" && options?.method === "POST") {
         return draftRegistration;
       }
-      if (url === "/api/student-records/registrations/mine") return [draftRegistration];
+      if (url.startsWith("/api/student-records/registrations/mine?"))
+        return {
+          items: [draftRegistration],
+          totalElements: 1,
+          counts: { DRAFT: 1 },
+          context: { periods: [], latestConfirmed: null, confirmedCredits: 0 },
+        };
       if (/^\/api\/academic\/(registers|lookups)\//.test(url)) return lookupPage(url, overview);
       if (url.startsWith("/api/academic/registration-catalogue")) return catalogue;
       if (url.startsWith("/api/student-records/registrations/mine/access"))
@@ -284,6 +294,42 @@ describe("student workspace at /student", () => {
     });
   });
 
+  it("keeps registration totals and periods outside the initial register page", async () => {
+    const wrapper = await mountWorkspace();
+    const page = wrapper.vm as unknown as Record<string, any>;
+    const previous = {
+      ...draftRegistration,
+      id: "previous",
+      programmeEnrolmentId: "previous-enrolment",
+      academicPeriodId: "previous-period",
+      status: "CONFIRMED",
+      programmePeriodNumber: 4,
+      totalCredits: 45,
+    };
+    request.mockResolvedValueOnce({
+      items: [draftRegistration],
+      totalElements: 26,
+      counts: { CONFIRMED: 25 },
+      context: {
+        periods: [previous, draftRegistration],
+        latestConfirmed: previous,
+        confirmedCredits: 45,
+      },
+    });
+    await page.loadRegistrations();
+    expect(page.previousCount).toBe(25);
+    expect(page.totalConfirmedCredits).toBe(45);
+    expect(page.latestConfirmedRegistration.id).toBe("previous");
+    expect(page.nextProgrammePeriodNumber("previous-enrolment")).toBe(5);
+    expect(page.registrationTotal).toBe(26);
+    await page.registrationPage(1, 10, { sort: "status", direction: "desc", search: "HCS" });
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/registrations/mine?page=1&size=10&sort=status&direction=desc&search=HCS",
+    );
+    await page.replaceRegistration(previous);
+    expect(page.registrationTotal).toBe(1);
+    wrapper.unmount();
+  });
   it("requests a governed official identity card from the student workspace", async () => {
     const wrapper = await mountWorkspace();
     const page = wrapper.vm as unknown as Record<string, any>;
@@ -306,8 +352,13 @@ describe("student workspace at /student", () => {
     async (status) => {
       const originalRequest = request.getMockImplementation()!;
       request.mockImplementation(async (url: string, options?: { method?: string }) => {
-        if (url === "/api/student-records/registrations/mine" && !options?.method)
-          return [{ ...draftRegistration, status }];
+        if (url.startsWith("/api/student-records/registrations/mine?") && !options?.method)
+          return {
+            items: [{ ...draftRegistration, status }],
+            totalElements: 1,
+            counts: { [status]: 1 },
+            context: { periods: [], latestConfirmed: null, confirmedCredits: 0 },
+          };
         return originalRequest(url, options);
       });
       const wrapper = await mountWorkspace();
@@ -346,15 +397,48 @@ describe("student workspace at /student", () => {
     wrapper.unmount();
   });
 
+  it("reloads the first page and totals when adding a 26th registration", async () => {
+    const wrapper = await mountWorkspace();
+    const page = wrapper.vm as unknown as Record<string, any>;
+    page.openRegistrationDrawer();
+    await page.loadRegistrationCatalogue();
+    page.registrations = Array.from({ length: 25 }, (_, index) => ({
+      ...draftRegistration,
+      id: "row-" + index,
+    }));
+    request.mockClear();
+    await page.createRegistration();
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/registrations/mine?page=0&size=25&includeContext=true",
+    );
+    expect(page.registrations).toHaveLength(1);
+    wrapper.unmount();
+  });
+  it("switches to an active enrolment outside the current history page", async () => {
+    const wrapper = await mountWorkspace();
+    const page = wrapper.vm as unknown as Record<string, any>;
+    request.mockResolvedValueOnce({ items: [], totalElements: 50 });
+    await page.enrolmentPage(2, 25, { search: "HCS", sort: "programmeName" });
+    expect(request).toHaveBeenCalledWith(
+      "/api/student-records/me/registers/programmeEnrolments?page=2&size=25&search=HCS&sort=programmeName",
+    );
+    page.registrationForm.selectedElectiveCurriculumModuleIds = ["previous"];
+    await page.selectEnrolment({ ...enrolment, id: "other", programmeId: "other-programme" });
+    expect(page.selectedEnrolment.id).toBe("other");
+    expect(page.registrationForm.selectedElectiveCurriculumModuleIds).toEqual([]);
+    await page.selectEnrolment(undefined);
+    expect(page.selectedEnrolment).toBeNull();
+    wrapper.unmount();
+  });
   it("loads the owned record and completes registration preparation and submission", async () => {
     const wrapper = await mountWorkspace();
     const page = wrapper.vm as unknown as Record<string, any>;
     expect(syncCoreUser).toHaveBeenCalled();
     expect(page.workspace.studentNumber).toBe("R123456A");
-    expect(page.activeEnrolments).toHaveLength(1);
+    expect(page.activeEnrolmentCount).toBe(1);
     expect(page.openAcademicPeriods).toHaveLength(2);
     expect(page.availableAcademicPeriods).toHaveLength(2);
-    expect(page.programmeEnrolmentItems[0].label).toContain("HCS");
+    expect(page.enrolmentLabel(enrolment)).toContain("HCS");
 
     page.openRegistrationDrawer();
     expect(page.registrationDrawerOpen).toBe(true);
@@ -690,7 +774,13 @@ describe("student workspace at /student", () => {
     expect(page.formatDate(null)).toBe("Not captured");
     expect(page.formatDate("2026-08-01")).toContain("2026");
 
-    page.workspace = { ...workspace, programmeEnrolments: [] };
+    page.workspace = {
+      ...workspace,
+      programmeEnrolments: [],
+      programmeEnrolmentCount: 0,
+      activeProgrammeEnrolmentCount: 0,
+      defaultProgrammeEnrolment: null,
+    };
     page.academicOverview = { ...overview, academicPeriods: [] };
     expect(page.registrationStartGuidance).toHaveLength(2);
     expect(page.registrationFormGuidance.length).toBeGreaterThan(0);
@@ -738,7 +828,7 @@ describe("student workspace at /student", () => {
     page.workspace = null;
     page.academicOverview = null;
     page.registrationCatalogue = null;
-    expect(page.activeEnrolments).toEqual([]);
+    expect(page.activeEnrolmentCount).toBe(0);
     expect(page.selectedEnrolment).toBeNull();
     expect(page.selectedProgramme).toBeNull();
     expect(page.yearOfStudyOptions).toHaveLength(2);

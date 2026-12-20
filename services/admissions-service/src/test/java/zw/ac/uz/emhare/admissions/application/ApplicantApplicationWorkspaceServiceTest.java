@@ -1413,8 +1413,8 @@ class ApplicantApplicationWorkspaceServiceTest {
         new AcademicProgrammeOption(
             PROGRAMME, "BSC", "Science", "BSc", OTHER, "V1", OTHER, "Science", 6, 8, null, null,
             null, null, null, null, minimum, maximum, List.of());
-    when(programmeOptionSnapshotRepository
-            .findAllByApplicationIdAndDeletedAtIsNullOrderByProgrammeCodeAsc(APPLICATION))
+    when(programmeOptionSnapshotRepository.findAllByApplicationIdAndProgrammeIdInAndDeletedAtIsNull(
+            org.mockito.ArgumentMatchers.eq(APPLICATION), org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(List.of(new ApplicationProgrammeOptionSnapshot(application, option, json)));
   }
 

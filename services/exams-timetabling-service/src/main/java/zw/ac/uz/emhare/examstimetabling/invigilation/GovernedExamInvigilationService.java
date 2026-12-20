@@ -135,13 +135,13 @@ public class GovernedExamInvigilationService {
                 session.getClosedByUserId(),session.getClosedAt(),session.getClosureReason(),session.getVersion(),
                 records.stream().map(this::attendanceRecordView).toList(),incidents);
     }
-    private AttendanceRecordSummary attendanceRecordView(ExamAttendanceRecord record) {
+    AttendanceRecordSummary attendanceRecordView(ExamAttendanceRecord record) {
         ExamStudentTimetableEntry student=record.getStudentTimetableEntry();
         return new AttendanceRecordSummary(record.getId(),student.getId(),student.getStudentId(),student.getStudentNumber(),
                 student.getSeatNumber(),record.getAttendanceStatus(),record.getRecordedByUserId(),record.getRecordedAt(),
                 record.getEvidenceNotes(),record.getVersion());
     }
-    private IncidentSummary incidentView(ExamIncidentReport incident) {
+    IncidentSummary incidentView(ExamIncidentReport incident) {
         ExamStudentTimetableEntry student=incident.getStudentTimetableEntry();
         return new IncidentSummary(incident.getId(),incident.getIncidentNumber(),student==null?null:student.getId(),
                 student==null?null:student.getStudentNumber(),incident.getIncidentType(),incident.getSeverity(),incident.getDescription(),

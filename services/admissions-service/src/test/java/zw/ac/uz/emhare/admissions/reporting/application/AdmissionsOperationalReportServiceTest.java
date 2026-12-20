@@ -56,6 +56,54 @@ class AdmissionsOperationalReportServiceTest {
         service.generate(
             AdmissionsReportCode.APPLICATION_DEMAND, AdmissionsPipelineReportQuery.empty());
 
+    var fixture =
+        new AdmissionsOperationalReport(
+            report.definition(),
+            report.generatedAt(),
+            report.metrics(),
+            List.of(
+                new AdmissionsOperationalReport.Column("programme", "Programme"),
+                new AdmissionsOperationalReport.Column("count", "Count")),
+            List.of(List.of("Law", "9"), List.of("Law", "11"), List.of("Science", "35")),
+            report.chart(),
+            report.notes());
+    var page =
+        fixture.page(
+            java.util.Map.of(
+                "size",
+                "1",
+                "page",
+                "1",
+                "filter.0",
+                "LAW",
+                "sort",
+                "1",
+                "direction",
+                "desc",
+                "search",
+                "aw"));
+    var mixed =
+        new AdmissionsOperationalReport(
+            report.definition(),
+            report.generatedAt(),
+            report.metrics(),
+            fixture.columns(),
+            List.of(
+                List.of("Law", ""), List.of("10", ""), List.of("Science", ""), List.of("2", "")),
+            report.chart(),
+            report.notes());
+    assertThat(mixed.page(java.util.Map.of("sort", "0")).rows())
+        .extracting(row -> row.getFirst())
+        .containsExactly("2", "10", "Law", "Science");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> fixture.page(java.util.Map.of("sort", "-1")));
+    assertThat(page.totalElements()).isEqualTo(2);
+    assertThat(page.rows().getFirst()).containsExactly("Law", "9");
+    assertThat(fixture.page(java.util.Map.of("page", "100")).rows()).isEmpty();
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> fixture.page(java.util.Map.of("sort", "2")));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> fixture.page(java.util.Map.of("direction", "bad")));
     assertThat(report.rows()).hasSize(1);
     assertThat(report.rows().getFirst()).containsSequence("1", "1", "2", "1", "1", "0", "1");
     assertThat(report.chart().getFirst().value()).isEqualTo(2);

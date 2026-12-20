@@ -2,7 +2,7 @@ package zw.ac.uz.emhare.studentrecords.registration.api.controller;
 
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,35 +47,48 @@ public class StudentRegistrationController {
   private static final String STUDENT = "hasAuthority('ROLE_student')";
 
   private final StudentRegistrationService registrationService;
+  private final StudentOperationsRegister register;
   private final EmhareCurrentUserResolver currentUserResolver;
   private final CoreIdentityClient coreIdentityClient;
 
   public StudentRegistrationController(
       StudentRegistrationService registrationService,
       EmhareCurrentUserResolver currentUserResolver,
-      CoreIdentityClient coreIdentityClient) {
+      CoreIdentityClient coreIdentityClient,
+      StudentOperationsRegister register) {
+    this.register = register;
     this.registrationService = registrationService;
     this.currentUserResolver = currentUserResolver;
     this.coreIdentityClient = coreIdentityClient;
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW') or hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST')")
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_AMENDMENT_REQUEST')")
   @DeclaresPermissions({
     "STUDENT_RECORDS_REGISTRATION_MANAGE",
     "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW",
     "STUDENT_RECORDS_AMENDMENT_REQUEST"
   })
   @GetMapping
-  public List<RegistrationSummary> list() {
-    return registrationService.list();
+  public StudentOperationsRegister.QueuePage<RegistrationSummary> list(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> params) {
+    return register.registrations(null, "ALL", page, size, params);
   }
 
   @PreAuthorize("hasAuthority('ROLE_student')")
   @SelfServiceEndpoint
   @GetMapping("/mine")
-  public List<RegistrationSummary> listMine(Authentication authentication) {
-    return registrationService.listForUser(studentActor(authentication));
+  public StudentOperationsRegister.OwnPage listMine(
+      Authentication authentication,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam Map<String, String> params) {
+    return register.myRegistrations(
+        registrationService.studentIdForUser(studentActor(authentication)), page, size, params);
   }
 
   @PreAuthorize("hasAuthority('ROLE_student')")
@@ -169,7 +182,8 @@ public class StudentRegistrationController {
       @Valid @RequestBody RegistrationDecision request) {
     throw new ResponseStatusException(
         HttpStatus.GONE,
-        "Separate academic approval is retired. Complete registration to validate and confirm it automatically.");
+        "Separate academic approval is retired. Complete registration to validate and confirm it"
+            + " automatically.");
   }
 
   @RequiresPermission(
@@ -187,7 +201,8 @@ public class StudentRegistrationController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW')")
+      "hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_MANAGE') or"
+          + " hasAuthority('PERM_STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW')")
   @DeclaresPermissions({
     "STUDENT_RECORDS_REGISTRATION_MANAGE",
     "STUDENT_RECORDS_REGISTRATION_ACADEMIC_REVIEW"

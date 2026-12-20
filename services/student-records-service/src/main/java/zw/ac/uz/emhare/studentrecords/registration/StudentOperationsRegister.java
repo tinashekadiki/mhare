@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.studentrecords.registration;
 
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +30,90 @@ public class StudentOperationsRegister {
 
   public QueuePage<RegistrationSummary> registrations(
       UUID periodId, String status, int page, int size, Map<String, String> params) {
+    return scopedRegistrations(null, periodId, status, page, size, params);
+  }
+
+  public record Period(
+      UUID programmeEnrolmentId,
+      UUID academicPeriodId,
+      int programmePeriodNumber,
+      RegistrationStatus status) {}
+
+  public record RegistrationContext(
+      BigDecimal confirmedCredits, RegistrationSummary latestConfirmed, List<Period> periods) {}
+
+  public record OwnPage(
+      List<RegistrationSummary> items,
+      long totalElements,
+      Map<String, Long> counts,
+      RegistrationContext context) {}
+
+  public OwnPage myRegistrations(UUID studentId, int page, int size, Map<String, String> params) {
+    if (studentId == null)
+      throw new IllegalArgumentException("Linked student identity is required.");
+    var result = scopedRegistrations(studentId, null, "ALL", page, size, params);
+    var context =
+        Boolean.parseBoolean(params.get("includeContext")) ? registrationContext(studentId) : null;
+    return new OwnPage(result.items(), result.totalElements(), result.counts(), context);
+  }
+
+  private RegistrationContext registrationContext(UUID studentId) {
+    BigDecimal credits =
+        manager
+            .createQuery(
+                """
+                select sum(m.creditValue) from RegistrationModule m join m.registrationSession r
+                where r.student.id=:student and r.deletedAt is null and r.status=CONFIRMED
+                """,
+                BigDecimal.class)
+            .setParameter("student", studentId)
+            .getSingleResult();
+    var latest =
+        manager
+            .createQuery(
+                """
+                select r from RegistrationSession r where r.student.id=:student
+                and r.deletedAt is null and r.status=CONFIRMED order by r.initiatedAt desc,r.id
+                """,
+                RegistrationSession.class)
+            .setParameter("student", studentId)
+            .setMaxResults(1)
+            .getResultList();
+    var periods =
+        manager
+            .createQuery(
+                """
+                select e.id,r.academicPeriodId,r.programmePeriodNumber,r.status
+                from RegistrationSession r join r.programmeEnrolment e where r.student.id=:student
+                and r.deletedAt is null and r.status<>CANCELLED and e.status=ACTIVE
+                order by r.initiatedAt desc,r.id
+                """,
+                Period.class)
+            .setParameter("student", studentId)
+            .setMaxResults(100)
+            .getResultList();
+    return new RegistrationContext(
+        credits == null ? BigDecimal.ZERO : credits,
+        latest.isEmpty() ? null : summaries(latest).getFirst(),
+        periods);
+  }
+
+  private QueuePage<RegistrationSummary> scopedRegistrations(
+      UUID studentId,
+      UUID periodId,
+      String status,
+      int page,
+      int size,
+      Map<String, String> params) {
     var bounds = RegisterQuery.page(page, size);
     String scope =
         "from RegistrationSession r join r.student s join r.programmeEnrolment e where r.deletedAt"
             + " is null";
     Map<String, Object> bindings = new HashMap<>();
+    if (studentId != null) {
+      scope += " and s.id=:student";
+      bindings.put("student", studentId);
+    }
     if (periodId != null) {
       scope += " and r.academicPeriodId=:periodId";
       bindings.put("periodId", periodId);
@@ -62,14 +142,25 @@ public class StudentOperationsRegister {
                         "e.programmeCode",
                         "e.programmeName",
                         "r.statusReason"),
+                "academicPeriodName", List.of("r.academicPeriodName", "r.academicPeriodCode"),
+                "programmeCode", List.of("e.programmeCode", "e.programmeName"),
+                "programmePeriodNumber", List.of("r.programmePeriodNumber"),
+                "totalCredits",
+                    List.of(
+                        "(select sum(m.creditValue) from RegistrationModule m where"
+                            + " m.registrationSession=r)"),
                 "status", List.of("r.status"),
                 "initiatedAt", List.of("r.initiatedAt")),
             "r.initiatedAt desc",
             params,
             bounds);
+    return new QueuePage<>(summaries(result.getContent()), result.getTotalElements(), counts);
+  }
+
+  private List<RegistrationSummary> summaries(List<RegistrationSession> result) {
     Map<UUID, List<RegistrationModule>> modules = new HashMap<>();
     if (!result.isEmpty()) {
-      var ids = result.getContent().stream().map(RegistrationSession::getId).toList();
+      var ids = result.stream().map(RegistrationSession::getId).toList();
       manager
           .createQuery(
               """
@@ -85,14 +176,12 @@ public class StudentOperationsRegister {
                       .computeIfAbsent((UUID) row[0], key -> new ArrayList<>())
                       .add((RegistrationModule) row[1]));
     }
-    var items =
-        result
-            .map(
-                row ->
-                    StudentRegistrationService.summary(
-                        row, modules.getOrDefault(row.getId(), List.of())))
-            .getContent();
-    return new QueuePage<>(items, result.getTotalElements(), counts);
+    return result.stream()
+        .map(
+            row ->
+                StudentRegistrationService.summary(
+                    row, modules.getOrDefault(row.getId(), List.of())))
+        .toList();
   }
 
   public QueuePage<StudentConversionSummary> conversions(

@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { campusFixtures } from "../../../../tests/unit/support/campus-register";
 import "../../../../tests/unit/support/academic-lookup";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -177,6 +178,7 @@ beforeEach(() => {
       };
     throw new Error(`Unexpected request ${path}`);
   });
+  campusFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -194,14 +196,20 @@ describe("Dining setup governance", () => {
     wrapper = await mountCampusPage(DiningPage);
     await clickButton(wrapper, "Attendant assignments");
     await wrapper.get('[data-record="attendant"] button').trigger("click");
-    let finishRefresh!: (value: typeof setup) => void;
-    const refresh = new Promise<typeof setup>((resolve) => {
+    let finishRefresh!: (value: {
+      items: typeof setup.attendantAssignments;
+      totalElements: number;
+    }) => void;
+    const refresh = new Promise<Parameters<typeof finishRefresh>[0]>((resolve) => {
       finishRefresh = resolve;
     });
     context.request.mockResolvedValueOnce({}).mockReturnValueOnce(refresh);
     await clickButton(wrapper, "Save record");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
-    finishRefresh(structuredClone(setup));
+    finishRefresh({
+      items: structuredClone(setup.attendantAssignments),
+      totalElements: setup.attendantAssignments.length,
+    });
     await flushPromises();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
@@ -383,7 +391,10 @@ describe("Dining setup governance", () => {
   });
   it("keeps failed saves editable and reports transition errors", async () => {
     wrapper = await mountCampusPage(DiningPage);
-    context.request.mockRejectedValue(new Error("Conflict"));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation((path, ...args) =>
+      args[0]?.method ? Promise.reject(new Error("Conflict")) : original(path, ...args),
+    );
     await clickButton(wrapper, "Create dining hall");
     await clickButton(wrapper, "Save record");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
@@ -396,7 +407,9 @@ describe("Dining setup governance", () => {
   it("keeps setup usable when independent dependencies fail", async () => {
     const original = context.request.getMockImplementation()!;
     context.request.mockImplementation((path, ...args) =>
-      path === "/api/dining/setup" ? original(path, ...args) : Promise.reject(new Error("Offline")),
+      path.startsWith("/api/dining/setup/")
+        ? original(path, ...args)
+        : Promise.reject(new Error("Offline")),
     );
     wrapper = await mountCampusPage(DiningPage);
     expect(wrapper.text()).toContain("Limited integration availability");
@@ -438,4 +451,16 @@ it.each([
   wrapper = await mountCampusPage(DiningPage);
   expect(Swal.fire).toHaveBeenCalledOnce();
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("does not select a draft plan if the supporting query failed", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation((path, ...args) =>
+    path.includes("lookups/diningPlans?")
+      ? Promise.reject(new Error("No plans"))
+      : original(path, ...args),
+  );
+  wrapper = await mountCampusPage(DiningPage);
+  const view = wrapper.vm as unknown as { draftPlanItems: unknown[] };
+  expect(view.draftPlanItems).toEqual([]);
 });

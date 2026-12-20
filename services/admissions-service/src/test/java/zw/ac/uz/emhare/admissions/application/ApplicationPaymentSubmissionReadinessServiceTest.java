@@ -40,7 +40,7 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
     when(paymentReference.getFinancePaymentReferenceId()).thenReturn(financePaymentReferenceId);
     when(paymentReferenceRepository.findByApplicationIdAndDeletedAtIsNull(applicationId))
         .thenReturn(Optional.of(paymentReference));
-    when(documentsReportingClient.getUploadedDocuments("FINANCE_RECORD", financePaymentReferenceId))
+    when(documentsReportingClient.paymentProofs(financePaymentReferenceId))
         .thenReturn(List.of(paymentProof("PENDING")));
 
     var readiness = service.evaluate(application);
@@ -59,7 +59,7 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
     when(paymentReference.getFinancePaymentReferenceId()).thenReturn(financePaymentReferenceId);
     when(paymentReferenceRepository.findByApplicationIdAndDeletedAtIsNull(applicationId))
         .thenReturn(Optional.of(paymentReference));
-    when(documentsReportingClient.getUploadedDocuments("FINANCE_RECORD", financePaymentReferenceId))
+    when(documentsReportingClient.paymentProofs(financePaymentReferenceId))
         .thenReturn(List.of(paymentProof("REJECTED")));
 
     var readiness = service.evaluate(application);

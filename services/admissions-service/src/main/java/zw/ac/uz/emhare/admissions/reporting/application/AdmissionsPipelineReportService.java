@@ -32,6 +32,16 @@ public class AdmissionsPipelineReportService {
   }
 
   @Transactional(readOnly = true)
+  public AdmissionsPipelineReportRepository.Options options(
+      String resource, Map<String, String> params) {
+    return reportRepository.options(resource, params);
+  }
+
+  @Transactional(readOnly = true)
+  public AdmissionsPipelineReport dashboard(AdmissionsPipelineReportQuery query) {
+    return reportRepository.dashboard(query, clock.instant());
+  }
+
   public AdmissionsPipelineFilterOptions filterOptions() {
     return reportRepository.findFilterOptions();
   }

@@ -60,7 +60,8 @@ beforeEach(() => {
   vi.stubGlobal("useToast", () => ({ add: notify }));
   request.mockImplementation(async (url: string, options?: { method?: string }) => {
     if (options?.method === "POST") return {};
-    if (url === "/api/finance/registration-clearance-policies") return [];
+    if (url.startsWith("/api/finance/registers/clearancePolicies?"))
+      return { items: [], totalElements: 0 };
     if (/^\/api\/academic\/(registers|lookups)\//.test(url))
       return lookupPage(url, { academicPeriods: [] });
     throw new Error(`Unexpected URL: ${url}`);
@@ -70,39 +71,42 @@ beforeEach(() => {
 describe("Finance registration clearance policies", () => {
   it("renders draft, active, and retired policy evidence with period precedence", async () => {
     request.mockImplementation(async (url: string) => {
-      if (url === "/api/finance/registration-clearance-policies")
-        return [
-          {
-            id: "draft",
-            code: "DEFAULT",
-            name: "Institution default",
-            status: "DRAFT",
-            maximumOutstandingBaseAmount: 0,
-            academicPeriodId: null,
-            validFrom: "2027-01-01T00:00:00Z",
-            validUntil: null,
-          },
-          {
-            id: "active",
-            code: "SEMESTER",
-            name: "Semester policy",
-            status: "ACTIVE",
-            maximumOutstandingBaseAmount: 25,
-            academicPeriodId: "period-1",
-            validFrom: "2027-02-01T00:00:00Z",
-            validUntil: "2027-03-01T00:00:00Z",
-          },
-          {
-            id: "retired",
-            code: "UNKNOWN",
-            name: "Historical policy",
-            status: "RETIRED",
-            maximumOutstandingBaseAmount: 50,
-            academicPeriodId: "unknown-period",
-            validFrom: "2026-01-01T00:00:00Z",
-            validUntil: null,
-          },
-        ];
+      if (url.startsWith("/api/finance/registers/clearancePolicies?"))
+        return {
+          items: [
+            {
+              id: "draft",
+              code: "DEFAULT",
+              name: "Institution default",
+              status: "DRAFT",
+              maximumOutstandingBaseAmount: 0,
+              academicPeriodId: null,
+              validFrom: "2027-01-01T00:00:00Z",
+              validUntil: null,
+            },
+            {
+              id: "active",
+              code: "SEMESTER",
+              name: "Semester policy",
+              status: "ACTIVE",
+              maximumOutstandingBaseAmount: 25,
+              academicPeriodId: "period-1",
+              validFrom: "2027-02-01T00:00:00Z",
+              validUntil: "2027-03-01T00:00:00Z",
+            },
+            {
+              id: "retired",
+              code: "UNKNOWN",
+              name: "Historical policy",
+              status: "RETIRED",
+              maximumOutstandingBaseAmount: 50,
+              academicPeriodId: "unknown-period",
+              validFrom: "2026-01-01T00:00:00Z",
+              validUntil: null,
+            },
+          ],
+          totalElements: 3,
+        };
       if (/^\/api\/academic\/(registers|lookups)\//.test(url))
         return lookupPage(url, {
           academicPeriods: [{ id: "period-1", code: "2027-S1", name: "Semester 1" }],
@@ -139,19 +143,22 @@ describe("Finance registration clearance policies", () => {
   it("hides maker and checker actions when the operator lacks those capabilities", async () => {
     hasPermission.mockReturnValue(false);
     request.mockImplementation(async (url: string) => {
-      if (url === "/api/finance/registration-clearance-policies")
-        return [
-          {
-            id: "draft",
-            code: "DEFAULT",
-            name: "Institution default",
-            status: "DRAFT",
-            maximumOutstandingBaseAmount: 0,
-            academicPeriodId: null,
-            validFrom: "2027-01-01T00:00:00Z",
-            validUntil: null,
-          },
-        ];
+      if (url.startsWith("/api/finance/registers/clearancePolicies?"))
+        return {
+          items: [
+            {
+              id: "draft",
+              code: "DEFAULT",
+              name: "Institution default",
+              status: "DRAFT",
+              maximumOutstandingBaseAmount: 0,
+              academicPeriodId: null,
+              validFrom: "2027-01-01T00:00:00Z",
+              validUntil: null,
+            },
+          ],
+          totalElements: 3,
+        };
       if (/^\/api\/academic\/(registers|lookups)\//.test(url))
         return lookupPage(url, { academicPeriods: [] });
       throw new Error(`Unexpected URL: ${url}`);

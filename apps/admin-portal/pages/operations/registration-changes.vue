@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRegistrationFilters from "@emhare/portal-shell/components/domain/registry/EmhareRegistrationFilters.vue";
 import { nextTick } from "vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
@@ -36,7 +37,19 @@ const saving = ref(false);
 const loadError = ref("");
 const pageSize = 25;
 const amendmentPage = ref(0);
+const amendmentQuery = ref("");
+async function applyAmendmentQuery(query: string) {
+  amendmentQuery.value = query ? "&" + query : "";
+  amendmentPage.value = 0;
+  await loadWorkspace();
+}
 const transferPage = ref(0);
+const transferQuery = ref("");
+async function applyTransferQuery(query: string) {
+  transferQuery.value = query ? "&" + query : "";
+  transferPage.value = 0;
+  await loadWorkspace();
+}
 const amendments = ref<PageSummary<RegistrationAmendmentSummary>>(emptyPage());
 const transfers = ref<PageSummary<ProgrammeTransferSummary>>(emptyPage());
 type ConfirmedRegistration = Pick<
@@ -133,11 +146,11 @@ async function loadWorkspace() {
     const [amendmentData, transferData] = await Promise.all([
       canRequestAmendment.value || canApproveAmendment.value
         ? api.request<PageSummary<RegistrationAmendmentSummary>>(
-            `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${pageSize}`,
+            `/api/student-records/registration-amendments?page=${amendmentPage.value}&size=${pageSize}${amendmentQuery.value}`,
           )
         : Promise.resolve(emptyPage<RegistrationAmendmentSummary>()),
       api.request<PageSummary<ProgrammeTransferSummary>>(
-        `/api/student-records/programme-transfers?page=${transferPage.value}&size=${pageSize}`,
+        `/api/student-records/programme-transfers?page=${transferPage.value}&size=${pageSize}${transferQuery.value}`,
       ),
     ]);
     amendments.value = amendmentData;
@@ -387,6 +400,18 @@ function formatDate(value: string) {
           </p>
         </section>
         <section class="grid gap-3">
+          <EmhareRegistrationFilters
+            v-if="canRequestAmendment || canApproveAmendment"
+            label="amendments"
+            :fields="{
+              registrationNumber: 'Registration',
+              amendmentNumber: 'Amendment',
+              reason: 'Reason',
+              requestedAt: 'Requested',
+              status: 'Status',
+            }"
+            @apply="applyAmendmentQuery"
+          />
           <article
             v-for="item in amendments.content"
             :key="item.id"
@@ -475,6 +500,17 @@ function formatDate(value: string) {
           </p>
         </section>
         <section class="grid gap-3">
+          <EmhareRegistrationFilters
+            label="transfers"
+            :fields="{
+              studentNumber: 'Student',
+              programme: 'Programme',
+              reason: 'Reason',
+              requestedAt: 'Requested',
+              status: 'Status',
+            }"
+            @apply="applyTransferQuery"
+          />
           <article
             v-for="item in transfers.content"
             :key="item.id"

@@ -1,3 +1,4 @@
+import "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 import EmhareProgrammePicker from "../../../../packages/portal-shell/components/forms/EmhareProgrammePicker.vue";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -175,7 +176,16 @@ beforeEach(() => {
         },
       };
     }
-    if (path === "/api/admissions/application-fee-structures") return { structures: fees };
+    if (path.startsWith("/api/admissions/application-fee-structures?")) {
+      const params = new URL(path, "https://test.invalid").searchParams;
+      const items = fees.filter(
+        (item) =>
+          item.status !== "RETIRED" &&
+          item.feeContext === "APPLICATION" &&
+          (!params.has("ids") || params.get("ids")!.split(",").includes(item.id)),
+      );
+      return { items, totalElements: items.length };
+    }
     throw new Error(`Unexpected request ${path}`);
   });
 });
@@ -212,7 +222,7 @@ describe("application-type governance through public form controls", () => {
   it("still lists application types when Finance fee options cannot be loaded", async () => {
     const listTypes = context.request.getMockImplementation()!;
     context.request.mockImplementation(async (path: string, options?: any) => {
-      if (path === "/api/admissions/application-fee-structures") {
+      if (path.startsWith("/api/admissions/application-fee-structures?")) {
         throw new Error("Finance unavailable");
       }
       return listTypes(path, options);
@@ -617,4 +627,40 @@ describe("application-type governance through public form controls", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Configure Undergraduate");
   });
+});
+it("clears an application fee selection when adding a route", async () => {
+  await render();
+  await clickButton(wrapper, "New application type");
+  await validType();
+  await setField(wrapper, "Fee structure", "fee");
+  await setField(wrapper, "Fee structure", "");
+  await clickButton(wrapper, "Create application type");
+  expect(writes()[0]?.[1].body.financeFeeStructureId).toBeNull();
+});
+it.each([true, false])("ignores an obsolete application fee lookup (fails %s)", async (fails) => {
+  const original = context.request.getMockImplementation()!;
+  let finish!: () => void;
+  context.request.mockImplementation(async (path: string, opts?: any) => {
+    if (path.includes("application-fee-structures?") && path.includes("ids="))
+      return new Promise((resolve, reject) => {
+        finish = () =>
+          fails
+            ? reject(new Error("obsolete lookup"))
+            : resolve({ items: [{ ...fees[0], code: "STALE" }], totalElements: 1 });
+      });
+    return original(path, opts);
+  });
+  await render();
+  records = [
+    typeFixture({
+      financeFeeStructureId: null,
+      financeFeeStructureCode: null,
+      financeFeeStructureName: null,
+    }),
+  ];
+  await clickButton(wrapper, "Refresh");
+  finish();
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("obsolete lookup");
+  expect(wrapper.text()).not.toContain("STALE");
 });

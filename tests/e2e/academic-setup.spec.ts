@@ -1005,42 +1005,42 @@ test.describe("Academic Setup operational UI", () => {
           json: { content, page: 0, size: 25, totalElements: content.length, totalPages: 1 },
         });
       });
-      await page.route("**/api/assessment-results/offerings", (route) =>
-        route.fulfill({
-          json: [
-            {
-              id: randomUUID(),
-              moduleId: randomUUID(),
-              moduleCode: "CSC-2026",
-              moduleName: "Period One Module",
-              academicPeriodId: firstAcademicPeriodId,
-              academicPeriodCode: "2026-S1",
-              academicPeriodName: "Semester 1",
-              assignedInstructorUserId: fixture!.userId,
-              status: "ACTIVE",
-              version: 0,
-              rosterCount: 12,
-              schemes: [],
-            },
-            {
-              id: randomUUID(),
-              moduleId: randomUUID(),
-              moduleCode: "CSC-2027",
-              moduleName: "Period Two Module",
-              academicPeriodId: secondAcademicPeriodId,
-              academicPeriodCode: "2027-S1",
-              academicPeriodName: "Semester 1",
-              assignedInstructorUserId: fixture!.userId,
-              status: "ACTIVE",
-              version: 0,
-              rosterCount: 15,
-              schemes: [],
-            },
-          ],
-        }),
-      );
-      await page.route("**/api/assessment-results/roster-sources", (route) =>
-        route.fulfill({ json: [] }),
+      await page.route("**/api/assessment-results/registers/offerings?**", (route) => {
+        const period = new URL(route.request().url()).searchParams.get("academicPeriodId");
+        const items = [
+          {
+            id: randomUUID(),
+            moduleId: randomUUID(),
+            moduleCode: "CSC-2026",
+            moduleName: "Period One Module",
+            academicPeriodId: firstAcademicPeriodId,
+            academicPeriodCode: "2026-S1",
+            academicPeriodName: "Semester 1",
+            assignedInstructorUserId: fixture!.userId,
+            status: "ACTIVE",
+            version: 0,
+            rosterCount: 12,
+            schemes: [],
+          },
+          {
+            id: randomUUID(),
+            moduleId: randomUUID(),
+            moduleCode: "CSC-2027",
+            moduleName: "Period Two Module",
+            academicPeriodId: secondAcademicPeriodId,
+            academicPeriodCode: "2027-S1",
+            academicPeriodName: "Semester 1",
+            assignedInstructorUserId: fixture!.userId,
+            status: "ACTIVE",
+            version: 0,
+            rosterCount: 15,
+            schemes: [],
+          },
+        ].filter((item) => !period || item.academicPeriodId === period);
+        return route.fulfill({ json: { items, totalElements: items.length } });
+      });
+      await page.route("**/api/assessment-results/lookups/sources?**", (route) =>
+        route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
 
       await page.goto("/operations/academic-structure");

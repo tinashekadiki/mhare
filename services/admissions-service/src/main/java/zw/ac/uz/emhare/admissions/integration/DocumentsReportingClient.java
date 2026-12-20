@@ -49,13 +49,26 @@ public class DocumentsReportingClient {
     }
   }
 
-  public List<UploadedDocumentSnapshot> getUploadedDocuments(String ownerType, UUID ownerId) {
+  public record UploadPage(List<UploadedDocumentSnapshot> items, long totalElements) {}
+
+  public List<UploadedDocumentSnapshot> paymentProofs(UUID referenceId) {
     try {
-      List<UploadedDocumentSnapshot> snapshots =
-          documentsReportingHttpService.getUploadedDocuments(ownerType, ownerId);
-      return snapshots == null ? List.of() : List.copyOf(snapshots);
-    } catch (RestClientException exception) {
+      return documentsReportingHttpService.paymentProofs(referenceId).items();
+    } catch (RuntimeException exception) {
       throw unavailable(exception);
+    }
+  }
+
+  public List<UploadedDocumentSnapshot> getUploadedDocuments(
+      String ownerType, UUID ownerId, List<UUID> ids) {
+    try {
+      var snapshots = new java.util.ArrayList<UploadedDocumentSnapshot>();
+      for (int offset = 0; offset < ids.size(); offset += 100) {
+        snapshots.addAll(
+            documentsReportingHttpService.getUploadedDocuments(
+                ownerType, ownerId, ids.subList(offset, Math.min(ids.size(), offset + 100))));
+      }
+      return List.copyOf(snapshots);
     } catch (RuntimeException exception) {
       throw unavailable(exception);
     }

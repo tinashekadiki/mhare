@@ -68,8 +68,11 @@ public class StudentConversionController {
       name = "Student records conversion manage",
       risk = PermissionRisk.ELEVATED)
   @GetMapping("/identity-reviews")
-  public List<ReturningStudentReviewService.View> pendingIdentityReviews() {
-    return returningStudents.pending();
+  public ReturningStudentReviewService.ReviewPage pendingIdentityReviews(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam java.util.Map<String, String> params) {
+    return returningStudents.pending(page, size, params);
   }
 
   @RequiresPermission(
@@ -81,15 +84,6 @@ public class StudentConversionController {
       @PathVariable UUID id, Authentication authentication, @Valid @RequestBody Match match) {
     UUID actor = currentUserResolver.fromAuthentication(authentication).orElseThrow().auditUserId();
     return returningStudents.verify(id, match.permanentNumber(), match.evidence(), actor);
-  }
-
-  @RequiresPermission(
-      value = "STUDENT_RECORDS_CONVERSION_MANAGE",
-      name = "Student records conversion manage",
-      risk = PermissionRisk.ELEVATED)
-  @GetMapping
-  public List<StudentConversionSummary> listConversions() {
-    return conversionService.listConversions();
   }
 
   @RequiresPermission(

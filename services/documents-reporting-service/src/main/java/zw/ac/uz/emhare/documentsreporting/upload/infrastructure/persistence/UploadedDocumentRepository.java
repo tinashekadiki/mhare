@@ -1,6 +1,5 @@
 package zw.ac.uz.emhare.documentsreporting.upload.infrastructure.persistence;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,11 +17,4 @@ public interface UploadedDocumentRepository extends JpaRepository<UploadedDocume
       UploadedDocument.OwnerType ownerType, UUID ownerId, String checksumSha256);
 
   Optional<UploadedDocument> findByIdAndDeletedAtIsNull(UUID id);
-
-  List<UploadedDocument> findAllByOwnerTypeAndOwnerIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-      UploadedDocument.OwnerType ownerType, UUID ownerId);
-
-  List<UploadedDocument>
-      findAllByOwnerTypeAndOwnerIdAndUploadedByUserIdAndDeletedAtIsNullOrderByUploadedAtDesc(
-          UploadedDocument.OwnerType ownerType, UUID ownerId, UUID uploadedByUserId);
 }

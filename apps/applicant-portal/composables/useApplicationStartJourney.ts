@@ -9,32 +9,14 @@ import type {
 
 type ApplicationStartStepCode = "APPLICATION_ROUTE";
 
-const routePresentationByCode: Record<string, { description: string; icon: string }> = {
-  UNDERGRAD: {
-    description: "Bachelor’s and Diploma study for school-leavers and equivalent entrants.",
-    icon: "i-lucide-school",
-  },
-  POSTGRAD: {
-    description: "Advanced study beyond a first degree, outside the specialist routes.",
-    icon: "i-lucide-library",
-  },
-  MBA: {
-    description: "Management study for applicants bringing professional experience.",
-    icon: "i-lucide-briefcase",
-  },
-  EDUCATION: {
-    description: "Education programmes across undergraduate and postgraduate levels.",
-    icon: "i-lucide-book-open",
-  },
-};
-
+type StartAvailability = Pick<ApplicationStartOptions, "applicantCategories"> & { open: boolean };
 /** Owns the authenticated application-start state machine and governed route selection. */
 export function useApplicationStartJourney() {
   const auth = useEmhareAuth();
   const api = useEmhareApi();
   const { showError } = useEmhareConfirm();
 
-  const startOptions = ref<ApplicationStartOptions | null>(null);
+  const startOptions = ref<StartAvailability | null>(null);
   const loadingOptions = ref(false);
   const creatingApplication = ref(false);
   const attemptedCreate = ref(false);
@@ -53,82 +35,10 @@ export function useApplicationStartJourney() {
         value: category.code,
       })) ?? [],
   );
-  const availableApplicationTypeIds = computed(
-    () => new Set(startOptions.value?.routes.map((route) => route.applicationTypeId) ?? []),
-  );
-  const applicationRouteCards = computed(
-    () =>
-      startOptions.value?.applicationTypes
-        .filter((applicationType) => availableApplicationTypeIds.value.has(applicationType.id))
-        .map((applicationType, index) => {
-          const availableRoutes =
-            startOptions.value?.routes.filter(
-              (route) => route.applicationTypeId === applicationType.id,
-            ) ?? [];
-          const programmeCount = new Set(
-            availableRoutes.flatMap((route) => route.programmes.map((programme) => programme.id)),
-          ).size;
-          const normalizedCode = applicationType.code.toUpperCase();
-          const presentation = routePresentationByCode[normalizedCode] ?? {
-            description: "A configured University of Zimbabwe admissions route.",
-            icon: "i-lucide-graduation-cap",
-          };
-          const evidence: string[] = [];
-          const sectionCodes = new Set(applicationType.sections.map((section) => section.code));
-          if (sectionCodes.has("EMPLOYMENT_HISTORY")) evidence.push("Employment history");
-          if (sectionCodes.has("PRIOR_UZ_STUDY")) evidence.push("Previous UZ study");
-          if (sectionCodes.has("PROFESSIONAL_ACHIEVEMENTS")) {
-            evidence.push("Professional achievements");
-          }
-          const refereeSection = applicationType.sections.find(
-            (section) => section.code === "REFEREES" && section.required,
-          );
-          evidence.push(
-            refereeSection
-              ? `${refereeSection.minimumRecords} confidential reference${refereeSection.minimumRecords === 1 ? "" : "s"}`
-              : "No confidential references",
-          );
-          return {
-            ...applicationType,
-            routeNumber: String(index + 1).padStart(2, "0"),
-            normalizedCode,
-            description: presentation.description,
-            icon: presentation.icon,
-            intakeCount: availableRoutes.length,
-            programmeCount,
-            evidence,
-          };
-        }) ?? [],
-  );
-  const intakeItems = computed(() => {
-    if (!form.applicationTypeId) return [];
-    return (
-      startOptions.value?.routes
-        .filter((route) => route.applicationTypeId === form.applicationTypeId)
-        .map((route) => {
-          const intake = startOptions.value?.intakes.find(
-            (candidate) => candidate.id === route.intakeId,
-          );
-          return {
-            label: route.intakeName,
-            value: route.intakeId,
-            description: `${intake ? `Closes ${formatDate(intake.endsOn)} · ` : ""}${route.programmes.length} eligible Programme${route.programmes.length === 1 ? "" : "s"} · up to ${route.maximumProgrammeChoices} choices`,
-          };
-        }) ?? []
-    );
-  });
-  const selectedApplicationType = computed<ApplicationTypeOption | null>(
-    () =>
-      startOptions.value?.applicationTypes.find(
-        (applicationType) => applicationType.id === form.applicationTypeId,
-      ) ?? null,
-  );
-  const selectedApplicationRouteCard = computed(
-    () =>
-      applicationRouteCards.value.find(
-        (applicationType) => applicationType.id === form.applicationTypeId,
-      ) ?? null,
-  );
+  const selectedApplicationType = ref<ApplicationTypeOption | null>(null);
+  function applyApplicationType(type?: ApplicationTypeOption) {
+    selectedApplicationType.value = type ?? null;
+  }
   const completionSections = computed(() => {
     const applicationType = selectedApplicationType.value;
     const sections = applicationType?.sections?.length
@@ -217,8 +127,8 @@ export function useApplicationStartJourney() {
     if (!auth.authenticated.value) return;
     await auth.syncCoreUser();
     try {
-      const applications = await api.request<AdmissionsApplicationSummary[]>(
-        "/api/admissions/applications/mine",
+      const { items: applications } = await api.request<{ items: AdmissionsApplicationSummary[] }>(
+        "/api/admissions/registers/myApplications?page=0&size=1",
       );
       if (applications.length) {
         await navigateTo(`/applications/${applications[0]!.id}`, { replace: true });
@@ -233,20 +143,17 @@ export function useApplicationStartJourney() {
     () => form.applicantCategoryCode,
     async (categoryCode, previousCategoryCode) => {
       if (!auth.authenticated.value || categoryCode === previousCategoryCode) return;
+      selectedApplicationType.value = null;
       Object.assign(form, { applicationTypeId: "", intakeId: "" });
       activeStartStep.value = "APPLICATION_ROUTE";
       await loadStartOptions();
     },
   );
-  watch(
-    () => form.applicationTypeId,
-    () => {
-      const intakeAvailable = intakeItems.value.some((item) => item.value === form.intakeId);
-      if (!intakeAvailable) form.intakeId = "";
-    },
-  );
-
   function selectApplicationType(applicationTypeId: string) {
+    if (form.applicationTypeId !== applicationTypeId) {
+      form.intakeId = "";
+      selectedApplicationType.value = null;
+    }
     form.applicationTypeId = applicationTypeId;
     attemptedCreate.value = false;
   }
@@ -268,8 +175,8 @@ export function useApplicationStartJourney() {
     loadingOptions.value = true;
     pageError.value = "";
     try {
-      startOptions.value = await api.request<ApplicationStartOptions>(
-        `/api/admissions/applications/start-options?applicantCategoryCode=${encodeURIComponent(form.applicantCategoryCode)}`,
+      startOptions.value = await api.request<StartAvailability>(
+        `/api/admissions/lookups/startAvailability?applicantCategoryCode=${encodeURIComponent(form.applicantCategoryCode)}`,
       );
     } catch (error) {
       pageError.value = api.errorMessage(error, "Application routes could not be loaded.");
@@ -313,10 +220,9 @@ export function useApplicationStartJourney() {
     activeStartStep,
     form,
     applicantCategoryItems,
-    applicationRouteCards,
-    intakeItems,
+    applyApplicationType,
     selectedApplicationType,
-    selectedApplicationRouteCard,
+
     activeStartStepTitle,
     activeStartStepDescription,
     activeStartStepIndex,
@@ -375,8 +281,4 @@ function journeySectionIcon(code: string) {
       REVIEW_DECLARATION: "i-lucide-file-check-2",
     }[code] ?? "i-lucide-circle-dot"
   );
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium" }).format(new Date(value));
 }

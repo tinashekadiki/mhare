@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type {
@@ -43,26 +44,6 @@ const stageOptions = [
   { label: "Offer", value: "OFFER" },
   { label: "Response", value: "RESPONSE" },
 ];
-const intakeOptions = computed(() =>
-  Array.from(
-    new Map(
-      rows.value.map((row) => [row.intakeId, { label: row.intakeCode, value: row.intakeId }]),
-    ).values(),
-  ),
-);
-const programmeOptions = computed(() =>
-  Array.from(
-    new Map(
-      rows.value
-        .filter((row) => row.programmeId)
-        .map((row) => [
-          row.programmeId!,
-          { label: `${row.programmeCode} · ${row.programmeName}`, value: row.programmeId! },
-        ]),
-    ).values(),
-  ),
-);
-
 onMounted(async () => {
   await academicPeriodContext.ensureAcademicPeriods();
   await load();
@@ -333,22 +314,26 @@ function tone(value: string) {
     <template #body>
       <div class="space-y-4">
         <UFormField label="Intake" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             value-key="value"
             aria-label="Intake"
             v-model="printIntakeId"
-            :items="intakeOptions"
+            resource="/api/admissions/reports/lookups/intakes"
             class="w-full"
-            @update:model-value="printCount = null"
+            @update:model-value="
+              printCount = null;
+              printProgrammeId = '';
+            "
         /></UFormField>
         <UFormField label="Programme" required
-          ><USelectMenu
+          ><EmhareRemoteSelect
             role="combobox"
             value-key="value"
             aria-label="Programme"
             v-model="printProgrammeId"
-            :items="programmeOptions"
+            resource="/api/admissions/reports/lookups/programmes"
+            :params="{ intakeId: printIntakeId }"
             class="w-full"
             @update:model-value="printCount = null"
         /></UFormField>

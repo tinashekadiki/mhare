@@ -134,16 +134,13 @@ describe("Communications editor release-gate branches", () => {
       "Request failed",
     );
 
-    request
-      .mockResolvedValueOnce(item)
-      .mockResolvedValueOnce({
-        items: [item],
-        page: 0,
-        size: 10,
-        totalItems: 1,
-        totalPages: 1,
-      })
-      .mockResolvedValueOnce([]);
+    request.mockResolvedValueOnce(item).mockResolvedValueOnce({
+      items: [item],
+      page: 0,
+      size: 10,
+      totalItems: 1,
+      totalPages: 1,
+    });
     await editor.reinstate();
     expect(request).toHaveBeenCalledWith(endpoint, {
       method: "POST",

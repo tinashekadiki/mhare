@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { registerRecordsById } from "@emhare/portal-shell/utils/register-page";
 import type {
   AdmissionRequirementSetSummary,
   AdmissionsApplicationTypeSummary,
@@ -44,21 +45,32 @@ async function loadRequirementSet() {
   loading.value = true;
   loadError.value = "";
   try {
-    const [loadedApplicationTypes, loadedRequirementSets, loadedSubjects] = await Promise.all([
-      api.request<AdmissionsApplicationTypeSummary[]>("/api/admissions/application-types"),
-      api.request<AdmissionRequirementSetSummary[]>("/api/admissions/requirement-sets"),
-      api.request<{
-        oLevelSubjects: SubjectReferenceOption[];
-        aLevelSubjects: SubjectReferenceOption[];
-      }>("/api/admissions/qualification-reference-data/manage"),
+    const selected = (
+      await registerRecordsById<AdmissionRequirementSetSummary>(
+        api,
+        "/api/admissions/registers/requirementSets",
+        [requirementSetId.value],
+      )
+    )[0];
+    requirementSet.value = selected ?? null;
+    const [source, types, references] = await Promise.all([
+      registerRecordsById<AdmissionRequirementSetSummary>(
+        api,
+        "/api/admissions/registers/requirementSets",
+        [selected?.criteriaSourceId],
+      ),
+      registerRecordsById<AdmissionsApplicationTypeSummary>(api, "applicationTypes", [
+        selected?.applicationTypeId,
+      ]),
+      registerRecordsById<SubjectReferenceOption>(
+        api,
+        "/api/admissions/registers/subjects",
+        selected?.subjectRequirements?.map((rule) => rule.subjectId) ?? [],
+      ),
     ]);
-    applicationTypes.value = loadedApplicationTypes;
-    subjects.value = [...loadedSubjects.oLevelSubjects, ...loadedSubjects.aLevelSubjects];
-    requirementSet.value =
-      loadedRequirementSets.find((item) => item.id === requirementSetId.value) ?? null;
-    criteriaSource.value =
-      loadedRequirementSets.find((item) => item.id === requirementSet.value?.criteriaSourceId) ??
-      null;
+    criteriaSource.value = source[0] ?? null;
+    applicationTypes.value = types;
+    subjects.value = references;
     await academicSetup.ensureOverview({
       programmes: [requirementSet.value?.programmeId, criteriaSource.value?.programmeId],
       intakes: [requirementSet.value?.intakeId],

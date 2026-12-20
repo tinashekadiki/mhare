@@ -16,6 +16,7 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 /** @author Tinashe K */
 @Audited
 @Entity
+@org.hibernate.annotations.BatchSize(size = 100)
 @Table(name = "workflow_instances")
 @SQLRestriction("deleted_at IS NULL")
 public class WorkflowInstance extends AuditableEntity {

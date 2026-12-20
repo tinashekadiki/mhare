@@ -15,7 +15,8 @@ describe("Intake setup workspace", () => {
   const request = vi.fn(async (path: string) => {
     if (path.startsWith("/api/academic/lookups/academicYears"))
       return { items: [{ id: "year-1", status: "OPEN", name: "2027" }], totalElements: 1 };
-    if (path === "/api/admissions/application-fee-structures") return { structures: [] };
+    if (path.startsWith("/api/admissions/application-fee-structures?"))
+      return { items: [], totalElements: [].length };
     if (path === "/api/admissions/intakes/coverage")
       return {
         total: 2,

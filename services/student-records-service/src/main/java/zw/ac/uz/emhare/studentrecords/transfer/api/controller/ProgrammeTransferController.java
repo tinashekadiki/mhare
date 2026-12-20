@@ -38,17 +38,9 @@ public class ProgrammeTransferController {
   @GetMapping
   public Page<ProgrammeTransferSummary> list(
       @RequestParam(defaultValue = "0") @Min(0) int page,
-      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-    return service.list(page, size);
-  }
-
-  @RequiresPermission(
-      value = "STUDENT_RECORDS_TRANSFER_REQUEST",
-      name = "Student records transfer request",
-      risk = PermissionRisk.ELEVATED)
-  @GetMapping("/eligible-enrolments")
-  public java.util.List<ProgrammeTransferService.EligibleEnrolment> eligibleEnrolments() {
-    return service.eligibleEnrolments();
+      @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
+      @RequestParam java.util.Map<String, String> params) {
+    return service.list(page, size, params);
   }
 
   @RequiresPermission(

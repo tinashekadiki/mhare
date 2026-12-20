@@ -29,7 +29,11 @@ public class ApplicationRouteFeeReadiness {
   public void requirePricedRoute(
       String routeCode, UUID linkedFeeId, Set<UUID> programmes, Instant now, String authorization) {
     var fee =
-        finance.applicationFeeStructureOptions(authorization).stream()
+        finance
+            .applicationFeeStructureOptions(
+                authorization, java.util.Map.of("id", linkedFeeId.toString(), "size", "1"))
+            .items()
+            .stream()
             .filter(price -> linkedFeeId.equals(price.id()) && "ACTIVE".equals(price.status()))
             .findFirst()
             .orElseThrow(

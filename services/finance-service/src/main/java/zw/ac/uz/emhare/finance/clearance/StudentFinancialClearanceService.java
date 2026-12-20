@@ -13,7 +13,7 @@ import zw.ac.uz.emhare.finance.clearance.domain.model.StudentFinancialClearanceE
 import zw.ac.uz.emhare.finance.clearance.domain.model.StudentFinancialClearancePolicy;
 import zw.ac.uz.emhare.finance.clearance.infrastructure.persistence.StudentFinancialClearanceEvaluationRepository;
 import zw.ac.uz.emhare.finance.clearance.infrastructure.persistence.StudentFinancialClearancePolicyRepository;
-import zw.ac.uz.emhare.finance.collections.GovernedFinanceCollectionsService;
+import zw.ac.uz.emhare.finance.collections.infrastructure.persistence.StudentAccountRegister;
 import zw.ac.uz.emhare.finance.integration.FinanceIntegrationOutboxService;
 import zw.ac.uz.emhare.finance.student.domain.model.StudentFinanceAccount;
 import zw.ac.uz.emhare.finance.student.infrastructure.persistence.StudentFinanceAccountRepository;
@@ -24,7 +24,7 @@ public class StudentFinancialClearanceService {
   private final StudentFinancialClearancePolicyRepository policies;
   private final StudentFinancialClearanceEvaluationRepository evaluations;
   private final StudentFinanceAccountRepository accounts;
-  private final GovernedFinanceCollectionsService collections;
+  private final StudentAccountRegister collections;
   private final FinanceIntegrationOutboxService outbox;
   private final Clock clock;
 
@@ -32,7 +32,7 @@ public class StudentFinancialClearanceService {
       StudentFinancialClearancePolicyRepository policies,
       StudentFinancialClearanceEvaluationRepository evaluations,
       StudentFinanceAccountRepository accounts,
-      GovernedFinanceCollectionsService collections,
+      StudentAccountRegister collections,
       FinanceIntegrationOutboxService outbox,
       Clock clock) {
     this.policies = policies;

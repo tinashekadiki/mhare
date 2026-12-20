@@ -16,6 +16,19 @@ const registerServicePaths = new Map([
   ["approvedExamSessions", "/api/timetabling"],
   ["auditEvents", "/api/core"],
   ["loginEvents", "/api/core"],
+  ["roles", "/api/core"],
+  ["permissions", "/api/core"],
+  ["roleGrants", "/api/core"],
+  ["userAssignments", "/api/core"],
+  ["workflowTasks", "/api/core"],
+  ["myWorkflowTasks", "/api/core"],
+  ["governedRoles", "/api/core"],
+  ["authorisationCapabilities", "/api/core"],
+  ["authorisationApprovals", "/api/core"],
+  ["keycloakSync", "/api/core"],
+  ["lookupSets", "/api/core"],
+  ["lookupValues", "/api/core"],
+  ["countries", "/api/core"],
   ["users", "/api/core"],
   ["userPrincipals", "/api/core"],
   ["studentFinanceAccounts", "/api/finance/collections"],
@@ -36,7 +49,9 @@ export function requestRegisterPage<T>(
     if (value != null && value !== "") query.set(key, String(value));
   }
   const base = registerServicePaths.get(resource) ?? "/api/academic";
-  const path = `${base}/${lookup ? "lookups" : "registers"}/${encodeURIComponent(resource)}?${query}`;
+  const path = resource.startsWith("/api/")
+    ? `${resource}?${query}`
+    : `${base}/${lookup ? "lookups" : "registers"}/${encodeURIComponent(resource)}?${query}`;
   type Page = {
     items: T[];
     totalElements: number;
@@ -66,4 +81,17 @@ export async function registerRecordsById<T>(
     results.push(...page.items);
   }
   return results;
+}
+
+export function collectionQuery(sort = "createdAt") {
+  return { page: 0, size: 25, sort, direction: "desc", status: "ALL", search: "" };
+}
+export type CollectionQuery = ReturnType<typeof collectionQuery>;
+export function collectionParams(query: CollectionQuery) {
+  return {
+    ...query,
+    search: query.search || undefined,
+    status: undefined,
+    "filter.status": query.status === "ALL" ? undefined : query.status,
+  };
 }

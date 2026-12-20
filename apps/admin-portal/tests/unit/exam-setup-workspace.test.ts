@@ -1,5 +1,6 @@
 import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
+import { campusFixtures } from "../../../../tests/unit/support/campus-register";
 import { compactRecordActionRoute } from "../../../../tests/unit/support/compact-record-action-route";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,6 +114,7 @@ beforeEach(() => {
       return lookupPage(path, structuredClone(academic));
     throw new Error(`Unexpected ${path}`);
   });
+  campusFixtures(context.request);
 });
 afterEach(() => {
   wrapper?.unmount();
@@ -150,7 +152,14 @@ describe("exam setup workspace", () => {
     });
     await render();
     expect(wrapper.text()).not.toContain("Other session");
+    expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("/registers/slots?"));
+    await clickButton(wrapper, "View slots");
     expect(wrapper.text()).toContain("AM");
+    await clickButton(wrapper, "Hide slots");
+    await clickButton(wrapper, "Venues");
+    await clickButton(wrapper, "View availability");
+    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("parentId=venue"));
+    await clickButton(wrapper, "Sessions");
     context.selectedAcademicPeriodId.value = null;
     await flushPromises();
     expect(wrapper.text()).toContain("Other session");
@@ -408,4 +417,27 @@ it("preserves the exam session's existing slot prerequisite", async () => {
     expect.stringContaining("Add at least one"),
   );
   expect(confirm).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "ignores slots returned after the session is collapsed, failure=%s",
+  async (failed) => {
+    await render();
+    const stale = Promise.withResolvers<any>();
+    context.request.mockReturnValueOnce(stale.promise);
+    await clickButton(wrapper, "View slots");
+    await clickButton(wrapper, "Hide slots");
+    if (failed) stale.reject(new Error("old response"));
+    else stale.resolve({ items: session.slots, totalElements: 1 });
+    await flushPromises();
+    expect(wrapper.text()).toContain("View slots");
+    expect(context.showError).not.toHaveBeenCalled();
+  },
+);
+it("reports a slot failure and keeps the session collapsed", async () => {
+  await render();
+  context.request.mockRejectedValueOnce(new Error("offline"));
+  await clickButton(wrapper, "View slots");
+  expect(context.showError).toHaveBeenCalledWith("Exam setup details unavailable", "offline");
+  expect(wrapper.text()).toContain("View slots");
 });

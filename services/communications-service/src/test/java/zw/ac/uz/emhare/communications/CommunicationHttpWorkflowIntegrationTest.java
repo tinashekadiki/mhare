@@ -369,6 +369,11 @@ class CommunicationHttpWorkflowIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.item.slug").value("integration-notice"));
     mockMvc
+        .perform(get("/api/communications/editorial/lookups/categories?size=1").with(author()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].name").exists())
+        .andExpect(jsonPath("$.items[1]").doesNotExist());
+    mockMvc
         .perform(get("/api/communications/editorial/categories").with(author()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].code").exists());

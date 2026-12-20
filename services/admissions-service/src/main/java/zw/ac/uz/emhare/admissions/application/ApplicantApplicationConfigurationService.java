@@ -145,7 +145,7 @@ public class ApplicantApplicationConfigurationService {
             .toList());
   }
 
-  private ApplicationTypeOption toApplicationTypeOption(ApplicationType applicationType) {
+  ApplicationTypeOption toApplicationTypeOption(ApplicationType applicationType) {
     return new ApplicationTypeOption(
         applicationType.getId(),
         applicationType.getCode(),

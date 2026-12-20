@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
+import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import type {
   AssessmentCalculationRun,
@@ -12,7 +15,7 @@ const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const academicPeriodContext = useAcademicPeriodContext();
-const offerings = ref<AssessmentOfferingSummary[]>([]);
+
 const roster = ref<AssessmentRosterMark[]>([]);
 const offeringId = ref("");
 const componentId = ref("");
@@ -21,80 +24,104 @@ const loading = ref(false);
 const saving = ref(false);
 const activeMarkId = ref<string | null>(null);
 const calculation = ref<AssessmentCalculationRun | null>(null);
-const activeOffering = computed(
-  () => offerings.value.find((item) => item.id === offeringId.value) ?? null,
-);
-const approvedScheme = computed(
-  () => activeOffering.value?.schemes.find((item) => item.status === "APPROVED") ?? null,
-);
-const activeComponent = computed(
-  () => approvedScheme.value?.components.find((item) => item.id === componentId.value) ?? null,
-);
-const offeringItems = computed(() =>
-  offerings.value
-    .filter((item) => item.schemes.some((scheme) => scheme.status === "APPROVED"))
-    .map((item) => ({
-      label: `${item.moduleCode} · ${item.moduleName} · ${item.academicPeriodCode}`,
-      value: item.id,
-    })),
-);
-const componentItems = computed(
-  () =>
-    approvedScheme.value?.components.map((item) => ({
-      label: `${item.code} · ${item.name} · ${item.weightPercent}%`,
-      value: item.id,
-    })) ?? [],
-);
-const submittedCount = computed(
-  () => roster.value.filter((item) => item.status === "SUBMITTED").length,
-);
-const capturedCount = computed(
-  () => roster.value.filter((item) => item.status === "CAPTURED").length,
-);
-
-watch(offeringId, () => {
-  componentId.value = "";
+const activeOffering = ref<AssessmentOfferingSummary>();
+const activeComponent = ref<AssessmentComponentSummary>();
+const selectedPeriod = academicPeriodContext.selectedAcademicPeriodId;
+const page = ref(1);
+const size = ref(25);
+const columns = ref<ColumnQuery>({});
+const search = ref("");
+const total = ref(0);
+const submittedCount = ref(0);
+const capturedCount = ref(0);
+let revision = 0;
+function resetRoster() {
+  revision++;
+  page.value = 1;
+  total.value = 0;
+  capturedCount.value = 0;
+  submittedCount.value = 0;
   roster.value = [];
-  calculation.value = null;
-});
-watch(componentId, (value) => {
-  if (value) loadRoster();
-  else roster.value = [];
-});
-onMounted(loadOfferings);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => {
+  loading.value = false;
+}
+function loadOfferings() {
+  activeOffering.value = undefined;
   offeringId.value = "";
   componentId.value = "";
-  void loadOfferings();
-});
-
-async function loadOfferings() {
-  loading.value = true;
-  try {
-    const response = await api.request<AssessmentOfferingSummary[]>(
-      "/api/assessment-results/offerings",
-    );
-    offerings.value = response.filter((offering) =>
-      academicPeriodContext.matchesAcademicPeriod(offering),
-    );
-  } catch (error) {
-    await showError("Assessment offerings could not be loaded", api.errorMessage(error));
-  } finally {
-    loading.value = false;
-  }
+  activeComponent.value = undefined;
+  calculation.value = null;
+  resetRoster();
 }
+watch(selectedPeriod, loadOfferings);
+watch(offeringId, () => {
+  componentId.value = "";
+  activeComponent.value = undefined;
+  calculation.value = null;
+  resetRoster();
+});
+watch(componentId, () => {
+  resetRoster();
+  search.value = "";
+  columns.value = {};
+  if (componentId.value) void loadRoster();
+});
+const unsaved = computed(() =>
+  roster.value.some((row) => draftScores[row.rosterEntryId] !== (row.score ?? undefined)),
+);
+watch(
+  [search, columns, page, size],
+  ([term, filters, number, limit], [oldTerm, oldFilters, , oldLimit], onCleanup) => {
+    if (!componentId.value) return;
+    if ((term !== oldTerm || filters !== oldFilters || limit !== oldLimit) && number !== 1) {
+      page.value = 1;
+      return;
+    }
+    if (
+      loading.value &&
+      !roster.value.length &&
+      number === 1 &&
+      !term &&
+      !Object.keys(filters).length
+    )
+      return;
+    if (unsaved.value) return;
+    const timer = setTimeout(
+      () => {
+        if (!unsaved.value) void loadRoster();
+      },
+      term !== oldTerm || filters !== oldFilters ? 250 : 0,
+    );
+    onCleanup(() => clearTimeout(timer));
+  },
+);
 async function loadRoster() {
   if (!componentId.value) return;
+  const ticket = ++revision;
   loading.value = true;
   try {
-    roster.value = await api.request(
-      `/api/assessment-results/components/${componentId.value}/roster`,
+    const response = await requestRegisterPage<AssessmentRosterMark>(
+      api,
+      "/api/assessment-results/registers/roster",
+      {
+        ...columnParameters(columns.value),
+        search: search.value.trim(),
+        page: page.value - 1,
+        size: size.value,
+        parentId: componentId.value,
+      },
     );
+    if (ticket !== revision) return;
+    const metrics = (response as { metrics?: Record<string, number> }).metrics;
+    total.value = response.totalElements;
+    submittedCount.value = metrics?.submitted ?? 0;
+    capturedCount.value = metrics?.captured ?? 0;
+    roster.value = response.items;
     for (const row of roster.value) draftScores[row.rosterEntryId] = row.score ?? undefined;
   } catch (error) {
-    await showError("Mark capture roster could not be loaded", api.errorMessage(error));
+    if (ticket === revision)
+      await showError("Mark capture roster could not be loaded", api.errorMessage(error));
   } finally {
-    loading.value = false;
+    if (ticket === revision) loading.value = false;
   }
 }
 
@@ -256,21 +283,27 @@ function componentWindow(component: AssessmentComponentSummary) {
         <UCard :ui="{ body: 'p-4' }"
           ><div class="grid gap-4 lg:grid-cols-2">
             <UFormField label="Module offering"
-              ><USelectMenu
-                role="combobox"
-                value-key="value"
+              ><EmhareRemoteSelect
                 aria-label="Module offering"
                 v-model="offeringId"
-                :items="offeringItems"
+                resource="/api/assessment-results/lookups/approvedOfferings"
+                :key="selectedPeriod ?? 'all'"
+                :params="{ academicPeriodId: selectedPeriod }"
+                @selected="activeOffering = $event"
+                :format-label="
+                  (row) => `${row.moduleCode} · ${row.moduleName} · ${row.academicPeriodCode}`
+                "
                 class="w-full"
                 placeholder="Select an approved Module offering" /></UFormField
             ><UFormField label="Assessment component"
-              ><USelectMenu
-                role="combobox"
-                value-key="value"
+              ><EmhareRemoteSelect
                 aria-label="Assessment component"
                 v-model="componentId"
-                :items="componentItems"
+                resource="/api/assessment-results/lookups/components"
+                :key="offeringId"
+                :params="{ parentId: offeringId }"
+                @selected="activeComponent = $event"
+                :format-label="(row) => `${row.code} · ${row.name} · ${row.weightPercent}%`"
                 class="w-full"
                 placeholder="Select component"
                 :disabled="!offeringId"
@@ -284,7 +317,7 @@ function componentWindow(component: AssessmentComponentSummary) {
         <section v-if="activeComponent" class="grid gap-3 sm:grid-cols-3">
           <UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-muted">Roster</p>
-            <p class="mt-2 text-2xl font-semibold">{{ roster.length }}</p></UCard
+            <p class="mt-2 text-2xl font-semibold">{{ total }}</p></UCard
           ><UCard :ui="{ body: 'p-4' }"
             ><p class="text-xs uppercase text-warning">Captured</p>
             <p class="mt-2 text-2xl font-semibold">{{ capturedCount }}</p></UCard
@@ -294,72 +327,97 @@ function componentWindow(component: AssessmentComponentSummary) {
           >
         </section>
         <UCard v-if="activeComponent" :ui="{ body: 'p-0' }"
-          ><EmharePaginatedTable
-            :data="roster"
-            :columns="[
-              { accessorKey: 'studentNumber', header: 'Student' },
-              { accessorKey: 'revisionNumber', header: 'Revision' },
-              { accessorKey: 'score', header: `Score / ${activeComponent.maximumMark}` },
-              { accessorKey: 'status', header: 'State' },
-              { id: 'actions', header: 'Action' },
-            ]"
-            ><template #studentNumber-cell="{ row: { original: row } }">
-              <p class="font-medium">
-                <EmhareCompactRecordLink
-                  kind="assessment-roster-entries"
-                  :record-id="row.rosterEntryId"
-                >
-                  {{ row.studentNumber }}
-                </EmhareCompactRecordLink>
-              </p>
-            </template>
-            <template #revisionNumber-cell="{ row: { original: row } }">{{
-              row.revisionNumber ?? "—"
-            }}</template>
-            <template #score-cell="{ row: { original: row } }">
-              <UInput
-                v-model.number="draftScores[row.rosterEntryId]"
-                type="number"
-                min="0"
-                :max="activeComponent.maximumMark"
-                step="0.01"
-                class="w-32"
-                :disabled="row.status === 'SUBMITTED'"
-              />
-            </template>
-            <template #status-cell="{ row: { original: row } }">
-              <UBadge
-                :label="row.status ?? 'NOT CAPTURED'"
-                :color="
-                  row.status === 'SUBMITTED'
-                    ? 'success'
-                    : row.status === 'CAPTURED'
-                      ? 'warning'
-                      : 'neutral'
-                "
-                variant="subtle"
-              />
-            </template>
-            <template #actions-cell="{ row: { original: row } }"
-              ><div class="text-right">
-                <UButton
-                  v-if="row.status === 'CAPTURED'"
-                  label="Submit"
-                  size="sm"
-                  icon="i-lucide-lock-keyhole"
-                  :loading="activeMarkId === row.markId"
-                  @click="submitMark(row)"
-                /><UButton
-                  v-else-if="row.status === 'SUBMITTED'"
-                  label="Request amendment"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  icon="i-lucide-history"
-                  @click="requestAmendment(row)"
-                /></div
-            ></template>
-          </EmharePaginatedTable>
+          ><UInput
+            v-model="search"
+            :disabled="unsaved"
+            type="search"
+            aria-label="Search roster"
+            placeholder="Search roster" />
+          <p v-if="unsaved" class="text-sm text-warning">
+            Save the marks on this page before changing the search or page.
+          </p>
+          <div
+            :class="{
+              '[&_[data-emhare-pagination]]:pointer-events-none [&_thead]:pointer-events-none':
+                unsaved,
+            }"
+            :inert="saving || loading"
+          >
+            <EmharePaginatedTable
+              :data="roster"
+              manual-pagination
+              server-columns
+              :total-records="total"
+              :page="page"
+              @update:page="!unsaved && (page = $event)"
+              :page-size="size"
+              @update:page-size="!unsaved && (size = $event)"
+              @update:columns-query="!unsaved && (columns = $event)"
+              :columns="[
+                { accessorKey: 'studentNumber', header: 'Student' },
+                { accessorKey: 'revisionNumber', header: 'Revision' },
+                { accessorKey: 'score', header: `Score / ${activeComponent.maximumMark}` },
+                { accessorKey: 'status', header: 'State' },
+                { id: 'actions', header: 'Action' },
+              ]"
+              ><template #studentNumber-cell="{ row: { original: row } }">
+                <p class="font-medium">
+                  <EmhareCompactRecordLink
+                    kind="assessment-roster-entries"
+                    :record-id="row.rosterEntryId"
+                  >
+                    {{ row.studentNumber }}
+                  </EmhareCompactRecordLink>
+                </p>
+              </template>
+              <template #revisionNumber-cell="{ row: { original: row } }">{{
+                row.revisionNumber ?? "—"
+              }}</template>
+              <template #score-cell="{ row: { original: row } }">
+                <UInput
+                  v-model.number="draftScores[row.rosterEntryId]"
+                  type="number"
+                  min="0"
+                  :max="activeComponent.maximumMark"
+                  step="0.01"
+                  class="w-32"
+                  :disabled="row.status === 'SUBMITTED'"
+                />
+              </template>
+              <template #status-cell="{ row: { original: row } }">
+                <UBadge
+                  :label="row.status ?? 'NOT CAPTURED'"
+                  :color="
+                    row.status === 'SUBMITTED'
+                      ? 'success'
+                      : row.status === 'CAPTURED'
+                        ? 'warning'
+                        : 'neutral'
+                  "
+                  variant="subtle"
+                />
+              </template>
+              <template #actions-cell="{ row: { original: row } }"
+                ><div class="text-right">
+                  <UButton
+                    v-if="row.status === 'CAPTURED'"
+                    label="Submit"
+                    size="sm"
+                    icon="i-lucide-lock-keyhole"
+                    :loading="activeMarkId === row.markId"
+                    @click="submitMark(row)"
+                  /><UButton
+                    v-else-if="row.status === 'SUBMITTED'"
+                    label="Request amendment"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-history"
+                    @click="requestAmendment(row)"
+                  /></div
+              ></template>
+            </EmharePaginatedTable>
+          </div>
           <div class="flex flex-wrap justify-end gap-2 border-t border-muted p-4">
             <UButton
               label="Save captured marks"

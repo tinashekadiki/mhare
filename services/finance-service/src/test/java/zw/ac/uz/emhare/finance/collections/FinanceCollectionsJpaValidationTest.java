@@ -210,11 +210,153 @@ from generate_series(1,3) as n
     service.reversePayment(
         payment.id(), new ControlledDecision("Reversed", payment.version()), UUID.randomUUID());
     assertThat(service.baseBalance(account.id())).isZero();
+    assertThat(accountRegister.baseBalance(account.id())).isZero();
+    var statement = controller.statement(account.id(), 1, 1, Map.of());
+    assertThat(statement.totalElements()).isEqualTo(2);
+    assertThat(statement.lines().getFirst().runningBaseBalance()).isZero();
+    var filtered =
+        controller.statement(
+            account.id(),
+            0,
+            25,
+            Map.of("search", "reversal", "sort", "reference", "direction", "desc"));
+    assertThat(filtered.totalElements()).isEqualTo(1);
+    assertThat(filtered.lines().getFirst().runningBaseBalance()).isZero();
+    assertThatThrownBy(() -> controller.statement(UUID.randomUUID(), 0, 1, Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThat(dashboard.collectionCounts().reconciled()).isZero();
     assertThat(controller.accountTotals().credit()).isZero();
     assertThatThrownBy(() -> controller.accounts(0, 101, Map.of()))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> controller.accountLookup(0, 25, List.of(), Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Autowired zw.ac.uz.emhare.finance.FinanceRegisters registers;
+
+  @Test
+  void boundsAndSearchesEveryFinanceRegisterInPostgres() {
+    for (String name :
+        List.of(
+            "structureLines",
+            "applicationOptions",
+            "billingEvents",
+            "billingPolicies",
+            "invoices",
+            "invoiceLines",
+            "payments",
+            "allocations",
+            "creditNotes",
+            "exchangeRates",
+            "catalogues",
+            "structures",
+            "feeLines",
+            "discounts",
+            "clearancePolicies")) {
+      var result =
+          registers.page(
+              name,
+              0,
+              1,
+              Map.of(
+                  "search",
+                  "100%_",
+                  "invoiceId",
+                  UUID.randomUUID().toString(),
+                  "structureId",
+                  UUID.randomUUID().toString(),
+                  "application",
+                  "false"));
+      assertThat(result.items()).isEmpty();
+      var scoped =
+          registers.page(
+              name,
+              1,
+              10,
+              Map.of(
+                  "lookup",
+                  "true",
+                  "id",
+                  UUID.randomUUID().toString(),
+                  "invoiceId",
+                  UUID.randomUUID().toString(),
+                  "structureId",
+                  UUID.randomUUID().toString(),
+                  "application",
+                  "true",
+                  "status",
+                  "ACTIVE",
+                  "chargeType",
+                  "DINING",
+                  "excludeStatus",
+                  "RETIRED",
+                  "currency",
+                  "USD",
+                  "accountId",
+                  UUID.randomUUID().toString()));
+      assertThat(scoped.items()).isEmpty();
+      assertThat(result.totalElements()).isZero();
+      assertThatThrownBy(() -> registers.page(name, 0, 101, Map.of()))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+    for (String queue : List.of("UNRATED", "PENDING", "SUSPENSE", "RECONCILED", "REVERSED")) {
+      assertThat(registers.page("payments", 0, 1, Map.of("queue", queue)).items().size())
+          .isLessThanOrEqualTo(1);
+    }
+    assertThat(registers.page("allocations", 0, 1, Map.of("reversed", "true")).items().size())
+        .isLessThanOrEqualTo(1);
+    assertThat(registers.page("structures", 1, 1, Map.of("status", "ALL")).counts()).isEmpty();
+    assertThatThrownBy(() -> registers.page("invalid", 0, 1, Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> registers.page("payments", 0, 1, Map.of("queue", "invalid")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> registers.page("payments", 0, 1, Map.of("ids", "x,".repeat(102))))
+        .isInstanceOf(IllegalArgumentException.class);
+    var maker = UUID.randomUUID();
+    var selected =
+        rates.saveAndFlush(
+            new ExchangeRate(
+                "ZWG",
+                new BigDecimal("0.0398"),
+                Instant.now(),
+                null,
+                "REGISTER_TEST",
+                null,
+                maker));
+    var result =
+        registers.page(
+            "exchangeRates",
+            0,
+            1,
+            Map.of(
+                "sourceCurrencyCode",
+                "ZWG",
+                "ids",
+                selected.getId().toString(),
+                "filter.sourceName",
+                "REGISTER_TEST",
+                "sort",
+                "rateToBase",
+                "direction",
+                "desc"));
+    assertThat(result.items()).hasSize(1);
+    assertThat(result.totalElements()).isEqualTo(1);
+    assertThat(result.items().getFirst())
+        .containsEntry("sourceCurrencyCode", "ZWG")
+        .containsEntry("id", selected.getId());
+    assertThat(
+            registers
+                .page(
+                    "exchangeRates",
+                    0,
+                    1,
+                    Map.of("id", selected.getId().toString(), "lookup", "true"))
+                .items()
+                .getFirst())
+        .doesNotContainKey("version");
+    assertThatThrownBy(() -> registers.page("payments", 0, 1, Map.of("sort", "bad")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> registers.page("invoiceLines", 0, 1, Map.of()))
         .isInstanceOf(IllegalArgumentException.class);
   }
 }

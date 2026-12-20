@@ -303,7 +303,8 @@ public class AdmissionsApplicationService {
     if (applicationRepository.findByApplicantUserId(applicantUserId).stream()
         .anyMatch(application -> !application.isDeleted())) {
       throw new IllegalStateException(
-          "Only one application is allowed at the moment. Continue with your existing application.");
+          "Only one application is allowed at the moment. Continue with your existing"
+              + " application.");
     }
   }
 
@@ -561,7 +562,8 @@ public class AdmissionsApplicationService {
         || programmeLevels.getFirst().code() == null
         || programmeLevels.getFirst().code().isBlank()) {
       throw new IllegalStateException(
-          "This application route must resolve to exactly one governed programme level before pricing.");
+          "This application route must resolve to exactly one governed programme level before"
+              + " pricing.");
     }
     return programmeLevels.getFirst();
   }
@@ -639,6 +641,10 @@ public class AdmissionsApplicationService {
         option.owningAcademicUnitId(),
         option.owningAcademicUnitName(),
         option.programmeVersionCode());
+  }
+
+  ApplicationSummary applicantSummary(Application application) {
+    return summary(application, findPaymentReference(application.getId()));
   }
 
   private ApplicationSummary summary(

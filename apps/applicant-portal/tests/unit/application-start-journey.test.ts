@@ -31,8 +31,9 @@ function applicationType(overrides: Partial<ApplicationTypeOption> = {}): Applic
   };
 }
 
-function options(): ApplicationStartOptions {
+function options() {
   return {
+    open: true,
     applicantCategoryCode: "LOCAL",
     applicantCategories: [
       { code: "LOCAL", label: "Local" },
@@ -89,8 +90,8 @@ beforeEach(() => {
   existingApplicationsRequest.mockResolvedValue([]);
   vi.stubGlobal("useEmhareApi", () => ({
     request: (path: string, ...args: unknown[]) =>
-      path === "/api/admissions/applications/mine"
-        ? existingApplicationsRequest()
+      path === "/api/admissions/registers/myApplications?page=0&size=1"
+        ? existingApplicationsRequest().then((items: unknown[]) => ({ items }))
         : request(path, ...args),
     errorMessage: (error: Error) => error.message,
   }));
@@ -130,13 +131,13 @@ describe("Authenticated application start journey", () => {
       request.mock.invocationCallOrder[0]!,
     );
     expect(request).toHaveBeenCalledWith(
-      "/api/admissions/applications/start-options?applicantCategoryCode=LOCAL",
+      "/api/admissions/lookups/startAvailability?applicantCategoryCode=LOCAL",
     );
     expect(journey.applicantCategoryItems.value).toEqual([
       { label: "Local", value: "LOCAL" },
       { label: "SADC", value: "SADC" },
     ]);
-    expect(journey.applicationRouteCards.value.map((route) => route.id)).toEqual(["undergrad"]);
+    expect(journey.startOptions.value?.open).toBe(true);
     expect(journey.loadingOptions.value).toBe(false);
   });
 
@@ -147,7 +148,7 @@ describe("Authenticated application start journey", () => {
     await flushPromises();
     expect(syncCoreUser).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
-    expect(journey.applicationRouteCards.value).toEqual([]);
+    expect(journey.startOptions.value).toBeNull();
     expect(journey.applicantCategoryItems.value).toEqual([]);
   });
 
@@ -158,8 +159,8 @@ describe("Authenticated application start journey", () => {
     expect(journey.activeStartStepDescription.value).toBe("Application type and intake");
     expect(journey.activeStartStepIndex.value).toBe(0);
     expect(journey.selectedApplicationType.value).toBeNull();
-    expect(journey.selectedApplicationRouteCard.value).toBeNull();
-    expect(journey.intakeItems.value).toEqual([]);
+
+    expect(journey.form.intakeId).toBe("");
     expect(journey.applicationJourneySteps.value[0]?.status).toBe("current");
     expect(journey.applicationProgressPercentage.value).toBe(0);
     expect(journey.applicationJourneySteps.value.map((section) => section.id)).not.toContain(
@@ -167,7 +168,7 @@ describe("Authenticated application start journey", () => {
     );
     journey.selectApplicationType("unavailable-route");
     await flushPromises();
-    expect(journey.intakeItems.value).toEqual([]);
+    expect(journey.form.intakeId).toBe("");
     expect(journey.selectedApplicationType.value).toBeNull();
     expect(journey.startStepValidationMessage.value).toContain("Choose an applicant category");
   });
@@ -182,26 +183,21 @@ describe("Authenticated application start journey", () => {
     expect(journey.form.applicationTypeId).toBe("");
     expect(journey.form.intakeId).toBe("");
     expect(request).toHaveBeenLastCalledWith(
-      "/api/admissions/applications/start-options?applicantCategoryCode=SADC%20%26%20international",
+      "/api/admissions/lookups/startAvailability?applicantCategoryCode=SADC%20%26%20international",
     );
   });
 
-  it("preserves a compatible intake but removes one unavailable in the new route", async () => {
-    const data = options();
-    data.applicationTypes.push(applicationType({ id: "postgrad", code: "POSTGRAD" }));
-    data.routes.push({ ...data.routes[0]!, applicationTypeId: "postgrad" });
-    request.mockResolvedValue(data);
+  it("clears the intake and metadata when changing the route without preloading other intakes", async () => {
     const journey = await start();
+    journey.selectApplicationType("undergrad");
+    journey.applyApplicationType(applicationType());
     journey.form.intakeId = "intake-1";
     journey.selectApplicationType("undergrad");
-    await flushPromises();
-    journey.selectApplicationType("postgrad");
-    await flushPromises();
     expect(journey.form.intakeId).toBe("intake-1");
-    journey.selectApplicationType("closed");
-    await flushPromises();
+    journey.selectApplicationType("postgrad");
     expect(journey.form.intakeId).toBe("");
-    expect(journey.intakeItems.value).toEqual([]);
+    expect(journey.selectedApplicationType.value).toBeNull();
+    expect(request).toHaveBeenCalledOnce();
   });
 
   it("does not create an incomplete route or navigate into future sections", async () => {
@@ -275,7 +271,7 @@ describe("Authenticated application start journey", () => {
     resolveOptions(options());
     await pending;
     expect(journey.loadingOptions.value).toBe(false);
-    expect(journey.applicationRouteCards.value).toHaveLength(1);
+    expect(journey.startOptions.value?.open).toBe(true);
   });
 
   it.each([0, 1, 3])(
@@ -307,57 +303,17 @@ describe("Authenticated application start journey", () => {
       });
       request.mockResolvedValue(data);
       const journey = await start();
-      expect(journey.applicationRouteCards.value[0]).toMatchObject({
-        normalizedCode: "MBA",
-        icon: "i-lucide-briefcase",
-        intakeCount: 1,
-        evidence: [
-          "Employment history",
-          "Previous UZ study",
-          "Professional achievements",
-          minimumRecords
-            ? `${minimumRecords} confidential reference${minimumRecords === 1 ? "" : "s"}`
-            : "No confidential references",
-        ],
-      });
+      journey.selectApplicationType("undergrad");
+      journey.applyApplicationType(data.applicationTypes[0]);
+      expect(
+        journey.selectedApplicationType.value?.sections.find((row) => row.code === "REFEREES")
+          ?.minimumRecords,
+      ).toBe(minimumRecords);
+      expect(journey.applicationJourneySteps.value.map((row) => row.id)).toContain("REFEREES");
+      journey.applyApplicationType(undefined);
+      expect(journey.selectedApplicationType.value).toBeNull();
     },
   );
-
-  it("uses safe presentation defaults and deduplicates programmes across intakes", async () => {
-    const data = options();
-    data.applicationTypes[0] = applicationType({ code: "TRANSFER" });
-    const programme = {
-      id: "programme-1",
-      programmeVersionId: "version-1",
-      code: "BIO",
-      name: "Biology",
-      awardName: "BSc",
-      owningAcademicUnitName: "Science",
-      programmeVersionCode: "V1",
-      programmeTypeCode: null,
-      programmeTypeName: null,
-      programmeLevelCode: null,
-      programmeLevelName: null,
-      minimumEntryOptionSelections: 0,
-      maximumEntryOptionSelections: 0,
-      entryOptions: [],
-    };
-    data.routes[0]!.programmes = [programme];
-    data.routes.push({ ...data.routes[0]!, intakeId: "intake-unlisted", intakeName: "February" });
-    request.mockResolvedValue(data);
-    const journey = await start();
-    journey.selectApplicationType("undergrad");
-    expect(journey.applicationRouteCards.value[0]).toMatchObject({
-      programmeCount: 1,
-      intakeCount: 2,
-      icon: "i-lucide-graduation-cap",
-    });
-    expect(journey.intakeItems.value[0]?.description).toContain("Closes");
-    expect(journey.intakeItems.value[1]?.description).toBe(
-      "1 eligible Programme · up to 3 choices",
-    );
-    expect(journey.selectedApplicationRouteCard.value?.code).toBe("TRANSFER");
-  });
 
   it("builds fallback sections from the route flags and omits payment on fee-free routes", async () => {
     const data = options();
@@ -368,6 +324,7 @@ describe("Authenticated application start journey", () => {
     request.mockResolvedValue(data);
     const journey = await start();
     journey.selectApplicationType("undergrad");
+    journey.applyApplicationType(data.applicationTypes[0]);
     const steps = journey.applicationJourneySteps.value;
     expect(steps.map((step) => step.id)).toContain("EMPLOYMENT_HISTORY");
     expect(steps.map((step) => step.id)).toContain("REFEREES");
@@ -420,6 +377,7 @@ describe("Authenticated application start journey", () => {
     request.mockResolvedValue(data);
     const journey = await start();
     journey.selectApplicationType("undergrad");
+    journey.applyApplicationType(data.applicationTypes[0]);
     expect(journey.applicationJourneySteps.value.slice(1)).toMatchObject([
       { title: "Applicant details", description: "Required before submission" },
       { title: "Programme choices" },

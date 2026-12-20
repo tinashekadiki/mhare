@@ -119,7 +119,8 @@ class FinanceCatalogueClientTest {
     FinanceHttpService httpService = mock(FinanceHttpService.class);
     FinanceCatalogueClient client = new FinanceCatalogueClient(httpService);
     UUID structureId = UUID.randomUUID();
-    when(httpService.applicationFeeStructureOptions(AUTHORIZATION))
+    when(httpService.applicationFeeStructureOptions(
+            AUTHORIZATION, java.util.Map.of("page", "1", "size", "10")))
         .thenReturn(
             new ApplicationFeeStructureOptions(
                 List.of(
@@ -144,11 +145,15 @@ class FinanceCatalogueClientTest {
                             new ApplicationFeeStructureLine(
                                 1, "APP", "Application", new BigDecimal("20.00"), "USD"),
                             new ApplicationFeeStructureLine(
-                                2, "ADMIN", "Processing", new BigDecimal("5.00"), "USD"))))));
+                                2, "ADMIN", "Processing", new BigDecimal("5.00"), "USD")))),
+                42));
 
-    List<ApplicationFeeStructureOption> options =
-        client.applicationFeeStructureOptions(AUTHORIZATION);
+    var result =
+        client.applicationFeeStructureOptions(
+            AUTHORIZATION, java.util.Map.of("page", "1", "size", "10"));
 
+    assertEquals(42, result.totalElements());
+    var options = result.items();
     assertEquals(1, options.size());
     assertEquals(structureId, options.getFirst().id());
     assertEquals(new BigDecimal("25.00"), options.getFirst().totalTransactionAmount());
@@ -158,11 +163,14 @@ class FinanceCatalogueClientTest {
   void applicationFeeStructureOptions_shouldReportFinanceAsUnavailableWhenTheCallFails() {
     FinanceHttpService httpService = mock(FinanceHttpService.class);
     FinanceCatalogueClient client = new FinanceCatalogueClient(httpService);
-    when(httpService.applicationFeeStructureOptions(AUTHORIZATION))
+    when(httpService.applicationFeeStructureOptions(
+            AUTHORIZATION, java.util.Map.of("page", "1", "size", "10")))
         .thenThrow(new IllegalStateException("connection refused"));
 
     assertThrows(
         ServiceDependencyUnavailableException.class,
-        () -> client.applicationFeeStructureOptions(AUTHORIZATION));
+        () ->
+            client.applicationFeeStructureOptions(
+                AUTHORIZATION, java.util.Map.of("page", "1", "size", "10")));
   }
 }
