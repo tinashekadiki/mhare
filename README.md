@@ -269,13 +269,14 @@ Check public traffic again. Restore the previous configuration and reload if che
 
 Once the standby is verified, use this Events **Custom Build Command** so the
 running image can serve requests while Coolify replaces the primary. Keep the
-existing Compose start command. The standby uses the current image ID and the
+existing Compose start command. The script validates the full commit in the Coolify-generated
+image tag and passes it explicitly to the build. The standby uses the current image ID and the
 existing private gateway and storage relays. A failed check aborts the build
 before replacement. For first installation or disaster recovery with no healthy
 primary, use the normal Compose build to bring the primary up first.
 
 ```sh
-docker compose -f ./docker-compose.coolify.portals.yml --env-file /artifacts/build-time.env --project-name RESOURCE_UUID build && sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID
+sh infrastructure/coolify/publish-portals.sh RESOURCE_UUID --build-edge
 ```
 
 Rehearse failure and recovery locally with `infrastructure/coolify/test-portal-failover.sh`.

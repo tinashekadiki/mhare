@@ -101,6 +101,33 @@ class ReleaseBoundaries(unittest.TestCase):
                     self.assertEqual("missing-coolify-commit", definition["build"]["args"]["EMHARE_SOURCE_REVISION"])
                     self.assertEqual(revision, build["services"][service]["build"]["args"]["EMHARE_SOURCE_REVISION"])
 
+    def test_events_portal_custom_build_uses_the_coolify_image_revision_before_standby(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docker = Path(directory) / "docker"
+            docker.write_text("""#!/bin/sh
+case "$*" in
+    *"config --images") echo "$TEST_IMAGE" ;;
+    *" build "*) echo "$*"; exit 23 ;;
+    *) echo "Unexpected Docker command"; exit 24 ;;
+esac
+""")
+            docker.chmod(0o755)
+            revision = "a" * 40
+            for image, valid in [(f"events_edge:{revision}", True), ("events_edge:latest", False),
+                                 (f"other_edge:{revision}", False), ("events_edge:123", False)]:
+                with self.subTest(image=image):
+                    result = subprocess.run(
+                        ["sh", str(ROOT / "infrastructure/coolify/publish-portals.sh"), "events", "--build-edge"],
+                        env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"], "TEST_IMAGE": image},
+                        capture_output=True, text=True)
+                    if valid:
+                        self.assertEqual(23, result.returncode)
+                        self.assertIn(f"build --build-arg EMHARE_SOURCE_REVISION={revision}", result.stdout)
+                    else:
+                        self.assertEqual(1, result.returncode)
+                        self.assertIn("image tag", result.stderr)
+                        self.assertEqual("", result.stdout)
+
     def test_events_portals_deploy_independently_and_use_the_private_relays(self):
         manifest = render("portals")
         self.assertEqual({"edge"}, set(manifest["services"]))

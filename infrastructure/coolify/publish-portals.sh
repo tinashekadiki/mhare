@@ -4,15 +4,34 @@
 set -eu
 
 project=${1:?Pass the Events portals Compose project name}
-network=${2:-emhare-test-runtime}
-port=${3:-18086}
-standby="$project-standby"
-owner_label=zw.ac.uz.emhare.portal-standby
-
 fail() {
     echo "$*" >&2
     exit 1
 }
+
+# Coolify tags the generated Compose image with the checkout SHA. In a custom
+# build SOURCE_COMMIT may be unavailable during Compose variable interpolation.
+if [ "${2:-}" = "--build-edge" ]; then
+    shift 2
+    portal_compose() {
+        docker compose -f ./docker-compose.coolify.portals.yml --env-file /artifacts/build-time.env \
+            --project-name "$project" "$@"
+    }
+    image_tag=$(portal_compose config --images)
+    revision=${image_tag##*:}
+    [ "$image_tag" = "${project}_edge:$revision" ] && [ "${#revision}" -eq 40 ] ||
+        fail "Unexpected Events portal image tag."
+    case "$revision" in
+        *[!0-9a-f]*) fail "Invalid Events portal image tag." ;;
+    esac
+    portal_compose build --build-arg "EMHARE_SOURCE_REVISION=$revision" "$@"
+    set --
+fi
+
+network=${2:-emhare-test-runtime}
+port=${3:-18086}
+standby="$project-standby"
+owner_label=zw.ac.uz.emhare.portal-standby
 
 active=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
     --filter "label=com.docker.compose.service=edge" --filter health=healthy)
