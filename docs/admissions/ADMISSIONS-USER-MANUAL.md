@@ -381,7 +381,9 @@ Each dataset requires its existing create permission. Preparing the catalogue do
    ![Application types](images/A11-application-types-register.jpg)
    ![Link fee](images/A12-application-type-link-fee.jpg)
 2. On **UNDERGRAD** select **Configure:**
-   - **Programme mappings:** search by code or name and tick BSCCS, BSMAT and BACC. Clear the search and use **Show selected only** to review them.
+   - Under **Eligible Programmes**, choose **Undergraduate** in **Programme levels**. Newly active undergraduate programmes qualify automatically. To offer only BSCCS, BSMAT and BACC in this intake, choose those three under **Specific Programmes** in the intake.
+   - **Programme types** and **Academic units** add more matches. A faculty includes its departments. Choosing both Undergraduate and a faculty includes postgraduate programmes in that faculty too. A priced route must cover a single programme level.
+   - Use **Include individual programmes** to add exceptions. **Exclude programmes** overrides every inclusion. Expand the count to see up to 25 matches. Applicants can choose only programmes on offer in their intake. Existing drafts retain their original choices.
    - **Governed application sections:** keep the seeded sections. Applicant details, Next of kin (min 1), Qualifications (min 1), Programme choices (min 1), Supporting documents (min 0), Application fee and Review and declaration are all required.
    - **Supporting documents** (**Add document**). At least one required document is needed before activation:
 

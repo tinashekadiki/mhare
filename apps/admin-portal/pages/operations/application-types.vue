@@ -2,6 +2,7 @@
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
+import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import EmhareProgrammePicker from "@emhare/portal-shell/components/forms/EmhareProgrammePicker.vue";
 
 import type { TableColumn } from "@nuxt/ui";
@@ -10,6 +11,21 @@ import type { ApplicationFeeStructureOption } from "@emhare/portal-shell/types/f
 
 definePageMeta({ layout: "dashboard" });
 
+const programmeSelectors = [
+  { key: "programmeLevelIds", resource: "programmeLevels", label: "Programme levels" },
+  { key: "programmeTypeIds", resource: "programmeTypes", label: "Programme types" },
+  { key: "academicUnitIds", resource: "academicUnits", label: "Academic units" },
+  { key: "excludedProgrammeIds", resource: "programmes", label: "Exclude programmes" },
+] as const;
+type ProgrammeScope = Record<(typeof programmeSelectors)[number]["key"], string[]>;
+function emptyProgrammeScope(): ProgrammeScope {
+  return {
+    programmeLevelIds: [],
+    programmeTypeIds: [],
+    academicUnitIds: [],
+    excludedProgrammeIds: [],
+  };
+}
 type RouteProgrammeMapping = {
   programmeId: string;
   programmeCode: string;
@@ -47,6 +63,7 @@ type ApplicationRouteConfiguration = {
   referenceLetterRequired?: boolean;
   mandatorySectionCodes?: string[];
   fixedReferenceCount?: number | null;
+  programmeScope?: ProgrammeScope;
   activeProgrammeCount: number;
   programmes: RouteProgrammeMapping[];
   sections: RouteSectionConfiguration[];
@@ -92,6 +109,7 @@ const routeConfigurationForm = reactive({
   applicationTypeId: "",
   researchOnly: false,
   referenceLetterRequired: false,
+  programmeScope: emptyProgrammeScope(),
   programmeIds: [] as string[],
   sections: [] as RouteSectionConfiguration[],
   documents: [] as RouteDocumentConfiguration[],
@@ -146,10 +164,52 @@ const formGuidance = computed(() => {
   }
   return instructions;
 });
+const hasRules = computed(() =>
+  Object.values(routeConfigurationForm.programmeScope).some((ids) => ids.length),
+);
+type ProgrammePreview = { programmeIds: string[]; programmeLevelIds: string[] };
+const preview = ref<ProgrammePreview>();
+const previewError = ref(false);
+const sample = ref<{ id: string; code: string; name: string }[]>([]);
+watch(
+  () => ({
+    ...routeConfigurationForm.programmeScope,
+    includedProgrammeIds: routeConfigurationForm.programmeIds,
+  }),
+  async (selection, _, onCleanup) => {
+    preview.value = undefined;
+    previewError.value = false;
+    sample.value = [];
+    if (!hasRules.value) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    try {
+      const matches = await api.request<ProgrammePreview>(
+        "/api/academic/lookups/route-programmes",
+        { method: "POST", body: selection },
+      );
+      if (!current) return;
+      preview.value = matches;
+      const programmes = await registerRecordsById<{ id: string; code: string; name: string }>(
+        api,
+        "programmes",
+        matches.programmeIds.slice(0, 25),
+      );
+      if (current) sample.value = programmes;
+    } catch {
+      if (current) previewError.value = true;
+    }
+  },
+  { deep: true },
+);
 const routeConfigurationGuidance = computed(() => {
   const instructions: string[] = [];
-  if (!routeConfigurationForm.programmeIds.length)
-    instructions.push("Select at least one active Programme.");
+  if (!hasRules.value && !routeConfigurationForm.programmeIds.length)
+    instructions.push("Select a programme group or include an active programme.");
+  if (hasRules.value && !preview.value?.programmeIds.length)
+    instructions.push("Check the programme rules and exclusions before saving.");
   if (
     !routeConfigurationForm.documents.some(
       (document) => document.required && document.code.trim() && document.name.trim(),
@@ -312,6 +372,7 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
       applicationTypeId: configuration.applicationTypeId,
       researchOnly: configuration.researchOnly ?? false,
       referenceLetterRequired: configuration.referenceLetterRequired ?? false,
+      programmeScope: { ...(configuration.programmeScope ?? emptyProgrammeScope()) },
       programmeIds: configuration.programmes.map((programme) => programme.programmeId),
       sections: [...configuration.sections, ...(configuration.suggestedSections ?? [])]
         .sort((first, second) => first.sortOrder - second.sortOrder)
@@ -379,6 +440,9 @@ async function saveRouteConfiguration() {
       {
         method: "PUT",
         body: {
+          ...(hasRules.value || loadedRouteConfiguration.value.programmeScope
+            ? { programmeScope: routeConfigurationForm.programmeScope }
+            : {}),
           programmes: routeConfigurationForm.programmeIds.map((programmeId) => {
             const programme = programmesById.get(programmeId);
             if (!programme)
@@ -425,7 +489,7 @@ async function saveRouteConfiguration() {
     toast.add({
       title: result.active ? "Application route activated" : "Route configuration saved",
       description: result.active
-        ? `${result.name} is available when a mapped Programme intersects an open intake.`
+        ? `${result.name} is available when an open intake offers an eligible programme.`
         : `${result.name} remains inactive.`,
       color: "success",
       icon: result.active ? "i-lucide-circle-check-big" : "i-lucide-save",
@@ -857,7 +921,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
         ? `Configure ${loadedRouteConfiguration.name}`
         : 'Configure application route'
     "
-    description="Map Programmes, confirm applicant evidence, define supporting documents, and activate the route as one audited change."
+    description="Choose eligible programmes, confirm applicant evidence, define supporting documents, and activate the route as one audited change."
     submit-label="Save route configuration"
     :busy="savingRouteConfiguration"
     :submit-disabled="loadingRouteConfiguration || routeConfigurationGuidance.length > 0"
@@ -900,20 +964,73 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           <div>
             <h3 class="font-medium text-highlighted">Eligible Programmes</h3>
             <p class="mt-1 text-sm text-muted">
-              Only applicants on this route may select the mapped active Programmes.
+              A programme qualifies if it matches any selected level, type or academic unit. A
+              faculty includes its departments. Exclusions take priority over all inclusions.
             </p>
           </div>
-          <UFormField
-            label="Programme mappings"
-            description="Select every Programme that belongs to this application route."
-            required
+          <div class="grid gap-4 sm:grid-cols-2">
+            <UFormField
+              v-for="selector in programmeSelectors"
+              :key="selector.key"
+              :label="selector.label"
+            >
+              <EmhareRemoteSelect
+                v-model="routeConfigurationForm.programmeScope[selector.key]"
+                :aria-label="selector.label"
+                :resource="selector.resource"
+                :params="{ status: 'ACTIVE' }"
+                multiple
+                clear
+                class="w-full"
+                placeholder="No selection"
+              />
+            </UFormField>
+          </div>
+          <div
+            v-if="hasRules"
+            class="rounded-md border border-default p-3 text-sm"
+            aria-live="polite"
           >
-            <EmhareProgrammePicker
-              label="Programme mappings"
-              v-model="routeConfigurationForm.programmeIds"
-              :params="{ status: 'ACTIVE' }"
-            />
-          </UFormField>
+            <p v-if="previewError" role="alert">
+              Preview unavailable. Check Academic Setup and retry.
+            </p>
+            <template v-else-if="preview">
+              <details v-if="preview.programmeIds.length">
+                <summary class="cursor-pointer font-medium text-primary">
+                  {{ preview.programmeIds.length }} active programmes match
+                </summary>
+                <p v-if="preview.programmeIds.length > 25" class="mt-2 text-muted">
+                  Showing the first 25 programmes.
+                </p>
+                <ul class="mt-2 max-h-56 overflow-auto">
+                  <li v-for="row in sample" :key="row.id">{{ row.code }} · {{ row.name }}</li>
+                </ul>
+              </details>
+              <p v-else>No active programmes match. Check the rules and exclusions.</p>
+              <p v-if="preview.programmeLevelIds.length > 1" class="mt-1 text-warning">
+                This route spans multiple programme levels. A priced route must cover one level.
+              </p>
+            </template>
+            <p v-else>Checking active programmes…</p>
+            <p class="mt-1 text-muted">
+              Applicants can choose only programmes offered in their selected intake.
+            </p>
+          </div>
+          <details :open="!hasRules || routeConfigurationForm.programmeIds.length > 0">
+            <summary class="cursor-pointer text-sm font-medium text-highlighted">
+              Include individual programmes ({{ routeConfigurationForm.programmeIds.length }})
+            </summary>
+            <UFormField
+              class="mt-3"
+              description="Add programmes outside the selected groups or keep an individual list."
+            >
+              <EmhareProgrammePicker
+                label="Programme mappings"
+                v-model="routeConfigurationForm.programmeIds"
+                :params="{ status: 'ACTIVE' }"
+              />
+            </UFormField>
+          </details>
         </UCard>
 
         <UCard variant="subtle" :ui="{ body: 'space-y-4' }">

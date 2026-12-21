@@ -31,6 +31,12 @@ const SelectMenu = defineComponent({
 });
 const stubs = {
   ...campusStubs,
+  EmhareRemoteSelect: defineComponent({
+    props: ["modelValue", "resource"],
+    emits: ["update:modelValue"],
+    template:
+      '<select multiple :value="modelValue" @change="$emit(\'update:modelValue\', Array.from($event.target.selectedOptions, option=>option.value))"><option v-for="key in [resource]" :value="key">{{key}}</option></select>',
+  }),
   EmhareProgrammePicker,
   USelectMenu: SelectMenu,
   EmhareFeedbackState: campusStubs.UAlert,
@@ -149,6 +155,11 @@ beforeEach(() => {
   ];
   configuration = routeFixture();
   context.request.mockImplementation(async (path: string, options?: any) => {
+    if (path.endsWith("/route-programmes")) {
+      if (options.body.excludedProgrammeIds.length && !options.body.academicUnitIds.length)
+        return { programmeIds: [], programmeLevelIds: [] };
+      return { programmeIds: ["programme", "extra"], programmeLevelIds: ["ug", "pg"] };
+    }
     if (options?.method)
       return path.endsWith("route-configuration")
         ? { ...configuration, active: options.body.activate }
@@ -428,6 +439,65 @@ describe("application-type governance through public form controls", () => {
     expect(
       (wrapper.get('[data-label="Minimum records"] input').element as HTMLInputElement).value,
     ).toBe("2");
+  });
+
+  it("previews the union and saves only rules and individual overrides", async () => {
+    configuration.programmes = [];
+    await configure();
+    await routeReason();
+    await wrapper.get('[aria-label="Programme levels"]').setValue(["programmeLevels"]);
+    await flushPromises();
+    expect(wrapper.text()).toContain("2 active programmes match");
+    expect(wrapper.text()).toContain("multiple programme levels");
+    await wrapper.get('[aria-label="Exclude programmes"]').setValue(["programmes"]);
+    await flushPromises();
+    expect(wrapper.text()).toContain("No active programmes match");
+    await wrapper.get('[aria-label="Programme types"]').setValue(["programmeTypes"]);
+    await wrapper.get('[aria-label="Academic units"]').setValue(["academicUnits"]);
+    await flushPromises();
+    await clickButton(wrapper, "Save route configuration");
+    expect(writes().at(-1)?.[1]).toMatchObject({
+      method: "PUT",
+      body: {
+        programmes: [],
+        programmeScope: {
+          programmeLevelIds: ["programmeLevels"],
+          programmeTypeIds: ["programmeTypes"],
+          academicUnitIds: ["academicUnits"],
+          excludedProgrammeIds: ["programmes"],
+        },
+      },
+    });
+  });
+
+  it("can clear saved rules and retain explicit mappings after a preview error", async () => {
+    configuration.programmeScope = {
+      programmeLevelIds: ["programmeLevels"],
+      programmeTypeIds: [],
+      academicUnitIds: [],
+      excludedProgrammeIds: [],
+    };
+    await configure();
+    expect(wrapper.text()).toContain("2 active programmes match");
+    context.request.mockRejectedValueOnce(new Error("offline"));
+    await wrapper.get('[aria-label="Programme types"]').setValue(["programmeTypes"]);
+    await flushPromises();
+    expect(wrapper.text()).toContain("Preview unavailable");
+    await wrapper.get('[aria-label="Programme types"]').setValue([]);
+    await wrapper.get('[aria-label="Programme levels"]').setValue([]);
+    await routeReason();
+    await clickButton(wrapper, "Save route configuration");
+    expect(writes().at(-1)?.[1]).toMatchObject({
+      method: "PUT",
+      body: {
+        programmeScope: {
+          programmeLevelIds: [],
+          programmeTypeIds: [],
+          academicUnitIds: [],
+          excludedProgrammeIds: [],
+        },
+      },
+    });
   });
 
   it("loads programme mappings, section thresholds and ready fee-governed configuration", async () => {
