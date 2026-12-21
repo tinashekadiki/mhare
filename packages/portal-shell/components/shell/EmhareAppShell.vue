@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { catalogueImportPermissions } from "../../utils/import-jobs";
+import EmhareImportActivity from "./EmhareImportActivity.vue";
 import type {
   EmhareAcademicPeriod,
   EmhareEnvironment,
@@ -58,6 +60,14 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const auth = useEmhareAuth();
+const importActivityOwner = computed(() =>
+  (/^\/operations(?:\/|$)/.test(route.path) || route.meta?.helpAudience === "staff") &&
+  auth.authenticated.value &&
+  auth.operationalAccess?.value &&
+  catalogueImportPermissions.some(auth.hasPermission)
+    ? auth.currentUserProfile.value?.user.id
+    : undefined,
+);
 const recordNavigation = useState<EmhareRecordNavigation | undefined>("emhare-record-navigation");
 const currentRecordNavigation = computed(() =>
   recordNavigation.value?.path === route.path ? recordNavigation.value : undefined,
@@ -491,6 +501,7 @@ function selectPeriod(period: EmhareAcademicPeriod) {
             />
           </UDropdownMenu>
 
+          <EmhareImportActivity v-if="importActivityOwner" :key="importActivityOwner" />
           <slot name="notifications">
             <UDropdownMenu :items="notificationItems">
               <UButton

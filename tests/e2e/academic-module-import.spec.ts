@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
@@ -82,22 +83,12 @@ test("reviews a paginated Module file across departments and skips only existing
       ],
     }),
   );
-  const requests: string[] = [];
-  await page.route("**/api/academic/catalogue-imports/modules", (route) => {
-    const body = route.request().postData() ?? "";
-    requests.push(body);
-    const skip = body.includes('name="skipExistingCodes"');
-    return route.fulfill({
-      json: {
-        mode: body.includes("APPLY") ? "APPLY" : "PREVIEW",
-        rowCount: 28,
-        sample,
-        digest: skip ? "module-digest" : "",
-        errors: skip ? [] : [conflict],
-        skipped: skip ? [conflict] : [],
-      },
-    });
-  });
+  const requests = await installCatalogueJobs(page, "modules", ({ skip }) => ({
+    sample,
+    digest: skip ? "module-digest" : "",
+    errors: skip ? [] : [conflict],
+    skipped: skip ? [conflict] : [],
+  }));
   await page.goto("/operations/catalogue-imports?dataset=modules&byOwnerCode=1&from=modules");
   await page.getByLabel("Catalogue file").setInputFiles({
     name: "modules.csv",
@@ -120,7 +111,7 @@ test("reviews a paginated Module file across departments and skips only existing
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
   expect(requests).toHaveLength(3);
-  expect(requests[2]).toContain("module-digest");
-  expect(requests[2]).toContain('name="skipExistingCodes"');
-  for (const request of requests) expect(request).not.toContain('name="scopeId"');
+  expect(requests[2]!.path).toContain("module-digest");
+  expect(requests[2]!.skip).toBe(true);
+  for (const request of requests) expect(request.scopeId).toBeUndefined();
 });

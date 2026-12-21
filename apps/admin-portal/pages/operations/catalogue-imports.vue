@@ -1,5 +1,8 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { onUnmounted } from "vue";
+import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
+import { notifyImportJobsChanged, type ImportJob } from "@emhare/portal-shell/utils/import-jobs";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 
@@ -17,7 +20,8 @@ definePageMeta({
   requiredAnyPermissions: catalogueImportPermissions,
   breadcrumbLabel: "Import records",
   navigationSection: "/operations/academic-structure",
-  key: (route) => route.fullPath,
+  key: (route) =>
+    JSON.stringify([route.path, Object.entries(route.query).filter(([key]) => key !== "job")]),
 });
 const route = useRoute();
 const queryValue = (field: string) => {
@@ -94,19 +98,148 @@ const api = useEmhareApi(),
   { confirmAction } = useEmhareConfirm();
 const templates = ref<CatalogueTemplate[]>([]),
   file = ref<File>(),
-  result = ref<CatalogueImportResult>(),
+  result = ref<ImportJob>(),
   activeAction = ref<"LOAD" | "PREVIEW" | "APPLY">(),
   message = ref("");
-const skipExistingCodes = ref(false);
-const errors = computed(() => result.value?.errors ?? []);
-const skipped = computed(() => result.value?.skipped ?? []);
+const jobsPath = "/api/academic/catalogue-imports/jobs";
+const router = useRouter();
+const jobId = ref("");
+const job = ref<ImportJob>();
+const readError = ref("");
+const sample = ref<Record<string, string>[]>([]);
+type Issue = NonNullable<CatalogueImportResult["errors"]>[number];
+type Section = "errors" | "skipped";
+function emptyIssuePage() {
+  return { items: [] as Issue[], page: 1, size: 25, total: 0, pending: false, error: "" };
+}
+const issues = ref({ errors: emptyIssuePage(), skipped: emptyIssuePage() });
+const sections: Section[] = ["errors", "skipped"];
 const canSkip = computed(
-  () =>
-    (hierarchyImport || ownerCodeImport || allocationImport) &&
-    errors.value.some((issue) => issue.existingCode),
+  () => (hierarchyImport || ownerCodeImport || allocationImport) && result.value?.canSkip,
 );
 const canApply = computed(
-  () => result.value?.mode === "PREVIEW" && result.value.rowCount > 0 && !errors.value.length,
+  () =>
+    result.value?.mode === "PREVIEW" &&
+    result.value.rowCount > 0 &&
+    !result.value.errorCount &&
+    !!result.value.digest &&
+    !result.value.appliedJobId,
+);
+let revision = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+function stopPolling() {
+  clearTimeout(timer);
+  return ++revision;
+}
+onUnmounted(stopPolling);
+
+function changeLink(id: string) {
+  jobId.value = id;
+  if (id !== queryValue("job"))
+    void router.replace({ query: { ...route.query, job: id || undefined } });
+}
+
+function resetJob() {
+  stopPolling();
+  job.value = undefined;
+  result.value = undefined;
+  sample.value = [];
+  issues.value = { errors: emptyIssuePage(), skipped: emptyIssuePage() };
+  readError.value = "";
+  activeAction.value = undefined;
+  message.value = "";
+}
+
+function loadSample(page: number, size: number, params: Record<string, string>) {
+  return requestRegisterPage<Record<string, string>>(api, jobsPath + "/" + jobId.value + "/rows", {
+    ...params,
+    section: "sample",
+    page,
+    size,
+  });
+}
+async function loadIssues(section: Section, page: number, size: number) {
+  const group = issues.value[section];
+  if (group.pending) return;
+  Object.assign(group, { pending: true, error: "", page, size, items: [] });
+  try {
+    const rows = await requestRegisterPage<Issue>(api, jobsPath + "/" + jobId.value + "/rows", {
+      section,
+      page: page - 1,
+      size,
+    });
+    Object.assign(group, { items: rows.items, total: rows.totalElements });
+  } catch (error) {
+    group.error = api.errorMessage(error);
+  } finally {
+    group.pending = false;
+  }
+}
+
+function matchesScope(item: ImportJob) {
+  return (
+    item.dataset === requestedDataset &&
+    (item.scopeId ?? "") === (target.value?.id ?? "") &&
+    Boolean(item.rootOnly) === rootImport &&
+    (!versionId || item.programmeId === programmeId)
+  );
+}
+async function track(id: string, ticket: number, submitted?: ImportJob) {
+  try {
+    const item =
+      submitted ?? (await api.request<ImportJob>(jobsPath + "/" + encodeURIComponent(id)));
+    if (ticket !== revision) return;
+    if (item.id !== id || !matchesScope(item)) {
+      message.value =
+        "This job belongs to a different import destination. Open it from Import activity.";
+      activeAction.value = undefined;
+      return;
+    }
+    job.value = item;
+    if (item.mode === "PREVIEW" && item.appliedJobId) {
+      changeLink(item.appliedJobId);
+      return await track(item.appliedJobId, ticket);
+    }
+    if (item.state === "QUEUED" || item.state === "RUNNING") {
+      activeAction.value = item.mode;
+      timer = setTimeout(() => void track(id, ticket), 1500);
+      return;
+    }
+    notifyImportJobsChanged();
+    if (item.state === "SUCCEEDED") {
+      for (const section of sections)
+        issues.value[section].total = section === "errors" ? item.errorCount : item.skippedCount;
+      const [rows] = await Promise.all([
+        item.sampleCount ? loadSample(0, 25, {}) : undefined,
+        ...sections
+          .filter((section) => issues.value[section].total > 0)
+          .map((section) => loadIssues(section, 1, 25)),
+      ]);
+      if (ticket !== revision) return;
+      sample.value = rows?.items ?? [];
+      result.value = item;
+    }
+  } catch (error) {
+    if (ticket !== revision) return;
+    readError.value = api.errorMessage(error);
+  }
+  activeAction.value = undefined;
+}
+function resume(id: string) {
+  resetJob();
+  jobId.value = id;
+  if (!id || !ready.value) return;
+  activeAction.value = "LOAD";
+  void track(id, revision);
+}
+watch(
+  () => queryValue("job"),
+  (id) => {
+    if (id !== jobId.value && ready.value) {
+      file.value = undefined;
+      resume(id);
+    }
+  },
 );
 const busy = computed(() => Boolean(activeAction.value));
 const maxCatalogueFileBytes = 512 * 1024;
@@ -280,6 +413,7 @@ async function loadTarget(): Promise<CatalogueImportTarget> {
 }
 async function loadTemplates() {
   if (!hasImportContext) return;
+  const ticket = stopPolling();
   activeAction.value = "LOAD";
   message.value = "";
   target.value = undefined;
@@ -291,15 +425,16 @@ async function loadTemplates() {
   } catch (e) {
     message.value = api.errorMessage(e);
   } finally {
-    activeAction.value = undefined;
+    if (ticket === revision) activeAction.value = undefined;
   }
+  if (ticket === revision && queryValue("job") && ready.value) resume(queryValue("job"));
 }
 onMounted(loadTemplates);
 function selectFile(selectedFile: File | null | undefined) {
   if (busy.value) return;
+  resetJob();
+  changeLink("");
   file.value = undefined;
-  result.value = undefined;
-  message.value = "";
   if (!selectedFile) return;
   if (!/\.(csv|xlsx)$/i.test(selectedFile.name)) {
     message.value = "Choose a CSV or Excel (.xlsx) file.";
@@ -312,43 +447,60 @@ function selectFile(selectedFile: File | null | undefined) {
   file.value = selectedFile;
 }
 async function run(mode: "PREVIEW" | "APPLY", skip = false) {
-  if (!current.value || !ready.value || !file.value || busy.value) return;
-  if (mode === "PREVIEW") skipExistingCodes.value = skip;
+  if (!current.value || !ready.value || busy.value) return;
   const preview = result.value;
+  if (mode === "APPLY" ? !canApply.value : skip ? !canSkip.value : !file.value) return;
+  const ticket = stopPolling();
   activeAction.value = mode;
   message.value = "";
   try {
-    if (
-      mode === "APPLY" &&
-      (!preview ||
-        !canApply.value ||
-        !(await confirmAction({
-          title: correction
-            ? "Correct these programme durations?"
-            : "Import these catalogue records?",
-          text: correction
-            ? `Update only the minimum and maximum durations of ${preview.rowCount} programmes. Confirm that the original file contained years. Each change will be audited.`
-            : `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.${skipped.value.length ? " Skipped rows: " + skipped.value.length + "." : ""}`,
-          confirmButtonText: correction ? "Apply corrections" : "Import records",
-        })))
-    )
-      return;
-    const form = new FormData();
-    form.append("file", file.value);
-    form.append("mode", mode);
-    if (target.value) form.append("scopeId", target.value.id);
-    if (skipExistingCodes.value) form.append("skipExistingCodes", "true");
-    if (rootImport) form.append("rootOnly", "true");
-    if (mode === "APPLY" && preview) form.append("expectedDigest", preview.digest);
-    result.value = await api.request<CatalogueImportResult>(
-      "/api/academic/catalogue-imports/" + current.value.path,
-      { method: "POST", body: form, retry: 0 },
-    );
-  } catch (e) {
+    let path = jobsPath + "/" + current.value.path;
+    let body: FormData | undefined;
+    if (mode === "APPLY" && preview) {
+      const confirmed = await confirmAction({
+        title: correction
+          ? "Correct these programme durations?"
+          : "Import these catalogue records?",
+        text: correction
+          ? `Update only the minimum and maximum durations of ${preview.rowCount} programmes. Confirm that the original file contained years. Each change will be audited.`
+          : `Create ${preview.rowCount} records in ${current.value.label}${target.value ? ` for ${target.value.label}` : ""}. Existing records will be preserved.${preview.skippedCount ? ` Skipped rows: ${preview.skippedCount}.` : ""}`,
+        confirmButtonText: correction ? "Apply corrections" : "Import records",
+      });
+      if (ticket !== revision) return;
+      if (!confirmed) {
+        activeAction.value = undefined;
+        return;
+      }
+      path =
+        jobsPath +
+        "/" +
+        preview.id +
+        "/apply?expectedDigest=" +
+        encodeURIComponent(preview.digest!);
+    } else if (skip && preview) {
+      path = jobsPath + "/" + preview.id + "/skip";
+    } else {
+      body = new FormData();
+      body.append("file", file.value!);
+      if (target.value) body.append("scopeId", target.value.id);
+      if (programmeId) body.append("programmeId", programmeId);
+      if (rootImport) body.append("rootOnly", "true");
+    }
+    job.value = undefined;
+    readError.value = "";
     result.value = undefined;
-    message.value = api.errorMessage(e);
-  } finally {
+    issues.value = { errors: emptyIssuePage(), skipped: emptyIssuePage() };
+    const queued = await api.request<ImportJob>(path, { method: "POST", body, retry: 0 });
+    notifyImportJobsChanged();
+    if (ticket !== revision) return;
+    changeLink(queued.id);
+    await track(queued.id, ticket, queued);
+  } catch (error) {
+    if (ticket !== revision) return;
     activeAction.value = undefined;
+    message.value =
+      api.errorMessage(error) +
+      (mode === "APPLY" ? " Check your import in Import activity before submitting again." : "");
   }
 }
 </script>
@@ -577,6 +729,18 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             </section>
           </div>
         </section>
+        <EmhareJobProgress
+          v-if="job || readError"
+          :state="readError ? 'failed' : (job?.state ?? 'idle')"
+          :title="job?.mode === 'APPLY' ? 'Catalogue import' : 'Catalogue preview'"
+          :completed="job?.completed"
+          :total="job?.total"
+          :detail="readError || job?.detail || job?.filename"
+          :on-retry="readError ? () => resume(jobId) : undefined"
+        />
+        <p v-if="job && busy" class="text-sm text-muted">
+          You can leave this page and return to the job from Import activity.
+        </p>
         <section v-if="result && current" aria-live="polite" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">
             {{
@@ -591,71 +755,100 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
             {{ result.rowCount }} {{ current.label }}
             {{ result.mode === "PREVIEW" ? "validated. No records were saved." : "saved." }}
           </p>
-          <div v-if="errors.length" class="space-y-2 rounded-md border border-error/40 p-3 text-sm">
-            <h3 class="font-semibold text-error">
-              {{ errors.length }} {{ errors.length === 1 ? "error" : "errors" }}
-            </h3>
-            <p>Resolve these errors before importing.</p>
-            <EmharePaginatedCollection
-              :items="errors"
-              :show-pagination="errors.length > 25"
-              v-slot="{ items }"
+          <template v-for="section in sections" :key="section">
+            <component
+              v-if="issues[section].total"
+              :is="section === 'errors' ? 'div' : 'details'"
+              :role="section === 'errors' ? 'alert' : undefined"
+              class="space-y-2 rounded-md border p-3 text-sm"
+              :class="section === 'errors' ? 'border-error/40' : 'border-default'"
             >
-              <ul class="max-h-72 space-y-1 overflow-auto">
-                <li v-for="issue in items" :key="issue.row" class="break-words">
+              <template v-if="section === 'errors'">
+                <h3 class="font-semibold text-error">
+                  {{ result.errorCount }} {{ result.errorCount === 1 ? "error" : "errors" }}
+                </h3>
+                <p>Resolve these errors before importing.</p>
+              </template>
+              <summary v-else class="cursor-pointer font-semibold">
+                {{ result.skippedCount }} skipped ·
+                {{
+                  correction
+                    ? "Already correct"
+                    : allocationImport
+                      ? "Existing allocations"
+                      : "Existing codes"
+                }}
+              </summary>
+              <div v-if="issues[section].error" class="text-error">
+                {{ issues[section].error }}
+                <UButton
+                  label="Retry"
+                  variant="link"
+                  @click="loadIssues(section, issues[section].page, issues[section].size)"
+                />
+              </div>
+              <ul class="max-h-72 space-y-1 overflow-auto" :aria-busy="issues[section].pending">
+                <li
+                  v-for="(issue, index) in issues[section].items"
+                  :key="index"
+                  class="break-words"
+                >
                   <strong
                     >Row {{ issue.row
                     }}<template v-if="issue.code"> · {{ issue.code }}</template></strong
                   >
-                  — {{ issue.message }}
+                  <template v-if="section === 'errors'"> — {{ issue.message }}</template>
                 </li>
               </ul>
-            </EmharePaginatedCollection>
-            <div v-if="canSkip" class="space-y-2">
-              <p>
-                <template v-if="allocationImport"
-                  >Keep existing allocations unchanged and preview the remaining rows.</template
+              <div
+                v-if="issues[section].total > 25"
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-muted pt-2"
+                data-emhare-pagination
+              >
+                <span
+                  >{{ issues[section].total }} records · Page {{ issues[section].page }} of
+                  {{ Math.ceil(issues[section].total / issues[section].size) }}</span
                 >
-                <template v-else>Skip rows whose codes already exist and preview again.</template>
-                <template v-if="hierarchyImport"
-                  >New units can still link to active parents in the catalogue.</template
-                >
-              </p>
-              <UButton
-                :label="allocationImport ? 'Skip existing allocations' : 'Skip existing codes'"
-                :disabled="busy"
-                @click="run('PREVIEW', true)"
-              />
-            </div>
-          </div>
-          <details v-if="skipped.length" class="rounded-md border border-default p-3 text-sm">
-            <summary class="cursor-pointer font-semibold">
-              {{ skipped.length }} skipped ·
-              {{
-                correction
-                  ? "Already correct"
-                  : allocationImport
-                    ? "Existing allocations"
-                    : "Existing codes"
-              }}
-            </summary>
-            <EmharePaginatedCollection
-              :items="skipped"
-              :show-pagination="skipped.length > 25"
-              v-slot="{ items }"
-            >
-              <ul class="mt-2 max-h-52 overflow-auto">
-                <li v-for="issue in items" :key="issue.row">
-                  Row {{ issue.row }} · {{ issue.code }}
-                </li>
-              </ul>
-            </EmharePaginatedCollection>
-          </details>
-          <p v-if="!errors.length && !result.rowCount">
+                <USelect
+                  :aria-label="section + ' per page'"
+                  :items="[25, 50, 100].map((value) => ({ value, label: value + ' per page' }))"
+                  :disabled="issues[section].pending"
+                  :model-value="issues[section].size"
+                  @update:model-value="loadIssues(section, 1, $event)"
+                />
+                <UPagination
+                  :disabled="issues[section].pending"
+                  :page="issues[section].page"
+                  :items-per-page="issues[section].size"
+                  :total="issues[section].total"
+                  @update:page="loadIssues(section, $event, issues[section].size)"
+                />
+              </div>
+              <div v-if="section === 'errors' && canSkip" class="space-y-2">
+                <p>
+                  <template v-if="allocationImport"
+                    >Keep existing allocations unchanged and preview the remaining rows.</template
+                  >
+                  <template v-else>Skip rows whose codes already exist and preview again.</template>
+                  <template v-if="hierarchyImport">
+                    New units can still link to active parents in the catalogue.</template
+                  >
+                </p>
+                <UButton
+                  :label="allocationImport ? 'Skip existing allocations' : 'Skip existing codes'"
+                  :disabled="busy"
+                  @click="run('PREVIEW', true)"
+                />
+              </div>
+            </component>
+          </template>
+          <p v-if="!result.errorCount && !result.rowCount">
             {{ correction ? "No durations to correct." : "No new records to import." }}
           </p>
           <EmharePaginatedTable
-            :data="result.sample"
+            :data="sample"
+            :load-page="loadSample"
+            :total-records="result.sampleCount"
             :columns="[
               { accessorKey: 'rowNumber', header: 'Row' },
               ...current.columns.map((column) => ({
@@ -663,8 +856,8 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
                 header: correction ? column.replace(/([A-Z])/g, ' $1').toLowerCase() : column,
               })),
             ]"
-            v-if="result.sample.length"
-            :key="current.path"
+            v-if="result.sampleCount"
+            :key="result.id"
             ><template #caption>{{
               result.mode === "PREVIEW" ? "Validated records" : "Imported records"
             }}</template></EmharePaginatedTable

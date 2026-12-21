@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
@@ -40,7 +41,6 @@ test("imports allocations across drafts after reviewing errors and existing link
       ],
     }),
   );
-  const requests: string[] = [];
   const sample = Array.from({ length: 28 }, (_, i) => ({
     rowNumber: String(i + 3),
     programmeCode: i % 2 ? "BSC" : "BA",
@@ -58,21 +58,12 @@ test("imports allocations across drafts after reviewing errors and existing link
     message: "Module allocation already exists in this programme version.",
     existingCode: true,
   };
-  await page.route("**/api/academic/catalogue-imports/curriculum-modules", (route) => {
-    const body = route.request().postData() ?? "";
-    requests.push(body);
-    const skip = body.includes('name="skipExistingCodes"');
-    return route.fulfill({
-      json: {
-        mode: body.includes("APPLY") ? "APPLY" : "PREVIEW",
-        digest: skip ? "reviewed-allocations" : "",
-        rowCount: sample.length,
-        sample,
-        errors: skip ? [] : [conflict],
-        skipped: skip ? [conflict] : [],
-      },
-    });
-  });
+  const requests = await installCatalogueJobs(page, "curriculum-modules", ({ skip }) => ({
+    digest: skip ? "reviewed-allocations" : "",
+    sample,
+    errors: skip ? [] : [conflict],
+    skipped: skip ? [conflict] : [],
+  }));
   await page.goto("/operations/curriculum");
   await page.getByRole("link", { name: "Import allocations by code" }).click();
   await expect(page.getByText(/2,000 data rows/)).toBeVisible();
@@ -97,9 +88,9 @@ test("imports allocations across drafts after reviewing errors and existing link
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
   expect(requests).toHaveLength(3);
-  expect(requests[2]).toContain("reviewed-allocations");
-  expect(requests[2]).toContain('name="skipExistingCodes"');
-  for (const body of requests) expect(body).not.toContain('name="scopeId"');
+  expect(requests[2]!.path).toContain("reviewed-allocations");
+  expect(requests[2]!.skip).toBe(true);
+  for (const body of requests) expect(body.scopeId).toBeUndefined();
   await page.getByRole("link", { name: "Back to Curriculum" }).click();
   await expect(page.getByRole("link", { name: "Import allocations by code" })).toBeVisible();
 });

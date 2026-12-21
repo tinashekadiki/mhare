@@ -144,6 +144,68 @@ describe("EmhareAppShell institution branding", () => {
     expect(document.documentElement.style.getPropertyValue("--color-uzorange-500")).toBe("#cb920e");
   });
 
+  it("keeps activity through staff navigation and discards it on account or permission changes", async () => {
+    const route = reactive({
+      path: "/operations",
+      fullPath: "/operations",
+      meta: { helpAudience: "" },
+    });
+    const authenticated = ref(true);
+    const currentUserProfile = ref({ user: { id: "one" } });
+    const allowed = ref(false);
+    const operationalAccess = ref(true);
+    vi.stubGlobal("useRoute", () => route);
+    vi.stubGlobal("useEmhareAuth", () => ({
+      authenticated,
+      operationalAccess,
+      currentUserProfile,
+      hasPermission: (permission: string) =>
+        allowed.value && permission === "ACADEMIC_SETUP_MODULE_CREATE",
+      requireUser: vi.fn(),
+    }));
+    const wrapper = shallowMount(EmhareAppShell, {
+      global: {
+        stubs: {
+          UDashboardSidebar: true,
+          EmhareImportActivity: { template: "<div data-monitor />" },
+        },
+      },
+    });
+    try {
+      const monitor = () => wrapper.find("[data-monitor]");
+      expect(monitor().exists()).toBe(false);
+      allowed.value = true;
+      await nextTick();
+      const initial = monitor().element;
+      expect(initial).toBeDefined();
+      route.path = "/operations/finance";
+      await nextTick();
+      expect(monitor().element).toBe(initial);
+      route.path = "/help";
+      route.meta.helpAudience = "staff";
+      await nextTick();
+      expect(monitor().element).toBe(initial);
+      route.meta.helpAudience = "";
+      route.path = "/operations";
+      currentUserProfile.value = { user: { id: "two" } };
+      await nextTick();
+      expect(monitor().element).not.toBe(initial);
+      authenticated.value = false;
+      await nextTick();
+      expect(monitor().exists()).toBe(false);
+      authenticated.value = true;
+      operationalAccess.value = false;
+      await nextTick();
+      expect(monitor().exists()).toBe(false);
+      operationalAccess.value = true;
+      route.path = "/workbench";
+      await nextTick();
+      expect(monitor().exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it("opens the staff workspace group and remembers manually expanded groups", async () => {
     const stayOpenKey = "emhare:staff-open-navigation";
     localStorage.setItem(stayOpenKey, "Finance");

@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
@@ -47,25 +48,12 @@ test("staff review existing codes and import only the new child", async ({ page 
   const conflicts = [
     { row: 2, code: "SCI", message: "Academic unit code already exists.", existingCode: true },
   ];
-  await page.route("**/api/academic/catalogue-imports/units", (route) => {
-    const payload = route.request().postData() ?? "";
-    const skip = /name="skipExistingCodes"\r?\n\r?\ntrue/.test(payload);
-    const apply = payload.includes("APPLY");
-    if (apply) {
-      expect(skip).toBe(true);
-      expect(payload).toContain("confirmed-selection");
-    }
-    return route.fulfill({
-      json: {
-        mode: apply ? "APPLY" : "PREVIEW",
-        digest: skip ? "confirmed-selection" : "",
-        errors: skip ? [] : conflicts,
-        skipped: skip ? conflicts : [],
-        rowCount: 1,
-        sample: [{ code: "BIO", name: "Biology", unitTypeCode: "DEPARTMENT", parentCode: "SCI" }],
-      },
-    });
-  });
+  const requests = await installCatalogueJobs(page, "units", ({ skip }) => ({
+    digest: skip ? "confirmed-selection" : "",
+    errors: skip ? [] : conflicts,
+    skipped: skip ? conflicts : [],
+    sample: [{ code: "BIO", name: "Biology", unitTypeCode: "DEPARTMENT", parentCode: "SCI" }],
+  }));
   await page.goto("/operations/catalogue-imports?dataset=units&hierarchy=1");
   await page
     .getByLabel("Catalogue file")
@@ -79,4 +67,6 @@ test("staff review existing codes and import only the new child", async ({ page 
   await page.getByRole("button", { name: "Import records" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
+  expect(requests[2]!.path).toContain("expectedDigest=confirmed-selection");
+  expect(requests[2]!.skip).toBe(true);
 });

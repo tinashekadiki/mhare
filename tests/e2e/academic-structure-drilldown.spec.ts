@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
@@ -194,7 +195,6 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
     });
   });
 
-  const scopedRequests: string[] = [];
   await page.route("**/api/academic/catalogue-imports/templates", (route) =>
     route.fulfill({
       json: [
@@ -225,39 +225,19 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
       ],
     }),
   );
-  await page.route("**/api/academic/catalogue-imports/curriculum-modules", (route) => {
-    const payload = route.request().postData() ?? "";
-    scopedRequests.push(payload);
-    const mode = payload.includes("APPLY") ? "APPLY" : "PREVIEW";
-    return route.fulfill({
-      json: {
-        mode,
-        digest: "working-digest",
-        rowCount: 1,
-        sample: [{ programmeCode: "programme-27", versionCode: "Working", moduleCode: "SCI101" }],
-      },
-    });
-  });
-
-  const programmeRequests: string[] = [];
-  await page.route("**/api/academic/catalogue-imports/programmes", (route) => {
-    const payload = route.request().postData() ?? "";
-    programmeRequests.push(payload);
-    return route.fulfill({
-      json: {
-        mode: payload.includes("APPLY") ? "APPLY" : "PREVIEW",
-        digest: "multi-owner",
-        rowCount: 2,
-        sample: [
-          { rowNumber: "2", code: "HISTORY12345", ownerCode: "history" },
-          { rowNumber: "3", code: "SCI", ownerCode: "department-27" },
-        ],
-        errors: [],
-        skipped: [],
-      },
-    });
-  });
-
+  const scopedRequests = await installCatalogueJobs(page, "curriculum-modules", () => ({
+    digest: "working-digest",
+    sample: [{ programmeCode: "programme-27", versionCode: "Working", moduleCode: "SCI101" }],
+  }));
+  const programmeRequests = await installCatalogueJobs(page, "programmes", () => ({
+    digest: "multi-owner",
+    sample: [
+      { rowNumber: "2", code: "HISTORY12345", ownerCode: "history" },
+      { rowNumber: "3", code: "SCI", ownerCode: "department-27" },
+    ],
+    errors: [],
+    skipped: [],
+  }));
   await page.goto("/operations/programmes");
   await page.getByRole("button", { name: "Import programmes", exact: true }).click();
   const programmeImport = page.getByRole("dialog", { name: "Import programmes" });
@@ -291,7 +271,7 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
   expect(programmeRequests).toHaveLength(2);
-  for (const request of programmeRequests) expect(request).not.toContain('name="scopeId"');
+  for (const request of programmeRequests) expect(request.scopeId).toBeUndefined();
   await page.getByRole("link", { name: "Back to Programmes" }).click();
   await page.getByRole("button", { name: "Import programmes", exact: true }).click();
   await programmeImport.getByRole("button", { name: "Owning academic unit" }).click();
@@ -563,8 +543,11 @@ test("Academic Structure browses the hierarchy and imports within a draft curric
   await page.getByRole("dialog").getByRole("button", { name: "Import records" }).click();
   await expect(page.getByRole("heading", { name: "Import complete" })).toBeVisible();
   expect(scopedRequests).toHaveLength(2);
-  for (const payload of scopedRequests) expect(payload).toMatch(/name="scopeId"\r?\n\r?\nworking/);
-  expect(scopedRequests[1]).toMatch(/name="expectedDigest"\r?\n\r?\nworking-digest/);
+  for (const action of scopedRequests) {
+    expect(action.scopeId).toBe("working");
+    expect(action.programmeId).toBe("programme-27");
+  }
+  expect(scopedRequests[1]!.path).toContain("expectedDigest=working-digest");
   await page.getByRole("link", { name: "Back to Academic Structure" }).click();
   const restoredVersion = page.getByRole("dialog", { name: "Curriculum version Working" });
   await expect(restoredVersion).toBeVisible();

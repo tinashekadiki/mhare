@@ -1,8 +1,8 @@
 // Author: Tinashe K
 import { mount, flushPromises } from "@vue/test-utils";
 import PaginatedTable from "../../../../packages/portal-shell/components/tables/EmharePaginatedTable.vue";
-import { computed, ref, onMounted, watch, useSlots } from "vue";
-import Collection from "../../../../packages/portal-shell/components/tables/EmharePaginatedCollection.vue";
+import { computed, reactive, ref, onMounted, watch, useSlots } from "vue";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "../../pages/operations/catalogue-imports.vue";
 let routeQuery: Record<string, string> = {};
@@ -22,15 +22,65 @@ const preview = {
   rowCount: 2,
   sample: [{ code: "A", name: "Alpha" }],
 };
+const gateway = vi.fn(),
+  replace = vi.fn();
+const { changed } = vi.hoisted(() => ({ changed: vi.fn() }));
+vi.mock("@emhare/portal-shell/utils/import-jobs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@emhare/portal-shell/utils/import-jobs")>()),
+  notifyImportJobsChanged: changed,
+}));
+const jobsPath = "/api/academic/catalogue-imports/jobs";
+const seededId = "aaa5ce9a-c648-4be4-a5fa-275e769a701b";
+const jobs = new Map<string, ReturnType<typeof storedJob>>();
+function storedJob(result: any, overrides: Record<string, unknown> = {}) {
+  const { sample = [], errors = [], skipped = [], ...summary } = result;
+  const job = {
+    id: seededId,
+    dataset: routeQuery.dataset,
+    filename: "stored.csv",
+    rootOnly: routeQuery.root === "1",
+    scopeId: routeQuery.versionId || routeQuery.programmeId || routeQuery.unitId,
+    programmeId: routeQuery.programmeId,
+    state: "SUCCEEDED",
+    completed: result.rowCount,
+    total: result.rowCount,
+    errorCount: errors.length,
+    skippedCount: skipped.length,
+    sampleCount: sample.length,
+    canSkip: errors.some((item: any) => item.existingCode),
+    ...summary,
+    ...overrides,
+  };
+  return { job, sections: { sample, errors, skipped } as Record<string, unknown[]> };
+}
+async function importApi(path: string, options?: { method?: string }) {
+  const url = new URL(path, "http://localhost");
+  if (!path.startsWith(jobsPath + "/")) return request(path, options);
+  if (options?.method === "POST") {
+    const result = await request(path, options);
+    const stored = storedJob(result, { id: crypto.randomUUID() });
+    jobs.set(stored.job.id, stored);
+    return stored.job;
+  }
+  const [, id, rows] = url.pathname.split(jobsPath)[1]!.split("/");
+  const stored = jobs.get(id!);
+  if (!stored) throw new Error("Import job unavailable");
+  if (!rows) return stored.job;
+  const { section, page, size } = Object.fromEntries(url.searchParams);
+  const items = stored.sections[section!]!;
+  const offset = Number(page) * Number(size);
+  return { items: items.slice(offset, offset + Number(size)), totalElements: items.length };
+}
 function render() {
+  routeQuery = reactive(routeQuery);
   return mount(Page, {
     global: {
       stubs: {
         EmhareRemoteSelect: { props: ["resource"], template: "<span>{{resource}}</span>" },
         UDashboardPanel: { template: "<main><slot name='header'/><slot name='body'/></main>" },
-        EmharePaginatedCollection: Collection,
+
         EmharePaginatedTable: PaginatedTable,
-        EmhareCompactRecordLink: { template: "<slot/>" },
+        EmhareCompactRecordLink: { template: "<span><slot/></span>" },
         UTable: {
           props: ["data", "columns"],
           template:
@@ -41,6 +91,7 @@ function render() {
           template: `<select :value="modelValue" @change="$emit('update:modelValue',Number($event.target.value))"><option v-for="item in items" :value="item.value">{{item.label}}</option></select>`,
         },
         UPagination: { template: `<button @click="$emit('update:page',2)">Page 2</button>` },
+        UIcon: true,
         UDashboardNavbar: true,
         UDashboardSidebarCollapse: true,
         NuxtLink: { template: "<a><slot /></a>" },
@@ -76,6 +127,9 @@ async function file(w: Wrapper, selectedFile: File | null = new File(["sample"],
 describe("Academic catalogue imports", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    jobs.clear();
+    gateway.mockImplementation(importApi);
+    replace.mockResolvedValue(undefined);
     routeQuery = {};
     hasPermission.mockReturnValue(true);
     for (const [name, val] of Object.entries({
@@ -87,11 +141,298 @@ describe("Academic catalogue imports", () => {
       definePageMeta: vi.fn(),
       useRuntimeConfig: () => ({ app: { baseURL: "/mhare/staff/" } }),
       useRoute: () => ({ query: routeQuery }),
-      useEmhareApi: () => ({ request, errorMessage: (e: Error) => e.message }),
+      useRouter: () => ({ replace }),
+      useEmhareApi: () => ({ request: gateway, errorMessage: (e: Error) => e.message }),
       useEmhareAuth: () => ({ hasPermission }),
       useEmhareConfirm: () => ({ confirmAction }),
     }))
       vi.stubGlobal(name, val);
+  });
+  it("resumes a queued preview through its scoped link and confirms it without re-upload", async () => {
+    routeQuery = { dataset: "modules", byOwnerCode: "1", from: "modules", job: seededId };
+    request.mockResolvedValueOnce(templates).mockResolvedValueOnce({ ...preview, mode: "APPLY" });
+    jobs.set(seededId, storedJob(preview, { state: "RUNNING", completed: 1, total: 2 }));
+    vi.useFakeTimers();
+    try {
+      const w = render();
+      await flushPromises();
+      expect(w.text()).toContain("In progress");
+      expect(w.find("table").exists()).toBe(false);
+      jobs.set(seededId, storedJob(preview));
+      await vi.advanceTimersByTimeAsync(2500);
+      await flushPromises();
+      expect(w.text()).toContain("Alpha");
+      confirmAction.mockResolvedValueOnce(true);
+      await button(w, "Import records").trigger("click");
+      await flushPromises();
+      expect(request.mock.calls[1]![0]).toBe(
+        jobsPath + "/" + seededId + "/apply?expectedDigest=123",
+      );
+      expect(request.mock.calls[1]![1].body).toBeUndefined();
+      expect(changed).toHaveBeenCalled();
+      expect(replace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({
+            dataset: "modules",
+            from: "modules",
+            byOwnerCode: "1",
+            job: expect.not.stringMatching(seededId),
+          }),
+        }),
+      );
+      expect(w.text()).toContain("Import complete");
+      w.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("opens the applied job instead of offering the same preview for a second import", async () => {
+    routeQuery = { dataset: "units", root: "1", job: seededId };
+    const appliedJobId = crypto.randomUUID();
+    request.mockResolvedValueOnce(templates);
+    jobs.set(seededId, storedJob(preview, { appliedJobId }));
+    jobs.set(appliedJobId, storedJob({ ...preview, mode: "APPLY" }, { id: appliedJobId }));
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("Import complete");
+    expect(w.text()).not.toContain("Import records");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("rejects an activity from another target before reading its rows", async () => {
+    routeQuery = { dataset: "units", root: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    jobs.set(seededId, storedJob(preview, { scopeId: "new-department" }));
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("destination");
+    expect(w.find("table").exists()).toBe(false);
+    expect(gateway).toHaveBeenCalledTimes(2);
+  });
+  it("allows a status retry without another upload", async () => {
+    routeQuery = { dataset: "units", root: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("Import job unavailable");
+    jobs.set(seededId, storedJob(preview));
+    await button(w, "Retry").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Preview complete");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("forwards the reviewed sample's server pagination, ordering, search and column filter", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    jobs.set(seededId, storedJob(preview));
+    const w = render();
+    await flushPromises();
+    const fetchPage = w.getComponent(PaginatedTable).props("loadPage")!;
+    await fetchPage(3, 50, {
+      sort: "rowNumber",
+      direction: "desc",
+      search: "Alpha",
+      "filter.code": "A",
+    });
+    const url = new URL(gateway.mock.calls.at(-1)![0], "https://example.test");
+    expect(url.pathname).toBe(jobsPath + "/" + seededId + "/rows");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      page: "3",
+      size: "50",
+      section: "sample",
+      sort: "rowNumber",
+      direction: "desc",
+      search: "Alpha",
+      "filter.code": "A",
+    });
+  });
+  it.each(["status", "rows", "failure"])(
+    "ignores a late %s response after closing a saved preview",
+    async (stage) => {
+      routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+      request.mockResolvedValueOnce(templates);
+      const original = storedJob(preview);
+      jobs.set(seededId, original);
+      let finish!: () => void;
+      const pending = new Promise((resolve, reject) => {
+        finish = () => {
+          if (stage === "failure") reject(new Error("Previous job is unavailable"));
+          else
+            resolve(
+              stage === "status" ? original.job : { items: preview.sample, totalElements: 1 },
+            );
+        };
+      });
+      gateway.mockImplementationOnce(importApi);
+      if (stage === "rows") gateway.mockImplementationOnce(importApi);
+      gateway.mockReturnValueOnce(pending);
+      const w = render();
+      await flushPromises();
+      expect(gateway.mock.calls.at(-1)![0]).toContain(stage === "rows" ? "/rows?" : seededId);
+      delete routeQuery.job;
+      await flushPromises();
+      finish();
+      await flushPromises();
+      expect(w.text()).not.toContain("Alpha");
+      expect(w.text()).not.toContain("Previous job is unavailable");
+      expect(w.get('input[type="file"]').attributes("disabled")).toBeUndefined();
+    },
+  );
+  it("does not apply a preview after leaving during confirmation", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    jobs.set(seededId, storedJob(preview));
+    let accept!: (value: boolean) => void;
+    confirmAction.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        accept = resolve;
+      }),
+    );
+    const w = render();
+    await flushPromises();
+    await button(w, "Import records").trigger("click");
+    w.unmount();
+    accept(true);
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+  it("notifies the shell about an accepted upload after leaving without navigating back", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1" };
+    let complete!: (value: typeof preview) => void;
+    request.mockResolvedValueOnce(templates).mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    w.unmount();
+    complete(preview);
+    await flushPromises();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(replace).not.toHaveBeenCalled();
+    expect(gateway.mock.calls.filter(([path]) => path.includes("/rows?"))).toHaveLength(0);
+  });
+  it("restores the selected job after a template lookup retry", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce(templates);
+    jobs.set(seededId, storedJob(preview));
+    const w = render();
+    await flushPromises();
+    await button(w, "Reload templates").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Alpha");
+  });
+  it("requests only the selected issue page and retries that page on failure", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    const errors = Array.from({ length: 28 }, (_, i) => ({
+      row: i + 2,
+      code: "E" + i,
+      message: "Unknown parent",
+    }));
+    jobs.set(seededId, storedJob({ ...preview, errors }));
+    const w = render();
+    await flushPromises();
+    expect(w.text()).not.toContain("E27");
+    gateway.mockRejectedValueOnce(new Error("Page temporarily unavailable"));
+    await button(w, "Page 2").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Page temporarily unavailable");
+    await button(w, "Retry").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("E27");
+    expect(w.text()).not.toContain("Row 2 · E0");
+    await w.get("select").setValue("50");
+    await flushPromises();
+    expect(w.text()).toContain("Row 2 · E0");
+    expect(w.text()).toContain("E27");
+    expect(gateway).toHaveBeenLastCalledWith(
+      expect.stringContaining("page=0&size=50&section=errors"),
+    );
+  });
+  it("keeps a failed job terminal and never submits another write as a retry", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    jobs.set(
+      seededId,
+      storedJob({ ...preview, mode: "APPLY" }, { state: "FAILED", detail: "Duplicate record" }),
+    );
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("Duplicate record");
+    expect(button(w, "Retry")).toBeUndefined();
+    expect(button(w, "Import records")).toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("keeps both the programme and draft version attached to the upload", async () => {
+    routeQuery = {
+      dataset: "curriculum-modules",
+      programmeId: "p1",
+      versionId: "v1",
+      from: "curriculum",
+    };
+    request
+      .mockResolvedValueOnce([{ ...templates[0], path: "curriculum-modules" }])
+      .mockResolvedValueOnce({
+        items: [{ id: "p1", code: "BIO", name: "Biology" }],
+        totalElements: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: "v1", versionCode: "WORKING", status: "DRAFT" }],
+        totalElements: 1,
+      })
+      .mockResolvedValueOnce(preview);
+    const w = render();
+    await flushPromises();
+    await file(w);
+    await button(w, "Preview file").trigger("click");
+    await flushPromises();
+    const form = request.mock.calls.at(-1)![1].body;
+    expect(form.get("scopeId")).toBe("v1");
+    expect(form.get("programmeId")).toBe("p1");
+    expect(w.text()).toContain("Alpha");
+  });
+  it("replaces history results when another job opens and clears the link when a new file is chosen", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates);
+    const another = crypto.randomUUID();
+    jobs.set(seededId, storedJob(preview));
+    jobs.set(
+      another,
+      storedJob({ ...preview, sample: [{ code: "B", name: "Biology" }] }, { id: another }),
+    );
+    const w = render();
+    await flushPromises();
+    expect(w.text()).toContain("Alpha");
+    routeQuery.job = another;
+    await flushPromises();
+    expect(w.text()).toContain("Biology");
+    expect(w.text()).not.toContain("Alpha");
+    await file(w);
+    expect(replace).toHaveBeenCalledWith({
+      query: { dataset: "units", hierarchy: "1", job: undefined },
+    });
+    delete routeQuery.job;
+    await flushPromises();
+    expect(w.text()).not.toContain("Biology");
+    expect(button(w, "Preview file").attributes("disabled")).toBeUndefined();
+  });
+  it("does not repeat a write after an ambiguous apply failure", async () => {
+    routeQuery = { dataset: "units", hierarchy: "1", job: seededId };
+    request.mockResolvedValueOnce(templates).mockRejectedValueOnce(new Error("Connection lost"));
+    confirmAction.mockResolvedValue(true);
+    jobs.set(seededId, storedJob(preview));
+    const w = render();
+    await flushPromises();
+    await button(w, "Import records").trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Check your import");
+    expect(button(w, "Import records")).toBeUndefined();
+    expect(request.mock.calls[1]![1].retry).toBe(0);
+    expect(request).toHaveBeenCalledTimes(2);
   });
   it("previews previous and corrected years and asks before applying", async () => {
     routeQuery = { dataset: "programme-duration-corrections" };
@@ -114,8 +455,8 @@ describe("Academic catalogue imports", () => {
     expect(request).toHaveBeenCalledTimes(2);
     await button(w, "Apply corrections").trigger("click");
     await flushPromises();
-    expect(request.mock.calls[2]?.[0]).toContain("programme-duration-corrections");
-    expect(request.mock.calls[2]?.[1].body.get("expectedDigest")).toBe("123");
+    expect(request.mock.calls[1]?.[0]).toBe(jobsPath + "/programme-duration-corrections");
+    expect(request.mock.calls[2]?.[0]).toContain("/apply?expectedDigest=123");
     expect(w.text()).toContain("Corrections complete");
   });
   it("reviews allocations across drafts and skips only existing allocations", async () => {
@@ -152,9 +493,9 @@ describe("Academic catalogue imports", () => {
     expect(w.text()).toContain("1 skipped");
     expect(w.text()).toContain("Existing allocations");
     expect(w.text()).toContain("Import records");
-    const form = request.mock.calls[2]![1].body;
-    expect(form.has("scopeId")).toBe(false);
-    expect(form.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[1]![1].body.has("scopeId")).toBe(false);
+    expect(request.mock.calls[2]![0]).toMatch(/\/skip$/);
+    expect(request.mock.calls[2]![1].body).toBeUndefined();
   });
 
   it("imports each unit by parentCode without a fixed parent", async () => {
@@ -203,11 +544,11 @@ describe("Academic catalogue imports", () => {
     await button(w, "Skip existing codes").trigger("click");
     await flushPromises();
     expect(w.text()).toContain("7 skipped");
-    expect(request.mock.calls[2]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls[2]![0]).toMatch(/\/skip$/);
     await button(w, "Import records").trigger("click");
     await flushPromises();
-    expect(request.mock.calls[3]![1].body.get("skipExistingCodes")).toBe("true");
-    expect(request.mock.calls[3]![1].body.get("expectedDigest")).toBe("skip-preview");
+    expect(request.mock.calls[3]![0]).toContain("/apply?expectedDigest=skip-preview");
+    expect(request.mock.calls[3]![1].body).toBeUndefined();
     expect(w.text()).toContain("Import complete");
     expect(w.text()).toContain("7 skipped");
   });
@@ -291,11 +632,14 @@ describe("Academic catalogue imports", () => {
     const controls = w.findAll("[data-emhare-pagination]");
     expect(controls).toHaveLength(3);
     await controls[0]!.get("button").trigger("click");
+    await flushPromises();
     expect(w.text()).toContain("ERR26");
     expect(w.text()).not.toContain("SKIP26");
     await controls[1]!.get("button").trigger("click");
+    await flushPromises();
     expect(w.text()).toContain("SKIP26");
     await controls[2]!.get("button").trigger("click");
+    await flushPromises();
     expect(w.get("table").text()).toContain("OK26");
     expect(w.get("table").text()).not.toContain("OK0");
     expect(w.text()).toContain("26–27 of 27 records");
@@ -303,7 +647,8 @@ describe("Academic catalogue imports", () => {
     await flushPromises();
     expect(w.text()).toContain("OK0");
     expect(w.text()).not.toContain("OK26");
-    await w.get("select").setValue("50");
+    await w.findAll("select").at(-1)!.setValue("50");
+    await flushPromises();
     expect(w.get("table").text()).toContain("OK26");
   });
   it("imports Modules by ownerCode and lets staff skip only existing Module codes", async () => {
@@ -356,12 +701,15 @@ describe("Academic catalogue imports", () => {
     await click("Skip existing codes");
     await click("Import records");
     for (const call of request.mock.calls.slice(1)) {
-      expect(call[0]).toBe("/api/academic/catalogue-imports/modules");
-      expect(call[1].body.has("scopeId")).toBe(false);
+      expect(call[1].retry).toBe(0);
+      if (call[1].body) {
+        expect(call[0]).toBe(jobsPath + "/modules");
+        expect(call[1].body.has("scopeId")).toBe(false);
+        expect(call[1].body.has("skipExistingCodes")).toBe(false);
+      }
     }
-    expect(request.mock.calls[3]![1].body.has("skipExistingCodes")).toBe(false);
-    expect(request.mock.calls[5]![1].body.get("skipExistingCodes")).toBe("true");
-    expect(request.mock.calls[5]![1].body.get("expectedDigest")).toBe("123");
+    expect(request.mock.calls.at(-2)![0]).toMatch(/\/skip$/);
+    expect(request.mock.calls.at(-1)![0]).toContain("/apply?expectedDigest=123");
     expect(w.text()).toContain("Import complete");
   });
 
@@ -405,10 +753,15 @@ describe("Academic catalogue imports", () => {
       await flushPromises();
     }
     for (const call of request.mock.calls.slice(1)) {
-      expect(call[0]).toBe("/api/academic/catalogue-imports/programmes");
-      expect(call[1].body.has("scopeId")).toBe(false);
+      expect(call[1].retry).toBe(0);
+      if (call[1].body) {
+        expect(call[0]).toBe(jobsPath + "/programmes");
+        expect(call[1].body.has("scopeId")).toBe(false);
+        expect(call[1].body.has("skipExistingCodes")).toBe(false);
+      }
     }
-    expect(request.mock.calls[3]![1].body.get("skipExistingCodes")).toBe("true");
+    expect(request.mock.calls.at(-2)![0]).toMatch(/\/skip$/);
+    expect(request.mock.calls.at(-1)![0]).toContain("/apply?expectedDigest=123");
     expect(w.text()).toContain("Import complete");
   });
   it("keeps the selected department fixed even if the owner-code flag is present", async () => {
@@ -464,7 +817,7 @@ describe("Academic catalogue imports", () => {
     await flushPromises();
     expect(w.text()).toContain("No records were saved");
     expect(w.text()).toContain("Alpha");
-    expect(request.mock.calls[1]?.[1]?.body.get("mode")).toBe("PREVIEW");
+    expect(request.mock.calls[1]?.[0]).toBe(jobsPath + "/units");
     expect(request.mock.calls[1]?.[1]?.body.get("rootOnly")).toBe("true");
     confirmAction.mockResolvedValueOnce(false);
     await button(w, "Import records").trigger("click");
@@ -474,8 +827,8 @@ describe("Academic catalogue imports", () => {
     await button(w, "Import records").trigger("click");
     await flushPromises();
     expect(w.text()).toContain("Import complete");
-    expect(request.mock.calls[2]?.[1]?.body.get("expectedDigest")).toBe("123");
-    expect(request.mock.calls[2]?.[1]?.body.get("rootOnly")).toBe("true");
+    expect(request.mock.calls[2]?.[0]).toContain("/apply?expectedDigest=123");
+    expect(request.mock.calls[2]?.[1]?.body).toBeUndefined();
     expect(w.findAll("button").some((b) => b.text() === "Import records")).toBe(false);
   });
   it("keeps a scoped import on the requested dataset and sends the same scope to preview and apply", async () => {
@@ -495,13 +848,13 @@ describe("Academic catalogue imports", () => {
     await file(w);
     await button(w, "Preview file").trigger("click");
     await flushPromises();
-    expect(request.mock.calls[2]?.[0]).toBe("/api/academic/catalogue-imports/modules");
+    expect(request.mock.calls[2]?.[0]).toBe(jobsPath + "/modules");
     expect(request.mock.calls[2]?.[1]?.body.get("scopeId")).toBe("computing");
     confirmAction.mockResolvedValueOnce(true);
     await button(w, "Import records").trigger("click");
     await flushPromises();
-    expect(request.mock.calls[3]?.[1]?.body.get("scopeId")).toBe("computing");
-    expect(request.mock.calls[3]?.[1]?.body.get("expectedDigest")).toBe("123");
+    expect(request.mock.calls[3]?.[0]).toContain("/apply?expectedDigest=123");
+    expect(request.mock.calls[3]?.[1]?.body).toBeUndefined();
   });
   it("clears stale previews after a changed file or failed validation", async () => {
     routeQuery = { dataset: "units", root: "1" };

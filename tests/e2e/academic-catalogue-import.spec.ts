@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 // Author: Tinashe K
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -134,17 +135,10 @@ test("guides staff through choosing, previewing and removing a catalogue file", 
       ],
     }),
   );
-  await page.route("**/api/academic/catalogue-imports/units", (route) =>
-    route.fulfill({
-      json: {
-        mode: "PREVIEW",
-        digest: "catalogue-preview",
-        rowCount: 1,
-        sample: [{ code: "SCI", name: "Science" }],
-      },
-    }),
-  );
-
+  const requests = await installCatalogueJobs(page, "units", () => ({
+    digest: "catalogue-preview",
+    sample: [{ code: "SCI", name: "Science" }],
+  }));
   await page.goto("/operations/catalogue-imports?dataset=units&root=1");
   const previewFile = page.getByRole("button", { name: "Preview file", exact: true });
   const pickFile = page.getByRole("button", { name: /Choose a file or drop it here/ });
@@ -180,10 +174,18 @@ test("guides staff through choosing, previewing and removing a catalogue file", 
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(previewFile).toBeEnabled();
   await previewFile.click();
+  await expect(page.getByRole("progressbar", { name: "Catalogue preview" })).toBeVisible();
+  await expect(page).toHaveURL(/dataset=units&root=1&job=/);
   await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
 
+  expect(requests).toHaveLength(1);
+  const link = page.url();
   await page.getByRole("button", { name: /Remove.*academic-units\.csv/i }).click();
   await expect(pickFile).toBeVisible();
   await expect(previewFile).toBeDisabled();
   await expect(page.getByRole("heading", { name: "Preview complete" })).toHaveCount(0);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Preview complete" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import records" })).toBeEnabled();
+  expect(requests).toHaveLength(1);
 });

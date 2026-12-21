@@ -1,3 +1,4 @@
+import { installCatalogueJobs } from "./support/catalogue-import-jobs";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 // Author: Tinashe K
 import { expect, test } from "@playwright/test";
@@ -35,32 +36,25 @@ test("reviews an original year file and confirms only duration changes", async (
   await page.route("**/api/academic/catalogue-imports/templates", (route) =>
     route.fulfill({ json: [] }),
   );
-  const requests: string[] = [];
-  await page.route("**/api/academic/catalogue-imports/programme-duration-corrections", (route) => {
-    const body = route.request().postData() ?? "";
-    requests.push(body);
-    return route.fulfill({
-      json: {
-        mode: body.includes("APPLY") ? "APPLY" : "PREVIEW",
-        digest: "match-original",
-        rowCount: 1,
-        sample: [
-          {
-            rowNumber: "2",
-            code: "BIO",
-            name: "Biology",
-            ownerCode: "SCI",
-            previousMinimumYears: "1.5",
-            previousMaximumYears: "2.0",
-            minimumDurationYears: "3",
-            maximumDurationYears: "4",
-          },
-        ],
+  const requests = await installCatalogueJobs(page, "programme-duration-corrections", () => ({
+    digest: "match-original",
+    sample: [
+      {
+        rowNumber: "2",
+        code: "BIO",
+        name: "Biology",
+        ownerCode: "SCI",
+        previousMinimumYears: "1.5",
+        previousMaximumYears: "2.0",
+        minimumDurationYears: "3",
+        maximumDurationYears: "4",
       },
-    });
-  });
+    ],
+  }));
   await page.goto("/operations/programmes");
-  await expect(page.getByRole("button", { name: "New programme", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New programme", exact: true })).toBeVisible({
+    timeout: 15000,
+  });
   await expect(page.getByText("Correct imported durations", { exact: true })).toHaveCount(0);
   await page.goto("/operations/catalogue-imports?dataset=programme-duration-corrections");
   await page.getByLabel("Catalogue file").setInputFiles({
@@ -76,5 +70,5 @@ test("reviews an original year file and confirms only duration changes", async (
   expect(requests).toHaveLength(1);
   await page.getByRole("dialog").getByRole("button", { name: "Apply corrections" }).click();
   await expect(page.getByText("Corrections complete")).toBeVisible();
-  expect(requests[1]).toContain("match-original");
+  expect(requests[1]!.path).toContain("match-original");
 });
