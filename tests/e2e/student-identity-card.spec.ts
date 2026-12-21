@@ -71,7 +71,7 @@ function identityCardEventTypes(studentId: string) {
     "docker",
     [
       "exec",
-      "emhare-postgres",
+      process.env.POSTGRES_CONTAINER ?? "emhare-postgres",
       "psql",
       "-qAt",
       "-U",
@@ -296,10 +296,18 @@ test("governs the complete official student identity-card lifecycle", async ({
 
     const cardsResponse = await studentApi.get("/api/student-records/identity-cards/mine");
     const cards = (await cardsResponse.json()) as IdentityCard[];
-    expect(cards).toEqual(
+    // Self-service shows the latest card. Staff can inspect superseded versions by ID.
+    expect(cards).toEqual([
+      expect.objectContaining({ id: replacementCard.id, cardVersion: 2, status: "ISSUED" }),
+    ]);
+    const originalCard = await staff.api.get(
+      `/api/student-records/compact-records/student-identity-cards/${firstCard.id}`,
+    );
+    expect(originalCard.ok()).toBeTruthy();
+    expect((await originalCard.json()).details.facts).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ cardVersion: 1, status: "REPLACED" }),
-        expect.objectContaining({ cardVersion: 2, status: "ISSUED" }),
+        { label: "Card number", value: firstCard.cardNumber },
+        { label: "Status", value: "REPLACED" },
       ]),
     );
 

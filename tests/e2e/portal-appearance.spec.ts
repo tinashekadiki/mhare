@@ -46,7 +46,9 @@ test("staff workspaces carry the Operations canvas and register treatment", asyn
     "background-color",
     workspaceCanvas,
   );
-  await expect(page.getByRole("columnheader", { name: "Stage", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("columnheader").getByRole("button", { name: "Sort by Stage", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("No applicant cases match these filters.")).toBeVisible();
   await expect(page.getByText("Admissions unavailable", { exact: true })).toHaveCount(0);
   await expect(controls.getByRole("combobox", { name: "Stage" })).toBeEnabled();
@@ -93,6 +95,11 @@ test("signed-in applicant and student workspaces retain their primary actions", 
   page,
 }, testInfo) => {
   await installPortalProfile(page, "applicant");
+  for (const register of ["myApplications", "myOffers"]) {
+    await page.route("**/api/admissions/registers/" + register + "?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
+  }
   await page.goto(applicantUrl);
   await expect(page.getByRole("heading", { name: "Operations style applicant" })).toBeVisible({
     timeout: 20_000,
@@ -106,6 +113,19 @@ test("signed-in applicant and student workspaces retain their primary actions", 
 
   const studentPage = await page.context().newPage();
   await installPortalProfile(studentPage, "student");
+  await studentPage.route("**/api/student-records/registrations/mine?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        totalElements: 0,
+        counts: { CONFIRMED: 0 },
+        context: { periods: [], latestConfirmed: null, confirmedCredits: 0 },
+      },
+    }),
+  );
+  await studentPage.route("**/api/documents/uploads?**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
   await studentPage.route("**/api/student-records/me", (route) =>
     route.fulfill({
       json: {
