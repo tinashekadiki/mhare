@@ -232,9 +232,10 @@ class CatalogueRowWriter {
       List<CatalogueImportService.RowIssue> errors,
       List<CatalogueImportService.RowIssue> skipped,
       boolean skipExisting,
-      boolean applying) {
+      boolean applying,
+      CatalogueProgress progress) {
     return new CurriculumAllocationReview(codes, this, rows, applying)
-        .review(rows, errors, skipped, skipExisting);
+        .review(rows, errors, skipped, skipExisting, progress);
   }
 
   void allocate(List<CurriculumAllocationReview.Allocation> allocations) {

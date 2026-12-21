@@ -137,4 +137,23 @@ class PersistenceAuditTest {
     assertEquals(LOCAL_USER, entity.getModifiedByUserId());
     assertEquals(3, entity.getVersion());
   }
+
+  @Test
+  void scopesAnAcceptedBackgroundJobToItsAuditedActorEvenAfterAnException() {
+    var auditor = new CurrentUserAuditorAware();
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            EmhareRevisionContext.runAsBackgroundActor(
+                LOCAL_USER,
+                () -> {
+                  assertEquals(LOCAL_USER, auditor.getCurrentAuditor().orElseThrow());
+                  var revision = new EmhareRevisionEntity();
+                  new EmhareRevisionListener().newRevision(revision);
+                  assertEquals(LOCAL_USER, revision.getActorUserId());
+                  assertNull(SecurityContextHolder.getContext().getAuthentication());
+                  throw new IllegalStateException("rollback");
+                }));
+    assertTrue(auditor.getCurrentAuditor().isEmpty());
+  }
 }

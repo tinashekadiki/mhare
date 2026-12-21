@@ -327,6 +327,8 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ACAD-052:** Confirmation shall be bound to the previewed file and dataset. The system shall revalidate on confirmation and save either every record in that file or none. Existing catalogue records shall not be overwritten. Activation and approval shall remain separate authorised actions.
 
+**FR-ACAD-053:** Every catalogue preview and confirmed import runs in the background. Staff may navigate elsewhere, reopen their tasks from the staff header, review validation errors and skip eligible existing entries without uploading the same file again. Keep results accessible to the authorised requester for 24 hours after completion.
+
 ## 10. Admissions Setup Requirements
 
 ### 10.1 Admissions Intakes

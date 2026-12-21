@@ -75,6 +75,28 @@ public class CatalogueImportService {
       UUID scopeId,
       boolean rootOnly,
       boolean skipExistingCodes) {
+    return process(
+        dataset,
+        filename,
+        file,
+        mode,
+        expectedDigest,
+        scopeId,
+        rootOnly,
+        skipExistingCodes,
+        CatalogueProgress.unobserved());
+  }
+
+  Result process(
+      CatalogueDataset dataset,
+      String filename,
+      byte[] file,
+      Mode mode,
+      String expectedDigest,
+      UUID scopeId,
+      boolean rootOnly,
+      boolean skipExistingCodes,
+      CatalogueProgress progress) {
     if (rootOnly && (dataset != CatalogueDataset.UNITS || scopeId != null)) {
       throw new IllegalArgumentException(
           "Select either top-level academic units or a specific parent.");
@@ -94,13 +116,14 @@ public class CatalogueImportService {
     var rows =
         CatalogueFileReader.read(
             filename, file, dataset.template.columns(), byRowCode || allocations ? errors : null);
+    progress.start(rows.size(), errors.size());
     String digest = digest(dataset, file, scopeId, rootOnly);
     if (allocations) {
       return transactions.execute(
           status -> {
             if (mode == Mode.PREVIEW) status.setRollbackOnly();
             return processAllocations(
-                rows, errors, mode, skipExistingCodes, digest, expectedDigest);
+                rows, errors, mode, skipExistingCodes, digest, expectedDigest, progress);
           });
     }
     if (byRowCode) {
@@ -108,7 +131,7 @@ public class CatalogueImportService {
           status -> {
             if (mode == Mode.PREVIEW) status.setRollbackOnly();
             return processByRowCode(
-                dataset, rows, errors, mode, skipExistingCodes, digest, expectedDigest);
+                dataset, rows, errors, mode, skipExistingCodes, digest, expectedDigest, progress);
           });
     }
     if (mode == Mode.APPLY && !digest.equals(expectedDigest))
@@ -122,6 +145,7 @@ public class CatalogueImportService {
                     "parentCode must be blank for top-level academic units.");
               }
               writer.create(dataset, row, scopeId);
+              progress.reviewed();
             } catch (IllegalArgumentException | IllegalStateException e) {
               throw new IllegalArgumentException("Row " + row.number() + ": " + e.getMessage(), e);
             } catch (DataIntegrityViolationException e) {
@@ -141,7 +165,8 @@ public class CatalogueImportService {
       Mode mode,
       boolean skipExistingCodes,
       String digest,
-      String expectedDigest) {
+      String expectedDigest,
+      CatalogueProgress progress) {
     boolean hierarchy = dataset == CatalogueDataset.UNITS;
     String recordName =
         hierarchy ? "Academic unit" : dataset == CatalogueDataset.MODULES ? "Module" : "Programme";
@@ -151,8 +176,10 @@ public class CatalogueImportService {
       String code = row.text("code").toUpperCase(Locale.ROOT);
       if (code.isEmpty()) {
         errors.add(issue(row, "Enter a code."));
+        progress.reviewed();
       } else if (pending.putIfAbsent(code, row) != null) {
         errors.add(issue(row, "This is a duplicate code in the file."));
+        progress.reviewed();
       }
     }
     var existing = writer.existingCodes(dataset, pending.keySet());
@@ -165,6 +192,7 @@ public class CatalogueImportService {
                 new RowIssue(
                     row.number(), row.text("code"), recordName + " code already exists.", true));
         iterator.remove();
+        progress.reviewed();
       }
     }
 
@@ -187,6 +215,7 @@ public class CatalogueImportService {
         throw new IllegalStateException(
             "Row " + row.number() + " conflicts with another record. Preview again.", conflict);
       }
+      progress.reviewed();
     }
     errors.sort(Comparator.comparingInt(RowIssue::row));
     if (mode == Mode.APPLY && !errors.isEmpty())
@@ -207,10 +236,11 @@ public class CatalogueImportService {
       Mode mode,
       boolean skipExisting,
       String digest,
-      String expectedDigest) {
+      String expectedDigest,
+      CatalogueProgress progress) {
     var skipped = new ArrayList<RowIssue>();
     var allocations =
-        writer.reviewAllocations(rows, errors, skipped, skipExisting, mode == Mode.APPLY);
+        writer.reviewAllocations(rows, errors, skipped, skipExisting, mode == Mode.APPLY, progress);
     errors.sort(Comparator.comparingInt(RowIssue::row));
     var reviewed =
         reviewedDigest(
@@ -250,7 +280,7 @@ public class CatalogueImportService {
     return digest;
   }
 
-  // Page this single bounded snapshot in the portal.
+  // Preserve original file order when the worker saves the result pages.
   private static List<Map<String, String>> previewRows(List<CatalogueRow> rows) {
     return rows.stream()
         .sorted(Comparator.comparingInt(CatalogueRow::number))

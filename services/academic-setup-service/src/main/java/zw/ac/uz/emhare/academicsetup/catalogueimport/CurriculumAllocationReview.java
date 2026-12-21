@@ -65,7 +65,8 @@ final class CurriculumAllocationReview {
       List<CatalogueRow> rows,
       List<RowIssue> errors,
       List<RowIssue> skipped,
-      boolean skipExisting) {
+      boolean skipExisting,
+      CatalogueProgress progress) {
     List<Allocation> accepted = new ArrayList<>();
     for (var row : rows) {
       var problems = new ArrayList<String>();
@@ -96,6 +97,7 @@ final class CurriculumAllocationReview {
                       label,
                       "Module allocation already exists in this programme version.",
                       true));
+          progress.reviewed();
           continue;
         }
       }
@@ -132,6 +134,7 @@ final class CurriculumAllocationReview {
         if (order != null && !positions.add(new Position(version.getId(), order)))
           problems.add("sortOrder already used in this programme version or file.");
       }
+      progress.reviewed();
       if (!problems.isEmpty()) {
         errors.add(new RowIssue(row.number(), label, String.join("; ", problems), false));
         continue;

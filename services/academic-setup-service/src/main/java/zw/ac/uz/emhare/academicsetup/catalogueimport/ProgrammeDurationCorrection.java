@@ -26,9 +26,16 @@ public class ProgrammeDurationCorrection {
 
   @Transactional
   public Result review(String filename, byte[] bytes, Mode mode, String expectedDigest) {
+    return review(filename, bytes, mode, expectedDigest, CatalogueProgress.unobserved());
+  }
+
+  @Transactional
+  public Result review(
+      String filename, byte[] bytes, Mode mode, String expectedDigest, CatalogueProgress progress) {
     var errors = new ArrayList<RowIssue>();
     var skipped = new ArrayList<RowIssue>();
     var rows = CatalogueFileReader.read(filename, bytes, ORIGINAL_COLUMNS, errors);
+    progress.start(rows.size(), errors.size());
     var matches =
         lookup.programmesForCorrection(
             rows.stream().map(row -> row.text("code").toUpperCase(Locale.ROOT)).toList());
@@ -51,7 +58,8 @@ public class ProgrammeDurationCorrection {
         int maximum = row.integer("maximumDurationPeriods");
         if (minimum < 1 || maximum < minimum || maximum > 50)
           throw new IllegalArgumentException(
-              "Original year values must be whole numbers from 1 to 50, with maximum at least minimum.");
+              "Original year values must be whole numbers from 1 to 50, with maximum at least"
+                  + " minimum.");
         approval.append('/').append(programme.getId()).append('/').append(programme.getVersion());
         if (programme.getMinimumDurationPeriods() == minimum * 2
             && programme.getMaximumDurationPeriods() == maximum * 2) {
@@ -83,6 +91,8 @@ public class ProgrammeDurationCorrection {
                 Integer.toString(maximum)));
       } catch (IllegalArgumentException invalid) {
         errors.add(new RowIssue(row.number(), code, invalid.getMessage(), false));
+      } finally {
+        progress.reviewed();
       }
     }
     errors.sort(Comparator.comparingInt(RowIssue::row));

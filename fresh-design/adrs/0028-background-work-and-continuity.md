@@ -10,6 +10,14 @@ The owning service accepts expensive report and assessment work, returns a job r
 
 Show queued, working, finished and failed states in the shared portal. Display measured totals where known and use an indeterminate indicator otherwise. Expose changes to assistive technology. Fetch histories separately from record summaries and page them within their parent and permission scope.
 
+## Catalogue imports
+
+Academic Setup stores each accepted upload in its private PostgreSQL work queue. Keep the same 512 KiB upload and 2,000-row limits. Keep inputs and paged validation results for 24 hours after completion, then remove them. These are temporary processing records. The existing Envers histories remain authoritative for catalogue changes.
+
+Check the dataset permission at submission and again on every status, results, skip or confirmation request. Bind the queue to the requesting audit user ID and carry only that ID into background auditing. Never store bearer credentials. A worker claims one job at a time with a renewable lease. Stale claims can be reclaimed. A lost claim must roll back its catalogue writes. Confirming a reviewed preview creates one apply job, even for simultaneous submissions. Commit the final job outcome and all catalogue changes together. A skipped-duplicates preview is a new review and requires separate confirmation.
+
+Expose the user's tasks in the staff shell across navigation and reloads. Read summary counts without loading files or rows. Retrieve a requested page of results, errors or skipped records only on demand. During rollout retain the original upload endpoints for already open clients.
+
 ## TEST release contract
 
 Extend ADR 0025 for the College Compose resource. Its build must prepare a private set of workers outside the Compose project before Coolify replaces the project. Use the same service settings and database owners, unique discovery hostnames, immutable images, and no public ports. Gate removal on application readiness, registry membership and discovery propagation. Drain old registrations and retain serving capacity through the handoff. Repeat these checks for the final Compose workers before retiring the temporary set. If a check fails, keep the viable workers available and fail the release. Require backwards-compatible database and HTTP contracts during overlap. Keep the gateway, discovery server and storage outside this replacement.
