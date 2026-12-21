@@ -13,12 +13,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
 import zw.ac.uz.emhare.admissions.reporting.api.model.AdmissionsPipelineReportResponse;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
-import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportService;
-import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportExportService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineFilterOptions;
@@ -27,7 +24,9 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReport
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReportService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
-import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportDefinition;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportJobs;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots.Job;
 
 /**
  * @author Tinashe K
@@ -37,7 +36,8 @@ class AdmissionsReportControllerTest {
 
   @Mock private AdmissionsPipelineReportService pipelineReportService;
 
-  @Mock private AdmissionsDetailedExportService detailedExportService;
+  @Mock private AdmissionsReportJobs jobs;
+  @Mock private AdmissionsReportSnapshots snapshots;
 
   @Mock private AdmissionsReportCatalogueService reportCatalogueService;
 
@@ -103,11 +103,7 @@ class AdmissionsReportControllerTest {
     when(pipelineReportService.dashboard(org.mockito.ArgumentMatchers.any())).thenReturn(report);
     AdmissionsReportController controller =
         new AdmissionsReportController(
-            pipelineReportService,
-            detailedExportService,
-            reportCatalogueService,
-            operationalReportService,
-            operationalReportExportService);
+            pipelineReportService, reportCatalogueService, snapshots, jobs);
 
     AdmissionsPipelineReportResponse response =
         controller.pipelineSummary(intakeId, programmeId, applicationTypeId, " local ", " female ");
@@ -128,121 +124,49 @@ class AdmissionsReportControllerTest {
   }
 
   @Test
-  void detailedExport_shouldReturnAnAttachmentAndApplyTheSameFiltersAsTheSummary() {
-    UUID intakeId = UUID.randomUUID();
-    UUID programmeId = UUID.randomUUID();
-    byte[] content = "export".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    when(detailedExportService.export(
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.eq(AdmissionsDetailedExportFormat.XLSX)))
-        .thenReturn(
-            new AdmissionsDetailedExport(
-                content,
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "admissions-applications.xlsx"));
-    AdmissionsReportController controller =
+  void jobsKeepOwnerAndReportScopeAndRevalidateDownloads() {
+    var controller =
         new AdmissionsReportController(
-            pipelineReportService,
-            detailedExportService,
-            reportCatalogueService,
-            operationalReportService,
-            operationalReportExportService);
-
-    ResponseEntity<byte[]> response =
-        controller.detailedExport(intakeId, programmeId, null, " local ", " female ", "xlsx");
-
-    assertEquals(200, response.getStatusCode().value());
-    assertEquals(content, response.getBody());
-    assertEquals(
-        "attachment; filename=\"admissions-applications.xlsx\"",
-        response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
-    assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
-    ArgumentCaptor<AdmissionsPipelineReportQuery> queryCaptor =
-        ArgumentCaptor.forClass(AdmissionsPipelineReportQuery.class);
-    verify(detailedExportService)
-        .export(
-            queryCaptor.capture(),
-            org.mockito.ArgumentMatchers.eq(AdmissionsDetailedExportFormat.XLSX));
-    assertEquals(intakeId, queryCaptor.getValue().intakeId());
-    assertEquals(programmeId, queryCaptor.getValue().programmeId());
-    assertEquals("LOCAL", queryCaptor.getValue().categoryCode());
-    assertEquals("FEMALE", queryCaptor.getValue().genderCode());
-  }
-
-  @Test
-  void catalogueAndOperationalReportExposeTheGovernedFamilyContract() {
-    AdmissionsReportDefinition definition =
-        new AdmissionsReportDefinition(
-            AdmissionsReportCode.APPLICATION_DEMAND,
-            "Demand",
-            "Demand",
-            "Description",
-            List.of("SCREEN", "PDF"),
-            List.of("Programme demand"));
-    AdmissionsOperationalReport operationalReport =
-        new AdmissionsOperationalReport(
-            definition,
-            Instant.parse("2026-08-14T09:00:00Z"),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of());
+            pipelineReportService, reportCatalogueService, snapshots, jobs);
     var reader =
         new org.springframework.security.authentication.TestingAuthenticationToken(
-            "reader", null, "PERM_ADMISSIONS_REPORT_APPLICATION_DEMAND_READ");
-    when(reportCatalogueService.catalogueFor(reader)).thenReturn(List.of(definition));
-    when(operationalReportService.generate(
-            org.mockito.ArgumentMatchers.eq(AdmissionsReportCode.APPLICATION_DEMAND),
-            org.mockito.ArgumentMatchers.any()))
-        .thenReturn(operationalReport);
-    AdmissionsReportController controller =
-        new AdmissionsReportController(
-            pipelineReportService,
-            detailedExportService,
-            reportCatalogueService,
-            operationalReportService,
-            operationalReportExportService);
-
-    assertEquals(List.of(definition), controller.catalogue(reader));
+            "owner", null, "PERM_ADMISSIONS_REPORT_APPLICATION_DEMAND_READ");
+    var code = AdmissionsReportCode.APPLICATION_DEMAND;
+    var id = UUID.randomUUID();
+    var query = AdmissionsPipelineReportQuery.of(null, null, null, "LOCAL", "FEMALE");
+    var job = new Job(id, "QUEUED", null, null);
+    when(jobs.prepare("owner", code, query)).thenReturn(job);
+    when(jobs.detailed("owner", query, AdmissionsDetailedExportFormat.XLSX)).thenReturn(job);
+    when(jobs.export("owner", code, id, AdmissionsDetailedExportFormat.PDF)).thenReturn(job);
+    when(snapshots.status(id, "owner", code)).thenReturn(job);
     assertEquals(
-        operationalReport,
-        controller.operationalReport(
-            AdmissionsReportCode.APPLICATION_DEMAND, null, null, null, " local ", " female "));
-  }
-
-  @Test
-  void operationalExportReturnsNoStoreAttachmentWithNormalizedFilters() {
-    byte[] content = "%PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-    when(operationalReportExportService.export(
-            org.mockito.ArgumentMatchers.eq(AdmissionsReportCode.ADMISSIONS_ANALYSIS),
-            org.mockito.ArgumentMatchers.any(),
-            org.mockito.ArgumentMatchers.eq(AdmissionsDetailedExportFormat.PDF)))
+        job, controller.start(reader, code, null, null, null, " local ", " female ").getBody());
+    assertEquals(
+        job,
+        controller
+            .detailedExport(reader, null, null, null, " local ", " female ", "xlsx")
+            .getBody());
+    assertEquals(job, controller.export(reader, code, id, "pdf").getBody());
+    assertEquals(job, controller.status(reader, code, id).getBody());
+    var params = java.util.Map.of("page", "3");
+    controller.page(reader, code, id, params);
+    verify(snapshots).page(id, "owner", code, params);
+    when(reportCatalogueService.catalogueFor(reader)).thenReturn(List.of());
+    assertEquals(List.of(), controller.catalogue(reader));
+    byte[] content = {3, 4};
+    when(snapshots.file(id, "owner", code))
         .thenReturn(new AdmissionsDetailedExport(content, "application/pdf", "analysis.pdf"));
-    AdmissionsReportController controller =
-        new AdmissionsReportController(
-            pipelineReportService,
-            detailedExportService,
-            reportCatalogueService,
-            operationalReportService,
-            operationalReportExportService);
-
-    ResponseEntity<byte[]> response =
-        controller.operationalExport(
-            AdmissionsReportCode.ADMISSIONS_ANALYSIS,
-            null,
-            null,
-            null,
-            " local ",
-            " female ",
-            "pdf");
-
-    assertEquals(200, response.getStatusCode().value());
+    when(snapshots.status(id, "owner", code)).thenReturn(new Job(id, "SUCCEEDED", "PDF", null));
+    var response = controller.download(reader, code, id);
     assertEquals(content, response.getBody());
     assertEquals("application/pdf", response.getHeaders().getContentType().toString());
     assertEquals(
         "attachment; filename=\"analysis.pdf\"",
         response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION));
     assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+    when(snapshots.status(id, "owner", code)).thenReturn(new Job(id, "SUCCEEDED", "D_PDF", null));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> controller.download(reader, code, id));
   }
 }

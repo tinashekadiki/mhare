@@ -150,10 +150,35 @@ SELECT application_record.id AS application_id,
                   application_record.calculated_total_points
          ORDER BY applicant.last_name, applicant.first_name, application_record.application_number
         """);
-    return jdbcTemplate.query(
-        sql.toString(),
-        AdmissionsPipelineReportRepository::mapDetailedExportRow,
-        arguments.toArray());
+    String source = sql.toString();
+    int count =
+        jdbcTemplate.queryForObject(
+            "select count(*) from (" + source + " limit 50001) report",
+            Integer.class,
+            arguments.toArray());
+    return new java.util.AbstractList<>() {
+      int page = -1;
+      List<AdmissionsDetailedExportRow> loaded;
+
+      public int size() {
+        return count;
+      }
+
+      public AdmissionsDetailedExportRow get(int index) {
+        java.util.Objects.checkIndex(index, count);
+        if (index / 100 != page) {
+          var params = new ArrayList<>(arguments);
+          params.add(100 * (index / 100));
+          loaded =
+              jdbcTemplate.query(
+                  source + " limit 100 offset ?",
+                  AdmissionsPipelineReportRepository::mapDetailedExportRow,
+                  params.toArray());
+          page = index / 100;
+        }
+        return loaded.get(index % 100);
+      }
+    };
   }
 
   public AdmissionsPipelineFilterOptions findFilterOptions() {

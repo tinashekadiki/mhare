@@ -35,6 +35,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0025](0025-gated-test-rollouts.md) | Gated Test rollouts | Accepted |
 | [ADR-0026](0026-sysadmin-maker-checker-decisions.md) | Sysadmin decisions on their own workflow records | Accepted |
 | [ADR-0027](0027-bounded-registers-and-lookups.md) | Server-side registers, search and lookups | Accepted |
+| [ADR-0028](0028-background-work-and-continuity.md) | Background processing and TEST service continuity | Accepted |
 
 ## Rules
 

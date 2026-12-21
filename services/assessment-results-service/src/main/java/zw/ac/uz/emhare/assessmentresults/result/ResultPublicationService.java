@@ -98,12 +98,7 @@ public class ResultPublicationService {
     @Transactional
     public GradingSummary createGrading(CreateGradingScheme command) {
         validateBands(command.bands());
-        int schemeVersion = gradingSchemeRepository
-                .findAllByDeletedAtIsNullOrderByCodeAscSchemeVersionDesc().stream()
-                .filter(item -> item.getCode().equalsIgnoreCase(command.code()))
-                .mapToInt(GradingScheme::getSchemeVersion)
-                .max()
-                .orElse(0) + 1;
+        int schemeVersion = gradingSchemeRepository.latestVersion(command.code().trim()) + 1;
         GradingScheme scheme = gradingSchemeRepository.saveAndFlush(
                 new GradingScheme(command.code(), command.name(), schemeVersion));
         List<GradingBand> bands = command.bands().stream()

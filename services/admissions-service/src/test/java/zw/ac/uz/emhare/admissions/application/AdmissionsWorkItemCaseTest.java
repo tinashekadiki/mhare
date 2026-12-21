@@ -71,6 +71,34 @@ class AdmissionsWorkItemCaseTest {
   }
 
   @Test
+  void pollsOnlyOneOwnedDocumentAndPagesHistoryWithoutAssemblingTheCase() {
+    var offer = offer(choice(EvaluationStatus.ELIGIBLE));
+    var document = storedDocument(offer);
+    var id = application.getId();
+    when(documents.findByIdAndOfferIdAndOfferApplicationIdAndDeletedAtIsNull(
+            document.getId(), offer.getId(), id))
+        .thenReturn(Optional.of(document));
+    assertThat(service.offerDocument(id, offer.getId(), document.getId(), officer()).status())
+        .isEqualTo("STORED");
+    assertThatThrownBy(
+            () -> service.offerDocument(id, UUID.randomUUID(), document.getId(), officer()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> service.offerDocument(id, offer.getId(), document.getId(), profile(null, null)))
+        .isInstanceOf(AccessDeniedException.class);
+    var pageable = org.springframework.data.domain.PageRequest.of(1, 25);
+    when(documents.findByOfferIdAndOfferApplicationIdAndDeletedAtIsNullOrderByDocumentVersionDesc(
+            offer.getId(), id, pageable))
+        .thenReturn(new PageImpl<>(List.of(document), pageable, 26));
+    var history = service.offerDocuments(id, offer.getId(), 1, 25, officer());
+    assertThat(history.totalElements()).isEqualTo(26);
+    assertThat(history.items().getFirst().id()).isEqualTo(document.getId());
+    assertThatThrownBy(() -> service.offerDocuments(id, offer.getId(), 0, 101, officer()))
+        .isInstanceOf(IllegalArgumentException.class);
+    verifyNoInteractions(workspace, publications, events);
+  }
+
+  @Test
   void missingApplicationFailsBeforeLoadingOtherCaseEvidence() {
     assertThatThrownBy(() -> service.get(UUID.randomUUID(), officer()))
         .isInstanceOf(IllegalArgumentException.class)
@@ -336,8 +364,8 @@ class AdmissionsWorkItemCaseTest {
     OfferDocumentVersion failed =
         identified(new OfferDocumentVersion(offer, 2, actor, NOW.plusSeconds(1)));
     failed.fail("Generation failed");
-    when(documents.findAllByOfferIdAndDeletedAtIsNullOrderByDocumentVersionDesc(offer.getId()))
-        .thenReturn(List.of(failed, publication.getDocumentVersion()));
+    when(documents.findFirstByOfferIdAndDeletedAtIsNullOrderByDocumentVersionDesc(offer.getId()))
+        .thenReturn(Optional.of(failed));
     when(publications.findAllByOfferIdAndDeletedAtIsNullOrderByPublicationSequenceDesc(
             offer.getId()))
         .thenReturn(List.of(publication));
@@ -610,8 +638,9 @@ class AdmissionsWorkItemCaseTest {
   }
 
   private void givenReview(AcademicReview review) {
-    when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
-        .thenReturn(List.of(review));
+    when(reviews.findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+            application.getId()))
+        .thenReturn(Optional.of(review));
   }
 
   private AdmissionOffer offer(ApplicationProgrammeChoice choice) {

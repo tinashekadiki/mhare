@@ -38,7 +38,7 @@ class AdmissionsOperationalReportServiceTest {
             new AdmissionsReportCatalogueService(),
             studentRecordsClient,
             Clock.fixed(Instant.parse("2026-08-14T09:00:00Z"), ZoneOffset.UTC));
-    when(studentRecordsClient.outcomes())
+    when(studentRecordsClient.outcomes(org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(new RegistrationOutcomeResult(true, List.of(), null));
   }
 
@@ -115,7 +115,7 @@ class AdmissionsOperationalReportServiceTest {
     AdmissionsOperationalReportRow accepted =
         row(applicationId, UUID.randomUUID(), 1, "MALE", "ACCEPTED", "ADMIT", "ACCEPTED");
     when(repository.findRows(AdmissionsPipelineReportQuery.empty())).thenReturn(List.of(accepted));
-    when(studentRecordsClient.outcomes())
+    when(studentRecordsClient.outcomes(org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(
             new RegistrationOutcomeResult(
                 true,
@@ -642,7 +642,7 @@ class AdmissionsOperationalReportServiceTest {
             null,
             null);
     when(repository.findRows(AdmissionsPipelineReportQuery.empty())).thenReturn(List.of(row));
-    when(studentRecordsClient.outcomes())
+    when(studentRecordsClient.outcomes(org.mockito.ArgumentMatchers.anyList()))
         .thenReturn(new RegistrationOutcomeResult(false, List.of(), "Student Records unavailable"));
 
     AdmissionsOperationalReport report =
@@ -825,5 +825,55 @@ class AdmissionsOperationalReportServiceTest {
         publishedAt,
         offerId == null ? null : "SENT",
         "ACCEPTED".equals(applicationStatus) ? "ACCEPTED" : null);
+  }
+
+  @Test
+  void streamsIntakeMovementsInSmallBatches() {
+    var snapshots =
+        mock(
+            zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+                .AdmissionsReportSnapshots.class);
+    var movement =
+        new AdmissionsIntakeMovementRow(
+            UUID.randomUUID(),
+            "A",
+            "B",
+            "C",
+            "ACCEPTED",
+            UUID.randomUUID(),
+            "FROM",
+            "From",
+            UUID.randomUUID(),
+            "TO",
+            "To",
+            UUID.randomUUID(),
+            Instant.EPOCH,
+            "Moved");
+    var query = AdmissionsPipelineReportQuery.empty();
+    var id = UUID.randomUUID();
+    var family = AdmissionsReportCode.INTAKE_MOVEMENTS;
+    org.mockito.Mockito.doAnswer(
+            invocation -> {
+              java.util.function.Consumer<AdmissionsIntakeMovementRow> sink =
+                  invocation.getArgument(1);
+              for (int i = 0; i < 106; i++) sink.accept(movement);
+              return null;
+            })
+        .when(repository)
+        .findIntakeMovements(
+            org.mockito.ArgumentMatchers.eq(query),
+            org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(0));
+    service.prepare(family, query, snapshots, id);
+    org.mockito.Mockito.verify(snapshots)
+        .add(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.eq(family),
+            org.mockito.ArgumentMatchers.argThat(list -> list.size() == 100));
+    org.mockito.Mockito.verify(snapshots)
+        .add(
+            org.mockito.ArgumentMatchers.eq(id),
+            org.mockito.ArgumentMatchers.eq(family),
+            org.mockito.ArgumentMatchers.argThat(list -> list.size() == 6));
   }
 }

@@ -21,7 +21,7 @@ public class ProgressionRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_RULE_SET_READ", name = "View rule set")
-  @GetMapping("/registers/rules")
+  @GetMapping({"/registers/rules", "/rule-sets"})
   public CampusRegister.Page rules(@RequestParam Map<String, String> params) {
     return register.rules(params);
   }
@@ -39,13 +39,13 @@ public class ProgressionRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_ROSTER_READ", name = "View roster")
-  @GetMapping("/lookups/rosters")
+  @GetMapping({"/lookups/rosters", "/rosters"})
   public CampusRegister.Page rosters(@RequestParam Map<String, String> params) {
     return register.rosters(params);
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_DECISION_READ", name = "View decision")
-  @GetMapping("/registers/decisions")
+  @GetMapping({"/registers/decisions", "/decisions"})
   public CampusRegister.SummaryPage decisions(@RequestParam Map<String, String> params) {
     return register.decisions(params);
   }
@@ -54,5 +54,11 @@ public class ProgressionRegisterController {
   @GetMapping("/registers/decisionResults")
   public CampusRegister.Page decisionResults(@RequestParam Map<String, String> params) {
     return register.decisionResults(params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_RULE_SET_READ", name = "View rule set")
+  @GetMapping("/registers/ruleOutcomes")
+  public CampusRegister.Page ruleOutcomes(@RequestParam Map<String, String> params) {
+    return register.ruleOutcomes(params);
   }
 }

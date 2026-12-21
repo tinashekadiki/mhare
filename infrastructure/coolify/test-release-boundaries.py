@@ -26,6 +26,114 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_college_deploy_requires_start_first_handoff_and_safe_drain(self):
+        script = ROOT / "infrastructure/coolify/college-handoff.sh"
+        services = render("college")["services"]
+        project = "kflr1h6n506qiqw8z1562ksq"
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work)
+            revision = "d" * 40
+            ports = {s: row["environment"]["SERVER_PORT"] for s, row in services.items()}
+            (path / "docker").write_text("""#!/usr/bin/env python3
+import os,sys,json,pathlib
+args=sys.argv[1:]
+service_ports=json.loads(os.environ["PORTS"])
+project=os.environ["PROJECT"]
+revision=os.environ["REVISION"]
+state=pathlib.Path(os.environ["STATE"])
+def record(message):
+    with (state/"events").open("a") as events: print(message,file=events)
+def tag(name): return project+"_"+name+":"+revision
+command=args[0]
+if command=="compose":
+    if "--images" in args:
+        for name in service_ports: print(tag(name))
+    elif "build" in args:
+        record("build")
+        if os.environ.get("FAULT")=="build": sys.exit(12)
+    else:
+        assert "up" in args and "--wait" in args and "--no-build" in args
+        record("start")
+        if os.environ.get("FAULT")=="compose":sys.exit(14)
+elif command=="ps":
+    name=next((s.split("=")[-1] for s in args if "compose.service=" in s),None)
+    if name: print("active-"+name)
+    else:
+        for service in service_ports: print("active-"+service)
+elif command=="image":
+    name=args[-1].split("_")[-1].split(":")[0]
+    print("sha256:"+name+" "+name+" "+revision)
+elif command=="run":
+    assert "--publish" not in args and "--network" in args
+    name=args[args.index("--name")+1]
+    record("warm "+name)
+    (state/name).touch()
+elif command=="inspect":
+    name=args[-1]
+    if name.startswith("active-"):
+        print("healthy "+revision)
+    elif ".Config.Env" in args[2]:
+        print("SERVER_PORT="+service_ports[name.removeprefix("emhare-handoff-")])
+    elif not (state/name).exists(): sys.exit(1)
+    else: print(project+" "+revision+" true")
+elif command=="exec":
+    if "cat" in args: print("MemAvailable: 15300000 kB")
+    elif "sh" in args:
+        if "PUT" in args or "DELETE" in args:
+            target=args[-1].split("/")[2]
+            record("drain "+target)
+            (state/(target+".drained")).touch()
+        else:
+            print("<applications>")
+            for service,port in service_ports.items():
+                for temp in (False,True):
+                    name="emhare-handoff-"+service if temp else "emhare-managed-"+service
+                    if temp and not (state/name).exists():continue
+                    identifier=name if temp else service+":"+port+":123def"
+                    status="OUT_OF_SERVICE" if (state/(identifier+".drained")).exists() else "UP"
+                    print("<instance>\\n<instanceId>"+identifier+"</instanceId>\\n<hostName>"+name+"</hostName>\\n<status>"+status+"</status>\\n</instance>")
+            print("</applications>")
+    elif "public/home" in args[-1]:
+        print('{"latestNews":[],"importantLinks":[]}')
+    else:
+        assert "127.0.0.1:"+service_ports[args[1].removeprefix("emhare-handoff-")]+"/" in args[-1]
+        print('{"status":"DOWN"}' if os.environ.get("FAULT")=="readiness" else '{"status":"UP"}')
+elif command=="stop":record("stop "+args[-1])
+elif command=="rm":(state/args[-1]).unlink()
+else:raise ValueError(command)
+""")
+            (path / "docker").chmod(0o755)
+            (path / "sleep").write_text("#!/bin/sh\nexit 0\n")
+            (path / "sleep").chmod(0o755)
+            environment = {**os.environ, "PATH":work+":"+os.environ["PATH"], "PORTS":json.dumps(ports),
+                           "REVISION":revision,"PROJECT":project,"STATE":work}
+            def run(phase, fault=""):
+                return subprocess.run(["sh",str(script),phase,project], env={**environment,"FAULT":fault},
+                                      timeout=120, capture_output=True, text=True)
+            self.assertNotEqual(0,run("prepare","build").returncode)
+            events=path/"events"
+            self.assertEqual(["build"],events.read_text().splitlines())
+            self.assertNotEqual(0,run("prepare","readiness").returncode)
+            self.assertNotIn("drain ",events.read_text())
+            warmed=run("prepare")
+            self.assertEqual(0,warmed.returncode,warmed.stderr)
+            first=events.read_text().splitlines()
+            self.assertEqual(12,sum(e.startswith("warm ") for e in first))
+            self.assertEqual(12,sum(e.startswith("drain ") for e in first))
+            self.assertLess(max(i for i,e in enumerate(first) if e.startswith("warm ")),
+                            min(i for i,e in enumerate(first) if e.startswith("drain ")))
+            self.assertFalse(any(e.startswith("stop ") for e in first))
+            for file in path.glob("*.drained"): file.unlink()
+            self.assertNotEqual(0,run("finish","compose").returncode)
+            self.assertNotIn("stop ",events.read_text())
+            ready=run("finish")
+            self.assertEqual(0,ready.returncode,ready.stderr)
+            rest=events.read_text().splitlines()[len(first):]
+            self.assertEqual("start",rest[0])
+            self.assertEqual(12,sum(e.startswith("drain emhare-handoff-") for e in rest))
+            self.assertEqual(12,sum(e.startswith("stop emhare-handoff-") for e in rest))
+            self.assertFalse(any("stop active-" in e for e in rest))
+
     def test_deploy_test_webhook_routes_only_build_inputs_to_their_owners(self):
         rules = {name: (ROOT / f"infrastructure/coolify/{name}.watch-paths").read_text().splitlines()
                  for name in ("college", "portals")}

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -175,11 +176,14 @@ class ApplicantRepositoryPostgresqlTest {
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].code").value("EXECUTIVE_STATISTICS"));
     mockMvc
-        .perform(get("/api/admissions/reports/APPLICANT_REGISTERS").with(reader))
+        .perform(post("/api/admissions/reports/APPLICANT_REGISTERS/jobs").with(reader))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(
-            get("/api/admissions/reports/EXECUTIVE_STATISTICS/export?format=xlsx").with(reader))
+            post(
+                    "/api/admissions/reports/EXECUTIVE_STATISTICS/jobs/{id}/exports?format=xlsx",
+                    UUID.randomUUID())
+                .with(reader))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(get("/api/admissions/applicants").with(reader))
@@ -220,7 +224,11 @@ class ApplicantRepositoryPostgresqlTest {
     var reader = jwt().authorities(() -> "PERM_ADMISSIONS_CASE_READ");
     mockMvc.perform(get("/api/admissions/applicants").with(reader)).andExpect(status().isOk());
     mockMvc
-        .perform(get("/api/admissions/reports/APPLICANT_REGISTERS/export?format=pdf").with(reader))
+        .perform(
+            post(
+                    "/api/admissions/reports/APPLICANT_REGISTERS/jobs/{id}/exports?format=pdf",
+                    UUID.randomUUID())
+                .with(reader))
         .andExpect(status().isForbidden());
     mockMvc
         .perform(

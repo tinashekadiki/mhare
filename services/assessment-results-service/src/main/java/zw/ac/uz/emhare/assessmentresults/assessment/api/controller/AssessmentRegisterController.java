@@ -21,7 +21,7 @@ public class AssessmentRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_OFFERING_READ", name = "View offering")
-  @GetMapping("/registers/offerings")
+  @GetMapping({"/registers/offerings", "/offerings"})
   public CampusRegister.SummaryPage offerings(@RequestParam Map<String, String> params) {
     return register.offerings(params);
   }
@@ -39,7 +39,7 @@ public class AssessmentRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_ROSTER_SOURCE_READ", name = "View roster source")
-  @GetMapping("/lookups/sources")
+  @GetMapping({"/lookups/sources", "/roster-sources"})
   public CampusRegister.Page sources(@RequestParam Map<String, String> params) {
     return register.sources(params);
   }
@@ -53,7 +53,7 @@ public class AssessmentRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_AMENDMENT_READ", name = "View amendment")
-  @GetMapping("/registers/amendments")
+  @GetMapping({"/registers/amendments", "/amendments"})
   public CampusRegister.SummaryPage amendments(@RequestParam Map<String, String> params) {
     return register.amendments(params);
   }
@@ -62,5 +62,28 @@ public class AssessmentRegisterController {
   @GetMapping("/lookups/calculations")
   public CampusRegister.Page calculations(@RequestParam Map<String, String> params) {
     return register.calculations(params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_OFFERING_READ", name = "View offering")
+  @GetMapping("/registers/schemes")
+  public CampusRegister.Page schemes(@RequestParam Map<String, String> params) {
+    return register.schemes(params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_OFFERING_READ", name = "View offering")
+  @GetMapping("/registers/schemeComponents")
+  public CampusRegister.Page schemeComponents(@RequestParam Map<String, String> params) {
+    return register.schemeComponents(params);
+  }
+
+  @RequiresPermission(
+      value = "ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ",
+      name = "View component roster")
+  @GetMapping("/components/{componentId}/roster")
+  public CampusRegister.SummaryPage componentRoster(
+      @PathVariable java.util.UUID componentId, @RequestParam Map<String, String> params) {
+    var scoped = new java.util.HashMap<>(params);
+    scoped.put("parentId", componentId.toString());
+    return register.roster(scoped);
   }
 }

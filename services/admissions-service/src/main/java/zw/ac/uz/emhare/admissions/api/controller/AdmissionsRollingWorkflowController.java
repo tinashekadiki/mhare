@@ -46,7 +46,8 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ',"
+          + " 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
   @DeclaresPermissions({
     "ADMISSIONS_RESEARCH_CASE_READ",
     "ADMISSIONS_CASE_READ",
@@ -89,7 +90,47 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ',"
+          + " 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({
+    "ADMISSIONS_RESEARCH_CASE_READ",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"
+  })
+  @GetMapping("/work-items/{applicationId}/offers/{offerId}/documents/{documentId}")
+  public OfferDocumentVersionView offerDocument(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @PathVariable UUID offerId,
+      @PathVariable UUID documentId) {
+    return workItemService.offerDocument(
+        applicationId, offerId, documentId, coreIdentityClient.syncCurrentUser(authentication));
+  }
+
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ',"
+          + " 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+  @DeclaresPermissions({
+    "ADMISSIONS_RESEARCH_CASE_READ",
+    "ADMISSIONS_CASE_READ",
+    "ADMISSIONS_APPLICATION_REVIEW",
+    "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"
+  })
+  @GetMapping("/work-items/{applicationId}/offers/{offerId}/documents")
+  public AdmissionsWorkItemService.DocumentPage offerDocuments(
+      Authentication authentication,
+      @PathVariable UUID applicationId,
+      @PathVariable UUID offerId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size) {
+    return workItemService.offerDocuments(
+        applicationId, offerId, page, size, coreIdentityClient.syncCurrentUser(authentication));
+  }
+
+  @PreAuthorize(
+      "hasAnyAuthority('PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_CASE_READ',"
+          + " 'PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
   @DeclaresPermissions({
     "ADMISSIONS_RESEARCH_CASE_READ",
     "ADMISSIONS_CASE_READ",
@@ -124,7 +165,9 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @PreAuthorize(
-      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or (hasAnyAuthority('PERM_ADMISSIONS_CASE_READ','PERM_ADMISSIONS_RESEARCH_CASE_READ') and hasAnyAuthority('PERM_ADMISSIONS_QUALIFICATION_VERIFY','PERM_ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY'))")
+      "hasAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW') or"
+          + " (hasAnyAuthority('PERM_ADMISSIONS_CASE_READ','PERM_ADMISSIONS_RESEARCH_CASE_READ')"
+          + " and hasAnyAuthority('PERM_ADMISSIONS_QUALIFICATION_VERIFY','PERM_ADMISSIONS_RESEARCH_QUALIFICATION_VERIFY'))")
   @DeclaresPermissions({
     "ADMISSIONS_APPLICATION_REVIEW",
     "ADMISSIONS_CASE_READ",

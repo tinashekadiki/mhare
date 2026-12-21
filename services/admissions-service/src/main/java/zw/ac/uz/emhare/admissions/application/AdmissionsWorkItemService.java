@@ -183,6 +183,59 @@ public class AdmissionsWorkItemService {
     workspaceService.staffWorkspace(applicationId);
   }
 
+  private static OfferDocumentVersionView documentView(OfferDocumentVersion document) {
+    return new OfferDocumentVersionView(
+        document.getId(),
+        document.getDocumentVersion(),
+        document.getStatus().name(),
+        document.getGeneratedDocumentId(),
+        document.getDocumentNumber(),
+        document.getChecksumSha256(),
+        document.getRequestedAt(),
+        document.getStoredAt(),
+        document.getFailureReason());
+  }
+
+  private List<OfferDocumentVersionView> documentSummary(AdmissionOffer offer) {
+    var latest =
+        documentVersionRepository.findFirstByOfferIdAndDeletedAtIsNullOrderByDocumentVersionDesc(
+            offer.getId());
+    var current = offer.getCurrentDocumentVersion();
+    var result = new ArrayList<OfferDocumentVersionView>();
+    latest.map(AdmissionsWorkItemService::documentView).ifPresent(result::add);
+    if (current != null && latest.map(row -> !row.getId().equals(current.getId())).orElse(true))
+      result.add(documentView(current));
+    return List.copyOf(result);
+  }
+
+  public record DocumentPage(List<OfferDocumentVersionView> items, long totalElements) {}
+
+  @Transactional
+  public OfferDocumentVersionView offerDocument(
+      UUID applicationId, UUID offerId, UUID documentId, CoreCurrentUserProfile profile) {
+    requireReadableCase(applicationId, profile);
+    return documentVersionRepository
+        .findByIdAndOfferIdAndOfferApplicationIdAndDeletedAtIsNull(
+            documentId, offerId, applicationId)
+        .map(AdmissionsWorkItemService::documentView)
+        .orElseThrow(() -> new IllegalArgumentException("Offer document unavailable."));
+  }
+
+  @Transactional
+  public DocumentPage offerDocuments(
+      UUID applicationId, UUID offerId, int page, int size, CoreCurrentUserProfile profile) {
+    requireReadableCase(applicationId, profile);
+    var documents =
+        documentVersionRepository
+            .findByOfferIdAndOfferApplicationIdAndDeletedAtIsNullOrderByDocumentVersionDesc(
+                offerId,
+                applicationId,
+                zw.ac.uz.emhare.common.persistence.RegisterQuery.page(page, size));
+    return new DocumentPage(
+        documents.map(AdmissionsWorkItemService::documentView).getContent(),
+        documents.getTotalElements());
+  }
+
   @Transactional
   public WorkItemCase get(UUID applicationId, CoreCurrentUserProfile profile) {
     var readableCase = requireReadableCase(applicationId, profile);
@@ -217,25 +270,7 @@ public class AdmissionsWorkItemService {
                 conditionRepository.findAllByOfferIdAndDeletedAtIsNullOrderByConditionCodeAsc(
                     offer.getId()),
                 responseRepository.findByOfferId(offer.getId()).orElse(null));
-    List<OfferDocumentVersionView> documents =
-        offer == null
-            ? List.of()
-            : documentVersionRepository
-                .findAllByOfferIdAndDeletedAtIsNullOrderByDocumentVersionDesc(offer.getId())
-                .stream()
-                .map(
-                    document ->
-                        new OfferDocumentVersionView(
-                            document.getId(),
-                            document.getDocumentVersion(),
-                            document.getStatus().name(),
-                            document.getGeneratedDocumentId(),
-                            document.getDocumentNumber(),
-                            document.getChecksumSha256(),
-                            document.getRequestedAt(),
-                            document.getStoredAt(),
-                            document.getFailureReason()))
-                .toList();
+    var documents = offer == null ? List.<OfferDocumentVersionView>of() : documentSummary(offer);
     List<OfferPublicationView> publications =
         offer == null
             ? List.of()
@@ -444,9 +479,7 @@ public class AdmissionsWorkItemService {
             .orElseThrow(() -> new IllegalArgumentException("Application not found."));
     AcademicReview review =
         reviewRepository
-            .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
-            .stream()
-            .findFirst()
+            .findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
             .orElse(null);
     requireCaseScope(profile, application, review);
     return new ReadableCase(application, review);

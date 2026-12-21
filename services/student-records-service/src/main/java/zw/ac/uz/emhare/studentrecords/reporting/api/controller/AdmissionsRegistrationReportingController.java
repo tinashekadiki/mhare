@@ -24,7 +24,10 @@ public class AdmissionsRegistrationReportingController {
   @zw.ac.uz.emhare.common.security.permission.PublicEndpoint(
       "Only the Admissions service can check Registry ownership for a scoped case.")
   @org.springframework.security.access.prepost.PreAuthorize(
-      "isAuthenticated() and principal.claims['azp'] == @environment.getProperty('emhare.student-records.admissions-service-client-id') and principal.claims['preferred_username'] == 'service-account-' + principal.claims['azp']")
+      "isAuthenticated() and principal.claims['azp'] =="
+          + " @environment.getProperty('emhare.student-records.admissions-service-client-id') and"
+          + " principal.claims['preferred_username'] == 'service-account-' +"
+          + " principal.claims['azp']")
   @GetMapping("/{applicationId}/registry-ownership")
   public boolean governsApplication(
       @org.springframework.web.bind.annotation.PathVariable java.util.UUID applicationId) {
@@ -44,8 +47,9 @@ public class AdmissionsRegistrationReportingController {
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
-  @GetMapping
-  public List<AdmissionsRegistrationOutcome> outcomes() {
-    return service.outcomes();
+  @org.springframework.web.bind.annotation.PostMapping("/by-application")
+  public List<AdmissionsRegistrationOutcome> outcomes(
+      @org.springframework.web.bind.annotation.RequestBody List<java.util.UUID> ids) {
+    return service.outcomes(ids);
   }
 }

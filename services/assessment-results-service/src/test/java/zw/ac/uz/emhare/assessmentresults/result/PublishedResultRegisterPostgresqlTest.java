@@ -21,6 +21,7 @@ import zw.ac.uz.emhare.assessmentresults.result.api.controller.ResultPublication
       "spring.rabbitmq.listener.simple.auto-startup=false",
       "management.health.rabbit.enabled=false",
       "emhare.messaging.integration-enabled=false",
+      "emhare.assessment.worker.initial-delay=3600000",
       "eureka.client.enabled=false"
     })
 class PublishedResultRegisterPostgresqlTest {
@@ -88,8 +89,13 @@ class PublishedResultRegisterPostgresqlTest {
     assessment.offerings(params);
     assessment.approvedOfferings(params);
     assessment.components(params);
+    assessment.schemeComponents(params);
+    assertThatIllegalArgumentException().isThrownBy(() -> assessment.schemeComponents(Map.of()));
+    assessment.schemes(params);
+    assertThatIllegalArgumentException().isThrownBy(() -> assessment.schemes(Map.of()));
     assessment.sources(params);
     assessment.roster(params);
+    assessment.componentRoster(UUID.randomUUID(), params);
     assessment.amendments(params);
     assessment.calculations(params);
   }
@@ -120,6 +126,8 @@ class PublishedResultRegisterPostgresqlTest {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> result.correctionSources(UUID.randomUUID(), Map.of("sort", "bogus")));
     result.grading(params);
+    result.gradingBands(params);
+    assertThatIllegalArgumentException().isThrownBy(() -> result.gradingBands(Map.of()));
     result.approvedGrading(params);
     result.batches(params);
     result.batchResults(params);
@@ -148,10 +156,164 @@ class PublishedResultRegisterPostgresqlTest {
             "page",
             "1");
     progression.rules(params);
+    progression.ruleOutcomes(params);
+    assertThatIllegalArgumentException().isThrownBy(() -> progression.ruleOutcomes(Map.of()));
     progression.approvedRules(params);
     progression.scopes(params);
     progression.rosters(params);
     progression.decisions(params);
     progression.decisionResults(params);
+  }
+
+  @Autowired zw.ac.uz.emhare.assessmentresults.assessment.AssessmentCalculationJobs jobs;
+  @Autowired zw.ac.uz.emhare.assessmentresults.assessment.AssessmentCalculationWorker worker;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  @Test
+  void queuesAndCalculatesMultipleBatchesAtomicallyAndPagesOnlyForItsOwner() {
+    UUID actor = UUID.randomUUID(),
+        offering = UUID.randomUUID(),
+        scheme = UUID.randomUUID(),
+        module = UUID.randomUUID(),
+        period = UUID.randomUUID(),
+        component = UUID.randomUUID();
+    jdbc.update(
+        "insert into assessment_module_offerings"
+            + " (id,module_id,module_code,module_name,academic_period_id,academic_period_code,academic_period_name,assigned_instructor_user_id,status,created_at,updated_at,version)"
+            + " values (?,?,'CS','Computing',?,'S1','Semester',?,'ACTIVE',now(),now(),0)",
+        offering,
+        module,
+        period,
+        actor);
+    assertThatThrownBy(() -> jobs.enqueue(offering, actor))
+        .isInstanceOf(IllegalStateException.class);
+    jdbc.update(
+        "insert into assessment_schemes"
+            + " (id,module_offering_id,scheme_version,name,status,approved_by_user_id,approved_at,approval_reason,created_at,updated_at,version)"
+            + " values (?,?,1,'Exam','DRAFT',null,null,null,now(),now(),0)",
+        scheme,
+        offering);
+    jdbc.update(
+        "insert into assessment_components"
+            + " (id,assessment_scheme_id,code,name,component_type,weight_percent,maximum_mark,capture_opens_at,capture_closes_at,sort_order,created_at,updated_at,version)"
+            + " values (?,?,'EX','Exam','FINAL_EXAM',100,100,now(),now()+interval '1"
+            + " week',1,now(),now(),0)",
+        component,
+        scheme);
+    jdbc.update(
+        "update assessment_schemes set"
+            + " status='APPROVED',approved_by_user_id=?,approved_at=now(),approval_reason='Approved'"
+            + " where id=?",
+        actor,
+        scheme);
+    jdbc.update(
+        "insert into registration_roster_imports"
+            + " (id,source_event_id,registration_session_id,student_id,student_number,programme_enrolment_id,programme_id,programme_version_id,academic_period_id,academic_period_code,academic_period_name,academic_period_starts_on,academic_period_ends_on,programme_period_number,imported_at,created_at,updated_at,version)"
+            + " select"
+            + " gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'R'||lpad(i::text,3,'0'),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),?,'S1','Semester',current_date,current_date+1,1,now(),now(),now(),0"
+            + " from generate_series(1,103) t(i)",
+        period);
+    jdbc.update(
+        "insert into assessment_roster_entries"
+            + " (id,roster_import_id,registration_module_id,curriculum_module_id,module_id,module_code,module_name,curriculum_module_type,credit_value,eligibility_status,created_at,updated_at,version)"
+            + " select"
+            + " gen_random_uuid(),id,gen_random_uuid(),gen_random_uuid(),?,'CS','Computing','COMPULSORY',12,'ELIGIBLE',now(),now(),0"
+            + " from registration_roster_imports where academic_period_id=?",
+        module,
+        period);
+    jdbc.update(
+        "insert into student_assessment_marks"
+            + " (id,assessment_component_id,assessment_roster_entry_id,revision_number,score,status,capture_method,captured_by_user_id,captured_at,submitted_by_user_id,submitted_at,created_at,updated_at,version)"
+            + " select"
+            + " gen_random_uuid(),?,id,1,82.5,'SUBMITTED','MANUAL',?,now(),?,now(),now(),now(),0"
+            + " from assessment_roster_entries where module_id=? limit 102",
+        component,
+        actor,
+        actor,
+        module);
+    var versions =
+        assessmentRegister.schemes(Map.of("parentId", offering.toString(), "search", "EX"));
+    assertThat(versions.totalElements()).isOne();
+    assertThat(
+            assessmentRegister
+                .schemeComponents(Map.of("parentId", scheme.toString(), "filter.code", "EX"))
+                .totalElements())
+        .isOne();
+    var resolver =
+        org.mockito.Mockito.mock(zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver.class);
+    var principal =
+        new zw.ac.uz.emhare.common.security.EmhareCurrentUser(
+            actor, actor, "staff@example.test", "staff", "Staff", Set.of());
+    org.mockito.Mockito.when(resolver.fromAuthentication(null)).thenReturn(Optional.of(principal));
+    var controller =
+        new zw.ac.uz.emhare.assessmentresults.assessment.api.controller
+            .AssessmentOperationsController(null, jobs, resolver);
+    assertThat(controller.refreshBeforeCalculating().getStatusCode().value()).isEqualTo(409);
+    var response = controller.calculate(null, offering);
+    assertThat(response.getStatusCode().value()).isEqualTo(202);
+    var run = response.getBody();
+    assertThat(controller.calculations(null, Map.of("size", "1")).totalElements()).isOne();
+    assertThat(controller.calculation(null, run.id()).status().name()).isEqualTo("RUNNING");
+    assertThat(controller.outcomes(null, run.id(), Map.of()).items()).isEmpty();
+    assertThat(run.status().name()).isEqualTo("RUNNING");
+    assertThat(jobs.enqueue(offering, actor).id()).isEqualTo(run.id());
+    assertThat(jobs.history(actor, Map.of("offeringId", offering.toString())).totalElements())
+        .isOne();
+    assertThat(jobs.history(UUID.randomUUID(), Map.of()).totalElements()).isZero();
+    assertThatThrownBy(() -> jobs.outcomes(run.id(), UUID.randomUUID(), Map.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    worker.process();
+    worker.process();
+    var done = jobs.details(run.id(), actor);
+    assertThat(done.status().name()).isEqualTo("COMPLETED");
+    assertThat(done.completeResultCount()).isEqualTo(102);
+    assertThat(done.outcomes()).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from assessment_calculation_component_evidence where"
+                    + " calculation_run_id=?",
+                Long.class,
+                run.id()))
+        .isEqualTo(102);
+    var page =
+        jobs.outcomes(
+            run.id(),
+            actor,
+            Map.of(
+                "size",
+                "25",
+                "page",
+                "1",
+                "filter.studentNumber",
+                "R",
+                "sort",
+                "studentNumber",
+                "direction",
+                "desc"));
+    assertThat(page.items()).hasSize(25);
+    assertThat(page.items().getFirst().toString()).contains("R078");
+    assertThat(page.totalElements()).isEqualTo(103);
+    assertThat(jobs.outcomes(run.id(), actor, Map.of("search", "EX")).totalElements()).isOne();
+    jdbc.update(
+        "insert into student_assessment_marks"
+            + " (id,assessment_component_id,assessment_roster_entry_id,revision_number,score,status,capture_method,captured_by_user_id,captured_at,submitted_by_user_id,submitted_at,created_at,updated_at,version)"
+            + " select"
+            + " gen_random_uuid(),?,r.id,1,92.5,'SUBMITTED','MANUAL',?,now(),?,now(),now(),now(),0"
+            + " from assessment_roster_entries r where module_id=? and not exists(select 1 from"
+            + " student_assessment_marks m where m.assessment_roster_entry_id=r.id)",
+        component,
+        actor,
+        actor,
+        module);
+    var full = jobs.enqueue(offering, actor);
+    worker.process();
+    assertThat(jobs.details(full.id(), actor).publicationEvidenceAvailable()).isTrue();
+    assertThatIllegalArgumentException().isThrownBy(() -> jobs.details(UUID.randomUUID(), actor));
+    assertThatIllegalArgumentException().isThrownBy(() -> jobs.enqueue(UUID.randomUUID(), actor));
+    var retry = jobs.enqueue(offering, actor);
+    jdbc.update("update assessment_schemes set status='SUPERSEDED' where id=?", scheme);
+    worker.process();
+    assertThat(jobs.details(retry.id(), actor).status().name()).isEqualTo("FAILED");
+    assertThat(jobs.outcomes(retry.id(), actor, Map.of()).items()).isEmpty();
   }
 }

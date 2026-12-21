@@ -22,7 +22,7 @@ public class PublicationRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_GRADING_READ", name = "View grading")
-  @GetMapping("/registers/grading")
+  @GetMapping({"/registers/grading", "/grading-schemes"})
   public CampusRegister.Page grading(@RequestParam Map<String, String> params) {
     return register.grading(params);
   }
@@ -34,7 +34,7 @@ public class PublicationRegisterController {
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_BATCH_READ", name = "View batch")
-  @GetMapping("/registers/batches")
+  @GetMapping({"/registers/batches", "/batches"})
   public CampusRegister.SummaryPage batches(@RequestParam Map<String, String> params) {
     return register.batches(params);
   }
@@ -52,5 +52,11 @@ public class PublicationRegisterController {
   public CampusRegister.Page correctionSources(
       @PathVariable UUID id, @RequestParam Map<String, String> params) {
     return register.correctionSources(id, params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_GRADING_READ", name = "View grading")
+  @GetMapping("/registers/gradingBands")
+  public CampusRegister.Page gradingBands(@RequestParam Map<String, String> params) {
+    return register.gradingBands(params);
   }
 }

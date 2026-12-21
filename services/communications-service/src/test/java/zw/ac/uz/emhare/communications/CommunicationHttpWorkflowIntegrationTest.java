@@ -451,6 +451,13 @@ class CommunicationHttpWorkflowIntegrationTest {
         .andExpect(jsonPath("$.createdAt").isNotEmpty())
         .andExpect(jsonPath("$.entries[0].action").value("Article version created"));
     mockMvc
+        .perform(get(record + "/audit", itemId).param("auditCursor", "1,0,0").with(author()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.entries").isEmpty());
+    mockMvc
+        .perform(get(record + "/audit", itemId).param("auditCursor", "1").with(author()))
+        .andExpect(status().isBadRequest());
+    mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(
                     record, itemId)

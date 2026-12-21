@@ -52,6 +52,14 @@ public class AuthorizationRegisterController {
     return register.versionOptions(roleId, params);
   }
 
+  @PreAuthorize(ROLE_ACCESS)
+  @DeclaresPermissions({"CORE_AUTHORIZATION_ROLE_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @GetMapping("/registers/governedRoleVersions")
+  public CoreRegisterPage<AuthorizationRoleVersionSummary> versions(
+      @RequestParam java.util.UUID roleId, @RequestParam Map<String, String> params) {
+    return register.versions(roleId, params);
+  }
+
   @PreAuthorize(CATALOGUE_ACCESS)
   @DeclaresPermissions({
     "CORE_AUTHORIZATION_ROLE_MANAGE",

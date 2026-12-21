@@ -27,4 +27,7 @@ public interface ProgressionRuleSetRepository extends JpaRepository<ProgressionR
             UUID programmeVersionId,
             int programmePeriodNumber,
             ProgressionRuleSet.Status status);
+
+    @Query("select coalesce(max(r.ruleVersion),0) from ProgressionRuleSet r where lower(r.ruleCode)=lower(:code) and r.deletedAt is null")
+    int latestVersion(@Param("code") String code);
 }

@@ -15,4 +15,5 @@ public interface AcademicReviewRepository extends JpaRepository<AcademicReview, 
     Optional<AcademicReview> findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(UUID applicationId, UUID programmeChoiceId);
     java.util.List<AcademicReview> findAllByRecommendationAcademicUnitIdAndStatusAndDeletedAtIsNull(UUID recommendationAcademicUnitId, AcademicReviewStatus status);
     java.util.List<AcademicReview> findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID applicationId);
+    Optional<AcademicReview> findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID applicationId);
 }

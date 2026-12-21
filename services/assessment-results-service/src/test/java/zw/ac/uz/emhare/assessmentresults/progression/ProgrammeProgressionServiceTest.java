@@ -141,11 +141,7 @@ class ProgrammeProgressionServiceTest {
 
   @Test
   void versionsRuleCodesIndependentlyAndPersistsGovernedOutcomes() {
-    when(rules.findAllByDeletedAtIsNullOrderByRuleCodeAscRuleVersionDesc())
-        .thenReturn(
-            List.of(
-                new ProgressionRuleSet("standard", "Older", PROGRAMME, VERSION, 1, 3),
-                new ProgressionRuleSet("UNRELATED", "Other", PROGRAMME, VERSION, 1, 99)));
+    when(rules.latestVersion("STANDARD")).thenReturn(3);
     var created = service.createRuleSet(create(validOutcomes()));
     assertEquals(4, created.ruleVersion());
     assertEquals("STANDARD", created.ruleCode());

@@ -361,7 +361,7 @@ class ReturningStudentConversionPostgresqlTest {
     assertThat(second.studentNumber()).isEqualTo(first.studentNumber());
     assertThat(second.programmeEnrolmentId()).isNotEqualTo(first.programmeEnrolmentId());
     assertThat(review.pending(0, 25, Map.of()).items()).isEmpty();
-    assertThat(reports.findOutcomes())
+    assertThat(reports.findOutcomes(java.util.List.of(next.applicationId())))
         .filteredOn(row -> next.offerId().equals(row.sourceOfferId()))
         .singleElement()
         .satisfies(

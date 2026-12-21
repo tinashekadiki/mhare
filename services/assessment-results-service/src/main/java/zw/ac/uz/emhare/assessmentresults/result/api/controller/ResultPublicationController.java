@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.assessmentresults.result.api.controller;
 
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
@@ -46,12 +45,6 @@ public class ResultPublicationController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_GRADING_READ", name = "View grading")
-  @GetMapping("/grading-schemes")
-  public List<GradingSummary> grading() {
-    return resultPublicationService.grading();
-  }
-
   @RequiresPermission(
       value = "ASSESSMENT_RESULTS_GRADING_CREATE",
       name = "Create grading",
@@ -69,12 +62,6 @@ public class ResultPublicationController {
   public GradingSummary approveGrading(
       Authentication authentication, @PathVariable UUID id, @Valid @RequestBody Decision request) {
     return resultPublicationService.approveGrading(id, request, actor(authentication));
-  }
-
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_BATCH_READ", name = "View batch")
-  @GetMapping("/batches")
-  public List<BatchSummary> batches() {
-    return resultPublicationService.batches();
   }
 
   @RequiresPermission(

@@ -22,4 +22,7 @@ import org.springframework.data.repository.query.Param;
 public interface GradingSchemeRepository extends JpaRepository<GradingScheme, UUID> {
     Optional<GradingScheme> findByIdAndDeletedAtIsNull(UUID id);
     List<GradingScheme> findAllByDeletedAtIsNullOrderByCodeAscSchemeVersionDesc();
+
+    @Query("select coalesce(max(r.schemeVersion),0) from GradingScheme r where lower(r.code)=lower(:code) and r.deletedAt is null")
+    int latestVersion(@Param("code") String code);
 }

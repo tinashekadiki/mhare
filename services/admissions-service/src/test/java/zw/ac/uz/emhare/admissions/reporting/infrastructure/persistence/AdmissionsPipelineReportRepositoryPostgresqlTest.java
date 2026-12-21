@@ -352,4 +352,146 @@ INSERT INTO application_programme_choices (
         code,
         name);
   }
+
+  @Test
+  void snapshotsRetainExactDistinctTotalsAndIsolateOwnerAndReport() {
+    var query = AdmissionsPipelineReportQuery.empty();
+    var jobs =
+        new AdmissionsReportSnapshots(jdbcTemplate, new tools.jackson.databind.ObjectMapper());
+    var student =
+        org.mockito.Mockito.mock(
+            zw.ac.uz.emhare.admissions.integration.StudentRecordsReportingClient.class);
+    org.mockito.Mockito.when(student.outcomes(org.mockito.ArgumentMatchers.anyList()))
+        .thenReturn(
+            new zw.ac.uz.emhare.admissions.integration.StudentRecordsReportingClient
+                .RegistrationOutcomeResult(true, List.of(), null));
+    var service =
+        new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReportService(
+            operationalRepository,
+            new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService(),
+            student,
+            java.time.Clock.systemUTC());
+    UUID type =
+        jdbcTemplate.queryForObject(
+            "SELECT id FROM application_types WHERE code='UNDERGRAD'", UUID.class);
+    var programmeId = UUID.randomUUID();
+    var intake = UUID.randomUUID();
+    for (int i = 0; i < 105; i++) {
+      var applicant = insertApplicant("LOCAL", "FEMALE", "Person" + i);
+      var application = insertApplication(applicant, type, intake, "REPT-" + i);
+      insertChoice(application, programmeId, 1, "HCS", "Computing");
+      if (i == 0) insertChoice(application, UUID.randomUUID(), 2, "LAW", "Law");
+    }
+    org.junit.jupiter.api.Assertions.assertThrows(
+        IllegalArgumentException.class, () -> operationalRepository.findRows(query));
+    var tx =
+        new org.springframework.transaction.support.TransactionTemplate(
+            new org.springframework.jdbc.datasource.DataSourceTransactionManager(
+                jdbcTemplate.getDataSource()));
+    for (var code :
+        zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode.values()) {
+      var job = jobs.create("owner", code, null);
+      jobs.running(job.id());
+      tx.executeWithoutResult(status -> service.prepare(code, query, jobs, job.id()));
+      assertEquals("SUCCEEDED", jobs.status(job.id(), "owner", code).state());
+      org.junit.jupiter.api.Assertions.assertThrows(
+          org.springframework.web.server.ResponseStatusException.class,
+          () -> jobs.status(job.id(), "someone-else", code));
+      var page =
+          jobs.page(
+              job.id(),
+              "owner",
+              code,
+              java.util.Map.of("size", "2", "sort", "0", "direction", "desc"));
+      org.junit.jupiter.api.Assertions.assertTrue(page.rows().size() <= 2);
+      if (code.name().equals("EXECUTIVE_STATISTICS")) {
+        org.mockito.Mockito.when(student.outcomes(org.mockito.ArgumentMatchers.anyList()))
+            .thenReturn(
+                new zw.ac.uz.emhare.admissions.integration.StudentRecordsReportingClient
+                    .RegistrationOutcomeResult(false, List.of(), "Source unavailable"));
+        var offline = jobs.create("owner", code, null);
+        jobs.running(offline.id());
+        tx.executeWithoutResult(status -> service.prepare(code, query, jobs, offline.id()));
+        var withheld = jobs.page(offline.id(), "owner", code, java.util.Map.of());
+        assertEquals("Unavailable", withheld.rows().getFirst().get(7));
+        org.junit.jupiter.api.Assertions.assertTrue(
+            withheld.notes().getLast().contains("withheld"));
+      }
+      if (code.name().equals("APPLICATION_DEMAND")) {
+        assertEquals("105", page.metrics().getFirst().value());
+        assertEquals(
+            "105",
+            jobs.page(job.id(), "owner", code, java.util.Map.of("sort", "4", "direction", "desc"))
+                .rows()
+                .getFirst()
+                .get(2));
+        assertEquals(105L, page.chart().getFirst().value());
+      }
+      if (code.name().equals("APPLICANT_REGISTERS")) {
+        var filtered =
+            jobs.page(
+                job.id(),
+                "owner",
+                code,
+                java.util.Map.of(
+                    "size",
+                    "2",
+                    "page",
+                    "1",
+                    "search",
+                    "Person",
+                    "filter.1",
+                    "REPT-",
+                    "sort",
+                    "1"));
+        assertEquals(2, filtered.rows().size());
+        assertEquals(page.totalElements(), filtered.totalElements());
+        org.junit.jupiter.api.Assertions.assertThrows(
+            IllegalArgumentException.class,
+            () -> jobs.page(job.id(), "owner", code, java.util.Map.of("sort", "99")));
+      }
+    }
+  }
+
+  @Test
+  void fileAndFailedJobsAreRestrictedAndExpireWithTheirDetails() {
+    var jobs =
+        new AdmissionsReportSnapshots(jdbcTemplate, new tools.jackson.databind.ObjectMapper());
+    var family =
+        zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode.APPLICATION_DEMAND;
+    for (var format :
+        zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat.values()) {
+      var detailed = jobs.create("me", family, "D_" + format.name());
+      assertEquals("D_" + format.name(), jobs.status(detailed.id(), "me", family).format());
+    }
+    var id = jobs.create("me", family, "PDF").id();
+    assertEquals(true, jobs.running(id));
+    assertEquals(false, jobs.running(id));
+    jobs.saveFile(
+        id,
+        new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport(
+            new byte[] {4}, "application/pdf", "report.pdf"));
+    assertEquals("report.pdf", jobs.file(id, "me", family).fileName());
+    org.junit.jupiter.api.Assertions.assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () -> jobs.file(id, "not-me", family));
+    org.junit.jupiter.api.Assertions.assertThrows(
+        org.springframework.web.server.ResponseStatusException.class,
+        () ->
+            jobs.file(
+                id,
+                "me",
+                zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode
+                    .EXECUTIVE_STATISTICS));
+    var failed = jobs.create("me", family, null);
+    jobs.fail(failed.id(), "Interrupted.");
+    assertEquals("Interrupted.", jobs.status(failed.id(), "me", family).detail());
+    jdbcTemplate.update(
+        "update admissions_report_jobs set expires_at=now()-interval '1 minute' where id=?", id);
+    jobs.prune();
+    assertEquals(
+        0,
+        jdbcTemplate.queryForObject(
+            "select count(*) from admissions_report_jobs where id=?", Integer.class, id));
+  }
 }

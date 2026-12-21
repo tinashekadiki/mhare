@@ -1,10 +1,8 @@
 package zw.ac.uz.emhare.assessmentresults.progression.api.controller;
 
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -16,7 +14,6 @@ import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionReques
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionRequests.CreateRuleSet;
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionRequests.WorkflowDecision;
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionResponses.DecisionSummary;
-import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionResponses.RosterSummary;
 import zw.ac.uz.emhare.assessmentresults.progression.api.model.ProgressionResponses.RuleSetSummary;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
@@ -41,12 +38,6 @@ public class ProgrammeProgressionController {
     this.currentUserResolver = currentUserResolver;
   }
 
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_RULE_SET_READ", name = "View rule set")
-  @GetMapping("/rule-sets")
-  public List<RuleSetSummary> ruleSets() {
-    return progressionService.ruleSets();
-  }
-
   @RequiresPermission(
       value = "ASSESSMENT_RESULTS_RULE_SET_CREATE",
       name = "Create rule set",
@@ -66,18 +57,6 @@ public class ProgrammeProgressionController {
       @PathVariable UUID id,
       @Valid @RequestBody WorkflowDecision request) {
     return progressionService.approveRuleSet(id, request, actor(authentication));
-  }
-
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_ROSTER_READ", name = "View roster")
-  @GetMapping("/rosters")
-  public List<RosterSummary> rosters() {
-    return progressionService.rosters();
-  }
-
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_DECISION_READ", name = "View decision")
-  @GetMapping("/decisions")
-  public List<DecisionSummary> decisions() {
-    return progressionService.decisions();
   }
 
   @RequiresPermission(

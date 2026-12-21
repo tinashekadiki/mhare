@@ -3,7 +3,6 @@ package zw.ac.uz.emhare.admissions.integration.http;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
 
 /** Consumer-owned Student Records reporting contract. @author Tinashe K */
@@ -16,8 +15,10 @@ public interface StudentRecordsReportingHttpService {
           @org.springframework.web.bind.annotation.RequestBody
               zw.ac.uz.emhare.common.admissions.AdmissionCorrectionEvidence evidence);
 
-  @GetExchange("/api/student-records/reporting/admissions-registration-outcomes")
-  List<RegistrationOutcome> getAdmissionsRegistrationOutcomes();
+  @org.springframework.web.service.annotation.PostExchange(
+      "/api/student-records/reporting/admissions-registration-outcomes/by-application")
+  List<RegistrationOutcome> getAdmissionsRegistrationOutcomes(
+      @org.springframework.web.bind.annotation.RequestBody List<UUID> ids);
 
   record RegistrationOutcome(
       UUID sourceApplicationId,

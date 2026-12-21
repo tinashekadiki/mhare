@@ -27,7 +27,7 @@ public class PublicationRegister {
             manager,
             params,
             GradingScheme.class,
-            item -> service.gradingView(item, service.gradingBands(item.getId())),
+            item -> service.gradingView(item, List.of()),
             "r.code")
         .columns("code", "name", "schemeVersion", "status")
         .page(false);
@@ -38,7 +38,7 @@ public class PublicationRegister {
             manager,
             params,
             GradingScheme.class,
-            item -> service.gradingView(item, service.gradingBands(item.getId())),
+            item -> service.gradingView(item, List.of()),
             "r.code")
         .columns("code", "name", "schemeVersion", "status")
         .lookup("r.status='APPROVED'", "code", "name", "schemeVersion")
@@ -122,6 +122,24 @@ exists (select 1 from PublishedResult p
             "grade",
             "remark")
         .lookupField("batchNumber", "r.resultBatch.batchNumber")
+        .page(true);
+  }
+
+  public CampusRegister.Page gradingBands(Map<String, String> params) {
+    if (!params.containsKey("parentId"))
+      throw new IllegalArgumentException("Choose a parent record.");
+    return new CampusRegister<GradingBand>(
+            manager, params, GradingBand.class, item -> item, "r.sortOrder")
+        .columns("sortOrder", "grade", "minimumMark", "maximumMark", "remark", "passing")
+        .scope("parentId", "r.gradingScheme.id=:parentId", UUID::fromString)
+        .lookup(
+            "r.gradingScheme.deletedAt is null",
+            "sortOrder",
+            "grade",
+            "minimumMark",
+            "maximumMark",
+            "remark",
+            "passing")
         .page(true);
   }
 }

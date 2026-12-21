@@ -25,4 +25,24 @@ public class AssessmentCalculationRun extends AuditableEntity {
     protected AssessmentCalculationRun() {}
     public AssessmentCalculationRun(AssessmentModuleOffering offering,AssessmentScheme scheme,Map<String,Object> snapshot,int total,int complete,UUID actor,Instant now){moduleOffering=offering;assessmentScheme=scheme;ruleSnapshot=snapshot;rosterCount=total;completeResultCount=complete;incompleteResultCount=total-complete;status=CalculationStatus.COMPLETED;initiatedByUserId=actor;initiatedAt=now;completedAt=now;}
     public AssessmentModuleOffering getModuleOffering(){return moduleOffering;} public AssessmentScheme getAssessmentScheme(){return assessmentScheme;} public Map<String,Object> getRuleSnapshot(){return ruleSnapshot;} public int getRosterCount(){return rosterCount;} public int getCompleteResultCount(){return completeResultCount;} public int getIncompleteResultCount(){return incompleteResultCount;} public CalculationStatus getStatus(){return status;} public UUID getInitiatedByUserId(){return initiatedByUserId;} public Instant getInitiatedAt(){return initiatedAt;} public Instant getCompletedAt(){return completedAt;}
+
+    public static AssessmentCalculationRun pending(AssessmentModuleOffering offering, AssessmentScheme scheme, Map<String,Object> snapshot, UUID actor, Instant now) {
+        var run = new AssessmentCalculationRun(offering, scheme, snapshot, 0, 0, actor, now);
+        run.status = CalculationStatus.RUNNING;
+        run.completedAt = null;
+        return run;
+    }
+
+    public void finish(int total, int complete, Instant now) {
+        rosterCount = total;
+        completeResultCount = complete;
+        incompleteResultCount = total - complete;
+        completedAt = now;
+        status = CalculationStatus.COMPLETED;
+    }
+
+    public void fail(Instant now) {
+        completedAt = now;
+        status = CalculationStatus.FAILED;
+    }
 }

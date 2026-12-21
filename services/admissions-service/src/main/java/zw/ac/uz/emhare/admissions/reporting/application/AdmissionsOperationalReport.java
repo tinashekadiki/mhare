@@ -22,7 +22,8 @@ public record AdmissionsOperationalReport(
   public AdmissionsOperationalReport {
     metrics = List.copyOf(metrics);
     columns = List.copyOf(columns);
-    rows = rows.stream().map(List::copyOf).toList();
+    if (!(rows instanceof AdmissionsReportJobs.SnapshotRows))
+      rows = rows.stream().map(List::copyOf).toList();
     chart = List.copyOf(chart);
     notes = List.copyOf(notes);
   }

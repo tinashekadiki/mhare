@@ -27,7 +27,7 @@ public class ProgressionRegister {
             manager,
             params,
             ProgressionRuleSet.class,
-            item -> service.ruleSetView(item, service.outcomes(item.getId())),
+            item -> service.ruleSetView(item, List.of()),
             "r.ruleCode")
         .columns("ruleCode", "ruleName", "status", "ruleVersion")
         .page(false);
@@ -38,7 +38,7 @@ public class ProgressionRegister {
             manager,
             params,
             ProgressionRuleSet.class,
-            item -> service.ruleSetView(item, service.outcomes(item.getId())),
+            item -> service.ruleSetView(item, List.of()),
             "r.ruleCode")
         .columns("ruleCode", "ruleName", "status", "ruleVersion")
         .scope(
@@ -142,5 +142,37 @@ public class ProgressionRegister {
         .column("moduleCode", "r.moduleCode", "r.moduleName")
         .column("grade", "r.grade", "r.remark")
         .page(false);
+  }
+
+  public CampusRegister.Page ruleOutcomes(Map<String, String> params) {
+    if (!params.containsKey("parentId"))
+      throw new IllegalArgumentException("Choose a parent record.");
+    return new CampusRegister<ProgressionRuleOutcome>(
+            manager, params, ProgressionRuleOutcome.class, item -> item, "r.priority")
+        .columns(
+            "priority",
+            "decisionCode",
+            "decisionLabel",
+            "minimumWeightedAverage",
+            "minimumPassedCredits",
+            "maximumFailedCredits",
+            "maximumFailedModules",
+            "requireAllCompulsoryPassed",
+            "nextProgrammePeriodNumber",
+            "fallbackOutcome")
+        .scope("parentId", "r.ruleSet.id=:parentId", UUID::fromString)
+        .lookup(
+            "r.ruleSet.deletedAt is null",
+            "priority",
+            "decisionCode",
+            "decisionLabel",
+            "minimumWeightedAverage",
+            "minimumPassedCredits",
+            "maximumFailedCredits",
+            "maximumFailedModules",
+            "requireAllCompulsoryPassed",
+            "nextProgrammePeriodNumber",
+            "fallbackOutcome")
+        .page(true);
   }
 }

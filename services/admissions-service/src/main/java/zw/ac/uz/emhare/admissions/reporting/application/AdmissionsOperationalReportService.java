@@ -27,6 +27,7 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalRep
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsIntakeMovementRow;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOperationalReportRepository;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsOperationalReportRow;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
 
 /** Builds every approved Admissions family from canonical workflow evidence. @author Tinashe K */
 @Service
@@ -64,6 +65,14 @@ public class AdmissionsOperationalReportService {
       return intakeMovements(definition, generatedAt, repository.findIntakeMovements(query));
     }
     List<AdmissionsOperationalReportRow> rows = repository.findRows(query);
+    return batch(code, definition, generatedAt, rows);
+  }
+
+  private AdmissionsOperationalReport batch(
+      AdmissionsReportCode code,
+      AdmissionsReportDefinition definition,
+      Instant generatedAt,
+      List<AdmissionsOperationalReportRow> rows) {
     return switch (code) {
       case APPLICATION_DEMAND -> demand(definition, generatedAt, rows);
       case EXECUTIVE_STATISTICS -> executive(definition, generatedAt, rows);
@@ -75,6 +84,79 @@ public class AdmissionsOperationalReportService {
       case INTAKE_MOVEMENTS ->
           throw new IllegalStateException("Intake movements are handled separately.");
     };
+  }
+
+  /**
+   * Flush complete applicants together. Distinct applications and applicants then add across
+   * batches.
+   */
+  @Transactional(timeout = 480)
+  public void prepare(
+      AdmissionsReportCode code,
+      AdmissionsPipelineReportQuery query,
+      AdmissionsReportSnapshots snapshots,
+      UUID id) {
+    var definition = catalogueService.require(code);
+    var timestamp = clock.instant();
+    if (code == AdmissionsReportCode.INTAKE_MOVEMENTS) {
+      var rows = new ArrayList<AdmissionsIntakeMovementRow>();
+      repository.findIntakeMovements(
+          query,
+          row -> {
+            rows.add(row);
+            if (rows.size() >= 100) {
+              snapshots.add(id, code, intakeMovements(definition, timestamp, rows).rows());
+              rows.clear();
+            }
+          },
+          0);
+      snapshots.add(id, code, intakeMovements(definition, timestamp, rows).rows());
+      snapshots.complete(id, intakeMovements(definition, timestamp, List.of()), 0, 0, false);
+      return;
+    }
+    class Batches {
+      final ArrayList<AdmissionsOperationalReportRow> rows = new ArrayList<>();
+      final Set<UUID> applications = new HashSet<>();
+      long applicationCount, applicantCount;
+      boolean unavailable;
+
+      void accept(AdmissionsOperationalReportRow row) {
+        boolean newPerson =
+            rows.isEmpty() || !rows.getLast().applicantId().equals(row.applicantId());
+        if (newPerson && (rows.size() >= 75 || applications.size() >= 75)) flush();
+        if (newPerson) applicantCount++;
+        if (applications.add(row.applicationId())) applicationCount++;
+        if (applications.size() > 100 || rows.size() > 1000)
+          throw new IllegalArgumentException(
+              "Narrow the report intake to reduce a single applicant's history.");
+        rows.add(row);
+      }
+
+      void flush() {
+        if (rows.isEmpty()) return;
+        var partial = batch(code, definition, timestamp, rows);
+        unavailable |=
+            code == AdmissionsReportCode.EXECUTIVE_STATISTICS && partial.notes().size() > 1;
+        snapshots.add(id, code, partial.rows());
+        rows.clear();
+        applications.clear();
+      }
+    }
+    var batches = new Batches();
+    boolean selection = code == AdmissionsReportCode.SELECTION_SCHEDULES;
+    repository.findRows(
+        query,
+        batches::accept,
+        0,
+        selection,
+        selection || code == AdmissionsReportCode.ADMISSIONS_ANALYSIS);
+    batches.flush();
+    snapshots.complete(
+        id,
+        batch(code, definition, timestamp, List.of()),
+        batches.applicationCount,
+        batches.applicantCount,
+        batches.unavailable);
   }
 
   private AdmissionsOperationalReport demand(
@@ -137,14 +219,20 @@ public class AdmissionsOperationalReportService {
             "pending",
             "Pending approval"),
         List.of(
-            "Applications and applicants are distinct. Choice counts include every ranked Programme choice."));
+            "Applications and applicants are distinct. Choice counts include every ranked Programme"
+                + " choice."));
   }
 
   private AdmissionsOperationalReport executive(
       AdmissionsReportDefinition definition,
       Instant generatedAt,
       List<AdmissionsOperationalReportRow> evidence) {
-    RegistrationOutcomeResult registrationResult = studentRecordsClient.outcomes();
+    List<UUID> ids =
+        evidence.stream().map(AdmissionsOperationalReportRow::applicationId).distinct().toList();
+    RegistrationOutcomeResult registrationResult =
+        ids.isEmpty()
+            ? new RegistrationOutcomeResult(true, List.of(), null)
+            : studentRecordsClient.outcomes(ids);
     Set<UUID> confirmedApplications =
         registrationResult.outcomes().stream()
             .filter(outcome -> "CONFIRMED".equals(outcome.registrationStatus()))
@@ -180,7 +268,8 @@ public class AdmissionsOperationalReportService {
         confirmedApplications);
     List<String> notes = new ArrayList<>();
     notes.add(
-        "Accepted totals come from current accepted or converted applications; registered totals require a confirmed Student Records registration session.");
+        "Accepted totals come from current accepted or converted applications; registered totals"
+            + " require a confirmed Student Records registration session.");
     if (!registrationResult.available()) notes.add(registrationResult.unavailableReason());
     return report(
         definition,
@@ -297,8 +386,10 @@ public class AdmissionsOperationalReportService {
             "submittedAt",
             "Submitted at"),
         List.of(
-            "A record may appear in more than one operational register where the named business views overlap.",
-            "Selected is decision-backed (admitted or later); accepted requires an accepted offer response or converted state."));
+            "A record may appear in more than one operational register where the named business"
+                + " views overlap.",
+            "Selected is decision-backed (admitted or later); accepted requires an accepted offer"
+                + " response or converted state."));
   }
 
   private AdmissionsOperationalReport specialCategories(
@@ -357,7 +448,8 @@ public class AdmissionsOperationalReportService {
             "programmes",
             "Programme choices"),
         List.of(
-            "Special categories use the applicant profile snapshot; blank and explicit no-disability values are excluded."));
+            "Special categories use the applicant profile snapshot; blank and explicit"
+                + " no-disability values are excluded."));
   }
 
   private AdmissionsOperationalReport selectionSchedules(
@@ -438,7 +530,8 @@ public class AdmissionsOperationalReportService {
             "weightedSubjects",
             "Subject points × reporting weight"),
         List.of(
-            "New eMhare uses rolling per-applicant decisions; the undergraduate rolling schedule replaces the legacy supplementary batch lifecycle."));
+            "New eMhare uses rolling per-applicant decisions; the undergraduate rolling schedule"
+                + " replaces the legacy supplementary batch lifecycle."));
   }
 
   private AdmissionsOperationalReport intakeMovements(
@@ -540,7 +633,8 @@ public class AdmissionsOperationalReportService {
             "accepted",
             "Accepted"),
         List.of(
-            "Each row states its dimension. Applicant and application totals remain distinct; choice totals count ranked choice records."));
+            "Each row states its dimension. Applicant and application totals remain distinct;"
+                + " choice totals count ranked choice records."));
   }
 
   private static void appendAnalysis(
@@ -631,7 +725,8 @@ public class AdmissionsOperationalReportService {
             "response",
             "Response"),
         List.of(
-            "This register is read-only. PDF generation, current publication, bulk print and email remain governed actions in the offer-letter workspace."));
+            "This register is read-only. PDF generation, current publication, bulk print and email"
+                + " remain governed actions in the offer-letter workspace."));
   }
 
   private AdmissionsOperationalReport report(
@@ -707,7 +802,8 @@ public class AdmissionsOperationalReportService {
 
   private static boolean selectedChoice(AdmissionsOperationalReportRow row) {
     return "ADMIT".equals(row.decision())
-        || Set.of("ADMITTED", "OFFERED", "CONVERTED").contains(row.choiceStatus());
+        || row.choiceStatus() != null
+            && Set.of("ADMITTED", "OFFERED", "CONVERTED").contains(row.choiceStatus());
   }
 
   private static String offerCategory(AdmissionsOperationalReportRow row) {
@@ -825,6 +921,7 @@ public class AdmissionsOperationalReportService {
         offered.add(row.applicationId());
       if (ACCEPTED_STATUSES.contains(row.applicationStatus())) accepted.add(row.applicationId());
       if (row.decision() == null
+          && row.choiceStatus() != null
           && Set.of(
                   "ELIGIBLE", "CONDITIONALLY_ELIGIBLE", "REQUIRES_REVIEW", "UNDER_ACADEMIC_REVIEW")
               .contains(row.choiceStatus())) pending.add(row.applicationId());

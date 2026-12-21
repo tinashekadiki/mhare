@@ -28,7 +28,7 @@ public class AdmissionsRegistrationReportingService {
   }
 
   @Transactional(readOnly = true)
-  public List<AdmissionsRegistrationOutcome> outcomes() {
-    return repository.findOutcomes();
+  public List<AdmissionsRegistrationOutcome> outcomes(List<java.util.UUID> ids) {
+    return repository.findOutcomes(ids);
   }
 }

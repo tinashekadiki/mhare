@@ -187,10 +187,12 @@ public class AuthorizationGovernanceService {
         roleBundleRepository.save(
             new AuthorizationRoleBundle(
                 code, command.name(), command.description(), command.systemManaged()));
-    createDraftVersion(bundle, 1, command.changeSummary(), command.scopeSlots(), command.grants());
+    var created =
+        createDraftVersion(
+            bundle, 1, command.changeSummary(), command.scopeSlots(), command.grants());
     // The Keycloak client role exists from creation; it gains permissions only once published.
     enqueueRoleDefinitionProjection(bundle, clock.instant());
-    return roleBundleSummary(bundle);
+    return AuthorizationRoleBundleSummary.from(bundle, List.of(roleVersionSummary(created)));
   }
 
   @Transactional
@@ -209,15 +211,13 @@ public class AuthorizationGovernanceService {
   }
 
   @Transactional(readOnly = true)
-  public List<AuthorizationRoleBundleSummary> listRoleBundles() {
-    return roleBundleRepository.findByDeletedAtIsNullOrderByNameAsc().stream()
-        .map(this::roleBundleSummary)
-        .toList();
-  }
-
-  @Transactional(readOnly = true)
   public AuthorizationRoleBundleSummary getRoleBundle(UUID roleBundleId) {
-    return roleBundleSummary(requireBundle(roleBundleId));
+    var bundle = requireBundle(roleBundleId);
+    // Older assignment forms use the published definition on this detail endpoint.
+    var published = bundle.getCurrentPublishedVersionId();
+    return AuthorizationRoleBundleSummary.from(
+        bundle,
+        published == null ? List.of() : List.of(roleVersionSummary(requireVersion(published))));
   }
 
   @Transactional
@@ -847,16 +847,6 @@ public class AuthorizationGovernanceService {
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException("SHA-256 is unavailable.", exception);
     }
-  }
-
-  private AuthorizationRoleBundleSummary roleBundleSummary(AuthorizationRoleBundle bundle) {
-    List<AuthorizationRoleVersionSummary> versions =
-        roleVersionRepository
-            .findByRoleBundleIdAndDeletedAtIsNullOrderByVersionNumberDesc(bundle.getId())
-            .stream()
-            .map(this::roleVersionSummary)
-            .toList();
-    return AuthorizationRoleBundleSummary.from(bundle, versions);
   }
 
   private AuthorizationRoleVersionSummary roleVersionSummary(AuthorizationRoleVersion version) {

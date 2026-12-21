@@ -60,29 +60,35 @@ public class AuthorizationRegister {
         CoreRegisterPage.request(params));
   }
 
-  public CoreRegisterPage<Option> versionOptions(UUID roleId, Map<String, String> params) {
+  private Page<AuthorizationRoleVersion> versionPage(
+      UUID roleId, Map<String, String> params, boolean published) {
     var scope =
         "from AuthorizationRoleVersion r join r.roleBundle b where b.id=:bundle and b.deletedAt is"
-            + " null and r.deletedAt is null and r.status=PUBLISHED";
+            + " null and r.deletedAt is null";
     var bindings = new HashMap<String, Object>();
     bindings.put("bundle", roleId);
+    if (published) scope += " and r.status=PUBLISHED";
     if (params.containsKey("ids")) {
       scope += " and r.id in :ids";
       bindings.put("ids", ids(params).stream().map(UUID::fromString).toList());
     }
-    return CoreRegisterPage.from(
-        reader.read(
-            AuthorizationRoleVersion.class,
-            scope,
-            bindings,
-            Map.of(
-                "versionNumber",
+    return reader.read(
+        AuthorizationRoleVersion.class,
+        scope,
+        bindings,
+        Map.of(
+            "versionNumber",
                 List.of("r.versionNumber", "concat('Version ',cast(r.versionNumber as string))"),
-                "changeSummary",
-                List.of("r.changeSummary")),
-            "r.versionNumber desc",
-            params,
-            CoreRegisterPage.request(params)),
+            "status", List.of("r.status"),
+            "changeSummary", List.of("r.changeSummary")),
+        "r.versionNumber desc",
+        params,
+        CoreRegisterPage.request(params));
+  }
+
+  public CoreRegisterPage<Option> versionOptions(UUID roleId, Map<String, String> params) {
+    return CoreRegisterPage.from(
+        versionPage(roleId, params, true),
         row -> new Option(row.getId().toString(), "", "Version " + row.getVersionNumber()));
   }
 
@@ -94,64 +100,94 @@ public class AuthorizationRegister {
 
   public CoreRegisterPage<AuthorizationRoleBundleSummary> roles(Map<String, String> params) {
     var page = bundles(params, false);
-    var summaries = new HashMap<UUID, List<AuthorizationRoleVersionSummary>>();
-    if (!page.isEmpty()) {
-      var versions =
-          manager
-              .createQuery(
-                  """
-                  select v from AuthorizationRoleVersion v where v.roleBundle.id in :ids
-                  order by v.versionNumber desc
-                  """,
-                  AuthorizationRoleVersion.class)
-              .setParameter("ids", page.stream().map(AuthorizationRoleBundle::getId).toList())
-              .getResultList();
-      var versionIds = versions.stream().map(AuthorizationRoleVersion::getId).toList();
-      if (!versions.isEmpty()) {
-        var slots =
-            manager
-                .createQuery(
-                    "select s from AuthorizationRoleScopeSlot s where s.roleVersion.id in :ids"
-                        + " order by s.slotKey",
-                    AuthorizationRoleScopeSlot.class)
-                .setParameter("ids", versionIds)
-                .getResultStream()
-                .collect(
-                    Collectors.groupingBy(
-                        s -> s.getRoleVersion().getId(),
-                        Collectors.mapping(
-                            AuthorizationScopeSlotSummary::from, Collectors.toList())));
-        var grants =
-            manager
-                .createQuery(
-                    """
-select g from AuthorizationRoleVersionGrant g join fetch g.capability c join fetch g.scopeSlot
-where g.roleVersion.id in :ids order by c.code
-""",
-                    AuthorizationRoleVersionGrant.class)
-                .setParameter("ids", versionIds)
-                .getResultStream()
-                .collect(
-                    Collectors.groupingBy(
-                        g -> g.getRoleVersion().getId(),
-                        Collectors.mapping(
-                            AuthorizationCapabilityGrantSummary::from, Collectors.toList())));
-        for (var version : versions) {
-          summaries
-              .computeIfAbsent(version.getRoleBundle().getId(), ignored -> new ArrayList<>())
-              .add(
-                  AuthorizationRoleVersionSummary.from(
-                      version,
-                      slots.getOrDefault(version.getId(), List.of()),
-                      grants.getOrDefault(version.getId(), List.of())));
-        }
-      }
+    if (page.isEmpty() || Boolean.parseBoolean(params.get("summary"))) {
+      return CoreRegisterPage.from(
+          page, role -> AuthorizationRoleBundleSummary.from(role, List.of()));
     }
+    // During a rolling release the previous portal needs the published and latest versions.
+    // Preselect at most two per role in SQL. Never reconstruct the version history here.
+    var versions =
+        manager
+            .createQuery(
+                """
+select v from AuthorizationRoleVersion v join v.roleBundle b
+where b.id in :ids and (v.id=b.currentPublishedVersionId or
+  v.versionNumber=(select max(latest.versionNumber) from AuthorizationRoleVersion latest
+    where latest.roleBundle=b and latest.deletedAt is null))
+order by v.versionNumber desc
+""",
+                AuthorizationRoleVersion.class)
+            .setParameter("ids", page.stream().map(AuthorizationRoleBundle::getId).toList())
+            .getResultList();
+    var definitions = definitions(versions);
+    var byRole =
+        versions.stream()
+            .collect(
+                Collectors.groupingBy(
+                    version -> version.getRoleBundle().getId(),
+                    Collectors.mapping(
+                        version -> definitions.get(version.getId()), Collectors.toList())));
     return CoreRegisterPage.from(
         page,
         role ->
             AuthorizationRoleBundleSummary.from(
-                role, summaries.getOrDefault(role.getId(), List.of())));
+                role, byRole.getOrDefault(role.getId(), List.of())));
+  }
+
+  public CoreRegisterPage<AuthorizationRoleVersionSummary> versions(
+      UUID roleId, Map<String, String> params) {
+    boolean details = params.containsKey("ids") || Boolean.parseBoolean(params.get("detail"));
+    if (details && CoreRegisterPage.request(params).getPageSize() != 1) {
+      throw new IllegalArgumentException("Choose one role version for permission details.");
+    }
+    var page = versionPage(roleId, params, Boolean.parseBoolean(params.get("published")));
+    if (!details)
+      return CoreRegisterPage.from(
+          page, version -> AuthorizationRoleVersionSummary.from(version, List.of(), List.of()));
+    var selected = definitions(page.getContent());
+    return CoreRegisterPage.from(page, version -> selected.get(version.getId()));
+  }
+
+  private Map<UUID, AuthorizationRoleVersionSummary> definitions(
+      List<AuthorizationRoleVersion> versions) {
+    if (versions.isEmpty()) return Map.of();
+    var versionIds = versions.stream().map(AuthorizationRoleVersion::getId).toList();
+    var slots =
+        manager
+            .createQuery(
+                "select s from AuthorizationRoleScopeSlot s where s.roleVersion.id in :ids"
+                    + " order by s.slotKey",
+                AuthorizationRoleScopeSlot.class)
+            .setParameter("ids", versionIds)
+            .getResultStream()
+            .collect(
+                Collectors.groupingBy(
+                    s -> s.getRoleVersion().getId(),
+                    Collectors.mapping(AuthorizationScopeSlotSummary::from, Collectors.toList())));
+    var grants =
+        manager
+            .createQuery(
+                """
+select g from AuthorizationRoleVersionGrant g join fetch g.capability c join fetch g.scopeSlot
+where g.roleVersion.id in :ids order by c.code
+""",
+                AuthorizationRoleVersionGrant.class)
+            .setParameter("ids", versionIds)
+            .getResultStream()
+            .collect(
+                Collectors.groupingBy(
+                    g -> g.getRoleVersion().getId(),
+                    Collectors.mapping(
+                        AuthorizationCapabilityGrantSummary::from, Collectors.toList())));
+    return versions.stream()
+        .collect(
+            Collectors.toMap(
+                AuthorizationRoleVersion::getId,
+                version ->
+                    AuthorizationRoleVersionSummary.from(
+                        version,
+                        slots.getOrDefault(version.getId(), List.of()),
+                        grants.getOrDefault(version.getId(), List.of()))));
   }
 
   private Page<AuthorizationCapability> capabilityPage(Map<String, String> params, boolean lookup) {

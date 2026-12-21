@@ -172,4 +172,33 @@ public class AssessmentRegister {
         .lookupField("academicPeriodCode", "r.moduleOffering.academicPeriodCode")
         .page(true);
   }
+
+  public CampusRegister.Page schemes(Map<String, String> params) {
+    if (!params.containsKey("parentId"))
+      throw new IllegalArgumentException("Choose a parent record.");
+    return new CampusRegister<AssessmentScheme>(
+            manager, params, AssessmentScheme.class, item -> item, "r.schemeVersion desc")
+        .columns("schemeVersion", "name", "status")
+        .scope("parentId", "r.moduleOffering.id=:parentId", UUID::fromString)
+        .lookup("r.moduleOffering.deletedAt is null", "schemeVersion", "name", "status")
+        .page(true);
+  }
+
+  public CampusRegister.Page schemeComponents(Map<String, String> params) {
+    if (!params.containsKey("parentId"))
+      throw new IllegalArgumentException("Choose a parent record.");
+    return new CampusRegister<AssessmentComponent>(
+            manager, params, AssessmentComponent.class, item -> item, "r.sortOrder")
+        .columns("sortOrder", "name", "code", "componentType", "maximumMark", "weightPercent")
+        .scope("parentId", "r.assessmentScheme.id=:parentId", UUID::fromString)
+        .lookup(
+            "r.assessmentScheme.deletedAt is null",
+            "sortOrder",
+            "name",
+            "code",
+            "componentType",
+            "maximumMark",
+            "weightPercent")
+        .page(true);
+  }
 }

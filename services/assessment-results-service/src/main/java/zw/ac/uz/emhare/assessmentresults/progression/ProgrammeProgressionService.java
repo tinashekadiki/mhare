@@ -82,11 +82,7 @@ public class ProgrammeProgressionService {
     @Transactional
     public RuleSetSummary createRuleSet(CreateRuleSet command) {
         validateOutcomes(command.outcomes());
-        int nextVersion = ruleSetRepository.findAllByDeletedAtIsNullOrderByRuleCodeAscRuleVersionDesc().stream()
-                .filter(rule -> rule.getRuleCode().equalsIgnoreCase(command.ruleCode().trim()))
-                .mapToInt(ProgressionRuleSet::getRuleVersion)
-                .max()
-                .orElse(0) + 1;
+        int nextVersion = ruleSetRepository.latestVersion(command.ruleCode().trim()) + 1;
         ProgressionRuleSet ruleSet = ruleSetRepository.saveAndFlush(new ProgressionRuleSet(
                 command.ruleCode(),
                 command.ruleName(),

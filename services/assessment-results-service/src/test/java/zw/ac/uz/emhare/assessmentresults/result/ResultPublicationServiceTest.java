@@ -145,11 +145,7 @@ class ResultPublicationServiceTest {
 
   @Test
   void versionsSchemesByCaseInsensitiveCodeAndPersistsAllBands() {
-    when(schemes.findAllByDeletedAtIsNullOrderByCodeAscSchemeVersionDesc())
-        .thenReturn(
-            List.of(
-                new GradingScheme("STANDARD", "Old", 2),
-                new GradingScheme("OTHER", "Unrelated", 99)));
+    when(schemes.latestVersion("standard")).thenReturn(2);
     var created =
         service.createGrading(
             new CreateGradingScheme("standard", "Standard grading", validBands()));

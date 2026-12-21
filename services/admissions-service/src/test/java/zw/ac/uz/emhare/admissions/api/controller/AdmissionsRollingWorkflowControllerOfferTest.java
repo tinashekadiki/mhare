@@ -43,6 +43,23 @@ class AdmissionsRollingWorkflowControllerOfferTest {
   }
 
   @Test
+  void scopesStatusAndHistoryToTheAuthenticatedCaseReader() {
+    var core = mock(CoreIdentityClient.class);
+    var service = mock(AdmissionsWorkItemService.class);
+    var authentication = jwtAuthentication("signed-token");
+    var profile = profile(UUID.randomUUID());
+    when(core.syncCurrentUser(authentication)).thenReturn(profile);
+    var controller = new AdmissionsRollingWorkflowController(service, null, core, null, null);
+    var application = UUID.randomUUID();
+    var offer = UUID.randomUUID();
+    var document = UUID.randomUUID();
+    controller.offerDocument(authentication, application, offer, document);
+    controller.offerDocuments(authentication, application, offer, 1, 25);
+    verify(service).offerDocument(application, offer, document, profile);
+    verify(service).offerDocuments(application, offer, 1, 25, profile);
+  }
+
+  @Test
   void rejectsNonJwtGenerationContexts() {
     CoreIdentityClient core = mock(CoreIdentityClient.class);
     DirectAdmissionOfferService offers = mock(DirectAdmissionOfferService.class);

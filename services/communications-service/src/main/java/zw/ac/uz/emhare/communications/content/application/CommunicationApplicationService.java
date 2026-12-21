@@ -1,7 +1,6 @@
 package zw.ac.uz.emhare.communications.content.application;
 
 import jakarta.persistence.EntityManager;
-import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import jakarta.persistence.PersistenceContext;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
@@ -259,23 +259,21 @@ public class CommunicationApplicationService {
   @Transactional(readOnly = true)
   public RecordAuditView audit(UUID itemId) {
     var item = requiredItem(itemId);
-    var history =
-        new java.util.ArrayList<>(
-            RecordAuditView.revisions(
-                entityManager,
-                CommunicationItemVersion.class,
-                "itemId",
-                itemId,
-                "Article version",
-                version ->
-                    List.of(
-                        new RecordAuditView.Field("Title", version.getTitle()),
-                        new RecordAuditView.Field("Summary", version.getSummary()),
-                        new RecordAuditView.Field(
-                            "Article content", version.getStructuredContent()),
-                        new RecordAuditView.Field("Cover image", version.getHeroMediaAssetId()),
-                        new RecordAuditView.Field("Destination", version.getExternalUrl()))));
-    history.addAll(
+    var versions =
+        RecordAuditView.revisions(
+            entityManager,
+            CommunicationItemVersion.class,
+            "itemId",
+            itemId,
+            "Article version",
+            version ->
+                List.of(
+                    new RecordAuditView.Field("Title", version.getTitle()),
+                    new RecordAuditView.Field("Summary", version.getSummary()),
+                    new RecordAuditView.Field("Article content", version.getStructuredContent()),
+                    new RecordAuditView.Field("Cover image", version.getHeroMediaAssetId()),
+                    new RecordAuditView.Field("Destination", version.getExternalUrl())));
+    var publications =
         RecordAuditView.revisions(
             entityManager,
             CommunicationPublication.class,
@@ -288,25 +286,38 @@ public class CommunicationApplicationService {
                     new RecordAuditView.Field("Publish from", publication.getPublishFrom()),
                     new RecordAuditView.Field("Publish until", publication.getPublishUntil()),
                     new RecordAuditView.Field(
-                        "Withdrawal reason", publication.getWithdrawalReason()))));
-    workflowEventRepository.findAllByItemIdOrderByOccurredAtDesc(itemId).stream()
-        .filter(event -> !List.of("DRAFT_CREATED", "DRAFT_EDITED").contains(event.getEventType()))
-        .forEach(
-            event ->
-                history.add(
-                    new RecordAuditView.Entry(
-                        event.getOccurredAt(),
-                        event.getActorUserId(),
-                        event.getEventType(),
-                        event.getReason(),
-                        java.util.Objects.equals(event.getFromStatus(), event.getToStatus())
-                            ? List.of()
-                            : List.of(
-                                new RecordAuditView.Change(
-                                    "Workflow status",
-                                    java.util.Objects.toString(event.getFromStatus(), null),
-                                    event.getToStatus().name())))));
-    return RecordAuditView.of(item, history);
+                        "Withdrawal reason", publication.getWithdrawalReason())));
+    RecordAuditView.Source workflow =
+        (offset, limit) ->
+            entityManager
+                .createQuery(
+                    """
+select event from CommunicationWorkflowEvent event
+where event.itemId=:item and event.eventType not in ('DRAFT_CREATED','DRAFT_EDITED')
+order by event.occurredAt desc,event.id
+""",
+                    CommunicationWorkflowEvent.class)
+                .setParameter("item", itemId)
+                .setFirstResult(offset)
+                .setMaxResults(limit)
+                .getResultList()
+                .stream()
+                .map(
+                    event ->
+                        new RecordAuditView.Entry(
+                            event.getOccurredAt(),
+                            event.getActorUserId(),
+                            event.getEventType(),
+                            event.getReason(),
+                            java.util.Objects.equals(event.getFromStatus(), event.getToStatus())
+                                ? List.of()
+                                : List.of(
+                                    new RecordAuditView.Change(
+                                        "Workflow status",
+                                        java.util.Objects.toString(event.getFromStatus(), null),
+                                        event.getToStatus().name()))))
+                .toList();
+    return RecordAuditView.of(item, versions, publications, workflow);
   }
 
   @Transactional
@@ -619,7 +630,11 @@ public class CommunicationApplicationService {
   @Transactional(readOnly = true)
   public CampusRegister.Page categoryLookup(Map<String, String> params) {
     return new CampusRegister<CommunicationCategory>(
-            entityManager, params, CommunicationCategory.class, this::categoryView, "r.displayOrder")
+            entityManager,
+            params,
+            CommunicationCategory.class,
+            this::categoryView,
+            "r.displayOrder")
         .columns("code", "name")
         .lookup("r.active=true", "code", "name")
         .page(true);

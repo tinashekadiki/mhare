@@ -48,19 +48,15 @@ class RecordAuditViewTest {
     when(query.getResultList())
         .thenReturn(
             List.of(
-                revision(created, 0, RevisionType.ADD),
-                revision(published, 1, RevisionType.MOD),
-                revision(published, 2, RevisionType.MOD),
-                revision(deleted, 3, RevisionType.MOD),
                 revision(restored, 4, RevisionType.MOD),
-                revision(
-                    new TestRecord(UUID.randomUUID(), "Unknown earlier state"),
-                    4,
-                    RevisionType.MOD)));
+                revision(deleted, 3, RevisionType.MOD),
+                revision(published, 2, RevisionType.MOD),
+                revision(published, 1, RevisionType.MOD),
+                revision(created, 0, RevisionType.ADD)));
 
     try (var factory = mockStatic(AuditReaderFactory.class)) {
       factory.when(() -> AuditReaderFactory.get(manager)).thenReturn(reader);
-      var history =
+      var source =
           RecordAuditView.revisions(
               manager,
               TestRecord.class,
@@ -71,24 +67,124 @@ class RecordAuditViewTest {
                   List.of(
                       new RecordAuditView.Field("Code", "SET"),
                       new RecordAuditView.Field("Status", entry.status)));
+      var withHistory = RecordAuditView.of(created, source);
+      var history = withHistory.entries().reversed();
       assertEquals(
           List.of("Record created", "Record updated", "Record deleted", "Record restored"),
           history.stream().map(RecordAuditView.Entry::action).toList());
       assertEquals(
-          List.of(new RecordAuditView.Change("Status", "Draft", "Live")),
-          history.get(1).changes());
+          List.of(new RecordAuditView.Change("Status", "Draft", "Live")), history.get(1).changes());
       assertEquals(
-          List.of(new RecordAuditView.Change("Deleted at", null, createdAt.plusSeconds(3).toString())),
+          List.of(
+              new RecordAuditView.Change("Deleted at", null, createdAt.plusSeconds(3).toString())),
           history.get(2).changes());
       assertEquals(actor, history.getLast().actor());
 
-      var withHistory = RecordAuditView.of(created, history);
       assertEquals(createdAt.plusSeconds(4), withHistory.updatedAt());
       assertEquals(actor, withHistory.updatedBy());
       assertEquals(history.getLast(), withHistory.entries().getFirst());
-      assertEquals(createdAt, RecordAuditView.of(created, List.of(history.getFirst())).updatedAt());
-      assertTrue(RecordAuditView.of(created, List.of()).entries().isEmpty());
+      assertEquals(
+          createdAt,
+          RecordAuditView.of(created, (offset, limit) -> List.of(history.getFirst())).updatedAt());
+      assertTrue(RecordAuditView.of(created, (offset, limit) -> List.of()).entries().isEmpty());
     }
+  }
+
+  @Test
+  void limitsEnversAndKeepsThePreviousValueAcrossPageBoundaries() {
+    EntityManager manager = mock(EntityManager.class);
+    AuditReader reader = mock(AuditReader.class);
+    AuditQueryCreator creator = mock(AuditQueryCreator.class);
+    AuditQuery query = mock(AuditQuery.class, RETURNS_SELF);
+    when(reader.createQuery()).thenReturn(creator);
+    when(creator.forRevisionsOfEntity(TestRecord.class, false, false)).thenReturn(query);
+    var rows = new java.util.ArrayList<Object[]>();
+    for (int i = 25; i >= 0; i--)
+      rows.add(
+          revision(
+              new TestRecord(recordId, "Value " + i),
+              i,
+              i == 0 ? RevisionType.ADD : RevisionType.MOD));
+    when(query.getResultList()).thenReturn(rows).thenReturn(rows.subList(25, 26));
+    try (var factory = mockStatic(AuditReaderFactory.class)) {
+      factory.when(() -> AuditReaderFactory.get(manager)).thenReturn(reader);
+      var source =
+          RecordAuditView.revisions(
+              manager,
+              TestRecord.class,
+              "id",
+              recordId,
+              "Record",
+              r -> List.of(new RecordAuditView.Field("Status", r.status)));
+      var record = new TestRecord(recordId, "Current");
+      var first = RecordAuditView.of(record, source);
+      verify(query).setMaxResults(26);
+      assertEquals(25, first.entries().size());
+      assertEquals("Value 0", first.entries().getLast().changes().getFirst().previous());
+      assertEquals("25", first.nextCursor());
+      var next = RecordAuditView.page(record, first.nextCursor(), source);
+      verify(query).setFirstResult(25);
+      assertEquals("Record created", next.entries().getFirst().action());
+      assertNull(next.nextCursor());
+    }
+  }
+
+  @Test
+  void retrievesOneOlderSnapshotPerOwnedRecordWhenAnotherRecordCrossesTheBoundary() {
+    EntityManager manager = mock(EntityManager.class);
+    AuditReader reader = mock(AuditReader.class);
+    AuditQueryCreator creator = mock(AuditQueryCreator.class);
+    AuditQuery query = mock(AuditQuery.class, RETURNS_SELF);
+    AuditQuery prior = mock(AuditQuery.class, RETURNS_SELF);
+    when(reader.createQuery()).thenReturn(creator);
+    when(creator.forRevisionsOfEntity(TestRecord.class, false, false)).thenReturn(query);
+    when(creator.forRevisionsOfEntity(TestRecord.class, true, false)).thenReturn(prior);
+    var record = new TestRecord(recordId, "Published");
+    when(query.getResultList())
+        .thenReturn(
+            List.of(
+                revision(record, 5, RevisionType.MOD),
+                revision(new TestRecord(UUID.randomUUID(), "Unrelated"), 4, RevisionType.MOD)));
+    when(prior.getResultList())
+        .thenReturn(List.of(new TestRecord(recordId, "Draft")))
+        .thenReturn(List.of());
+    try (var factory = mockStatic(AuditReaderFactory.class)) {
+      factory.when(() -> AuditReaderFactory.get(manager)).thenReturn(reader);
+      var source =
+          RecordAuditView.revisions(
+              manager,
+              TestRecord.class,
+              "itemId",
+              UUID.randomUUID(),
+              "Article",
+              r -> List.of(new RecordAuditView.Field("Status", r.status)));
+      var result = RecordAuditView.of(record, source);
+      verify(prior, times(2)).setMaxResults(1);
+      assertEquals(1, result.entries().size());
+      assertEquals("Draft", result.entries().getFirst().changes().getFirst().previous());
+    }
+  }
+
+  @Test
+  void mergesScopedSourcesAndRejectsInvalidCursors() {
+    var record = new TestRecord(recordId, "Live");
+    RecordAuditView.Source source =
+        (offset, limit) ->
+            java.util.stream.IntStream.range(offset, 16)
+                .limit(limit)
+                .mapToObj(
+                    i ->
+                        new RecordAuditView.Entry(
+                            createdAt.plusSeconds(20 - i), actor, "Action " + i, null, List.of()))
+                .toList();
+    var first = RecordAuditView.of(record, source, source);
+    assertEquals("13,12", first.nextCursor());
+    var next = RecordAuditView.page(record, first.nextCursor(), source, source);
+    assertEquals(7, next.entries().size());
+    assertNull(next.nextCursor());
+    for (var cursor : List.of("-1", "0,1", "bad", "2147483647"))
+      assertThrows(
+          IllegalArgumentException.class, () -> RecordAuditView.page(record, cursor, source));
   }
 
   @Test

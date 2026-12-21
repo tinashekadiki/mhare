@@ -78,9 +78,11 @@ class AuthorizationEffectiveAccessPostgresqlTest {
 
   @Test
   void queriesMatchedAuthorizationPagesAndHydratesOnlyRequestedOptions() {
-    var roles = register.roles(Map.of("size", "1", "search", "APPLICANT", "sort", "name"));
+    var roles =
+        register.roles(
+            Map.of("size", "1", "search", "APPLICANT", "sort", "name", "summary", "true"));
     assertThat(roles.items()).hasSize(1);
-    assertThat(roles.items().getFirst().versions()).isNotEmpty();
+    assertThat(roles.items().getFirst().versions()).isEmpty();
     var options = register.roleOptions(Map.of("ids", roles.items().getFirst().id().toString()));
     var versionController =
         new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(register);
@@ -368,10 +370,41 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     assertThat(secondVersion.versionNumber()).isEqualTo(2);
     assertThat(governanceService.getRoleBundle(role.id()).versions())
         .extracting(AuthorizationRoleVersionSummary::versionNumber)
+        .containsExactly(1);
+    var legacy = register.roles(Map.of("ids", role.id().toString())).items().getFirst();
+    assertThat(legacy.versions())
+        .extracting(AuthorizationRoleVersionSummary::versionNumber)
         .containsExactly(2, 1);
-    assertThat(governanceService.listRoleBundles())
-        .extracting(AuthorizationRoleBundleSummary::code)
-        .contains("SIMULATION_ROLE");
+    assertThat(legacy.versions().getFirst().grants()).isNotEmpty();
+    assertThat(register.roles(Map.of("search", "none-matching-role")).items()).isEmpty();
+    var history =
+        new zw.ac.uz.emhare.coreidentity.api.controller.AuthorizationRegisterController(register);
+    var newest = history.versions(role.id(), Map.of("size", "1"));
+    assertThat(newest.totalElements()).isEqualTo(2);
+    assertThat(newest.items().getFirst().versionNumber()).isEqualTo(2);
+    assertThat(newest.items().getFirst().grants()).isEmpty();
+    var old = history.versions(role.id(), Map.of("size", "1", "page", "1"));
+    assertThat(old.items().getFirst().versionNumber()).isOne();
+    var filtered =
+        history.versions(
+            role.id(),
+            Map.of(
+                "search", "Second immutable", "filter.status", "DRAFT", "sort", "versionNumber"));
+    assertThat(filtered.items()).isEqualTo(newest.items());
+    var chosen = Map.of("ids", secondVersion.id().toString(), "size", "1");
+    assertThatThrownBy(() -> history.versions(role.id(), Map.of("detail", "true")))
+        .isInstanceOf(IllegalArgumentException.class);
+    var edit = history.versions(role.id(), chosen).items().getFirst();
+    assertThat(edit.grants()).isNotEmpty();
+    assertThat(edit.scopeSlots()).isNotEmpty();
+    assertThat(history.versions(UUID.randomUUID(), chosen).items()).isEmpty();
+    assertThat(
+            history
+                .versions(
+                    role.id(),
+                    Map.of("ids", secondVersion.id().toString(), "published", "true", "size", "1"))
+                .items())
+        .isEmpty();
 
     assertThatThrownBy(() -> createMixedRole("SIMULATION_ROLE"))
         .isInstanceOf(IllegalStateException.class)

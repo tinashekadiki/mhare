@@ -18,6 +18,6 @@ import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentEnums
 public interface AssessmentSchemeRepository extends JpaRepository<AssessmentScheme,UUID>{
     Optional<AssessmentScheme> findByIdAndDeletedAtIsNull(UUID id);
     Optional<AssessmentScheme> findByModuleOfferingIdAndStatusAndDeletedAtIsNull(UUID offeringId,SchemeStatus status);
-    List<AssessmentScheme> findAllByModuleOfferingIdAndDeletedAtIsNullOrderBySchemeVersionDesc(UUID offeringId);
+    Optional<AssessmentScheme> findFirstByModuleOfferingIdAndDeletedAtIsNullOrderBySchemeVersionDesc(UUID offeringId);
     boolean existsByModuleOfferingIdAndDeletedAtIsNull(UUID offeringId);
 }

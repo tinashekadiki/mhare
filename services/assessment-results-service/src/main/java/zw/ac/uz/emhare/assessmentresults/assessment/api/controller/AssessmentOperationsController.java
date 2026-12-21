@@ -3,6 +3,7 @@ package zw.ac.uz.emhare.assessmentresults.assessment.api.controller;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -11,6 +12,7 @@ import zw.ac.uz.emhare.assessmentresults.assessment.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.api.model.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentRequests.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentResponses.*;
+import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
@@ -26,25 +28,17 @@ import zw.ac.uz.emhare.common.security.permission.RequiresPermission;
 public class AssessmentOperationsController {
   private static final String ACADEMIC_OPERATIONS =
       "hasAnyAuthority('ROLE_system-admin', 'ROLE_academic-admin')";
+  private final AssessmentCalculationJobs jobs;
   private final GovernedAssessmentService service;
   private final EmhareCurrentUserResolver currentUserResolver;
 
   public AssessmentOperationsController(
-      GovernedAssessmentService service, EmhareCurrentUserResolver currentUserResolver) {
+      GovernedAssessmentService service,
+      AssessmentCalculationJobs jobs,
+      EmhareCurrentUserResolver currentUserResolver) {
     this.service = service;
+    this.jobs = jobs;
     this.currentUserResolver = currentUserResolver;
-  }
-
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_OFFERING_READ", name = "View offering")
-  @GetMapping("/offerings")
-  public List<OfferingSummary> offerings() {
-    return service.listOfferings();
-  }
-
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_ROSTER_SOURCE_READ", name = "View roster source")
-  @GetMapping("/roster-sources")
-  public List<RosterSourceSummary> rosterSources() {
-    return service.rosterSources();
   }
 
   @RequiresPermission(
@@ -81,14 +75,6 @@ public class AssessmentOperationsController {
       @PathVariable UUID schemeId,
       @Valid @RequestBody Decision request) {
     return service.approveScheme(schemeId, request, actor(authentication));
-  }
-
-  @RequiresPermission(
-      value = "ASSESSMENT_RESULTS_COMPONENT_ROSTER_READ",
-      name = "View component roster")
-  @GetMapping("/components/{componentId}/roster")
-  public List<RosterMarkSummary> componentRoster(@PathVariable UUID componentId) {
-    return service.componentRoster(componentId);
   }
 
   @RequiresPermission(
@@ -133,12 +119,6 @@ public class AssessmentOperationsController {
         markId, request, user.auditUserId(), user.hasRealmRole("system-admin"));
   }
 
-  @RequiresPermission(value = "ASSESSMENT_RESULTS_AMENDMENT_READ", name = "View amendment")
-  @GetMapping("/amendments")
-  public List<AmendmentSummary> amendments() {
-    return service.amendmentQueue();
-  }
-
   @RequiresPermission(
       value = "ASSESSMENT_RESULTS_AMENDMENT_APPROVE",
       name = "Approve amendment",
@@ -168,15 +148,42 @@ public class AssessmentOperationsController {
       name = "Calculate assessment operation",
       risk = PermissionRisk.ELEVATED)
   @PostMapping("/offerings/{offeringId}/calculations")
-  public CalculationRunSummary calculate(
+  public ResponseEntity<Map<String, String>> refreshBeforeCalculating() {
+    return ResponseEntity.status(409)
+        .body(Map.of("message", "Refresh the portal before starting a background calculation."));
+  }
+
+  @RequiresPermission(
+      value = "ASSESSMENT_RESULTS_OPERATION_CALCULATE",
+      name = "Calculate assessment operation",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/offerings/{offeringId}/calculation-jobs")
+  public ResponseEntity<CalculationRunSummary> calculate(
       Authentication authentication, @PathVariable UUID offeringId) {
-    return service.calculate(offeringId, actor(authentication));
+    return ResponseEntity.accepted().body(jobs.enqueue(offeringId, actor(authentication)));
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")
-  @GetMapping("/calculations")
-  public List<CalculationRunSummary> calculations() {
-    return service.calculationHistory();
+  @GetMapping("/calculation-jobs")
+  public CampusRegister.Page calculations(
+      Authentication authentication, @RequestParam Map<String, String> params) {
+    return jobs.history(actor(authentication), params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")
+  @GetMapping("/calculation-jobs/{runId}")
+  public CalculationRunSummary calculation(
+      Authentication authentication, @PathVariable UUID runId) {
+    return jobs.details(runId, actor(authentication));
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")
+  @GetMapping("/calculation-jobs/{runId}/outcomes")
+  public CampusRegister.Page outcomes(
+      Authentication authentication,
+      @PathVariable UUID runId,
+      @RequestParam Map<String, String> params) {
+    return jobs.outcomes(runId, actor(authentication), params);
   }
 
   private UUID actor(Authentication authentication) {

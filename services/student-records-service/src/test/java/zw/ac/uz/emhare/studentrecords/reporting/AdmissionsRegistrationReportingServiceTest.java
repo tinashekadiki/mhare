@@ -10,22 +10,39 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import zw.ac.uz.emhare.studentrecords.reporting.infrastructure.persistence.AdmissionsRegistrationReportingRepository;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 class AdmissionsRegistrationReportingServiceTest {
 
-    @Test
-    void returnsConfirmedRegistrationOutcomesUsingAdmissionsSourceIdentity() {
-        AdmissionsRegistrationReportingRepository repository = mock(AdmissionsRegistrationReportingRepository.class);
-        UUID applicationId = UUID.randomUUID();
-        AdmissionsRegistrationOutcome outcome = new AdmissionsRegistrationOutcome(
-                applicationId, UUID.randomUUID(), UUID.randomUUID(), "R260001A",
-                UUID.randomUUID(), "HCS", "Computer Science", UUID.randomUUID(),
-                "CONFIRMED", Instant.parse("2026-08-14T08:00:00Z"));
-        when(repository.findOutcomes()).thenReturn(List.of(outcome));
+  @Test
+  void returnsConfirmedRegistrationOutcomesUsingAdmissionsSourceIdentity() {
+    AdmissionsRegistrationReportingRepository repository =
+        mock(AdmissionsRegistrationReportingRepository.class);
+    UUID applicationId = UUID.randomUUID();
+    AdmissionsRegistrationOutcome outcome =
+        new AdmissionsRegistrationOutcome(
+            applicationId,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "R260001A",
+            UUID.randomUUID(),
+            "HCS",
+            "Computer Science",
+            UUID.randomUUID(),
+            "CONFIRMED",
+            Instant.parse("2026-08-14T08:00:00Z"));
+    when(repository.findOutcomes(List.of(applicationId))).thenReturn(List.of(outcome));
 
-        AdmissionsRegistrationReportingService service = new AdmissionsRegistrationReportingService(repository);
+    AdmissionsRegistrationReportingService service =
+        new AdmissionsRegistrationReportingService(repository);
 
-        assertThat(service.outcomes()).containsExactly(outcome);
-        assertThat(service.outcomes().getFirst().sourceApplicationId()).isEqualTo(applicationId);
-    }
+    assertThat(service.outcomes(List.of(outcome.sourceApplicationId()))).containsExactly(outcome);
+    assertThat(
+            service
+                .outcomes(List.of(outcome.sourceApplicationId()))
+                .getFirst()
+                .sourceApplicationId())
+        .isEqualTo(applicationId);
+  }
 }
