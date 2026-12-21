@@ -127,6 +127,11 @@ it("loads a single eligible page, finds remote programmes and bulk selects up to
   await flushPromises();
   expect(wrapper.text()).toContain("40 selected");
   expect(wrapper.emitted("selected")?.at(-1)?.[0]).toHaveLength(40);
+  await wrapper.get('input[type="search"]').setValue("different");
+  await vi.advanceTimersByTimeAsync(300);
+  await wrapper.get('input[type="search"]').setValue("pg");
+  await vi.advanceTimersByTimeAsync(300);
+  expect(wrapper.findAll("[data-programme-option]")).toHaveLength(25);
   await wrapper.get('[aria-label="Remove all matching programmes"]').trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("0 selected");

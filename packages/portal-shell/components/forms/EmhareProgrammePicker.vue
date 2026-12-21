@@ -61,7 +61,14 @@ async function fetchPage(size: number, index: number) {
 }
 async function refresh() {
   const rows = await fetchPage(pageSize, requestedPage.value - 1);
-  if (rows) remotePage.value = rows;
+  if (!rows) return;
+  remotePage.value = rows;
+  // After a new search the visible page alone cannot tell whether every match is selected.
+  const total = remoteTotal.value;
+  if (total > pageSize && total <= 100 && selected.value.size >= total) {
+    const matches = await fetchPage(100, 0);
+    if (matches?.length === total) bulkRows.value = matches;
+  }
 }
 if (api) {
   watch(
@@ -228,7 +235,7 @@ function toggleGroup(group: ReturnType<typeof selectionGroup>) {
             ? 'Remove all matching programmes'
             : 'Select all matching programmes'
         "
-        :disabled="matchingGroup.exceedsLimit"
+        :disabled="busy || matchingGroup.exceedsLimit"
         @click="toggleMatches"
         class="rounded border border-muted px-2 py-1.5 text-xs font-semibold text-primary disabled:text-muted disabled:opacity-60"
       >
