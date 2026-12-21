@@ -247,6 +247,8 @@ test("POSTGRAD-UAT-026 [FR-ADM-014] the referee completes the confidential form 
   await page.getByLabel("Years known").fill("4");
   await page.getByLabel("Recommendation").evaluate((element: HTMLElement) => element.click());
   await page.getByRole("option", { name: "Strongly recommend" }).click();
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await page.getByLabel("Reference comments").click();
   await page
     .getByLabel("Reference comments")
     .fill("UI-MARKER Outstanding research potential and sound judgement.");
