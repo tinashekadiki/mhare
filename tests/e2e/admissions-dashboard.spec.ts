@@ -225,7 +225,7 @@ test.describe("University operational dashboards", () => {
     await expect(page.getByText("University operations", { exact: true })).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Operations", exact: true })).toHaveCount(1);
     await expect(page.getByTestId(/^operations-module-/)).toHaveCount(11);
-    await expect(page.getByRole("link", { name: "Open dashboard" })).toHaveCount(11);
+    await expect(page.getByRole("link", { name: /^Open .+ dashboard$/ })).toHaveCount(11);
 
     const academicOverviewNetworkResponse = await academicOverviewResponse;
     expect(academicOverviewNetworkResponse.ok()).toBeTruthy();

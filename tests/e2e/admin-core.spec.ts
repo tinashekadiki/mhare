@@ -2550,11 +2550,21 @@ test.describe("Core Identity authentication and RBAC", () => {
       }),
     );
     const exportRequestUrls: string[] = [];
-    await page.route("**/api/admissions/reports/APPLICATION_DEMAND**", (route) => {
+    const reportJobs = "**/api/admissions/reports/APPLICATION_DEMAND/jobs";
+    await page.route(reportJobs + "**", (route) => {
       const requestUrl = new URL(route.request().url());
-      if (requestUrl.pathname.endsWith("/export")) {
+      if (requestUrl.pathname.endsWith("/jobs")) {
+        expect(route.request().method()).toBe("POST");
+        return route.fulfill({ json: { id: "demand", state: "SUCCEEDED" } });
+      }
+      if (requestUrl.pathname.endsWith("/demand/exports")) {
+        expect(route.request().method()).toBe("POST");
         exportRequestUrls.push(requestUrl.toString());
         const format = requestUrl.searchParams.get("format");
+        return route.fulfill({ json: { id: "demand-" + format, state: "SUCCEEDED" } });
+      }
+      if (requestUrl.pathname.endsWith("/file")) {
+        const format = requestUrl.pathname.endsWith("/demand-xlsx/file") ? "xlsx" : "pdf";
         return route.fulfill({
           status: 200,
           contentType:
@@ -2564,8 +2574,10 @@ test.describe("Core Identity authentication and RBAC", () => {
           body: format === "xlsx" ? "mock-xlsx-workbook" : "%PDF-1.4\n%%EOF",
         });
       }
+      expect(requestUrl.pathname).toMatch(/\/demand\/page$/);
       return route.fulfill({
         json: {
+          totalElements: 1,
           definition: reportDefinitions[0],
           generatedAt: "2026-08-14T08:00:00Z",
           metrics: [
