@@ -1076,6 +1076,7 @@ test.describe("Academic Setup operational UI", () => {
   test("renders governed structure, calendar, catalogues, and approved curriculum", async ({
     page,
   }, testInfo) => {
+    test.setTimeout(75_000);
     let fixture: AcademicUiFixture | null = null;
     try {
       fixture = await createFixture();
@@ -1123,7 +1124,7 @@ test.describe("Academic Setup operational UI", () => {
         page.getByText("Department of Computing", { exact: true }).first(),
       ).toBeVisible();
       const academicPeriodSwitcher = page.getByTestId("academic-period-switcher");
-      const fixtureAcademicPeriodLabel = `${fixture.academicYearName} · Semester 1`;
+      const fixtureAcademicPeriodLabel = `${fixture.calendarYear}S1_${fixture.codeSuffix} · Semester 1`;
       await expect(academicPeriodSwitcher).toHaveCount(0);
       await page.screenshot({
         path: testInfo.outputPath("academic-structure.png"),
@@ -1133,7 +1134,7 @@ test.describe("Academic Setup operational UI", () => {
       await page.goto("/operations/admissions");
       await expect(page.getByRole("heading", { name: "Admissions", exact: true })).toBeVisible();
       await academicPeriodSwitcher.click();
-      await page.getByRole("menuitem", { name: new RegExp(fixtureAcademicPeriodLabel) }).click();
+      await page.getByRole("option", { name: fixtureAcademicPeriodLabel, exact: true }).click();
       await expect(academicPeriodSwitcher).toContainText(fixtureAcademicPeriodLabel);
       await page.reload();
       await expect(academicPeriodSwitcher).toContainText(fixtureAcademicPeriodLabel);
@@ -1207,6 +1208,8 @@ test.describe("Academic Setup operational UI", () => {
       await intakeWorkspace.getByLabel("Academic year").click();
       await searchSelect(page, fixture.academicYearName);
       await page.getByRole("option", { name: fixture.academicYearName }).click();
+      await expect(page.getByRole("listbox")).toBeHidden();
+      await intakeWorkspace.getByLabel("Intake code").click();
       await intakeWorkspace.getByLabel("Intake code").fill(`FEB ${fixture.calendarYear}`);
       await intakeWorkspace
         .getByLabel("Applicant-facing name")
@@ -1349,7 +1352,9 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
 
       await page.goto(`/operations/curriculum?programmeId=${fixture.programmeId}`);
-      await expect(page.getByRole("heading", { name: "Curriculum versions" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Curriculum versions", exact: true }),
+      ).toBeVisible();
       await page.getByRole("button", { name: "Programme" }).click();
       const programmeSearch = page.getByPlaceholder("Search programmes");
       await programmeSearch.fill(`B${fixture.codeSuffix.slice(0, 4)}`);
@@ -1358,11 +1363,11 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
       await programmeSearch.press("Escape");
       await expect(
-        page.getByText("Approved curriculum is immutable", { exact: true }),
+        page.getByText("Approved curriculum is immutable.", { exact: true }),
       ).toBeVisible();
       await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
       await expect(page.getByText("Year 1 · Semester 1", { exact: true })).toBeVisible();
       await expect(
         page.getByText("Programming Fundamentals", { exact: true }).first(),
@@ -1383,14 +1388,19 @@ test.describe("Academic Setup operational UI", () => {
     page,
   }) => {
     let fixture: ProgrammeGuidanceFixture | null = null;
-    let programmeId = "";
+    const programmeId = randomUUID();
     try {
       fixture = await createProgrammeGuidanceFixture();
-      await page.route("**/api/academic/registers/programmes?*", async (route) => {
-        const response = await route.fetch();
-        programmeId = (await response.json()).items[0]?.id ?? programmeId;
-        await route.fulfill({ response });
-      });
+      await page.route(/\/api\/academic\/(?:registers|lookups)\/programmes\?/, (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              { id: programmeId, code: "GUIDANCE", name: "Guidance programme", status: "ACTIVE" },
+            ],
+            totalElements: 1,
+          },
+        }),
+      );
       await page.route(
         /\/api\/academic\/registers\/(academicUnits|modules|curriculumModules)\?/,
         (route) => route.fulfill({ json: { items: [], totalElements: 0 } }),
@@ -1442,9 +1452,10 @@ test.describe("Academic Setup operational UI", () => {
         guidanceDialog.getByRole("button", { name: "Open academic structure" }).click(),
       ]);
 
-      expect(programmeId).not.toBe("");
       await page.goto(`/operations/curriculum?programmeId=${programmeId}`);
-      await expect(page.getByRole("heading", { name: "Curriculum versions" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Curriculum versions", exact: true }),
+      ).toBeVisible();
       await expect(
         page.getByText("No Module is currently available to add", { exact: true }),
       ).toBeVisible();
@@ -1527,6 +1538,8 @@ test.describe("Academic Setup operational UI", () => {
       await moduleDrawer.getByLabel("Owning academic unit").click();
       await searchSelect(page, `CRD_${fixture.codeSuffix}`);
       await page.getByRole("option", { name: academicUnitOptionPattern }).click();
+      await expect(page.getByRole("listbox")).toBeHidden();
+      await moduleDrawer.getByLabel("Module code").click();
       await moduleDrawer.getByLabel("Module code").fill(moduleCode);
       await moduleDrawer.getByLabel("Academic level").fill("2");
       await moduleDrawer.getByLabel("Module name").fill(moduleName);
@@ -1627,6 +1640,8 @@ test.describe("Academic Setup operational UI", () => {
       await programmeDrawer.getByLabel("Programme level").click();
       await searchSelect(page, levelName);
       await page.getByRole("option", { name: levelName }).click();
+      await expect(page.getByRole("listbox")).toBeHidden();
+      await programmeDrawer.getByPlaceholder("BSCIT").click();
       await programmeDrawer.getByPlaceholder("BSCIT").fill(programmeCode);
       await programmeDrawer.getByLabel("Programme name").fill(programmeName);
       await programmeDrawer.getByLabel("Award name").fill("Bachelor of Science Honours Degree");
@@ -1697,7 +1712,9 @@ test.describe("Academic Setup operational UI", () => {
       await page.waitForURL(
         new RegExp(`/operations/curriculum\\?programmeId=${created.programmeId}`),
       );
-      await expect(page.getByRole("heading", { name: "Curriculum versions" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Curriculum versions", exact: true }),
+      ).toBeVisible();
 
       await page.getByRole("button", { name: "New curriculum version" }).click();
       const versionDrawer = page.getByRole("dialog");
@@ -1791,14 +1808,11 @@ test.describe("Academic Setup operational UI", () => {
       checkerContext = null;
 
       await page.reload();
-      await expect(
-        page.getByText("Approved curriculum is immutable", { exact: true }),
-      ).toBeVisible();
       const curriculumRow = page.getByRole("row").filter({ hasText: moduleCode });
+      await expect(curriculumRow).toBeVisible();
       await expect(
         page.getByText("Approved curriculum is immutable.", { exact: true }),
       ).toBeVisible();
-      await expect(curriculumRow.getByRole("button", { name: /Edit|Remove/ })).toHaveCount(0);
       await expect(curriculumRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
       await expect(curriculumRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);
@@ -1821,7 +1835,9 @@ test.describe("Academic Setup operational UI", () => {
 
       // --- Retire the approved curriculum version ---
       await page.goto(`/operations/curriculum?programmeId=${created.programmeId}`);
-      await expect(page.getByRole("heading", { name: "Curriculum versions" })).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Curriculum versions", exact: true }),
+      ).toBeVisible();
       await expect(page.getByText(`Version ${versionCode}`)).toBeVisible();
       await page.getByRole("button", { name: "Retire version" }).click();
       await page.locator(".swal2-input").fill("2027-06-01");

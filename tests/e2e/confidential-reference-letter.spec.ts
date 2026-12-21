@@ -34,6 +34,8 @@ test("a referee submits the required file before the confidential response", asy
   await page.getByLabel("Years known").fill("4");
   await page.getByLabel("Recommendation").click();
   await page.getByRole("option", { name: "Strongly recommend" }).click();
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await page.getByLabel("Reference comments").click();
   await page
     .getByLabel("Reference comments")
     .fill("Research and academic work demonstrated good judgement.");
