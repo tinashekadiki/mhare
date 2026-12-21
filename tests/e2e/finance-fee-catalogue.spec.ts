@@ -250,8 +250,12 @@ for (const viewport of [
     const workspace = page.getByRole("region", { name: "Create fee structure" });
     const workspaceBounds = await workspace.boundingBox();
     for (const section of ["header", "main", "footer"]) {
-      const containerBounds = await workspace.locator(`${section} > div`).boundingBox();
-      expect(containerBounds!.width).toBeCloseTo(workspaceBounds!.width, 0);
+      const sectionElement = workspace.locator(section);
+      expect((await sectionElement.boundingBox())!.width).toBeCloseTo(workspaceBounds!.width, 0);
+      // Exclude the masthead border and any scrollbar from the available content width.
+      const availableWidth = await sectionElement.evaluate((element) => element.clientWidth);
+      const containerBounds = await sectionElement.locator(":scope > div").boundingBox();
+      expect(containerBounds!.width).toBeCloseTo(availableWidth, 0);
     }
     const fieldLabels = [
       "Reuse definition",
@@ -685,7 +689,11 @@ test("configures a standalone institution attachment discount", async ({ page })
   await page.getByRole("option", { name: "UG · Undergraduate" }).click();
   await drawer.getByLabel("Programme study level").click();
   await page.getByRole("option", { name: "3.1 · Year 3 · Semester 1" }).click();
-  await drawer.getByLabel("Discount rate").fill("15");
+  await expect(page.getByRole("listbox")).toBeHidden();
+  const discountRate = drawer.getByLabel("Discount rate");
+  await discountRate.click();
+  await discountRate.fill("15");
+  await expect(discountRate).toHaveValue("15");
   await drawer.getByLabel("Effective from").fill("2027-01-01T00:00");
   await drawer.getByRole("button", { name: "Create draft discount" }).click();
 
@@ -1090,7 +1098,12 @@ test("presents the governed billing, collections, corrections, and student accou
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Students", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /R260042A/ }).click();
-  await expect(page.getByText("Official account inquiry")).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: account.studentNumber + " · " + account.accountNumber,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(page.getByText("EMH-SCN-0000000041")).toBeVisible();
   await expect(page.getByText("US$50.00", { exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
