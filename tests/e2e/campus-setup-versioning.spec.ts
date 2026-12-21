@@ -374,6 +374,7 @@ test("repeated Dining and Accommodation setup edits use persisted optimistic-loc
       );
     }
   } finally {
+    await administrator.dispose();
     await api?.dispose();
     // These UUIDs were returned by this test's successful create commands only.
     for (const { database, table, record } of records.reverse())
@@ -394,11 +395,16 @@ test("repeated Dining and Accommodation setup edits use persisted optimistic-loc
           `BEGIN; DELETE FROM user_role_assignments_aud WHERE user_id = '${localUserId}'; DELETE FROM user_role_assignments WHERE user_id = '${localUserId}'; DELETE FROM login_events_aud WHERE user_id = '${localUserId}'; DELETE FROM login_events WHERE user_id = '${localUserId}'; DELETE FROM users_aud WHERE id = '${localUserId}'; DELETE FROM users WHERE id = '${localUserId}'; COMMIT;`,
         );
       }
-      const deletedUser = await administrator.delete(
-        `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}`,
-      );
-      expect(deletedUser.status()).toBe(204);
+      // Editing both registers can outlast the setup token.
+      const cleanupAdministrator = await keycloakAdministrator();
+      try {
+        const deletedUser = await cleanupAdministrator.delete(
+          `${keycloakBaseUrl}/admin/realms/${keycloakRealm}/users/${userId}`,
+        );
+        expect(deletedUser.status()).toBe(204);
+      } finally {
+        await cleanupAdministrator.dispose();
+      }
     }
-    await administrator.dispose();
   }
 });
