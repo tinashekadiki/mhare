@@ -19,7 +19,7 @@ class WorkflowTaskCountsTest {
   private final WorkflowService workflow =
       new WorkflowService(mock(), tasks, mock(), mock(), mock(), mock(), mock(), mock());
   private final WorkflowController controller =
-      new WorkflowController(workflow, mock(), mock(), mock(),mock());
+      new WorkflowController(workflow, mock(), mock(), mock(), mock());
 
   @Test
   void returnsOnlyGroupedCountsWithoutTaskDetailReads() {
@@ -38,7 +38,9 @@ class WorkflowTaskCountsTest {
     var counts =
         WorkflowController.class.getMethod("taskCounts").getAnnotation(RequiresPermission.class);
     var tasks =
-        WorkflowController.class.getMethod("listAllTasks",Map.class).getAnnotation(RequiresPermission.class);
+        WorkflowController.class
+            .getMethod("listAllTasks", Map.class)
+            .getAnnotation(RequiresPermission.class);
     assertThat(counts).isEqualTo(tasks);
     assertThat(counts.value()).isEqualTo("CORE_WORKFLOW_MANAGE");
   }

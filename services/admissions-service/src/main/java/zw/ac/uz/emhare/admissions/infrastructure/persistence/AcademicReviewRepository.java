@@ -1,19 +1,26 @@
 package zw.ac.uz.emhare.admissions.infrastructure.persistence;
 
-import zw.ac.uz.emhare.admissions.domain.model.AcademicReview;
-
-import zw.ac.uz.emhare.admissions.application.*;
-import zw.ac.uz.emhare.admissions.domain.model.*;
-import zw.ac.uz.emhare.admissions.infrastructure.messaging.model.*;
-
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import zw.ac.uz.emhare.admissions.application.*;
+import zw.ac.uz.emhare.admissions.domain.model.*;
+import zw.ac.uz.emhare.admissions.domain.model.AcademicReview;
+import zw.ac.uz.emhare.admissions.infrastructure.messaging.model.*;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 public interface AcademicReviewRepository extends JpaRepository<AcademicReview, UUID> {
-    Optional<AcademicReview> findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(UUID applicationId, UUID programmeChoiceId);
-    java.util.List<AcademicReview> findAllByRecommendationAcademicUnitIdAndStatusAndDeletedAtIsNull(UUID recommendationAcademicUnitId, AcademicReviewStatus status);
-    java.util.List<AcademicReview> findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID applicationId);
-    Optional<AcademicReview> findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID applicationId);
+  Optional<AcademicReview> findByApplicationIdAndProgrammeChoiceIdAndDeletedAtIsNull(
+      UUID applicationId, UUID programmeChoiceId);
+
+  java.util.List<AcademicReview> findAllByRecommendationAcademicUnitIdAndStatusAndDeletedAtIsNull(
+      UUID recommendationAcademicUnitId, AcademicReviewStatus status);
+
+  java.util.List<AcademicReview> findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+      UUID applicationId);
+
+  Optional<AcademicReview> findFirstByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(
+      UUID applicationId);
 }

@@ -1,44 +1,46 @@
 package zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
 import zw.ac.uz.emhare.studentrecords.conversion.*;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.*;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentConversionRequest;
 import zw.ac.uz.emhare.studentrecords.infrastructure.messaging.model.*;
 import zw.ac.uz.emhare.studentrecords.registration.domain.model.*;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+/**
+ * @author Tinashe K
+ */
+public interface StudentConversionRequestRepository
+    extends JpaRepository<StudentConversionRequest, UUID> {
+  Optional<StudentConversionRequest> findBySourceOfferIdAndDeletedAtIsNull(UUID sourceOfferId);
 
-/** @author Tinashe K */
-public interface StudentConversionRequestRepository extends JpaRepository<StudentConversionRequest, UUID> {
-    Optional<StudentConversionRequest> findBySourceOfferIdAndDeletedAtIsNull(UUID sourceOfferId);
-    List<StudentConversionRequest> findAllByDeletedAtIsNullOrderByRequestedAtDesc();
+  List<StudentConversionRequest> findAllByDeletedAtIsNullOrderByRequestedAtDesc();
 
-    interface EnrolmentOption {
-        UUID getId();
+  interface EnrolmentOption {
+    UUID getId();
 
-        UUID getStudentId();
+    UUID getStudentId();
 
-        UUID getProgrammeEnrolmentId();
+    UUID getProgrammeEnrolmentId();
 
-        UUID getProgrammeId();
+    UUID getProgrammeId();
 
-        UUID getProgrammeVersionId();
+    UUID getProgrammeVersionId();
 
-        String getCode();
+    String getCode();
 
-        String getName();
-    }
+    String getName();
+  }
 
-    @Query(
-            """
+  @Query(
+      """
 select r.id as id, s.id as studentId, e.id as programmeEnrolmentId, e.programmeId as programmeId,
   e.programmeVersionId as programmeVersionId, s.studentNumber as code,
   concat(e.programmeCode,' · ',e.programmeName) as name
@@ -51,10 +53,10 @@ where r.status=COMPLETED and e.status=ACTIVE and (:activeStudent=false or s.stat
     or lower(concat(s.firstName,' ',s.lastName)) like :pattern escape '!')
 order by s.studentNumber,e.programmeCode,r.id
 """)
-    Page<EnrolmentOption> enrolments(
-            @Param("pattern") String pattern,
-            @Param("activeStudent") boolean activeStudent,
-            @Param("byId") boolean byId,
-            @Param("ids") List<UUID> ids,
-            Pageable page);
+  Page<EnrolmentOption> enrolments(
+      @Param("pattern") String pattern,
+      @Param("activeStudent") boolean activeStudent,
+      @Param("byId") boolean byId,
+      @Param("ids") List<UUID> ids,
+      Pageable page);
 }

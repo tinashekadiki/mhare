@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -296,12 +296,14 @@ class CoreIdentityAdministrationServiceTest {
     ReflectionTestUtils.setField(coreIdentityService, "entityManager", entityManager);
     when(entityManager.unwrap(Session.class)).thenReturn(mock(Session.class));
     when(countryRepository.findByDeletedAtIsNotNullOrderByNameAsc()).thenReturn(List.of(country));
-    when(lookupSetRepository.findByDeletedAtIsNotNullOrderByCodeAsc()).thenReturn(List.of(lookupSet));
+    when(lookupSetRepository.findByDeletedAtIsNotNullOrderByCodeAsc())
+        .thenReturn(List.of(lookupSet));
     when(lookupValueRepository.findByLookupSetIdAndDeletedAtIsNotNullOrderBySortOrderAscNameAsc(
             lookupSetId))
         .thenReturn(List.of(lookupValue));
     assertEquals(countryId, coreIdentityService.listDeletedCountries().getFirst().id());
     assertEquals(lookupSetId, coreIdentityService.listDeletedLookupSets().getFirst().id());
-    assertEquals(lookupValueId, coreIdentityService.listDeletedLookupValues(lookupSetId).getFirst().id());
+    assertEquals(
+        lookupValueId, coreIdentityService.listDeletedLookupValues(lookupSetId).getFirst().id());
   }
 }

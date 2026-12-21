@@ -276,6 +276,124 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
 
   @Test
+  void countsPastReferencesEvenIfTheLinkWasRemoved() {
+    var type = new ApplicationType("OLDTYPE", "Historic type", false, false);
+    entityManager.persist(type);
+    entityManager.flush();
+    usageDatabase
+        .sql("insert into revinfo (rev,revtstmp,service_name) values (-99,0,'admissions-service')")
+        .update();
+    usageDatabase
+        .sql("insert into admission_cycles_aud(id,rev,application_type_id) values (?,-99,?)")
+        .param(UUID.randomUUID())
+        .param(type.getId())
+        .update();
+    var register = context.getBean(AdmissionsRouteRegister.class);
+    assertThat(
+            register
+                .routes(Map.of("id", type.getId().toString()), 0, 25)
+                .items()
+                .getFirst()
+                .hasHistory())
+        .isTrue();
+  }
+
+  @Test
+  void rejectsStaleOrUnsafeApplicationTypeRemoval() throws Exception {
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    var used = application(false).getApplicationType();
+    entityManager.flush();
+    entityManager.clear();
+    var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
+    var path = "/api/admissions/application-types/{id}/retire";
+    http.perform(
+            post(path, used.getId())
+                .with(admin)
+                .contentType("application/json")
+                .content("{\"action\":\"DELETE\",\"expectedVersion\":0}"))
+        .andExpect(status().isConflict());
+    entityManager.clear();
+    assertThat(entityManager.find(ApplicationType.class, used.getId()).isActive()).isTrue();
+  }
+
+  @Test
+  void preventsRetiringChangedOrArchivedApplicationTypes() {
+    var type = new ApplicationType("UNUSED", "Unused", false, false);
+    assertThat(type.getRegisterStatus()).isEqualTo("ACTIVE");
+    type.setActive(false);
+    assertThat(type.getRegisterStatus()).isEqualTo("INACTIVE");
+    assertThatThrownBy(() -> type.requireVersion(1)).isInstanceOf(IllegalStateException.class);
+    type.archive(actor, Instant.now());
+    assertThatThrownBy(() -> type.requireVersion(0)).isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  void retiresApplicationTypesWithoutLosingHistory() throws Exception {
+    var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    var app = application(false);
+    var used = app.getApplicationType();
+    var unused = new ApplicationType("UNUSED", "Unused", false, false);
+    entityManager.persist(unused);
+    entityManager.flush();
+    var usedId = used.getId();
+    var unusedId = unused.getId();
+    var applicationId = app.getId();
+    entityManager.clear();
+    var register = "/api/admissions/registers/applicationTypes";
+    var action = "/api/admissions/application-types/{id}/retire";
+    var delete = "{\"action\":\"DELETE\",\"expectedVersion\":0}";
+    var archive = "{\"action\":\"ARCHIVE\",\"expectedVersion\":0}";
+    http.perform(get(register).with(admin).param("id", usedId.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].hasHistory").value(true));
+    http.perform(get(register).with(admin).param("id", unusedId.toString()))
+        .andExpect(jsonPath("$.items[0].hasHistory").value(false));
+    http.perform(post(action, unusedId).with(jwt()).contentType("application/json").content(delete))
+        .andExpect(status().isForbidden());
+    http.perform(post(action, unusedId).with(admin).contentType("application/json").content(delete))
+        .andExpect(status().isNoContent());
+    http.perform(post(action, usedId).with(admin).contentType("application/json").content(archive))
+        .andExpect(status().isNoContent());
+    entityManager.clear();
+    assertThat(entityManager.find(ApplicationType.class, unusedId)).isNull();
+    assertThat(
+            usageDatabase
+                .sql("select deleted_by_user_id from application_types where id=?")
+                .param(unusedId)
+                .query(UUID.class)
+                .single())
+        .isEqualTo(actor);
+    assertThat(entityManager.find(Application.class, applicationId).getApplicationType().getName())
+        .isEqualTo(used.getName());
+    var setup = context.getBean(AdmissionsSelectionOfferService.class);
+    assertThat(setup.listApplicationTypes())
+        .extracting(ApplicationTypeSummary::id)
+        .doesNotContain(usedId, unusedId);
+    assertThatThrownBy(
+            () ->
+                setup.createApplicationType(
+                    "unused", "Another name", false, false, null, null, null, false))
+        .isInstanceOf(IllegalStateException.class);
+    http.perform(get("/api/admissions/compact-records/application-types/{id}", usedId).with(admin))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.details.facts[?(@.label == 'Status')].value")
+                .value(org.hamcrest.Matchers.contains("ARCHIVED")));
+    http.perform(get(register).with(admin).param("id", usedId.toString()))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    http.perform(get(register).with(admin).param("id", usedId.toString()).param("archived", "true"))
+        .andExpect(jsonPath("$.items[0].archived").value(true))
+        .andExpect(jsonPath("$.items[0].active").value(false));
+    http.perform(
+            get("/api/admissions/lookups/applicationTypes")
+                .with(admin)
+                .param("id", usedId.toString())
+                .param("archived", "true"))
+        .andExpect(jsonPath("$.totalElements").value(0));
+  }
+
+  @Test
   void searchesRouteTypesBeforePagingAndScopesLookups() throws Exception {
     var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
     var url = "/api/admissions/registers/applicationTypes";

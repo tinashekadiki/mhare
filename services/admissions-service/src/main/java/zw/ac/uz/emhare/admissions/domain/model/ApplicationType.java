@@ -40,6 +40,30 @@ public class ApplicationType extends AuditableEntity {
   @Column(name = "is_active", nullable = false)
   private boolean active;
 
+  @Column(name = "archived_at")
+  private Instant archivedAt;
+
+  @Column(name = "archived_by_user_id")
+  private UUID archivedByUserId;
+
+  public String getRegisterStatus() {
+    return isArchived() ? "ARCHIVED" : active ? "ACTIVE" : "INACTIVE";
+  }
+
+  public boolean isArchived() {
+    return archivedAt != null;
+  }
+
+  public void requireCurrent() {
+    if (isArchived()) throw new IllegalStateException("Archived application types are read-only.");
+  }
+
+  public void archive(UUID actor, Instant now) {
+    active = false;
+    archivedAt = now;
+    archivedByUserId = actor;
+  }
+
   @Column(name = "finance_fee_structure_id")
   private UUID financeFeeStructureId;
 
@@ -190,10 +214,7 @@ public class ApplicationType extends AuditableEntity {
       String financeFeeStructureCode,
       String financeFeeStructureName,
       long expectedVersion) {
-    if (getVersion() != expectedVersion) {
-      throw new IllegalStateException(
-          "Application type was changed by another user. Refresh before retrying.");
-    }
+    requireVersion(expectedVersion);
     this.name = requiredText(name, "Application type name");
     this.requiresEmploymentHistory = requiresEmploymentHistory;
     this.requiresReferees = requiresReferees;
@@ -241,6 +262,7 @@ public class ApplicationType extends AuditableEntity {
    * persisted version, so comparing afterwards rejects the caller's own edit.
    */
   public void requireVersion(long expectedVersion) {
+    requireCurrent();
     if (getVersion() != expectedVersion) {
       throw new IllegalStateException(
           "Application type was changed by another user. Refresh before retrying.");

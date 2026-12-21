@@ -32,46 +32,126 @@ import zw.ac.uz.emhare.coreidentity.workflow.domain.model.*;
 @ExtendWith(MockitoExtension.class)
 class WorkflowControllerTest {
 
-    @Mock private WorkflowService workflowService;
-    @Mock private EmhareCurrentUserResolver currentUserResolver;
-    @Mock private PlatformUserRepository platformUserRepository;
-    @Mock private CoreAuditService auditService;
-    @Mock private Authentication authentication;
+  @Mock private WorkflowService workflowService;
+  @Mock private EmhareCurrentUserResolver currentUserResolver;
+  @Mock private PlatformUserRepository platformUserRepository;
+  @Mock private CoreAuditService auditService;
+  @Mock private Authentication authentication;
 
-    private WorkflowController controller;
-    private UUID actorId;
-    private UUID workflowId;
-    private UUID taskId;
-    private WorkflowTaskSummary task;
+  private WorkflowController controller;
+  private UUID actorId;
+  private UUID workflowId;
+  private UUID taskId;
+  private WorkflowTaskSummary task;
 
-    @BeforeEach
-    void setUp() {
-        actorId = UUID.randomUUID();
-        workflowId = UUID.randomUUID();
-        taskId = UUID.randomUUID();
-        EmhareCurrentUser currentUser = new EmhareCurrentUser(UUID.randomUUID(), actorId, "admin@uz.ac.zw", "admin", "Admin", Set.of());
-        PlatformUser actor = mock(PlatformUser.class);
-        when(actor.getId()).thenReturn(actorId);
-        when(currentUserResolver.fromAuthentication(authentication)).thenReturn(Optional.of(currentUser));
-        when(platformUserRepository.findById(actorId)).thenReturn(Optional.of(actor));
-        controller = new WorkflowController(workflowService, currentUserResolver, platformUserRepository, auditService, mock());
-        task = new WorkflowTaskSummary(taskId, workflowId, "APPLICATION_REVIEW", "APPLICATION", UUID.randomUUID(), "APP-1", "TASK-1", "Review", "Review case", WorkflowAssigneeType.USER, actorId, "Admin", null, null, WorkflowScopeType.INSTITUTION, null, WorkflowTaskStatus.OPEN, Instant.now(), null, null, null, null, null, null, 0, List.of());
-    }
+  @BeforeEach
+  void setUp() {
+    actorId = UUID.randomUUID();
+    workflowId = UUID.randomUUID();
+    taskId = UUID.randomUUID();
+    EmhareCurrentUser currentUser =
+        new EmhareCurrentUser(
+            UUID.randomUUID(), actorId, "admin@uz.ac.zw", "admin", "Admin", Set.of());
+    PlatformUser actor = mock(PlatformUser.class);
+    when(actor.getId()).thenReturn(actorId);
+    when(currentUserResolver.fromAuthentication(authentication))
+        .thenReturn(Optional.of(currentUser));
+    when(platformUserRepository.findById(actorId)).thenReturn(Optional.of(actor));
+    controller =
+        new WorkflowController(
+            workflowService, currentUserResolver, platformUserRepository, auditService, mock());
+    task =
+        new WorkflowTaskSummary(
+            taskId,
+            workflowId,
+            "APPLICATION_REVIEW",
+            "APPLICATION",
+            UUID.randomUUID(),
+            "APP-1",
+            "TASK-1",
+            "Review",
+            "Review case",
+            WorkflowAssigneeType.USER,
+            actorId,
+            "Admin",
+            null,
+            null,
+            WorkflowScopeType.INSTITUTION,
+            null,
+            WorkflowTaskStatus.OPEN,
+            Instant.now(),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            0,
+            List.of());
+  }
 
-    @Test
-    void createAddClaimAndDecide_shouldRecordAuditEvidence() {
-        WorkflowInstanceSummary workflow = new WorkflowInstanceSummary(workflowId, "APPLICATION_REVIEW", "APPLICATION", UUID.randomUUID(), "APP-1", "Review application", WorkflowStatus.ACTIVE, actorId, Instant.now(), null, 0, List.of(task));
-        when(workflowService.createWorkflow(any(), any())).thenReturn(workflow);
-        when(workflowService.addTask(any(), any())).thenReturn(task);
-        when(workflowService.taskSummary(taskId)).thenReturn(task);
-        when(workflowService.claimTask(any(), any(Long.class), any())).thenReturn(task);
-        when(workflowService.decideTask(any(), any(), any())).thenReturn(task);
+  @Test
+  void createAddClaimAndDecide_shouldRecordAuditEvidence() {
+    WorkflowInstanceSummary workflow =
+        new WorkflowInstanceSummary(
+            workflowId,
+            "APPLICATION_REVIEW",
+            "APPLICATION",
+            UUID.randomUUID(),
+            "APP-1",
+            "Review application",
+            WorkflowStatus.ACTIVE,
+            actorId,
+            Instant.now(),
+            null,
+            0,
+            List.of(task));
+    when(workflowService.createWorkflow(any(), any())).thenReturn(workflow);
+    when(workflowService.addTask(any(), any())).thenReturn(task);
+    when(workflowService.taskSummary(taskId)).thenReturn(task);
+    when(workflowService.claimTask(any(), any(Long.class), any())).thenReturn(task);
+    when(workflowService.decideTask(any(), any(), any())).thenReturn(task);
 
-        assertThat(controller.createWorkflow(authentication, new CreateWorkflowRequest("APPLICATION_REVIEW", "APPLICATION", UUID.randomUUID(), "APP-1", "Review application", "Review", "Review case", actorId, null, WorkflowScopeType.INSTITUTION, null, Instant.now()))).isSameAs(workflow);
-        assertThat(controller.addTask(authentication, workflowId, new CreateWorkflowTaskRequest("Review", "Review case", actorId, null, WorkflowScopeType.INSTITUTION, null, Instant.now()))).isSameAs(task);
-        assertThat(controller.claimTask(authentication, taskId, new WorkflowTaskVersionRequest(0))).isSameAs(task);
-        assertThat(controller.decideTask(authentication, taskId, new WorkflowTaskDecisionRequest(0, "COMPLETED", "Evidence reviewed"))).isSameAs(task);
+    assertThat(
+            controller.createWorkflow(
+                authentication,
+                new CreateWorkflowRequest(
+                    "APPLICATION_REVIEW",
+                    "APPLICATION",
+                    UUID.randomUUID(),
+                    "APP-1",
+                    "Review application",
+                    "Review",
+                    "Review case",
+                    actorId,
+                    null,
+                    WorkflowScopeType.INSTITUTION,
+                    null,
+                    Instant.now())))
+        .isSameAs(workflow);
+    assertThat(
+            controller.addTask(
+                authentication,
+                workflowId,
+                new CreateWorkflowTaskRequest(
+                    "Review",
+                    "Review case",
+                    actorId,
+                    null,
+                    WorkflowScopeType.INSTITUTION,
+                    null,
+                    Instant.now())))
+        .isSameAs(task);
+    assertThat(controller.claimTask(authentication, taskId, new WorkflowTaskVersionRequest(0)))
+        .isSameAs(task);
+    assertThat(
+            controller.decideTask(
+                authentication,
+                taskId,
+                new WorkflowTaskDecisionRequest(0, "COMPLETED", "Evidence reviewed")))
+        .isSameAs(task);
 
-        verify(auditService, org.mockito.Mockito.times(4)).record(any(), any(), any(), any(), any(), any(), any());
-    }
+    verify(auditService, org.mockito.Mockito.times(4))
+        .record(any(), any(), any(), any(), any(), any(), any());
+  }
 }

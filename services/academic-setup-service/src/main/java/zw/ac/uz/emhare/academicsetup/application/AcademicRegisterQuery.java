@@ -146,17 +146,17 @@ final class AcademicRegisterQuery {
                 + ")");
       }
       case "id",
-          "parentId",
-          "academicYearId",
-          "academicPeriodId",
-          "academicPeriodTypeId",
-          "programmeLevelId",
-          "programmeTypeId",
-          "academicUnitTypeId",
-          "programmeVersionId",
-          "programmeId",
-          "moduleId",
-          "owningAcademicUnitId" ->
+              "parentId",
+              "academicYearId",
+              "academicPeriodId",
+              "academicPeriodTypeId",
+              "programmeLevelId",
+              "programmeTypeId",
+              "academicUnitTypeId",
+              "programmeVersionId",
+              "programmeId",
+              "moduleId",
+              "owningAcademicUnitId" ->
           predicates.add(register.column(key) + " = " + bind(UUID.fromString(value)));
       case "periodNumber" -> {
         int period = Integer.parseInt(value);

@@ -1,23 +1,23 @@
 package zw.ac.uz.emhare.academicsetup.infrastructure.persistence;
 
-import zw.ac.uz.emhare.academicsetup.domain.model.AcademicOfferingStatus;
-import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
-import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersionStatus;
-
-import zw.ac.uz.emhare.academicsetup.domain.model.*;
-
-import java.util.List;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import zw.ac.uz.emhare.academicsetup.domain.model.*;
+import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersion;
 
-/** @author Tinashe K */
+/**
+ * @author Tinashe K
+ */
 public interface ProgrammeVersionRepository extends JpaRepository<ProgrammeVersion, UUID> {
-    List<ProgrammeVersion> findAllByProgrammeIdOrderByEffectiveFromDesc(UUID programmeId);
-    boolean existsByProgrammeIdAndVersionCodeIgnoreCase(UUID programmeId, String versionCode);
+  List<ProgrammeVersion> findAllByProgrammeIdOrderByEffectiveFromDesc(UUID programmeId);
 
-    @Query("""
+  boolean existsByProgrammeIdAndVersionCodeIgnoreCase(UUID programmeId, String versionCode);
+
+  @Query(
+      """
             select programmeVersion
             from ProgrammeVersion programmeVersion
             join fetch programmeVersion.programme programme
@@ -29,5 +29,5 @@ public interface ProgrammeVersionRepository extends JpaRepository<ProgrammeVersi
               and (programmeVersion.effectiveTo is null or programmeVersion.effectiveTo >= :effectiveDate)
             order by programme.code
             """)
-    List<ProgrammeVersion> findAdmissionsCatalogueVersions(LocalDate effectiveDate);
+  List<ProgrammeVersion> findAdmissionsCatalogueVersions(LocalDate effectiveDate);
 }

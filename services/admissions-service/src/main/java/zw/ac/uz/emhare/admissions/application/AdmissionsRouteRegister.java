@@ -5,6 +5,7 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
+import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
 
@@ -16,8 +17,11 @@ import zw.ac.uz.emhare.common.persistence.RegisterReader;
 public class AdmissionsRouteRegister {
   private final RegisterReader reader;
   private final EntityManager manager;
+  private final ApplicationTypeRepository types;
 
-  public AdmissionsRouteRegister(RegisterReader reader, EntityManager manager) {
+  public AdmissionsRouteRegister(
+      RegisterReader reader, EntityManager manager, ApplicationTypeRepository types) {
+    this.types = types;
     this.reader = reader;
     this.manager = manager;
   }
@@ -38,20 +42,24 @@ public class AdmissionsRouteRegister {
           List.of("r.name"),
           "feeStructure",
           List.of(
-              "case when r.financeFeeStructureCode is null then 'No fee structure associated' else"
+              "case when r.financeFeeStructureCode is null then case when"
+                  + " r.feePolicyStatus='FEE_FREE' then 'No fee' else 'Not set' end else"
                   + " concat(r.financeFeeStructureCode,' · ',r.financeFeeStructureName) end"),
           "requirements",
           List.of(
               "case when r.requiresEmploymentHistory and r.requiresReferees then 'Employment"
                   + " history Referees' when r.requiresEmploymentHistory then 'Employment history'"
-                  + " when r.requiresReferees then 'Referees' else 'Standard sections' end"),
+                  + " when r.requiresReferees then 'Referees' else 'None' end"),
           "active",
-          List.of("case when r.active then 'Active' else 'Inactive' end"));
+          List.of(
+              "case when r.archivedAt is not null then 'Archived' when r.active then 'Active' else"
+                  + " 'Inactive' end"));
 
   private org.springframework.data.domain.Page<ApplicationType> read(
-      Map<String, String> params, int page, int size) {
+      Map<String, String> params, int page, int size, boolean archived) {
     var bindings = new HashMap<String, Object>();
-    String scope = "from ApplicationType r where r.deletedAt is null";
+    String scope =
+        "from ApplicationType r where r.archivedAt is " + (archived ? "not null" : "null");
     if (params.containsKey("active")) {
       var value = params.get("active");
       if (!Set.of("true", "false").contains(value))
@@ -81,23 +89,27 @@ public class AdmissionsRouteRegister {
   }
 
   public Routes routes(Map<String, String> params, int page, int size) {
-    var rows = read(params, page, size);
+    var rows = read(params, page, size, "true".equals(params.get("archived")));
+    var usage =
+        rows.isEmpty()
+            ? Set.<UUID>of()
+            : types.referencedIds(rows.map(ApplicationType::getId).getContent());
     var counts =
         manager
             .createQuery(
                 "select count(r),count(case when r.active then 1 end),count(case when"
                     + " r.requiresEmploymentHistory or r.requiresReferees then 1 end) from"
-                    + " ApplicationType r where r.deletedAt is null",
+                    + " ApplicationType r where r.archivedAt is null",
                 Object[].class)
             .getSingleResult();
     return new Routes(
-        rows.map(ApplicationTypeSummary::from).getContent(),
+        rows.map(t -> ApplicationTypeSummary.from(t, usage.contains(t.getId()))).getContent(),
         rows.getTotalElements(),
         new Counts((Long) counts[0], (Long) counts[1], (Long) counts[2]));
   }
 
   public Options options(Map<String, String> params, int page, int size) {
-    var rows = read(params, page, size);
+    var rows = read(params, page, size, false);
     return new Options(
         rows.map(r -> new Option(r.getId(), r.getCode(), r.getName())).getContent(),
         rows.getTotalElements());

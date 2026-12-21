@@ -107,6 +107,7 @@ public class AdmissionsDocumentService {
         applicationTypeRepository
             .findById(applicationTypeId)
             .orElseThrow(() -> new IllegalArgumentException("Application type was not found."));
+    applicationType.requireCurrent();
     String normalizedCode = normalizeCode(requirementCode);
     if (requirementRepository
         .findByApplicationTypeIdAndRequirementCodeAndActiveTrueAndDeletedAtIsNull(

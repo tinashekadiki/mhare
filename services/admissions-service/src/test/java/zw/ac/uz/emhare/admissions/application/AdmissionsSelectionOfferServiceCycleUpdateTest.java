@@ -140,8 +140,7 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
   void createsAnInactiveApplicationTypeUntilAdmissionsActivatesIt() {
     ApplicationType applicationType =
         new ApplicationType("POSTGRAD", "Postgraduate", true, true, false);
-    when(applicationTypeRepository.existsByCodeIgnoreCaseAndDeletedAtIsNull("POSTGRAD"))
-        .thenReturn(false);
+    when(applicationTypeRepository.codeReserved("POSTGRAD")).thenReturn(false);
     when(applicationTypeRepository.saveAndFlush(
             org.mockito.ArgumentMatchers.any(ApplicationType.class)))
         .thenReturn(applicationType);

@@ -53,8 +53,7 @@ class RegisterQueryTest {
   void ignoresBlankFiltersAndBindsEveryJdbcParameter() {
     var query =
         RegisterQuery.sql(
-            List.of("Student number", "Status"),
-            Map.of("filter.Status", "  ", "search", "Alice"));
+            List.of("Student number", "Status"), Map.of("filter.Status", "  ", "search", "Alice"));
     assertEquals(List.of("%alice%", "%alice%"), query.values());
     assertEquals(" order by c0, c1, report_id", query.order());
   }

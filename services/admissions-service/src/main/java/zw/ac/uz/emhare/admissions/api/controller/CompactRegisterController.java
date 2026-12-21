@@ -138,7 +138,7 @@ public class CompactRegisterController {
                   field("Code", ApplicationType::getCode),
                   field("Reference letter required", ApplicationType::isReferenceLetterRequired),
                   field("Research only", ApplicationType::isResearchOnly),
-                  field("Active", ApplicationType::isActive),
+                  field("Status", ApplicationType::getRegisterStatus),
                   field("Finance fee structure code", ApplicationType::getFinanceFeeStructureCode),
                   field("Finance fee structure name", ApplicationType::getFinanceFeeStructureName),
                   field("Fee policy status", ApplicationType::getFeePolicyStatus),
@@ -293,7 +293,8 @@ public class CompactRegisterController {
   }
 
   @PreAuthorize(
-      "hasAnyAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_CASE_READ', 'PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
+      "hasAnyAuthority('PERM_ADMISSIONS_APPLICATION_REVIEW', 'PERM_ADMISSIONS_CASE_READ',"
+          + " 'PERM_ADMISSIONS_RESEARCH_CASE_READ', 'PERM_ADMISSIONS_ACADEMIC_UNIT_RECOMMEND')")
   @DeclaresPermissions(
       existingOnly = true,
       value = {

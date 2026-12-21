@@ -1,15 +1,13 @@
 package zw.ac.uz.emhare.studentrecords.conversion.infrastructure.persistence;
 
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
-
 import zw.ac.uz.emhare.studentrecords.conversion.*;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.*;
 import zw.ac.uz.emhare.studentrecords.conversion.domain.model.StudentProfile;
 import zw.ac.uz.emhare.studentrecords.infrastructure.messaging.model.*;
 import zw.ac.uz.emhare.studentrecords.registration.domain.model.*;
-
-import java.util.Optional;
-import java.util.UUID;
 
 /**
  * @author Tinashe K
@@ -26,6 +24,4 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
   Optional<StudentProfile> findByIdAndDeletedAtIsNull(UUID id);
 
   Optional<StudentProfile> findByUserIdAndDeletedAtIsNull(UUID userId);
-
-
 }

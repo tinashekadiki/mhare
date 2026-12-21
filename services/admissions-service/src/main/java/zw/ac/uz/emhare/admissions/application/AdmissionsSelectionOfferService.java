@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import zw.ac.uz.emhare.admissions.api.model.RetireApplicationTypeRequest;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionCycle;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionCycleArchiveSummary;
@@ -182,6 +183,7 @@ public class AdmissionsSelectionOfferService {
   @Transactional
   public List<ApplicationTypeSummary> listApplicationTypes() {
     return applicationTypeRepository.findAllByDeletedAtIsNullOrderByNameAsc().stream()
+        .filter(type -> !type.isArchived())
         .map(ApplicationTypeSummary::from)
         .toList();
   }
@@ -202,8 +204,9 @@ public class AdmissionsSelectionOfferService {
               + " activate them.");
     }
     String normalizedCode = requiredText(code, "Application type code").toUpperCase(Locale.ROOT);
-    if (applicationTypeRepository.existsByCodeIgnoreCaseAndDeletedAtIsNull(normalizedCode)) {
-      throw new IllegalStateException("An application type with this code already exists.");
+    if (applicationTypeRepository.codeReserved(normalizedCode)) {
+      throw new IllegalStateException(
+          "This code is already in use or reserved by a deleted application type.");
     }
     ApplicationType applicationType =
         new ApplicationType(
@@ -319,6 +322,23 @@ public class AdmissionsSelectionOfferService {
     } finally {
       EmhareRevisionContext.setRequestMetadata(correlationId, null);
     }
+  }
+
+  @Transactional
+  public void retireApplicationType(UUID id, UUID actor, RetireApplicationTypeRequest request) {
+    var type =
+        applicationTypeRepository
+            .lockForRetirement(id)
+            .orElseThrow(() -> new IllegalArgumentException("Application type not found."));
+    type.requireVersion(request.expectedVersion());
+    boolean used = applicationTypeRepository.referencedIds(List.of(id)).contains(id);
+    if (used != (request.action() == RetireApplicationTypeRequest.Action.ARCHIVE)) {
+      throw new IllegalStateException(
+          "The application type's usage changed. Refresh the register and try again.");
+    }
+    if (used) type.archive(actor, clock.instant());
+    else type.markDeleted(actor, clock.instant());
+    applicationTypeRepository.saveAndFlush(type);
   }
 
   @Transactional

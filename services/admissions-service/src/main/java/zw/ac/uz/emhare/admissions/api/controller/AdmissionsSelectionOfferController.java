@@ -98,6 +98,19 @@ public class AdmissionsSelectionOfferController {
         request.expectedVersion());
   }
 
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
+  @PostMapping("/application-types/{applicationTypeId}/retire")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void retireApplicationType(
+      @PathVariable("applicationTypeId") UUID id,
+      @Valid @RequestBody RetireApplicationTypeRequest request,
+      Authentication authentication) {
+    workflowService.retireApplicationType(id, currentUser(authentication).user().id(), request);
+  }
+
   @RequiresPermission(value = "ADMISSIONS_APPLICATION_REVIEW", name = "Review applications")
   @GetMapping("/requirement-sets")
   public List<AdmissionRequirementSetSummary> requirementSets() {
