@@ -18,7 +18,8 @@ class AdmissionsReportJobsTest {
     var jobs = new AdmissionsReportJobs(storage, reports, exports, detailed);
     var id = UUID.randomUUID();
     var code = AdmissionsReportCode.APPLICATION_DEMAND;
-    when(storage.create("me", code, null)).thenReturn(new Job(id, "QUEUED", null, null));
+    when(storage.create("me", code, null, AdmissionsPipelineReportQuery.empty()))
+        .thenReturn(new Job(id, "QUEUED", null, null));
     when(storage.running(id)).thenReturn(true);
     doThrow(new RuntimeException("personal details"))
         .when(reports)
@@ -138,7 +139,8 @@ class AdmissionsReportJobsTest {
     var query = AdmissionsPipelineReportQuery.empty();
     var code = AdmissionsReportCode.APPLICATION_DEMAND;
     var id = UUID.randomUUID();
-    when(store.create("me", code, null)).thenReturn(new Job(id, "QUEUED", null, null));
+    when(store.create("me", code, null, AdmissionsPipelineReportQuery.empty()))
+        .thenReturn(new Job(id, "QUEUED", null, null));
     when(store.running(id)).thenReturn(true);
     jobs.prepare("me", code, query);
     jobs.close();
@@ -156,7 +158,7 @@ class AdmissionsReportJobsTest {
     var code = AdmissionsReportCode.APPLICATION_DEMAND;
     var running = UUID.randomUUID();
     var waiting = UUID.randomUUID();
-    when(store.create("owner", code, null))
+    when(store.create("owner", code, null, AdmissionsPipelineReportQuery.empty()))
         .thenReturn(new Job(running, "QUEUED", null, null), new Job(waiting, "QUEUED", null, null));
     when(store.running(running)).thenReturn(true);
     var started = new java.util.concurrent.CountDownLatch(1);

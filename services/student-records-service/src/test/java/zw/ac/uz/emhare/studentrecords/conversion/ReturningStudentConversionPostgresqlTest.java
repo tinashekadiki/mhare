@@ -124,7 +124,36 @@ class ReturningStudentConversionPostgresqlTest {
     var query = Map.of("sort", "status", "search", "unmatched");
     assertThat(amendments.list(0, 25, query)).isEmpty();
     assertThat(transfers.list(0, 25, query)).isEmpty();
-    assertThat(exports.requests(0, 25, query)).isEmpty();
+    assertThat(exports.requests(UUID.randomUUID(), 0, 25, query)).isEmpty();
+  }
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.reporting.registration.RegistrationSnapshotWorker worker;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void registrationHistoryAndSnapshotArePrivateAndIdempotent() {
+    var owner = UUID.randomUUID();
+    var request =
+        exports.requestExport(
+            RegistrationReportType.ENROLMENT,
+            zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model
+                .RegistrationReportRequest.OutputFormat.XLSX,
+            new RegistrationOperationalReportRepository.ReportScope(null, null, null, null),
+            owner);
+    assertThat(exports.jobs(owner, 0, 10, "missing").activeCount()).isOne();
+    assertThat(exports.jobs(UUID.randomUUID(), 0, 10, "").items()).isEmpty();
+    assertThat(exports.jobs(owner, 0, 10, "xlsx").items()).hasSize(1);
+    worker.run();
+    worker.run();
+    assertThat(exports.jobs(owner, 0, 10, "").items().getFirst().status().name())
+        .isEqualTo("GENERATING");
+    assertThat(
+            database.queryForObject(
+                "select count(*) from integration_outbox where payload->>'reportRequestId'=?",
+                Integer.class,
+                request.id().toString()))
+        .isOne();
   }
 
   @Autowired RegistrationWindowAdministrationService windows;

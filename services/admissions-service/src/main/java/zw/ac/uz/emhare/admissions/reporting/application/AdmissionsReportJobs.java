@@ -96,7 +96,7 @@ public class AdmissionsReportJobs {
   }
 
   public Job prepare(String owner, AdmissionsReportCode code, AdmissionsPipelineReportQuery query) {
-    var job = snapshots.create(owner, code, null);
+    var job = snapshots.create(owner, code, null, query);
     return schedule(job, () -> reports.prepare(code, query, snapshots, job.id()));
   }
 

@@ -63,6 +63,14 @@ public class RegistrationReportRequest extends AuditableEntity {
   @Column(name = "failure_reason", length = 1000)
   private String failureReason;
 
+  @Column(name = "snapshot_pending", nullable = false)
+  private boolean snapshotPending;
+
+  public void generating() {
+    snapshotPending = false;
+    status = Status.GENERATING;
+  }
+
   protected RegistrationReportRequest() {}
 
   public RegistrationReportRequest(
@@ -75,6 +83,7 @@ public class RegistrationReportRequest extends AuditableEntity {
     this.outputFormat = java.util.Objects.requireNonNull(outputFormat);
     this.scopeJson = scopeJson == null ? "{}" : scopeJson;
     this.status = Status.REQUESTED;
+    snapshotPending = true;
     this.requestedByUserId = java.util.Objects.requireNonNull(requester);
     this.requestedAt = java.util.Objects.requireNonNull(requestedAt);
   }
@@ -88,6 +97,7 @@ public class RegistrationReportRequest extends AuditableEntity {
     }
     if (status == Status.FAILED)
       throw new IllegalStateException("A failed report request cannot complete.");
+    snapshotPending = false;
     status = Status.COMPLETED;
     generatedDocumentId = documentId;
     this.completedAt = completedAt;
@@ -99,6 +109,7 @@ public class RegistrationReportRequest extends AuditableEntity {
     java.util.Objects.requireNonNull(at);
     if (status == Status.COMPLETED)
       throw new IllegalStateException("A completed report cannot fail.");
+    snapshotPending = false;
     status = Status.FAILED;
     failureReason = validatedReason;
     completedAt = at;

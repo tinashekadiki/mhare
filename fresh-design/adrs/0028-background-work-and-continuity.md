@@ -18,6 +18,14 @@ Check the dataset permission at submission and again on every status, results, s
 
 Expose the user's tasks in the staff shell across navigation and reloads. Read summary counts without loading files or rows. Retrieve a requested page of results, errors or skipped records only on demand. During rollout retain the original upload endpoints for already open clients.
 
+## Staff task history and downloads
+
+Use a single Tasks drawer in the authenticated staff shell. Combine bounded pages of the caller's imports, admissions reports and exports, registration exports, offer-letter bundles and assessment calculations. Each service searches and pages its own history in descending request order, supplies an unfiltered active count and checks current permissions and ownership on every read. Only contact services the user can access. Show which history is unavailable if one service fails.
+
+A completed report opens the exact saved snapshot. Generating a file requires export permission and a separate explicit action. Download through the gateway or request a fresh authorised document link at click time. Do not put file bytes, signed URLs or credentials in the task list or browser storage. Refreshes and navigation never submit work. Keep existing retention policies and show time limits for temporary outputs.
+
+Student Records accepts the request before preparing the registration snapshot. Claim pending work transactionally and publish through the existing outbox. Documents and Reporting stores temporary merged offer-letter files in object storage, tracks progress and expiry in its private database and removes expired bundles after 24 hours. Retain the published originals and their audits.
+
 ## TEST release contract
 
 Extend ADR 0025 for the College Compose resource. Its build must prepare a private set of workers outside the Compose project before Coolify replaces the project. Use the same service settings and database owners, unique discovery hostnames, immutable images, and no public ports. Gate removal on application readiness, registry membership and discovery propagation. Drain old registrations and retain serving capacity through the handoff. Repeat these checks for the final Compose workers before retiring the temporary set. If a check fails, keep the viable workers available and fail the release. Require backwards-compatible database and HTTP contracts during overlap. Keep the gateway, discovery server and storage outside this replacement.

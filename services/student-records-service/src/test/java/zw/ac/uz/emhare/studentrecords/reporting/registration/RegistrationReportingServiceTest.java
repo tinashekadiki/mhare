@@ -83,7 +83,22 @@ class RegistrationReportingServiceTest {
 
     assertEquals(
         reportPage, service.report(RegistrationReportType.ENROLMENT, scope, 2, 100, Map.of()));
-    var requestPage = service.requests(1, 100, Map.of());
+    var actor = request.getRequestedByUserId();
+    var requestPage = service.requests(actor, 1, 100, Map.of());
+    when(requests.activeCount(actor)).thenReturn(3L);
+    var page = service.jobs(actor, 1, 100, "PDF");
+    assertEquals(3, page.activeCount());
+    assertEquals(101, page.totalElements());
+    assertEquals(request.getId(), page.items().getFirst().id());
+    verify(reader)
+        .read(
+            eq(RegistrationReportRequest.class),
+            org.mockito.ArgumentMatchers.contains("r.requestedByUserId = :actor"),
+            eq(Map.of("actor", actor)),
+            any(),
+            any(),
+            eq(Map.of("search", "PDF")),
+            any());
     assertEquals(101, requestPage.getTotalElements());
     assertEquals(
         RegistrationReportRequest.Status.REQUESTED, requestPage.getContent().getFirst().status());
@@ -104,6 +119,13 @@ class RegistrationReportingServiceTest {
 
     assertEquals(RegistrationReportRequest.Status.REQUESTED, result.status());
     assertEquals("{\"moduleId\":\"selected\"}", result.scopeJson());
+    org.mockito.Mockito.verifyNoInteractions(reports, outbox);
+    var request = reportRequest();
+    ReflectionTestUtils.setField(request, "reportType", RegistrationReportType.CLASS_LIST);
+    when(requests.lockPending(request.getId())).thenReturn(Optional.of(request));
+    when(objectMapper.readValue("{}", ReportScope.class)).thenReturn(scope);
+    service.prepare(request.getId());
+    assertEquals(RegistrationReportRequest.Status.GENERATING, request.getStatus());
     verify(outbox)
         .enqueueRegistrationReportRequested(
             any(RegistrationReportRequest.class), eq(snapshot.columns()), eq(snapshot.rows()));
@@ -114,20 +136,16 @@ class RegistrationReportingServiceTest {
     ReportScope scope = scope();
     when(reports.query(RegistrationReportType.ENROLMENT, scope, 0, 10_000))
         .thenReturn(new ReportPage(List.of(), List.of(), 10_001, 0, 10_000));
+    var request = reportRequest();
+    when(requests.lockPending(request.getId())).thenReturn(Optional.of(request));
+    when(objectMapper.readValue("{}", ReportScope.class)).thenReturn(scope);
+    service.prepare(request.getId());
+    assertEquals(RegistrationReportRequest.Status.FAILED, request.getStatus());
     assertEquals(
         "Export exceeds 10,000 rows. Narrow the academic period, programme, unit, or Module scope.",
-        assertThrows(
-                IllegalStateException.class,
-                () ->
-                    service.requestExport(
-                        RegistrationReportType.ENROLMENT,
-                        OutputFormat.CSV,
-                        scope,
-                        UUID.randomUUID()))
-            .getMessage());
+        request.getFailureReason());
+    org.mockito.Mockito.verifyNoInteractions(outbox);
 
-    when(reports.query(RegistrationReportType.ENROLMENT, scope, 0, 10_000))
-        .thenReturn(new ReportPage(List.of(), List.of(), 0, 0, 10_000));
     when(objectMapper.writeValueAsString(scope)).thenThrow(mock(JacksonException.class));
     assertEquals(
         "Registration report scope is invalid.",
@@ -165,6 +183,28 @@ class RegistrationReportingServiceTest {
                 IllegalArgumentException.class,
                 () -> service.complete(UUID.randomUUID(), documentId, true, null))
             .getMessage());
+  }
+
+  @Test
+  void claimsOnlyPendingWorkAndRecordsSnapshotFailures() {
+    var request = reportRequest();
+    var worker = new RegistrationSnapshotWorker(requests, service);
+    var pending = mock(RegistrationReportRequestRepository.PendingSnapshot.class);
+    when(pending.getActor()).thenReturn(request.getRequestedByUserId());
+    when(pending.getId()).thenReturn(request.getId());
+    when(requests.nextPending())
+        .thenReturn(Optional.empty(), Optional.of(pending), Optional.of(pending));
+    when(requests.lockPending(request.getId())).thenReturn(Optional.empty(), Optional.of(request));
+    when(objectMapper.readValue("{}", ReportScope.class))
+        .thenThrow(new IllegalStateException("private failure"));
+    worker.run();
+    worker.run();
+    worker.run();
+    assertEquals(RegistrationReportRequest.Status.FAILED, request.getStatus());
+    assertEquals(
+        "The report could not be prepared. Check the scope and request a new export.",
+        request.getFailureReason());
+    org.mockito.Mockito.verifyNoInteractions(outbox);
   }
 
   private static ReportScope scope() {

@@ -941,6 +941,8 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **FR-RPT-008:** Approved admissions schedules and letters shall take office holders and signatories from effective institution and academic-unit assignments. Legacy outputs name the Dean, Deputy Registrar (Academic) and Vice-Chancellor. An office holder appearing on a document shall gain decision access only through an explicit assignment under section 6.
 
+**FR-RPT-009:** Staff shall be able to leave an import, calculation, report or export running, find their tasks in one searchable history from any staff workspace and reopen results or download completed files within their current permissions and the applicable retention period.
+
 ## 29. Notifications
 
 **FR-NOTIF-001:** The system shall send notifications for application submission, missing documents, payment confirmation, verification decisions, offer dispatch, offer response, conversion, registration actions, and workflow tasks.

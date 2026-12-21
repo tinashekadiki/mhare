@@ -62,12 +62,14 @@ public class RegistrationReportingService {
   }
 
   @Transactional(readOnly = true)
-  public Page<ReportRequestSummary> requests(int page, int size, Map<String, String> params) {
+  public Page<ReportRequestSummary> requests(
+      UUID actor, int page, int size, Map<String, String> params) {
     return registerReader
         .read(
             RegistrationReportRequest.class,
-            "from RegistrationReportRequest r where r.deletedAt is null",
-            Map.of(),
+            "from RegistrationReportRequest r where r.deletedAt is null and r.requestedByUserId ="
+                + " :actor",
+            Map.of("actor", actor),
             Map.of(
                 "status",
                 List.of("r.status"),
@@ -86,17 +88,51 @@ public class RegistrationReportingService {
   @Transactional
   public ReportRequestSummary requestExport(
       RegistrationReportType type, OutputFormat format, ReportScope scope, UUID actor) {
-    ReportPage snapshot = reports.query(type, scope, 0, MAXIMUM_EXPORT_ROWS);
-    if (snapshot.totalElements() > MAXIMUM_EXPORT_ROWS) {
-      throw new IllegalStateException(
-          "Export exceeds 10,000 rows. Narrow the academic period, programme, unit, or Module"
-              + " scope.");
-    }
-    RegistrationReportRequest request =
+    return summary(
         requests.saveAndFlush(
-            new RegistrationReportRequest(type, format, json(scope), actor, clock.instant()));
-    outbox.enqueueRegistrationReportRequested(request, snapshot.columns(), snapshot.rows());
-    return summary(request);
+            new RegistrationReportRequest(type, format, json(scope), actor, clock.instant())));
+  }
+
+  public record JobPage(List<ReportRequestSummary> items, long totalElements, long activeCount) {}
+
+  @Transactional(readOnly = true)
+  public JobPage jobs(UUID actor, int page, int size, String search) {
+    var results = requests(actor, page, size, Map.of("search", search));
+    return new JobPage(
+        results.getContent(), results.getTotalElements(), requests.activeCount(actor));
+  }
+
+  @Transactional(timeout = 60)
+  public void prepare(UUID id) {
+    requests
+        .lockPending(id)
+        .ifPresent(
+            request -> {
+              ReportScope scope = objectMapper.readValue(request.getScopeJson(), ReportScope.class);
+              ReportPage snapshot =
+                  reports.query(request.getReportType(), scope, 0, MAXIMUM_EXPORT_ROWS);
+              if (snapshot.totalElements() > MAXIMUM_EXPORT_ROWS) {
+                request.fail(
+                    "Export exceeds 10,000 rows. Narrow the academic period, programme, unit, or"
+                        + " Module scope.",
+                    clock.instant());
+                return;
+              }
+              request.generating();
+              outbox.enqueueRegistrationReportRequested(
+                  request, snapshot.columns(), snapshot.rows());
+            });
+  }
+
+  @Transactional
+  public void preparationFailed(UUID id) {
+    requests
+        .lockPending(id)
+        .ifPresent(
+            request ->
+                request.fail(
+                    "The report could not be prepared. Check the scope and request a new export.",
+                    clock.instant()));
   }
 
   @Transactional

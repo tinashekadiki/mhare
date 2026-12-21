@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.assessmentresults.assessment;
 
 import jakarta.persistence.*;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,6 +10,7 @@ import zw.ac.uz.emhare.assessmentresults.assessment.api.model.AssessmentResponse
 import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentEnums.CalculationStatus;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
+import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 
 /**
  * @author Tinashe K
@@ -75,6 +77,62 @@ public class AssessmentCalculationJobs {
     var run = AssessmentCalculationRun.pending(offering, scheme, snapshot, actor, clock.instant());
     manager.persist(run);
     return summary(run);
+  }
+
+  public record Task(
+      UUID id,
+      UUID moduleOfferingId,
+      String moduleCode,
+      String moduleName,
+      String academicPeriodCode,
+      CalculationStatus status,
+      Instant initiatedAt,
+      Instant completedAt,
+      int rosterCount,
+      int completeResultCount,
+      int incompleteResultCount) {}
+
+  public record TaskPage(List<Task> items, long totalElements, long activeCount) {}
+
+  private record TaskCounts(long matching, long active) {}
+
+  /** Project the task fields directly, leaving per-run publication evidence to the detail view. */
+  public TaskPage taskHistory(UUID actor, int page, int size, String search) {
+    var paging = RegisterQuery.page(page, size);
+    String owned =
+        " from AssessmentCalculationRun r join r.moduleOffering m where r.initiatedByUserId=:actor";
+    String matching =
+        "(:search = '%%' or lower(concat(m.moduleCode,' ',m.moduleName,' ',m.academicPeriodCode,'"
+            + " ', m.academicPeriodName,' ',cast(r.status as string))) like :search escape '!')";
+    String pattern = RegisterQuery.pattern(search.strip(), false);
+    var counts =
+        manager
+            .createQuery(
+                "select count(r) filter (where "
+                    + matching
+                    + "), count(r) filter (where r.status='RUNNING')"
+                    + owned,
+                TaskCounts.class)
+            .setParameter("actor", actor)
+            .setParameter("search", pattern)
+            .getSingleResult();
+    var items =
+        manager
+            .createQuery(
+                "select"
+                    + " r.id,m.id,m.moduleCode,m.moduleName,m.academicPeriodCode,r.status,r.initiatedAt,"
+                    + " r.completedAt,r.rosterCount,r.completeResultCount,r.incompleteResultCount"
+                    + owned
+                    + " and "
+                    + matching
+                    + " order by r.initiatedAt desc,r.id desc",
+                Task.class)
+            .setParameter("actor", actor)
+            .setParameter("search", pattern)
+            .setFirstResult((int) paging.getOffset())
+            .setMaxResults(paging.getPageSize())
+            .getResultList();
+    return new TaskPage(items, counts.matching(), counts.active());
   }
 
   public CampusRegister.Page history(UUID actor, Map<String, String> params) {

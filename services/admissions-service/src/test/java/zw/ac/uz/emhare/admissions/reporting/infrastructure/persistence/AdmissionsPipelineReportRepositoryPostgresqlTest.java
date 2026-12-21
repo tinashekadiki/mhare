@@ -1,6 +1,6 @@
 package zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -10,11 +10,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.admissions.reporting.api.controller.AdmissionsReportController;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReportQuery;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
 
 /** PostgreSQL contract coverage for ADM-RPT-001 projections. @author Tinashe K */
 @Testcontainers
@@ -390,10 +396,11 @@ INSERT INTO application_programme_choices (
                 jdbcTemplate.getDataSource()));
     for (var code :
         zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode.values()) {
-      var job = jobs.create("owner", code, null);
+      var job = jobs.create("owner", code, null, query);
       jobs.running(job.id());
       tx.executeWithoutResult(status -> service.prepare(code, query, jobs, job.id()));
       assertEquals("SUCCEEDED", jobs.status(job.id(), "owner", code).state());
+      assertEquals(query, jobs.status(job.id(), "owner", code).filters());
       org.junit.jupiter.api.Assertions.assertThrows(
           org.springframework.web.server.ResponseStatusException.class,
           () -> jobs.status(job.id(), "someone-else", code));
@@ -493,5 +500,84 @@ INSERT INTO application_programme_choices (
         0,
         jdbcTemplate.queryForObject(
             "select count(*) from admissions_report_jobs where id=?", Integer.class, id));
+  }
+
+  @Test
+  void taskHistoryLimitsOwnersAndPermissionsBeforeCountingSearchingAndPaging() {
+    var storage =
+        new AdmissionsReportSnapshots(jdbcTemplate, new tools.jackson.databind.ObjectMapper());
+    var catalogue = new AdmissionsReportCatalogueService();
+    var controller = new AdmissionsReportController(null, catalogue, storage, null);
+    String owner = "staff-" + UUID.randomUUID();
+    String read = "PERM_ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ";
+    var reader = new TestingAuthenticationToken(owner, null, read);
+    var exporter =
+        new TestingAuthenticationToken(owner, null, read, "PERM_ADMISSIONS_REPORT_EXPORT");
+    var reviewer =
+        new TestingAuthenticationToken(owner, null, "PERM_ADMISSIONS_APPLICATION_REVIEW");
+    var family = AdmissionsReportCode.APPLICANT_REGISTERS;
+    var filters =
+        AdmissionsPipelineReportQuery.of(
+            UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "local", "female");
+    var report = storage.create(owner, family, null, filters);
+    storage.running(report.id());
+    assertEquals(filters, controller.status(reader, family, report.id()).getBody().filters());
+    var file = storage.create(owner, family, "PDF");
+    storage.running(file.id());
+    storage.saveFile(
+        file.id(), new AdmissionsDetailedExport(new byte[] {4}, "application/pdf", "A_100%.pdf"));
+    var detailed = storage.create(owner, family, "D_CSV");
+    storage.running(detailed.id());
+    storage.saveFile(
+        detailed.id(), new AdmissionsDetailedExport(new byte[] {9}, "text/csv", "full.csv"));
+    var other = storage.create(owner, AdmissionsReportCode.APPLICATION_DEMAND, null);
+    var expired = storage.create(owner, family, null);
+    jdbcTemplate.update(
+        "update admissions_report_jobs set expires_at=now()-interval '1 minute' where id=?",
+        expired.id());
+    var deleted = storage.create(owner, family, null);
+    jdbcTemplate.update(
+        "update admissions_report_jobs set deleted_at=now() where id=?", deleted.id());
+    storage.create(owner + "-another", family, null);
+    var onlySnapshot = controller.history(reader, 0, 10, "").getBody();
+    assertEquals(1, onlySnapshot.totalElements());
+    assertEquals(report.id(), onlySnapshot.items().getFirst().id());
+    assertEquals(1, onlySnapshot.activeCount());
+    assertThrows(AccessDeniedException.class, () -> controller.status(reader, family, file.id()));
+    assertThrows(
+        AccessDeniedException.class, () -> controller.status(exporter, family, detailed.id()));
+    assertThrows(
+        AccessDeniedException.class, () -> controller.download(exporter, family, detailed.id()));
+    assertEquals("D_CSV", controller.status(reviewer, family, detailed.id()).getBody().format());
+    assertArrayEquals(
+        new byte[] {9}, controller.download(reviewer, family, detailed.id()).getBody());
+    assertArrayEquals(new byte[] {4}, controller.download(exporter, family, file.id()).getBody());
+    var exports = controller.history(exporter, 0, 1, "a_100%").getBody();
+    assertEquals(1, exports.activeCount());
+    assertEquals(1, exports.totalElements());
+    assertEquals("A_100%.pdf", exports.items().getFirst().filename());
+    assertEquals(
+        file.id(), controller.history(exporter, 0, 1, "").getBody().items().getFirst().id());
+    assertEquals(
+        report.id(), controller.history(exporter, 1, 1, "").getBody().items().getFirst().id());
+    assertEquals(0, controller.history(exporter, 0, 1, "A%").getBody().totalElements());
+    var all = controller.history(reviewer, 0, 10, "").getBody();
+    assertEquals(4, all.totalElements());
+    assertEquals(2, all.activeCount());
+    assertEquals(other.id(), all.items().getFirst().id());
+    assertEquals(
+        detailed.id(),
+        controller.history(reviewer, 0, 10, "dETaiLed").getBody().items().getFirst().id());
+    assertEquals(
+        2, controller.history(reviewer, 0, 10, "status registers").getBody().totalElements());
+    assertThrows(IllegalArgumentException.class, () -> controller.history(reviewer, 0, 101, ""));
+    assertThrows(
+        AccessDeniedException.class,
+        () ->
+            controller.history(
+                new TestingAuthenticationToken(owner, null, "PERM_ADMISSIONS_REPORT_EXPORT"),
+                0,
+                10,
+                ""));
   }
 }

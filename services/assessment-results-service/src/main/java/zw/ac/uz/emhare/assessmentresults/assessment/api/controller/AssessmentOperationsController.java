@@ -5,6 +5,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -168,6 +169,18 @@ public class AssessmentOperationsController {
   public CampusRegister.Page calculations(
       Authentication authentication, @RequestParam Map<String, String> params) {
     return jobs.history(actor(authentication), params);
+  }
+
+  @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")
+  @GetMapping("/calculation-jobs/history")
+  public ResponseEntity<AssessmentCalculationJobs.TaskPage> calculationHistory(
+      Authentication authentication,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "10") int size,
+      @RequestParam(defaultValue = "") String search) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(jobs.taskHistory(actor(authentication), page, size, search));
   }
 
   @RequiresPermission(value = "ASSESSMENT_RESULTS_CALCULATION_READ", name = "View calculation")

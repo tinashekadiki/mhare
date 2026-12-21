@@ -1,5 +1,6 @@
 package zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.*;
 import org.springframework.http.HttpStatus;
@@ -24,22 +25,125 @@ public class AdmissionsReportSnapshots {
     this.json = json;
   }
 
-  public record Job(UUID id, String state, String format, String detail) {}
+  public record Job(
+      UUID id, String state, String format, String detail, AdmissionsPipelineReportQuery filters) {
+    public Job(UUID id, String state, String format, String detail) {
+      this(id, state, format, detail, null);
+    }
+  }
+
+  public record Task(
+      UUID id,
+      AdmissionsReportCode reportCode,
+      String label,
+      String state,
+      String format,
+      String filename,
+      String detail,
+      Instant createdAt,
+      Instant updatedAt,
+      Instant expiresAt) {}
+
+  public record TaskPage(List<Task> items, long totalElements, long activeCount) {}
+
+  /**
+   * Join the small authorized catalogue before counting or reading any task metadata. Payloads,
+   * filters and report rows remain behind the individual job endpoints.
+   */
+  public TaskPage history(
+      String owner,
+      List<AdmissionsReportDefinition> reports,
+      Set<String> formats,
+      int page,
+      int size,
+      String search) {
+    var paging = RegisterQuery.page(page, size);
+    String[] codes = reports.stream().map(item -> item.code().name()).toArray(String[]::new);
+    String[] titles =
+        reports.stream().map(AdmissionsReportDefinition::title).toArray(String[]::new);
+    String[] allowedFormats = formats.toArray(String[]::new);
+    String source =
+        """
+        from admissions_report_jobs j
+        join unnest(?::text[], ?::text[]) as permitted(code,title) on permitted.code=j.report_code
+        where j.owner_subject=? and j.deleted_at is null and j.expires_at>now()
+          and (j.format is null or j.format=any(?::text[]))
+        """;
+    String label =
+        "case when starts_with(j.format,'D_') then 'Detailed admissions export' else"
+            + " permitted.title end";
+    String matching =
+        "lower(concat_ws(' ', "
+            + label
+            + ",replace(j.report_code,'_',' '),j.filename,j.format,j.state,case when j.format is"
+            + " null then 'snapshot' else 'export' end)) like ? escape '!'";
+    String pattern = RegisterQuery.pattern(search.strip(), false);
+    var counts =
+        db.queryForMap(
+            "select count(*) filter(where "
+                + matching
+                + ") total, count(*) filter(where j.state in ('RUNNING','QUEUED')) active "
+                + source,
+            pattern,
+            codes,
+            titles,
+            owner,
+            allowedFormats);
+    var items =
+        db.query(
+            "select j.id,j.report_code,"
+                + label
+                + " label,j.state,j.format,j.filename,j.failure,j.created_at,j.updated_at,j.expires_at"
+                + " "
+                + source
+                + " and "
+                + matching
+                + " order by j.created_at desc,j.id desc limit ? offset ?",
+            (row, n) ->
+                new Task(
+                    row.getObject("id", UUID.class),
+                    AdmissionsReportCode.valueOf(row.getString("report_code")),
+                    row.getString("label"),
+                    row.getString("state"),
+                    row.getString("format"),
+                    row.getString("filename"),
+                    row.getString("failure"),
+                    row.getTimestamp("created_at").toInstant(),
+                    row.getTimestamp("updated_at").toInstant(),
+                    row.getTimestamp("expires_at").toInstant()),
+            codes,
+            titles,
+            owner,
+            allowedFormats,
+            pattern,
+            paging.getPageSize(),
+            paging.getOffset());
+    return new TaskPage(items, (long) counts.get("total"), (long) counts.get("active"));
+  }
 
   private static final String ACCESS =
       " where id=? and owner_subject=? and report_code=? and expires_at>clock_timestamp() and"
           + " deleted_at is null";
 
   public Job create(String owner, AdmissionsReportCode code, String format) {
+    return create(owner, code, format, null);
+  }
+
+  public Job create(
+      String owner,
+      AdmissionsReportCode code,
+      String format,
+      AdmissionsPipelineReportQuery filters) {
     UUID id = UUID.randomUUID();
     db.update(
-        "insert into admissions_report_jobs(id,owner_subject,report_code,format,state)"
-            + " values(?,?,?,?,'QUEUED')",
+        "insert into admissions_report_jobs(id,owner_subject,report_code,format,state,metadata)"
+            + " values(?,?,?,?,'QUEUED',?::jsonb)",
         id,
         owner,
         code.name(),
-        format);
-    return new Job(id, "QUEUED", format, null);
+        format,
+        filters == null ? null : json.writeValueAsString(Map.of("filters", filters)));
+    return new Job(id, "QUEUED", format, null, filters);
   }
 
   public boolean running(UUID id) {
@@ -75,8 +179,18 @@ public class AdmissionsReportSnapshots {
   public Job status(UUID id, String owner, AdmissionsReportCode code) {
     return db
         .query(
-            "select state,format,failure from admissions_report_jobs" + ACCESS,
-            (rs, n) -> new Job(id, rs.getString(1), rs.getString(2), rs.getString(3)),
+            "select state,format,failure,metadata->'filters' from admissions_report_jobs" + ACCESS,
+            (rs, n) -> {
+              String filters = rs.getString(4);
+              return new Job(
+                  id,
+                  rs.getString(1),
+                  rs.getString(2),
+                  rs.getString(3),
+                  filters == null
+                      ? null
+                      : json.readValue(filters, AdmissionsPipelineReportQuery.class));
+            },
             id,
             owner,
             code.name())
@@ -205,7 +319,7 @@ public class AdmissionsReportSnapshots {
             notes);
     db.update(
         "update admissions_report_jobs set"
-            + " metadata=?::jsonb,state='SUCCEEDED',updated_at=clock_timestamp(),version=version+1"
+            + " metadata=coalesce(metadata,'{}'::jsonb)||?::jsonb,state='SUCCEEDED',updated_at=clock_timestamp(),version=version+1"
             + " where id=? and state='RUNNING'",
         json.writeValueAsString(result),
         id);
@@ -216,7 +330,7 @@ public class AdmissionsReportSnapshots {
     var metadata =
         db
             .query(
-                "select metadata from admissions_report_jobs"
+                "select metadata-'filters' from admissions_report_jobs"
                     + ACCESS
                     + " and state='SUCCEEDED' and metadata is not null",
                 (rs, n) -> json.readValue(rs.getString(1), AdmissionsOperationalReport.class),

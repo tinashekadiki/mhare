@@ -1,18 +1,27 @@
 package zw.ac.uz.emhare.assessmentresults.result;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.assessmentresults.assessment.api.controller.AssessmentOperationsController;
 import zw.ac.uz.emhare.assessmentresults.result.api.controller.ResultPublicationController;
+import zw.ac.uz.emhare.common.web.EmhareApiExceptionHandler;
 
 /** Validates the scoped result registers against PostgreSQL. @author Tinashe K */
 @Testcontainers
@@ -41,6 +50,40 @@ class PublishedResultRegisterPostgresqlTest {
   }
 
   @Autowired ResultPublicationService service;
+  @Autowired AssessmentOperationsController operations;
+
+  @Test
+  void taskHistoryUsesCalculationReadPermissionAndResolvesTheLiteralHistoryRoute()
+      throws Exception {
+    var mvc =
+        MockMvcBuilders.standaloneSetup(operations)
+            .setControllerAdvice(new EmhareApiExceptionHandler())
+            .build();
+    var jwt =
+        Jwt.withTokenValue("test")
+            .header("alg", "test")
+            .subject(UUID.randomUUID().toString())
+            .build();
+    String path = "/api/assessment-results/calculation-jobs/history";
+    try {
+      var denied =
+          new JwtAuthenticationToken(
+              jwt,
+              List.of(new SimpleGrantedAuthority("PERM_ASSESSMENT_RESULTS_OPERATION_CALCULATE")));
+      SecurityContextHolder.getContext().setAuthentication(denied);
+      mvc.perform(get(path).principal(denied)).andExpect(status().isForbidden());
+      var reader =
+          new JwtAuthenticationToken(
+              jwt, List.of(new SimpleGrantedAuthority("PERM_ASSESSMENT_RESULTS_CALCULATION_READ")));
+      SecurityContextHolder.getContext().setAuthentication(reader);
+      mvc.perform(get(path).principal(reader))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.activeCount").value(0))
+          .andExpect(header().string("Cache-Control", "no-store"));
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
 
   @Test
   void appliesCurrentVersionPeriodAndColumnCriteriaInPostgresql() {
@@ -253,6 +296,17 @@ class PublishedResultRegisterPostgresqlTest {
     assertThat(response.getStatusCode().value()).isEqualTo(202);
     var run = response.getBody();
     assertThat(controller.calculations(null, Map.of("size", "1")).totalElements()).isOne();
+    var active = controller.calculationHistory(null, 0, 1, "coMpUTing").getBody();
+    assertThat(active.activeCount()).isOne();
+    assertThat(active.totalElements()).isOne();
+    assertThat(active.items().getFirst().moduleOfferingId()).isEqualTo(offering);
+    assertThat(active.items().getFirst().moduleCode()).isEqualTo("CS");
+    assertThat(active.items().getFirst().completedAt()).isNull();
+    assertThat(jobs.taskHistory(UUID.randomUUID(), 0, 10, "").activeCount()).isZero();
+    var unmatched = jobs.taskHistory(actor, 0, 10, "%");
+    assertThat(unmatched.totalElements()).isZero();
+    assertThat(unmatched.activeCount()).isOne();
+    assertThatIllegalArgumentException().isThrownBy(() -> jobs.taskHistory(actor, -1, 10, ""));
     assertThat(controller.calculation(null, run.id()).status().name()).isEqualTo("RUNNING");
     assertThat(controller.outcomes(null, run.id(), Map.of()).items()).isEmpty();
     assertThat(run.status().name()).isEqualTo("RUNNING");
@@ -315,5 +369,12 @@ class PublishedResultRegisterPostgresqlTest {
     worker.process();
     assertThat(jobs.details(retry.id(), actor).status().name()).isEqualTo("FAILED");
     assertThat(jobs.outcomes(retry.id(), actor, Map.of()).items()).isEmpty();
+    var recent = jobs.taskHistory(actor, 0, 1, "");
+    assertThat(recent.totalElements()).isEqualTo(3);
+    assertThat(recent.activeCount()).isZero();
+    assertThat(recent.items().getFirst().id()).isEqualTo(retry.id());
+    assertThat(recent.items().getFirst().completedAt()).isNotNull();
+    assertThat(jobs.taskHistory(actor, 1, 1, "s1").items().getFirst().id()).isEqualTo(full.id());
+    assertThat(jobs.taskHistory(actor, 0, 10, "completed").totalElements()).isEqualTo(2);
   }
 }

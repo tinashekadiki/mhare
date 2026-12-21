@@ -2,11 +2,13 @@ package zw.ac.uz.emhare.admissions.reporting.api.controller;
 
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
@@ -53,6 +55,50 @@ public class AdmissionsReportController {
     this.reportCatalogueService = reportCatalogueService;
     this.snapshots = snapshots;
     this.jobs = jobs;
+  }
+
+  @PreAuthorize("@admissionsReportCatalogueService.canReadAny(authentication)")
+  @DeclaresPermissions(
+      existingOnly = true,
+      value = {
+        "ADMISSIONS_REPORT_EXPORT",
+        "ADMISSIONS_APPLICATION_REVIEW",
+        "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+        "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
+        "ADMISSIONS_REPORT_APPLICANT_REGISTERS_READ",
+        "ADMISSIONS_REPORT_SPECIAL_CATEGORY_REGISTERS_READ",
+        "ADMISSIONS_REPORT_SELECTION_SCHEDULES_READ",
+        "ADMISSIONS_REPORT_INTAKE_MOVEMENTS_READ",
+        "ADMISSIONS_REPORT_ADMISSIONS_ANALYSIS_READ",
+        "ADMISSIONS_REPORT_OFFER_LETTERS_READ"
+      })
+  @GetMapping("/jobs")
+  public ResponseEntity<AdmissionsReportSnapshots.TaskPage> history(
+      Authentication auth,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "10") int size,
+      @RequestParam(defaultValue = "") String search) {
+    var permitted = reportCatalogueService.catalogueFor(auth);
+    if (permitted.isEmpty()) throw new AccessDeniedException("Report permission required.");
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(
+            snapshots.history(auth.getName(), permitted, allowedFormats(auth), page, size, search));
+  }
+
+  private static Set<String> allowedFormats(Authentication auth) {
+    var grants = auth.getAuthorities().stream().map(grant -> grant.getAuthority()).toList();
+    if (grants.contains("PERM_ADMISSIONS_APPLICATION_REVIEW"))
+      return Set.of("PDF", "XLSX", "D_PDF", "D_XLSX", "D_CSV");
+    if (grants.contains("PERM_ADMISSIONS_REPORT_EXPORT")) return Set.of("PDF", "XLSX");
+    return Set.of();
+  }
+
+  private Job authorizedJob(Authentication auth, AdmissionsReportCode reportCode, UUID id) {
+    var job = snapshots.status(id, auth.getName(), reportCode);
+    if (job.format() != null && !allowedFormats(auth).contains(job.format()))
+      throw new AccessDeniedException("Export permission required.");
+    return job;
   }
 
   @PreAuthorize("@admissionsReportCatalogueService.canReadAny(authentication)")
@@ -105,6 +151,7 @@ public class AdmissionsReportController {
 
   @PreAuthorize("@admissionsReportCatalogueService.canRead(authentication, #reportCode)")
   @DeclaresPermissions({
+    "ADMISSIONS_REPORT_EXPORT",
     "ADMISSIONS_APPLICATION_REVIEW",
     "ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
     "ADMISSIONS_REPORT_EXECUTIVE_STATISTICS_READ",
@@ -120,7 +167,7 @@ public class AdmissionsReportController {
       Authentication auth, @PathVariable AdmissionsReportCode reportCode, @PathVariable UUID id) {
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(snapshots.status(id, auth.getName(), reportCode));
+        .body(authorizedJob(auth, reportCode, id));
   }
 
   @PreAuthorize("@admissionsReportCatalogueService.canRead(authentication, #reportCode)")
@@ -194,13 +241,7 @@ public class AdmissionsReportController {
   @GetMapping("/{reportCode}/jobs/{id}/file")
   public ResponseEntity<byte[]> download(
       Authentication auth, @PathVariable AdmissionsReportCode reportCode, @PathVariable UUID id) {
-    var job = snapshots.status(id, auth.getName(), reportCode);
-    if (job.format() != null
-        && job.format().startsWith("D_")
-        && auth.getAuthorities().stream()
-            .noneMatch(grant -> grant.getAuthority().equals("PERM_ADMISSIONS_APPLICATION_REVIEW")))
-      throw new org.springframework.security.access.AccessDeniedException(
-          "Review permission required.");
+    authorizedJob(auth, reportCode, id);
     AdmissionsDetailedExport export = snapshots.file(id, auth.getName(), reportCode);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(export.contentType()))

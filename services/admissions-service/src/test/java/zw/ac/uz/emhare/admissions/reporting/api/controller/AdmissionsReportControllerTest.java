@@ -3,6 +3,8 @@ package zw.ac.uz.emhare.admissions.reporting.api.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +14,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import zw.ac.uz.emhare.admissions.reporting.api.model.AdmissionsPipelineReportResponse;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat;
@@ -27,6 +34,7 @@ import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportJobs;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots.Job;
+import zw.ac.uz.emhare.common.web.EmhareApiExceptionHandler;
 
 /**
  * @author Tinashe K
@@ -44,6 +52,53 @@ class AdmissionsReportControllerTest {
   @Mock private AdmissionsOperationalReportService operationalReportService;
 
   @Mock private AdmissionsOperationalReportExportService operationalReportExportService;
+
+  @EnableMethodSecurity
+  static class ReportSecurity {}
+
+  @Test
+  void historyAndStatusRoutesEnforceReportSpecificPermissionsBeforeAccessingStorage()
+      throws Exception {
+    try (var context = new AnnotationConfigApplicationContext()) {
+      context.register(ReportSecurity.class, AdmissionsReportCatalogueService.class);
+      context.registerBean(
+          AdmissionsReportController.class,
+          () ->
+              new AdmissionsReportController(
+                  pipelineReportService,
+                  context.getBean(AdmissionsReportCatalogueService.class),
+                  snapshots,
+                  jobs));
+      context.refresh();
+      var mvc =
+          MockMvcBuilders.standaloneSetup(context.getBean(AdmissionsReportController.class))
+              .setControllerAdvice(new EmhareApiExceptionHandler())
+              .build();
+      var reader =
+          new TestingAuthenticationToken(
+              "staff", null, "PERM_ADMISSIONS_REPORT_APPLICATION_DEMAND_READ");
+      String path = "/api/admissions/reports";
+      var id = UUID.randomUUID();
+      var denied = new TestingAuthenticationToken("staff", null, "PERM_ADMISSIONS_REPORT_EXPORT");
+      SecurityContextHolder.getContext().setAuthentication(denied);
+      mvc.perform(get(path + "/jobs").principal(denied)).andExpect(status().isForbidden());
+      SecurityContextHolder.getContext().setAuthentication(reader);
+      mvc.perform(get(path + "/APPLICANT_REGISTERS/jobs/{id}", id).principal(reader))
+          .andExpect(status().isForbidden());
+      mvc.perform(get(path + "/APPLICATION_DEMAND/jobs/{id}/file", id).principal(reader))
+          .andExpect(status().isForbidden());
+      org.mockito.Mockito.verifyNoInteractions(snapshots);
+      var permitted = context.getBean(AdmissionsReportCatalogueService.class).catalogueFor(reader);
+      when(snapshots.history("staff", permitted, java.util.Set.of(), 0, 10, ""))
+          .thenReturn(new AdmissionsReportSnapshots.TaskPage(List.of(), 0, 0));
+      mvc.perform(get(path + "/jobs").principal(reader))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(0))
+          .andExpect(header().string("Cache-Control", "no-store"));
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
 
   @Test
   void pipelineSummary_shouldMapFiltersAndEveryPublicReportingDimension() {
@@ -130,7 +185,10 @@ class AdmissionsReportControllerTest {
             pipelineReportService, reportCatalogueService, snapshots, jobs);
     var reader =
         new org.springframework.security.authentication.TestingAuthenticationToken(
-            "owner", null, "PERM_ADMISSIONS_REPORT_APPLICATION_DEMAND_READ");
+            "owner",
+            null,
+            "PERM_ADMISSIONS_REPORT_APPLICATION_DEMAND_READ",
+            "PERM_ADMISSIONS_REPORT_EXPORT");
     var code = AdmissionsReportCode.APPLICATION_DEMAND;
     var id = UUID.randomUUID();
     var query = AdmissionsPipelineReportQuery.of(null, null, null, "LOCAL", "FEMALE");

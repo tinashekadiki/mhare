@@ -55,7 +55,7 @@ class StudentRecordsWorkflowControllersTest {
             Map.of()))
         .thenReturn(reportPage);
     Page<ReportRequestSummary> requests = Page.empty();
-    when(service.requests(1, 10, Map.of())).thenReturn(requests);
+    when(service.requests(user.actorId(), 1, 10, Map.of())).thenReturn(requests);
     ReportRequestSummary exportSummary = mock(ReportRequestSummary.class);
     var export =
         new RegistrationReportingController.ExportRequest(
@@ -83,7 +83,10 @@ class StudentRecordsWorkflowControllersTest {
             2,
             25,
             Map.of()));
-    assertSame(requests, controller.requests(1, 10, Map.of()));
+    assertSame(requests, controller.requests(user.authentication(), 1, 10, Map.of()));
+    var page = new RegistrationReportingService.JobPage(List.of(), 0, 1);
+    when(service.jobs(user.actorId(), 1, 10, "zip")).thenReturn(page);
+    assertSame(page, controller.jobs(user.authentication(), 1, 10, "zip"));
     assertSame(exportSummary, controller.requestExport(user.authentication(), export));
   }
 

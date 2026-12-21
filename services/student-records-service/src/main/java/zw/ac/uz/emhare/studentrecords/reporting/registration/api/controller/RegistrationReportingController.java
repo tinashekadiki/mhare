@@ -60,10 +60,21 @@ public class RegistrationReportingController {
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
   @GetMapping("/requests")
   public Page<ReportRequestSummary> requests(
+      Authentication authentication,
       @RequestParam(defaultValue = "0") @Min(0) int page,
       @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
       @RequestParam java.util.Map<String, String> params) {
-    return service.requests(page, size, params);
+    return service.requests(actor(authentication), page, size, params);
+  }
+
+  @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
+  @GetMapping("/jobs")
+  public RegistrationReportingService.JobPage jobs(
+      Authentication authentication,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "25") int size,
+      @RequestParam(defaultValue = "") String search) {
+    return service.jobs(actor(authentication), page, size, search);
   }
 
   @RequiresPermission(value = "STUDENT_RECORDS_REPORT_READ", name = "Student records report read")
