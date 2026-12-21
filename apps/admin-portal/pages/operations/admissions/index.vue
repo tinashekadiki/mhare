@@ -76,6 +76,13 @@ async function load() {
   loading.value = true;
   errorMessage.value = "";
   try {
+    if (
+      academicPeriodContext.selectedAcademicPeriodId.value &&
+      !academicPeriodContext.selectedAcademicYearId.value
+    ) {
+      await academicPeriodContext.ensureAcademicPeriods();
+      if (requestId !== requestSequence) return;
+    }
     const query = new URLSearchParams({
       page: String(page.value),
       size: String(size.value),

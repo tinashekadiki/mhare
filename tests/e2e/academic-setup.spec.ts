@@ -654,19 +654,20 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page).toHaveURL(/\/operations\/academic-calendar\/intakes\/new$/);
       await expect(page.getByRole("dialog", { name: "Create and open intake" })).toHaveCount(0);
       const intakeWorkspace = page.getByTestId("intake-setup-workspace");
-      const intakeBanner = intakeWorkspace.locator("header").filter({
-        has: page.getByRole("heading", { name: "Create and open an intake" }),
+      const intakeBanner = intakeWorkspace.getByRole("region", {
+        name: "Create and open an intake",
       });
       // Route and fee configuration must finish loading before the banner exists.
       await expect(
         intakeWorkspace.getByRole("heading", { name: "Create and open an intake" }),
       ).toBeVisible({ timeout: 20_000 });
-      await expect(intakeBanner).toHaveCSS("background-color", "rgb(0, 22, 79)");
+      await expect(intakeBanner).toHaveCSS("background-color", "rgb(8, 47, 102)");
       await expect(intakeWorkspace.getByText("Step 1 of 5", { exact: true })).toBeVisible();
       await expect(intakeWorkspace.getByLabel("Programme Levels")).toHaveCount(0);
       await intakeWorkspace.getByLabel("Academic year").click();
       await searchSelect(page, fixture.academicYearName);
       await page.getByRole("option", { name: fixture.academicYearName }).click();
+      await expect(page.getByRole("listbox")).toHaveCount(0);
       await intakeWorkspace.getByLabel("Intake code").fill(`FEB_${fixture.calendarYear}`);
       await intakeWorkspace
         .getByLabel("Applicant-facing name")
@@ -1051,12 +1052,12 @@ test.describe("Academic Setup operational UI", () => {
       const switcher = page.getByTestId("academic-period-switcher");
       await expect(switcher).toBeVisible();
       await switcher.click();
-      await page.getByRole("menuitem", { name: /2026 · Semester 1/ }).click();
+      await page.getByRole("option", { name: /2026-S1 · Semester 1/ }).click();
       await expect(page.getByText("EMH-PERIOD-2026", { exact: true })).toBeVisible();
       await expect(page.getByText("EMH-PERIOD-2027", { exact: true })).toHaveCount(0);
 
       await switcher.click();
-      await page.getByRole("menuitem", { name: /2027 · Semester 1/ }).click();
+      await page.getByRole("option", { name: /2027-S1 · Semester 1/ }).click();
       await expect(page.getByText("EMH-PERIOD-2027", { exact: true })).toBeVisible();
       await expect(page.getByText("EMH-PERIOD-2026", { exact: true })).toHaveCount(0);
 
@@ -1064,7 +1065,7 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page.getByText("CSC-2027 · Period Two Module", { exact: true })).toBeVisible();
       await expect(page.getByText("CSC-2026 · Period One Module", { exact: true })).toHaveCount(0);
       await switcher.click();
-      await page.getByRole("menuitem", { name: /2026 · Semester 1/ }).click();
+      await page.getByRole("option", { name: /2026-S1 · Semester 1/ }).click();
       await expect(page.getByText("CSC-2026 · Period One Module", { exact: true })).toBeVisible();
       await expect(page.getByText("CSC-2027 · Period Two Module", { exact: true })).toHaveCount(0);
     } finally {

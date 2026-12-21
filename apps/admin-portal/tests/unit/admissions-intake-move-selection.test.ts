@@ -176,3 +176,34 @@ it("queues offer bundles only once and makes errors recoverable", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("waits for the selected period's year before requesting the Admissions list", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
+  const selectedAcademicPeriodId = ref("period-one");
+  const selectedAcademicYearId = ref<string | null>("year-one");
+  const pending = Promise.withResolvers<void>();
+  vi.stubGlobal("useAcademicPeriodContext", () => ({
+    selectedAcademicPeriodId,
+    selectedAcademicYearId,
+    ensureAcademicPeriods: () =>
+      selectedAcademicYearId.value ? Promise.resolve() : pending.promise,
+  }));
+  api.request.mockResolvedValue({ content: [], totalElements: 0 });
+  const wrapper = mount(WorkList, { global: { stubs: operationalStubs } });
+  try {
+    await flushPromises();
+    api.request.mockClear();
+    selectedAcademicPeriodId.value = "period-two";
+    selectedAcademicYearId.value = null;
+    await flushPromises();
+    expect(api.request).not.toHaveBeenCalled();
+    selectedAcademicYearId.value = "year-two";
+    pending.resolve();
+    await flushPromises();
+    expect(api.request).toHaveBeenCalledWith(expect.stringContaining("academicYearId=year-two"));
+  } finally {
+    wrapper.unmount();
+  }
+});
