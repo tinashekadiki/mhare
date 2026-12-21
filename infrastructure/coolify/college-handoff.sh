@@ -58,6 +58,7 @@ warm() {
     info=$(docker image inspect --format '{{.Id}} {{index .Config.Labels "zw.ac.uz.emhare.service"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
     [ "${info#* }" = "$service $revision" ] || fail "Incorrect image for $service."
     if existing=$(owned "$name" 2>/dev/null); then
+        [ "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$name")" = "$project-handoff" ] || fail "Unexpected Compose ownership for $name."
         [ "$existing" = "$project $revision true" ] || fail "Inspect retained $name before retrying."
         return
     fi
@@ -76,11 +77,15 @@ warm() {
         notifications-service) port=8091 ;;
         communications-service) port=8092 ;;
     esac
-    docker run -d --restart unless-stopped --name "$name" --label "$owner=$project" \
+    # Override Compose labels baked into the image. Project-based removal must
+    # never include the temporary workers, even when the old project is down.
+    docker run -d --restart unless-stopped --cpu-shares 256 --name "$name" --label "$owner=$project" \
+        --label "com.docker.compose.project=$project-handoff" --label "com.docker.compose.service=$name" \
+        --env "JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=2" \
         --network emhare-college-runtime --env "SERVER_PORT=$port" --env "EMHARE_COLLEGE_HOSTNAME=$name" \
         --mount "type=bind,src=/var/lib/emhare-college/settings/$service.env,dst=/run/emhare/service.env,readonly" \
         --entrypoint /usr/local/bin/start-college-service "${info%% *}" "$@" \
-        "--eureka.instance.instance-id=$name" "--eureka.instance.hostname=$name" \
+        "--eureka.instance.instance-id=$name:$revision" "--eureka.instance.hostname=$name" \
         --spring.datasource.hikari.minimum-idle=1 --spring.datasource.hikari.maximum-pool-size=5 >/dev/null
     echo "Started private $service"
 }
@@ -105,7 +110,7 @@ drain() {
     # Verify the complete set before changing the first registration.
     for service in $services; do
         identifier=$(instance "$leaving-$service" UP) || fail "Missing or ambiguous $leaving-$service."
-        case "$identifier" in "$service":[0-9]*:*|emhare-handoff-"$service") ;; *) fail "Unexpected registration for $service." ;; esac
+        case "$identifier" in "$service":[0-9]*:*|emhare-handoff-"$service":*) ;; *) fail "Unexpected registration for $service." ;; esac
         case "$identifier" in *[!a-zA-Z0-9:._-]*) fail "Invalid instance identifier." ;; esac
     done
     for service in $services; do
@@ -154,6 +159,7 @@ case "$phase" in
         docker exec "$gateway" cat /proc/meminfo | awk '/^MemAvailable:/ {ok=($2 >= 7340032)} END {exit !ok}' ||
             fail "Need at least 7 GiB of available memory to start the private workers."
         for service in $services; do warm "$service"; done
+        managed_ready
         wait_for_fleet emhare-handoff
         for service in $services; do
             docker exec "emhare-handoff-$service" curl -fsS --max-time 6 \

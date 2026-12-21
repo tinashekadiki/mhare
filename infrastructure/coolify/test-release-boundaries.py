@@ -66,12 +66,18 @@ elif command=="image":
 elif command=="run":
     assert "--publish" not in args and "--network" in args
     name=args[args.index("--name")+1]
+    # The built image itself includes Compose labels. Override both on the temporary containers.
+    assert "com.docker.compose.project="+project+"-handoff" in args
+    assert "com.docker.compose.service="+name in args
+    assert "--cpu-shares" in args
+    assert "--eureka.instance.instance-id="+name+":"+revision in args
     record("warm "+name)
     (state/name).touch()
 elif command=="inspect":
     name=args[-1]
     if name.startswith("active-"):
         print("healthy "+revision)
+    elif "com.docker.compose.project" in args[2]: print(project+"-handoff")
     elif ".Config.Env" in args[2]:
         print("SERVER_PORT="+service_ports[name.removeprefix("emhare-handoff-")])
     elif not (state/name).exists(): sys.exit(1)
@@ -89,7 +95,7 @@ elif command=="exec":
                 for temp in (False,True):
                     name="emhare-handoff-"+service if temp else "emhare-managed-"+service
                     if temp and not (state/name).exists():continue
-                    identifier=name if temp else service+":"+port+":123def"
+                    identifier=name+":"+revision if temp else service+":"+port+":123def"
                     status="OUT_OF_SERVICE" if (state/(identifier+".drained")).exists() else "UP"
                     print("<instance>\\n<instanceId>"+identifier+"</instanceId>\\n<hostName>"+name+"</hostName>\\n<status>"+status+"</status>\\n</instance>")
             print("</applications>")
