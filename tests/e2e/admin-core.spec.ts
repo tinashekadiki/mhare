@@ -1017,6 +1017,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     if (testInfo.project.name === "chromium-mobile") {
       await page.getByRole("banner").getByRole("button", { name: "Open sidebar" }).click();
     }
+    const setupMenu = page.getByRole("button", { name: "Academic Setup", exact: true });
+    if ((await setupMenu.getAttribute("aria-expanded")) !== "true") await setupMenu.click();
     await expect(page.getByRole("link", { name: "Academic calendar", exact: true })).toBeVisible();
     if (testInfo.project.name === "chromium-mobile") {
       await page.keyboard.press("Escape");
@@ -1056,7 +1058,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     );
     await page.goto("/operations/admissions?stage=verification");
     await expect(page.getByRole("heading", { name: "Admissions" })).toBeVisible();
-    await expect(page.getByText("11 rolling applicant cases", { exact: true })).toBeVisible();
+    await expect(page.getByText("11 cases", { exact: true })).toBeVisible();
     await expect(page.getByText("APP-2026-00001", { exact: true })).toBeVisible();
     await expect(page.getByText("APP-2026-00011", { exact: true })).toBeVisible();
 
@@ -1096,19 +1098,20 @@ test.describe("Core Identity authentication and RBAC", () => {
     });
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    await page.route("**/api/admissions/application-types", (route) =>
+    await page.route("**/api/admissions/lookups/applicationTypes?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          {
-            id: "359cbb03-cf95-4b2a-853d-fe602f7e7fb8",
-            code: "UNDERGRAD",
-            name: "Undergraduate",
-            active: true,
-            version: 1,
-          },
-        ]),
+        json: {
+          totalElements: 1,
+          items: [
+            {
+              id: "359cbb03-cf95-4b2a-853d-fe602f7e7fb8",
+              code: "UNDERGRAD",
+              name: "Undergraduate",
+              active: true,
+              version: 1,
+            },
+          ],
+        },
       }),
     );
     await page.route(academicPageRoute, (route) =>
@@ -1163,28 +1166,29 @@ test.describe("Core Identity authentication and RBAC", () => {
         },
       }),
     );
-    await page.route("**/api/admissions/requirement-sets", (route) =>
+    await page.route("**/api/admissions/registers/requirementSets?**", (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          {
-            id: "73ab4bda-a8d4-4bee-a0b1-35af73960372",
-            programmeId: "2f5f3b35-524f-4490-a07d-bd1825535027",
-            applicationTypeId: "359cbb03-cf95-4b2a-853d-fe602f7e7fb8",
-            intakeId: "b535c76e-a477-43bb-880a-1843c0e66e3c",
-            versionCode: "BACC-2027.1",
-            effectiveFrom: "2027-01-01",
-            effectiveTo: null,
-            status: "APPROVED",
-            minimumTotalPoints: 12,
-            requiresEnglish: true,
-            requiresMathematicsOrScience: true,
-            advancedRulesVersion: null,
-            approvedAt: "2026-12-01T08:00:00Z",
-            qualificationGroups: [],
-          },
-        ]),
+        json: {
+          totalElements: 1,
+          items: [
+            {
+              id: "73ab4bda-a8d4-4bee-a0b1-35af73960372",
+              programmeId: "2f5f3b35-524f-4490-a07d-bd1825535027",
+              applicationTypeId: "359cbb03-cf95-4b2a-853d-fe602f7e7fb8",
+              intakeId: "b535c76e-a477-43bb-880a-1843c0e66e3c",
+              versionCode: "BACC-2027.1",
+              effectiveFrom: "2027-01-01",
+              effectiveTo: null,
+              status: "APPROVED",
+              minimumTotalPoints: 12,
+              requiresEnglish: true,
+              requiresMathematicsOrScience: true,
+              advancedRulesVersion: null,
+              approvedAt: "2026-12-01T08:00:00Z",
+              qualificationGroups: [],
+            },
+          ],
+        },
       }),
     );
 
@@ -1661,7 +1665,11 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.getByLabel("Assessment component").click();
     await page.getByRole("option", { name: /CWK.*Coursework.*100%/ }).click();
     await expect(page.getByText("STU-2027-0000214")).toBeVisible();
-    await page.getByRole("spinbutton").fill("74");
+    await expect(page.getByRole("listbox")).toBeHidden();
+    const scoreInput = page.getByRole("spinbutton");
+    await scoreInput.click();
+    await scoreInput.pressSequentially("74");
+    await expect(scoreInput).toHaveValue("74");
     await page.getByRole("button", { name: "Save captured marks" }).click();
     await expect(page.getByText("Marks saved as captured", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Submit" }).click();
@@ -2056,9 +2064,13 @@ test.describe("Core Identity authentication and RBAC", () => {
         name: /RES-2027-S1-ACC101-CORRECTION.*72%.*Distinction/,
       })
       .click();
-    await page
-      .getByLabel("Correction reason")
-      .fill("Approved mark amendment and recalculation changed the final result.");
+    await expect(page.getByRole("listbox")).toBeHidden();
+    const reason = page.getByLabel("Correction reason");
+    await reason.click();
+    await reason.fill("Approved mark amendment and recalculation changed the final result.");
+    await expect(reason).toHaveValue(
+      "Approved mark amendment and recalculation changed the final result.",
+    );
     await page.getByRole("button", { name: "Submit correction request" }).click();
 
     await expect(page.getByText("Result correction requested", { exact: true })).toBeVisible();
@@ -2224,6 +2236,9 @@ test.describe("Core Identity authentication and RBAC", () => {
       await page.route(`**/api/results/progression/${path}?**`, (route) =>
         route.fulfill({ json: { items: [ruleSet], totalElements: 1 } }),
       );
+    await page.route("**/api/results/progression/registers/ruleOutcomes?**", (route) =>
+      route.fulfill({ json: { items: ruleSet.outcomes, totalElements: ruleSet.outcomes.length } }),
+    );
     await page.route("**/api/results/progression/registers/decisions?**", (route) =>
       route.fulfill({
         json: {
@@ -2300,6 +2315,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.goto("/operations/progression-rules");
     await expect(page.getByLabel("Search rule sets")).toBeVisible();
     await expect(page.getByText("BACC-P1 · version 3")).toBeVisible();
+    await page.getByRole("button", { name: "View decision rules" }).click();
     await expect(page.getByText("1. Proceed to programme period 2", { exact: true })).toBeVisible();
     await expect(
       page.getByText(/average ≥ 50%.*failed credits ≤ 0.*all compulsory Modules passed/),
