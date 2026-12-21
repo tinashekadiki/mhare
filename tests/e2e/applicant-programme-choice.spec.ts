@@ -582,11 +582,12 @@ async function selectOption(page: Page, label: string | RegExp, option: string |
   throw lastError;
 }
 
-async function selectApplicationRoute(page: Page, applicationTypeName: string) {
-  await selectOption(page, "Application type", applicationTypeName);
-  await expect(page.getByRole("combobox", { name: "Application type", exact: true })).toContainText(
-    applicationTypeName,
-  );
+async function selectStartField(page: Page, label: "Application type" | "Intake", name: string) {
+  const field = page.getByRole("button", { name: label, exact: true });
+  await field.click();
+  await page.keyboard.type(name);
+  await page.getByRole("option").filter({ hasText: name }).click();
+  await expect(field).toContainText(name);
 }
 
 async function selectOptionUntilFieldContains(
@@ -926,8 +927,8 @@ test.describe("Applicant programme choices", () => {
       await page.goto(applicantPortalUrl);
       await login(page, fixture);
       await page.getByRole("link", { name: "Start application", exact: true }).first().click();
-      await selectApplicationRoute(page, fixture.applicationTypeName);
-      await selectOption(page, "Intake", fixture.intakeName);
+      await selectStartField(page, "Application type", fixture.applicationTypeName);
+      await selectStartField(page, "Intake", fixture.intakeName);
       const creationResponse = page.waitForResponse(
         (response) =>
           response.url().endsWith("/api/admissions/applications") &&
@@ -972,8 +973,8 @@ test.describe("Applicant programme choices", () => {
       await page.goto(applicantPortalUrl);
       await login(page, fixture);
       await page.getByRole("link", { name: "Start application", exact: true }).first().click();
-      await selectApplicationRoute(page, fixture.applicationTypeName);
-      await selectOption(page, "Intake", fixture.intakeName);
+      await selectStartField(page, "Application type", fixture.applicationTypeName);
+      await selectStartField(page, "Intake", fixture.intakeName);
       await page.getByRole("button", { name: "Create draft", exact: true }).click();
       const steps = page.getByRole("navigation", { name: "Application process" });
       await steps.getByRole("button", { name: /Referees/ }).click();
@@ -1844,7 +1845,7 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByText("Build your application on the right route.")).toHaveCount(0);
       await expect(page.getByTestId("selected-route-evidence")).toHaveCount(0);
       for (const routeDefinition of routeDefinitions) {
-        await selectApplicationRoute(page, routeDefinition.name);
+        await selectStartField(page, "Application type", routeDefinition.name);
         const navigation = page.getByRole("navigation", { name: "Application process" });
         for (const section of routeDefinition.sections) {
           await expect(
@@ -1859,7 +1860,9 @@ test.describe("Applicant programme choices", () => {
         ).toBeVisible();
       }
       const fieldWidths = await page
-        .locator('#application-start-journey [role="combobox"]')
+        .locator(
+          '#application-start-journey :is([role="combobox"], button[aria-haspopup="listbox"])',
+        )
         .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().width));
       expect(fieldWidths).toHaveLength(3);
       expect(Math.max(...fieldWidths) - Math.min(...fieldWidths)).toBeLessThanOrEqual(1);
@@ -1900,8 +1903,8 @@ test.describe("Applicant programme choices", () => {
         await page.goto(applicantPortalUrl);
         await login(page, fixture);
         await page.getByRole("link", { name: "Start application" }).first().click();
-        await selectApplicationRoute(page, fixture.applicationTypeName);
-        await selectOption(page, "Intake", fixture.intakeName);
+        await selectStartField(page, "Application type", fixture.applicationTypeName);
+        await selectStartField(page, "Intake", fixture.intakeName);
         await Promise.all([
           page.waitForURL(`${applicantPortalUrl}/applications/**`),
           page
@@ -2695,8 +2698,7 @@ test.describe("Applicant programme choices", () => {
       await expect(page).toHaveURL(`${applicantPortalUrl}/applications/new`);
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
-      const form = page.locator("#application-start-journey");
-      await selectApplicationRoute(page, fixture.applicationTypeName);
+      await selectStartField(page, "Application type", fixture.applicationTypeName);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -2731,8 +2733,7 @@ test.describe("Applicant programme choices", () => {
           name: /Review and declaration/,
         }),
       ).toBeVisible();
-      await form.getByLabel("Intake").click();
-      await page.getByRole("option", { name: fixture.intakeName, exact: true }).click();
+      await selectStartField(page, "Intake", fixture.intakeName);
 
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
@@ -2828,8 +2829,8 @@ test.describe("Applicant programme choices", () => {
       await page.goto(applicantPortalUrl);
       await login(page, fixture);
       await page.getByRole("link", { name: "Start application" }).first().click();
-      await selectApplicationRoute(page, fixture.applicationTypeName);
-      await selectOption(page, "Intake", fixture.intakeName);
+      await selectStartField(page, "Application type", fixture.applicationTypeName);
+      await selectStartField(page, "Intake", fixture.intakeName);
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
         page
@@ -2894,9 +2895,8 @@ test.describe("Applicant programme choices", () => {
       await login(page, fixture);
       await page.getByRole("link", { name: "Start application" }).first().click();
 
-      const form = page.locator("#application-start-journey");
-      await selectApplicationRoute(page, fixture.applicationTypeName);
-      await selectOption(page, "Intake", fixture.intakeName);
+      await selectStartField(page, "Application type", fixture.applicationTypeName);
+      await selectStartField(page, "Intake", fixture.intakeName);
       await Promise.all([
         page.waitForURL(`${applicantPortalUrl}/applications/**`),
         page
@@ -3213,8 +3213,8 @@ test.describe("Applicant programme choices", () => {
         await page.goto(applicantPortalUrl);
         await login(page, fixture);
         await page.getByRole("link", { name: "Start application" }).first().click();
-        await selectApplicationRoute(page, fixture.applicationTypeName);
-        await selectOption(page, "Intake", fixture.intakeName);
+        await selectStartField(page, "Application type", fixture.applicationTypeName);
+        await selectStartField(page, "Intake", fixture.intakeName);
         await Promise.all([
           page.waitForURL(`${applicantPortalUrl}/applications/**`),
           page
