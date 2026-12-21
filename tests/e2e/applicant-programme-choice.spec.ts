@@ -550,36 +550,26 @@ async function login(page: Page, fixture: ApplicantLoginFixture) {
   await page.waitForLoadState("networkidle");
 }
 
-async function selectOption(page: Page, label: string | RegExp, option: string | RegExp) {
-  const field = page.getByLabel(label).first();
+async function selectOption(page: Page, label: string, option: string, index = 0) {
+  const field = page.getByLabel(label, { exact: true }).nth(index);
   await expect(field).toBeEnabled({ timeout: 30_000 });
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    await field.scrollIntoViewIfNeeded().catch(() => undefined);
-    await field.evaluate((element: HTMLElement) => element.click());
-    const optionLocator = page
-      .getByRole("option", { name: option, exact: typeof option === "string" })
-      .first();
-    try {
-      await optionLocator.waitFor({ state: "visible", timeout: 10_000 });
-      const optionText = (await optionLocator.textContent())?.trim();
-      if (!optionText) throw new Error(`Option text was empty for ${String(option)}.`);
-      await page.keyboard.type(optionText);
-      await page.keyboard.press("Enter");
-      await expect(field).toContainText(option, { timeout: 5_000 });
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("listbox"))
-        .toBeHidden({ timeout: 5_000 })
-        .catch(() => undefined);
-      return;
-    } catch (error) {
-      lastError = error;
-      await page.keyboard.press("Escape");
-      await page.waitForLoadState("networkidle").catch(() => undefined);
-      await page.waitForTimeout(500);
-    }
+  await field.click();
+  const choices = page.getByRole("listbox");
+  const remoteLookup = [
+    "Country",
+    "Country of residence",
+    "Nationality",
+    "Subject",
+    "Exam body",
+  ].includes(label);
+  if (remoteLookup) {
+    await choices.getByRole("combobox").fill(option);
   }
-  throw lastError;
+  await choices
+    .getByRole("option", { name: option, exact: !remoteLookup })
+    .click({ timeout: 10000 });
+  await expect(choices).toBeHidden();
+  await expect(field).toContainText(option);
 }
 
 async function selectStartField(page: Page, label: "Application type" | "Intake", name: string) {
@@ -588,20 +578,6 @@ async function selectStartField(page: Page, label: "Application type" | "Intake"
   await page.keyboard.type(name);
   await page.getByRole("option").filter({ hasText: name }).click();
   await expect(field).toContainText(name);
-}
-
-async function selectOptionUntilFieldContains(
-  page: Page,
-  label: string,
-  option: string | RegExp,
-  expectedText: string,
-) {
-  const field = page.getByLabel(label).first();
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    await selectOption(page, label, option);
-    if (((await field.textContent()) ?? "").includes(expectedText)) return;
-  }
-  await expect(field).toContainText(expectedText);
 }
 
 async function clickVisibleButtonContaining(page: Page, label: string) {
@@ -768,7 +744,8 @@ async function completeSchoolQualification(
     `%PDF-1.4\n% redacted qualification evidence ${fixture.codeSuffix}\n%%EOF\n`,
   );
   await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
-  await selectOption(page, "Exam body", new RegExp(`ZIMSEC_${fixture.codeSuffix}`));
+  await selectOption(page, "Exam body", `ZIMSEC_${fixture.codeSuffix}`);
+  await page.getByLabel("School or institution").click();
   await page.getByLabel("School or institution").fill(institutionName);
   await page.getByLabel("Year written").fill("2024");
   await page.getByLabel("Centre number").fill(centreNumber);
@@ -781,30 +758,10 @@ async function completeSchoolQualification(
       .last()
       .click();
   }
-  await page
-    .getByLabel("Subject", { exact: true })
-    .first()
-    .evaluate((element: HTMLElement) => element.click());
-  await page
-    .getByRole("option", { name: new RegExp(`English Language ${fixture.codeSuffix}`) })
-    .click({ force: true });
-  await page
-    .getByLabel("Grade")
-    .first()
-    .evaluate((element: HTMLElement) => element.click());
-  await page.getByRole("option", { name: "A", exact: true }).last().click({ force: true });
-  await page
-    .getByLabel("Subject", { exact: true })
-    .nth(1)
-    .evaluate((element: HTMLElement) => element.click());
-  await page
-    .getByRole("option", { name: new RegExp(`Mathematics ${fixture.codeSuffix}`) })
-    .click({ force: true });
-  await page
-    .getByLabel("Grade")
-    .nth(1)
-    .evaluate((element: HTMLElement) => element.click());
-  await page.getByRole("option", { name: "B", exact: true }).last().click({ force: true });
+  await selectOption(page, "Subject", `English Language ${fixture.codeSuffix}`);
+  await selectOption(page, "Grade", "A");
+  await selectOption(page, "Subject", `Mathematics ${fixture.codeSuffix}`, 1);
+  await selectOption(page, "Grade", "B", 1);
   await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -1387,7 +1344,7 @@ test.describe("Applicant programme choices", () => {
           subject.name,
         );
         await expect(
-          page.getByRole("combobox", { name: "Grade", exact: true }).nth(index),
+          page.getByRole("button", { name: "Grade", exact: true }).nth(index),
         ).toHaveText(subject.grade);
       }
       await expect(page.getByRole("switch", { name: "Principal subject" })).toHaveCount(3);
@@ -2971,11 +2928,11 @@ test.describe("Applicant programme choices", () => {
       );
       await selectOption(page, "Title", "Mr");
       await page.getByLabel("Date of birth").fill("1999-01-15");
-      await selectOptionUntilFieldContains(page, "Gender", "Male", "Male");
-      await selectOptionUntilFieldContains(page, "Marital status", "Single", "Single");
+      await selectOption(page, "Gender", "Male");
+      await selectOption(page, "Marital status", "Single");
       await page.getByLabel("National ID number").fill(`99-${fixture.codeSuffix}`);
-      await selectOptionUntilFieldContains(page, "Country of residence", "Zimbabwe", "Zimbabwe");
-      await selectOptionUntilFieldContains(page, "Nationality", "Zimbabwe", "Zimbabwe");
+      await selectOption(page, "Country of residence", "Zimbabwe");
+      await selectOption(page, "Nationality", "Zimbabwe");
       const activeSection = page.locator("#application-section-editor");
       await activeSection.getByLabel("Phone number").fill("+263772000001");
       await activeSection.getByLabel("Residential address").fill("630 Churchill Avenue, Harare");
@@ -3248,11 +3205,11 @@ test.describe("Applicant programme choices", () => {
         );
         await selectOption(page, "Title", "Mr");
         await page.getByLabel("Date of birth").fill("1994-04-12");
-        await selectOptionUntilFieldContains(page, "Gender", "Male", "Male");
-        await selectOptionUntilFieldContains(page, "Marital status", "Single", "Single");
+        await selectOption(page, "Gender", "Male");
+        await selectOption(page, "Marital status", "Single");
         await page.getByLabel("National ID number").fill(`94-${fixture.codeSuffix}`);
-        await selectOptionUntilFieldContains(page, "Country of residence", "Zimbabwe", "Zimbabwe");
-        await selectOptionUntilFieldContains(page, "Nationality", "Zimbabwe", "Zimbabwe");
+        await selectOption(page, "Country of residence", "Zimbabwe");
+        await selectOption(page, "Nationality", "Zimbabwe");
         const activeSection = page.locator("#application-section-editor");
         await activeSection.getByLabel("Phone number").fill("+263772100001");
         await activeSection.getByLabel("Residential address").fill("630 Churchill Avenue, Harare");
