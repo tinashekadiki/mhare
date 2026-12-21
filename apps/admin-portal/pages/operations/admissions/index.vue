@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
-import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import type {
   AdmissionsWorkItemPage,
   AdmissionsWorkItemRow,
@@ -34,6 +34,8 @@ const printIntakeId = ref("");
 const printProgrammeId = ref("");
 const printCount = ref<number | null>(null);
 const printLoading = ref(false);
+const queuingLetters = ref(false);
+const toast = useToast();
 
 const stageOptions = [
   { label: "All stages", value: "ALL" },
@@ -123,17 +125,32 @@ async function previewPrintCount() {
 }
 
 async function exportLetters(format: "MERGED_PDF" | "ZIP") {
-  if (!printIntakeId.value || !printProgrammeId.value) return;
+  if (queuingLetters.value || !printIntakeId.value || !printProgrammeId.value || !printCount.value)
+    return;
+  queuingLetters.value = true;
   const query = new URLSearchParams({
     intakeId: printIntakeId.value,
     programmeId: printProgrammeId.value,
     format,
   });
-  window.open(
-    mountedPublicPath(`/api/documents/offer-letters/export?${query}`),
-    "_blank",
-    "noopener",
-  );
+  try {
+    await api.request(`/api/documents/offer-letters/jobs?${query}`, { method: "POST", retry: 0 });
+    printOpen.value = false;
+    toast.add({
+      title: "Offer letters queued",
+      description: "Open Tasks to track progress and download the file.",
+      color: "success",
+    });
+  } catch (error) {
+    toast.add({
+      title: "Could not confirm the export",
+      description: api.errorMessage(error) + " Check Tasks before submitting again.",
+      color: "error",
+    });
+  } finally {
+    queuingLetters.value = false;
+    notifyTasksChanged();
+  }
 }
 function format(value: string | null | undefined) {
   return value
@@ -309,7 +326,7 @@ function tone(value: string) {
   <UModal
     v-model:open="printOpen"
     title="Print offer letters"
-    description="Only current portal-published letters are included."
+    description="Only current published letters are included. Up to 2,000 letters and 64 MiB per bundle. Download the completed file from Tasks."
   >
     <template #body>
       <div class="space-y-4">
@@ -355,13 +372,15 @@ function tone(value: string) {
           /><UButton
             label="Merged PDF"
             icon="i-lucide-files"
-            :disabled="printCount === 0 || printCount === null"
+            :disabled="queuingLetters || !printCount"
+            :loading="queuingLetters"
             @click="exportLetters('MERGED_PDF')"
           /><UButton
             label="ZIP"
             icon="i-lucide-file-archive"
             color="neutral"
-            :disabled="printCount === 0 || printCount === null"
+            :disabled="queuingLetters || !printCount"
+            :loading="queuingLetters"
             @click="exportLetters('ZIP')"
           />
         </div>

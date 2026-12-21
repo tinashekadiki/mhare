@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
+import { onBeforeUnmount } from "vue";
 import EmhareRegistrationFilters from "@emhare/portal-shell/components/domain/registry/EmhareRegistrationFilters.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
@@ -84,10 +86,23 @@ async function applyExportQuery(query: string) {
   exportQuery.value = query ? "&" + query : "";
   await changeRequestPage(0);
 }
+const pendingRequests = new Set<string>();
+let detached = false;
+onBeforeUnmount(() => {
+  detached = true;
+});
 async function loadRequests() {
-  requests.value = await api.request<PageSummary<RegistrationReportRequestSummary>>(
+  const result = await api.request<PageSummary<RegistrationReportRequestSummary>>(
     `/api/student-records/registration-reports/requests?page=${requestPage.value}&size=${pageSize}${exportQuery.value}`,
   );
+  let completed = false;
+  for (const request of result.content) {
+    if (request.status === "REQUESTED" || request.status === "GENERATING")
+      pendingRequests.add(request.id);
+    else if (pendingRequests.delete(request.id)) completed = true;
+  }
+  if (completed) notifyTasksChanged();
+  requests.value = result;
 }
 
 async function applyFilters() {
@@ -97,23 +112,33 @@ async function applyFilters() {
 async function exportReport() {
   exporting.value = true;
   try {
-    await api.request("/api/student-records/registration-reports/requests", {
-      method: "POST",
-      body: {
-        reportType: filters.reportType,
-        outputFormat: filters.outputFormat,
-        ...reportScopes(),
+    const submitted = await api.request<RegistrationReportRequestSummary>(
+      "/api/student-records/registration-reports/requests",
+      {
+        method: "POST",
+        body: {
+          reportType: filters.reportType,
+          outputFormat: filters.outputFormat,
+          ...reportScopes(),
+        },
       },
-    });
+    );
+    notifyTasksChanged();
+    if (detached) return;
+    pendingRequests.add(submitted.id);
     toast.add({
       title: "Report queued",
       description: "Documents and Reporting is generating the immutable export snapshot.",
       color: "success",
     });
     requestPage.value = 0;
-    await loadRequests();
+    try {
+      await loadRequests();
+    } catch (error) {
+      loadError.value = api.errorMessage(error, "Report queued. Open Tasks to check its progress.");
+    }
   } catch (error) {
-    await showError("Report could not be queued", api.errorMessage(error));
+    if (!detached) await showError("Report could not be queued", api.errorMessage(error));
   } finally {
     exporting.value = false;
   }

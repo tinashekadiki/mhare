@@ -167,7 +167,7 @@ describe("EmhareAppShell institution branding", () => {
       global: {
         stubs: {
           UDashboardSidebar: true,
-          EmhareImportActivity: { template: "<div data-monitor />" },
+          EmhareTaskActivity: { template: "<div data-monitor />" },
         },
       },
     });

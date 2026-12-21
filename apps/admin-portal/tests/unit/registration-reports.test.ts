@@ -1,3 +1,5 @@
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
+vi.mock("@emhare/portal-shell/utils/task-events", () => ({ notifyTasksChanged: vi.fn() }));
 import { lookupPage } from "../../../../tests/unit/support/academic-lookup";
 // Author: Tinashe K
 import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
@@ -220,6 +222,52 @@ describe("registration reports workspace", () => {
     );
   });
 
+  it.each(["COMPLETED", "FAILED"])(
+    "refreshes Tasks when a registered export becomes %s",
+    async (status) => {
+      const wrapper = await render();
+      const vm = wrapper.vm as any;
+      request.mockResolvedValueOnce({ id: "mine", status: "REQUESTED" }).mockResolvedValueOnce({
+        ...emptyRequests,
+        content: [{ id: "mine", reportType: "ENROLMENT", status: "GENERATING" }],
+      });
+      await vm.exportReport();
+      expect(notifyTasksChanged).toHaveBeenCalledOnce();
+      request.mockResolvedValueOnce({
+        ...emptyRequests,
+        content: [{ id: "mine", reportType: "ENROLMENT", status }],
+      });
+      await vm.loadRequests();
+      expect(notifyTasksChanged).toHaveBeenCalledTimes(2);
+      wrapper.unmount();
+    },
+  );
+  it("keeps a queued report successful when its queue cannot refresh", async () => {
+    const wrapper = await render();
+    request.mockResolvedValueOnce({ id: "mine" }).mockRejectedValueOnce(new Error("offline"));
+    await (wrapper.vm as any).exportReport();
+    expect(notifyTasksChanged).toHaveBeenCalledOnce();
+    expect(showError).not.toHaveBeenCalled();
+    expect((wrapper.vm as any).loadError).toContain("offline");
+  });
+  it("notifies Tasks after navigation without refreshing the old page", async () => {
+    const wrapper = await render();
+    request.mockClear();
+    const queued = (wrapper.vm as any).exportReport();
+    wrapper.unmount();
+    await queued;
+    expect(notifyTasksChanged).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledOnce();
+  });
+  it("suppresses a late queue error on a different page", async () => {
+    const wrapper = await render();
+    request.mockRejectedValueOnce(new Error("offline"));
+    const queued = (wrapper.vm as any).exportReport();
+    wrapper.unmount();
+    await queued;
+    expect(notifyTasksChanged).not.toHaveBeenCalled();
+    expect(showError).not.toHaveBeenCalled();
+  });
   it("queues an immutable XLSX snapshot with the selected scope", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;

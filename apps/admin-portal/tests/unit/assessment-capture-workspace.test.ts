@@ -1,3 +1,5 @@
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
+vi.mock("@emhare/portal-shell/utils/task-events", () => ({ notifyTasksChanged: vi.fn() }));
 import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
@@ -38,6 +40,7 @@ const offering = {
 };
 const calculation = {
   id: "calculation",
+  offeringId: "offering",
   status: "COMPLETED",
   initiatedAt: "2026-08-30T00:00:00Z",
   completeResultCount: 1,
@@ -244,15 +247,53 @@ describe("assessment capture workspace", () => {
     },
   );
 
+  it("reopens the linked run rather than the latest for that offering", async () => {
+    vi.stubGlobal("useRoute", () => ({ query: { job: "calculation", offeringId: "offering" } }));
+    wrapper = await renderOperationalPage(CapturePage);
+    expect(wrapper.text()).toContain("75%");
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringMatching(/calculation-jobs\/calculation$/),
+    );
+    expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("calculation-jobs?"));
+    expect(context.request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(
+      false,
+    );
+    expect(context.notify).not.toHaveBeenCalled();
+  });
+  it("supports an explicit retry after opening a failed calculation in Tasks", async () => {
+    vi.stubGlobal("useRoute", () => ({ query: { job: "calculation", offeringId: "offering" } }));
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) =>
+      path.endsWith("/calculation-jobs/calculation")
+        ? { ...calculation, status: "FAILED" }
+        : original(path, options),
+    );
+    wrapper = await renderOperationalPage(CapturePage);
+    expect(wrapper.text()).toContain("No results were committed");
+    await clickButton(wrapper, "Retry");
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("/offerings/offering/calculation-jobs"),
+      { method: "POST" },
+    );
+    expect(wrapper.text()).toContain("75%");
+  });
+  it("refuses to show run evidence from an unrelated offering", async () => {
+    vi.stubGlobal("useRoute", () => ({ query: { job: "calculation", offeringId: "different" } }));
+    wrapper = await renderOperationalPage(CapturePage);
+    expect(wrapper.text()).toContain("Could not retrieve");
+    expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("/outcomes?"));
+  });
   it("polls background calculations and fetches results from a separate paged register", async () => {
     await openCapture();
     vi.useFakeTimers();
     try {
       context.request.mockResolvedValueOnce({ ...calculation, status: "RUNNING", outcomes: [] });
       await clickButton(wrapper, "Run aggregate calculation");
+      expect(notifyTasksChanged).toHaveBeenCalledOnce();
       expect(wrapper.text()).not.toContain("75%");
       await vi.advanceTimersByTimeAsync(2000);
       await flushPromises();
+      expect(notifyTasksChanged).toHaveBeenCalledTimes(2);
       expect(wrapper.text()).toContain("75%");
       expect(context.request).toHaveBeenCalledWith(
         expect.stringContaining("/calculation-jobs/calculation/outcomes?page=0&size=25"),

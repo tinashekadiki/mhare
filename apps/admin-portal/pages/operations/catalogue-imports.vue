@@ -2,7 +2,8 @@
 // Author: Tinashe K
 import { onUnmounted } from "vue";
 import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
-import { notifyImportJobsChanged, type ImportJob } from "@emhare/portal-shell/utils/import-jobs";
+import type { ImportJob } from "@emhare/portal-shell/utils/import-jobs";
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 
@@ -190,8 +191,7 @@ async function track(id: string, ticket: number, submitted?: ImportJob) {
       submitted ?? (await api.request<ImportJob>(jobsPath + "/" + encodeURIComponent(id)));
     if (ticket !== revision) return;
     if (item.id !== id || !matchesScope(item)) {
-      message.value =
-        "This job belongs to a different import destination. Open it from Import activity.";
+      message.value = "This job belongs to a different import destination. Open it from Tasks.";
       activeAction.value = undefined;
       return;
     }
@@ -205,7 +205,7 @@ async function track(id: string, ticket: number, submitted?: ImportJob) {
       timer = setTimeout(() => void track(id, ticket), 1500);
       return;
     }
-    notifyImportJobsChanged();
+    notifyTasksChanged();
     if (item.state === "SUCCEEDED") {
       for (const section of sections)
         issues.value[section].total = section === "errors" ? item.errorCount : item.skippedCount;
@@ -491,7 +491,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
     result.value = undefined;
     issues.value = { errors: emptyIssuePage(), skipped: emptyIssuePage() };
     const queued = await api.request<ImportJob>(path, { method: "POST", body, retry: 0 });
-    notifyImportJobsChanged();
+    notifyTasksChanged();
     if (ticket !== revision) return;
     changeLink(queued.id);
     await track(queued.id, ticket, queued);
@@ -500,7 +500,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
     activeAction.value = undefined;
     message.value =
       api.errorMessage(error) +
-      (mode === "APPLY" ? " Check your import in Import activity before submitting again." : "");
+      (mode === "APPLY" ? " Check your import in Tasks before submitting again." : "");
   }
 }
 </script>
@@ -739,7 +739,7 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
           :on-retry="readError ? () => resume(jobId) : undefined"
         />
         <p v-if="job && busy" class="text-sm text-muted">
-          You can leave this page and return to the job from Import activity.
+          You can leave this page and return to the job from Tasks.
         </p>
         <section v-if="result && current" aria-live="polite" class="emhare-panel space-y-3 p-4">
           <h2 class="text-lg font-semibold">

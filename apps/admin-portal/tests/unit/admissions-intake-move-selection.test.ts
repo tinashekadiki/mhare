@@ -127,3 +127,52 @@ it("combines headers with academic context, pages and ignores superseded respons
     vi.unstubAllGlobals();
   }
 });
+
+it("queues offer bundles only once and makes errors recoverable", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useAcademicPeriodContext", () => ({
+    ensureAcademicPeriods: vi.fn(),
+    selectedAcademicPeriodId: ref(null),
+    selectedAcademicYearId: ref(null),
+  }));
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
+  api.request.mockResolvedValue({ content: [], totalElements: 0 });
+  const wrapper = mount(WorkList, {
+    global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true } },
+  });
+  try {
+    await flushPromises();
+    const vm = wrapper.vm as unknown as {
+      printOpen: boolean;
+      printCount: number | null;
+      printIntakeId: string;
+      printProgrammeId: string;
+      exportLetters: (format: string) => Promise<void>;
+    };
+    vm.printOpen = true;
+    api.request.mockClear();
+    await vm.exportLetters("ZIP");
+    vm.printIntakeId = "a";
+    vm.printProgrammeId = "b";
+    vm.printCount = 4;
+    await Promise.all([vm.exportLetters("ZIP"), vm.exportLetters("ZIP")]);
+    expect(
+      api.request.mock.calls.filter(([path]) => path.includes("/offer-letters/jobs")),
+    ).toHaveLength(1);
+    expect(api.request).toHaveBeenCalledWith(
+      "/api/documents/offer-letters/jobs?intakeId=a&programmeId=b&format=ZIP",
+      { method: "POST", retry: 0 },
+    );
+    expect(vm.printOpen).toBe(false);
+    expect(api.notify).toHaveBeenCalledOnce();
+    vm.printOpen = true;
+    api.request.mockRejectedValueOnce(new Error("unavailable"));
+    await vm.exportLetters("MERGED_PDF");
+    expect(vm.printOpen).toBe(true);
+    expect(api.notify).toHaveBeenLastCalledWith(expect.objectContaining({ color: "error" }));
+  } finally {
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});

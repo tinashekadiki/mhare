@@ -36,11 +36,14 @@ test("runs a background assessment calculation and searches its paged evidence",
     incompleteResultCount: 0,
     initiatedAt: "2027-01-10T00:00:00Z",
   };
+  let submissions = 0;
   await page.route("**/api/assessment-results/**", (route) => {
     const url = new URL(route.request().url());
     const resource = url.pathname.split("/").at(-1);
-    if (resource === "calculation-jobs" && route.request().method() === "POST")
+    if (resource === "calculation-jobs" && route.request().method() === "POST") {
+      submissions++;
       return route.fulfill({ status: 202, json: { ...run, status: "RUNNING" } });
+    }
     if (resource === run.id) return route.fulfill({ json: run });
     const rows: Record<string, unknown[]> = {
       approvedOfferings: [
@@ -86,4 +89,8 @@ test("runs a background assessment calculation and searches its paged evidence",
   await page.getByRole("searchbox").last().fill("STUDENT-125");
   await expect(page.getByText("STUDENT-125")).toBeVisible();
   await expect(page.getByText("STUDENT-100")).toHaveCount(0);
+  await page.goto("/operations/assessment-capture?job=" + run.id + "&offeringId=" + run.offeringId);
+  await expect(page.getByText("STUDENT-100")).toBeVisible();
+  await expect(page.getByText("Run " + run.id, { exact: false })).toBeVisible();
+  expect(submissions).toBe(1);
 });

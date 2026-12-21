@@ -3,9 +3,7 @@ import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
 import { academicPageRoute, fulfillAcademicPage } from "./academic-page-route";
 
-test("staff can leave a running preview, reload and recover it from import activity", async ({
-  page,
-}) => {
+test("staff can leave a running preview, reload and recover it from Tasks", async ({ page }) => {
   const userId = "academic-import-activity";
   const permission = "ACADEMIC_SETUP_UNIT_CREATE";
   const jobId = "09793977-293d-45cd-aa2a-853127b07dbd";
@@ -41,7 +39,7 @@ test("staff can leave a running preview, reload and recover it from import activ
       json: {
         user: { id: userId, displayName: "Academic officer" },
         roleAssignments: [],
-        realmRoles: ["system-admin"],
+        realmRoles: ["academic-admin"],
         effectivePermissionCodes: [permission],
         operationalAccess: true,
       },
@@ -95,20 +93,20 @@ test("staff can leave a running preview, reload and recover it from import activ
     buffer: Buffer.from("code,name\nSCI,Science\nENG,Engineering\n"),
   });
   await page.getByRole("button", { name: "Preview file", exact: true }).click();
-  const trigger = page.getByRole("button", { name: "Import activity, 1 active", exact: true });
+  const trigger = page.getByRole("button", { name: "Background tasks, 1 active", exact: true });
   await expect(trigger).toBeVisible();
   await page.getByRole("link", { name: "Back to Academic Structure", exact: true }).click();
   await expect(page).toHaveURL(/\/operations\/academic-structure/);
   await expect(trigger).toBeVisible();
   await page.reload();
   await trigger.click();
-  const panel = page.getByRole("dialog", { name: "Import activity" });
+  const panel = page.getByRole("dialog", { name: "Background tasks" });
   await expect(panel.getByRole("progressbar", { name: "Progress for " + filename })).toBeVisible();
   await expect(panel).toContainText("24 hours");
-  await panel.getByLabel("Search imports").fill("absent");
-  await expect(panel).toContainText("No matching imports");
+  await panel.getByLabel("Search tasks").fill("absent");
+  await expect(panel).toContainText("No matching tasks");
   running = false;
-  await panel.getByLabel("Search imports").fill("depart");
+  await panel.getByLabel("Search tasks").fill("depart");
   await expect(panel).toContainText("Preview ready");
   await panel.getByRole("link", { name: /departments\.csv/ }).click();
   await expect(panel).toBeHidden();

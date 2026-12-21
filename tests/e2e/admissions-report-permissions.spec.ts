@@ -43,15 +43,19 @@ test("a summary reader opens the assigned admissions report without export or ca
   await page.route("**/api/admissions/reports/lookups/**", (route) =>
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
-  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs", (route) =>
-    route.fulfill({ status: 202, json: { id: "report", state: "QUEUED" } }),
-  );
-  const statusCheck = Promise.withResolvers<void>();
-  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs/report", async (route) => {
-    await statusCheck.promise;
-    await route.fulfill({ json: { id: "report", state: "SUCCEEDED" } });
+  let submissions = 0;
+  const reportId = "4546eda0-cd91-4005-b9d4-b3130f986425";
+  const jobs = "**/api/admissions/reports/APPLICATION_DEMAND/jobs";
+  await page.route(jobs, (route) => {
+    submissions++;
+    return route.fulfill({ status: 202, json: { id: reportId, state: "QUEUED" } });
   });
-  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs/report/page?**", (route) =>
+  const statusCheck = Promise.withResolvers<void>();
+  await page.route(jobs + "/" + reportId, async (route) => {
+    await statusCheck.promise;
+    await route.fulfill({ json: { id: reportId, state: "SUCCEEDED", filters: {} } });
+  });
+  await page.route(jobs + "/" + reportId + "/page?**", (route) =>
     route.fulfill({
       json: {
         definition,
@@ -92,4 +96,10 @@ test("a summary reader opens the assigned admissions report without export or ca
     0,
   );
   await expect(page.getByRole("link", { name: "Admissions workflow", exact: true })).toHaveCount(0);
+  await page.goto("/operations/admissions-reports/application-demand?job=" + reportId);
+  await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Export Excel workbook|Export PDF/ })).toHaveCount(
+    0,
+  );
+  expect(submissions).toBe(1);
 });

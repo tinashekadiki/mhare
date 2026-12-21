@@ -25,9 +25,9 @@ const preview = {
 const gateway = vi.fn(),
   replace = vi.fn();
 const { changed } = vi.hoisted(() => ({ changed: vi.fn() }));
-vi.mock("@emhare/portal-shell/utils/import-jobs", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@emhare/portal-shell/utils/import-jobs")>()),
-  notifyImportJobsChanged: changed,
+vi.mock("@emhare/portal-shell/utils/task-events", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@emhare/portal-shell/utils/task-events")>()),
+  notifyTasksChanged: changed,
 }));
 const jobsPath = "/api/academic/catalogue-imports/jobs";
 const seededId = "aaa5ce9a-c648-4be4-a5fa-275e769a701b";

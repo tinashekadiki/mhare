@@ -1,10 +1,21 @@
 <!-- Author: Tinashe K -->
 <script setup lang="ts">
-import { useImportActivity } from "../../composables/useImportActivity";
-import { importJobDestination, importJobStatus, isActiveImport } from "../../utils/import-jobs";
+import { useTaskActivity } from "../../composables/useTaskActivity";
+import { isActiveTask } from "../../utils/background-tasks";
 
-const { open, search, page, pageSize, history, loading, error, refresh, goToPage } =
-  useImportActivity();
+const {
+  open,
+  search,
+  page,
+  pageSize,
+  history,
+  loading,
+  error,
+  refresh,
+  goToPage,
+  pending,
+  perform,
+} = useTaskActivity();
 const timestamp = new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium", timeStyle: "short" });
 const badgeTone = {
   primary: "bg-primary/10 text-primary",
@@ -19,22 +30,22 @@ const badgeTone = {
   <USlideover
     v-model:open="open"
     side="right"
-    title="Import activity"
-    description="Open a preview or import to review its results. Results are available for 24 hours after completion."
+    title="Background tasks"
+    description="Reopen results or download completed files. Imports and offer letter exports are available for 24 hours."
     :ui="{
-      content: 'w-screen max-w-full sm:max-w-[30rem]',
+      content: 'w-screen max-w-full sm:max-w-[32rem]',
       body: 'p-0 sm:p-0',
       footer: 'justify-between py-3 sm:py-3',
     }"
   >
     <UButton
-      icon="i-lucide-file-spreadsheet"
-      title="Import activity"
-      :aria-label="'Import activity, ' + history.activeCount + ' active'"
+      icon="i-lucide-list-checks"
+      title="Background tasks"
+      :aria-label="'Background tasks, ' + history.activeCount + ' active'"
       :color="history.activeCount ? 'primary' : 'neutral'"
       :variant="history.activeCount ? 'soft' : 'ghost'"
     >
-      <span class="hidden xl:inline">Imports</span>
+      <span class="hidden xl:inline">Tasks</span>
       <span
         v-if="history.activeCount"
         class="min-w-5 rounded-full bg-primary px-1 text-center text-xs font-bold leading-5 text-white"
@@ -50,15 +61,15 @@ const badgeTone = {
             type="search"
             class="min-w-0 flex-1"
             icon="i-lucide-search"
-            placeholder="Search imports"
-            aria-label="Search imports"
+            placeholder="Search tasks"
+            aria-label="Search tasks"
           />
           <UButton
             icon="i-lucide-refresh-cw"
             variant="outline"
             color="neutral"
             :loading="loading"
-            aria-label="Refresh imports"
+            aria-label="Refresh tasks"
             @click="refresh"
           />
         </div>
@@ -73,39 +84,40 @@ const badgeTone = {
         role="status"
         class="p-8 text-center text-sm text-muted"
       >
-        {{
-          loading ? "Loading imports…" : search.trim() ? "No matching imports" : "No recent imports"
-        }}
+        {{ loading ? "Loading tasks…" : search.trim() ? "No matching tasks" : "No recent tasks" }}
       </p>
       <ul class="divide-y divide-emhare-border" :aria-busy="loading">
-        <li v-for="job in history.items" :key="job.id">
-          <NuxtLink
-            :to="importJobDestination(job)"
-            class="group flex items-center gap-3 px-4 py-4 text-sm hover:bg-emhare-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-            @click="open = false"
-          >
+        <li v-for="job in history.items" :key="job.source + job.id" class="px-4 py-3">
+          <div class="flex items-center gap-3 text-sm">
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <span class="break-words text-xs text-muted"
-                  >{{ job.label }} · {{ job.mode === "PREVIEW" ? "Preview" : "Import" }}</span
-                >
+                <span class="break-words text-xs text-muted">{{ job.label }}</span>
                 <span
                   class="rounded-md px-2 py-0.5 text-xs font-medium"
-                  :class="badgeTone[importJobStatus(job).color]"
-                  >{{ importJobStatus(job).label }}</span
+                  :class="badgeTone[job.status.color]"
+                  >{{ job.status.label }}</span
                 >
               </div>
-              <p
-                class="font-semibold text-emhare-ink [overflow-wrap:anywhere] group-hover:text-primary"
-              >
-                {{ job.filename }}
+              <NuxtLink
+                v-if="job.to"
+                :to="job.to"
+                class="block font-semibold text-primary hover:underline [overflow-wrap:anywhere]"
+                @click="open = false"
+                >{{ job.title }}
+                <UIcon
+                  name="i-lucide-arrow-up-right"
+                  class="inline-block size-3.5"
+                  aria-hidden="true"
+              /></NuxtLink>
+              <p v-else class="font-semibold text-emhare-ink [overflow-wrap:anywhere]">
+                {{ job.title }}
               </p>
               <progress
-                v-if="isActiveImport(job)"
+                v-if="isActiveTask(job)"
                 class="block h-1.5 w-full overflow-hidden rounded-full accent-primary"
                 :max="job.total || 1"
                 :value="job.total ? job.completed : undefined"
-                :aria-label="'Progress for ' + job.filename"
+                :aria-label="'Progress for ' + job.title"
               />
               <p
                 v-if="job.detail && job.state !== 'SUCCEEDED'"
@@ -117,7 +129,10 @@ const badgeTone = {
                 <time :datetime="job.createdAt">{{
                   timestamp.format(new Date(job.createdAt))
                 }}</time>
-                <span v-if="isActiveImport(job) && job.total"
+                <span v-if="job.expiresAt && job.state === 'SUCCEEDED'"
+                  >Expires {{ timestamp.format(new Date(job.expiresAt)) }}</span
+                >
+                <span v-if="isActiveTask(job) && job.total"
                   >{{ job.completed }} / {{ job.total }}</span
                 >
                 <span v-else-if="job.rowCount"
@@ -129,12 +144,33 @@ const badgeTone = {
                 >
               </div>
             </div>
-            <UIcon
-              name="i-lucide-chevron-right"
-              class="size-4 shrink-0 text-muted group-hover:text-primary"
-              aria-hidden="true"
+            <UButton
+              v-if="job.file"
+              label="Download"
+              icon="i-lucide-download"
+              :aria-label="'Download ' + job.file.name"
+              size="sm"
+              variant="soft"
+              class="shrink-0"
+              :loading="pending === job.id"
+              :disabled="!!pending"
+              @click="perform(job)"
             />
-          </NuxtLink>
+          </div>
+          <div v-if="job.exportPath" class="mt-2 flex gap-2">
+            <UButton
+              v-for="format in ['PDF', 'XLSX'] as const"
+              :key="format"
+              :label="format === 'PDF' ? 'Export PDF' : 'Export Excel'"
+              :aria-label="'Export ' + job.title + ' as ' + format"
+              :disabled="!!pending"
+              :loading="pending === job.id"
+              variant="outline"
+              color="neutral"
+              size="xs"
+              @click="perform(job, format)"
+            />
+          </div>
         </li>
       </ul>
     </template>
@@ -156,7 +192,7 @@ const badgeTone = {
           variant="outline"
           label="Next"
           aria-label="Next page"
-          :disabled="loading || page * pageSize >= history.totalElements"
+          :disabled="loading || !!error || page * pageSize >= history.totalElements"
           @click="goToPage(page + 1)"
         />
       </div>

@@ -1,18 +1,18 @@
 <script setup lang="ts">
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
-import { onUnmounted } from "vue";
+import { onUnmounted, onMounted } from "vue";
 import Swal from "sweetalert2";
 import type {
   AssessmentCalculationRun,
-  AssessmentOfferingSummary,
   AssessmentRosterMark,
   AssessmentComponentSummary,
 } from "@emhare/portal-shell/types/assessment";
 
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", key: (route) => route.fullPath });
 const api = useEmhareApi();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
@@ -26,7 +26,6 @@ const loading = ref(false);
 const saving = ref(false);
 const activeMarkId = ref<string | null>(null);
 const calculation = ref<AssessmentCalculationRun | null>(null);
-const activeOffering = ref<AssessmentOfferingSummary>();
 const activeComponent = ref<AssessmentComponentSummary>();
 const selectedPeriod = academicPeriodContext.selectedAcademicPeriodId;
 const page = ref(1);
@@ -47,15 +46,28 @@ function resetRoster() {
   loading.value = false;
 }
 function loadOfferings() {
-  activeOffering.value = undefined;
   offeringId.value = "";
   componentId.value = "";
   activeComponent.value = undefined;
   calculation.value = null;
   resetRoster();
 }
+const linkedTask = useRoute().query;
+let linkedRunId = "";
+onMounted(() => {
+  if (
+    typeof linkedTask.job === "string" &&
+    /^[a-z0-9-]+$/i.test(linkedTask.job) &&
+    typeof linkedTask.offeringId === "string" &&
+    /^[a-z0-9-]+$/i.test(linkedTask.offeringId)
+  ) {
+    linkedRunId = linkedTask.job;
+    offeringId.value = linkedTask.offeringId;
+  }
+});
 watch(selectedPeriod, loadOfferings);
 watch(offeringId, () => {
+  if (offeringId.value !== linkedTask.offeringId) linkedRunId = "";
   componentId.value = "";
   activeComponent.value = undefined;
   const ticket = stopWatchingCalculation();
@@ -263,10 +275,11 @@ function loadOutcomes(page: number, size: number, params: Record<string, string>
 }
 async function readCalculation(ticket: number, queued?: AssessmentCalculationRun) {
   try {
+    const runId = calculation.value?.id || linkedRunId;
     const run =
       queued ??
-      (calculation.value
-        ? await api.request<AssessmentCalculationRun>(calculationPath + "/" + calculation.value.id)
+      (runId
+        ? await api.request<AssessmentCalculationRun>(calculationPath + "/" + runId)
         : (
             await requestRegisterPage<AssessmentCalculationRun>(api, calculationPath, {
               offeringId: offeringId.value,
@@ -278,6 +291,8 @@ async function readCalculation(ticket: number, queued?: AssessmentCalculationRun
       calculationState.value = "idle";
       return;
     }
+    if (linkedRunId && (run.id !== linkedRunId || run.offeringId !== offeringId.value))
+      throw Error("Calculation does not belong to this offering.");
     calculation.value = run;
     if (run.status === "RUNNING") {
       calculationState.value = "running";
@@ -286,6 +301,7 @@ async function readCalculation(ticket: number, queued?: AssessmentCalculationRun
       timer = setTimeout(() => void readCalculation(ticket), 1500);
       return;
     }
+    if (calculationState.value !== "idle") notifyTasksChanged();
     if (run.status === "FAILED") {
       calculationState.value = "failed";
       calculationDetail.value =
@@ -317,14 +333,16 @@ function retryCalculation() {
   }
 }
 async function calculateResults() {
-  if (!activeOffering.value) return;
+  if (!offeringId.value) return;
+  linkedRunId = "";
   const ticket = stopWatchingCalculation();
   calculationState.value = "queued";
   try {
     const queued = await api.request<AssessmentCalculationRun>(
-      `/api/assessment-results/offerings/${activeOffering.value.id}/calculation-jobs`,
+      `/api/assessment-results/offerings/${offeringId.value}/calculation-jobs`,
       { method: "POST" },
     );
+    notifyTasksChanged();
     await readCalculation(ticket, queued);
   } catch (error) {
     if (ticket !== calculationRevision) return;
@@ -374,7 +392,6 @@ function componentWindow(component: AssessmentComponentSummary) {
                 resource="/api/assessment-results/lookups/approvedOfferings"
                 :key="selectedPeriod ?? 'all'"
                 :params="{ academicPeriodId: selectedPeriod }"
-                @selected="activeOffering = $event"
                 :format-label="
                   (row) => `${row.moduleCode} · ${row.moduleName} · ${row.academicPeriodCode}`
                 "

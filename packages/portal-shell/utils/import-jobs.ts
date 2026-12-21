@@ -36,12 +36,6 @@ export interface ImportJob {
   appliedJobId?: string;
 }
 
-export const importJobsChangedEvent = "emhare:import-jobs-changed";
-
-export function notifyImportJobsChanged() {
-  window.dispatchEvent(new Event(importJobsChangedEvent));
-}
-
 export function importJobDestination({ dataset, id, scopeId, rootOnly, programmeId }: ImportJob) {
   const query: Record<string, string | undefined> = { dataset, job: id };
   if (dataset === "units") {
@@ -66,8 +60,4 @@ export function importJobStatus(job: ImportJob) {
   if (job.errorCount) return { label: "Needs review", color: "warning" } as const;
   if (job.mode === "APPLY") return { label: "Imported", color: "success" } as const;
   return { label: job.appliedJobId ? "Preview used" : "Preview ready", color: "success" } as const;
-}
-
-export function isActiveImport(job: ImportJob) {
-  return job.state === "QUEUED" || job.state === "RUNNING";
 }

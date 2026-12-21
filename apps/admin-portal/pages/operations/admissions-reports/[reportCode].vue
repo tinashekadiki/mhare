@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { watch, onBeforeUnmount } from "vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
@@ -8,7 +9,7 @@ import type {
 } from "@emhare/portal-shell/types/admissions";
 
 defineOptions({ name: "AdmissionsOperationalReportPage" });
-definePageMeta({ layout: "dashboard" });
+definePageMeta({ layout: "dashboard", key: (route) => route.fullPath });
 
 const api = useEmhareApi();
 const auth = useEmhareAuth();
@@ -58,7 +59,17 @@ const page = ref(1),
 const columns = ref<ColumnQuery>({});
 let requestId = 0;
 let searchTimer: ReturnType<typeof setTimeout>;
-type ReportJob = { id: string; state: string; detail?: string };
+type ReportJob = {
+  id: string;
+  state: string;
+  detail?: string;
+  format?: string | null;
+  filters?: Partial<typeof filters.value> | null;
+};
+const linkedJob = route.query?.job;
+let openingLink = linkedJob !== undefined;
+const unknownFilters = ref(false);
+const preparedExport = ref<{ id: string; format: "pdf" | "xlsx" }>();
 const jobState = ref(""),
   jobDetail = ref(""),
   snapshot = ref("");
@@ -71,7 +82,7 @@ let preparing = false;
 let failedFormat: "pdf" | "xlsx" | undefined;
 let interruptedPoll = false;
 async function retryJob() {
-  if (interruptedPoll) {
+  if (openingLink || interruptedPoll) {
     interruptedPoll = false;
     loading.value = true;
     jobState.value = "RUNNING";
@@ -81,7 +92,7 @@ async function retryJob() {
     return resumeReport();
   }
   const format = failedFormat;
-  await refreshReport();
+  if (!format || !snapshot.value) await refreshReport();
   if (format && snapshot.value && !detached) await exportReport(format);
 }
 function keepTask(reportId: string, exportId?: string, format?: "pdf" | "xlsx") {
@@ -100,7 +111,8 @@ async function waitForTask(initial: ReportJob) {
       (task.state === "SUCCEEDED"
         ? "Ready."
         : "You can leave this page and return while processing continues.");
-    if (task.state === "SUCCEEDED") return;
+    if (task.state === "SUCCEEDED" || task.state === "FAILED") notifyTasksChanged();
+    if (task.state === "SUCCEEDED") return task;
     if (task.state === "FAILED") throw Error(jobDetail.value);
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (detached) return;
@@ -119,29 +131,44 @@ onBeforeUnmount(() => {
 onMounted(resumeReport);
 async function resumeReport() {
   const stored = sessionStorage.getItem(storageKey());
-  if (!stored) return refreshReport();
+  if (!openingLink && !stored) return refreshReport();
   try {
-    const saved = JSON.parse(stored);
-    appliedFilters = saved.appliedFilters;
-    const query = new URLSearchParams(appliedFilters);
-    for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[]) {
-      filters.value[key] = query.get(key) ?? ALL_FILTER_OPTION_VALUE;
+    if (
+      openingLink &&
+      (typeof linkedJob !== "string" ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(linkedJob))
+    ) {
+      throw Error("Invalid task reference");
     }
+    const saved = openingLink ? { reportId: linkedJob } : JSON.parse(stored!);
+    const query = new URLSearchParams(saved.appliedFilters);
+    const filterKeys = Object.keys(filters.value) as (keyof typeof filters.value)[];
+    for (const key of filterKeys) filters.value[key] = query.get(key) ?? ALL_FILTER_OPTION_VALUE;
     const task = await api.request<ReportJob>(
       jobsPath.value + "/" + encodeURIComponent(saved.reportId),
     );
-    await waitForTask(task);
-    if (detached) return;
-    snapshot.value = task.id;
+    if (openingLink && (task.id !== saved.reportId || task.format))
+      throw Error("Not the requested report.");
+    const completed = await waitForTask(task);
+    if (!completed || detached) return;
+    unknownFilters.value = openingLink && !completed.filters;
+    if (completed.filters) {
+      for (const key of filterKeys)
+        filters.value[key] = completed.filters[key] || ALL_FILTER_OPTION_VALUE;
+    }
+    appliedFilters = reportQueryParameters().toString();
+    snapshot.value = completed.id;
     await loadReport();
-    if (saved.exportId && canExport.value) await exportReport(saved.format, saved.exportId);
+    if (openingLink || detached) return;
+    if (saved.exportId && canExport.value && (saved.format === "pdf" || saved.format === "xlsx"))
+      await exportReport(saved.format, saved.exportId);
     else sessionStorage.removeItem(storageKey());
   } catch (error) {
     if (!detached) reportFailure(error);
   }
 }
 function reportFailure(error: unknown) {
-  if (!interruptedPoll) sessionStorage.removeItem(storageKey());
+  if (!openingLink && !interruptedPoll) sessionStorage.removeItem(storageKey());
   jobDetail.value = interruptedPoll
     ? "Status temporarily unavailable. Retry to check the existing task."
     : jobState.value === "FAILED"
@@ -157,6 +184,9 @@ function reportFailure(error: unknown) {
 async function refreshReport() {
   if (preparing) return;
   interruptedPoll = false;
+  openingLink = false;
+  unknownFilters.value = false;
+  preparedExport.value = undefined;
   preparing = true;
   requestId++;
   jobState.value = "QUEUED";
@@ -173,6 +203,7 @@ async function refreshReport() {
       jobsPath.value + (appliedFilters ? "?" + appliedFilters : ""),
       { method: "POST" },
     );
+    notifyTasksChanged();
     keepTask(task.id);
     await waitForTask(task);
     if (detached) return;
@@ -224,7 +255,9 @@ async function loadReport() {
 }
 
 async function exportReport(format: "xlsx" | "pdf", resumeId?: string) {
-  if (!report.value) return;
+  if (!report.value || !canExport.value) return;
+  openingLink = false;
+  preparedExport.value = undefined;
   exportingFormat.value = format;
   failedFormat = undefined;
   jobState.value = "QUEUED";
@@ -239,21 +272,12 @@ async function exportReport(format: "xlsx" | "pdf", resumeId?: string) {
           `${jobsPath.value}/${snapshot.value}/exports?format=${format}`,
           { method: "POST" },
         );
+    if (!resumeId) notifyTasksChanged();
     keepTask(snapshot.value, task.id, format);
     await waitForTask(task);
     if (detached) return;
-    const reportBlob = await api.request<Blob>(`${jobsPath.value}/${task.id}/file`, {
-      responseType: "blob",
-    });
-    if (detached) return;
-    sessionStorage.removeItem(storageKey());
-    downloadBlob(reportBlob, exportFileName(report.value.definition.code, format));
-    toast.add({
-      title: "Report download started",
-      description: `${format === "xlsx" ? "Excel workbook" : "PDF"} export is being downloaded.`,
-      color: "success",
-      icon: "i-lucide-download",
-    });
+    preparedExport.value = { id: task.id, format };
+    if (!resumeId) await downloadPrepared();
   } catch (error) {
     if (detached) return;
     if (!interruptedPoll) sessionStorage.removeItem(storageKey());
@@ -265,6 +289,35 @@ async function exportReport(format: "xlsx" | "pdf", resumeId?: string) {
         : api.errorMessage(error, "The selected report could not be exported.");
     jobDetail.value = exportErrorMessage.value;
     jobState.value = "FAILED";
+  } finally {
+    exportingFormat.value = null;
+  }
+}
+
+async function downloadPrepared() {
+  if (!preparedExport.value || !canExport.value) return;
+  const { id, format } = preparedExport.value;
+  exportingFormat.value = format;
+  exportErrorMessage.value = "";
+  try {
+    const reportBlob = await api.request<Blob>(`${jobsPath.value}/${id}/file`, {
+      responseType: "blob",
+    });
+    if (detached) return;
+    preparedExport.value = undefined;
+    sessionStorage.removeItem(storageKey());
+    downloadBlob(reportBlob, exportFileName(reportCode.value, format));
+    toast.add({
+      title: "Report download started",
+      description: `${format === "xlsx" ? "Excel workbook" : "PDF"} export is being downloaded.`,
+      color: "success",
+      icon: "i-lucide-download",
+    });
+  } catch (error) {
+    exportErrorMessage.value = api.errorMessage(
+      error,
+      "Download unavailable. Retry the prepared file from Tasks.",
+    );
   } finally {
     exportingFormat.value = null;
   }
@@ -331,6 +384,13 @@ function exportIcon(format: "XLSX" | "PDF") {
           />
         </template>
         <template #right>
+          <UButton
+            v-if="preparedExport && canExport"
+            :label="'Download prepared ' + preparedExport.format.toUpperCase()"
+            icon="i-lucide-download"
+            :disabled="Boolean(exportingFormat)"
+            @click="downloadPrepared"
+          />
           <UButton
             v-for="format in availableExportFormats"
             :key="format"
@@ -408,7 +468,14 @@ function exportIcon(format: "XLSX" | "PDF") {
             <p class="max-w-4xl text-sm text-white/90">{{ report.definition.description }}</p>
           </section>
 
+          <UAlert
+            v-if="unknownFilters"
+            title="Filters unavailable"
+            description="This saved snapshot predates filter history. Refresh to prepare a new report using all records you can access."
+            color="warning"
+          />
           <section
+            v-else
             aria-label="Report filters"
             class="emhare-panel grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6"
           >
