@@ -828,6 +828,12 @@ it("hydrates a published role outside the current page and ignores stale page re
 
 it("applies typed search, sort, filter and page controls to the governing role queue", async () => {
   await renderPage();
+  expect(wrapper.find('[aria-label="Records per page"]').exists()).toBe(false);
+  request.mockResolvedValueOnce({ items: [publishedRole], totalElements: 26 });
+  await (
+    wrapper.vm as unknown as { roleRegister: { load: () => Promise<void> } }
+  ).roleRegister.load();
+  await flushPromises();
   await wrapper.get('[aria-label="Search register"]').setValue("Main & Admin");
   await wrapper.get('[aria-label="Filter column"]').setValue("status");
   await wrapper.get('[aria-label="Filter value"]').setValue("ACTIVE");
@@ -1099,7 +1105,7 @@ it("pages version history independently and resets to the first page on search",
     items: [{ ...publishedRole.versions[0], changeSummary: "From earlier page" }],
     totalElements: 26,
   });
-  await clickButton(wrapper, "Next", 1);
+  await clickButton(wrapper, "Next");
   expect(request).toHaveBeenCalledWith(
     "/api/core/registers/governedRoleVersions?page=1&size=25&roleId=role-1",
   );

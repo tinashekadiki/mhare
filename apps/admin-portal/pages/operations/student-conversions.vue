@@ -124,14 +124,7 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
     </template>
 
     <template #body>
-      <div class="space-y-6 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Controlled student activation"
-          description="An accepted offer creates a provisioning record. The student becomes Active only after both the USD Finance account and STUDENT portal role are confirmed."
-        />
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -143,34 +136,28 @@ function provisioningTone(status: StudentConversionSummary["financeProvisioningS
 
         <EmhareReturningStudentReviews @verified="loadConversions" />
 
-        <section
-          class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-          aria-label="Student conversion summary"
-        >
-          <UCard :ui="{ body: 'p-4' }">
-            <p class="text-xs font-medium uppercase tracking-wide text-muted">Total requests</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.total }}</p>
-          </UCard>
-          <UCard :ui="{ body: 'p-4' }">
-            <p class="text-xs font-medium uppercase tracking-wide text-info">In progress</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.provisioning }}</p>
-          </UCard>
-          <UCard :ui="{ body: 'p-4' }">
-            <p class="text-xs font-medium uppercase tracking-wide text-error">Needs attention</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.failed }}</p>
-          </UCard>
-          <UCard :ui="{ body: 'p-4' }">
-            <p class="text-xs font-medium uppercase tracking-wide text-success">Completed</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.completed }}</p>
-          </UCard>
-        </section>
+        <dl aria-label="Student conversion summary" class="emhare-register-counts">
+          <div>
+            <dt>Total requests</dt>
+            <dd>{{ totals.total }}</dd>
+          </div>
+          <div>
+            <dt>In progress</dt>
+            <dd>{{ totals.provisioning }}</dd>
+          </div>
+          <div>
+            <dt>Needs attention</dt>
+            <dd>{{ totals.failed }}</dd>
+          </div>
+          <div>
+            <dt>Completed</dt>
+            <dd>{{ totals.completed }}</dd>
+          </div>
+        </dl>
 
         <section class="space-y-3" aria-labelledby="student-conversion-queue-heading">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p class="text-xs font-medium uppercase tracking-wide text-primary">
-                Operational work queue
-              </p>
               <h2
                 id="student-conversion-queue-heading"
                 class="mt-1 text-lg font-semibold text-highlighted"

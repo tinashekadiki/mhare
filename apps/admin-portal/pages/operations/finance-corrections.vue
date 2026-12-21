@@ -210,16 +210,9 @@ bindWorkflow(
             :loading="loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-git-compare-arrows"
-          title="Correct by addition, never by rewriting"
-          description="Posted invoices, receipts, payments, and allocations remain immutable. Credit notes and reversal records preserve the original evidence and require independent operators."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <UCard
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div
             v-for="item in [
               {
                 label: 'Credit notes awaiting posting',
@@ -248,13 +241,11 @@ bindWorkflow(
               },
             ]"
             :key="item.label"
-            :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">{{ item.label }}</p>
-            <p class="mt-2 text-2xl font-semibold" :class="item.tone">
-              {{ item.value }}
-            </p></UCard
           >
-        </section>
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UTabs
             v-model="activeDataset"
@@ -271,7 +262,6 @@ bindWorkflow(
         </div>
         <UCard v-if="activeDataset === 'credit-notes'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Controlled correction register</p>
             <h2 class="mt-1 text-lg font-semibold">Invoice credit notes</h2>
           </div>
           <EmharePaginatedTable
@@ -346,7 +336,6 @@ bindWorkflow(
         >
         <UCard v-else-if="activeDataset === 'allocation-reversals'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Allocation corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversal evidence</h2>
           </div>
           <EmhareFinanceCollection
@@ -387,7 +376,6 @@ bindWorkflow(
           ></UCard
         ><UCard v-else :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Payment corrections</p>
             <h2 class="mt-1 text-lg font-semibold">Reversed payments</h2>
           </div>
           <EmhareFinanceCollection

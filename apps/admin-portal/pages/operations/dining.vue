@@ -598,33 +598,21 @@ bindWorkflow(
     </template>
     <template #body>
       <div class="space-y-5">
-        <div class="grid gap-3 sm:grid-cols-3">
-          <EmhareKpiCard
-            label="Active dining halls"
-            :value="activeHallCount"
-            icon="i-lucide-utensils"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active dining plans"
-            :value="activePlanCount"
-            icon="i-lucide-notebook-tabs"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Active attendants"
-            :value="activeAttendantCount"
-            icon="i-lucide-contact-round"
-            tone="neutral"
-          />
-        </div>
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Controlled dining configuration"
-          description="Dining plans are versioned and maker-checker controlled. Hall routing and attendant assignments are explicit operational records, not free-text settings."
-        />
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Active dining halls</dt>
+            <dd>{{ activeHallCount }}</dd>
+          </div>
+          <div>
+            <dt>Active dining plans</dt>
+            <dd>{{ activePlanCount }}</dd>
+          </div>
+          <div>
+            <dt>Active attendants</dt>
+            <dd>{{ activeAttendantCount }}</dd>
+          </div>
+        </dl>
+
         <UAlert
           v-if="loadError || campus.error.value"
           color="error"
@@ -652,7 +640,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'halls'"
           title="Dining halls"
-          description="Service locations and safe throughput capacity."
           :record-count="campus.count('diningHalls')"
         >
           <template #actions
@@ -687,7 +674,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'meals'"
           title="Meal options"
-          description="Governed meal catalogue used by plans and service sessions."
           :record-count="campus.count('mealOptions')"
         >
           <template #actions
@@ -725,7 +711,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'service-times'"
           title="Service times"
-          description="Hall-specific meal windows and controlled grace periods."
           :record-count="campus.count('serviceTimes')"
         >
           <template #actions
@@ -769,7 +754,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'plans'"
           title="Dining plans"
-          description="Versioned student entitlements with optional Finance fee linkage."
           :record-count="campus.count('diningPlans')"
         >
           <template #actions
@@ -819,7 +803,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'plan-meals'"
           title="Plan entitlements"
-          description="Meals, allowed weekdays, and servings for each draft plan."
           :record-count="campus.count('planMeals')"
         >
           <template #actions
@@ -850,7 +833,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'rules'"
           title="Hall routing rules"
-          description="Priority-ordered defaults for assigning student groups to dining halls."
           :record-count="campus.count('hallAssignmentRules')"
         >
           <template #actions
@@ -900,7 +882,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'attendants'"
           title="Attendant assignments"
-          description="Named operational responsibility by hall, role, and effective window."
           :record-count="campus.count('attendantAssignments')"
         >
           <template #actions

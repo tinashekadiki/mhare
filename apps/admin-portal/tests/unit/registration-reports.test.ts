@@ -354,8 +354,7 @@ describe("registration reports workspace", () => {
   it("applies filters, paginates both lists, and refreshes them together", async () => {
     const wrapper = await render();
     const vm = wrapper.vm as unknown as Record<string, any>;
-    await wrapper.get("[data-emhare-pagination] nav button:last-child").trigger("click");
-    await flushPromises();
+    expect(wrapper.find("[data-emhare-pagination] nav").exists()).toBe(false);
     request.mockResolvedValueOnce({
       columns: ["Registration number"],
       rows: [{ "Registration number": "R260001A" }],

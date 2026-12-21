@@ -766,10 +766,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.getByRole("button", { name: "Users" }).click();
     const usersTable = page.locator("[data-emhare-paginated-table]").first();
     await expect(usersTable).toBeVisible();
-    await expect(usersTable.locator("[data-emhare-pagination]")).toContainText(
-      /\d+ total · Page 1 of \d+/,
-    );
-    await expect(usersTable.getByLabel("Rows per page")).toContainText("25 per page");
+    await expect(usersTable.locator("[data-emhare-pagination]")).toContainText(/\d+ total/);
+    await expect(usersTable.getByText("0 selected")).toHaveCount(0);
+    await expect(usersTable.getByRole("button", { name: "Columns" })).toBeVisible();
     await page.getByPlaceholder("Search").fill(username);
     await expect(page.getByText(username).first()).toBeVisible();
     await page.getByRole("button", { name: "Create user" }).click();
@@ -830,7 +829,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await page.goto("/operations/core");
     await page.getByRole("button", { name: "Workflow Tasks" }).click();
     await expect(page.getByRole("heading", { name: "Workflow tasks" })).toBeVisible();
-    await expect(page.getByText("Governed operational queue")).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Workflow tasks" }).getByPlaceholder("Search"),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Reference Data" }).click();
     await expect(page.getByRole("tab", { name: /Countries/ })).toHaveCount(0);
@@ -947,7 +948,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     }
     const applicationTypeTable = page.locator("[data-emhare-paginated-table]");
     await expect(applicationTypeTable.locator("[data-emhare-pagination]")).toContainText(
-      "1 of 1 records · Page 1 of 1",
+      "1–1 of 1 record",
     );
     await expect(applicationTypeTable.getByText("POSTGRAD", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "New application type" }).click();
@@ -1462,7 +1463,7 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page).toHaveURL(/\/operations\/student-registrations$/);
     await expect(page.getByRole("heading", { name: "Registration decisions" })).toBeVisible();
-    await expect(page.getByText("Authoritative Module registration")).toBeVisible();
+    await expect(page.getByLabel("Filter registrations")).toBeVisible();
     await expect(page.getByText("STU-2027-0000191")).toBeVisible();
     await expect(page.getByText("ACC101 · 12 credits")).toBeVisible();
     await expect(page.getByText("ECO101 · 12 credits")).toBeVisible();
@@ -1654,7 +1655,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     });
     await loginWithKeycloak(page, username);
     await expect(page).toHaveURL(/\/operations\/assessment-capture$/);
-    await expect(page.getByText("Controlled capture workspace")).toBeVisible();
+    await expect(page.getByLabel("Module offering")).toBeVisible();
     await page.getByLabel("Module offering").click();
     await page.getByRole("option", { name: /ACC101.*Financial Accounting I.*2027-S1/ }).click();
     await page.getByLabel("Assessment component").click();
@@ -1862,7 +1863,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await loginWithKeycloak(page, username);
 
     await expect(page).toHaveURL(/\/operations\/result-batches$/);
-    await expect(page.getByText("Four-eyes result release")).toBeVisible();
+    await expect(page.locator("dt").filter({ hasText: "Moderation" })).toBeVisible();
     await expect(page.getByText("No result batches")).toBeVisible();
     await page.getByRole("button", { name: "Create result batch" }).click();
     await page.getByLabel("Completed calculation").click();
@@ -2044,7 +2045,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     currentOperatorUserId = (await (await currentUserResponse).json()).user.id;
 
     await expect(page).toHaveURL(/\/operations\/result-corrections$/);
-    await expect(page.getByText("Append-only correction control")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Correction decision queue" })).toBeVisible();
     await expect(page.getByText("STU-2027-0000214")).toBeVisible();
     await expect(page.getByText("68% · C · Credit")).toBeVisible();
     await page.getByRole("button", { name: "Request correction" }).click();
@@ -2268,7 +2269,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     currentOperatorUserId = (await (await currentUserResponse).json()).user.id;
 
     await expect(page).toHaveURL(/\/operations\/progression-decisions$/);
-    await expect(page.getByText("Evidence-bound academic standing")).toBeVisible();
+    await expect(page.getByLabel("Complete published result set")).toBeVisible();
     await page.getByLabel("Complete published result set").click();
     await page
       .getByRole("option", {
@@ -2297,7 +2298,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     });
 
     await page.goto("/operations/progression-rules");
-    await expect(page.getByText("Versioned, programme-owned progression policy")).toBeVisible();
+    await expect(page.getByLabel("Search rule sets")).toBeVisible();
     await expect(page.getByText("BACC-P1 · version 3")).toBeVisible();
     await expect(page.getByText("1. Proceed to programme period 2", { exact: true })).toBeVisible();
     await expect(

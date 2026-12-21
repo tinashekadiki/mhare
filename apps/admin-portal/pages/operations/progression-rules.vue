@@ -258,15 +258,7 @@ bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-list-tree"
-          title="Versioned, programme-owned progression policy"
-          description="Rules are scoped to an exact programme version, year of study, and semester. Ordered relational thresholds produce one deterministic decision, with a mandatory final fallback and immutable approval evidence."
-        />
-
+      <div class="min-w-0 space-y-3">
         <EmhareCollectionControls
           label="rule sets"
           :total="total"

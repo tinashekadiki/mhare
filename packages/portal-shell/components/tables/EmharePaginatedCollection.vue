@@ -49,10 +49,12 @@ watch(pageSize, () => {
     >
       <span>
         {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, items.length) }} of
-        {{ items.length }} records · Page {{ page }} of {{ pageCount }}
+        {{ items.length }} {{ items.length === 1 ? "record" : "records"
+        }}<template v-if="pageCount > 1"> · Page {{ page }} of {{ pageCount }}</template>
       </span>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <select
+          v-if="pageCount > 1 || items.length > Math.min(...pageSizeOptions)"
           v-model.number="pageSize"
           aria-label="Records per page"
           class="min-h-8 w-36 rounded-md border border-muted bg-default px-2.5 py-1.5 text-sm text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -62,6 +64,7 @@ watch(pageSize, () => {
           </option>
         </select>
         <UPagination
+          v-if="pageCount > 1"
           :page="page"
           :items-per-page="pageSize"
           :total="items.length"

@@ -221,7 +221,7 @@ for (const role of ["academic", "admissions"] as const) {
     await expect(panel.getByRole("link", { name: "TASK-026", exact: true })).toBeVisible();
     await panel.getByPlaceholder("Search", { exact: true }).fill("TASK-002");
     await expect(panel.getByRole("link", { name: /^TASK-/ })).toHaveCount(1);
-    await expect(panel.getByText(/Page 1 of 1/)).toBeVisible();
+    await expect(panel.getByText("1 total", { exact: true })).toBeVisible();
     expect(administrativeReads).toEqual([]);
     expect(
       await page.evaluate(

@@ -1007,46 +1007,29 @@ function statusColour(status: string) {
     </template>
 
     <template #body>
-      <div class="w-full space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Applications authorize semantic capabilities; Keycloak receives a downstream projection"
-          description="Build reusable roles from service-owned capabilities, bind each scope when assigning the role, preview effective access, then submit the change for approval. Endpoint paths never become the role model."
-        />
-
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Role bundles</p>
-            <p class="mt-2 text-2xl font-semibold text-primary">{{ roleRegister.total }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Assignable capabilities</p>
-            <p class="mt-2 text-2xl font-semibold text-primary">
-              {{ capabilityRegister.counts.assignable ?? 0 }}
-            </p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Publishing services</p>
-            <p class="mt-2 text-2xl font-semibold">{{ serviceCount }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Awaiting checker</p>
-            <p class="mt-2 text-2xl font-semibold text-warning">
-              {{ pendingApprovalCount }}
-            </p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Sync attention</p>
-            <p
-              class="mt-2 text-2xl font-semibold"
-              :class="failedSyncCount ? 'text-error' : 'text-success'"
-            >
-              {{ failedSyncCount }}
-            </p></UCard
-          >
-        </section>
+      <div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Role bundles</dt>
+            <dd>{{ roleRegister.total }}</dd>
+          </div>
+          <div>
+            <dt>Assignable capabilities</dt>
+            <dd>{{ capabilityRegister.counts.assignable ?? 0 }}</dd>
+          </div>
+          <div>
+            <dt>Publishing services</dt>
+            <dd>{{ serviceCount }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting checker</dt>
+            <dd>{{ pendingApprovalCount }}</dd>
+          </div>
+          <div>
+            <dt>Sync attention</dt>
+            <dd :class="failedSyncCount ? 'text-error' : 'text-success'">{{ failedSyncCount }}</dd>
+          </div>
+        </dl>
 
         <UTabs
           v-model="activeDataset"
@@ -1105,6 +1088,7 @@ function statusColour(status: string) {
           <UButton label="Apply" type="submit" :loading="currentRegister.busy" />
           <span class="ml-auto text-xs text-muted">{{ currentRegister.total }} records</span>
           <select
+            v-if="currentRegister.total > 10"
             v-model.number="currentRegister.query.size"
             @change="currentRegister.change()"
             aria-label="Records per page"
@@ -1115,6 +1099,7 @@ function statusColour(status: string) {
             </option>
           </select>
           <UPagination
+            v-if="currentRegister.total > currentRegister.query.size"
             :total="currentRegister.total"
             :page="currentRegister.query.page"
             :items-per-page="currentRegister.query.size"
@@ -1236,6 +1221,7 @@ function statusColour(status: string) {
                   </select>
                   <UButton label="Search versions" type="submit" :loading="versionRegister.busy" />
                   <UPagination
+                    v-if="versionRegister.total > versionRegister.query.size"
                     :total="versionRegister.total"
                     :page="versionRegister.query.page"
                     :items-per-page="versionRegister.query.size"

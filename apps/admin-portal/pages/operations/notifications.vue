@@ -614,41 +614,29 @@ bindWorkflow(
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
       ><div class="space-y-5">
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <EmhareKpiCard
-            label="In delivery queue"
-            :value="queuedCount"
-            icon="i-lucide-send"
-            tone="primary"
-          /><EmhareKpiCard
-            label="Sent"
-            :value="sentCount"
-            icon="i-lucide-circle-check"
-            tone="success"
-          /><EmhareKpiCard
-            label="Failed deliveries"
-            :value="failedCount"
-            icon="i-lucide-circle-alert"
-            :tone="failedCount ? 'warning' : 'neutral'"
-          /><EmhareKpiCard
-            label="Dead events"
-            :value="deadEventCount"
-            icon="i-lucide-inbox"
-            :tone="deadEventCount ? 'error' : 'neutral'"
-          /><EmhareKpiCard
-            label="Consent suppressed"
-            :value="suppressedCount"
-            icon="i-lucide-shield-off"
-            tone="neutral"
-          />
-        </div>
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Delivery is independent of business state"
-          description="Business workflows enqueue notifications idempotently. Provider failures are retried and audited without silently rolling back or advancing the originating business decision."
-        />
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>In delivery queue</dt>
+            <dd>{{ queuedCount }}</dd>
+          </div>
+          <div>
+            <dt>Sent</dt>
+            <dd>{{ sentCount }}</dd>
+          </div>
+          <div>
+            <dt>Failed deliveries</dt>
+            <dd>{{ failedCount }}</dd>
+          </div>
+          <div>
+            <dt>Dead events</dt>
+            <dd>{{ deadEventCount }}</dd>
+          </div>
+          <div>
+            <dt>Consent suppressed</dt>
+            <dd>{{ suppressedCount }}</dd>
+          </div>
+        </dl>
+
         <UAlert
           v-if="loadError || currentTable.error"
           color="error"
@@ -672,7 +660,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'requests'"
           title="Notification delivery queue"
-          description="Rendered, recipient-specific delivery records with idempotency, retry, and provider evidence."
           :record-count="tables.requests.total"
           ><template #actions
             ><EmhareGuidedActionButton
@@ -745,7 +732,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'inbox'"
           title="Integration event inbox"
-          description="Durable notification intents received from business-service outboxes. Dead events require investigated, audited operator recovery."
           :record-count="tables.eventInbox.total"
           ><EmharePaginatedTable
             record-kind="notification-event-inbox"
@@ -779,7 +765,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'templates'"
           title="Notification templates"
-          description="Versioned channel templates with independent maker-checker activation."
           :record-count="tables.templates.total"
           ><template #actions
             ><UButton
@@ -828,7 +813,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'consents'"
           title="Consent preferences"
-          description="Recipient, channel, and category-specific evidence. Marketing requires explicit opt-in."
           :record-count="tables.consents.total"
           ><template #actions
             ><UButton
@@ -863,7 +847,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'attempts'"
           title="Delivery attempt evidence"
-          description="Append-only provider attempts retained for operational audit and failure analysis."
           :record-count="tables.deliveryAttempts.total"
           ><EmharePaginatedTable
             record-kind="notification-delivery-attempts"
@@ -884,7 +867,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'callbacks'"
           title="Provider delivery evidence"
-          description="Signature-verified, append-only callbacks linked to the original notification request without rewriting its originating business workflow."
           :record-count="tables.providerCallbacks.total"
           ><EmharePaginatedTable
             record-kind="notification-provider-callbacks"
@@ -908,7 +890,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'in-app'"
           title="In-app delivery register"
-          description="Recipient-owned messages delivered to the authenticated user inbox with read evidence and optimistic locking."
           :record-count="tables.inAppNotifications.total"
           ><EmharePaginatedTable
             record-kind="in-app-notifications"

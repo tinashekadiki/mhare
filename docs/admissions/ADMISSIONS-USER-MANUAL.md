@@ -376,6 +376,8 @@ Each dataset requires its existing create permission. Preparing the catalogue do
 
 **Admissions → Application types.**
 
+**Delete** removes an unused type from the register. Its code stays reserved. If an application, fee, admission cycle or entry requirement has ever used the type, choose **Archive** instead. This stops new applications and preserves existing records. Select **Archived** in the status filter to view them. To pause applications temporarily, deactivate the type under **Configure**.
+
 1. On **UNDERGRAD** select **Edit**: under **Fee structure**, choose `UG-APPLICATION-LOCAL`, enter a change reason (at least 10 characters) and save. Leave the type inactive for now.
 
    ![Application types](images/A11-application-types-register.jpg)

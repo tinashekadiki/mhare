@@ -154,29 +154,25 @@ bindWorkflow(
             :loading="loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Four-eyes result release"
-          description="Batches originate from immutable calculation evidence. Submitter, moderator, and approver separation is enforced before controlled publication."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-info">Moderation</p>
-            <p class="mt-2 text-2xl font-semibold">{{ count("submitted") }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Approval</p>
-            <p class="mt-2 text-2xl font-semibold">{{ count("moderated") }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-primary">Publication</p>
-            <p class="mt-2 text-2xl font-semibold">{{ count("approved") }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Published</p>
-            <p class="mt-2 text-2xl font-semibold">{{ count("published") }}</p></UCard
-          >
-        </section>
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Moderation</dt>
+            <dd>{{ count("submitted") }}</dd>
+          </div>
+          <div>
+            <dt>Approval</dt>
+            <dd>{{ count("moderated") }}</dd>
+          </div>
+          <div>
+            <dt>Publication</dt>
+            <dd>{{ count("approved") }}</dd>
+          </div>
+          <div>
+            <dt>Published</dt>
+            <dd>{{ count("published") }}</dd>
+          </div>
+        </dl>
         <EmhareCollectionControls
           label="result batches"
           :total="total"

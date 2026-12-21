@@ -685,7 +685,6 @@ bindCompactAction(
         <EmhareRegisterPanel
           v-if="activeDataset === 'levels'"
           title="Programme levels"
-          description="Govern the ordered qualification levels used by programme records."
           :record-count="levelRegister.total"
         >
           <EmharePaginatedTable
@@ -728,7 +727,6 @@ bindCompactAction(
         <EmhareRegisterPanel
           v-else-if="activeDataset === 'types'"
           title="Programme types"
-          description="Govern programme classifications used throughout academic setup and admissions."
           :record-count="typeRegister.total"
         >
           <EmharePaginatedTable

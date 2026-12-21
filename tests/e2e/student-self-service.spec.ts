@@ -83,7 +83,7 @@ test.describe("Student self-service workspace", () => {
       const detailsDrawer = page.getByRole("dialog");
       await expect(detailsDrawer.getByText("Advanced Cell Biology", { exact: true })).toBeVisible();
       await expect(detailsDrawer.getByText("Plant Ecology", { exact: true })).toBeVisible();
-      await expect(detailsDrawer.getByText(/2 records · Page 1 of 1/)).toBeVisible();
+      await expect(detailsDrawer.getByText(/1–2 of 2 records/)).toBeVisible();
       const detailsBox = await detailsDrawer.boundingBox();
       const viewport = page.viewportSize();
       expect(detailsBox).not.toBeNull();

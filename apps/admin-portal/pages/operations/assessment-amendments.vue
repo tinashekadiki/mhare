@@ -95,32 +95,21 @@ bindWorkflow(
             :loading="loading"
             @click="loadQueue" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-history"
-          title="Independent correction control"
-          description="Submitted marks are never overwritten. Approval creates a linked replacement revision; rejection leaves the original evidence authoritative."
-        />
-        <section class="grid gap-3 sm:grid-cols-3">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">All requests</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ count("total") }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Awaiting decision</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ count("requested") }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Approved</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ count("approved") }}
-            </p></UCard
-          >
-        </section>
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>All requests</dt>
+            <dd>{{ count("total") }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting decision</dt>
+            <dd>{{ count("requested") }}</dd>
+          </div>
+          <div>
+            <dt>Approved</dt>
+            <dd>{{ count("approved") }}</dd>
+          </div>
+        </dl>
         <EmhareCollectionControls
           label="amendments"
           :total="total"

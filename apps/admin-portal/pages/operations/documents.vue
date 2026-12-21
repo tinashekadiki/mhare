@@ -594,29 +594,26 @@ bindWorkflow(
     </template>
 
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="min-w-0 space-y-3">
         <section v-if="activeTab === 'uploaded'" class="space-y-4">
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <EmhareKpiCard label="Uploaded" :value="uploadedCounts.total" icon="i-lucide-files" />
-            <EmhareKpiCard
-              label="Pending verification"
-              :value="uploadedCounts.pending"
-              icon="i-lucide-clock-3"
-              tone="warning"
-            />
-            <EmhareKpiCard
-              label="Verified"
-              :value="uploadedCounts.verified"
-              icon="i-lucide-shield-check"
-              tone="success"
-            />
-            <EmhareKpiCard
-              label="Rejected"
-              :value="uploadedCounts.rejected"
-              icon="i-lucide-file-x-2"
-              tone="error"
-            />
-          </div>
+          <dl class="emhare-register-counts">
+            <div>
+              <dt>Uploaded</dt>
+              <dd>{{ uploadedCounts.total }}</dd>
+            </div>
+            <div>
+              <dt>Pending verification</dt>
+              <dd>{{ uploadedCounts.pending }}</dd>
+            </div>
+            <div>
+              <dt>Verified</dt>
+              <dd>{{ uploadedCounts.verified }}</dd>
+            </div>
+            <div>
+              <dt>Rejected</dt>
+              <dd>{{ uploadedCounts.rejected }}</dd>
+            </div>
+          </dl>
 
           <UAlert
             v-if="uploaded.error.value"
@@ -625,11 +622,7 @@ bindWorkflow(
             title="Uploaded evidence could not be loaded"
             :description="uploaded.error.value"
           />
-          <EmhareRegisterPanel
-            title="Uploaded evidence"
-            description="Private source documents awaiting, or retaining, an auditable verification decision."
-            :record-count="uploaded.total.value"
-          >
+          <EmhareRegisterPanel title="Uploaded evidence" :record-count="uploaded.total.value">
             <template #actions>
               <USelect v-model="uploadedStatusFilter" :items="uploadedStatusItems" class="w-52" />
             </template>
@@ -673,31 +666,24 @@ bindWorkflow(
         </section>
 
         <section v-else class="space-y-4">
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <EmhareKpiCard
-              label="Official records"
-              :value="officialCounts.total"
-              icon="i-lucide-file-check-2"
-            />
-            <EmhareKpiCard
-              label="In generation"
-              :value="officialCounts.queued"
-              icon="i-lucide-loader-circle"
-              tone="warning"
-            />
-            <EmhareKpiCard
-              label="Stored"
-              :value="officialCounts.stored"
-              icon="i-lucide-archive"
-              tone="success"
-            />
-            <EmhareKpiCard
-              label="Failed"
-              :value="officialCounts.failed"
-              icon="i-lucide-file-warning"
-              tone="error"
-            />
-          </div>
+          <dl class="emhare-register-counts">
+            <div>
+              <dt>Official records</dt>
+              <dd>{{ officialCounts.total }}</dd>
+            </div>
+            <div>
+              <dt>In generation</dt>
+              <dd>{{ officialCounts.queued }}</dd>
+            </div>
+            <div>
+              <dt>Stored</dt>
+              <dd>{{ officialCounts.stored }}</dd>
+            </div>
+            <div>
+              <dt>Failed</dt>
+              <dd>{{ officialCounts.failed }}</dd>
+            </div>
+          </dl>
 
           <UAlert
             v-if="official.error.value"
@@ -708,7 +694,6 @@ bindWorkflow(
           />
           <EmhareRegisterPanel
             title="Generated official records"
-            description="Immutable institution-issued records generated from approved workflow evidence."
             :record-count="official.total.value"
           >
             <template #actions>

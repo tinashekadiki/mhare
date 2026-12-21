@@ -4,6 +4,7 @@ import { defineComponent, ref, shallowRef } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CorePage from "../../pages/operations/core.vue";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -670,7 +671,7 @@ describe("Core workflow and audit evidence", () => {
     expect(wrapper.text()).toContain("System");
     expect(wrapper.text()).toContain("user");
     expect(wrapper.text()).toContain("SUCCESS");
-    expect(wrapper.text()).toContain("Audit activity · 24h: 2");
+    expect(registerCount(wrapper, "Audit activity · 24h")).toBe("2");
     expect(writes()).toHaveLength(0);
   });
 });
@@ -724,7 +725,7 @@ it("keeps audit evidence visible when a login query fails", async () => {
 it("paginates workflow tasks and shows totals for the entire authorised queue", async () => {
   await render();
   await clickButton(wrapper, "Workflow Tasks");
-  expect(wrapper.text()).toContain("Open: 120");
+  expect(registerCount(wrapper, "Open")).toBe("120");
   expect(wrapper.text()).toContain("133 records");
   await clickButton(wrapper, "Next page");
   expect(context.request).toHaveBeenCalledWith("/api/core/registers/workflowTasks?page=1&size=25");

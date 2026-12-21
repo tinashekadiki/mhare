@@ -230,6 +230,79 @@ async function routeReason() {
 }
 
 describe("application-type governance through public form controls", () => {
+  it("puts the filters above the table and distinguishes an unpriced type from an approved free type", async () => {
+    records.push(
+      typeFixture({
+        id: "free",
+        financeFeeStructureId: null,
+        financeFeeStructureCode: null,
+        financeFeeStructureName: null,
+        feePolicyStatus: "FEE_FREE",
+      }),
+    );
+    await render();
+    expect(wrapper.text()).not.toContain("Govern applicant routes");
+    expect(wrapper.text()).not.toContain("With additional sections");
+    expect(wrapper.get('[data-record="postgrad"]').text()).toContain("Not set");
+    expect(wrapper.get('[data-record="free"]').text()).toContain("No fee");
+  });
+  it.each([
+    [true, "Archive"],
+    [false, "Delete"],
+  ] as const)(
+    "confirms the server-selected action when history is %s",
+    async (hasHistory, action) => {
+      records = [typeFixture({ hasHistory })];
+      const confirmAction = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction, showError: context.showError }));
+      await render();
+      await clickButton(wrapper, action);
+      expect(writes()).toHaveLength(0);
+      await clickButton(wrapper, action);
+      expect(writes()).toEqual([
+        [
+          "/api/admissions/application-types/undergrad/retire",
+          { method: "POST", body: { action: action.toUpperCase(), expectedVersion: 8 } },
+        ],
+      ]);
+      expect(context.notify).toHaveBeenCalled();
+    },
+  );
+  it("keeps the archive read-only and refreshes stale history on a conflict", async () => {
+    records = [typeFixture({ hasHistory: false })];
+    vi.stubGlobal("useEmhareConfirm", () => ({
+      confirmAction: async () => true,
+      showError: context.showError,
+    }));
+    await render();
+    records = [typeFixture({ hasHistory: true })];
+    context.request.mockRejectedValueOnce(new Error("Refresh the register"));
+    await clickButton(wrapper, "Delete");
+    expect(context.showError).toHaveBeenCalled();
+    expect(wrapper.get(".records").text()).toContain("Archive");
+    records = [typeFixture({ archived: true, active: false })];
+    await wrapper.get('[aria-label="Filter by status"]').setValue("ARCHIVED");
+    await flushPromises();
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("archived=true"),
+      expect.anything(),
+    );
+    expect(wrapper.get(".records").text()).toContain("Archived");
+    expect(wrapper.get(".records").text()).not.toMatch(/Edit|Configure|Delete/);
+  });
+  it("hides write actions from staff with read-only access", async () => {
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
+    records = [
+      typeFixture({
+        hasHistory: false,
+        financeFeeStructureCode: null,
+        financeFeeStructureName: null,
+      }),
+    ];
+    await render();
+    expect(wrapper.text()).toContain("Linked");
+    expect(wrapper.text()).not.toMatch(/New application type|Edit|Delete|Configure/);
+  });
   it("still lists application types when Finance fee options cannot be loaded", async () => {
     const listTypes = context.request.getMockImplementation()!;
     context.request.mockImplementation(async (path: string, options?: any) => {
@@ -239,12 +312,12 @@ describe("application-type governance through public form controls", () => {
       return listTypes(path, options);
     });
     await render();
-    expect(wrapper.text()).toContain("Application types: 2");
+    expect(wrapper.findAll("[data-record]")).toHaveLength(2);
     expect(wrapper.text()).not.toContain("Application types unavailable");
     expect(context.request).not.toHaveBeenCalledWith("/api/finance/fee-structures");
   });
 
-  it("renders counts, fee snapshots, requirements and combined status/search filters", async () => {
+  it("renders rows, fee snapshots, requirements and combined status/search filters", async () => {
     records.push(
       typeFixture({
         id: "snapshot",
@@ -258,13 +331,12 @@ describe("application-type governance through public form controls", () => {
     const query = wrapper.getComponent(stubs.EmharePaginatedTable).props("queryFields");
     expect(query.active({ active: true })).toBe("Active");
     expect(query.active({ active: false })).toBe("Inactive");
-    expect(query.requirements({})).toBe("Standard sections");
+    expect(query.requirements({})).toBe("None");
     expect(query.requirements({ requiresReferees: true })).toMatch(/referee/i);
-    expect(wrapper.text()).toContain("Application types: 3");
-    expect(wrapper.text()).toContain("With additional sections: 2");
+    expect(wrapper.findAll("[data-record]")).toHaveLength(3);
     expect(wrapper.text()).toContain("UG · ACTIVE · LOCAL");
     expect(wrapper.text()).toContain("Stored Finance snapshot");
-    expect(wrapper.text()).toContain("Standard sections");
+    expect(wrapper.text()).toContain("None");
     await wrapper.get('[placeholder="Search code or name"]').setValue(" postgraduate ");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(context.request).toHaveBeenCalledWith(

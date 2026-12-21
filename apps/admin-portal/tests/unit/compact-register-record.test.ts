@@ -115,6 +115,19 @@ beforeEach(() => {
 });
 
 describe("Compact register details", () => {
+  it.each(["ACTIVE", "ARCHIVED"])(
+    "checks application type edit access for %s records",
+    async (status) => {
+      route.params.kind = "application-types";
+      permissions = ["ADMISSIONS_SETUP_MANAGE"];
+      request.mockResolvedValue({
+        details: { ...details, facts: [{ label: "Status", value: status }] },
+        audit,
+      });
+      const wrapper = await open();
+      expect(wrapper.findAll("a").some((link) => link.text() === "Edit")).toBe(status === "ACTIVE");
+    },
+  );
   it("shows related records only under current academic unit details", async () => {
     route.params.kind = "academic-units";
     expect((await open()).text()).toContain("Related records for id");

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import AccommodationPage from "../../pages/operations/accommodation.vue";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -206,10 +207,10 @@ describe("Accommodation setup workspace", () => {
   });
   it("separates available beds from configured active capacity", async () => {
     wrapper = await mountCampusPage(AccommodationPage);
-    expect(wrapper.text()).toContain("Configured beds: 5");
-    expect(wrapper.text()).toContain("Beds available for allocation: 2");
-    expect(wrapper.text()).toContain("Premises: 1");
-    expect(wrapper.text()).toContain("Residence halls: 1");
+    expect(registerCount(wrapper, "Configured beds")).toBe("5");
+    expect(registerCount(wrapper, "Beds available for allocation")).toBe("2");
+    expect(registerCount(wrapper, "Premises")).toBe("1");
+    expect(registerCount(wrapper, "Residence halls")).toBe("1");
     await clickButton(wrapper, "Rooms");
     expect(wrapper.text()).toContain("Maintenance");
     expect(wrapper.text()).toContain("Out Of Service");

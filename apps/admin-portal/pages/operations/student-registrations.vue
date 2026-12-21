@@ -339,14 +339,7 @@ bindWorkflow(
     </template>
 
     <template #body>
-      <div class="space-y-6 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Authoritative Module registration"
-          description="Students receive automatic approval when they complete registration successfully. Registry-assisted completion uses the same validations. Historical decisions remain available."
-        />
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -356,36 +349,28 @@ bindWorkflow(
           :description="loadError"
         />
 
-        <section
-          class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-          aria-label="Registration queue summary"
-        >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs font-medium uppercase tracking-wide text-muted">Total</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.total }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs font-medium uppercase tracking-wide text-info">Draft</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.draft }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs font-medium uppercase tracking-wide text-warning">Legacy pending</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">{{ totals.pending }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs font-medium uppercase tracking-wide text-success">Confirmed</p>
-            <p class="mt-2 text-2xl font-semibold text-highlighted">
-              {{ totals.confirmed }}
-            </p></UCard
-          >
-        </section>
+        <dl aria-label="Registration queue summary" class="emhare-register-counts">
+          <div>
+            <dt>Total</dt>
+            <dd>{{ totals.total }}</dd>
+          </div>
+          <div>
+            <dt>Draft</dt>
+            <dd>{{ totals.draft }}</dd>
+          </div>
+          <div>
+            <dt>Legacy pending</dt>
+            <dd>{{ totals.pending }}</dd>
+          </div>
+          <div>
+            <dt>Confirmed</dt>
+            <dd>{{ totals.confirmed }}</dd>
+          </div>
+        </dl>
 
         <section class="space-y-3" aria-labelledby="registration-queue-heading">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p class="text-xs font-medium uppercase tracking-wide text-primary">
-                Controlled work queue
-              </p>
               <h2
                 id="registration-queue-heading"
                 class="mt-1 text-lg font-semibold text-highlighted"

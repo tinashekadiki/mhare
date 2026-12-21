@@ -359,38 +359,29 @@ function incidentColour(severity: ExamIncidentSeverity) {
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-clipboard-check"
-          title="Published roster to reconciled room evidence"
-          description="Each register starts from the exact published venue allocation. Every seat requires a candidate outcome before closure; incidents retain the original report and require independent review before a resolution can be recorded."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Published rooms</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.total }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Not opened</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ counts.notOpened }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-primary">Open registers</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.open }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Expected outcomes</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ counts.outstanding }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-error">Unresolved incidents</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ counts.unresolved }}
-            </p></UCard
-          >
-        </section>
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Published rooms</dt>
+            <dd>{{ counts.total }}</dd>
+          </div>
+          <div>
+            <dt>Not opened</dt>
+            <dd>{{ counts.notOpened }}</dd>
+          </div>
+          <div>
+            <dt>Open registers</dt>
+            <dd>{{ counts.open }}</dd>
+          </div>
+          <div>
+            <dt>Expected outcomes</dt>
+            <dd>{{ counts.outstanding }}</dd>
+          </div>
+          <div>
+            <dt>Unresolved incidents</dt>
+            <dd>{{ counts.unresolved }}</dd>
+          </div>
+        </dl>
         <EmhareCollectionControls
           label="rooms"
           :query="query"

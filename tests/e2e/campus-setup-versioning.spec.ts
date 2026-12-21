@@ -89,8 +89,11 @@ async function repeatVersionedEdits(
   await page.goto(route);
   await page.waitForLoadState("networkidle");
   await page.getByRole("tab", { name: tab, exact: false }).click();
-  await page.getByRole("combobox", { name: "Rows per page" }).click();
-  await page.getByRole("option", { name: "100 per page", exact: true }).click();
+  const pageSize = page.getByRole("combobox", { name: "Rows per page" });
+  if (await pageSize.isVisible()) {
+    await pageSize.click();
+    await page.getByRole("option", { name: "100 per page", exact: true }).click();
+  }
   let previousVersion = record.version;
   for (const value of values) {
     const row = page.getByRole("row").filter({ hasText: rowIdentifier });

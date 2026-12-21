@@ -462,9 +462,6 @@ function formatDate(value: string) {
         </section>
 
         <section v-if="canRequestOverrides || canApproveOverrides">
-          <p class="text-xs font-semibold uppercase tracking-wide text-primary">
-            Controlled exceptions
-          </p>
           <h2 class="mt-1 text-xl font-semibold text-highlighted">Registration overrides</h2>
           <p class="mt-2 text-sm text-muted">
             Every bypass is student-, programme-, period-, rule-, and time-bound. Requester and

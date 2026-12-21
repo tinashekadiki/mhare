@@ -199,3 +199,8 @@ export async function setField(
   await field.get("input, select, textarea").setValue(value);
   await flushPromises();
 }
+
+export function registerCount(wrapper: VueWrapper, label: string) {
+  const term = wrapper.findAll("dt").find((item) => item.text() === label);
+  return term?.element.nextElementSibling?.textContent?.trim();
+}

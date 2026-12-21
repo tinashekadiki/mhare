@@ -76,7 +76,10 @@ type ApplicationRouteConfiguration = {
 
 const api = useEmhareApi();
 const toast = useToast();
-const { showError } = useEmhareConfirm();
+const { showError, confirmAction } = useEmhareConfirm();
+const { hasPermission } = useEmhareAuth();
+const canManage = computed(() => hasPermission("ADMISSIONS_SETUP_MANAGE"));
+const retiring = ref("");
 const academicSetup = useAcademicSetup();
 
 const feeStructures = ref<ApplicationFeeStructureOption[]>([]);
@@ -90,7 +93,7 @@ const loadingRouteConfiguration = ref(false);
 const savingRouteConfiguration = ref(false);
 const loadedRouteConfiguration = ref<ApplicationRouteConfiguration | null>(null);
 const searchQuery = ref("");
-const statusFilter = ref<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
+const statusFilter = ref<"ALL" | "ACTIVE" | "INACTIVE" | "ARCHIVED">("ALL");
 
 const applicationTypeForm = reactive({
   id: null as string | null,
@@ -123,16 +126,17 @@ const routeConfigurationForm = reactive({
 const columns: TableColumn<AdmissionsApplicationTypeSummary>[] = [
   { accessorKey: "code", header: "Code" },
   { accessorKey: "name", header: "Application type" },
-  { accessorKey: "feeStructure", header: "Application fee" },
-  { accessorKey: "requirements", header: "Additional sections" },
+  { accessorKey: "feeStructure", header: "Fee" },
+  { accessorKey: "requirements", header: "Extra sections" },
   { accessorKey: "active", header: "Status" },
   { id: "actions", header: "Actions" },
 ];
 
 const statusItems = [
-  { label: "All statuses", value: "ALL" },
+  { label: "Current types", value: "ALL" },
   { label: "Active", value: "ACTIVE" },
   { label: "Inactive", value: "INACTIVE" },
+  { label: "Archived", value: "ARCHIVED" },
 ];
 
 const selectedFeeStructure = ref<{ id: string; code?: string | null; name?: string | null } | null>(
@@ -148,7 +152,13 @@ const activeAcademicProgrammes = computed(() =>
 const editingApplicationType = computed(() => applicationTypeForm.id !== null);
 const routes = useServerRegister(
   "applicationTypes",
-  () => ({ active: statusFilter.value === "ALL" ? undefined : statusFilter.value === "ACTIVE" }),
+  () =>
+    ({
+      ALL: {},
+      ACTIVE: { active: true },
+      INACTIVE: { active: false },
+      ARCHIVED: { archived: true },
+    })[statusFilter.value],
   searchQuery,
 );
 const loadError = computed(() => routes.error);
@@ -302,6 +312,7 @@ function openCreateDrawer() {
 }
 
 function openEditDrawer(applicationType: AdmissionsApplicationTypeSummary) {
+  if (!canManage.value || applicationType.archived) return;
   void checkAvailableFees();
   selectedFeeStructure.value = applicationType.financeFeeStructureId
     ? {
@@ -561,21 +572,50 @@ function requirementLabels(applicationType: AdmissionsApplicationTypeSummary) {
   return labels;
 }
 
+function statusLabel(row: AdmissionsApplicationTypeSummary) {
+  return row.archived ? "Archived" : row.active ? "Active" : "Inactive";
+}
+
+async function retireType(row: AdmissionsApplicationTypeSummary) {
+  const action = row.hasHistory ? "Archive" : "Delete";
+  const confirmed = await confirmAction({
+    title: action + " application type?",
+    text: row.hasHistory
+      ? row.code +
+        " has linked records. Archiving closes it to new applications and keeps its history."
+      : row.code + " has no linked records. Deleting it removes it from the register.",
+    confirmButtonText: action,
+    destructive: !row.hasHistory,
+  });
+  if (!confirmed) return;
+  retiring.value = row.id;
+  try {
+    await api.request("/api/admissions/application-types/" + row.id + "/retire", {
+      method: "POST",
+      body: { action: action.toUpperCase(), expectedVersion: row.version },
+    });
+    toast.add({ title: row.code + (row.hasHistory ? " archived" : " deleted"), color: "success" });
+  } catch (error) {
+    await showError("Could not update application type", api.errorMessage(error));
+  } finally {
+    await loadApplicationTypes();
+    retiring.value = "";
+  }
+}
+
 function feeStructureLabel(applicationType: AdmissionsApplicationTypeSummary) {
-  return applicationType.financeFeeStructureCode && applicationType.financeFeeStructureName
-    ? `${applicationType.financeFeeStructureCode} · ${applicationType.financeFeeStructureName}`
-    : "No fee structure associated";
+  if (!applicationType.financeFeeStructureId)
+    return applicationType.feePolicyStatus === "FEE_FREE" ? "No fee" : "Not set";
+  const code = applicationType.financeFeeStructureCode;
+  const name = applicationType.financeFeeStructureName;
+  return [...new Set([code, name].filter(Boolean))].join(" · ") || "Linked";
 }
 
 function feeStructureDetail(applicationType: AdmissionsApplicationTypeSummary) {
   const structure = feeStructures.value.find(
     (item) => item.id === applicationType.financeFeeStructureId,
   );
-  if (!structure) {
-    return applicationType.financeFeeStructureId
-      ? "Stored Finance snapshot"
-      : "Applications using this route are treated as fee-free until Finance is linked.";
-  }
+  if (!structure) return "Stored Finance snapshot";
   const category = structure.applicantCategoryCode ? ` · ${structure.applicantCategoryCode}` : "";
   const level = structure.programmeLevelCode ? `${structure.programmeLevelCode} · ` : "";
   return `${feeAmount(structure)} · ${level}${structure.status}${category}`;
@@ -600,6 +640,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             @click="loadApplicationTypes"
           />
           <UButton
+            v-if="canManage"
             label="New application type"
             icon="i-lucide-plus"
             color="primary"
@@ -610,40 +651,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-route"
-          title="Govern applicant routes before opening admissions"
-          description="Application types control the application sections applicants must complete. Only active types are exposed in the applicant portal."
-        />
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <EmhareKpiCard
-            label="Application types"
-            :value="routes.counts.total"
-            icon="i-lucide-files"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active"
-            :value="routes.counts.active"
-            icon="i-lucide-circle-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Inactive"
-            :value="routes.counts.total - routes.counts.active"
-            icon="i-lucide-circle-pause"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="With additional sections"
-            :value="routes.counts.additional"
-            icon="i-lucide-list-checks"
-            tone="neutral"
-          />
-        </div>
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -653,110 +661,112 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           :description="loadError"
         />
 
-        <EmhareRegisterPanel
-          title="Application type register"
-          description="Stable route codes, applicant-facing names, conditional sections, and availability."
-          :record-count="routes.total"
-        >
-          <template #actions>
-            <UInput
-              v-model="searchQuery"
-              icon="i-lucide-search"
-              placeholder="Search code or name"
-              class="w-full sm:w-64"
-            />
-            <USelect
-              v-model="statusFilter"
-              :items="statusItems"
-              value-key="value"
-              class="w-40"
-              aria-label="Filter by status"
-            />
-          </template>
-          <UCard :ui="{ body: 'p-0' }">
-            <EmharePaginatedTable
-              record-kind="application-types"
-              record-column="name"
-              v-bind="routes.table"
-              :data="routes.items"
-              :query-fields="{
-                feeStructure: feeStructureLabel,
-                requirements: (row) => requirementLabels(row).join(' ') || 'Standard sections',
-                active: (row) => (row.active ? 'Active' : 'Inactive'),
-              }"
-              :columns="columns"
-              :loading="loading || routes.loading"
-              sticky
-            >
-              <template #code-cell="{ row }">
-                <span class="font-mono font-semibold text-primary">{{ row.original.code }}</span>
-              </template>
-              <template #feeStructure-cell="{ row }">
-                <div class="max-w-xs">
-                  <p
-                    :class="
-                      row.original.financeFeeStructureId
-                        ? 'font-medium text-highlighted'
-                        : 'text-muted'
-                    "
-                  >
-                    {{ feeStructureLabel(row.original) }}
-                  </p>
-                  <p class="text-xs text-muted">
-                    {{ feeStructureDetail(row.original) }}
-                  </p>
-                </div>
-              </template>
-              <template #requirements-cell="{ row }">
-                <div v-if="requirementLabels(row.original).length" class="flex flex-wrap gap-1">
-                  <UBadge
-                    v-for="label in requirementLabels(row.original)"
-                    :key="label"
-                    :label="label"
-                    color="neutral"
-                    variant="subtle"
-                  />
-                </div>
-                <span v-else class="text-muted">Standard sections</span>
-              </template>
-              <template #active-cell="{ row }">
-                <EmhareStatusPill
-                  :label="row.original.active ? 'Active' : 'Inactive'"
-                  :tone="row.original.active ? 'success' : 'warning'"
-                />
-              </template>
-              <template #actions-cell="{ row }">
-                <div class="flex flex-wrap gap-1">
-                  <UButton
-                    label="Configure"
-                    icon="i-lucide-sliders-horizontal"
-                    color="primary"
-                    variant="ghost"
-                    @click="openRouteConfiguration(row.original)"
-                  />
-                  <UButton
-                    label="Edit"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    @click="openEditDrawer(row.original)"
-                  />
-                </div>
-              </template>
-              <template #empty>
-                <EmhareFeedbackState
-                  state="empty"
-                  title="No application types found"
-                  :description="
-                    routes.counts.total
-                      ? 'Adjust the search or status filter.'
-                      : 'Create the first application type before opening applications.'
+        <div class="flex flex-wrap items-center gap-2">
+          <UInput
+            v-model="searchQuery"
+            icon="i-lucide-search"
+            aria-label="Search code or name"
+            placeholder="Search code or name"
+            class="w-full sm:w-64"
+          />
+          <USelect
+            v-model="statusFilter"
+            :items="statusItems"
+            value-key="value"
+            class="w-40"
+            aria-label="Filter by status"
+          />
+        </div>
+        <div class="application-types overflow-hidden rounded-lg border border-default bg-default">
+          <EmharePaginatedTable
+            record-kind="application-types"
+            record-column="name"
+            v-bind="routes.table"
+            :data="routes.items"
+            :query-fields="{
+              feeStructure: feeStructureLabel,
+              requirements: (row) => requirementLabels(row).join(' ') || 'None',
+              active: statusLabel,
+            }"
+            :columns="canManage && statusFilter !== 'ARCHIVED' ? columns : columns.slice(0, -1)"
+            :loading="loading || routes.loading"
+            sticky
+          >
+            <template #code-cell="{ row }">
+              <span class="font-mono font-semibold text-primary">{{ row.original.code }}</span>
+            </template>
+            <template #feeStructure-cell="{ row }">
+              <div class="max-w-xs">
+                <span class="mobile-label">Fee</span>
+                <p
+                  :class="
+                    row.original.financeFeeStructureId
+                      ? 'font-medium text-highlighted'
+                      : 'text-muted'
                   "
+                >
+                  {{ feeStructureLabel(row.original) }}
+                </p>
+                <p v-if="row.original.financeFeeStructureId" class="text-xs text-muted">
+                  {{ feeStructureDetail(row.original) }}
+                </p>
+              </div>
+            </template>
+            <template #requirements-cell="{ row }">
+              <span class="mobile-label">Extra sections</span>
+              <span :class="{ 'text-muted': !requirementLabels(row.original).length }">
+                {{ requirementLabels(row.original).join(", ") || "None" }}
+              </span>
+            </template>
+            <template #active-cell="{ row }">
+              <EmhareStatusPill
+                :label="statusLabel(row.original)"
+                :tone="row.original.active ? 'success' : 'neutral'"
+              />
+            </template>
+            <template #actions-cell="{ row }">
+              <div
+                v-if="canManage && !row.original.archived"
+                class="flex items-center gap-0.5 whitespace-nowrap max-sm:justify-between"
+              >
+                <UButton
+                  label="Configure"
+                  size="xs"
+                  variant="ghost"
+                  @click="openRouteConfiguration(row.original)"
                 />
-              </template>
-            </EmharePaginatedTable>
-          </UCard>
-        </EmhareRegisterPanel>
+                <UButton
+                  label="Edit"
+                  size="xs"
+                  variant="ghost"
+                  color="neutral"
+                  @click="openEditDrawer(row.original)"
+                />
+                <UButton
+                  v-if="row.original.hasHistory != null"
+                  :label="row.original.hasHistory ? 'Archive' : 'Delete'"
+                  size="xs"
+                  variant="ghost"
+                  :color="row.original.hasHistory ? 'neutral' : 'error'"
+                  :disabled="!!retiring"
+                  :loading="retiring === row.original.id"
+                  @click="retireType(row.original)"
+                />
+              </div>
+            </template>
+            <template #empty>
+              <EmhareFeedbackState
+                state="empty"
+                title="No application types found"
+                :description="
+                  statusFilter !== 'ALL' || searchQuery || routes.counts.total
+                    ? 'Adjust the search or status filter.'
+                    : 'Create the first application type before opening applications.'
+                "
+              />
+            </template>
+          </EmharePaginatedTable>
+        </div>
       </div>
     </template>
   </UDashboardPanel>
@@ -1279,3 +1289,65 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
     </template>
   </EmhareRecordDrawer>
 </template>
+
+<style scoped>
+.application-types :deep(table) {
+  min-width: 56rem;
+  table-layout: auto;
+}
+.application-types :deep(th button),
+.application-types :deep(td:first-child) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.application-types :deep(th:first-child),
+.application-types :deep(th:nth-child(5)),
+.application-types :deep(th:last-child) {
+  width: 1%;
+}
+.mobile-label {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .application-types :deep(table),
+  .application-types :deep(tbody) {
+    display: block;
+    min-width: 0;
+  }
+  .application-types :deep(thead) {
+    display: none;
+  }
+  .application-types :deep(tbody tr:not(:has(td[colspan]))) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0.5rem;
+    align-items: start;
+  }
+  .application-types :deep(td) {
+    padding: 0.25rem;
+    width: auto !important;
+  }
+  .application-types :deep(td:first-child) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .application-types :deep(td:nth-child(5)) {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .application-types :deep(td:nth-child(2)),
+  .application-types :deep(td:nth-child(6)) {
+    grid-column: 1 / -1;
+  }
+  .application-types :deep(td button) {
+    min-height: 2.5rem;
+    font-size: 0.875rem;
+  }
+  .mobile-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--ui-text-highlighted);
+  }
+}
+</style>

@@ -582,41 +582,26 @@ bindWorkflow(
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <EmhareKpiCard
-            label="Premises"
-            :value="campus.count('premises', 'active')"
-            icon="i-lucide-map-pin-house"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Residence halls"
-            :value="campus.count('residenceHalls', 'active')"
-            icon="i-lucide-building-2"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Configured beds"
-            :value="totalBedCapacity"
-            icon="i-lucide-bed-single"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Beds available for allocation"
-            :value="availableBedCapacity"
-            icon="i-lucide-bed"
-            tone="success"
-          />
-        </div>
+      <div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Premises</dt>
+            <dd>{{ campus.count("premises", "active") }}</dd>
+          </div>
+          <div>
+            <dt>Residence halls</dt>
+            <dd>{{ campus.count("residenceHalls", "active") }}</dd>
+          </div>
+          <div>
+            <dt>Configured beds</dt>
+            <dd>{{ totalBedCapacity }}</dd>
+          </div>
+          <div>
+            <dt>Beds available for allocation</dt>
+            <dd>{{ availableBedCapacity }}</dd>
+          </div>
+        </dl>
 
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Governed residence inventory"
-          description="Premises, room capacity, accessibility, condition, application windows, and allocation readiness are controlled records. Application periods require independent maker-checker progression."
-        />
         <UAlert
           v-if="loadError || campus.error.value"
           color="error"
@@ -636,7 +621,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'premises'"
           title="Premises"
-          description="Institution-owned and leased locations that contain residence halls."
           :record-count="campus.count('premises')"
         >
           <template #actions
@@ -671,7 +655,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'room-types'"
           title="Room types"
-          description="Capacity defaults and accommodation classifications used by rates and allocation."
           :record-count="campus.count('roomTypes')"
         >
           <template #actions
@@ -709,7 +692,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'residence-halls'"
           title="Residence halls"
-          description="Managed halls, wardens, and resident eligibility policy."
           :record-count="campus.count('residenceHalls')"
         >
           <template #actions
@@ -756,7 +738,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'rooms'"
           title="Rooms and bed capacity"
-          description="Allocatable room inventory with accessibility and condition controls."
           :record-count="campus.count('rooms')"
         >
           <template #actions
@@ -804,7 +785,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'application-periods'"
           title="Application periods"
-          description="Controlled application, occupancy, and allocation windows linked to the Academic Calendar."
           :record-count="campus.count('applicationPeriods')"
         >
           <template #actions

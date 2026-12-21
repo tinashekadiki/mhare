@@ -26,6 +26,7 @@ const props = withDefaults(
     bulkActions?: EmhareDataTableAction[];
     savedViews?: EmhareDataTableSavedView[];
     exportOptions?: EmhareDataTableExportOption[];
+    selectable?: boolean;
     expandable?: boolean;
   }>(),
   {
@@ -34,13 +35,8 @@ const props = withDefaults(
     error: undefined,
     rowActions: () => [],
     bulkActions: () => [],
-    savedViews: () => [],
-    exportOptions: () => [
-      { id: "csv", label: "CSV", icon: "i-lucide-file-down" },
-      { id: "excel", label: "Excel", icon: "i-lucide-file-spreadsheet" },
-      { id: "pdf", label: "PDF", icon: "i-lucide-file-text" },
-      { id: "print", label: "Print", icon: "i-lucide-printer" },
-    ],
+    selectable: false,
+    exportOptions: () => [],
     expandable: false,
   },
 );
@@ -68,6 +64,11 @@ const visibleColumns = computed(() =>
   props.columns.filter((column) => visibleColumnKeys.value.includes(column.key)),
 );
 const selectedKeys = computed(() => props.state.selectedKeys ?? []);
+const showSelection = computed(() => props.selectable || props.bulkActions.length > 0);
+const leadingColumns = computed(() => Number(showSelection.value) + Number(props.expandable));
+const columnCount = computed(
+  () => leadingColumns.value + visibleColumns.value.length + Number(props.rowActions.length > 0),
+);
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / props.state.pageSize)));
 const selectedRows = computed(() =>
   props.rows.filter((row) => selectedKeys.value.includes(rowId(row))),
@@ -86,7 +87,7 @@ const exportItems = computed(() =>
 );
 
 const savedViewItems = computed(() => [
-  ...props.savedViews.map((view) => ({
+  ...(props.savedViews ?? []).map((view) => ({
     label: view.label,
     icon: "i-lucide-bookmark",
     onSelect: () => emit("saved-view-apply", view),
@@ -237,7 +238,7 @@ function rowActionItems(row: TableRow) {
         @update:model-value="setSearch(String($event ?? ''))"
       />
 
-      <UDropdownMenu :items="bulkItems">
+      <UDropdownMenu v-if="bulkItems.length" :items="bulkItems">
         <EmhareGuidedActionButton
           icon="i-lucide-list-checks"
           label="Bulk actions"
@@ -264,11 +265,11 @@ function rowActionItems(row: TableRow) {
         <UButton icon="i-lucide-columns-3" label="Columns" color="neutral" variant="outline" />
       </UDropdownMenu>
 
-      <UDropdownMenu :items="savedViewItems">
+      <UDropdownMenu v-if="savedViews" :items="savedViewItems">
         <UButton icon="i-lucide-bookmark" label="Views" color="neutral" variant="outline" />
       </UDropdownMenu>
 
-      <UDropdownMenu :items="exportItems">
+      <UDropdownMenu v-if="exportItems.length" :items="exportItems">
         <UButton icon="i-lucide-download" label="Export" color="neutral" variant="outline" />
       </UDropdownMenu>
     </div>
@@ -287,7 +288,7 @@ function rowActionItems(row: TableRow) {
       <table class="w-full min-w-max text-sm">
         <thead class="sticky top-0 z-10 bg-emhare-canvas text-left text-emhare-ink">
           <tr>
-            <th class="w-10 p-3">
+            <th v-if="showSelection" class="w-10 p-3">
               <UCheckbox
                 :model-value="allRowsSelected()"
                 aria-label="Select all rows"
@@ -307,7 +308,11 @@ function rowActionItems(row: TableRow) {
                     : 'text-left',
                 column.frozen ? 'sticky left-0 z-20 bg-elevated' : '',
               ]"
-              :style="{ width: column.width, ...columnSize(widths[column.key]) }"
+              :style="{
+                width: column.width,
+                ...columnSize(widths[column.key]),
+                overflowWrap: 'normal',
+              }"
               :aria-sort="
                 state.sort?.find((item) => item.key === column.key)?.direction === 'asc'
                   ? 'ascending'
@@ -336,7 +341,7 @@ function rowActionItems(row: TableRow) {
 
         <tbody>
           <tr v-if="loading">
-            <td :colspan="visibleColumns.length + 3" class="p-4">
+            <td :colspan="columnCount" class="p-4">
               <div class="space-y-2">
                 <USkeleton v-for="index in 5" :key="index" class="h-8 w-full" />
               </div>
@@ -344,7 +349,7 @@ function rowActionItems(row: TableRow) {
           </tr>
 
           <tr v-else-if="!rows.length">
-            <td :colspan="visibleColumns.length + 3" class="p-10 text-center">
+            <td :colspan="columnCount" class="p-10 text-center">
               <UIcon name="i-lucide-inbox" class="mx-auto size-8 text-muted" />
               <p class="mt-3 text-sm font-medium text-highlighted">No records found</p>
               <p class="mt-1 text-sm text-muted">Adjust the filters or create a new record.</p>
@@ -353,7 +358,7 @@ function rowActionItems(row: TableRow) {
 
           <template v-for="row in rows" v-else :key="rowId(row)">
             <tr class="border-t border-muted hover:bg-elevated/60">
-              <td class="p-3">
+              <td v-if="showSelection" class="p-3">
                 <UCheckbox
                   :model-value="rowSelected(row)"
                   aria-label="Select row"
@@ -413,7 +418,7 @@ function rowActionItems(row: TableRow) {
               </td>
             </tr>
             <tr v-if="expandable && isExpanded(row)" class="border-t border-muted bg-elevated/40">
-              <td :colspan="visibleColumns.length + 3" class="p-4">
+              <td :colspan="columnCount" class="p-4">
                 <slot name="expanded-row" :row="row">
                   <pre class="overflow-auto rounded-md bg-default p-3 text-xs text-muted">{{
                     row
@@ -429,13 +434,14 @@ function rowActionItems(row: TableRow) {
           class="border-t border-muted bg-elevated font-medium"
         >
           <tr>
-            <td class="p-3" :colspan="expandable ? 2 : 1">Totals</td>
+            <td v-if="leadingColumns" class="p-3" :colspan="leadingColumns">Totals</td>
             <td
               v-for="column in visibleColumns"
               :key="column.key"
               class="p-3"
               :class="column.align === 'right' ? 'text-right' : ''"
             >
+              <span v-if="!leadingColumns && column === visibleColumns[0]">Totals </span>
               <span v-if="column.total">{{ columnTotal(column) }}</span>
             </td>
             <td v-if="rowActions.length" />
@@ -449,12 +455,15 @@ function rowActionItems(row: TableRow) {
       class="flex flex-wrap items-center justify-between gap-2 border-t border-emhare-border px-3 py-2 text-sm text-muted"
       data-emhare-pagination
     >
-      <span
-        >{{ selectedKeys.length }} selected · {{ total }} total · Page {{ state.page }} of
-        {{ pageCount }}</span
-      >
+      <span>
+        <template v-if="selectedKeys.length">{{ selectedKeys.length }} selected · </template>
+        {{ total }} total<template v-if="pageCount > 1">
+          · Page {{ state.page }} of {{ pageCount }}</template
+        >
+      </span>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <USelect
+          v-if="total > 10"
           :model-value="state.pageSize"
           :items="pageSizeItems"
           class="w-36"
@@ -462,6 +471,7 @@ function rowActionItems(row: TableRow) {
           @update:model-value="setPageSize"
         />
         <UPagination
+          v-if="pageCount > 1"
           :page="state.page"
           :items-per-page="state.pageSize"
           :total="total"

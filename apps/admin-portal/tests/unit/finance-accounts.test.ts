@@ -68,7 +68,7 @@ it("shows full totals and queries subsequent pages, search and account statement
   );
   await wrapper.get("tbody button").trigger("click");
   await flushPromises();
-  expect(wrapper.text()).toContain("Official account inquiry");
+  expect(wrapper.text()).toContain("USD balance");
   await clickButton(wrapper, "Refresh");
   expect(request.mock.calls.filter(([path]) => path.endsWith("/statement"))).toHaveLength(2);
   wrapper.unmount();
@@ -122,7 +122,7 @@ it.each([true, false])(
     await flushPromises();
     expect(showError).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toContain("stale");
-    expect(wrapper.text()).toContain("Official account inquiry");
+    expect(wrapper.text()).toContain("USD balance");
     wrapper.unmount();
   },
 );

@@ -711,40 +711,26 @@ function tone(status: string) {
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <EmhareKpiCard
-            label="Awaiting evaluation"
-            :value="pendingEvaluation"
-            icon="i-lucide-clipboard-clock"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="Active wait-list"
-            :value="activeWaitlist"
-            icon="i-lucide-list-ordered"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active allocations"
-            :value="activeAllocations"
-            icon="i-lucide-bed"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Checked in"
-            :value="occupiedBeds"
-            icon="i-lucide-key-round"
-            tone="success"
-          />
-        </div>
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Controlled residence lifecycle"
-          description="Applications, wait-list ranking, room proposals, independent approval, check-in, check-out, and immutable workflow evidence are separated into auditable states."
-        />
+      <div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Awaiting evaluation</dt>
+            <dd>{{ pendingEvaluation }}</dd>
+          </div>
+          <div>
+            <dt>Active wait-list</dt>
+            <dd>{{ activeWaitlist }}</dd>
+          </div>
+          <div>
+            <dt>Active allocations</dt>
+            <dd>{{ activeAllocations }}</dd>
+          </div>
+          <div>
+            <dt>Checked in</dt>
+            <dd>{{ occupiedBeds }}</dd>
+          </div>
+        </dl>
+
         <UAlert
           v-if="loadError || campus.error.value"
           color="error"
@@ -772,7 +758,6 @@ function tone(status: string) {
         <EmhareRegisterPanel
           v-if="activeDataset === 'applications'"
           title="Accommodation applications"
-          description="Student and programme snapshots evaluated against the governed application period."
           :record-count="campus.count('applications')"
         >
           <template #actions
@@ -830,7 +815,6 @@ function tone(status: string) {
         <EmhareRegisterPanel
           v-if="activeDataset === 'waitlist'"
           title="Prioritised wait-list"
-          description="Serialized positions prevent two applicants from receiving the same active rank."
           :record-count="campus.count('waitlistEntries')"
         >
           <EmharePaginatedTable
@@ -854,7 +838,6 @@ function tone(status: string) {
         <EmhareRegisterPanel
           v-if="activeDataset === 'allocations'"
           title="Room allocations and occupancy"
-          description="Capacity-safe proposals progress through independent approval, check-in, and check-out."
           :record-count="campus.count('allocations')"
         >
           <template #actions
@@ -950,7 +933,6 @@ function tone(status: string) {
         <EmhareRegisterPanel
           v-if="activeDataset === 'rates'"
           title="Accommodation rates"
-          description="Finance-linked room-type rates. USD is the base currency; unrated foreign-currency rates cannot be activated."
           :record-count="campus.count('rates')"
         >
           <template #actions
@@ -1035,7 +1017,6 @@ function tone(status: string) {
         <EmhareRegisterPanel
           v-if="activeDataset === 'history'"
           title="Immutable allocation history"
-          description="Append-only evidence for proposals, approvals, occupancy changes, and endings."
           :record-count="campus.count('allocationEvents')"
           ><EmharePaginatedTable
             record-kind="allocation-events"

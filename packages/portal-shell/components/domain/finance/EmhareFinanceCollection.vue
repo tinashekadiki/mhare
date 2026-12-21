@@ -93,15 +93,16 @@ watch(
     <p v-else-if="remote && !items.length" class="p-4 text-muted">No matches.</p>
     <slot v-else :items="items" />
     <div v-if="total" class="flex flex-wrap items-center justify-end gap-3 p-2 text-sm text-muted">
-      <span>{{ total }} records</span>
+      <span>{{ total }} {{ total === 1 ? "record" : "records" }}</span>
       <select
+        v-if="total > 10"
         v-model.number="size"
         aria-label="Records per page"
         class="rounded border border-muted bg-default text-sm"
       >
         <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">{{ n }} per page</option>
       </select>
-      <UPagination v-model:page="page" :items-per-page="size" :total="total" />
+      <UPagination v-if="total > size" v-model:page="page" :items-per-page="size" :total="total" />
     </div>
   </div>
 </template>

@@ -150,14 +150,7 @@ bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
             :loading="loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-graduation-cap"
-          title="Versioned grading policy"
-          description="Approved schemes must cover every two-decimal mark from 0.00 to 100.00 without gaps or overlaps. Approval locks the bands as result evidence."
-        />
+      ><div class="min-w-0 space-y-3">
         <EmhareCollectionControls
           label="grading schemes"
           :total="total"

@@ -952,133 +952,84 @@ bindWorkflow(
           >
         </template>
       </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left>
-          <span class="text-sm text-muted"
-            >Application charges, student fee schedules, posting definitions, and authorised
-            discounts</span
-          >
-        </template>
-      </UDashboardToolbar>
     </template>
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <section
-          v-if="activeRegisterTab === 'application-fees'"
-          class="grid grid-cols-2 gap-3 xl:grid-cols-4"
-        >
-          <EmhareKpiCard
-            label="Application fees"
-            :value="applicationFeeCounts.total"
-            icon="i-lucide-file-check-2"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Ready for applications"
-            :value="applicationFeeCounts.active"
-            icon="i-lucide-circle-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Awaiting approval"
-            :value="applicationFeeCounts.draft"
-            icon="i-lucide-stamp"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="Awaiting exchange rate"
-            :value="applicationFeeCounts.unrated"
-            icon="i-lucide-refresh-cw"
-            tone="error"
-          />
-        </section>
+      <div class="min-w-0 space-y-3">
+        <dl v-if="activeRegisterTab === 'application-fees'" class="emhare-register-counts">
+          <div>
+            <dt>Application fees</dt>
+            <dd>{{ applicationFeeCounts.total }}</dd>
+          </div>
+          <div>
+            <dt>Ready for applications</dt>
+            <dd>{{ applicationFeeCounts.active }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd>{{ applicationFeeCounts.draft }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting exchange rate</dt>
+            <dd>{{ applicationFeeCounts.unrated }}</dd>
+          </div>
+        </dl>
 
-        <section
-          v-else-if="activeRegisterTab === 'structures'"
-          class="grid grid-cols-2 gap-3 xl:grid-cols-4"
-        >
-          <EmhareKpiCard
-            label="Fee structures"
-            :value="structureCounts.total"
-            icon="i-lucide-layers-3"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active"
-            :value="structureCounts.active"
-            icon="i-lucide-circle-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Awaiting approval"
-            :value="structureCounts.draft"
-            icon="i-lucide-stamp"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="Awaiting exchange rate"
-            :value="structureCounts.unrated"
-            icon="i-lucide-refresh-cw"
-            tone="error"
-          />
-        </section>
+        <dl v-else-if="activeRegisterTab === 'structures'" class="emhare-register-counts">
+          <div>
+            <dt>Fee structures</dt>
+            <dd>{{ structureCounts.total }}</dd>
+          </div>
+          <div>
+            <dt>Active</dt>
+            <dd>{{ structureCounts.active }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd>{{ structureCounts.draft }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting exchange rate</dt>
+            <dd>{{ structureCounts.unrated }}</dd>
+          </div>
+        </dl>
 
-        <section
-          v-else-if="activeRegisterTab === 'line-items'"
-          class="grid grid-cols-2 gap-3 xl:grid-cols-4"
-        >
-          <EmhareKpiCard
-            label="Line definitions"
-            :value="counts.total"
-            icon="i-lucide-list-tree"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active"
-            :value="counts.active"
-            icon="i-lucide-circle-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Awaiting approval"
-            :value="counts.awaitingApproval"
-            icon="i-lucide-stamp"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="Awaiting exchange rate"
-            :value="counts.pendingRate"
-            icon="i-lucide-refresh-cw"
-            tone="error"
-          />
-        </section>
+        <dl v-else-if="activeRegisterTab === 'line-items'" class="emhare-register-counts">
+          <div>
+            <dt>Line definitions</dt>
+            <dd>{{ counts.total }}</dd>
+          </div>
+          <div>
+            <dt>Active</dt>
+            <dd>{{ counts.active }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd>{{ counts.awaitingApproval }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting exchange rate</dt>
+            <dd>{{ counts.pendingRate }}</dd>
+          </div>
+        </dl>
 
-        <section v-else class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <EmhareKpiCard
-            label="Student discounts"
-            :value="discountCounts.total"
-            icon="i-lucide-badge-percent"
-            tone="primary"
-          />
-          <EmhareKpiCard
-            label="Active"
-            :value="discountCounts.active"
-            icon="i-lucide-circle-check"
-            tone="success"
-          />
-          <EmhareKpiCard
-            label="Awaiting approval"
-            :value="discountCounts.draft"
-            icon="i-lucide-stamp"
-            tone="warning"
-          />
-          <EmhareKpiCard
-            label="Programme-specific"
-            :value="discountCounts.programme"
-            icon="i-lucide-graduation-cap"
-            tone="primary"
-          />
-        </section>
+        <dl v-else class="emhare-register-counts">
+          <div>
+            <dt>Student discounts</dt>
+            <dd>{{ discountCounts.total }}</dd>
+          </div>
+          <div>
+            <dt>Active</dt>
+            <dd>{{ discountCounts.active }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting approval</dt>
+            <dd>{{ discountCounts.draft }}</dd>
+          </div>
+          <div>
+            <dt>Programme-specific</dt>
+            <dd>{{ discountCounts.programme }}</dd>
+          </div>
+        </dl>
 
         <UTabs
           v-model="activeRegisterTab"
@@ -1089,141 +1040,111 @@ bindWorkflow(
         />
 
         <div v-if="activeRegisterTab === 'application-fees'" class="space-y-5">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-shield-check"
-            title="Application payment gate"
-            description="Finance owns the amount, currency, effective dates, reconciliation, and receipt. Admissions can proceed only after the configured fee is confirmed or an authorised waiver is recorded."
-          />
-          <EmhareRegisterPanel
-            title="Application fee register"
-            description="One clear charge per programme level and applicant category. Active, rated fees can be linked to Admissions application types."
-            :record-count="applications.total"
-          >
-            <EmhareFinanceCollection
-              :register="applications"
-              :fields="['code', 'name', 'status', 'effectiveFrom', 'amount']"
-              v-slot="{ items: paginatedApplicationFees }"
+          <EmhareRegisterPanel title="Application fee register" :record-count="applications.total">
+            <EmharePaginatedTable
+              aria-label="Application fees"
+              class="rounded-lg border border-default"
+              :data="applications.items"
+              :total-records="applications.total"
+              :load-page="applications.loadPage"
+              :loading="loading"
+              :columns="[
+                { accessorKey: 'code', header: 'Code' },
+                { accessorKey: 'name', header: 'Fee' },
+                { accessorKey: 'programmeLevelName', header: 'Applies to' },
+                { accessorKey: 'amount', header: 'Amount' },
+                { accessorKey: 'effectiveFrom', header: 'Effective dates' },
+                { id: 'posting', header: 'Posting' },
+                { accessorKey: 'status', header: 'Status' },
+                { id: 'actions', header: 'Actions' },
+              ]"
             >
-              <div class="grid gap-4 lg:grid-cols-2">
-                <UCard
-                  v-for="structure in paginatedApplicationFees"
-                  :key="structure.id"
-                  :ui="{ body: 'p-4 sm:p-5' }"
-                >
-                  <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-mono text-xs font-semibold text-primary">{{
-                          structure.code
-                        }}</span>
-                        <UBadge
-                          :label="structure.status"
-                          :color="structureColour(structure.status)"
-                          variant="subtle"
-                        />
-                        <UBadge
-                          v-if="applicationFeeReady(structure)"
-                          label="Ready"
-                          color="success"
-                          variant="outline"
-                        />
-                      </div>
-                      <h2 class="mt-2 text-lg font-semibold text-highlighted">
-                        <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">
-                          {{ structure.name }}
-                        </EmhareCompactRecordLink>
-                      </h2>
-                      <p class="mt-1 text-sm text-muted">
-                        {{ structure.programmeLevelCode }} · {{ structure.programmeLevelName }} ·
-                        {{ applicationFeeCategory(structure) }}
-                      </p>
-                    </div>
-                    <p class="text-2xl font-semibold tabular-nums text-primary">
-                      {{ money(structureTotal(structure), structure.transactionCurrencyCode) }}
-                    </p>
-                  </div>
-                  <div class="mt-4 grid gap-3 border-y border-muted py-4 text-sm sm:grid-cols-2">
-                    <div>
-                      <p class="text-xs uppercase text-muted">Effective from</p>
-                      <p class="mt-1 font-medium">{{ date(structure.effectiveFrom) }}</p>
-                    </div>
-                    <div>
-                      <p class="text-xs uppercase text-muted">Effective until</p>
-                      <p class="mt-1 font-medium">{{ date(structure.effectiveUntil) }}</p>
-                    </div>
-                    <div>
-                      <p class="text-xs uppercase text-muted">USD base status</p>
-                      <p
-                        class="mt-1 font-medium"
-                        :class="structureHasUnratedLines(structure) ? 'text-error' : 'text-success'"
-                      >
-                        {{
-                          structureHasUnratedLines(structure)
-                            ? "Exchange rate required"
-                            : "Rated and available"
-                        }}
-                      </p>
-                    </div>
-                    <div>
-                      <p class="text-xs uppercase text-muted">Posting</p>
-                      <p class="mt-1 font-medium">
-                        {{ structure.receivableAccountCode }} →
-                        {{ structure.revenueAccountCode }}
-                      </p>
-                    </div>
-                  </div>
-                  <div class="mt-4 flex flex-wrap justify-end gap-2">
-                    <UButton
-                      v-if="canApproveStructures && structure.status === 'DRAFT'"
-                      label="Verify and activate"
-                      icon="i-lucide-stamp"
-                      :loading="operatingId === structure.id"
-                      :disabled="structureHasUnratedLines(structure)"
-                      @click="moveStructure(structure, 'activate')"
-                    />
-                    <UButton
-                      v-else-if="structure.status === 'ACTIVE'"
-                      label="Link to application types"
-                      icon="i-lucide-arrow-right"
-                      color="neutral"
-                      variant="outline"
-                      to="/operations/application-types"
-                    />
-                    <UButton
-                      v-if="canApproveStructures && structure.status === 'ACTIVE'"
-                      label="Retire"
-                      color="neutral"
-                      variant="ghost"
-                      :loading="operatingId === structure.id"
-                      @click="moveStructure(structure, 'retire')"
-                    />
-                  </div>
-                </UCard>
-                <EmhareFeedbackState
-                  v-if="!loading && !applications.total"
-                  state="empty"
-                  title="No application fees configured"
-                  description="Configure the first fee by programme level. Add category-specific fees only when the amount differs."
+              <template #name-cell="{ row: { original: structure } }">
+                <EmhareCompactRecordLink kind="fee-structures" :record-id="structure.id">{{
+                  structure.name
+                }}</EmhareCompactRecordLink>
+              </template>
+              <template #programmeLevelName-cell="{ row: { original: structure } }">
+                <span :title="structure.programmeLevelCode">{{
+                  structure.programmeLevelName || structure.programmeLevelCode
+                }}</span>
+                <div class="text-xs text-muted">
+                  {{ applicationFeeCategory(structure) }}
+                </div>
+              </template>
+              <template #amount-cell="{ row: { original: structure } }">
+                <span class="whitespace-nowrap">{{
+                  money(structureTotal(structure), structure.transactionCurrencyCode)
+                }}</span>
+                <div v-if="structureHasUnratedLines(structure)" class="text-xs text-error">
+                  Exchange rate required
+                </div>
+              </template>
+              <template #effectiveFrom-cell="{ row: { original: structure } }">
+                {{ date(structure.effectiveFrom) }}
+                <div class="text-xs text-muted">
+                  {{
+                    structure.effectiveUntil
+                      ? "Until " + date(structure.effectiveUntil)
+                      : "No end date"
+                  }}
+                </div>
+              </template>
+              <template #posting-cell="{ row: { original: structure } }">
+                {{ structure.receivableAccountCode }} → {{ structure.revenueAccountCode }}
+              </template>
+              <template #status-cell="{ row: { original: structure } }">
+                <UBadge
+                  :label="structure.status"
+                  :color="structureColour(structure.status)"
+                  variant="subtle"
                 />
-              </div>
-            </EmhareFinanceCollection>
+                <div v-if="applicationFeeReady(structure)" class="text-xs text-success">Ready</div>
+              </template>
+              <template #actions-cell="{ row: { original: structure } }">
+                <div class="flex flex-wrap justify-end gap-1">
+                  <UButton
+                    size="sm"
+                    v-if="canApproveStructures && structure.status === 'DRAFT'"
+                    label="Verify and activate"
+                    icon="i-lucide-stamp"
+                    :loading="operatingId === structure.id"
+                    :disabled="structureHasUnratedLines(structure)"
+                    @click="moveStructure(structure, 'activate')"
+                  />
+                  <UButton
+                    size="sm"
+                    v-else-if="structure.status === 'ACTIVE'"
+                    label="Application types"
+                    icon="i-lucide-arrow-right"
+                    color="neutral"
+                    variant="outline"
+                    to="/operations/application-types"
+                  />
+                  <UButton
+                    size="sm"
+                    v-if="canApproveStructures && structure.status === 'ACTIVE'"
+                    label="Retire"
+                    color="neutral"
+                    variant="ghost"
+                    :loading="operatingId === structure.id"
+                    @click="moveStructure(structure, 'retire')"
+                  />
+                </div>
+              </template>
+              <template #empty
+                ><span class="text-muted">{{
+                  applications.total ? "No matching fees" : "No application fees configured"
+                }}</span></template
+              >
+            </EmharePaginatedTable>
           </EmhareRegisterPanel>
         </div>
 
         <div v-else-if="activeRegisterTab === 'structures'" class="space-y-5">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-git-branch"
-            title="One complete schedule wins"
-            description="Schedules first match programme level. Within that level, programme fees replace academic-unit fees; the nearest academic unit replaces its parent; institution fees are the fallback. Charges are never mixed across levels or hierarchy scopes."
-          />
-
           <EmhareRegisterPanel
             title="Fee structure register"
-            description="Complete fee schedules, their precedence scope, effective window, line total, and maker-checker state."
+            description="For each programme level, fees apply in order of programme, nearest academic unit, then institution."
             :record-count="structures.total"
           >
             <EmhareFinanceCollection
@@ -1418,11 +1339,7 @@ bindWorkflow(
         </div>
 
         <div v-else-if="activeRegisterTab === 'line-items'" class="space-y-5">
-          <EmhareRegisterPanel
-            title="Line-item catalogue"
-            description="Reusable posting definitions and advanced prices for programme, Module, dining, graduation, and other event billing."
-            :record-count="feeLines.total"
-          >
+          <EmhareRegisterPanel title="Line-item catalogue" :record-count="feeLines.total">
             <div class="space-y-4">
               <UCard :ui="{ body: 'p-4' }"
                 ><div class="grid gap-3 sm:grid-cols-[1fr_220px]">
@@ -1594,16 +1511,9 @@ bindWorkflow(
         </div>
 
         <div v-else class="space-y-5">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-git-compare-arrows"
-            title="One matching discount wins"
-            description="A programme discount overrides an academic-unit discount, which overrides a global discount. Programme level and study level must always match; any selected academic unit and programme must also match the student's registration."
-          />
           <EmhareRegisterPanel
             title="Student discount register"
-            description="Standalone percentage reductions for attachment and other authorised student arrangements."
+            description="Only one discount applies. Programme discounts take priority over academic unit and global discounts."
             :record-count="discounts.total"
           >
             <UCard :ui="{ body: 'p-0' }">

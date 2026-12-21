@@ -78,7 +78,7 @@ test("Academic Calendar keeps every register and creation flow usable", async ({
   populated = true;
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(years.getByRole("link", { name: year.name })).toBeVisible();
-  await expect(years.getByLabel("Rows per page")).toBeVisible();
+  await expect(years.getByLabel("Rows per page")).toHaveCount(0);
   const registers = [
     {
       tab: "Academic years",

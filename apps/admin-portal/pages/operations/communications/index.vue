@@ -496,13 +496,6 @@ function statusTone(status: string) {
     <template #body>
       <div class="space-y-5">
         <template v-if="!creating && !selected">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-shield-check"
-            title="One governed public gateway"
-            description="Create and manage the news, notices, campaigns, links, and events shown on the public eMhare gateway."
-          />
           <section class="overflow-hidden rounded-2xl border border-default bg-default">
             <div class="border-b border-default p-5">
               <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

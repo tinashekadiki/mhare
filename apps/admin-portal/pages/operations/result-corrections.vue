@@ -267,33 +267,25 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-git-compare-arrows"
-          title="Append-only correction control"
-          description="Published results are never edited. A correction requires approved replacement calculation evidence, independent review and approval, then creates the next immutable publication version."
-        />
-
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-info">Review</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.review }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Approval</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.approval }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-primary">Release</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.application }}</p></UCard
-          >
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Applied</p>
-            <p class="mt-2 text-2xl font-semibold">{{ queueCounts.applied }}</p></UCard
-          >
-        </section>
+      <div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Review</dt>
+            <dd>{{ queueCounts.review }}</dd>
+          </div>
+          <div>
+            <dt>Approval</dt>
+            <dd>{{ queueCounts.approval }}</dd>
+          </div>
+          <div>
+            <dt>Release</dt>
+            <dd>{{ queueCounts.application }}</dd>
+          </div>
+          <div>
+            <dt>Applied</dt>
+            <dd>{{ queueCounts.applied }}</dd>
+          </div>
+        </dl>
 
         <UCard :ui="{ body: 'p-4' }">
           <div class="flex flex-wrap items-end gap-3">

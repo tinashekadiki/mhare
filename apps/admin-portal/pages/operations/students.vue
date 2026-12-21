@@ -405,18 +405,10 @@ function emptyPage<T>(): PageSummary<T> {
           />
         </template>
       </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left>
-          <span class="text-sm text-muted">
-            {{ students.totalElements }} governed student records ·
-            {{ pendingRequests.totalElements }} pending lifecycle decisions
-          </span>
-        </template>
-      </UDashboardToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -483,9 +475,6 @@ function emptyPage<T>(): PageSummary<T> {
         >
           <div class="overflow-hidden rounded-xl border border-muted bg-default">
             <div class="border-b border-muted p-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-primary">
-                Institution register
-              </p>
               <h2 class="mt-1 text-lg font-semibold text-highlighted">Students</h2>
             </div>
             <div class="overflow-x-auto">

@@ -973,7 +973,6 @@ bindCompactAction(
         <EmhareRegisterPanel
           v-if="activeDataset === 'unit-types'"
           title="Hierarchy levels"
-          description="Configured levels are sequential and institution-owned."
           :record-count="levelRegister.total"
         >
           <template #actions>

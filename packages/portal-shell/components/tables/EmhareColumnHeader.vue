@@ -39,7 +39,7 @@ function toggle() {
 }
 </script>
 <template>
-  <div class="relative min-w-20 pr-2">
+  <div class="relative min-w-min pr-2">
     <div class="flex items-center gap-1">
       <button
         type="button"

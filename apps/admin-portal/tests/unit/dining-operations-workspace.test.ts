@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import DiningOperationsPage from "../../pages/operations/dining-operations.vue";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -321,8 +322,8 @@ afterEach(() => {
 describe("Dining operations workspace", () => {
   it("scopes assignments, sessions, dietary controls, attendance and history to the selected academic period", async () => {
     wrapper = await mountCampusPage(DiningOperationsPage);
-    expect(wrapper.text()).toContain("Active assignments: 1");
-    expect(wrapper.text()).toContain("Today's net attendance: 1");
+    expect(registerCount(wrapper, "Active assignments")).toBe("1");
+    expect(registerCount(wrapper, "Today's net attendance")).toBe("1");
     expect(wrapper.text()).not.toContain("HIDDEN-ASSIGNMENT");
     for (const [tab, hidden] of [
       ["Dietary requirements", "Hidden allergy"],

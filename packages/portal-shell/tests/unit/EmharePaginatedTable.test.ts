@@ -221,3 +221,20 @@ it("discards a superseded sort response", async () => {
   await sort.trigger("click");
   expect(table.get("[data-first]").text()).toBe("First programme");
 });
+
+it("keeps a short register free of redundant paging controls", async () => {
+  const table = render();
+  expect(table.text()).not.toContain("Page 1 of 1");
+  expect(table.find("u-pagination-stub").exists()).toBe(false);
+  expect(table.find('[aria-label="Rows per page"]').exists()).toBe(false);
+  await table.setProps({ manualPagination: true, totalRecords: 901 });
+  expect(table.find("u-pagination-stub").exists()).toBe(true);
+  expect(table.find('[aria-label="Rows per page"]').exists()).toBe(true);
+});
+
+it("keeps header words intact while allowing long record values to wrap", () => {
+  const table = render({ columns: [{ accessorKey: "name", header: "Status" }] });
+  const [column] = table.getComponent(Table).props("columns");
+  expect(column.meta.style.th.overflowWrap).toBe("normal");
+  expect(column.meta.style.td.overflowWrap).toBe("anywhere");
+});

@@ -63,7 +63,6 @@ onBeforeUnmount(() => {
 <template>
   <EmhareRegisterPanel
     title="My Admissions tasks"
-    description="Submitted applications and academic reviews awaiting your role. Open an application to work on it; completed recommendations leave this queue."
     :record-count="total"
     data-testid="admissions-workflow-tasks"
   >

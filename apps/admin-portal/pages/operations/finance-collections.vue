@@ -481,16 +481,9 @@ bindWorkflow(
             :loading="loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-landmark"
-          title="Provider evidence first, reconciliation second"
-          description="Capture each provider transaction once. ZWG stays unrated until a valid effective rate exists. Reconciliation requires a checker decision; unmatched payments stay in suspense until independently assigned."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <UCard
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div
             v-for="item in [
               {
                 label: 'Awaiting rate',
@@ -512,16 +505,14 @@ bindWorkflow(
                 value: counts.reconciled,
                 tone: 'text-success',
               },
-              { label: 'Reversed', value: counts.reversed, tone: 'text-muted' },
+              { label: 'Reversed', value: counts.reversed },
             ]"
             :key="item.label"
-            :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">{{ item.label }}</p>
-            <p class="mt-2 text-2xl font-semibold" :class="item.tone">
-              {{ item.value }}
-            </p></UCard
           >
-        </section>
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UTabs
             v-model="activeDataset"
@@ -545,7 +536,6 @@ bindWorkflow(
         <UCard v-if="activeDataset === 'payments'" :ui="{ body: 'p-0' }"
           ><div class="flex flex-wrap items-end justify-between gap-3 border-b border-muted p-4">
             <div>
-              <p class="text-xs uppercase text-primary">Operational queue</p>
               <h2 class="mt-1 text-lg font-semibold">Student payments</h2>
             </div>
             <USelect v-model="queueFilter" :items="filterItems" class="w-full sm:w-60" />
@@ -697,7 +687,6 @@ bindWorkflow(
         >
         <UCard v-else-if="activeDataset === 'rates'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Treasury control</p>
             <h2 class="mt-1 text-lg font-semibold">Exchange-rate register</h2>
           </div>
           <EmhareFinanceCollection
@@ -759,7 +748,6 @@ bindWorkflow(
         >
         <UCard v-else :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Settlement audit</p>
             <h2 class="mt-1 text-lg font-semibold">Payment allocations</h2>
           </div>
           <EmhareFinanceCollection

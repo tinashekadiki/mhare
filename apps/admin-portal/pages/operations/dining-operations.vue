@@ -771,36 +771,25 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
     ></template>
     <template #body>
       <div class="space-y-5">
-        <div class="grid gap-3 sm:grid-cols-4">
-          <EmhareKpiCard
-            label="Active assignments"
-            :value="activeAssignmentCount"
-            icon="i-lucide-users-round"
-            tone="primary"
-          /><EmhareKpiCard
-            label="Active dietary controls"
-            :value="activeDietaryCount"
-            icon="i-lucide-shield-alert"
-            :tone="activeDietaryCount ? 'warning' : 'neutral'"
-          /><EmhareKpiCard
-            label="Open meal sessions"
-            :value="openSessionCount"
-            icon="i-lucide-calendar-clock"
-            tone="success"
-          /><EmhareKpiCard
-            label="Today's net attendance"
-            :value="todayNetAttendance"
-            icon="i-lucide-scan-line"
-            tone="neutral"
-          />
-        </div>
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Auditable meal access"
-          description="The service decides entitlement at capture time. Attendance is immutable; corrections create compensating reversal evidence. Assignments, dietary controls, and sessions preserve workflow decisions."
-        />
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Active assignments</dt>
+            <dd>{{ activeAssignmentCount }}</dd>
+          </div>
+          <div>
+            <dt>Active dietary controls</dt>
+            <dd>{{ activeDietaryCount }}</dd>
+          </div>
+          <div>
+            <dt>Open meal sessions</dt>
+            <dd>{{ openSessionCount }}</dd>
+          </div>
+          <div>
+            <dt>Today's net attendance</dt>
+            <dd>{{ todayNetAttendance }}</dd>
+          </div>
+        </dl>
+
         <UAlert
           v-if="loadError || campus.error.value"
           color="error"
@@ -828,7 +817,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'assignments'"
           title="Student dining assignments"
-          description="Period-bound, hall-specific student entitlements with maker-checker activation."
           :record-count="campus.count('assignments')"
           ><template #actions
             ><EmhareGuidedActionButton
@@ -902,7 +890,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'dietary'"
           title="Dietary requirements"
-          description="Time-bound meal safety controls, with clinical document linkage where supplied."
           :record-count="campus.count('dietaryRequirements')"
           ><template #actions
             ><EmhareGuidedActionButton
@@ -964,7 +951,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'sessions'"
           title="Meal service sessions"
-          description="Controlled meal windows with maker-checker opening, closing, and reconciliation."
           :record-count="campus.count('sessions')"
           ><template #actions
             ><EmhareGuidedActionButton
@@ -1019,7 +1005,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'attendance'"
           title="Meal attendance evidence"
-          description="Append-only admission and denial decisions. Reversals remain separately auditable."
           :record-count="campus.count('attendanceEvents')"
           ><template #actions
             ><EmhareGuidedActionButton
@@ -1068,7 +1053,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'statistics'"
           title="Attendance statistics"
-          description="PostgreSQL-aggregated totals by hall, meal, academic period, programme, and student group. Net attendance excludes reversals."
           :record-count="campus.count('attendanceStatistics')"
           ><EmharePaginatedTable
             :data="register.attendanceStatistics"
@@ -1084,7 +1068,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
         <EmhareRegisterPanel
           v-if="activeDataset === 'history'"
           title="Dining workflow history"
-          description="State changes and their recorded decision evidence."
           :record-count="campus.count('workflowEvents')"
           ><EmharePaginatedTable
             record-kind="dining-workflow-events"

@@ -156,6 +156,7 @@ const recordActions = computed(() => {
   if (!register.value || !data.value || deleted.value) return [];
   const kind = String(route.params.kind);
   const status = fact("Status");
+  if (kind === "application-types" && status === "ARCHIVED") return [];
   const scope = fact("Lookup set ID");
   const programmeId = fact("Programme ID");
   const versionId = fact("Programme version ID");

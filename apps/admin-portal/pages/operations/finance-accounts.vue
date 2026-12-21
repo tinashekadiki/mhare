@@ -117,38 +117,29 @@ bindWorkflow(
             :loading="loading"
             @click="load" /></template></UDashboardNavbar></template
     ><template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-notebook-tabs"
-          title="One chronological USD subledger"
-          description="Invoices debit the student account. Reconciled payments and posted credit notes credit it. Payment reversals restore the debit. Allocations settle open items without changing the account total."
-        />
-        <section v-if="totals" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Active accounts</p>
-            <p class="mt-2 text-2xl font-semibold">{{ totals.active }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Student debtors</p>
-            <p class="mt-2 text-2xl font-semibold text-warning">
-              {{ totals.debtors }} · {{ money(totals.debit) }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Student credits</p>
-            <p class="mt-2 text-2xl font-semibold text-success">
-              {{ totals.credits }} · {{ money(totals.credit) }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Base currency</p>
-            <p class="mt-2 text-2xl font-semibold text-primary">USD</p></UCard
-          >
-        </section>
+      ><div class="min-w-0 space-y-3">
+        <dl v-if="totals" class="emhare-register-counts">
+          <div>
+            <dt>Active accounts</dt>
+            <dd>{{ totals.active }}</dd>
+          </div>
+          <div>
+            <dt>Student debtors</dt>
+            <dd>{{ totals.debtors }} · {{ money(totals.debit) }}</dd>
+          </div>
+          <div>
+            <dt>Student credits</dt>
+            <dd>{{ totals.credits }} · {{ money(totals.credit) }}</dd>
+          </div>
+          <div>
+            <dt>Base currency</dt>
+            <dd>USD</dd>
+          </div>
+        </dl>
         <div class="grid gap-5 xl:grid-cols-[minmax(410px,2fr)_minmax(0,3fr)]">
           <UCard :ui="{ body: 'p-0' }"
             ><div class="space-y-3 border-b border-muted p-4">
               <div>
-                <p class="text-xs uppercase text-primary">Account register</p>
                 <h2 class="mt-1 text-lg font-semibold">Students</h2>
               </div>
             </div>
@@ -206,7 +197,6 @@ bindWorkflow(
                 class="flex flex-wrap items-start justify-between gap-4 border-b border-muted p-4"
               >
                 <div>
-                  <p class="text-xs uppercase text-primary">Official account inquiry</p>
                   <h2 class="mt-1 text-lg font-semibold">
                     <EmhareCompactRecordLink
                       kind="student-finance-accounts"

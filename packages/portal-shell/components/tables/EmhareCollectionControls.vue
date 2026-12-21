@@ -53,8 +53,11 @@ watch(search, (value, _, onCleanup) => {
       :icon="query.direction === 'desc' ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up'"
       @click="change({ direction: query.direction === 'asc' ? 'desc' : 'asc' })"
     />
-    <span class="ml-auto text-xs text-muted">{{ total }} records</span>
+    <span class="ml-auto text-xs text-muted"
+      >{{ total }} {{ total === 1 ? "record" : "records" }}</span
+    >
     <USelect
+      v-if="total > 25"
       :aria-label="label + ' per page'"
       :items="[25, 50, 100]"
       :model-value="query.size"

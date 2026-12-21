@@ -385,6 +385,9 @@ export type ApplicantCategoryOption = {
 };
 
 export type AdmissionsApplicationTypeSummary = {
+  archived?: boolean;
+  hasHistory?: boolean | null;
+  feePolicyStatus?: "FEE_FREE" | "FEE_STRUCTURE" | "UNCONFIGURED";
   id: string;
   code: string;
   name: string;

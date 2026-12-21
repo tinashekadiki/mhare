@@ -8,6 +8,7 @@ import type {
   OfficialDocumentSummary,
 } from "../../../../packages/portal-shell/types/documents";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -166,8 +167,8 @@ describe("governed document workspace", () => {
       upload({ id: "rejected", verificationStatus: "REJECTED", fileSizeBytes: 1048576 }),
     ];
     await render();
-    expect(wrapper.text()).toContain("Uploaded: 3");
-    expect(wrapper.text()).toContain("Pending verification: 1");
+    expect(registerCount(wrapper, "Uploaded")).toBe("3");
+    expect(registerCount(wrapper, "Pending verification")).toBe("1");
     expect(wrapper.text()).toContain("10 B");
     expect(wrapper.text()).toContain("1.0 MB");
     for (const status of ["VERIFIED", "REJECTED", "PENDING"]) {
@@ -230,7 +231,7 @@ describe("governed document workspace", () => {
     await render();
     await switchOfficial();
     expect(wrapper.findAll("article")).toHaveLength(4);
-    expect(wrapper.text()).toContain("In generation: 2");
+    expect(registerCount(wrapper, "In generation")).toBe("2");
     for (const status of ["REQUESTED", "GENERATING", "FAILED", "STORED"]) {
       await wrapper.get("select").setValue(status);
       await flushPromises();

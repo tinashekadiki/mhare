@@ -1,3 +1,4 @@
+import { interactiveTableStubs } from "../../../../tests/unit/support/operational-page";
 import { financeRegisterPage } from "../../../../tests/unit/support/finance-register";
 // Author: Tinashe K
 
@@ -1561,6 +1562,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
 describe("Release 1 Finance application-fee usability", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("useCompactRegisterAction", () => ({ bindWorkflow: vi.fn() }));
     // The Fee catalogue page gates each section by permission (ADR-0023).
     vi.stubGlobal("useEmhareAuth", () => ({
       isSystemAdministrator: ref(true),
@@ -1958,6 +1960,9 @@ describe("Release 1 Finance application-fee usability", () => {
           UCollapsible: PassThrough,
           EmhareRegisterPanel: PassThrough,
           EmharePaginatedCollection: Collection,
+          EmhareCompactRecordLink: PassThrough,
+          EmharePaginatedTable: interactiveTableStubs.EmharePaginatedTable,
+          UTable: interactiveTableStubs.UTable,
           EmhareRecordDrawer: PassThrough,
         },
         stubs: { EmhareFeeStructureDrawer: true, EmhareKpiCard: true, EmhareFeedbackState: true },
@@ -1966,6 +1971,11 @@ describe("Release 1 Finance application-fee usability", () => {
     await flushPromises();
     const viewModel = wrapper.vm as any;
 
+    const feeTable = wrapper.get('table[aria-label="Application fees"]');
+    expect(feeTable.findAll("tbody tr")).toHaveLength(3);
+    expect(feeTable.text()).toContain("Exchange rate required");
+    expect(feeTable.text()).toContain("Local applicant");
+    expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
     expect(viewModel.applicationFeeCounts).toEqual({ total: 3, draft: 1, active: 1, unrated: 1 });
     expect(viewModel.structureCounts).toEqual({ total: 1, draft: 0, active: 1, unrated: 0 });
     expect(viewModel.applicationFeeCategory(activeFee)).toBe("All applicant categories");

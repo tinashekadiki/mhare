@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import DiningPage from "../../pages/operations/dining.vue";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -232,9 +233,9 @@ describe("Dining setup governance", () => {
   );
   it("shows active-only capacity metrics and retained inactive inventory", async () => {
     wrapper = await mountCampusPage(DiningPage);
-    expect(wrapper.text()).toContain("Active dining halls: 1");
-    expect(wrapper.text()).toContain("Active dining plans: 1");
-    expect(wrapper.text()).toContain("Active attendants: 1");
+    expect(registerCount(wrapper, "Active dining halls")).toBe("1");
+    expect(registerCount(wrapper, "Active dining plans")).toBe("1");
+    expect(registerCount(wrapper, "Active attendants")).toBe("1");
     expect(wrapper.text()).toContain("Closed hall");
     expect(wrapper.text()).toContain("Inactive");
   });

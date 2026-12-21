@@ -72,6 +72,9 @@ it("resets filters and sends the requested page and sort to the server", async (
     expect(last()).toMatchObject({ size: 100, page: 0 });
     await view.setProps({ query: last() });
     expect(view.find("nav").exists()).toBe(false);
+    await view.setProps({ total: 1 });
+    expect(view.find('[aria-label="applications per page"]').exists()).toBe(false);
+    expect(view.text()).toContain("1 record");
     view.unmount();
   } finally {
     vi.useRealTimers();

@@ -73,7 +73,17 @@ test.afterAll(async () => {
   }
   const result = spawnSync(
     "docker",
-    ["exec", "-i", "emhare-postgres", "psql", "-q", "-U", "postgres", "-d", "emhare_core_identity"],
+    [
+      "exec",
+      "-i",
+      process.env.POSTGRES_CONTAINER ?? "emhare-postgres",
+      "psql",
+      "-q",
+      "-U",
+      "postgres",
+      "-d",
+      "emhare_core_identity",
+    ],
     {
       input: `BEGIN; SET LOCAL session_replication_role=replica; DELETE FROM user_role_assignments_aud WHERE user_id IN (SELECT id FROM users WHERE email='${username}'); DELETE FROM user_role_assignments WHERE user_id IN (SELECT id FROM users WHERE email='${username}'); DELETE FROM login_events_aud WHERE user_id IN (SELECT id FROM users WHERE email='${username}'); DELETE FROM login_events WHERE user_id IN (SELECT id FROM users WHERE email='${username}'); DELETE FROM users_aud WHERE email='${username}'; DELETE FROM users WHERE email='${username}'; COMMIT;`,
       encoding: "utf8",
@@ -454,14 +464,14 @@ for (const viewport of [
 
     await page.getByRole("tab", { name: /Student fee structures/ }).click();
     const structureRegister = page.getByLabel("Fee structure register");
-    await expect(page.getByText("One complete schedule wins")).toBeVisible();
+    await expect(page.getByText(/For each programme level, fees apply/)).toBeVisible();
     await expect(page.getByText("BAcc semester 1 fees")).toBeVisible();
     await expect(
       structureRegister.getByText("Programme · BACC · Bachelor of Accountancy", { exact: true }),
     ).toBeVisible();
     await expect(page.getByText("2 governed charges")).toBeVisible();
-    await expect(structureRegister.getByText("1–1 of 1 records · Page 1 of 1")).toBeVisible();
-    await expect(structureRegister.getByLabel("Records per page")).toContainText("25 per page");
+    await expect(structureRegister.getByText("1 record")).toBeVisible();
+    await expect(structureRegister.getByLabel("Records per page")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Show line items (2)" })).toBeVisible();
     await page.getByRole("button", { name: "Show line items (2)" }).click();
     await expect(page.getByText("Complete schedule total")).toBeVisible();
@@ -603,10 +613,15 @@ test("scopes an application fee by programme level and a portal applicant catego
   await page.getByRole("option", { name: "UG · Undergraduate" }).click();
   await formPage.getByLabel("Applicant category").click();
   await page.getByRole("option", { name: "Local applicant" }).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await formPage.getByLabel("Structure code").fill("APP-UG-LOCAL");
   await formPage.getByLabel("Structure name").fill("Local undergraduate application fee");
   await formPage.getByLabel("Application fee amount").fill("25");
   await formPage.getByLabel("Application fee amount").press("Tab");
+  await expect(formPage.getByLabel("Structure code")).toHaveValue("APP-UG-LOCAL");
+  await expect(formPage.getByLabel("Structure name")).toHaveValue(
+    "Local undergraduate application fee",
+  );
   await formPage.getByRole("button", { name: "Save draft application fee" }).click();
 
   await expect.poll(() => submittedStructure).toBeTruthy();
@@ -660,7 +675,7 @@ test("configures a standalone institution attachment discount", async ({ page })
     "aria-selected",
     "true",
   );
-  await expect(page.getByText("One matching discount wins")).toBeVisible();
+  await expect(page.getByText(/Only one discount applies/)).toBeVisible();
   await page.getByRole("button", { name: "New student discount" }).click();
   const drawer = page.getByRole("region", { name: "Create student discount" });
   await drawer.getByLabel("Discount code").fill("ATTACHMENT-2027");
@@ -697,7 +712,9 @@ test("loads the live fee structure workspace through the gateway", async ({ page
   await page.goto("/operations/finance-fees");
   await login(page, null, null);
   await expect(page.getByRole("heading", { name: "Application fee register" })).toBeVisible();
-  await expect(page.getByText("Application payment gate")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Application fee register" }).getByRole("searchbox"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Configure application fee" }).click();
   const applicationFeeFormPage = page.getByRole("region", { name: "Configure application fee" });
   await expect(applicationFeeFormPage).toHaveAttribute("data-emhare-form-presentation", "page");
@@ -723,7 +740,7 @@ test("loads the live fee structure workspace through the gateway", async ({ page
 
   await page.getByRole("tab", { name: /Student fee structures/ }).click();
   await expect(page.getByRole("heading", { name: "Fee structure register" })).toBeVisible();
-  await expect(page.getByText("One complete schedule wins")).toBeVisible();
+  await expect(page.getByText(/For each programme level, fees apply/)).toBeVisible();
   await page.getByRole("button", { name: "New student fee structure" }).click();
   const formPage = page.locator('[data-emhare-form-presentation="page"]');
   await expect(formPage).toBeVisible();
@@ -1049,27 +1066,29 @@ test("presents the governed billing, collections, corrections, and student accou
 
   await page.goto("/operations/finance-billing");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("Approved charges become immutable invoices")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Billing events", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-BEV-0000000042")).toBeVisible();
   await page.getByRole("tab", { name: /Invoices/ }).click();
   await expect(page.getByText("EMH-INV-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-collections");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("Provider evidence first, reconciliation second")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Student payments", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-SPY-0000000042", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /Allocations/ }).click();
   await expect(page.getByText("EMH-SAL-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-corrections");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("Correct by addition, never by rewriting")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Invoice credit notes", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("EMH-SCN-0000000042")).toBeVisible();
   await expect(page.getByRole("button", { name: "Verify and post" })).toBeVisible();
 
   await page.goto("/operations/finance-accounts");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("One chronological USD subledger")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Students", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /R260042A/ }).click();
   await expect(page.getByText("Official account inquiry")).toBeVisible();
   await expect(page.getByText("EMH-SCN-0000000041")).toBeVisible();

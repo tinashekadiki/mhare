@@ -375,14 +375,7 @@ function componentWindow(component: AssessmentComponentSummary) {
             @click="loadOfferings" /></template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-clipboard-pen-line"
-          title="Controlled capture workspace"
-          description="Capture is limited to the approved scheme and open component window. Submitted scores are immutable and corrections move to the amendment queue."
-        />
+      ><div class="min-w-0 space-y-3">
         <UCard :ui="{ body: 'p-4' }"
           ><div class="grid gap-4 lg:grid-cols-2">
             <UFormField label="Module offering"
@@ -416,18 +409,20 @@ function componentWindow(component: AssessmentComponentSummary) {
             {{ activeComponent.maximumMark }}
           </p></UCard
         >
-        <section v-if="activeComponent" class="grid gap-3 sm:grid-cols-3">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Roster</p>
-            <p class="mt-2 text-2xl font-semibold">{{ total }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Captured</p>
-            <p class="mt-2 text-2xl font-semibold">{{ capturedCount }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Submitted</p>
-            <p class="mt-2 text-2xl font-semibold">{{ submittedCount }}</p></UCard
-          >
-        </section>
+        <dl v-if="activeComponent" class="emhare-register-counts">
+          <div>
+            <dt>Roster</dt>
+            <dd>{{ total }}</dd>
+          </div>
+          <div>
+            <dt>Captured</dt>
+            <dd>{{ capturedCount }}</dd>
+          </div>
+          <div>
+            <dt>Submitted</dt>
+            <dd>{{ submittedCount }}</dd>
+          </div>
+        </dl>
         <UCard v-if="activeComponent" :ui="{ body: 'p-0' }"
           ><UInput
             v-model="search"

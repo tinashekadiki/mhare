@@ -2858,7 +2858,7 @@ bindCompactAction(
     </template>
 
     <template #body>
-      <div class="space-y-4 p-4">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="error"
           color="error"
@@ -2939,11 +2939,7 @@ bindCompactAction(
         </section>
 
         <section v-if="activeTab === 'users'">
-          <EmhareRegisterPanel
-            title="Users"
-            description="Keycloak identities governed by local role assignments and operating scope."
-            :record-count="userTable.total"
-          >
+          <EmhareRegisterPanel title="Users" :record-count="userTable.total">
             <template #actions>
               <UButton
                 v-if="auth.hasPermission('CORE_ROLE_ASSIGN')"
@@ -3013,7 +3009,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeRbacDataset === 'roles'"
             title="Roles"
-            description="Responsibility bundles used to grant operational access."
             :record-count="roleTable.total"
           >
             <template #actions>
@@ -3042,7 +3037,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeRbacDataset === 'permissions'"
             title="Permissions"
-            description="Atomic business capabilities assigned through roles."
             :record-count="permissionTable.total"
           >
             <template #actions>
@@ -3076,7 +3070,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeRbacDataset === 'grants'"
             :title="selectedRole ? `Role grants · ${selectedRole.name}` : 'Role grants'"
-            description="Permissions currently attached to the selected role."
             :record-count="grantTable.total"
           >
             <template #actions>
@@ -3118,7 +3111,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeRbacDataset === 'assignments'"
             :title="selectedUser ? `User assignments · ${selectedUser.code}` : 'User assignments'"
-            description="Active and historical roles for the selected user."
             :record-count="assignmentTable.total"
           >
             <template #actions>
@@ -3180,7 +3172,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'lookup-sets' && referenceStatus !== 'deleted'"
             title="Lookup sets"
-            description="Governed collections used by operational forms and validation rules."
             :record-count="lookupSetTable.total"
           >
             <template #actions>
@@ -3322,7 +3313,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'o-level-subjects'"
             title="O Level subjects"
-            description="Current ZIMSEC subject catalogue used when applicants capture O Level results. Maintained by Admissions as the qualification source of truth."
             :record-count="oLevelSubjectTable.total"
           >
             <template #actions>
@@ -3388,7 +3378,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'a-level-subjects'"
             title="A Level subjects"
-            description="Current ZIMSEC subject catalogue used when applicants capture A Level results. Maintained by Admissions as the qualification source of truth."
             :record-count="aLevelSubjectTable.total"
           >
             <template #actions>
@@ -3454,7 +3443,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'o-level-grades'"
             title="O Level grades"
-            description="ZIMSEC O Level pass and non-pass outcomes used by qualification capture and eligibility checks."
             :record-count="oLevelGradeTable.total"
           >
             <template #actions>
@@ -3505,7 +3493,6 @@ bindCompactAction(
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'a-level-grades'"
             title="A Level grades"
-            description="ZIMSEC A Level grades, principal pass points, subsidiary result, and fail outcome used by qualification capture and points calculation."
             :record-count="aLevelGradeTable.total"
           >
             <template #actions>
@@ -3557,37 +3544,21 @@ bindCompactAction(
         <section v-if="activeTab === 'workflow'" class="space-y-4">
           <EmhareAdmissionsWorkflowTasks v-if="canReadAdmissionsTasks" />
           <template v-if="canReadCoreTasks">
-            <UAlert
-              color="primary"
-              variant="soft"
-              icon="i-lucide-shield-check"
-              title="Governed operational queue"
-              description="Tasks are assigned by user or role, constrained to institution or academic-unit scope, claimed by one operator, and completed with immutable decision evidence."
-            />
-            <div class="grid gap-3 sm:grid-cols-3">
-              <EmhareKpiCard
-                label="Open"
-                :value="workflowTable.counts.OPEN ?? 0"
-                icon="i-lucide-inbox"
-              />
-              <EmhareKpiCard
-                label="Claimed"
-                :value="workflowTable.counts.CLAIMED ?? 0"
-                icon="i-lucide-user-check"
-                tone="warning"
-              />
-              <EmhareKpiCard
-                label="Completed"
-                :value="workflowTable.counts.COMPLETED ?? 0"
-                icon="i-lucide-circle-check"
-                tone="success"
-              />
-            </div>
-            <EmhareRegisterPanel
-              title="Workflow tasks"
-              description="One register for pending, claimed, and completed cross-service work. Open a row to claim it or record the decision."
-              :record-count="workflowTable.total"
-            >
+            <dl class="emhare-register-counts">
+              <div>
+                <dt>Open</dt>
+                <dd>{{ workflowTable.counts.OPEN ?? 0 }}</dd>
+              </div>
+              <div>
+                <dt>Claimed</dt>
+                <dd>{{ workflowTable.counts.CLAIMED ?? 0 }}</dd>
+              </div>
+              <div>
+                <dt>Completed</dt>
+                <dd>{{ workflowTable.counts.COMPLETED ?? 0 }}</dd>
+              </div>
+            </dl>
+            <EmhareRegisterPanel title="Workflow tasks" :record-count="workflowTable.total">
               <EmhareDataTable
                 record-kind="workflow-tasks"
                 record-column="taskReference"
@@ -3644,36 +3615,26 @@ bindCompactAction(
 
         <section v-if="activeTab === 'audit'">
           <div class="space-y-5">
-            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <EmhareKpiCard
-                label="Users"
-                :value="operationalReport.inventory.userCount"
-                icon="i-lucide-users"
-              />
-              <EmhareKpiCard
-                label="Roles"
-                :value="operationalReport.inventory.roleCount"
-                icon="i-lucide-shield-check"
-              />
-              <EmhareKpiCard
-                label="Audit activity · 24h"
-                :value="operationalReport.auditEventsLast24Hours"
-                icon="i-lucide-clipboard-check"
-                tone="success"
-              />
-              <EmhareKpiCard
-                label="Login sessions · 24h"
-                :value="operationalReport.loginSessionsLast24Hours"
-                icon="i-lucide-log-in"
-                tone="info"
-              />
-            </div>
+            <dl class="emhare-register-counts">
+              <div>
+                <dt>Users</dt>
+                <dd>{{ operationalReport.inventory.userCount }}</dd>
+              </div>
+              <div>
+                <dt>Roles</dt>
+                <dd>{{ operationalReport.inventory.roleCount }}</dd>
+              </div>
+              <div>
+                <dt>Audit activity · 24h</dt>
+                <dd>{{ operationalReport.auditEventsLast24Hours }}</dd>
+              </div>
+              <div>
+                <dt>Login sessions · 24h</dt>
+                <dd>{{ operationalReport.loginSessionsLast24Hours }}</dd>
+              </div>
+            </dl>
 
-            <EmhareRegisterPanel
-              title="Core activity"
-              description="Who changed what, when, with before-and-after evidence retained for review."
-              :record-count="auditTable.total"
-            >
+            <EmhareRegisterPanel title="Core activity" :record-count="auditTable.total">
               <EmhareDataTable
                 record-kind="audit-events"
                 record-column="occurredAt"
@@ -3696,11 +3657,7 @@ bindCompactAction(
               </EmhareDataTable>
             </EmhareRegisterPanel>
 
-            <EmhareRegisterPanel
-              title="Login sessions"
-              description="One entry per authenticated identity session for security review and support."
-              :record-count="loginTable.total"
-            >
+            <EmhareRegisterPanel title="Login sessions" :record-count="loginTable.total">
               <EmhareDataTable
                 record-kind="login-events"
                 record-column="occurredAt"

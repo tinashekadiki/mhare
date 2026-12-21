@@ -219,30 +219,21 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
             @click="loadWorkspace" /></template></UDashboardNavbar
     ></template>
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Versioned assessment rules"
-          description="Only confirmed registration rosters can become Module offerings. Approved component weights, maxima, and capture windows are locked as a reproducible rule version."
-        />
-        <section class="grid gap-3 sm:grid-cols-3">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Offerings</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ count("total") }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Approved</p>
-            <p class="mt-2 text-2xl font-semibold">
-              {{ count("approved") }}
-            </p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Draft review</p>
-            <p class="mt-2 text-2xl font-semibold">{{ count("draft") }}</p></UCard
-          >
-        </section>
+      <div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Offerings</dt>
+            <dd>{{ count("total") }}</dd>
+          </div>
+          <div>
+            <dt>Approved</dt>
+            <dd>{{ count("approved") }}</dd>
+          </div>
+          <div>
+            <dt>Draft review</dt>
+            <dd>{{ count("draft") }}</dd>
+          </div>
+        </dl>
         <EmhareCollectionControls
           label="Module offerings"
           :total="total"

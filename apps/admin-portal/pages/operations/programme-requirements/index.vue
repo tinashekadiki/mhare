@@ -493,7 +493,7 @@ function formatDate(value: string | null) {
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="min-w-0 space-y-3">
         <template v-if="creating">
           <UAlert
             color="info"
@@ -913,21 +913,6 @@ function formatDate(value: string | null) {
 
         <template v-else>
           <UAlert
-            color="info"
-            variant="soft"
-            icon="i-lucide-list-checks"
-            title="Configure eligibility before processing applicants"
-            description="Eligibility runs automatically after verification. Each Programme and application type needs an approved requirement-set version for the applicable intake and date."
-            :actions="[
-              {
-                label: 'Open Admissions queue',
-                to: '/operations/admissions',
-                color: 'neutral',
-                variant: 'outline',
-              },
-            ]"
-          />
-          <UAlert
             v-if="loadError"
             color="error"
             variant="soft"
@@ -939,11 +924,17 @@ function formatDate(value: string | null) {
             <div>
               <h2 class="text-lg font-semibold text-highlighted">Requirement-set versions</h2>
               <p class="mt-1 text-sm text-muted">
-                Draft versions do not affect eligibility until approved.
+                Eligibility uses the approved version for the programme, application type and
+                intake.
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-              <span class="text-sm text-muted">{{ total }} versions</span>
+              <UButton
+                label="Open Admissions queue"
+                to="/operations/admissions"
+                color="neutral"
+                variant="outline"
+              />
               <UButton
                 v-if="canManageRequirements"
                 label="Add programme requirement"

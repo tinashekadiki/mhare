@@ -12,6 +12,7 @@ import type {
   NotificationEventInboxSummary,
 } from "../../../../packages/portal-shell/types/notifications";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -235,9 +236,9 @@ describe("notification governance", () => {
       expect.anything(),
     );
     expect(context.request).not.toHaveBeenCalledWith("/api/notifications");
-    expect(wrapper.text()).toContain("In delivery queue: 2");
-    expect(wrapper.text()).toContain("Sent: 1");
-    expect(wrapper.text()).toContain("Consent suppressed: 1");
+    expect(registerCount(wrapper, "In delivery queue")).toBe("2");
+    expect(registerCount(wrapper, "Sent")).toBe("1");
+    expect(registerCount(wrapper, "Consent suppressed")).toBe("1");
     expect(
       wrapper.findAll("[data-record-id] button").filter((button) => button.text() === "Retry"),
     ).toHaveLength(1);

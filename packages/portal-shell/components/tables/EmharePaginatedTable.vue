@@ -98,7 +98,13 @@ const displayColumns = computed(() =>
     if (!column.accessorKey || (!widths.value[column.accessorKey] && column.meta?.style))
       return column;
     const meta = column.meta;
-    return { ...column, meta: { ...meta, style: { ...meta?.style, th: size, td: size } } };
+    return {
+      ...column,
+      meta: {
+        ...meta,
+        style: { ...meta?.style, th: { ...size, overflowWrap: "normal" }, td: size },
+      },
+    };
   }),
 );
 // Reuse the parent’s first page only for its original, unfiltered request.
@@ -268,16 +274,19 @@ const pageSizeItems = computed(() =>
         {{ (currentPage - 1) * currentPageSize + 1 }}–{{
           Math.min(currentPage * currentPageSize, totalRecordCount)
         }}
-        of {{ totalRecordCount }} records · Page {{ currentPage }} of {{ pageCount }}
+        of {{ totalRecordCount }} {{ totalRecordCount === 1 ? "record" : "records"
+        }}<template v-if="pageCount > 1"> · Page {{ currentPage }} of {{ pageCount }}</template>
       </span>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <USelect
+          v-if="pageCount > 1 || totalRecordCount > Math.min(...pageSizeOptions)"
           v-model="currentPageSize"
           :items="pageSizeItems"
           class="w-36"
           aria-label="Rows per page"
         />
         <UPagination
+          v-if="pageCount > 1"
           :page="currentPage"
           :items-per-page="currentPageSize"
           :total="totalRecordCount"

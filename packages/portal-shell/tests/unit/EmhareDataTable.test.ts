@@ -46,7 +46,14 @@ let wrapper: VueWrapper;
 
 function render(props: Record<string, unknown> = {}) {
   wrapper = mount(EmhareDataTable, {
-    props: { columns, rows, total: 26, state: { page: 3, pageSize: 10 }, ...props },
+    props: {
+      columns,
+      rows,
+      selectable: true,
+      total: 26,
+      state: { page: 3, pageSize: 10 },
+      ...props,
+    },
     global: {
       stubs: {
         UButton: Button,
@@ -211,7 +218,16 @@ describe("shared operational data table", () => {
   it("emits saved views, current view, all export formats and the chosen row action", async () => {
     const view = { id: "active", label: "Active students", state: { page: 1, pageSize: 25 } };
     const action = { id: "open", label: "Open student", tone: "primary" };
-    render({ savedViews: [view], rowActions: [action] });
+    render({
+      savedViews: [view],
+      rowActions: [action],
+      exportOptions: [
+        { id: "csv", label: "CSV", icon: "i-lucide-file-down" },
+        { id: "excel", label: "Excel", icon: "i-lucide-file-spreadsheet" },
+        { id: "pdf", label: "PDF", icon: "i-lucide-file-text" },
+        { id: "print", label: "Print", icon: "i-lucide-printer" },
+      ],
+    });
     await choose("Views", "Active students");
     await choose("Views", "Save current view");
     expect(wrapper.emitted("saved-view-apply")).toEqual([[view]]);
@@ -297,4 +313,14 @@ it("clears column filters on removal, keeps other filters, and resizes only the 
   expect(header.style.width).toBe("1200px");
   await handle.trigger("keydown.home");
   expect(header.style.width).toBe("");
+});
+
+it("only offers configured actions and useful paging controls on a short list", () => {
+  render({ selectable: false, total: 2, state: { page: 1, pageSize: 25 } });
+  expect(wrapper.text()).toContain("Columns");
+  expect(wrapper.text()).not.toMatch(/Bulk actions|Views|Export|0 selected|Page 1 of 1/);
+  expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+  expect(wrapper.find('select[aria-label="Rows per page"]').exists()).toBe(false);
+  expect(wrapper.find("u-pagination-stub").exists()).toBe(false);
+  expect(wrapper.get("tfoot").text()).toContain("30");
 });

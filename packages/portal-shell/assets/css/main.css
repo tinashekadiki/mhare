@@ -108,6 +108,38 @@ body {
 }
 
 @layer utilities {
+  .emhare-register-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    font-size: 0.875rem;
+    color: var(--ui-text-muted);
+  }
+
+  .emhare-register-counts > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+  }
+
+  .emhare-register-counts dd {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-emhare-ink);
+  }
+
+  [data-emhare-paginated-table] :is(th, td) {
+    padding: 0.625rem 0.75rem;
+    vertical-align: middle;
+  }
+
+  [data-emhare-paginated-table] th {
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    line-height: 1.25rem;
+  }
+
   [data-emhare-workspace] :where(table) > thead {
     background-color: var(--color-emhare-canvas);
     color: var(--color-emhare-ink);

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Swal from "sweetalert2";
 import AccommodationOperationsPage from "../../pages/operations/accommodation-operations.vue";
 import {
+  registerCount,
   clickButton,
   operationalContext,
   setField,
@@ -334,10 +335,10 @@ afterEach(() => {
 describe("Accommodation operations workspace", () => {
   it("scopes operational queues and counts to academic-period applications", async () => {
     wrapper = await mountCampusPage(AccommodationOperationsPage);
-    expect(wrapper.text()).toContain("Awaiting evaluation: 1");
-    expect(wrapper.text()).toContain("Active wait-list: 1");
-    expect(wrapper.text()).toContain("Active allocations: 3");
-    expect(wrapper.text()).toContain("Checked in: 1");
+    expect(registerCount(wrapper, "Awaiting evaluation")).toBe("1");
+    expect(registerCount(wrapper, "Active wait-list")).toBe("1");
+    expect(registerCount(wrapper, "Active allocations")).toBe("3");
+    expect(registerCount(wrapper, "Checked in")).toBe("1");
     expect(wrapper.text()).not.toContain("HIDDEN-APPLICATION");
     for (const [tab, hidden] of [
       ["Wait-list", "HIDDEN-WAITLIST"],

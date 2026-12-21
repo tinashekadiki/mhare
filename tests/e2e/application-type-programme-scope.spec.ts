@@ -2,10 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
 
-test("an application type covers 901 programmes with one rule and saves only the exception", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
+test.beforeEach(async ({ page }) => {
   const staffId = "00000000-0000-4000-8000-000000000099";
   await installStaffSession(page, staffId, "admissions-setup@example.test");
   await page.route("**/api/core/me", (route) =>
@@ -24,6 +21,12 @@ test("an application type covers 901 programmes with one rule and saves only the
       },
     }),
   );
+});
+
+test("an application type covers 901 programmes with one rule and saves only the exception", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
   const applicationType = {
     id: "undergrad",
     code: "UNDERGRAD",
@@ -134,4 +137,105 @@ test("an application type covers 901 programmes with one rule and saves only the
       .filter({ hasText: "900 active" })
       .getByText("PRG900 · Programme 900", { exact: true }),
   ).toHaveCount(0);
+});
+
+test("deletes unused types and keeps archived types read-only", async ({ page }, testInfo) => {
+  test.setTimeout(90000);
+  const types = [
+    {
+      id: "edu",
+      code: "EDUCATION",
+      name: "Education",
+      active: false,
+      hasHistory: false,
+      requiresEmploymentHistory: true,
+      requiresReferees: true,
+    },
+    {
+      id: "mba",
+      code: "MBA",
+      name: "Master of Business Administration",
+      active: true,
+      hasHistory: true,
+      requiresReferees: true,
+      feePolicyStatus: "FEE_FREE",
+    },
+    {
+      id: "ug",
+      code: "UNDERGRAD",
+      name: "Undergraduate and Diploma",
+      active: false,
+      hasHistory: false,
+      financeFeeStructureId: "appf",
+      financeFeeStructureCode: "APPF",
+      financeFeeStructureName: "APPF",
+    },
+  ].map((row) => ({ ...row, version: 4, archived: false, deleted: false }));
+  const actions: unknown[] = [];
+  await page.route("**/api/admissions/registers/applicationTypes?*", (route) => {
+    const archived = new URL(route.request().url()).searchParams.get("archived") === "true";
+    const items = types.filter((row) => !row.deleted && row.archived === archived);
+    return route.fulfill({
+      json: { items, totalElements: items.length, counts: { total: types.length } },
+    });
+  });
+  await page.route("**/api/admissions/application-fee-structures*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "appf",
+            status: "ACTIVE",
+            programmeLevelCode: "UG",
+            transactionCurrencyCode: "USD",
+            totalTransactionAmount: 100,
+          },
+        ],
+        totalElements: 1,
+      },
+    }),
+  );
+  await page.route("**/api/admissions/application-types/*/retire", (route) => {
+    const id = route.request().url().split("/").at(-2);
+    const row = types.find((item) => item.id === id)!;
+    const data = route.request().postDataJSON();
+    actions.push({ id, ...data });
+    row.deleted = data.action === "DELETE";
+    row.archived = data.action === "ARCHIVE";
+    row.active = false;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/operations/application-types");
+  const education = page.getByRole("row", { name: /EDUCATION/ });
+  const mba = page.getByRole("row", { name: /MBA/ });
+  await expect(education).toBeVisible({ timeout: 45000 });
+  await expect(mba).toContainText("No fee");
+  await expect(page.getByText("USD 100.00", { exact: false })).toBeVisible();
+  await expect(page.getByText("Govern applicant routes", { exact: false })).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await expect(education.getByRole("button", { name: "Delete", exact: true })).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("register.png") });
+  const dialog = page.getByRole("dialog");
+  await education.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(actions).toEqual([]);
+  await education.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(education).toHaveCount(0);
+  await mba.getByRole("button", { name: "Archive", exact: true }).click();
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(mba).toHaveCount(0);
+  expect(actions).toEqual([
+    { id: "edu", action: "DELETE", expectedVersion: 4 },
+    { id: "mba", action: "ARCHIVE", expectedVersion: 4 },
+  ]);
+  await page.getByLabel("Filter by status").click();
+  await page.getByRole("option", { name: "Archived", exact: true }).click();
+  await expect(mba).toContainText("Archived");
+  await expect(mba.getByRole("button", { name: /Edit|Delete|Archive|Configure/ })).toHaveCount(0);
 });

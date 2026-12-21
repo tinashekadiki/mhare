@@ -381,13 +381,7 @@ bindWorkflow(
             { label: 'Approved requirements', value: approvedRequirements },
           ]"
         />
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Approved inputs before scheduling"
-          description="Define certified venue capacity and availability, bounded session slots, and versioned Module duration requirements. Timetable generation cannot use drafts or undocumented capacity."
-        />
+
         <UAlert v-if="campus.error.value" color="error" :description="campus.error.value" />
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UTabs
@@ -437,7 +431,6 @@ bindWorkflow(
         <EmhareRegisterPanel
           v-if="activeDataset === 'venue-types'"
           title="Venue types"
-          description="Govern reusable examination venue classifications before certifying individual venues."
           framed
           :record-count="campus.count('venueTypes')"
         >

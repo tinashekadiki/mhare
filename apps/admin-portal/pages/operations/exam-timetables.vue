@@ -243,29 +243,25 @@ bindWorkflow(
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-shield-check"
-          title="Candidate-safe timetable governance"
-          description="Generation is atomic: no partial schedule is retained when a Module lacks an approved requirement, clash-free slot, certified venue type, availability, or capacity. Review, approval, and publication require independent operators."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">Generation runs</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.total }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-warning">Review queue</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.review }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-primary">Awaiting publication</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.approved }}</p></UCard
-          ><UCard :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-success">Published</p>
-            <p class="mt-2 text-2xl font-semibold">{{ counts.published }}</p></UCard
-          >
-        </section>
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div>
+            <dt>Generation runs</dt>
+            <dd>{{ counts.total }}</dd>
+          </div>
+          <div>
+            <dt>Review queue</dt>
+            <dd>{{ counts.review }}</dd>
+          </div>
+          <div>
+            <dt>Awaiting publication</dt>
+            <dd>{{ counts.approved }}</dd>
+          </div>
+          <div>
+            <dt>Published</dt>
+            <dd>{{ counts.published }}</dd>
+          </div>
+        </dl>
         <UCard :ui="{ body: 'p-4' }"
           ><div class="max-w-56">
             <USelect

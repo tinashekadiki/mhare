@@ -326,29 +326,22 @@ bindWorkflow(
             @click="load" /></template></UDashboardNavbar
     ></template>
     <template #body
-      ><div class="space-y-5 p-4 sm:p-6">
-        <UAlert
-          color="primary"
-          variant="soft"
-          icon="i-lucide-receipt-text"
-          title="Approved charges become immutable invoices"
-          description="Registration and other authoritative events are priced by Finance-owned policies. Each charge needs approval before a posting operator can assemble the invoice."
-        />
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <UCard
+      ><div class="min-w-0 space-y-3">
+        <dl class="emhare-register-counts">
+          <div
             v-for="item in [
-              { label: 'Awaiting approval', value: counts.pending, tone: 'text-warning' },
-              { label: 'Approved to post', value: counts.approved, tone: 'text-primary' },
-              { label: 'Invoiced events', value: counts.invoiced, tone: 'text-success' },
-              { label: 'Posted invoices', value: counts.invoices, tone: 'text-success' },
-              { label: 'Active policies', value: counts.activePolicies, tone: 'text-primary' },
+              { label: 'Awaiting approval', value: counts.pending },
+              { label: 'Approved to post', value: counts.approved },
+              { label: 'Invoiced events', value: counts.invoiced },
+              { label: 'Posted invoices', value: counts.invoices },
+              { label: 'Active policies', value: counts.activePolicies },
             ]"
             :key="item.label"
-            :ui="{ body: 'p-4' }"
-            ><p class="text-xs uppercase text-muted">{{ item.label }}</p>
-            <p class="mt-2 text-2xl font-semibold" :class="item.tone">{{ item.value }}</p></UCard
           >
-        </section>
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        </dl>
 
         <UTabs
           v-model="activeDataset"
@@ -361,7 +354,6 @@ bindWorkflow(
         <UCard v-if="activeDataset === 'events'" :ui="{ body: 'p-0' }"
           ><div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">
             <div>
-              <p class="text-xs uppercase text-primary">Charge approval queue</p>
               <h2 class="mt-1 text-lg font-semibold">Billing events</h2>
             </div>
             <div class="flex items-center gap-3">
@@ -482,7 +474,6 @@ bindWorkflow(
         <UCard v-if="activeDataset === 'policies'" :ui="{ body: 'p-0' }"
           ><div class="flex items-center justify-between gap-3 border-b border-muted p-4">
             <div>
-              <p class="text-xs uppercase text-primary">Automated charging</p>
               <h2 class="mt-1 text-lg font-semibold">Billing policies</h2>
             </div>
             <UButton
@@ -548,7 +539,6 @@ bindWorkflow(
         >
         <UCard v-if="activeDataset === 'invoices'" :ui="{ body: 'p-0' }"
           ><div class="border-b border-muted p-4">
-            <p class="text-xs uppercase text-primary">Posted receivables</p>
             <h2 class="mt-1 text-lg font-semibold">Invoice register</h2>
           </div>
           <EmhareFinanceCollection
