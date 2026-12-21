@@ -9,6 +9,12 @@ export async function installStaffSession(page: Page, userId: string, email: str
   await page.route("**/api/notifications/my-inbox?**", (route) =>
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
+  // The staff shell also polls the signed-in user's import and report queues.
+  for (const path of ["academic/catalogue-imports", "admissions/reports"]) {
+    await page.route("**/api/" + path + "/jobs?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0, activeCount: 0 } }),
+    );
+  }
   const issuer =
     process.env.NUXT_PUBLIC_OIDC_ISSUER ??
     process.env.VITE_EMHARE_OIDC_ISSUER ??
