@@ -1,7 +1,9 @@
 package zw.ac.uz.emhare.admissions.application;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope;
 
 /**
  * @author Tinashe K
@@ -19,6 +21,8 @@ public record ApplicationRouteConfigurationSummary(
     Integer fixedReferenceCount,
     int activeProgrammeCount,
     List<ProgrammeMappingSummary> programmes,
+    ProgrammeScope programmeScope,
+    Set<UUID> eligibleProgrammeIds,
     List<SectionSummary> sections,
     List<ApplicationStartOptionsSummary.ApplicationSectionOption> suggestedSections,
     int requiredDocumentCount,

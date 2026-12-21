@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupBackgroundHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
@@ -90,6 +91,25 @@ public class AcademicSetupCatalogueClient {
     } catch (ServiceDependencyUnavailableException exception) {
       throw exception;
     } catch (RuntimeException exception) {
+      throw unavailable(exception);
+    }
+  }
+
+  public Set<UUID> matchingProgrammeIds(ProgrammeScope scope, Set<UUID> included) {
+    try {
+      var result =
+          academicSetupHttpService.routeProgrammes(
+              new AcademicSetupHttpService.RouteSelection(
+                  scope.programmeLevelIds(),
+                  scope.programmeTypeIds(),
+                  scope.academicUnitIds(),
+                  included,
+                  scope.excludedProgrammeIds()));
+      if (result == null || result.programmeIds() == null)
+        throw new ServiceDependencyUnavailableException(
+            "Academic Setup returned no programme selection.", null);
+      return result.programmeIds();
+    } catch (RestClientException exception) {
       throw unavailable(exception);
     }
   }

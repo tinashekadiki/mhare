@@ -49,6 +49,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationSectionR
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationStatusEventRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicProgrammeOption;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
@@ -66,6 +67,7 @@ class AdmissionsApplicationServiceTest {
 
   @Mock private ApplicantRepository applicantRepository;
 
+  @Mock private AcademicSetupCatalogueClient academic;
   @Mock private AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
 
   @Mock private ApplicationTypeRepository applicationTypeRepository;
@@ -110,6 +112,7 @@ class AdmissionsApplicationServiceTest {
     admissionsApplicationService =
         new AdmissionsApplicationService(
             applicantRepository,
+            academic,
             admissionsIntakeProjectionService,
             applicationTypeRepository,
             programmeMappingRepository,
@@ -580,8 +583,57 @@ class AdmissionsApplicationServiceTest {
     verify(applicantRepository, org.mockito.Mockito.never()).saveAndFlush(any());
   }
 
+  @Test
+  void cannotSubmitAnExcludedProgrammeIdEvenWhenItsLevelAndExplicitMappingMatch() {
+    var intakeId = UUID.randomUUID();
+    var routeId = UUID.randomUUID();
+    var excluded = UUID.randomUUID();
+    var route = new ApplicationType("UG", "Undergraduate", false, false);
+    var cycle =
+        new AdmissionCycle(
+            UUID.randomUUID(),
+            intakeId,
+            "AUG",
+            "August",
+            currentInstant,
+            currentInstant.plusSeconds(600));
+    route.replaceProgrammeScope(
+        new zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope(
+            java.util.Set.of(PROGRAMME_LEVEL_ID),
+            java.util.Set.of(),
+            java.util.Set.of(),
+            java.util.Set.of(excluded)),
+        UUID.randomUUID());
+    var valid = UUID.randomUUID();
+    when(academic.matchingProgrammeIds(route.programmeScope(), java.util.Set.of(excluded)))
+        .thenReturn(java.util.Set.of(valid));
+    when(admissionsIntakeProjectionService.requireOpenIntake(intakeId))
+        .thenReturn(resolvedIntake(cycle, List.of(excluded, valid)));
+    when(applicationTypeRepository.findById(routeId)).thenReturn(Optional.of(route));
+    allowProgrammeForRoute(routeId, route, excluded);
+    var command =
+        new CreateApplicationCommand(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "LOCAL",
+            "Nyasha",
+            "Moyo",
+            null,
+            "nyasha@example.test",
+            intakeId,
+            routeId,
+            List.of(excluded));
+    var error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> admissionsApplicationService.startApplication(command, AUTHORIZATION));
+    assertTrue(error.getMessage().contains("not available"));
+    org.mockito.Mockito.verifyNoInteractions(financeCatalogueClient, applicantRepository);
+  }
+
   private void allowProgrammeForRoute(
       UUID applicationTypeId, ApplicationType applicationType, UUID programmeId) {
+    ReflectionTestUtils.setField(applicationType, "id", applicationTypeId);
     when(programmeMappingRepository
             .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
                 applicationTypeId))

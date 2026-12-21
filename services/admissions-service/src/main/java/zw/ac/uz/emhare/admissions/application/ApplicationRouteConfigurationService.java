@@ -23,6 +23,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeDocu
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 
 /** Atomically configures and validates an admissions route before activation. @author Tinashe K */
@@ -49,6 +50,7 @@ public class ApplicationRouteConfigurationService {
   private final ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository;
   private final ApplicationRouteFeeReadiness feeReadiness;
   private final Clock clock;
+  private final AcademicSetupCatalogueClient academic;
 
   public ApplicationRouteConfigurationService(
       ApplicationTypeRepository applicationTypeRepository,
@@ -57,7 +59,9 @@ public class ApplicationRouteConfigurationService {
       ApplicationTypeDocumentRequirementRepository documentRepository,
       ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository,
       ApplicationRouteFeeReadiness feeReadiness,
-      Clock clock) {
+      Clock clock,
+      AcademicSetupCatalogueClient academic) {
+    this.academic = academic;
     this.feeReadiness = feeReadiness;
     this.applicationTypeRepository = applicationTypeRepository;
     this.mappingRepository = mappingRepository;
@@ -99,6 +103,7 @@ public class ApplicationRouteConfigurationService {
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
     EmhareRevisionContext.setRequestMetadata(correlationId, request.changeReason());
     try {
+      applicationType.replaceProgrammeScope(request.programmeScope(), actorUserId);
       synchronizeMappings(applicationType, request.programmes());
       synchronizeSections(applicationType, request.sections());
       synchronizeDocuments(applicationType, request.documents(), actorUserId);
@@ -109,16 +114,14 @@ public class ApplicationRouteConfigurationService {
       if (request.referenceLetterRequired() != null) {
         applicationType.setReferenceLetterRequired(request.referenceLetterRequired());
       }
-      List<String> blockers = readinessBlockers(applicationType);
+      var selection = RouteProgrammeSelection.load(applicationType, mappingRepository);
+      var programmes = selection.eligibleIds(academic);
+      List<String> blockers = readinessBlockers(applicationType, programmes);
       if (request.activate() && !blockers.isEmpty()) {
         throw new IllegalStateException(
             "Application route is not ready for activation: " + String.join("; ", blockers));
       }
       if (request.activate() && "FEE_STRUCTURE".equals(applicationType.getFeePolicyStatus())) {
-        var programmes =
-            request.programmes().stream()
-                .map(ConfigureApplicationRouteRequest.ProgrammeMappingInput::programmeId)
-                .collect(Collectors.toSet());
         feeReadiness.requirePricedRoute(
             applicationType.getCode(),
             applicationType.getFinanceFeeStructureId(),
@@ -129,7 +132,7 @@ public class ApplicationRouteConfigurationService {
       if (request.researchOnly() != null) applicationType.setResearchOnly(request.researchOnly());
       applicationType.setActive(request.activate());
       applicationTypeRepository.saveAndFlush(applicationType);
-      return summary(applicationType, blockers);
+      return summary(applicationType, blockers, selection, programmes);
     } finally {
       EmhareRevisionContext.setRequestMetadata(correlationId, null);
     }
@@ -141,7 +144,10 @@ public class ApplicationRouteConfigurationService {
         applicationTypeRepository
             .findById(applicationTypeId)
             .orElseThrow(() -> new IllegalArgumentException("Application type was not found."));
-    return summary(applicationType, readinessBlockers(applicationType));
+    var selection = RouteProgrammeSelection.load(applicationType, mappingRepository);
+    var programmes = selection.eligibleIds(academic);
+    return summary(
+        applicationType, readinessBlockers(applicationType, programmes), selection, programmes);
   }
 
   private void synchronizeMappings(
@@ -282,12 +288,11 @@ public class ApplicationRouteConfigurationService {
     documentCategoryRepository.flush();
   }
 
-  private List<String> readinessBlockers(ApplicationType applicationType) {
+  private List<String> readinessBlockers(
+      ApplicationType applicationType, Set<UUID> eligibleProgrammeIds) {
     List<String> blockers = new ArrayList<>();
-    if (mappingRepository
-        .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
-            applicationType.getId())
-        .isEmpty()) blockers.add("at least one active programme mapping is required");
+    if (eligibleProgrammeIds.isEmpty())
+      blockers.add("at least one active programme must match the application type");
     List<ApplicationTypeSection> sections =
         sectionRepository
             .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc(
@@ -350,11 +355,10 @@ public class ApplicationRouteConfigurationService {
   }
 
   private ApplicationRouteConfigurationSummary summary(
-      ApplicationType applicationType, List<String> blockers) {
-    List<ApplicationTypeProgrammeMapping> mappings =
-        mappingRepository
-            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
-                applicationType.getId());
+      ApplicationType applicationType,
+      List<String> blockers,
+      RouteProgrammeSelection selection,
+      Set<UUID> eligibleProgrammeIds) {
     List<ApplicationTypeSection> sections =
         sectionRepository
             .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderBySortOrderAsc(
@@ -385,8 +389,8 @@ public class ApplicationRouteConfigurationService {
         blockers,
         mandatorySectionCodes(applicationType.getCode()),
         ApplicationSectionTemplate.fixedReferenceCount(applicationType.getCode()),
-        mappings.size(),
-        mappings.stream()
+        eligibleProgrammeIds.size(),
+        selection.mappings().stream()
             .map(
                 mapping ->
                     new ApplicationRouteConfigurationSummary.ProgrammeMappingSummary(
@@ -394,6 +398,8 @@ public class ApplicationRouteConfigurationService {
                         mapping.getProgrammeCode(),
                         mapping.getProgrammeName()))
             .toList(),
+        selection.scope(),
+        eligibleProgrammeIds,
         sections.stream()
             .map(
                 section ->

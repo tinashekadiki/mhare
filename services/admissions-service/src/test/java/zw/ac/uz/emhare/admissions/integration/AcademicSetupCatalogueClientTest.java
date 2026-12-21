@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +24,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupBackgroundHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
@@ -117,6 +119,31 @@ class AcademicSetupCatalogueClientTest {
     assertThrows(ServiceDependencyUnavailableException.class, () -> client.openProgrammeIds(0));
     assertThrows(
         ServiceDependencyUnavailableException.class, () -> client.startIntakes(ids, Map.of()));
+  }
+
+  @Test
+  void resolvesRouteSelectionAndFailsClosedOnMissingResults() {
+    String url = "http://academic-setup.test/api/academic/lookups/route-programmes";
+    var scope = new ProgrammeScope(Set.of(INTAKE_ID), Set.of(), Set.of(), Set.of());
+    server
+        .expect(requestTo(url))
+        .andExpect(
+            org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                .json(
+                    "{\"programmeLevelIds\":[\""
+                        + INTAKE_ID
+                        + "\"],\"programmeTypeIds\":[],\"academicUnitIds\":[],\"includedProgrammeIds\":[],\"excludedProgrammeIds\":[]}"))
+        .andRespond(
+            withSuccess(
+                "{\"programmeIds\":[\"" + INTAKE_ID + "\"],\"programmeLevelIds\":[]}",
+                MediaType.APPLICATION_JSON));
+    server.expect(requestTo(url)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+    server.expect(requestTo(url)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    assertEquals(Set.of(INTAKE_ID), client.matchingProgrammeIds(scope, Set.of()));
+    for (int attempt = 0; attempt < 2; attempt++)
+      assertThrows(
+          ServiceDependencyUnavailableException.class,
+          () -> client.matchingProgrammeIds(scope, Set.of()));
   }
 
   @BeforeEach

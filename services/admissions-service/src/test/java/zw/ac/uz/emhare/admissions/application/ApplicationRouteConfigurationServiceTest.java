@@ -40,6 +40,7 @@ class ApplicationRouteConfigurationServiceTest {
   @Mock private ApplicationTypeDocumentRequirementRepository documentRepository;
   @Mock private ApplicationTypeDocumentRequirementCategoryRepository documentCategoryRepository;
 
+  @Mock private zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient academic;
   @Mock private ApplicationRouteFeeReadiness feeReadiness;
   private ApplicationRouteConfigurationService service;
   private ApplicationType mba;
@@ -58,7 +59,8 @@ class ApplicationRouteConfigurationServiceTest {
             documentRepository,
             documentCategoryRepository,
             feeReadiness,
-            Clock.fixed(Instant.parse("2027-01-15T10:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2027-01-15T10:00:00Z"), ZoneOffset.UTC),
+            academic);
     mba = new ApplicationType("MBA", "Master of Business Administration", true, true, false);
     mbaId = UUID.randomUUID();
     ReflectionTestUtils.setField(mba, "id", mbaId);

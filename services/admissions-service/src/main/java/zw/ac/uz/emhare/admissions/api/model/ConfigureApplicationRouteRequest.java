@@ -7,10 +7,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope;
 
 /** Atomic route-governance request. @author Tinashe K */
 public record ConfigureApplicationRouteRequest(
-    @NotNull @Size(max = 500) List<@Valid ProgrammeMappingInput> programmes,
+    @NotNull @Size(max = 5000) List<@NotNull @Valid ProgrammeMappingInput> programmes,
     @NotNull @Size(min = 1, max = 30) List<@Valid SectionInput> sections,
     @NotNull @Size(min = 1, max = 100) List<@Valid DocumentInput> documents,
     boolean feeFree,
@@ -19,7 +20,33 @@ public record ConfigureApplicationRouteRequest(
     Boolean researchOnly,
     Boolean referenceLetterRequired,
     @NotBlank @Size(min = 10, max = 1000) String changeReason,
-    @Min(0) long expectedVersion) {
+    @Min(0) long expectedVersion,
+    @Valid ProgrammeScope programmeScope) {
+
+  public ConfigureApplicationRouteRequest(
+      List<ProgrammeMappingInput> programmes,
+      List<SectionInput> sections,
+      List<DocumentInput> documents,
+      boolean feeFree,
+      String feeFreeReason,
+      boolean activate,
+      Boolean researchOnly,
+      Boolean referenceLetterRequired,
+      String changeReason,
+      long expectedVersion) {
+    this(
+        programmes,
+        sections,
+        documents,
+        feeFree,
+        feeFreeReason,
+        activate,
+        researchOnly,
+        referenceLetterRequired,
+        changeReason,
+        expectedVersion,
+        null);
+  }
 
   public record ProgrammeMappingInput(
       @NotNull UUID programmeId,

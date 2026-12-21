@@ -33,6 +33,28 @@ class IntakeCoverageServiceTest {
       new IntakeCoverageRequest(UUID.randomUUID(), List.of(UUID.randomUUID()), List.of());
 
   @Test
+  void usesResolvedIdsInsteadOfCountingAnExcludedMapping() {
+    var included = new EligibleProgramme(UUID.randomUUID(), "UG", "Undergraduate");
+    var excluded = new EligibleProgramme(UUID.randomUUID(), "EX", "Exception");
+    var type = mock(ApplicationType.class);
+    when(type.getId()).thenReturn(UUID.randomUUID());
+    when(type.isActive()).thenReturn(true);
+    when(academic.eligibleProgrammes(any()))
+        .thenReturn(new LookupPage<>(List.of(included, excluded), 2));
+    when(mappings.scopedTypes()).thenReturn(List.of(type));
+    when(mappings.findActiveMappings(any()))
+        .thenReturn(
+            List.of(new ApplicationTypeProgrammeMapping(type, excluded.id(), "EX", "Exception")));
+    var configuration = mock(ApplicationRouteConfigurationSummary.class);
+    when(routes.configuration(type.getId())).thenReturn(configuration);
+    when(configuration.eligibleProgrammeIds()).thenReturn(java.util.Set.of(included.id()));
+    var coverage = controller.coverage(request);
+    assertThat(coverage.unassignedCode()).isEqualTo("EX");
+    assertThat(coverage.routes().getFirst().programmes()).containsExactly(included);
+    verify(routes).configuration(type.getId());
+  }
+
+  @Test
   void aggregatesOnlyMatchedMappingsAndFindsGapsBeyondFirstPage() {
     var rows =
         IntStream.range(0, 101)

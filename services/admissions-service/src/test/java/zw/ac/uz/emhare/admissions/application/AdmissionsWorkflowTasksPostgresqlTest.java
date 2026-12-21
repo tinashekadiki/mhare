@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -43,6 +44,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.admissions.api.model.ConfigureApplicationRouteRequest;
 import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionQuotaRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
@@ -173,6 +175,19 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     when(academicSetup.openProgrammeIds(0)).thenReturn(List.of());
     assertThat(controller.availability("LOCAL").open()).isFalse();
     assertThat(interactive.startTypes(java.util.Map.of()).totalElements()).isZero();
+    var automatic = UUID.randomUUID();
+    var scope =
+        new ProgrammeScope(Set.of(UUID.randomUUID()), Set.of(), Set.of(), Set.of(programme));
+    app.getApplicationType().replaceProgrammeScope(scope, actor);
+    entityManager.flush();
+    when(academicSetup.matchingProgrammeIds(scope, Set.of(programme)))
+        .thenReturn(Set.of(automatic));
+    when(academicSetup.openProgrammeIds(0)).thenReturn(List.of(programme));
+    assertThat(controller.startTypes(Map.of("ids", route.toString())).items()).isEmpty();
+    when(academicSetup.openProgrammeIds(0)).thenReturn(List.of(automatic));
+    assertThat(controller.startTypes(Map.of("ids", route.toString())).items()).hasSize(1);
+    when(academicSetup.startIntakes(List.of(automatic), selected)).thenReturn(intakes);
+    assertThat(controller.startIntakes(selected)).isSameAs(intakes);
     var snapshot =
         new AcademicProgrammeOption(
             programme,
@@ -305,6 +320,116 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         new zw.ac.uz.emhare.admissions.api.controller.AcademicUnitUsageController(usageDatabase);
     org.assertj.core.api.Assertions.assertThat(usage.referenced(java.util.UUID.randomUUID()))
         .isFalse();
+  }
+
+  @Test
+  void programmeScopeSurvivesReloadAndSoftDeletesOnlyRemovedRules() {
+    var type = application(false).getApplicationType();
+    var level = UUID.randomUUID();
+    var faculty = UUID.randomUUID();
+    var excluded = UUID.randomUUID();
+    var first = new ProgrammeScope(Set.of(level), Set.of(), Set.of(faculty), Set.of(excluded));
+    type.replaceProgrammeScope(first, actor);
+    entityManager.flush();
+    var version = type.getVersion();
+    entityManager.clear();
+    var saved = entityManager.find(ApplicationType.class, type.getId());
+    assertThat(saved.programmeScope()).isEqualTo(first);
+    var second = new ProgrammeScope(Set.of(), Set.of(UUID.randomUUID()), Set.of(faculty), Set.of());
+    saved.replaceProgrammeScope(second, actor);
+    entityManager.flush();
+    entityManager.clear();
+    var revised = entityManager.find(ApplicationType.class, type.getId());
+    assertThat(revised.getVersion()).isGreaterThan(version);
+    assertThat(revised.programmeScope()).isEqualTo(second);
+    assertThat(
+            entityManager
+                .createNativeQuery(
+                    "select count(*) from application_type_programme_rules where"
+                        + " application_type_id=:id and deleted_by_user_id=:actor and deleted_at is"
+                        + " not null")
+                .setParameter("id", type.getId())
+                .setParameter("actor", actor)
+                .getSingleResult())
+        .isEqualTo(2L);
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void activatingOneLevelAuditsOneRuleWithoutCreating901ExplicitMappings() {
+    var transactions = new TransactionTemplate(transactionManager);
+    var typeId =
+        transactions.execute(
+            status -> {
+              var type =
+                  new ApplicationType(
+                      "AUTO-" + UUID.randomUUID(), "Automatic scope", false, false, false);
+              entityManager.persist(type);
+              return type.getId();
+            });
+    var levelId = UUID.randomUUID();
+    var scope = new ProgrammeScope(Set.of(levelId), Set.of(), Set.of(), Set.of());
+    var programmes =
+        java.util.stream.IntStream.range(0, 901)
+            .mapToObj(index -> UUID.randomUUID())
+            .collect(java.util.stream.Collectors.toSet());
+    when(academicSetup.matchingProgrammeIds(scope, Set.of())).thenReturn(programmes);
+    var sections =
+        List.of(
+            "PERSONAL_DETAILS",
+            "NEXT_OF_KIN",
+            "QUALIFICATIONS",
+            "PROGRAMME_CHOICES",
+            "PAYMENT",
+            "REVIEW_DECLARATION");
+    var input =
+        new ConfigureApplicationRouteRequest(
+            List.of(),
+            sections.stream()
+                .map(
+                    code ->
+                        new ConfigureApplicationRouteRequest.SectionInput(
+                            code, code, true, false, 0, sections.indexOf(code) + 1))
+                .toList(),
+            List.of(
+                new ConfigureApplicationRouteRequest.DocumentInput(
+                    "ID", "Identity", true, "PERSONAL_DETAILS", List.of(), 1)),
+            true,
+            "Council approved fee exemption",
+            true,
+            false,
+            false,
+            "Use current undergraduate programmes",
+            0,
+            scope);
+    var routes = context.getBean(ApplicationRouteConfigurationService.class);
+    var activated = routes.configure(typeId, actor, input, "token");
+    assertThat(activated.activeProgrammeCount()).isEqualTo(901);
+    assertThat(activated.programmes()).isEmpty();
+    assertThat(routes.configuration(typeId).programmeScope()).isEqualTo(scope);
+    assertThatThrownBy(() -> routes.configure(typeId, actor, input, "token"))
+        .hasMessageContaining("changed by another user");
+    transactions.executeWithoutResult(
+        status -> {
+          entityManager.find(ApplicationType.class, typeId).setActive(false);
+          assertThat(
+                  entityManager
+                      .createNativeQuery(
+                          "select count(*) from application_type_programme_rules_aud where"
+                              + " application_type_id=:id and target_id=:level")
+                      .setParameter("id", typeId)
+                      .setParameter("level", levelId)
+                      .getSingleResult())
+              .isEqualTo(1L);
+          assertThat(
+                  entityManager
+                      .createNativeQuery(
+                          "select count(*) from application_type_programme_mappings where"
+                              + " application_type_id=:id")
+                      .setParameter("id", typeId)
+                      .getSingleResult())
+              .isEqualTo(0L);
+        });
   }
 
   @Test

@@ -106,10 +106,23 @@ public class AdmissionsInteractiveRegister {
   }
 
   private Set<UUID> availableTypes(java.util.function.Predicate<Set<UUID>> complete) {
+    var scoped = new HashMap<UUID, Set<UUID>>();
+    for (var type : mapping.scopedTypes()) {
+      if (type.isActive())
+        scoped.put(type.getId(), RouteProgrammeSelection.load(type, mapping).eligibleIds(academic));
+    }
     var routes = new HashSet<UUID>();
     for (int index = 0; ; index++) {
       var keys = academic.openProgrammeIds(index);
-      if (!keys.isEmpty()) routes.addAll(mapping.openTypeIds(keys));
+      if (!keys.isEmpty()) {
+        mapping.openTypeIds(keys).stream()
+            .filter(id -> !scoped.containsKey(id))
+            .forEach(routes::add);
+        scoped.forEach(
+            (id, eligible) -> {
+              if (!Collections.disjoint(eligible, keys)) routes.add(id);
+            });
+      }
       if (keys.size() < 100 || complete.test(routes)) return routes;
     }
   }
@@ -132,8 +145,9 @@ public class AdmissionsInteractiveRegister {
         page(
             ApplicationType.class,
             params,
-            "from ApplicationType r where r.active=true and exists (select 1 from"
-                + " ApplicationTypeProgrammeMapping m where m.applicationType=r and m.active=true)",
+            "from ApplicationType r where r.active=true and (r.programmeRules is not empty or"
+                + " exists (select 1 from ApplicationTypeProgrammeMapping m where"
+                + " m.applicationType=r and m.active=true))",
             Map.of(),
             columns("code name"),
             "r.name",
@@ -162,8 +176,14 @@ public class AdmissionsInteractiveRegister {
 
   public AcademicSetupCatalogueClient.LookupPage<OpenIntake> startIntakes(
       Map<String, String> params) {
+    var typeId = UUID.fromString(params.getOrDefault("applicationTypeId", ""));
     var programmes =
-        mapping.mappedProgrammeIds(UUID.fromString(params.getOrDefault("applicationTypeId", "")));
+        mapping
+            .activeScopedType(typeId)
+            .map(
+                type ->
+                    List.copyOf(RouteProgrammeSelection.load(type, mapping).eligibleIds(academic)))
+            .orElseGet(() -> mapping.mappedProgrammeIds(typeId));
     if (programmes.isEmpty()) return new AcademicSetupCatalogueClient.LookupPage<>(List.of(), 0);
     return academic.startIntakes(programmes, params);
   }

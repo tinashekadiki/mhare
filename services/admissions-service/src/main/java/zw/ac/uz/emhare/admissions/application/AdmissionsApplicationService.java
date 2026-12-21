@@ -54,6 +54,7 @@ import zw.ac.uz.emhare.common.messaging.ApplicationPaymentReferenceUpdatedEvent;
 public class AdmissionsApplicationService {
 
   private final ApplicantRepository applicantRepository;
+  private final AcademicSetupCatalogueClient academic;
   private final AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
   private final ApplicationTypeRepository applicationTypeRepository;
   private final ApplicationTypeProgrammeMappingRepository programmeMappingRepository;
@@ -78,6 +79,7 @@ public class AdmissionsApplicationService {
 
   public AdmissionsApplicationService(
       ApplicantRepository applicantRepository,
+      AcademicSetupCatalogueClient academic,
       AdmissionsIntakeProjectionService admissionsIntakeProjectionService,
       ApplicationTypeRepository applicationTypeRepository,
       ApplicationTypeProgrammeMappingRepository programmeMappingRepository,
@@ -100,6 +102,7 @@ public class AdmissionsApplicationService {
       ObjectMapper objectMapper,
       ApplicationDuplicateCheckService duplicateCheckService) {
     this.applicantRepository = applicantRepository;
+    this.academic = academic;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
     this.applicationTypeRepository = applicationTypeRepository;
     this.programmeMappingRepository = programmeMappingRepository;
@@ -140,7 +143,7 @@ public class AdmissionsApplicationService {
       throw new IllegalStateException("Application type is not active.");
     }
     List<AcademicProgrammeOption> eligibleProgrammes =
-        eligibleProgrammes(resolvedIntake, command.applicationTypeId());
+        eligibleProgrammes(resolvedIntake, applicationType);
     List<ProgrammeSelectionSnapshot> programmeSelections =
         validateProgrammeSelections(resolvedIntake, eligibleProgrammes, command.programmeIds());
 
@@ -243,7 +246,7 @@ public class AdmissionsApplicationService {
     var destination = admissionsIntakeProjectionService.requireOpenIntake(destinationId);
     var route = application.getApplicationType();
     if (!route.isActive()) throw new IllegalStateException("The application route is inactive.");
-    var options = eligibleProgrammes(destination, route.getId());
+    var options = eligibleProgrammes(destination, route);
     var nationalId = application.getApplicant().getNationalIdNumber();
     if (nationalId != null
         && !applicationRepository
@@ -603,17 +606,13 @@ public class AdmissionsApplicationService {
 
   private List<AcademicProgrammeOption> eligibleProgrammes(
       AdmissionsIntakeProjectionService.ResolvedAdmissionsIntake resolvedIntake,
-      UUID applicationTypeId) {
-    java.util.Set<UUID> mappedProgrammeIds =
-        programmeMappingRepository
-            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
-                applicationTypeId)
-            .stream()
-            .map(mapping -> mapping.getProgrammeId())
-            .collect(java.util.stream.Collectors.toSet());
-    List<AcademicProgrammeOption> eligibleProgrammes =
+      ApplicationType applicationType) {
+    var ids =
+        RouteProgrammeSelection.load(applicationType, programmeMappingRepository)
+            .eligibleIds(academic);
+    var eligibleProgrammes =
         resolvedIntake.intake().programmes().stream()
-            .filter(programme -> mappedProgrammeIds.contains(programme.programmeId()))
+            .filter(programme -> ids.contains(programme.programmeId()))
             .toList();
     if (eligibleProgrammes.isEmpty()) {
       throw new IllegalStateException(

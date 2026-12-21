@@ -483,11 +483,12 @@ There is no separately managed admission-cycle business entity. The Academic Set
 
 Examples: undergraduate, postgraduate, transfer, mature entry, RPL, HEXCO, foreign equivalence.
 
-The governed route baseline is `UNDERGRAD`, `POSTGRAD`, `MBA`, and `EDUCATION`. Programme scope is relational through `application_type_programme_mappings`; it is never inferred from a legacy faculty code. Application-type activation is atomic and requires programme, section, document, fee, and reference readiness.
+The governed route baseline is `UNDERGRAD`, `POSTGRAD`, `MBA`, and `EDUCATION`. Admissions keeps explicit inclusions in `application_type_programme_mappings` and stores level, type, unit and individual exclusion IDs in `application_type_programme_rules`. Academic Setup resolves the rules against active programmes, including descendants of selected units. Admissions intersects the returned IDs with intake offers without copying automatic matches into the inclusion table. Application-type activation is atomic and requires programme, section, document, fee, and reference readiness.
 
 Route-aware governance adds:
 
 - `application_type_programme_mappings`
+- `application_type_programme_rules` with one current row per application type, rule kind and Academic Setup target ID
 - `application_type_sections` as the authoritative section definition
 - `application_programme_option_snapshots`
 - `application_document_requirement_snapshots`

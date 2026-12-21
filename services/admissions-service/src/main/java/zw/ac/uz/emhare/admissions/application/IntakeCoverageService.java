@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.api.model.IntakeCoverageRequest;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeProgrammeMapping;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService;
@@ -41,6 +42,8 @@ public class IntakeCoverageService {
 
   public Summary coverage(IntakeCoverageRequest request) {
     Map<UUID, RouteCount> counts = new LinkedHashMap<>();
+    Map<UUID, ApplicationRouteConfigurationSummary> configurations = new LinkedHashMap<>();
+    List<ApplicationType> scoped = List.of();
     String unassignedCode = null;
     long total = -1;
     long capacity = 0;
@@ -60,6 +63,11 @@ public class IntakeCoverageService {
       }
       total = batch.totalElements();
       if (total == 0) break;
+      if (page == 0) {
+        scoped = mappings.scopedTypes();
+        for (var type : scoped)
+          configurations.put(type.getId(), routes.configuration(type.getId()));
+      }
       var ids = batch.items().stream().map(EligibleProgramme::id).toList();
       if (request.intakeId() != null) {
         capacity +=
@@ -71,12 +79,18 @@ public class IntakeCoverageService {
           mappings.findActiveMappings(ids).stream()
               .collect(Collectors.groupingBy(ApplicationTypeProgrammeMapping::getProgrammeId));
       for (var programme : batch.items()) {
-        var assigned = routesByProgramme.getOrDefault(programme.id(), List.of());
-        if (assigned.isEmpty() && unassignedCode == null) unassignedCode = programme.code();
-        boolean active =
-            assigned.stream().anyMatch(mapping -> mapping.getApplicationType().isActive());
-        for (var mapping : assigned) {
+        var assigned = new ArrayList<ApplicationType>();
+        for (var mapping : routesByProgramme.getOrDefault(programme.id(), List.of())) {
           var type = mapping.getApplicationType();
+          if (!configurations.containsKey(type.getId())) assigned.add(type);
+        }
+        for (var type : scoped) {
+          if (configurations.get(type.getId()).eligibleProgrammeIds().contains(programme.id()))
+            assigned.add(type);
+        }
+        if (assigned.isEmpty() && unassignedCode == null) unassignedCode = programme.code();
+        boolean active = assigned.stream().anyMatch(ApplicationType::isActive);
+        for (var type : assigned) {
           counts
               .computeIfAbsent(
                   type.getId(), key -> new RouteCount(ApplicationTypeSummary.from(type)))
@@ -89,11 +103,20 @@ public class IntakeCoverageService {
       throw new IllegalArgumentException(
           "Select fewer programme levels to review at most 100 application routes.");
     return new Summary(
-        total, unassignedCode, capacity, counts.values().stream().map(this::summary).toList());
+        total,
+        unassignedCode,
+        capacity,
+        counts.values().stream()
+            .map(
+                count ->
+                    summary(
+                        count,
+                        configurations.computeIfAbsent(
+                            count.applicationType.id(), routes::configuration)))
+            .toList());
   }
 
-  private Route summary(RouteCount count) {
-    var route = routes.configuration(count.applicationType.id());
+  private Route summary(RouteCount count, ApplicationRouteConfigurationSummary route) {
     var configuration =
         new RouteDetails(
             route.code(),

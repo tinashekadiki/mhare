@@ -38,8 +38,7 @@ public class AdmissionsIntakeReadinessService {
     for (var type : types.findAllByDeletedAtIsNullOrderByNameAsc()) {
       if (!type.isActive()) continue;
       var route = routes.configuration(type.getId());
-      Set<UUID> mapped = new HashSet<>();
-      route.programmes().forEach(programme -> mapped.add(programme.programmeId()));
+      Set<UUID> mapped = route.eligibleProgrammeIds();
       var targets =
           request.programmes().stream()
               .filter(programme -> mapped.contains(programme.programmeId()))

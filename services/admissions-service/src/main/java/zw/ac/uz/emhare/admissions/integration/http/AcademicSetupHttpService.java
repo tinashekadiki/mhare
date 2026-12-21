@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.admissions.integration.http;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,18 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.Progr
 /** Consumer-owned Admissions view of Academic Setup. @author Tinashe K */
 @HttpExchange(accept = "application/json")
 public interface AcademicSetupHttpService {
+
+  record RouteSelection(
+      Set<UUID> programmeLevelIds,
+      Set<UUID> programmeTypeIds,
+      Set<UUID> academicUnitIds,
+      Set<UUID> includedProgrammeIds,
+      Set<UUID> excludedProgrammeIds) {}
+
+  record ProgrammeMatches(Set<UUID> programmeIds) {}
+
+  @PostExchange("/api/academic/lookups/route-programmes")
+  ProgrammeMatches routeProgrammes(@RequestBody RouteSelection selection);
 
   record OpenIntake(
       UUID id, String code, String name, java.time.LocalDate endsOn, int maximumProgrammeChoices) {}

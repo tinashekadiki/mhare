@@ -58,6 +58,50 @@ public class OpenIntakeLookup {
         exception);
   }
 
+  public record RouteSelection(
+      @NotNull @Size(max = 5000) Set<@NotNull UUID> programmeLevelIds,
+      @NotNull @Size(max = 5000) Set<@NotNull UUID> programmeTypeIds,
+      @NotNull @Size(max = 5000) Set<@NotNull UUID> academicUnitIds,
+      @NotNull @Size(max = 30000) Set<@NotNull UUID> includedProgrammeIds,
+      @NotNull @Size(max = 5000) Set<@NotNull UUID> excludedProgrammeIds) {}
+
+  public record Matches(List<UUID> programmeIds, Set<UUID> programmeLevelIds) {}
+
+  public Matches routeProgrammes(RouteSelection selection) {
+    var rows =
+        manager
+            .createQuery(
+                """
+with Branch as (
+  select root.id as unitId from AcademicUnit root where root.id in :units
+  union
+  select child.id as unitId from AcademicUnit child join Branch b on child.parent.id = b.unitId
+)
+select p.id, p.programmeLevel.id from Programme p
+where p.status=ACTIVE and p.id not in :excluded and
+  (p.id in :included or p.programmeLevel.id in :levels or p.programmeType.id in :types
+  or p.owningAcademicUnit.id in (select b.unitId from Branch b))
+order by p.code, p.id
+""",
+                Object[].class)
+            .setParameter("units", selection.academicUnitIds())
+            .setParameter("levels", selection.programmeLevelIds())
+            .setParameter("types", selection.programmeTypeIds())
+            .setParameter("included", selection.includedProgrammeIds())
+            .setParameter("excluded", selection.excludedProgrammeIds())
+            .setMaxResults(30001)
+            .getResultList();
+    if (rows.size() > 30000)
+      throw new IllegalArgumentException("Select at most 30000 active programmes.");
+    var programmes = new ArrayList<UUID>();
+    var levels = new LinkedHashSet<UUID>();
+    for (var row : rows) {
+      programmes.add((UUID) row[0]);
+      levels.add((UUID) row[1]);
+    }
+    return new Matches(programmes, levels);
+  }
+
   public record Selection(
       @NotEmpty @Size(max = 30000) List<@NotNull UUID> programmeIds,
       @NotNull Map<String, String> params) {}

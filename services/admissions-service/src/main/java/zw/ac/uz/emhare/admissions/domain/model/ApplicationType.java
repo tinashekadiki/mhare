@@ -1,10 +1,15 @@
 package zw.ac.uz.emhare.admissions.domain.model;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
@@ -61,6 +66,36 @@ public class ApplicationType extends AuditableEntity {
 
   @Column(name = "reference_letter_required", nullable = false)
   private boolean referenceLetterRequired;
+
+  @OneToMany(mappedBy = "applicationType", cascade = CascadeType.PERSIST)
+  private List<ApplicationTypeProgrammeRule> programmeRules = new ArrayList<>();
+
+  // Make child-only edits participate in the route's optimistic version check.
+  @Column(name = "route_revision", nullable = false)
+  private long routeRevision;
+
+  public ProgrammeScope programmeScope() {
+    return ProgrammeScope.from(programmeRules);
+  }
+
+  public void replaceProgrammeScope(ProgrammeScope requested, UUID actor) {
+    routeRevision++;
+    if (requested == null) return; // An older client may only edit explicit mappings.
+    var targets = requested.targets();
+    var existing = programmeScope().targets();
+    for (var rule : programmeRules) {
+      if (!rule.isDeleted() && !targets.get(rule.kind()).contains(rule.targetId())) {
+        rule.markDeleted(actor);
+      }
+    }
+    targets.forEach(
+        (kind, ids) -> {
+          var additions = new LinkedHashSet<>(ids);
+          additions.removeAll(existing.get(kind));
+          additions.forEach(
+              id -> programmeRules.add(new ApplicationTypeProgrammeRule(this, kind, id)));
+        });
+  }
 
   public boolean isReferenceLetterRequired() {
     return referenceLetterRequired;

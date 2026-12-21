@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import zw.ac.uz.emhare.admissions.api.model.ConfigureApplicationRouteRequest.Pro
 import zw.ac.uz.emhare.admissions.api.model.ConfigureApplicationRouteRequest.SectionInput;
 import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.*;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.*;
 
 /**
  * Route activation and audited reconciliation retain the intended requirements. @author Tinashe K
@@ -39,6 +42,8 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.*;
 class ApplicationRouteReadinessTest {
   private static final Instant NOW = Instant.parse("2026-08-12T08:00:00Z");
   @Mock private ApplicationTypeRepository types;
+  @Mock private zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient academic;
+  @Mock private ApplicationRouteFeeReadiness feeReadiness;
   @Mock private ApplicationTypeProgrammeMappingRepository mappings;
   @Mock private ApplicationTypeSectionRepository sections;
   @Mock private ApplicationTypeDocumentRequirementRepository documents;
@@ -328,6 +333,80 @@ class ApplicationRouteReadinessTest {
     assertThat(summary.documents().get(0).applicantCategoryCodes())
         .containsExactly("LOCAL", "INTERNATIONAL");
     verify(categories).saveAll(categoryRows);
+  }
+
+  @Test
+  void rulesArePricedOnceAndReevaluatedWithoutMaterialisingMatches() {
+    var level = UUID.randomUUID();
+    var type = UUID.randomUUID();
+    var faculty = UUID.randomUUID();
+    var explicit = mappingRows.getFirst().getProgrammeId();
+    var byLevel = UUID.randomUUID();
+    var byType = UUID.randomUUID();
+    var byUnit = UUID.randomUUID();
+    var next = UUID.randomUUID();
+    var scope =
+        new ProgrammeScope(Set.of(level), Set.of(type), Set.of(faculty), Set.of(UUID.randomUUID()));
+    when(academic.matchingProgrammeIds(scope, Set.of(explicit)))
+        .thenReturn(Set.of(byLevel, byType, byUnit, explicit), Set.of(next));
+    var feeId = UUID.randomUUID();
+    route.associateFeeStructure(feeId, "FEE", "Test price");
+    var base = request(true);
+    var result =
+        service.configure(
+            route.getId(),
+            actor,
+            new ConfigureApplicationRouteRequest(
+                base.programmes(),
+                base.sections(),
+                base.documents(),
+                false,
+                null,
+                true,
+                false,
+                false,
+                base.changeReason(),
+                0,
+                scope),
+            "token");
+    assertThat(result.programmeScope()).isEqualTo(scope);
+    assertThat(result.activeProgrammeCount()).isEqualTo(4);
+    assertThat(result.eligibleProgrammeIds())
+        .containsExactlyInAnyOrder(explicit, byLevel, byType, byUnit);
+    assertThat(result.programmes()).hasSize(1);
+    verify(feeReadiness)
+        .requirePricedRoute(route.getCode(), feeId, result.eligibleProgrammeIds(), NOW, "token");
+    assertThat(service.configuration(route.getId()).eligibleProgrammeIds()).containsExactly(next);
+  }
+
+  @Test
+  void aRuleAloneCanActivateButExcludingItsLastMatchBlocksActivation() {
+    var level = UUID.randomUUID();
+    var match = UUID.randomUUID();
+    var base = request(true);
+    for (boolean exclude : List.of(false, true)) {
+      var scope =
+          new ProgrammeScope(Set.of(level), Set.of(), Set.of(), exclude ? Set.of(match) : Set.of());
+      when(academic.matchingProgrammeIds(scope, Set.of()))
+          .thenReturn(exclude ? Set.of() : Set.of(match));
+      var input =
+          new ConfigureApplicationRouteRequest(
+              List.of(),
+              base.sections(),
+              base.documents(),
+              false,
+              null,
+              true,
+              false,
+              false,
+              base.changeReason(),
+              0,
+              scope);
+      if (exclude)
+        assertThatThrownBy(() -> service.configure(route.getId(), actor, input, "token"))
+            .hasMessageContaining("must match");
+      else assertThat(service.configure(route.getId(), actor, input, "token").active()).isTrue();
+    }
   }
 
   private ConfigureApplicationRouteRequest request(boolean activate) {

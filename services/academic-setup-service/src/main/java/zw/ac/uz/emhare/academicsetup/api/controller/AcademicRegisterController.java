@@ -42,6 +42,14 @@ public class AcademicRegisterController {
     return intakeLookup.offerDates(intakeId, programmeId);
   }
 
+  @PostMapping("/lookups/route-programmes")
+  @PreAuthorize("isAuthenticated()")
+  @PublicEndpoint("Signed-in readers of active programme identifiers.")
+  public OpenIntakeLookup.Matches routeProgrammes(
+      @Valid @RequestBody OpenIntakeLookup.RouteSelection selection) {
+    return intakeLookup.routeProgrammes(selection);
+  }
+
   @PostMapping("/lookups/start-intakes")
   @PreAuthorize("isAuthenticated()")
   @PublicEndpoint("Signed-in readers of open admissions intakes.")

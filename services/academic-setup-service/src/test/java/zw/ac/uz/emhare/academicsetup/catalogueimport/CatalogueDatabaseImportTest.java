@@ -114,9 +114,11 @@ class CatalogueDatabaseImportTest {
       var year = new AcademicYear("Registration test", now.minusMonths(3), now.plusMonths(3));
       var types = unitTypes.findAllByOrderByLevelOrderAsc();
       if (types.isEmpty()) {
-        var type = new AcademicUnitType("RGT", "Registry", 1, true);
-        manager.persist(type);
-        types = List.of(type);
+        var facultyType = new AcademicUnitType("RGF", "Faculty", 1, false);
+        var departmentType = new AcademicUnitType("RGT", "Department", 2, true);
+        manager.persist(facultyType);
+        manager.persist(departmentType);
+        types = List.of(facultyType, departmentType);
       }
       AcademicUnit department = null;
       for (var type : types) {
@@ -159,6 +161,31 @@ class CatalogueDatabaseImportTest {
       manager.flush();
       assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
       assertThat(pages.openProgrammeIds(0)).contains(programme.getId());
+      var empty = java.util.Set.<UUID>of();
+      assertThat(department.getParent()).isNotNull();
+      var direct = java.util.Set.of(programme.getId());
+      for (var rule :
+          List.of(
+              new OpenIntakeLookup.RouteSelection(
+                  java.util.Set.of(level.getId()), empty, empty, empty, empty),
+              new OpenIntakeLookup.RouteSelection(
+                  empty, java.util.Set.of(route.getId()), empty, empty, empty),
+              new OpenIntakeLookup.RouteSelection(
+                  empty, empty, java.util.Set.of(department.getId()), empty, empty),
+              new OpenIntakeLookup.RouteSelection(
+                  empty, empty, java.util.Set.of(department.getParent().getId()), empty, empty),
+              new OpenIntakeLookup.RouteSelection(empty, empty, empty, direct, empty))) {
+        var matched = pages.routeProgrammes(rule);
+        assertThat(matched.programmeIds()).containsExactly(programme.getId());
+        assertThat(matched.programmeLevelIds()).containsExactly(level.getId());
+      }
+      assertThat(
+              pages
+                  .routeProgrammes(
+                      new OpenIntakeLookup.RouteSelection(
+                          java.util.Set.of(level.getId()), empty, empty, direct, direct))
+                  .programmeIds())
+          .isEmpty();
       assertThat(pages.lookup("programmes", Map.of("offeredIn", intake.getId().toString())).items())
           .hasSize(1);
       assertThat(

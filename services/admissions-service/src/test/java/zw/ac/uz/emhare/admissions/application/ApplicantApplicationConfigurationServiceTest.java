@@ -24,12 +24,14 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationTypeProgrammeMapping;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicProgrammeOption;
 
 @ExtendWith(MockitoExtension.class)
 class ApplicantApplicationConfigurationServiceTest {
 
+  @Mock private AcademicSetupCatalogueClient academic;
   @Mock private AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
 
   @Mock private ApplicationTypeRepository applicationTypeRepository;
@@ -46,6 +48,7 @@ class ApplicantApplicationConfigurationServiceTest {
   void setUp() {
     configurationService =
         new ApplicantApplicationConfigurationService(
+            academic,
             admissionsIntakeProjectionService,
             applicationTypeRepository,
             applicationTypeSectionRepository,
@@ -207,6 +210,46 @@ class ApplicantApplicationConfigurationServiceTest {
             IllegalArgumentException.class, () -> configurationService.getStartOptions("UNKNOWN"));
 
     assertTrue(exception.getMessage().contains("Unsupported applicant category"));
+  }
+
+  @Test
+  void facultyScopeIncludesDepartmentsButNeverOverridesTheIntakeOrExclusions() {
+    var route = new ApplicationType("SCI", "Science", false, false);
+    ReflectionTestUtils.setField(route, "id", UUID.randomUUID());
+    var faculty = UUID.randomUUID();
+    var first = academicProgramme(UUID.randomUUID(), "BSC");
+    var excluded = academicProgramme(UUID.randomUUID(), "CHEM");
+    var absent = academicProgramme(UUID.randomUUID(), "ABSENT");
+    var scope =
+        new zw.ac.uz.emhare.admissions.domain.model.ProgrammeScope(
+            java.util.Set.of(),
+            java.util.Set.of(),
+            java.util.Set.of(faculty, excluded.owningAcademicUnitId()),
+            java.util.Set.of(excluded.programmeId()));
+    route.replaceProgrammeScope(scope, UUID.randomUUID());
+    when(academic.matchingProgrammeIds(scope, java.util.Set.of(absent.programmeId())))
+        .thenReturn(java.util.Set.of(first.programmeId(), absent.programmeId()));
+    var projection = cycle("A", "August", currentInstant, currentInstant.plusSeconds(600));
+    when(applicationTypeRepository.findAll()).thenReturn(List.of(route));
+    when(admissionsIntakeProjectionService.openIntakes())
+        .thenReturn(
+            List.of(
+                academicIntake(
+                    projection,
+                    List.of(first, excluded, academicProgramme(UUID.randomUUID(), "LAW"))),
+                academicIntake(projection, List.of(excluded))));
+    when(programmeMappingRepository
+            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
+                route.getId()))
+        .thenReturn(
+            List.of(
+                new ApplicationTypeProgrammeMapping(
+                    route, absent.programmeId(), "ABSENT", "Absent")));
+    var routes = configurationService.getStartOptions("LOCAL").routes();
+    assertEquals(1, routes.size());
+    assertEquals(
+        List.of(first.programmeId()),
+        routes.getFirst().programmes().stream().map(p -> p.id()).toList());
   }
 
   private AdmissionCycle cycle(String code, String name, Instant opensAt, Instant closesAt) {

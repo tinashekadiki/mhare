@@ -35,11 +35,7 @@ class AdmissionsIntakeReadinessServiceTest {
     var route = mock(ApplicationRouteConfigurationSummary.class);
     when(routes.configuration(id)).thenReturn(route);
     when(route.code()).thenReturn("UNDERGRAD");
-    when(route.programmes())
-        .thenReturn(
-            List.of(
-                new ApplicationRouteConfigurationSummary.ProgrammeMappingSummary(
-                    target.programmeId(), "MATH", "Mathematics")));
+    when(route.eligibleProgrammeIds()).thenReturn(java.util.Set.of(target.programmeId()));
     return route;
   }
 
@@ -80,13 +76,8 @@ class AdmissionsIntakeReadinessServiceTest {
         .anyMatch(issue -> issue.contains("Missing references"))
         .anyMatch(issue -> issue.contains("map MBA"));
     when(route.readyForActivation()).thenReturn(true);
-    when(route.programmes())
-        .thenReturn(
-            List.of(
-                new ApplicationRouteConfigurationSummary.ProgrammeMappingSummary(
-                    target.programmeId(), "MATH", "Math"),
-                new ApplicationRouteConfigurationSummary.ProgrammeMappingSummary(
-                    other.programmeId(), "MBA", "Business")));
+    when(route.eligibleProgrammeIds())
+        .thenReturn(java.util.Set.of(target.programmeId(), other.programmeId()));
     assertThat(service.blockers(mixed, "Bearer fixture"))
         .singleElement()
         .asString()

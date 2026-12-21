@@ -3,6 +3,9 @@ package zw.ac.uz.emhare.admissions.application;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.admissions.application.ApplicationStartOptionsSummary.AdmissionIntakeOption;
@@ -18,21 +21,25 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
+import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
 
 @Service
 public class ApplicantApplicationConfigurationService {
 
+  private final AcademicSetupCatalogueClient academic;
   private final AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
   private final ApplicationTypeRepository applicationTypeRepository;
   private final ApplicationTypeSectionRepository applicationTypeSectionRepository;
   private final ApplicationTypeProgrammeMappingRepository programmeMappingRepository;
 
   public ApplicantApplicationConfigurationService(
+      AcademicSetupCatalogueClient academic,
       AdmissionsIntakeProjectionService admissionsIntakeProjectionService,
       ApplicationTypeRepository applicationTypeRepository,
       ApplicationTypeSectionRepository applicationTypeSectionRepository,
       ApplicationTypeProgrammeMappingRepository programmeMappingRepository) {
+    this.academic = academic;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
     this.applicationTypeRepository = applicationTypeRepository;
     this.applicationTypeSectionRepository = applicationTypeSectionRepository;
@@ -62,9 +69,7 @@ public class ApplicantApplicationConfigurationService {
 
     List<ApplicationRouteOption> routes =
         activeApplicationTypes.stream()
-            .flatMap(
-                applicationType ->
-                    openIntakes.stream().map(intake -> routeOption(applicationType, intake)))
+            .flatMap(applicationType -> routeOptions(applicationType, openIntakes))
             .filter(route -> !route.programmes().isEmpty())
             .toList();
 
@@ -91,18 +96,19 @@ public class ApplicantApplicationConfigurationService {
         programmes);
   }
 
+  private Stream<ApplicationRouteOption> routeOptions(
+      ApplicationType applicationType, List<AcademicAdmissionsIntake> intakes) {
+    var selection =
+        RouteProgrammeSelection.load(applicationType, programmeMappingRepository)
+            .eligibleIds(academic);
+    return intakes.stream().map(intake -> routeOption(applicationType, intake, selection));
+  }
+
   private ApplicationRouteOption routeOption(
-      ApplicationType applicationType, AcademicAdmissionsIntake intake) {
-    java.util.Set<java.util.UUID> configuredProgrammeIds =
-        programmeMappingRepository
-            .findAllByApplicationTypeIdAndActiveTrueAndDeletedAtIsNullOrderByProgrammeCodeAsc(
-                applicationType.getId())
-            .stream()
-            .map(mapping -> mapping.getProgrammeId())
-            .collect(java.util.stream.Collectors.toSet());
+      ApplicationType applicationType, AcademicAdmissionsIntake intake, Set<UUID> selection) {
     List<ProgrammeOption> programmes =
         intake.programmes().stream()
-            .filter(programme -> configuredProgrammeIds.contains(programme.programmeId()))
+            .filter(programme -> selection.contains(programme.programmeId()))
             .map(this::programmeOption)
             .toList();
     return new ApplicationRouteOption(
