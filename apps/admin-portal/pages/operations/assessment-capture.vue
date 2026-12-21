@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import { onUnmounted } from "vue";
 import Swal from "sweetalert2";
 import type {
   AssessmentCalculationRun,
@@ -56,8 +58,9 @@ watch(selectedPeriod, loadOfferings);
 watch(offeringId, () => {
   componentId.value = "";
   activeComponent.value = undefined;
-  calculation.value = null;
+  const ticket = stopWatchingCalculation();
   resetRoster();
+  if (offeringId.value) void readCalculation(ticket);
 });
 watch(componentId, () => {
   resetRoster();
@@ -235,21 +238,103 @@ async function requestAmendment(row: AssessmentRosterMark) {
   }
 }
 
-async function calculateResults() {
-  if (!activeOffering.value) return;
+type Outcome = AssessmentCalculationRun["outcomes"][number];
+const outcomes = ref<{ items: Outcome[]; totalElements: number }>();
+const calculationState = ref("idle");
+const calculationDetail = ref("");
+const calculationPath = "/api/assessment-results/calculation-jobs";
+let timer: ReturnType<typeof setTimeout> | undefined;
+let calculationRevision = 0;
+function stopWatchingCalculation() {
+  clearTimeout(timer);
+  calculation.value = null;
+  outcomes.value = undefined;
+  calculationState.value = "idle";
+  calculationDetail.value = "";
+  return ++calculationRevision;
+}
+onUnmounted(stopWatchingCalculation);
+function loadOutcomes(page: number, size: number, params: Record<string, string>) {
+  return requestRegisterPage<Outcome>(
+    api,
+    calculationPath + "/" + calculation.value!.id + "/outcomes",
+    { page, size, ...params },
+  );
+}
+async function readCalculation(ticket: number, queued?: AssessmentCalculationRun) {
   try {
-    const completed = await api.request<AssessmentCalculationRun>(
-      `/api/assessment-results/offerings/${activeOffering.value.id}/calculations`,
-      { method: "POST" },
-    );
-    calculation.value = completed;
+    const run =
+      queued ??
+      (calculation.value
+        ? await api.request<AssessmentCalculationRun>(calculationPath + "/" + calculation.value.id)
+        : (
+            await requestRegisterPage<AssessmentCalculationRun>(api, calculationPath, {
+              offeringId: offeringId.value,
+              size: 1,
+            })
+          ).items[0]);
+    if (ticket !== calculationRevision) return;
+    if (!run) {
+      calculationState.value = "idle";
+      return;
+    }
+    calculation.value = run;
+    if (run.status === "RUNNING") {
+      calculationState.value = "running";
+      calculationDetail.value =
+        "You can leave this page. Select this offering again to check the calculation.";
+      timer = setTimeout(() => void readCalculation(ticket), 1500);
+      return;
+    }
+    if (run.status === "FAILED") {
+      calculationState.value = "failed";
+      calculationDetail.value =
+        "No results were committed. Check the approved scheme before retrying.";
+      return;
+    }
+    const results = await loadOutcomes(0, 25, {});
+    if (ticket !== calculationRevision) return;
+    outcomes.value = results;
+    if (calculationState.value === "idle") return;
+    calculationState.value = "succeeded";
+    calculationDetail.value = run.rosterCount + " students processed.";
     toast.add({
       title: "Aggregate calculation complete",
-      description: `${completed.completeResultCount} complete; ${completed.incompleteResultCount} held as incomplete.`,
-      color: completed.incompleteResultCount ? "warning" : "success",
+      description: `${run.completeResultCount} complete · ${run.incompleteResultCount} held as incomplete.`,
+      color: run.incompleteResultCount ? "warning" : "success",
     });
   } catch (error) {
-    await showError("Aggregate calculation could not run", api.errorMessage(error));
+    if (ticket !== calculationRevision) return;
+    calculationState.value = "failed";
+    calculationDetail.value = "Could not retrieve the calculation. Retry to check its status.";
+  }
+}
+function retryCalculation() {
+  if (calculation.value?.status === "FAILED") void calculateResults();
+  else {
+    calculationState.value = "running";
+    void readCalculation(calculationRevision);
+  }
+}
+async function calculateResults() {
+  if (!activeOffering.value) return;
+  const ticket = stopWatchingCalculation();
+  calculationState.value = "queued";
+  try {
+    const queued = await api.request<AssessmentCalculationRun>(
+      `/api/assessment-results/offerings/${activeOffering.value.id}/calculation-jobs`,
+      { method: "POST" },
+    );
+    await readCalculation(ticket, queued);
+  } catch (error) {
+    if (ticket !== calculationRevision) return;
+    calculationState.value = "idle";
+    await showError(
+      "Aggregate calculation could not run",
+      (error as { statusCode?: number })?.statusCode === 404
+        ? "Background calculations are temporarily unavailable. Refresh the portal after the update and try again."
+        : api.errorMessage(error),
+    );
   }
 }
 function componentWindow(component: AssessmentComponentSummary) {
@@ -429,6 +514,7 @@ function componentWindow(component: AssessmentComponentSummary) {
             /><UButton
               label="Run aggregate calculation"
               icon="i-lucide-calculator"
+              :disabled="['queued', 'running'].includes(calculationState)"
               @click="calculateResults"
             /></div
         ></UCard>
@@ -439,7 +525,14 @@ function componentWindow(component: AssessmentComponentSummary) {
           title="No eligible students"
           description="The authoritative registration roster contains no eligible students for this Module."
         />
-        <UCard v-if="calculation" :ui="{ body: 'p-4' }"
+        <EmhareJobProgress
+          :state="calculationState"
+          title="Calculating results"
+          :detail="calculationDetail"
+          @retry="retryCalculation"
+          @dismiss="calculationState = 'idle'"
+        />
+        <UCard v-if="calculation && outcomes" :ui="{ body: 'p-4' }"
           ><div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="font-semibold">Calculation evidence</h2>
@@ -453,25 +546,24 @@ function componentWindow(component: AssessmentComponentSummary) {
               variant="subtle"
             />
           </div>
-          <EmharePaginatedCollection
-            v-slot="{ items: paginatedOutcomes }"
-            :items="calculation.outcomes"
-            ><div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              <div
-                v-for="outcome in paginatedOutcomes"
-                :key="outcome.rosterEntryId"
-                class="rounded-md border border-muted p-3"
-              >
-                <p class="font-medium">{{ outcome.studentNumber }}</p>
-                <p v-if="outcome.complete" class="mt-1 text-xl font-semibold text-primary">
-                  {{ outcome.weightedTotal }}%
-                </p>
-                <p v-else class="mt-1 text-sm text-warning">
-                  Missing {{ outcome.missingComponentCodes }}
-                </p>
-              </div>
-            </div></EmharePaginatedCollection
-          ></UCard
+          <EmharePaginatedTable
+            :key="calculation.id"
+            :data="outcomes.items"
+            :total-records="outcomes.totalElements"
+            :load-page="loadOutcomes"
+            :columns="[
+              { accessorKey: 'studentNumber', header: 'Student number' },
+              { accessorKey: 'weightedTotal', header: 'Weighted total' },
+              { accessorKey: 'complete', header: 'Status' },
+            ]"
+          >
+            <template #weightedTotal-cell="{ row: { original: item } }">{{
+              item.complete ? item.weightedTotal + "%" : "—"
+            }}</template>
+            <template #complete-cell="{ row: { original: item } }">{{
+              item.complete ? "Complete" : "Missing " + item.missingComponentCodes
+            }}</template>
+          </EmharePaginatedTable></UCard
         >
       </div></template
     >

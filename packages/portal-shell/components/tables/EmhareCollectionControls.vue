@@ -29,6 +29,7 @@ watch(search, (value, _, onCleanup) => {
       icon="i-lucide-search"
     />
     <USelect
+      v-if="statuses.length"
       :aria-label="'Filter ' + label + ' by status'"
       :items="[
         { label: 'All statuses', value: 'ALL' },

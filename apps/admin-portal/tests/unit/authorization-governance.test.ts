@@ -241,7 +241,13 @@ beforeEach(() => {
       return { items, totalElements: items.length, counts: { assignable: 3, services: 1 } };
     }
     if (path.startsWith("/api/core/registers/governedRoles?"))
-      return { items: [publishedRole], totalElements: 1 };
+      return { items: [{ ...publishedRole, versions: [] }], totalElements: 1 };
+    if (path.startsWith("/api/core/registers/governedRoleVersions?")) {
+      const params = new URL(path, "https://example.org").searchParams;
+      const id = params.get("ids");
+      const items = publishedRole.versions.filter((version) => !id || version.id === id);
+      return { items, totalElements: items.length };
+    }
     if (path.startsWith("/api/core/registers/authorisationApprovals?"))
       return { items: [pendingApproval], totalElements: 1 };
     if (path.startsWith("/api/core/registers/keycloakSync?"))
@@ -292,7 +298,20 @@ describe("Authorization governance workspace", () => {
     expect(wrapper.text()).toContain("Roles and access governance");
     expect(wrapper.text()).toContain("Faculty admissions");
     expect(wrapper.text()).toContain("Institution intake and faculty recommendation work");
+    expect(request).not.toHaveBeenCalledWith(
+      expect.stringContaining("registers/governedRoleVersions"),
+    );
+    expect(wrapper.text()).not.toContain("Initial controlled role");
+    await clickButton(wrapper, "View versions");
+    expect(request).toHaveBeenCalledWith(
+      "/api/core/registers/governedRoleVersions?page=0&size=25&roleId=role-1",
+    );
+    expect(wrapper.text()).toContain("Initial controlled role");
+    await clickButton(wrapper, "View permissions");
     expect(wrapper.text()).toContain("2 capabilities");
+    await clickButton(wrapper, "Hide permissions");
+    await clickButton(wrapper, "Hide versions");
+    expect(wrapper.text()).not.toContain("Initial controlled role");
     expect(wrapper.text()).toContain("Published");
   });
 
@@ -380,6 +399,7 @@ describe("Authorization governance workspace", () => {
       expect.objectContaining({ method: "POST" }),
     );
 
+    await clickButton(wrapper, "View versions");
     confirmAction.mockResolvedValueOnce(false);
     await clickButton(wrapper, "Submit for approval");
     expect(request).not.toHaveBeenCalledWith(
@@ -566,6 +586,7 @@ describe("Authorization governance workspace", () => {
       return normalRequest?.(path, options);
     });
     await renderPage();
+    await clickButton(wrapper, "View versions");
     await clickButton(wrapper, "Submit for approval");
     expect(showError).toHaveBeenCalledWith(
       "Authorization operation could not be completed",
@@ -725,13 +746,15 @@ describe("Authorization governance workspace", () => {
       if (path.startsWith("/api/core/registers/governedRoles?") && !options?.method) {
         return { items: [publishedRole, selfRole], totalElements: 2 };
       }
+      if (path.startsWith("/api/core/registers/governedRoleVersions?"))
+        return { items: selfRole.versions, totalElements: 1 };
       return originalRequest(path, options);
     });
     await renderPage();
     const page = wrapper.vm as unknown as Record<string, any>;
     page.assignmentForm.userId = "user-1";
     page.assignmentForm.roleBundleId = "role-self";
-    await nextTick();
+    await flushPromises();
     expect(page.assignmentForm.scopeBindings).toEqual({
       institution: "INSTITUTION",
       owner: "SELF",
@@ -765,7 +788,7 @@ it("filters and sorts governed roles on the server and recovers from a disappear
   });
   await page.roleRegister.change(3);
   expect(request).toHaveBeenCalledWith(
-    "/api/core/registers/governedRoles?page=2&size=25&search=Research&sort=code&direction=desc&filter.status=ACTIVE",
+    "/api/core/registers/governedRoles?page=2&size=25&summary=true&search=Research&sort=code&direction=desc&filter.status=ACTIVE",
   );
   expect(page.roleRegister.query.page).toBe(1);
   expect(page.roleRegister.busy).toBe(false);
@@ -790,10 +813,12 @@ it("hydrates a published role outside the current page and ignores stale page re
   release({ items: [], totalElements: 0 });
   await stale;
   expect(page.roles).toHaveLength(1);
-  request.mockResolvedValueOnce({ ...publishedRole, id: "outside" });
+  request.mockResolvedValueOnce({ items: [{ ...publishedRole, id: "outside" }], totalElements: 1 });
   page.assignmentForm.roleBundleId = "outside";
   await flushPromises();
-  expect(request).toHaveBeenCalledWith("/api/core/authorization/roles/outside");
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoles?page=0&size=1&summary=true&ids=outside",
+  );
   expect(page.selectedRole.id).toBe("outside");
   request.mockRejectedValueOnce(Error("No longer assigned"));
   page.assignmentForm.roleBundleId = "unavailable";
@@ -812,7 +837,7 @@ it("applies typed search, sort, filter and page controls to the governing role q
   await wrapper.get("form").trigger("submit");
   await flushPromises();
   expect(request).toHaveBeenCalledWith(
-    "/api/core/registers/governedRoles?page=0&size=10&search=Main+%26+Admin&sort=name&direction=desc&filter.status=ACTIVE",
+    "/api/core/registers/governedRoles?page=0&size=10&summary=true&search=Main+%26+Admin&sort=name&direction=desc&filter.status=ACTIVE",
   );
   const vm = wrapper.vm as unknown as Record<string, any>;
   request.mockClear();
@@ -950,9 +975,141 @@ it("requests only the next 25 published role entries when paging", async () => {
   });
   await flushPromises();
   expect(wrapper.text()).toContain("First-page role");
-  expect(request).not.toHaveBeenCalledWith("/api/core/registers/governedRoles?page=1&size=25");
+  expect(request).not.toHaveBeenCalledWith(
+    "/api/core/registers/governedRoles?page=1&size=25&summary=true",
+  );
   await clickButton(wrapper, "Next");
-  expect(request).toHaveBeenCalledWith("/api/core/registers/governedRoles?page=1&size=25");
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoles?page=1&size=25&summary=true",
+  );
   expect(wrapper.text()).toContain("Second-page role");
   expect(wrapper.text()).not.toContain("First-page role");
+});
+
+it("keeps active assignments and editor usable across a rolling Core upgrade", async () => {
+  await renderPage();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.roles = [publishedRole];
+  await flushPromises();
+  request.mockClear();
+  await clickButton(wrapper, "View versions");
+  expect(wrapper.text()).toContain("Initial controlled role");
+  await clickButton(wrapper, "View permissions");
+  expect(wrapper.text()).toContain("2 capabilities");
+  vm.assignmentForm.roleBundleId = publishedRole.id;
+  await flushPromises();
+  expect(vm.selectedAssignmentVersion.id).toBe("version-1");
+  await vm.openRoleVersion(publishedRole);
+  expect(vm.roleForm.grants).toHaveLength(2);
+  expect(request).not.toHaveBeenCalled();
+});
+it("sends version filters and pagination to the selected role only", async () => {
+  await renderPage();
+  await clickButton(wrapper, "View versions");
+  await wrapper.get('[aria-label="Search role versions"]').setValue("old");
+  await wrapper.get('[aria-label="Version status"]').setValue("SUPERSEDED");
+  await wrapper.get('[aria-label="Version order"]').setValue("asc");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoleVersions?page=0&size=25&roleId=role-1&search=old&sort=versionNumber&direction=asc&filter.status=SUPERSEDED",
+  );
+  request.mockRejectedValueOnce(Error("Offline"));
+  await clickButton(wrapper, "View permissions");
+  expect(showError).toHaveBeenCalledWith("Permissions unavailable", "Offline");
+  request.mockRejectedValueOnce(Error("Offline"));
+  await clickButton(wrapper, "Create next version");
+  expect(showError).toHaveBeenCalledWith("Role version unavailable", "Offline");
+});
+it("clears published scope bindings when a stale or missing version is selected", async () => {
+  await renderPage();
+  const vm = wrapper.vm as unknown as Record<string, any>;
+  vm.assignmentForm.roleBundleId = "role-1";
+  await flushPromises();
+  vm.assignmentForm.versionPolicy = "PINNED";
+  vm.assignmentForm.roleVersionId = "gone";
+  await flushPromises();
+  expect(vm.assignmentForm.scopeBindings).toEqual({});
+  expect(vm.selectedAssignmentVersion).toBeUndefined();
+  expect(showError).toHaveBeenCalledWith(
+    "Published role unavailable",
+    "The selected role version is no longer published.",
+  );
+});
+
+it.each([true, false])(
+  "cancels a superseded permission expansion when history closes, rejected=%s",
+  async (rejected) => {
+    await renderPage();
+    await clickButton(wrapper, "View versions");
+    const pending = Promise.withResolvers<unknown>();
+    request.mockReturnValueOnce(pending.promise);
+    await clickButton(wrapper, "View permissions");
+    await clickButton(wrapper, "Hide versions");
+    if (rejected) pending.reject(Error("Obsolete permissions"));
+    else pending.resolve({ items: publishedRole.versions, totalElements: 1 });
+    await flushPromises();
+    expect(showError).not.toHaveBeenCalled();
+    expect((wrapper.vm as unknown as { permissions?: unknown }).permissions).toBeUndefined();
+  },
+);
+it.each([true, false])(
+  "discards late published bindings after the assignment role is cleared, rejected=%s",
+  async (rejected) => {
+    await renderPage();
+    const vm = wrapper.vm as unknown as {
+      assignmentForm: {
+        roleBundleId: string;
+        roleVersionId: string;
+        scopeBindings: Record<string, string>;
+      };
+    };
+    const pending = Promise.withResolvers<unknown>();
+    request.mockReturnValueOnce(pending.promise);
+    vm.assignmentForm.roleBundleId = publishedRole.id;
+    await flushPromises();
+    vm.assignmentForm.roleBundleId = "";
+    await flushPromises();
+    if (rejected) pending.reject(Error("Obsolete role"));
+    else pending.resolve({ items: publishedRole.versions, totalElements: 1 });
+    await flushPromises();
+    expect(showError).not.toHaveBeenCalled();
+    expect(vm.assignmentForm.scopeBindings).toEqual({});
+    expect(vm.assignmentForm.roleVersionId).toBe("");
+  },
+);
+it("does not overwrite a newly opened role editor when the previous version request fails", async () => {
+  await renderPage();
+  const pending = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(pending.promise);
+  await clickButton(wrapper, "Create next version");
+  await clickButton(wrapper, "Create role bundle");
+  pending.reject(Error("Superseded version"));
+  await flushPromises();
+  expect(showError).not.toHaveBeenCalled();
+  expect(wrapper.find("#authorization-role-form").exists()).toBe(true);
+});
+it("pages version history independently and resets to the first page on search", async () => {
+  wrapper = mount(AuthorizationPage, {
+    global: { stubs: { ...operationalStubs, UPagination: interactiveTableStubs.UPagination } },
+  });
+  await flushPromises();
+  request.mockResolvedValueOnce({ items: publishedRole.versions, totalElements: 26 });
+  await clickButton(wrapper, "View versions");
+  request.mockResolvedValueOnce({
+    items: [{ ...publishedRole.versions[0], changeSummary: "From earlier page" }],
+    totalElements: 26,
+  });
+  await clickButton(wrapper, "Next", 1);
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoleVersions?page=1&size=25&roleId=role-1",
+  );
+  expect(wrapper.text()).toContain("From earlier page");
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await wrapper.get('[aria-label="Search role versions"]').setValue("missing");
+  await wrapper.get('section[aria-label="Faculty admissions versions"] form').trigger("submit");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith(
+    "/api/core/registers/governedRoleVersions?page=0&size=25&roleId=role-1&search=missing",
+  );
+  expect(wrapper.text()).toContain("No versions match.");
 });

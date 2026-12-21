@@ -43,7 +43,15 @@ test("a summary reader opens the assigned admissions report without export or ca
   await page.route("**/api/admissions/reports/lookups/**", (route) =>
     route.fulfill({ json: { items: [], totalElements: 0 } }),
   );
-  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/page?**", (route) =>
+  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs", (route) =>
+    route.fulfill({ status: 202, json: { id: "report", state: "QUEUED" } }),
+  );
+  const statusCheck = Promise.withResolvers<void>();
+  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs/report", async (route) => {
+    await statusCheck.promise;
+    await route.fulfill({ json: { id: "report", state: "SUCCEEDED" } });
+  });
+  await page.route("**/api/admissions/reports/APPLICATION_DEMAND/jobs/report/page?**", (route) =>
     route.fulfill({
       json: {
         definition,
@@ -61,7 +69,17 @@ test("a summary reader opens the assigned admissions report without export or ca
   await expect(page.getByRole("link", { name: "Open report" })).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole("link", { name: "Applicant registers", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Open report" }).click();
+  const task = page.getByRole("progressbar", { name: "Preparing admissions report" });
+  const pending = page.getByRole("progressbar", { name: "Processing requests" });
+  try {
+    await expect(task).toBeVisible();
+    await expect(pending).toBeVisible();
+  } finally {
+    statusCheck.resolve();
+  }
   await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
+  await expect(task).toHaveCount(0);
+  await expect(pending).toHaveCount(0);
   const matching = page.waitForRequest(
     (request) => new URL(request.url()).searchParams.get("search") === "Science",
   );

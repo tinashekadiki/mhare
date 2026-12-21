@@ -608,10 +608,13 @@ describe("Release 1 Core and Admissions operator usability", () => {
       ],
     };
     let workItemReads = 0;
+    let statusReads = 0;
     const request = vi.fn(async (path: string) => {
+      if (path.endsWith("/offers/offer-1/documents/version-6"))
+        return (++statusReads === 1 ? requestedCase : storedCase).documentVersions[0];
       if (path.includes("/work-items/")) {
         workItemReads += 1;
-        return workItemReads >= 3 ? storedCase : requestedCase;
+        return workItemReads >= 2 ? storedCase : { ...requestedCase, documentVersions: [] };
       }
       if (path.endsWith("/document-generation")) {
         return { id: "version-6", documentVersion: 6, status: "REQUESTED" };
@@ -636,8 +639,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
       wrapper.vm as unknown as { generateOfferDocument: () => Promise<void> }
     ).generateOfferDocument();
     await flushPromises();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1000);
     await generation;
+    expect(statusReads).toBe(2);
 
     expect(openWindow).toHaveBeenCalledWith("about:blank", "_blank");
     expect(request).toHaveBeenCalledWith("/api/admissions/offers/offer-1/document-generation", {

@@ -38,6 +38,7 @@ const offering = {
 };
 const calculation = {
   id: "calculation",
+  status: "COMPLETED",
   initiatedAt: "2026-08-30T00:00:00Z",
   completeResultCount: 1,
   incompleteResultCount: 1,
@@ -91,7 +92,10 @@ beforeEach(() => {
         { ...offering, id: "unapproved", schemes: [] },
       ];
     if (path.endsWith("/roster")) return roster;
-    if (path.endsWith("/calculations")) return calculation;
+    if (path.includes("/calculation-jobs?")) return { items: [], totalElements: 0 };
+    if (path.includes("/outcomes?")) return { items: calculation.outcomes, totalElements: 26 };
+    if (path.endsWith("/calculation-jobs/calculation")) return calculation;
+    if (path.endsWith("/calculation-jobs")) return calculation;
     return {};
   });
   fire.mockResolvedValue({ isConfirmed: true, value: " Evidence corrected " });
@@ -240,6 +244,127 @@ describe("assessment capture workspace", () => {
     },
   );
 
+  it("polls background calculations and fetches results from a separate paged register", async () => {
+    await openCapture();
+    vi.useFakeTimers();
+    try {
+      context.request.mockResolvedValueOnce({ ...calculation, status: "RUNNING", outcomes: [] });
+      await clickButton(wrapper, "Run aggregate calculation");
+      expect(wrapper.text()).not.toContain("75%");
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+      expect(wrapper.text()).toContain("75%");
+      expect(context.request).toHaveBeenCalledWith(
+        expect.stringContaining("/calculation-jobs/calculation/outcomes?page=0&size=25"),
+      );
+      await wrapper
+        .findAllComponents(operationalStubs.EmharePaginatedTable)
+        .at(-1)!
+        .props("loadPage")(1, 25, {});
+      await vi.advanceTimersByTimeAsync(400);
+      expect(context.request).toHaveBeenCalledWith(expect.stringContaining("/outcomes?page=1"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops status polling after leaving the offering", async () => {
+    await openCapture();
+    vi.useFakeTimers();
+    try {
+      context.request.mockResolvedValueOnce({ ...calculation, status: "RUNNING", outcomes: [] });
+      await clickButton(wrapper, "Run aggregate calculation");
+      context.selectedAcademicPeriodId.value = "other";
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(context.request).not.toHaveBeenCalledWith(
+        expect.stringMatching(/calculation-jobs\/calculation$/),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reopens completed evidence from history without reporting a new completion", async () => {
+    wrapper = await renderOperationalPage(CapturePage);
+    context.request.mockResolvedValueOnce({ items: [calculation], totalElements: 1 });
+    await setField(wrapper, "Module offering", "offering");
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("calculation-jobs?page=0&size=1&offeringId=offering"),
+    );
+    expect(wrapper.text()).toContain("Missing EXAM");
+    expect(context.notify).not.toHaveBeenCalled();
+    expect(context.request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(
+      false,
+    );
+  });
+
+  it.each(["submission", "outcomes"] as const)(
+    "ignores stale %s responses and errors after switching periods",
+    async (stage) => {
+      for (const fail of [false, true]) {
+        context.selectedAcademicPeriodId.value = "period-current";
+        await openCapture();
+        let finish!: () => void;
+        const pending = new Promise((resolve, reject) => {
+          finish = () =>
+            fail
+              ? reject(new Error("old offering"))
+              : resolve(
+                  stage === "submission"
+                    ? calculation
+                    : { items: calculation.outcomes, totalElements: 2 },
+                );
+        });
+        if (stage === "outcomes") context.request.mockResolvedValueOnce(calculation);
+        context.request.mockReturnValueOnce(pending);
+        await clickButton(wrapper, "Run aggregate calculation");
+        expect(context.request.mock.calls.at(-1)![0]).toContain(
+          stage === "outcomes" ? "/outcomes?" : "/offerings/offering/calculation-jobs",
+        );
+        context.selectedAcademicPeriodId.value = "other";
+        await flushPromises();
+        finish();
+        await flushPromises();
+        expect(wrapper.text()).not.toContain("Calculation evidence");
+        expect(wrapper.text()).not.toContain("Could not retrieve");
+        expect(context.showError).not.toHaveBeenCalled();
+        expect(context.notify).not.toHaveBeenCalled();
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it("retries a failed run and dismisses status while keeping the evidence", async () => {
+    await openCapture();
+    context.request.mockResolvedValueOnce({ ...calculation, status: "FAILED" });
+    await clickButton(wrapper, "Run aggregate calculation");
+    expect(wrapper.text()).toContain("No results were committed");
+    await clickButton(wrapper, "Retry");
+    expect(wrapper.text()).toContain("75%");
+    await wrapper.get('button[aria-label="Dismiss"]').trigger("click");
+    expect(wrapper.text()).not.toContain("Calculating results");
+    expect(wrapper.text()).toContain("75%");
+  });
+  it("retries failed evidence reads without submitting another calculation", async () => {
+    await openCapture();
+    context.request.mockResolvedValueOnce(calculation).mockRejectedValueOnce(new Error("Offline"));
+    await clickButton(wrapper, "Run aggregate calculation");
+    expect(wrapper.text()).toContain("Could not retrieve");
+    await clickButton(wrapper, "Retry");
+    expect(wrapper.text()).toContain("75%");
+    expect(
+      context.request.mock.calls.filter(([, options]) => options?.method === "POST"),
+    ).toHaveLength(1);
+  });
+  it("guides old backend users to refresh before retrying", async () => {
+    await openCapture();
+    context.request.mockRejectedValueOnce({ statusCode: 404 });
+    await clickButton(wrapper, "Run aggregate calculation");
+    expect(context.showError).toHaveBeenCalledWith(
+      "Aggregate calculation could not run",
+      expect.stringContaining("Refresh"),
+    );
+  });
   it.each([0, 1])(
     "shows immutable calculation evidence and warns for %s incomplete results",
     async (incomplete) => {

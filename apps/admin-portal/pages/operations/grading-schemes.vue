@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareAssessmentDetails from "@emhare/portal-shell/components/domain/assessment/EmhareAssessmentDetails.vue";
 import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
 import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
 import Swal from "sweetalert2";
@@ -198,7 +199,19 @@ bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
                 variant="subtle"
               />
             </div>
-            <EmharePaginatedCollection :items="scheme.bands" v-slot="{ items: paginatedBands }">
+            <EmhareAssessmentDetails
+              :parent-id="scheme.id"
+              label="grade bands"
+              resource="/api/results/registers/gradingBands"
+              :fields="{
+                sortOrder: 'order',
+                grade: 'grade',
+                minimumMark: 'minimum',
+                maximumMark: 'maximum',
+              }"
+              sort="sortOrder"
+              v-slot="{ items: paginatedBands }"
+            >
               <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <div
                   v-for="band in paginatedBands"
@@ -216,7 +229,7 @@ bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
                   </p>
                 </div>
               </div>
-            </EmharePaginatedCollection>
+            </EmhareAssessmentDetails>
             <div v-if="scheme.status === 'DRAFT'" class="mt-4 flex justify-end">
               <UButton
                 label="Approve scheme"

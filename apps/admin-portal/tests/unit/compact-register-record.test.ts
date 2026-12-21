@@ -58,7 +58,7 @@ const stubs = {
     template: "<div>Related records for {{unitId}}</div>",
   },
   EmhareRecordAuditHistory: {
-    props: ["history", "actorNames"],
+    props: ["history", "actorNames", "loadPage"],
     template: "<p>History by {{ actorNames[history.createdBy] ?? history.createdBy }}</p>",
   },
   UTabs: defineComponent({
@@ -335,6 +335,16 @@ describe("Compact register details", () => {
     expect((await open()).text()).not.toContain("History by");
   });
 
+  it("retains historical scope when paging deleted register records", async () => {
+    route.query = { tab: "audit", includeDeleted: "true" };
+    const wrapper = await open();
+    const view = wrapper.findComponent(stubs.EmhareRecordAuditHistory);
+    const load = view.props("loadPage") as (cursor: string) => Promise<unknown>;
+    await load("25");
+    expect(request).toHaveBeenCalledWith(
+      endpoint + "?includeDeleted=true&audit=true&auditCursor=25",
+    );
+  });
   it("loads a bookmarked audit tab and retains its record heading", async () => {
     route.query.tab = "audit";
     const wrapper = await open();

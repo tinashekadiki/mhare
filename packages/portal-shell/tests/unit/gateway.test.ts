@@ -1,7 +1,7 @@
 // Author: Tinashe K
 import { afterEach, expect, it, vi } from "vitest";
 import { ofetch } from "ofetch";
-import { gatewayFetch } from "../../utils/gateway";
+import { gatewayFetch, slowGatewayRequests } from "../../utils/gateway";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,3 +25,34 @@ it.each([
     expect(transport.mock.calls[0]?.[0]).toBe(expected);
   },
 );
+
+it("shows only slow requests and stays visible until the last one settles", async () => {
+  vi.useFakeTimers();
+  try {
+    const first = Promise.withResolvers<string>();
+    const second = Promise.withResolvers<string>();
+    vi.stubGlobal(
+      "$fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce("quick")
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise),
+    );
+    await gatewayFetch("/quick");
+    const report = gatewayFetch("/report");
+    const save = gatewayFetch("/save", { method: "POST" });
+    vi.advanceTimersByTime(299);
+    expect(slowGatewayRequests.value).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(slowGatewayRequests.value).toBe(2);
+    first.resolve("available");
+    await expect(report).resolves.toBe("available");
+    expect(slowGatewayRequests.value).toBe(1);
+    second.reject(new Error("Offline"));
+    await expect(save).rejects.toThrow("Offline");
+    expect(slowGatewayRequests.value).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -1,10 +1,19 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { slowGatewayRequests } from "./utils/gateway";
 import { contextualHelpDestination } from "./utils/business-help";
 </script>
 
 <template>
   <UApp>
+    <div
+      v-if="slowGatewayRequests"
+      role="progressbar"
+      aria-label="Processing requests"
+      class="pointer-events-none fixed inset-x-0 top-0 z-[100] h-1 overflow-hidden bg-primary/15"
+    >
+      <div class="request-indicator h-full w-1/3 rounded-full bg-primary" />
+    </div>
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
@@ -31,3 +40,16 @@ import { contextualHelpDestination } from "./utils/business-help";
 </template>
 
 <style src="./assets/css/main.css"></style>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .request-indicator {
+    animation: request-progress 1.3s ease-in-out infinite alternate;
+  }
+  @keyframes request-progress {
+    to {
+      transform: translateX(200%);
+    }
+  }
+}
+</style>

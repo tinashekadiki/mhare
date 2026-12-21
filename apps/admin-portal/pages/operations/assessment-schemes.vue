@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareAssessmentDetails from "@emhare/portal-shell/components/domain/assessment/EmhareAssessmentDetails.vue";
 import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
 import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -282,9 +283,15 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                 variant="subtle"
               />
             </div>
-            <EmharePaginatedCollection
-              v-if="offering.schemes.length"
-              :items="offering.schemes"
+            <EmhareAssessmentDetails
+              :key="offering.schemes[0]?.id ?? offering.id"
+              :parent-id="offering.id"
+              label="scheme versions"
+              resource="/api/assessment-results/registers/schemes"
+              :fields="{ schemeVersion: 'version', name: 'name', status: 'status' }"
+              sort="schemeVersion"
+              descending
+              :statuses="['APPROVED', 'DRAFT', 'SUPERSEDED']"
               v-slot="{ items: paginatedSchemes }"
             >
               <div class="mt-4 space-y-3">
@@ -311,8 +318,12 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                       variant="subtle"
                     />
                   </div>
-                  <EmharePaginatedCollection
-                    :items="scheme.components"
+                  <EmhareAssessmentDetails
+                    :parent-id="scheme.id"
+                    label="components"
+                    resource="/api/assessment-results/registers/schemeComponents"
+                    :fields="{ sortOrder: 'order', code: 'code', weightPercent: 'weight' }"
+                    sort="sortOrder"
                     v-slot="{ items: paginatedComponents }"
                   >
                     <div class="mt-2 flex flex-wrap gap-2">
@@ -328,10 +339,10 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
                           /> </EmhareCompactRecordLink
                       ></template>
                     </div>
-                  </EmharePaginatedCollection>
+                  </EmhareAssessmentDetails>
                 </div>
               </div>
-            </EmharePaginatedCollection>
+            </EmhareAssessmentDetails>
             <div class="mt-4 flex gap-2">
               <UButton
                 v-if="!offering.schemes.some((s: AssessmentSchemeSummary) => s.status === 'DRAFT')"

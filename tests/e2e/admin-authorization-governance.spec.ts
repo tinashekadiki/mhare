@@ -451,13 +451,25 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   await expect(
     maker.page.getByRole("heading", { name: "Roles and access governance" }),
   ).toBeVisible();
-  const roleCollection = maker.page.locator("[data-emhare-paginated-collection]").first();
-  const recordsPerPage = roleCollection.getByRole("combobox", { name: "Records per page" });
-  await recordsPerPage.selectOption("100");
-  await expect(recordsPerPage).toHaveValue("100");
-  const createdRoleRecord = roleCollection.locator("article").filter({ hasText: roleCode });
+  await maker.page.getByLabel("Search register").fill(roleCode);
+  await maker.page.getByRole("button", { name: "Apply", exact: true }).click();
+  const createdRoleRecord = maker.page.locator("article").filter({ hasText: roleCode });
   await expect(createdRoleRecord).toBeVisible();
   await expect(createdRoleRecord.getByText("Published", { exact: true }).first()).toBeVisible();
+  await expect(createdRoleRecord.getByText("Version 1", { exact: true })).toHaveCount(0);
+  const versionsLoaded = maker.page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith("/registers/governedRoleVersions") &&
+      url.searchParams.get("roleId") === role.id &&
+      url.searchParams.get("size") === "25"
+    );
+  });
+  await createdRoleRecord.getByRole("button", { name: "View versions" }).click();
+  expect((await versionsLoaded).ok()).toBeTruthy();
+  await expect(createdRoleRecord.getByText("Version 1", { exact: true })).toBeVisible();
+  await createdRoleRecord.getByRole("button", { name: "View permissions" }).click();
+  await expect(createdRoleRecord.getByText(/capabilities ·/)).toBeVisible();
 
   for (const user of [facultyUser, checkerUser, makerUser]) {
     if (user.coreId) await maker.api.delete(`/api/core/users/${user.coreId}`);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareAssessmentDetails from "@emhare/portal-shell/components/domain/assessment/EmhareAssessmentDetails.vue";
 import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
 import { useAssessmentRegister } from "@emhare/portal-shell/composables/useAssessmentRegister";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -309,8 +310,12 @@ bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
                 variant="subtle"
               />
             </div>
-            <EmharePaginatedCollection
-              :items="ruleSet.outcomes"
+            <EmhareAssessmentDetails
+              :parent-id="ruleSet.id"
+              label="decision rules"
+              resource="/api/results/progression/registers/ruleOutcomes"
+              :fields="{ priority: 'priority', decisionCode: 'code', decisionLabel: 'decision' }"
+              sort="priority"
               v-slot="{ items: paginatedOutcomes }"
             >
               <div class="mt-4 space-y-2">
@@ -339,7 +344,7 @@ bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
                   </div>
                 </div>
               </div>
-            </EmharePaginatedCollection>
+            </EmhareAssessmentDetails>
             <div v-if="ruleSet.status === 'DRAFT'" class="mt-4 flex justify-end">
               <UButton
                 label="Approve rule set"

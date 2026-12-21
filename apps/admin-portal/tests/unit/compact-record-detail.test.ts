@@ -213,6 +213,83 @@ describe("Compact admin record details", () => {
     );
   });
 
+  it("loads additional audit pages on demand and allows returning to the latest entries", async () => {
+    route.query.tab = "audit";
+    const normal = request.getMockImplementation()!;
+    request.mockImplementation(async (url: string) => {
+      if (url.endsWith("/audit")) return { ...fixtureAudit, nextCursor: "25,0,0" };
+      if (url.endsWith("/audit?auditCursor=25%2C0%2C0"))
+        return {
+          ...fixtureAudit,
+          entries: [{ ...fixtureAudit.entries[0], reason: "Earlier event" }],
+        };
+      return normal(url);
+    });
+    const page = await open();
+    expect(page.text()).not.toContain("Earlier event");
+    const click = async (name: string) => {
+      await page
+        .findAll("button")
+        .find((button) => button.text() === name)!
+        .trigger("click");
+      await flushPromises();
+    };
+    await click("Older revisions");
+    expect(page.text()).toContain("Earlier event");
+    expect(page.text()).not.toContain("Approved for public view");
+    await click("Newer revisions");
+    expect(page.text()).toContain("Approved for public view");
+    request.mockRejectedValueOnce(new Error("offline"));
+    await click("Older revisions");
+    expect(page.text()).toContain("Could not load audit history");
+  });
+
+  it("discards a delayed audit page when record details change", async () => {
+    let finish!: (value: { history: typeof fixtureAudit }) => void;
+    const fetch = vi.fn(
+      () =>
+        new Promise<{ history: typeof fixtureAudit }>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const page = mount(History, {
+      props: { history: { ...fixtureAudit, nextCursor: "25" }, loadPage: fetch },
+      global: { stubs: { UButton: Button } },
+    });
+    await page.findAll("button")[1]!.trigger("click");
+    await page.setProps({ history: { ...fixtureAudit, entries: [] } });
+    finish({ history: fixtureAudit });
+    await flushPromises();
+    expect(page.text()).not.toContain("Approved for public view");
+    expect(page.text()).toContain("No revision entries");
+  });
+
+  it("retains the current audit page when the next response has no history", async () => {
+    const loadPage = vi.fn().mockResolvedValue(null);
+    const page = mount(History, {
+      props: { history: { ...fixtureAudit, nextCursor: "25" }, loadPage },
+      global: { stubs: { UButton: Button } },
+    });
+    await page.findAll("button")[1]!.trigger("click");
+    await flushPromises();
+    expect(page.text()).toContain("Could not load audit history");
+    expect(page.text()).toContain("Approved for public view");
+    expect(page.text()).toContain("Page 1");
+  });
+  it("ignores a rejected audit request when the operator has changed records", async () => {
+    const pending = Promise.withResolvers<null>();
+    const page = mount(History, {
+      props: { history: { ...fixtureAudit, nextCursor: "25" }, loadPage: () => pending.promise },
+      global: { stubs: { UButton: Button } },
+    });
+    await page.findAll("button")[1]!.trigger("click");
+    await page.setProps({ history: { ...fixtureAudit, entries: [] } });
+    pending.reject(Error("Old record unavailable"));
+    await flushPromises();
+    expect(page.text()).not.toContain("Could not load audit history");
+    expect(page.text()).toContain("No revision entries");
+  });
+
   it("shows history only on the Audit tab and bookmarks the tab selection", async () => {
     route.query.tab = "audit";
     const page = await open();

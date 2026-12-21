@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
+import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 import Swal from "sweetalert2";
 import { escapeHtml } from "@emhare/portal-shell/composables/useEmhareConfirm";
@@ -12,6 +14,7 @@ import type {
   AdmissionsApplicationWorkflowProgress,
   AdmissionsApplicationWorkflowStage,
   AdmissionsWorkItemCase,
+  AdmissionsOfferDocumentVersion,
 } from "@emhare/portal-shell/types/admissions";
 import type {
   OfficialDocumentDownload,
@@ -42,8 +45,22 @@ const savingDocumentDecision = ref(false);
 const verifyingAllDetails = ref(false);
 const savingQualificationId = ref<string | null>(null);
 const openingOfferDocument = ref(false);
-const offerDocumentPollIntervalMs = 500;
-const maximumOfferDocumentPolls = 60;
+const offerDocumentPollIntervalMs = 1000;
+const maximumOfferDocumentPolls = 30;
+const generationBusy = ref(false);
+const generationState = ref("");
+const generationDetail = ref("");
+const pendingDocument = ref<string>();
+const historyOpen = ref(false);
+const historyPage = ref(1);
+const historyTotal = ref(0);
+const historyRows = ref<AdmissionsOfferDocumentVersion[]>([]);
+const historyBusy = ref(false);
+let historyRequest = 0;
+let caseRequest = 0;
+let generationRequest = 0;
+let stopDelay: (() => void) | undefined;
+let pendingTab: Window | null = null;
 
 type OfferDocumentGenerationResult = {
   id: string;
@@ -183,13 +200,20 @@ useHead({
 
 onMounted(loadApplication);
 watch(applicationId, (currentId, previousId) => {
-  if (previousId && currentId !== previousId) loadApplication();
+  if (previousId && currentId !== previousId) {
+    caseRequest++;
+    resetOfferProgress();
+    workItem.value = null;
+    workspace.value = null;
+    void loadApplication();
+  }
 });
 
 async function loadApplication(
   options: { background?: boolean; preferredDocumentId?: string | null } = {},
 ) {
   if (!applicationId.value) return;
+  const ticket = ++caseRequest;
   if (options.background) refreshing.value = true;
   else loading.value = true;
   loadError.value = "";
@@ -198,14 +222,40 @@ async function loadApplication(
     const loadedCase = await api.request<AdmissionsWorkItemCase>(
       `/api/admissions/work-items/${applicationId.value}`,
     );
+    if (ticket !== caseRequest) return;
+    if (workItem.value?.offer && workItem.value.offer.id !== loadedCase.offer?.id)
+      resetOfferProgress();
     workItem.value = loadedCase;
     workspace.value = loadedCase.workspace;
+    const pending = loadedCase.documentVersions?.[0];
+    if (
+      pending?.status === "REQUESTED" &&
+      can("GENERATE_OFFER_DOCUMENT") &&
+      !generationBusy.value
+    ) {
+      pendingDocument.value = pending.id;
+      void monitorOfferDocument(false);
+    } else if (
+      pendingDocument.value &&
+      !generationBusy.value &&
+      pending?.id === pendingDocument.value
+    ) {
+      pendingDocument.value = undefined;
+      generationState.value = pending.status === "STORED" ? "completed" : "failed";
+      generationDetail.value =
+        pending.status === "STORED"
+          ? `Offer letter version ${pending.version} is ready.`
+          : pending.failureReason || "The offer-letter PDF generation failed.";
+    }
     synchronizeSelectedDocument(options.preferredDocumentId);
   } catch (error) {
+    if (ticket !== caseRequest) return;
     loadError.value = api.errorMessage(error, "The applicant application could not be loaded.");
   } finally {
-    loading.value = false;
-    refreshing.value = false;
+    if (ticket === caseRequest) {
+      loading.value = false;
+      refreshing.value = false;
+    }
   }
 }
 
@@ -450,63 +500,145 @@ async function resolveOfferCondition(conditionId: string, resolution: "SATISFIED
   });
 }
 
-async function generateOfferDocument() {
+function resetOfferProgress() {
+  generationRequest++;
+  historyRequest++;
+  stopDelay?.();
+  pendingTab?.close();
+  pendingTab = null;
+  generationBusy.value = false;
+  generationState.value = "";
+  pendingDocument.value = undefined;
+  historyOpen.value = false;
+  historyBusy.value = false;
+  historyRows.value = [];
+  historyPage.value = 1;
+  historyTotal.value = 0;
+}
+onBeforeUnmount(() => {
+  caseRequest++;
+  resetOfferProgress();
+});
+
+function documentsPath(offerId: string) {
+  return `/api/admissions/work-items/${applicationId.value}/offers/${offerId}/documents`;
+}
+async function loadOfferHistory(page = 1) {
   const offer = workItem.value?.offer;
   if (!offer) return;
-
-  const previewWindow = window.open("about:blank", "_blank");
-  if (previewWindow) previewWindow.opener = null;
-  workflowActionLoading.value = true;
+  const ticket = ++historyRequest;
+  historyOpen.value = true;
+  historyBusy.value = true;
   try {
-    const generation = await api.request<OfferDocumentGenerationResult>(
-      `/api/admissions/offers/${offer.id}/document-generation`,
-      { method: "POST" },
-    );
-    const storedDocument = await waitForStoredOfferDocument(generation.documentVersion);
-    if (!storedDocument.generatedDocumentId) {
-      throw new Error("The generated offer letter was stored without a document reference.");
-    }
-    const document = await api.request<OfficialDocumentDownload>(
-      `/api/documents/${storedDocument.generatedDocumentId}/download?disposition=inline`,
-    );
-    if (previewWindow) {
-      previewWindow.location.href = document.downloadUrl;
-    } else {
-      await showError(
-        "Offer letter generated",
-        "The PDF was generated, but the browser blocked its preview tab. Use Preview offer letter to open it.",
-      );
-    }
+    const result = await api.request<{
+      items: AdmissionsOfferDocumentVersion[];
+      totalElements: number;
+    }>(`${documentsPath(offer.id)}?page=${page - 1}&size=25`);
+    if (ticket !== historyRequest) return;
+    historyPage.value = page;
+    historyRows.value = result.items;
+    historyTotal.value = result.totalElements;
   } catch (error) {
-    previewWindow?.close();
-    await showError("Offer letter could not be generated", api.errorMessage(error));
+    if (ticket === historyRequest)
+      await showError("Document history unavailable", api.errorMessage(error));
   } finally {
-    workflowActionLoading.value = false;
+    if (ticket === historyRequest) historyBusy.value = false;
   }
 }
-
-async function waitForStoredOfferDocument(documentVersion: number) {
-  for (let attempt = 0; attempt < maximumOfferDocumentPolls; attempt += 1) {
-    const loadedCase = await api.request<AdmissionsWorkItemCase>(
-      `/api/admissions/work-items/${applicationId.value}`,
-    );
-    workItem.value = loadedCase;
-    workspace.value = loadedCase.workspace;
-    synchronizeSelectedDocument();
-    const document = loadedCase.documentVersions.find(
-      (candidate) => candidate.version === documentVersion,
-    );
-    if (document?.status === "STORED") return document;
-    if (document?.status === "FAILED") {
-      throw new Error(document.failureReason || "The offer-letter PDF generation failed.");
+function generateOfferDocument() {
+  return monitorOfferDocument(true);
+}
+async function monitorOfferDocument(preview: boolean) {
+  const offer = workItem.value?.offer;
+  if (!offer || generationBusy.value || (!preview && !pendingDocument.value)) return;
+  const ticket = ++generationRequest;
+  const path = documentsPath(offer.id);
+  const previewWindow = preview ? window.open("about:blank", "_blank") : null;
+  if (previewWindow) previewWindow.opener = null;
+  pendingTab = previewWindow;
+  generationBusy.value = true;
+  generationState.value = "queued";
+  generationDetail.value = "Preparing the offer letter. You can continue working.";
+  try {
+    if (!pendingDocument.value) {
+      const generation = await api.request<OfferDocumentGenerationResult>(
+        `/api/admissions/offers/${offer.id}/document-generation`,
+        { method: "POST" },
+      );
+      if (ticket !== generationRequest) return;
+      pendingDocument.value = generation.id;
     }
-    if (attempt < maximumOfferDocumentPolls - 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, offerDocumentPollIntervalMs));
+    const id = pendingDocument.value;
+    generationState.value = "running";
+    for (let attempt = 0; attempt < maximumOfferDocumentPolls; attempt++) {
+      const status = await api.request<AdmissionsOfferDocumentVersion>(
+        `${path}/${encodeURIComponent(id)}`,
+      );
+      if (ticket !== generationRequest) return;
+      if (status.id !== id)
+        throw new Error("The returned document reference does not match this request.");
+      if (status.status === "FAILED") {
+        pendingDocument.value = undefined;
+        throw new Error(status.failureReason || "The offer-letter PDF generation failed.");
+      }
+      if (status.status === "STORED") {
+        pendingDocument.value = undefined;
+        if (!status.generatedDocumentId)
+          throw new Error("The generated offer letter was stored without a document reference.");
+        generationState.value = "completed";
+        generationDetail.value = `Offer letter version ${status.version} is ready.`;
+        if (workItem.value) workItem.value.documentVersions = [status];
+        if (historyOpen.value) void loadOfferHistory();
+        // Refresh available workflow actions once after storage, never during status checks.
+        void loadApplication({ background: true });
+        if (!preview) return;
+        const document = await api.request<OfficialDocumentDownload>(
+          `/api/documents/${status.generatedDocumentId}/download?disposition=inline`,
+        );
+        if (ticket !== generationRequest) return;
+        if (previewWindow) previewWindow.location.href = document.downloadUrl;
+        else
+          await showError(
+            "Offer letter generated",
+            "The PDF was generated, but the browser blocked its preview tab. Use Preview offer letter to open it.",
+          );
+        return;
+      }
+      generationDetail.value = `Preparing offer letter version ${status.version}. You can continue working.`;
+      if (attempt + 1 < maximumOfferDocumentPolls)
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(() => {
+            stopDelay = undefined;
+            resolve();
+          }, offerDocumentPollIntervalMs);
+          stopDelay = () => {
+            window.clearTimeout(timer);
+            stopDelay = undefined;
+            resolve();
+          };
+        });
+      if (ticket !== generationRequest) return;
+    }
+    throw new Error("The offer letter is still being generated. Select Retry to check its status.");
+  } catch (error) {
+    if (ticket !== generationRequest) return;
+    previewWindow?.close();
+    const stored = generationState.value === "completed";
+    if (!stored) {
+      generationState.value = "failed";
+      generationDetail.value = api.errorMessage(error);
+    }
+    if (preview)
+      await showError(
+        stored ? "Offer letter could not be opened" : "Offer letter could not be generated",
+        api.errorMessage(error),
+      );
+  } finally {
+    if (ticket === generationRequest) {
+      pendingTab = null;
+      generationBusy.value = false;
     }
   }
-  throw new Error(
-    "The offer letter is still being generated. Refresh the case before trying again.",
-  );
 }
 async function publishAndSend() {
   if (!workItem.value?.offer) return;
@@ -694,8 +826,10 @@ async function recordQualificationDecision(
   }
 }
 
-async function openOfferDocument(disposition: "inline" | "attachment") {
-  const generatedDocumentId = latestStoredOfferDocument.value?.generatedDocumentId;
+async function openOfferDocument(
+  disposition: "inline" | "attachment",
+  generatedDocumentId = latestStoredOfferDocument.value?.generatedDocumentId,
+) {
   if (!generatedDocumentId) {
     await showError(
       "Offer letter is not available",
@@ -1551,7 +1685,8 @@ function formatDateTime(value: string | null | undefined) {
               icon="i-lucide-file-output"
               color="neutral"
               variant="outline"
-              :loading="workflowActionLoading"
+              :loading="generationBusy"
+              :disabled="Boolean(pendingDocument)"
               @click="generateOfferDocument"
             />
             <UButton
@@ -1614,6 +1749,52 @@ function formatDateTime(value: string | null | undefined) {
                   />
                 </div>
               </div>
+            </section>
+            <EmhareJobProgress
+              title="Offer letter PDF"
+              :state="generationState"
+              :detail="generationDetail"
+              :on-retry="pendingDocument ? () => monitorOfferDocument(false) : undefined"
+            />
+            <UButton
+              label="View document history"
+              v-if="!historyOpen"
+              variant="outline"
+              color="neutral"
+              @click="loadOfferHistory()"
+            />
+            <section v-else aria-label="Document history" class="space-y-2">
+              <UButton
+                label="Hide document history"
+                variant="outline"
+                color="neutral"
+                @click="historyOpen = false"
+              />
+              <p v-if="historyBusy" role="status">Loading document history…</p>
+              <p v-else-if="!historyRows.length">No document versions.</p>
+              <div
+                v-for="entry in historyRows"
+                :key="entry.id"
+                class="flex flex-wrap items-center gap-3 border-b border-muted py-2 text-sm"
+              >
+                <strong>Version {{ entry.version }}</strong
+                ><span>{{ formatStatus(entry.status) }}</span>
+                <span>{{ entry.documentNumber || entry.failureReason }}</span>
+                <UButton
+                  v-if="entry.status === 'STORED' && entry.generatedDocumentId"
+                  label="Download"
+                  variant="ghost"
+                  size="xs"
+                  @click="openOfferDocument('attachment', entry.generatedDocumentId)"
+                />
+              </div>
+              <UPagination
+                v-if="historyTotal > 25"
+                :page="historyPage"
+                :items-per-page="25"
+                :total="historyTotal"
+                @update:page="loadOfferHistory"
+              />
             </section>
             <div class="grid gap-3 sm:grid-cols-3">
               <div>

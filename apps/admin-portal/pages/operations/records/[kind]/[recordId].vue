@@ -66,6 +66,22 @@ const {
       : Promise.resolve(null),
   { server: false },
 );
+async function loadAuditPage(cursor = "") {
+  if (!endpoint.value || !canRead.value || tab.value !== "audit") return null;
+  const history = await api.request<RecordAudit | null>(
+    endpoint.value + "/audit" + (cursor ? "?auditCursor=" + encodeURIComponent(cursor) : ""),
+  );
+  if (!history) return null;
+  const actorNames = await resolveAuditActorNames(history, {
+    currentUser: auth.currentUserProfile?.value?.user,
+    canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+    lookup: (ids) =>
+      api.request<Record<string, string>>(
+        "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+      ),
+  });
+  return { history, actorNames };
+}
 const {
   data: audit,
   pending: auditLoading,
@@ -73,20 +89,7 @@ const {
   refresh: refreshAudit,
 } = await useAsyncData<{ history: RecordAudit; actorNames: Record<string, string> } | null>(
   computed(() => "compact-record-audit:" + endpoint.value + ":" + tab.value),
-  async () => {
-    if (!endpoint.value || !canRead.value || tab.value !== "audit") return null;
-    const history = await api.request<RecordAudit | null>(endpoint.value + "/audit");
-    if (!history) return null;
-    const actorNames = await resolveAuditActorNames(history, {
-      currentUser: auth.currentUserProfile?.value?.user,
-      canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
-      lookup: (ids) =>
-        api.request<Record<string, string>>(
-          "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
-        ),
-    });
-    return { history, actorNames };
-  },
+  () => loadAuditPage(),
   { server: false },
 );
 
@@ -405,7 +408,7 @@ async function discardDraft() {
             />
             <UButton label="Try again" @click="refreshAudit()" />
           </div>
-          <EmhareRecordAuditHistory v-else v-bind="audit" />
+          <EmhareRecordAuditHistory v-else v-bind="audit" :load-page="loadAuditPage" />
         </template>
       </EmhareCompactRecordDetail>
     </template>

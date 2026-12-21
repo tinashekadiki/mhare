@@ -100,6 +100,10 @@ describe("Admissions operational report page", () => {
       global: {
         stubs: {
           ...interactiveTableStubs,
+          EmhareJobProgress: {
+            props: ["state", "detail"],
+            template: `<small>{{state}} {{detail}}<button aria-label="Retry" @click="$emit('retry')">Retry</button><button aria-label="Dismiss" @click="$emit('dismiss')">Dismiss</button></small>`,
+          },
           UDashboardPanel: DashboardPanelStub,
           UDashboardNavbar: DashboardNavbarStub,
           UDashboardToolbar: NamedSlotsStub,
@@ -118,10 +122,13 @@ describe("Admissions operational report page", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
     request.mockReset();
     request.mockImplementation((path: string) => {
-      if (path.includes("/export?")) return Promise.resolve(new Blob(["export"]));
+      if (path.includes("/exports?")) return Promise.resolve({ id: "export", state: "SUCCEEDED" });
+      if (path.endsWith("/file")) return Promise.resolve(new Blob(["export"]));
+      if (!path.includes("/page?")) return Promise.resolve({ id: "report", state: "SUCCEEDED" });
       if (path.includes("/filter-options"))
         return Promise.resolve(pipelineResponse().filterOptions);
       return Promise.resolve(operationalReportResponse());
@@ -149,7 +156,7 @@ describe("Admissions operational report page", () => {
 
     expect(request).not.toHaveBeenCalledWith("/api/admissions/reports/filter-options");
     expect(request).toHaveBeenCalledWith(
-      "/api/admissions/reports/APPLICATION_DEMAND/page?page=0&size=25",
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs/report/page?page=0&size=25",
     );
     expect(wrapper.findAll("h1").map((heading) => heading.text())).toEqual([
       "Programme and academic-unit demand",
@@ -175,8 +182,9 @@ describe("Admissions operational report page", () => {
       .trigger("click");
     await flushPromises();
 
-    expect(request).toHaveBeenLastCalledWith(
-      "/api/admissions/reports/APPLICATION_DEMAND/page?intakeId=intake-1&programmeId=programme-1&page=0&size=25",
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs?intakeId=intake-1&programmeId=programme-1",
+      { method: "POST" },
     );
   });
 
@@ -199,8 +207,16 @@ describe("Admissions operational report page", () => {
       .trigger("click");
     await flushPromises();
 
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs?intakeId=intake-1&categoryCode=LOCAL",
+      { method: "POST" },
+    );
+    expect(request).toHaveBeenCalledWith(
+      `/api/admissions/reports/APPLICATION_DEMAND/jobs/report/exports?format=${format}`,
+      { method: "POST" },
+    );
     expect(request).toHaveBeenLastCalledWith(
-      `/api/admissions/reports/APPLICATION_DEMAND/export?intakeId=intake-1&categoryCode=LOCAL&format=${format}`,
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs/export/file",
       { responseType: "blob" },
     );
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
@@ -223,7 +239,7 @@ describe("Admissions operational report page", () => {
     await flushPromises();
 
     expect(request).toHaveBeenLastCalledWith(
-      "/api/admissions/reports/APPLICATION_DEMAND/page?page=0&size=25",
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs/report/page?page=0&size=25",
     );
     const optionValues = wrapper
       .findAllComponents(FilterSelectStub)
@@ -235,7 +251,8 @@ describe("Admissions operational report page", () => {
 
   it("shows an actionable error when an export fails", async () => {
     request.mockImplementation((path: string) => {
-      if (path.includes("/export?")) return Promise.reject(new Error("unavailable"));
+      if (path.includes("/exports?")) return Promise.reject(new Error("unavailable"));
+      if (!path.includes("/page?")) return Promise.resolve({ id: "report", state: "SUCCEEDED" });
       if (path.includes("/filter-options"))
         return Promise.resolve(pipelineResponse().filterOptions);
       return Promise.resolve(operationalReportResponse());
@@ -254,5 +271,206 @@ describe("Admissions operational report page", () => {
     expect(wrapper.text()).toContain("Export unavailable");
     expect(wrapper.text()).toContain("The selected report could not be exported.");
     expect(anchorClick).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a saved job after a status outage without submitting another report", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+        .default;
+      request
+        .mockResolvedValueOnce({ id: "original", state: "QUEUED" })
+        .mockRejectedValueOnce(Error("offline"));
+      const view = mountReportPage(Page);
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(view.text()).toContain("FAILED");
+      await view.get('[aria-label="Retry"]').trigger("click");
+      await flushPromises();
+      expect(view.text()).toContain("HCS · Computer Science");
+      expect(request.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(
+        1,
+      );
+      expect(request.mock.calls[2]?.[0]).toMatch(/jobs\/original$/);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("resumes a queued snapshot after navigation without resubmitting it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+        .default;
+      request.mockResolvedValueOnce({ id: "resume", state: "QUEUED" });
+      const initial = mountReportPage(Page);
+      await flushPromises();
+      expect(initial.text()).toContain("QUEUED");
+      initial.unmount();
+      request
+        .mockResolvedValueOnce({ id: "resume", state: "RUNNING" })
+        .mockResolvedValueOnce({ id: "resume", state: "SUCCEEDED" });
+      const resumed = mountReportPage(Page);
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(2100);
+      await flushPromises();
+      expect(resumed.text()).toContain("HCS · Computer Science");
+      expect(request.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(
+        1,
+      );
+      resumed.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("explains a failed report without presenting any partial data", async () => {
+    request.mockResolvedValueOnce({
+      id: "error",
+      state: "FAILED",
+      detail: "Please select an intake",
+    });
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    expect(view.text()).toContain("Please select an intake");
+    expect(view.text()).not.toContain("HCS");
+  });
+
+  it("retries expired results using fresh source data and announces export limits", async () => {
+    sessionStorage.setItem(
+      "admissions-report:session:APPLICATION_DEMAND",
+      JSON.stringify({ reportId: "expired", appliedFilters: "intakeId=old" }),
+    );
+    request.mockRejectedValueOnce(Error("expired"));
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    expect(view.text()).toContain("expired");
+    await view.get('[aria-label="Retry"]').trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("HCS · Computer Science");
+    expect(view.text()).toContain("16 MiB");
+    await view.get('[aria-label="Dismiss"]').trigger("click");
+    expect(view.text()).not.toContain("SUCCEEDED");
+    view.unmount();
+  });
+  it("recovers the file when a user returns during export", async () => {
+    sessionStorage.setItem(
+      "admissions-report:session:APPLICATION_DEMAND",
+      JSON.stringify({
+        reportId: "report",
+        appliedFilters: "",
+        exportId: "pdf-file",
+        format: "pdf",
+      }),
+    );
+    request
+      .mockResolvedValueOnce({ id: "report", state: "SUCCEEDED" })
+      .mockResolvedValueOnce(operationalReportResponse())
+      .mockResolvedValueOnce({ id: "pdf-file", state: "SUCCEEDED" });
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/admissions/reports/APPLICATION_DEMAND/jobs/pdf-file/file",
+      { responseType: "blob" },
+    );
+    expect(anchorClick).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+  it("reports server-side size errors and permits retrying a failed export", async () => {
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    request.mockResolvedValueOnce({ id: "file", state: "FAILED", detail: "Narrow the intake" });
+    await view
+      .findAll("button")
+      .find((b) => b.text() === "Export PDF")!
+      .trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("Narrow the intake");
+    await view.get('[aria-label="Retry"]').trigger("click");
+    await flushPromises();
+    expect(anchorClick).toHaveBeenCalledOnce();
+    view.unmount();
+  });
+
+  it("keeps the expiry message actionable for readers without export access", async () => {
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    expect(view.text()).not.toContain("Export Excel workbook");
+    expect(view.text()).not.toContain("16 MiB");
+    request
+      .mockResolvedValueOnce({ id: "expired", state: "SUCCEEDED" })
+      .mockRejectedValueOnce(Error("expired"));
+    await view
+      .findAll("button")
+      .find((button) => button.text() === "Refresh")!
+      .trigger("click");
+    await flushPromises();
+    expect(view.text()).toContain("expired");
+    expect(view.text()).not.toContain("HCS");
+    view.unmount();
+  });
+  it.each([true, false])(
+    "stops waiting after navigation without accepting a late response (resume %s)",
+    async (resume) => {
+      if (resume)
+        sessionStorage.setItem(
+          "admissions-report:session:APPLICATION_DEMAND",
+          JSON.stringify({ reportId: "unfinished", appliedFilters: "" }),
+        );
+      const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+        .default;
+      let reject!: (error: Error) => void;
+      request.mockImplementationOnce(
+        () =>
+          new Promise((_, fail) => {
+            reject = fail;
+          }),
+      );
+      const view = mountReportPage(Page);
+      if (!resume)
+        await view
+          .findAll("button")
+          .find((button) => button.text() === "Refresh")!
+          .trigger("click");
+      view.unmount();
+      reject(Error("network failure"));
+      await flushPromises();
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
+  it("does not start a stale download if the user leaves the report", async () => {
+    const Page = (await import("../../pages/operations/admissions-reports/[reportCode].vue"))
+      .default;
+    const view = mountReportPage(Page);
+    await flushPromises();
+    let finish!: (blob: Blob) => void;
+    request.mockResolvedValueOnce({ id: "export", state: "SUCCEEDED" }).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await view
+      .findAll("button")
+      .find((button) => button.text() === "Export PDF")!
+      .trigger("click");
+    await flushPromises();
+    view.unmount();
+    finish(new Blob(["pdf"]));
+    await flushPromises();
+    expect(anchorClick).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("admissions-report:session:APPLICATION_DEMAND")).toContain(
+      "export",
+    );
   });
 });

@@ -763,9 +763,16 @@ describe("student workspace at /student", () => {
     expect(page.fromInternalPeriod(3)).toEqual({ yearOfStudy: 2, semesterNumber: 1 });
     expect(page.totalConfirmedCredits).toBe(45);
     expect(page.latestConfirmedRegistration.status).toBe("CONFIRMED");
-    expect(
-      page.currentOrNextOpenPeriod(overview.academicPeriods.filter((p) => p.status === "OPEN"))?.id,
-    ).toBe("period-1");
+    const periods = overview.academicPeriods.filter((p) => p.status === "OPEN");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-20T23:59:59Z"));
+      expect(page.currentOrNextOpenPeriod(periods)?.id).toBe("period-1");
+      vi.setSystemTime(new Date("2026-12-21T00:00:00Z"));
+      expect(page.currentOrNextOpenPeriod(periods)?.id).toBe("period-2");
+    } finally {
+      vi.useRealTimers();
+    }
     expect(page.currentOrNextOpenPeriod([])).toBeUndefined();
     expect(page.statusTone("ACTIVE")).toBe("success");
     expect(page.statusTone("DRAFT")).toBe("info");

@@ -19,4 +19,5 @@ export interface RecordAudit {
   updatedAt: string;
   updatedBy: string | null;
   entries: RecordAuditEntry[];
+  nextCursor?: string | null;
 }

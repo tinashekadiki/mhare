@@ -234,6 +234,12 @@ beforeEach(() => {
         return { id: "generated", documentVersion: 3, status: "QUEUED" };
       return {};
     }
+    if (path.endsWith("/offers/offer/documents/generated")) {
+      const version = workItem.documentVersions.find((row: any) => row.version === 3);
+      return { version: 3, status: "REQUESTED", ...version, id: "generated" };
+    }
+    if (path.includes("/offers/offer/documents?"))
+      return { items: workItem.documentVersions, totalElements: 26 };
     if (path.startsWith("/api/admissions/work-items/")) return structuredClone(workItem);
     if (path.startsWith("/api/documents/")) return { ...previewDownload };
     throw new Error(`Unexpected request ${path}`);
@@ -1248,7 +1254,7 @@ describe("admissions offer document operations", () => {
       status: "STORED",
       generatedDocumentId: "official",
     });
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();
     expect(tab.location.href).toBe(previewDownload.downloadUrl);
     expect(context.showError).not.toHaveBeenCalled();
@@ -1265,14 +1271,296 @@ describe("admissions offer document operations", () => {
     await flushPromises();
     expect(context.showError).toHaveBeenCalledWith(
       "Offer letter could not be generated",
-      "The offer letter is still being generated. Refresh the case before trying again.",
+      "The offer letter is still being generated. Select Retry to check its status.",
     );
     expect(tab.close).toHaveBeenCalledOnce();
     expect(
       context.request.mock.calls.filter(
         ([path]) => path === "/api/admissions/work-items/application",
       ),
-    ).toHaveLength(61);
+    ).toHaveLength(1);
+    expect(
+      context.request.mock.calls.filter(([path]) =>
+        path.endsWith("/offers/offer/documents/generated"),
+      ),
+    ).toHaveLength(30);
+  });
+  it("lets staff inspect history and cancels pending checks on navigation", async () => {
+    vi.useFakeTimers();
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    workItem.documentVersions = [];
+    const tab = previewTab();
+    await render();
+    await clickButton(wrapper, "View document history");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/work-items/application/offers/offer/documents?page=0&size=25",
+    );
+    await clickButton(wrapper, "Generate and preview offer letter");
+    expect((wrapper.vm as any).workflowActionLoading).toBe(false);
+    route.params.applicationId = "other";
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1800);
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(writes()).toHaveLength(1);
+    expect(
+      context.request.mock.calls.filter(([path]) => path.endsWith("/documents/generated")),
+    ).toHaveLength(1);
+  });
+  it("resumes a pending document on opening the case without repeating generation", async () => {
+    vi.useFakeTimers();
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    workItem.documentVersions = [{ id: "generated", version: 3, status: "REQUESTED" }];
+    await render();
+    expect(wrapper.text()).toContain("Preparing offer letter version 3");
+    workItem.documentVersions[0].status = "STORED";
+    workItem.documentVersions[0].generatedDocumentId = "official";
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(wrapper.text()).toContain("Offer letter version 3 is ready");
+    expect(writes()).toHaveLength(0);
+  });
+  it("rechecks one interrupted status request without issuing a second generation command", async () => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    const tab = previewTab();
+    const normal = context.request.getMockImplementation()!;
+    let reads = 0;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path.endsWith("/documents/generated") && ++reads === 1) throw Error("Disconnected");
+      return normal(path, options);
+    });
+    await render();
+    await clickButton(wrapper, "Generate and preview offer letter");
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(wrapper.text()).toContain("Disconnected");
+    await clickButton(wrapper, "Retry");
+    expect(writes()).toHaveLength(1);
+    expect(reads).toBe(2);
+    expect(wrapper.text()).toContain("Offer letter version 3 is ready");
+  });
+  it("clears a failed status check when a manual case refresh confirms completion", async () => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    workItem.documentVersions = [{ id: "generated", version: 3, status: "REQUESTED" }];
+    const normal = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path.endsWith("/documents/generated")) throw Error("Status unavailable");
+      return normal(path, options);
+    });
+    await render();
+    expect(wrapper.text()).toContain("Status unavailable");
+    workItem.documentVersions[0].status = "STORED";
+    workItem.documentVersions[0].generatedDocumentId = "official";
+    await clickButton(wrapper, "Refresh");
+    expect(wrapper.text()).not.toContain("Status unavailable");
+    expect(wrapper.text()).toContain("Offer letter version 3 is ready");
+    expect(writes()).toHaveLength(0);
+  });
+  it("retains paging controls and exposes history retrieval errors", async () => {
+    offerFixture();
+    await render();
+    const vm = wrapper.vm as unknown as { loadOfferHistory: (page: number) => Promise<void> };
+    await vm.loadOfferHistory(2);
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/work-items/application/offers/offer/documents?page=1&size=25",
+    );
+    context.request.mockRejectedValueOnce(Error("History unavailable"));
+    await vm.loadOfferHistory(1);
+    expect(context.showError).toHaveBeenCalledWith(
+      "Document history unavailable",
+      "History unavailable",
+    );
+    await clickButton(wrapper, "Hide document history");
+    expect(wrapper.text()).toContain("View document history");
+  });
+  it.each([true, false])(
+    "discards a superseded case refresh after navigation, rejected=%s",
+    async (rejected) => {
+      offerFixture();
+      await render();
+      const oldCase = structuredClone(workItem);
+      const pending = Promise.withResolvers<unknown>();
+      context.request.mockReturnValueOnce(pending.promise);
+      await clickButton(wrapper, "Refresh");
+      workItem.offer.offerNumber = "REPLACEMENT-CASE";
+      route.params.applicationId = "replacement";
+      await flushPromises();
+      if (rejected) pending.reject(Error("Superseded case failed"));
+      else pending.resolve(oldCase);
+      await flushPromises();
+      expect(wrapper.text()).toContain("REPLACEMENT-CASE");
+      expect(wrapper.text()).not.toContain("Superseded case failed");
+      expect(wrapper.text()).not.toContain("OFFER-001");
+    },
+  );
+  it.each([true, false])(
+    "drops obsolete document history after the offer changes, rejected=%s",
+    async (rejected) => {
+      offerFixture();
+      await render();
+      const oldHistory = Promise.withResolvers<unknown>();
+      context.request.mockReturnValueOnce(oldHistory.promise);
+      await clickButton(wrapper, "View document history");
+      workItem.offer = { id: "reissued", offerNumber: "OFFER-002" };
+      workItem.documentVersions = [];
+      await clickButton(wrapper, "Refresh");
+      context.request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+      await clickButton(wrapper, "View document history");
+      if (rejected) oldHistory.reject(Error("Expired request"));
+      else
+        oldHistory.resolve({
+          items: [{ version: 5, status: "STORED", documentNumber: "OLD-LETTER" }],
+          totalElements: 1,
+        });
+      await flushPromises();
+      expect(context.showError).not.toHaveBeenCalled();
+      expect(wrapper.text()).not.toContain("OLD-LETTER");
+      expect(wrapper.text()).toContain("No document versions.");
+    },
+  );
+  it.each([
+    "document-generation",
+    "documents/generated",
+    "documents/official/download?disposition=inline",
+  ])("prevents a delayed %s response from opening another case's letter", async (endpoint) => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    const tab = previewTab();
+    const normal = context.request.getMockImplementation()!;
+    const pending = Promise.withResolvers<unknown>();
+    context.request.mockImplementation((path: string, options?: unknown) =>
+      path.endsWith(endpoint) ? pending.promise : normal(path, options),
+    );
+    await render();
+    await clickButton(wrapper, "Generate and preview offer letter");
+    expect(context.request.mock.calls.some(([path]) => path.endsWith(endpoint))).toBe(true);
+    workItem.offer = null;
+    workItem.documentVersions = [];
+    route.params.applicationId = "new-case";
+    await flushPromises();
+    pending.resolve({
+      id: "generated",
+      status: "STORED",
+      generatedDocumentId: "old",
+      downloadUrl: "https://example.org/old-letter",
+    });
+    await flushPromises();
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(tab.location.href).toBe("about:blank");
+    expect(context.showError).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(1);
+  });
+  it("ignores a failed status read after leaving the case", async () => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    const tab = previewTab();
+    const pending = Promise.withResolvers<unknown>();
+    await render();
+    context.request.mockResolvedValueOnce({ id: "generated" }).mockReturnValueOnce(pending.promise);
+    await clickButton(wrapper, "Generate and preview offer letter");
+    route.params.applicationId = "new-case";
+    await flushPromises();
+    pending.reject(Error("Obsolete failure"));
+    await flushPromises();
+    expect(context.showError).not.toHaveBeenCalled();
+    expect(tab.close).toHaveBeenCalledOnce();
+  });
+  it("rejects a mismatched stored letter even if it carries a working document reference", async () => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    const tab = previewTab();
+    await render();
+    context.request.mockResolvedValueOnce({ id: "generated" }).mockResolvedValueOnce({
+      id: "someone-else",
+      status: "STORED",
+      generatedDocumentId: "other-file",
+    });
+    await clickButton(wrapper, "Generate and preview offer letter");
+    expect(context.showError).toHaveBeenCalledWith(
+      "Offer letter could not be generated",
+      "The returned document reference does not match this request.",
+    );
+    expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("other-file"));
+    expect(tab.close).toHaveBeenCalledOnce();
+  });
+  it.each(["Template is invalid", null])(
+    "reports a failed refresh after an interrupted poll, reason=%s",
+    async (failureReason) => {
+      offerFixture();
+      enable("GENERATE_OFFER_DOCUMENT");
+      workItem.documentVersions = [{ id: "generated", version: 3, status: "REQUESTED" }];
+      const normal = context.request.getMockImplementation()!;
+      context.request.mockImplementation(async (path: string, options?: unknown) => {
+        if (path.endsWith("/documents/generated")) throw Error("Disconnected");
+        return normal(path, options);
+      });
+      await render();
+      workItem.documentVersions[0] = {
+        id: "generated",
+        version: 3,
+        status: "FAILED",
+        failureReason,
+      };
+      await clickButton(wrapper, "Refresh");
+      expect(wrapper.text()).toContain(failureReason || "The offer-letter PDF generation failed.");
+      expect(wrapper.text()).not.toContain("Disconnected");
+      expect(writes()).toHaveLength(0);
+    },
+  );
+  it("refreshes the open history once and preserves the stored PDF when preview fails", async () => {
+    offerFixture();
+    enable("GENERATE_OFFER_DOCUMENT");
+    const tab = previewTab();
+    const normal = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: unknown) => {
+      if (path.endsWith("download?disposition=inline")) throw Error("Preview unavailable");
+      return normal(path, options);
+    });
+    await render();
+    await clickButton(wrapper, "View document history");
+    await clickButton(wrapper, "Generate and preview offer letter");
+    expect(
+      context.request.mock.calls.filter(([path]) => path.includes("offer/documents?page=")),
+    ).toHaveLength(2);
+    expect(context.showError).toHaveBeenCalledWith(
+      "Offer letter could not be opened",
+      "Preview unavailable",
+    );
+    expect(wrapper.text()).toContain("Offer letter version 3 is ready");
+    expect(tab.close).toHaveBeenCalledOnce();
+  });
+  it("downloads the chosen historical PDF and shows a reason for failed versions", async () => {
+    offerFixture();
+    const tab = previewTab();
+    await render();
+    context.request.mockResolvedValueOnce({
+      items: [
+        { id: "failed", version: 2, status: "FAILED", failureReason: "Old template error" },
+        {
+          id: "earlier",
+          version: 1,
+          status: "STORED",
+          generatedDocumentId: "old-file",
+          documentNumber: "LETTER-001",
+        },
+      ],
+      totalElements: 2,
+    });
+    await clickButton(wrapper, "View document history");
+    const history = wrapper.get('[aria-label="Document history"]');
+    expect(history.text()).toContain("Old template error");
+    expect(history.text()).toContain("LETTER-001");
+    await history
+      .findAll("button")
+      .find((button) => button.text() === "Download")!
+      .trigger("click");
+    await flushPromises();
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/documents/old-file/download?disposition=attachment",
+    );
+    expect(tab.location.href).toBe(previewDownload.downloadUrl);
   });
   it("ignores stale server offer actions when no offer exists", async () => {
     enable("UPDATE_OFFER", "GENERATE_OFFER_DOCUMENT", "PUBLISH_AND_SEND", "RETRY_EMAIL");

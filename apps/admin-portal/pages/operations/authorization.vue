@@ -53,7 +53,7 @@ type RoleBundle = {
   status: string;
   systemManaged: boolean;
   currentPublishedVersionId?: string;
-  versions: RoleVersion[];
+  versions?: RoleVersion[]; // During a rolling release, older Core workers embed versions.
 };
 type Assignment = {
   id: string;
@@ -211,15 +211,28 @@ const datasets = computed(() =>
   ].filter((dataset) => dataset !== null),
 );
 const selectedRole = ref<RoleBundle>();
-const selectedAssignmentVersion = computed(() => {
-  const role = selectedRole.value;
-  if (!role) return undefined;
-  const versionId =
-    assignmentForm.versionPolicy === "PINNED"
-      ? assignmentForm.roleVersionId
-      : role.currentPublishedVersionId;
-  return role.versions.find((version) => version.id === versionId);
-});
+const selectedAssignmentVersion = ref<RoleVersion>();
+const assignmentVersionId = computed(() =>
+  assignmentForm.versionPolicy === "PINNED"
+    ? assignmentForm.roleVersionId
+    : selectedRole.value?.currentPublishedVersionId,
+);
+async function readVersion(role: RoleBundle, versionId?: string, published = false) {
+  if (role.versions?.length) {
+    const selected = versionId
+      ? role.versions.find((item) => item.id === versionId)
+      : role.versions[0];
+    return !published || selected?.status === "PUBLISHED" ? selected : undefined;
+  }
+  const params = new URLSearchParams({ page: "0", size: "1", roleId: role.id });
+  if (versionId) params.set("ids", versionId);
+  else params.set("detail", "true");
+  if (published) params.set("published", "true");
+  const result = await api.request<AccessPage<RoleVersion>>(
+    `/api/core/registers/governedRoleVersions?${params}`,
+  );
+  return result.items[0];
+}
 const scopeTypeItems = [
   { label: "Institution", value: "INSTITUTION" },
   { label: "Academic unit", value: "ACADEMIC_UNIT" },
@@ -257,25 +270,42 @@ watch(
     selectedRole.value = roles.value.find((role) => role.id === id);
     if (id && !selectedRole.value) {
       try {
-        const detail = await api.request<RoleBundle>(`/api/core/authorization/roles/${id}`);
+        const detail = await api.request<AccessPage<RoleBundle>>(
+          `/api/core/registers/governedRoles?page=0&size=1&summary=true&ids=${encodeURIComponent(id)}`,
+        );
         if (id !== assignmentForm.roleBundleId) return;
-        selectedRole.value = detail;
+        selectedRole.value = detail.items[0];
       } catch (error) {
         if (id === assignmentForm.roleBundleId)
           await showError("Role unavailable", api.errorMessage(error));
         return;
       }
     }
-    const role = selectedRole.value;
-    assignmentForm.roleVersionId = role?.currentPublishedVersionId ?? "";
-    assignmentForm.scopeBindings = {};
-    for (const slot of selectedAssignmentVersion.value?.scopeSlots ?? []) {
+    assignmentForm.roleVersionId = selectedRole.value?.currentPublishedVersionId ?? "";
+  },
+);
+watch([selectedRole, assignmentVersionId], async ([role, versionId], _previous, onCleanup) => {
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  assignmentForm.scopeBindings = {};
+  selectedAssignmentVersion.value = undefined;
+  if (!role || !versionId) return;
+  try {
+    const version = await readVersion(role, versionId, true);
+    if (stale) return;
+    if (!version) throw new Error("The selected role version is no longer published.");
+    selectedAssignmentVersion.value = version;
+    for (const slot of version.scopeSlots) {
       if (slot.scopeType === "INSTITUTION")
         assignmentForm.scopeBindings[slot.slotKey] = "INSTITUTION";
       if (slot.scopeType === "SELF") assignmentForm.scopeBindings[slot.slotKey] = "SELF";
     }
-  },
-);
+  } catch (error) {
+    if (!stale) await showError("Published role unavailable", api.errorMessage(error));
+  }
+});
 
 type AccessPage<Row> = { items: Row[]; totalElements: number; counts?: Record<string, number> };
 function accessRegister<Row>(resource: string, items: { value: Row[] }, fields: string[]) {
@@ -299,6 +329,7 @@ function accessRegister<Row>(resource: string, items: { value: Row[] }, fields: 
       size: String(query.size),
       ...scope,
     });
+    if (resource === "governedRoles") params.set("summary", "true");
     if (query.search.trim()) params.set("search", query.search.trim());
     if (query.sort) {
       params.set("sort", query.sort);
@@ -364,6 +395,49 @@ function accessRegister<Row>(resource: string, items: { value: Row[] }, fields: 
   });
 }
 const roleRegister = accessRegister("governedRoles", roles, ["code", "name", "status"]);
+const expandedRoleId = ref("");
+const versions = ref<RoleVersion[]>([]);
+const permissions = ref<RoleVersion>();
+const versionRegister = accessRegister("governedRoleVersions", versions, [
+  "versionNumber",
+  "status",
+  "changeSummary",
+]);
+let permissionRequest = 0;
+function clearPermissions() {
+  permissionRequest++;
+  permissions.value = undefined;
+}
+async function toggleHistory(role: RoleBundle) {
+  clearPermissions();
+  expandedRoleId.value = expandedRoleId.value === role.id ? "" : role.id;
+  versionRegister.reset({ roleId: role.id });
+  versionRegister.query.direction = "desc";
+  if (!expandedRoleId.value) return;
+  if (role.versions?.length) {
+    versions.value = role.versions.slice(0, 25);
+    return;
+  }
+  await versionRegister.change();
+}
+async function togglePermissions(role: RoleBundle, version: RoleVersion) {
+  const isOpen = permissions.value?.id === version.id;
+  clearPermissions();
+  if (isOpen) return;
+  const ticket = permissionRequest;
+  try {
+    const detail = await readVersion(role, version.id);
+    if (ticket === permissionRequest) permissions.value = detail;
+  } catch (error) {
+    if (ticket === permissionRequest)
+      await showError("Permissions unavailable", api.errorMessage(error));
+  }
+}
+watch(versions, clearPermissions);
+watch(roles, () => {
+  expandedRoleId.value = "";
+  versionRegister.reset({});
+});
 const capabilityRegister = accessRegister("authorisationCapabilities", capabilities, [
   "code",
   "name",
@@ -437,16 +511,24 @@ function resetRoleForm() {
 }
 
 function openRoleCreation() {
+  editRequest++;
   editingRoleBundleId.value = null;
   resetRoleForm();
   roleDrawerOpen.value = true;
 }
 
-function openRoleVersion(role: RoleBundle) {
-  const source =
-    role.versions.find((version) => version.id === role.currentPublishedVersionId) ??
-    role.versions[0];
-  if (!source) return;
+let editRequest = 0;
+async function openRoleVersion(role: RoleBundle) {
+  const ticket = ++editRequest;
+  let source;
+  try {
+    source = await readVersion(role, role.currentPublishedVersionId);
+  } catch (error) {
+    if (ticket === editRequest)
+      await showError("Role version unavailable", api.errorMessage(error));
+    return;
+  }
+  if (ticket !== editRequest || !source) return;
   editingRoleBundleId.value = role.id;
   Object.assign(roleForm, {
     code: role.code,
@@ -664,7 +746,11 @@ function resolvedScopeBindings() {
 }
 
 async function previewAssignment() {
-  if (assignmentForm.principalType !== "USER" || !assignmentForm.userId || !selectedRole.value) {
+  if (
+    assignmentForm.principalType !== "USER" ||
+    !assignmentForm.userId ||
+    !selectedAssignmentVersion.value
+  ) {
     await showError(
       "Choose a user and role",
       "Effective-access preview requires a Core user. Group assignments can be inspected after approval through a group member.",
@@ -695,7 +781,7 @@ async function previewAssignment() {
 }
 
 async function requestAssignment() {
-  if (!principalReference() || !selectedRole.value) {
+  if (!principalReference() || !selectedAssignmentVersion.value) {
     await showError(
       "Choose a principal and role",
       "A user or Keycloak group and a published role bundle are required.",
@@ -847,10 +933,6 @@ async function perform(id: string, action: () => Promise<unknown>, successTitle:
   } finally {
     operatingId.value = null;
   }
-}
-
-function publishedVersion(role: RoleBundle) {
-  return role.versions.find((version) => version.id === role.currentPublishedVersionId);
 }
 
 function roleScopeSummary(version: RoleVersion) {
@@ -1076,12 +1158,15 @@ function statusColour(status: string) {
                   <p class="mt-1 text-sm text-muted">
                     {{ role.description || "No purpose recorded." }}
                   </p>
-                  <p v-if="publishedVersion(role)" class="mt-2 text-xs text-muted">
-                    Published v{{ publishedVersion(role)?.versionNumber }} ·
-                    {{ publishedVersion(role)?.grants.length }} capabilities ·
-                    {{ publishedVersion(role)?.scopeSlots.length }} named scopes
-                  </p>
                 </div>
+                <UButton
+                  :label="expandedRoleId === role.id ? 'Hide versions' : 'View versions'"
+                  :aria-expanded="expandedRoleId === role.id"
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  @click="toggleHistory(role)"
+                />
                 <UButton
                   v-if="canManageRoles"
                   label="Create next version"
@@ -1092,49 +1177,132 @@ function statusColour(status: string) {
                   @click="openRoleVersion(role)"
                 />
               </div>
-              <div class="mt-4 grid gap-3 lg:grid-cols-2">
-                <div
-                  v-for="version in role.versions"
-                  :key="version.id"
-                  class="rounded-lg border border-muted p-3"
+              <section
+                v-if="expandedRoleId === role.id"
+                :aria-label="role.name + ' versions'"
+                class="mt-4"
+              >
+                <p v-if="role.versions?.length" class="text-sm text-muted">
+                  Showing recent versions during a server update. Refresh to search the full
+                  history.
+                </p>
+                <form
+                  v-else
+                  class="flex flex-wrap items-center gap-2"
+                  @submit.prevent="versionRegister.change()"
                 >
-                  <div class="flex items-center justify-between gap-3">
-                    <p class="font-medium">
-                      <EmhareCompactRecordLink
-                        kind="authorization-role-versions"
-                        :record-id="version.id"
-                      >
-                        Version {{ version.versionNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                    <UBadge
-                      :label="title(version.status)"
-                      :color="statusColour(version.status)"
-                      variant="subtle"
-                    />
-                  </div>
-                  <p class="mt-1 text-xs text-muted">{{ version.changeSummary }}</p>
-                  <div class="mt-3 flex flex-wrap gap-1">
-                    <UBadge
-                      v-for="grant in version.grants"
-                      :key="`${grant.capabilityCode}:${grant.scopeSlotKey}`"
-                      :label="`${grant.capabilityName || title(grant.capabilityCode)} · ${title(grant.scopeSlotKey)}`"
-                      color="neutral"
-                      variant="outline"
-                    />
-                  </div>
-                  <div class="mt-3 flex items-center justify-between">
-                    <p class="text-xs text-muted">{{ roleScopeSummary(version) }}</p>
-                    <UButton
-                      v-if="canManageRoles && version.status === 'DRAFT'"
-                      label="Submit for approval"
-                      size="xs"
-                      :loading="operatingId === version.id"
-                      @click="submitVersion(role, version)"
-                    />
+                  <UInput
+                    v-model="versionRegister.query.search"
+                    aria-label="Search role versions"
+                    placeholder="Search role versions"
+                    icon="i-lucide-search"
+                  />
+                  <select
+                    aria-label="Version status"
+                    v-model="versionRegister.query.value"
+                    class="rounded border border-muted bg-default p-1.5 text-sm"
+                    @change="
+                      versionRegister.query.filter = 'status';
+                      versionRegister.change();
+                    "
+                  >
+                    <option value="">All statuses</option>
+                    <option
+                      v-for="status in [
+                        'DRAFT',
+                        'PENDING_APPROVAL',
+                        'APPROVED',
+                        'PUBLISHED',
+                        'REJECTED',
+                        'SUPERSEDED',
+                      ]"
+                      :key="status"
+                      :value="status"
+                    >
+                      {{ title(status) }}
+                    </option>
+                  </select>
+                  <select
+                    aria-label="Version order"
+                    v-model="versionRegister.query.direction"
+                    class="rounded border border-muted bg-default p-1.5 text-sm"
+                    @change="
+                      versionRegister.query.sort = 'versionNumber';
+                      versionRegister.change();
+                    "
+                  >
+                    <option value="desc">Newest first</option>
+                    <option value="asc">Oldest first</option>
+                  </select>
+                  <UButton label="Search versions" type="submit" :loading="versionRegister.busy" />
+                  <UPagination
+                    :total="versionRegister.total"
+                    :page="versionRegister.query.page"
+                    :items-per-page="versionRegister.query.size"
+                    @update:page="versionRegister.change($event)"
+                  />
+                </form>
+                <p v-if="!versionRegister.busy && !versions.length" class="mt-3 text-sm text-muted">
+                  No versions match.
+                </p>
+                <div class="mt-3 grid gap-3 lg:grid-cols-2">
+                  <div
+                    v-for="version in versions"
+                    :key="version.id"
+                    class="rounded-lg border border-muted p-3"
+                  >
+                    <div class="flex items-center justify-between gap-3">
+                      <p class="font-medium">
+                        <EmhareCompactRecordLink
+                          kind="authorization-role-versions"
+                          :record-id="version.id"
+                        >
+                          Version {{ version.versionNumber }}
+                        </EmhareCompactRecordLink>
+                      </p>
+                      <UBadge
+                        :label="title(version.status)"
+                        :color="statusColour(version.status)"
+                        variant="subtle"
+                      />
+                    </div>
+                    <p class="mt-1 text-xs text-muted">{{ version.changeSummary }}</p>
+                    <template v-if="permissions && permissions.id === version.id">
+                      <p class="mt-2 text-xs text-muted">
+                        {{ permissions.grants.length }} capabilities ·
+                        {{ roleScopeSummary(permissions) }}
+                      </p>
+                      <div class="mt-3 flex flex-wrap gap-1">
+                        <UBadge
+                          v-for="grant in permissions.grants"
+                          :key="`${grant.capabilityCode}:${grant.scopeSlotKey}`"
+                          :label="`${grant.capabilityName || title(grant.capabilityCode)} · ${title(grant.scopeSlotKey)}`"
+                          color="neutral"
+                          variant="outline"
+                        />
+                      </div>
+                    </template>
+                    <div class="mt-3 flex items-center justify-between">
+                      <UButton
+                        :label="
+                          permissions?.id === version.id ? 'Hide permissions' : 'View permissions'
+                        "
+                        color="neutral"
+                        variant="outline"
+                        size="xs"
+                        @click="togglePermissions(role, version)"
+                      />
+                      <UButton
+                        v-if="canManageRoles && version.status === 'DRAFT'"
+                        label="Submit for approval"
+                        size="xs"
+                        :loading="operatingId === version.id"
+                        @click="submitVersion(role, version)"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
+              </section>
             </article>
             <p v-if="!roles.length" class="p-8 text-center text-sm text-muted">
               Create the first capability-based role bundle.

@@ -142,7 +142,10 @@ describe("assessment scheme governance", () => {
     ];
     await render();
     expect(wrapper.text()).toContain("1 eligible student");
+    expect(wrapper.text()).not.toContain("SUPERSEDED");
+    await clickButton(wrapper, "View scheme versions");
     expect(wrapper.text()).toContain("SUPERSEDED");
+    await clickButton(wrapper, "View components");
     expect(wrapper.text()).toContain("EXAM 100%");
     expect(
       wrapper.findAll("button").filter((button) => button.text() === "Approve draft"),

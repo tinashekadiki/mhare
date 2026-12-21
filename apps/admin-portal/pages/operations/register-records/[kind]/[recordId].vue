@@ -107,6 +107,24 @@ const { data, pending, error, refresh } = await useAsyncData<CompactRegisterReco
     endpoint.value ? api.request<CompactRegisterRecord>(endpoint.value) : Promise.resolve(null),
   { server: false, dedupe: "cancel" },
 );
+async function loadAuditPage(cursor = "") {
+  if (!endpoint.value || tab.value !== "audit") return null;
+  const { audit: history } = await api.request<CompactRegisterRecord>(
+    endpoint.value +
+      (includeDeleted.value ? "&audit=true" : "?audit=true") +
+      (cursor ? "&auditCursor=" + encodeURIComponent(cursor) : ""),
+  );
+  if (!history) return null;
+  const actorNames = await resolveAuditActorNames(history, {
+    currentUser: auth.currentUserProfile?.value?.user,
+    canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+    lookup: (ids) =>
+      api.request<Record<string, string>>(
+        "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+      ),
+  });
+  return { history, actorNames };
+}
 const {
   data: audit,
   pending: auditLoading,
@@ -114,22 +132,7 @@ const {
   refresh: refreshAudit,
 } = await useAsyncData<{ history: RecordAudit; actorNames: Record<string, string> } | null>(
   computed(() => "compact-register-audit:" + endpoint.value + ":" + tab.value),
-  async () => {
-    if (!endpoint.value || tab.value !== "audit") return null;
-    const { audit: history } = await api.request<CompactRegisterRecord>(
-      endpoint.value + (includeDeleted.value ? "&audit=true" : "?audit=true"),
-    );
-    if (!history) return null;
-    const actorNames = await resolveAuditActorNames(history, {
-      currentUser: auth.currentUserProfile?.value?.user,
-      canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
-      lookup: (ids) =>
-        api.request<Record<string, string>>(
-          "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
-        ),
-    });
-    return { history, actorNames };
-  },
+  () => loadAuditPage(),
   { server: false, dedupe: "cancel" },
 );
 const facts = computed(() =>
@@ -335,7 +338,7 @@ function selectTab(value: "details" | "audit") {
           :can-read-modules="access.canAccessNavigationItem('/operations/modules')"
         />
         <template #audit>
-          <EmhareRecordAuditHistory v-if="audit" v-bind="audit" />
+          <EmhareRecordAuditHistory v-if="audit" v-bind="audit" :load-page="loadAuditPage" />
           <USkeleton v-else-if="auditLoading" class="h-28 w-full" />
           <div v-else-if="auditError" class="space-y-3">
             <UAlert title="Audit history unavailable" color="neutral" variant="soft" />

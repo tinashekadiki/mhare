@@ -1610,20 +1610,31 @@ test.describe("Core Identity authentication and RBAC", () => {
         }),
       });
     });
-    await page.route(`**/api/assessment-results/offerings/${offeringId}/calculations`, (route) =>
+    const run = {
+      id: "f58d3518-0d6c-42d4-b865-4cb839059ef8",
+      offeringId,
+      schemeId: offering.schemes[0].id,
+      rosterCount: 1,
+      completeResultCount: 1,
+      incompleteResultCount: 0,
+      status: "COMPLETED",
+      initiatedAt: "2027-08-20T10:00:00Z",
+      outcomes: [],
+    };
+    await page.route("**/api/assessment-results/calculation-jobs?**", (route) =>
+      route.fulfill({ json: { items: [], totalElements: 0 } }),
+    );
+    await page.route(
+      `**/api/assessment-results/offerings/${offeringId}/calculation-jobs`,
+      (route) => route.fulfill({ status: 202, json: { ...run, status: "RUNNING" } }),
+    );
+    await page.route(`**/api/assessment-results/calculation-jobs/${run.id}`, (route) =>
+      route.fulfill({ json: run }),
+    );
+    await page.route(`**/api/assessment-results/calculation-jobs/${run.id}/outcomes?**`, (route) =>
       route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          id: "f58d3518-0d6c-42d4-b865-4cb839059ef8",
-          offeringId,
-          schemeId: offering.schemes[0].id,
-          rosterCount: 1,
-          completeResultCount: 1,
-          incompleteResultCount: 0,
-          status: "COMPLETED",
-          initiatedAt: "2027-08-20T10:00:00Z",
-          outcomes: [
+        json: {
+          items: [
             {
               rosterEntryId,
               studentNumber: "STU-2027-0000214",
@@ -1632,7 +1643,8 @@ test.describe("Core Identity authentication and RBAC", () => {
               missingComponentCodes: null,
             },
           ],
-        }),
+          totalElements: 1,
+        },
       }),
     );
 

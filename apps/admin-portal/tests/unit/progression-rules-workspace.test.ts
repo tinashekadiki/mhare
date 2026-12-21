@@ -1,6 +1,6 @@
 import { assessmentFixtures } from "../../../../tests/unit/support/assessment-register";
 // Author: Tinashe K
-import { type VueWrapper } from "@vue/test-utils";
+import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RulesPage from "../../pages/operations/progression-rules.vue";
 import {
@@ -96,6 +96,8 @@ afterEach(() => {
 describe("progression rule governance", () => {
   it("renders all threshold conditions and restricts approval to drafts", async () => {
     wrapper = await renderOperationalPage(RulesPage);
+    expect(wrapper.text()).not.toContain("average ≥ 50%");
+    await clickButton(wrapper, "View decision rules");
     for (const text of [
       "average ≥ 50%",
       "passed credits ≥ 12",
@@ -118,6 +120,30 @@ describe("progression rule governance", () => {
     await clickButton(wrapper, "Cancel");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
   });
+
+  it.each(["success", "failure"])(
+    "ignores a late %s after reopening decision rules",
+    async (response) => {
+      wrapper = await renderOperationalPage(RulesPage);
+      let finish!: () => void;
+      const pending = new Promise((resolve, reject) => {
+        finish = () =>
+          response === "success"
+            ? resolve({ items: [], totalElements: 0 })
+            : reject(new Error("Outdated request failed"));
+      });
+      context.request.mockReturnValueOnce(pending);
+      await clickButton(wrapper, "View decision rules");
+      await clickButton(wrapper, "Hide decision rules");
+      await clickButton(wrapper, "View decision rules");
+      expect(wrapper.text()).toContain("average ≥ 50%");
+      finish();
+      await flushPromises();
+      expect(wrapper.text()).toContain("average ≥ 50%");
+      expect(wrapper.text()).not.toContain("Outdated request failed");
+      expect(wrapper.text()).not.toContain("No matching decision rules");
+    },
+  );
 
   it("creates programme-version-owned rules with ordered editable outcomes", async () => {
     wrapper = await renderOperationalPage(RulesPage);

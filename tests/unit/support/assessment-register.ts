@@ -6,7 +6,12 @@ export function assessmentFixtures(request: ReturnType<typeof vi.fn>) {
   vi.stubGlobal("useRoute", () => ({ query: {} }));
   const fixture = request.getMockImplementation() as (path: string, options?: any) => Promise<any>;
   request.mockImplementation(async (path: string, options?: any) => {
-    if (path.startsWith("/api/academic/") || options?.method) return fixture(path, options);
+    if (
+      path.startsWith("/api/assessment-results/calculation-jobs") ||
+      path.startsWith("/api/academic/") ||
+      options?.method
+    )
+      return fixture(path, options);
     const url = new URL(path, "http://localhost");
     const params = Object.fromEntries(url.searchParams);
     const [base, name] = url.pathname.split(/\/(?:lookups|registers)\//);
@@ -14,6 +19,9 @@ export function assessmentFixtures(request: ReturnType<typeof vi.fn>) {
     const aliases: Record<string, string> = {
       approvedOfferings: "offerings",
       components: "offerings",
+      schemes: "offerings",
+      schemeComponents: "offerings",
+      ruleOutcomes: "rule-sets",
       sources: "roster-sources",
       scopes: "rosters",
       rules: "rule-sets",
@@ -29,6 +37,10 @@ export function assessmentFixtures(request: ReturnType<typeof vi.fn>) {
           ? r.academicPeriodId === period
           : period === "period-current" && r.academicPeriodCode === "2026-S1",
       );
+    if (name === "schemes") rows = rows.find((r) => r.id === params.parentId)?.schemes ?? [];
+    if (name === "schemeComponents")
+      rows = rows.flatMap((r) => r.schemes).find((s) => s.id === params.parentId)?.components ?? [];
+    if (name === "ruleOutcomes") rows = rows.find((r) => r.id === params.parentId)?.outcomes ?? [];
     if (name === "sources")
       rows = rows
         .filter((r) => !r.offeringCreated)
