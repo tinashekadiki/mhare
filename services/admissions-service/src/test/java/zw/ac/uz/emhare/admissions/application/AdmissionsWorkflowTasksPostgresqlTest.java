@@ -328,6 +328,84 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void createsConfiguredTypeAtomicallyWithServerDefaults() throws Exception {
+    var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    var code = "ONE-" + UUID.randomUUID();
+    var level = UUID.randomUUID();
+    var scope = new ProgrammeScope(Set.of(level), Set.of(), Set.of(), Set.of());
+    var url = "/api/admissions/application-types/configured";
+    var request =
+        """
+{"type":{"code":"%s","name":"New intake","requiresEmploymentHistory":false,"active":false,"requiresReferees":true},
+"programmeScope":{"programmeLevelIds":["%s"],"programmeTypeIds":[],"academicUnitIds":[],"excludedProgrammeIds":[]},
+"programmes":[],"researchOnly":false,"activate":true,"feeFree":true,"referenceLetterRequired":true,
+"changeReason":"Approved exemption for the new intake"}
+"""
+            .formatted(code, level);
+    http.perform(post(url).with(jwt()).contentType("application/json").content(request))
+        .andExpect(status().isForbidden());
+    http.perform(
+            post(url)
+                .with(admin)
+                .contentType("application/json")
+                .content(request.replace("Approved exemption for the new intake", "short")))
+        .andExpect(status().isBadRequest());
+    http.perform(
+            post(url)
+                .with(admin)
+                .contentType("application/json")
+                .content(request.replace("Approved exemption for the new intake", "   short   ")))
+        .andExpect(status().isBadRequest());
+    http.perform(
+            post(url)
+                .with(admin)
+                .contentType("application/json")
+                .content(
+                    request.replace(
+                        "\"requiresReferees\":true",
+                        "\"requiresReferees\":true,\"financeFeeStructureId\":\""
+                            + UUID.randomUUID()
+                            + "\"")))
+        .andExpect(status().isBadRequest());
+    when(academicSetup.matchingProgrammeIds(scope, Set.of())).thenReturn(Set.of());
+    http.perform(post(url).with(admin).contentType("application/json").content(request))
+        .andExpect(status().is4xxClientError());
+    assertThat(
+            usageDatabase
+                .sql("select count(*) from application_types where code=?")
+                .param(code)
+                .query(Long.class)
+                .single())
+        .isZero();
+    when(academicSetup.matchingProgrammeIds(scope, Set.of())).thenReturn(Set.of(UUID.randomUUID()));
+    http.perform(post(url).with(admin).contentType("application/json").content(request))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.active").value(true))
+        .andExpect(jsonPath("$.referenceLetterRequired").value(true))
+        .andExpect(jsonPath("$.feePolicyStatus").value("FEE_FREE"))
+        .andExpect(jsonPath("$.requiredDocumentCount").value(4))
+        .andExpect(
+            jsonPath("$.documents[2].applicantCategoryCodes")
+                .value(org.hamcrest.Matchers.containsInAnyOrder("INTERNATIONAL", "SADC", "CLE")))
+        .andExpect(jsonPath("$.activeProgrammeCount").value(1));
+    http.perform(
+            post(url)
+                .with(admin)
+                .contentType("application/json")
+                .content(
+                    request
+                        .replace(code, "D-" + UUID.randomUUID())
+                        .replace(
+                            "\"activate\":true,\"feeFree\":true",
+                            "\"activate\":false,\"feeFree\":false")))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.active").value(false))
+        .andExpect(jsonPath("$.feePolicyStatus").value("UNCONFIGURED"));
+  }
+
+  @Test
   void retiresApplicationTypesWithoutLosingHistory() throws Exception {
     var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
     when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
