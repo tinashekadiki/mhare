@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
 import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -496,19 +497,16 @@ function componentWindow(component: AssessmentComponentSummary) {
               </template>
               <template #actions-cell="{ row: { original: row } }"
                 ><div class="text-right">
-                  <UButton
+                  <EmhareRowAction
                     v-if="row.status === 'CAPTURED'"
                     label="Submit"
-                    size="sm"
                     icon="i-lucide-lock-keyhole"
                     :loading="activeMarkId === row.markId"
                     @click="submitMark(row)"
-                  /><UButton
+                  /><EmhareRowAction
                     v-else-if="row.status === 'SUBMITTED'"
                     label="Request amendment"
-                    size="sm"
                     color="neutral"
-                    variant="outline"
                     icon="i-lucide-history"
                     @click="requestAmendment(row)"
                   /></div

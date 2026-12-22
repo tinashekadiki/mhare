@@ -126,6 +126,8 @@ async function renderPage() {
     global: {
       stubs: {
         EmharePaginatedTable: operationalStubs.EmharePaginatedTable,
+        EmhareRowAction: false,
+        UTooltip: { template: "<slot />" },
         EmhareCompactRecordLink: { template: "<slot/>" },
         UDashboardPanel: { template: "<div><slot name='header'/><slot name='body'/></div>" },
         UDashboardNavbar: { template: "<header><slot name='right'/></header>" },
@@ -212,7 +214,7 @@ describe("Student register and lifecycle workspace", () => {
     expect(request).not.toHaveBeenCalledWith("/api/student-records/identity-cards");
     expect(viewModel.pendingRequests.content[0].studentNumber).toBe("R123456A");
     expect(mounted.text()).toContain("Rudo Tariro Moyo");
-    await mounted.get("tbody button").trigger("click");
+    await mounted.get('tbody button[aria-label="Open"]').trigger("click");
     await flushPromises();
     expect(viewModel.selectedStudent.studentNumber).toBe("R123456A");
     expect(viewModel.studentRequests.content).toHaveLength(1);

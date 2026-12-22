@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { shallowReactive } from "vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
 import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
@@ -1103,8 +1104,7 @@ bindWorkflow(
               </template>
               <template #actions-cell="{ row: { original: structure } }">
                 <div class="flex flex-wrap justify-end gap-1">
-                  <UButton
-                    size="sm"
+                  <EmhareRowAction
                     v-if="canApproveStructures && structure.status === 'DRAFT'"
                     label="Verify and activate"
                     icon="i-lucide-stamp"
@@ -1112,21 +1112,18 @@ bindWorkflow(
                     :disabled="structureHasUnratedLines(structure)"
                     @click="moveStructure(structure, 'activate')"
                   />
-                  <UButton
-                    size="sm"
+                  <EmhareRowAction
                     v-else-if="structure.status === 'ACTIVE'"
                     label="Application types"
                     icon="i-lucide-arrow-right"
                     color="neutral"
-                    variant="outline"
                     to="/operations/application-types"
                   />
-                  <UButton
-                    size="sm"
+                  <EmhareRowAction
+                    icon="i-lucide-archive"
                     v-if="canApproveStructures && structure.status === 'ACTIVE'"
                     label="Retire"
                     color="neutral"
-                    variant="ghost"
                     :loading="operatingId === structure.id"
                     @click="moveStructure(structure, 'retire')"
                   />
@@ -1461,37 +1458,35 @@ bindWorkflow(
                   </template>
                   <template #actions-cell="{ row: { original: row } }">
                     <div class="flex justify-end gap-1">
-                      <UButton
+                      <EmhareRowAction
+                        icon="i-lucide-circle-check"
                         v-if="row.catalogue.status === 'DRAFT'"
                         label="Activate"
-                        size="xs"
                         :loading="operatingId === row.catalogue.id"
                         @click="moveCatalogue(row.catalogue, 'activate')"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-plus"
                         v-if="row.catalogue.status === 'ACTIVE'"
                         label="Add price"
-                        size="xs"
                         color="neutral"
-                        variant="outline"
                         @click="openRuleModal(row.catalogue)"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-percent"
                         v-if="row.rule?.status === 'PENDING_RATE'"
                         label="Apply rate"
-                        size="xs"
                         :loading="operatingId === row.rule.id"
                         @click="rateRule(row.rule)"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-check"
                         v-if="row.rule?.status === 'DRAFT'"
                         label="Approve"
-                        size="xs"
                         :loading="operatingId === row.rule.id"
                         @click="moveRule(row.rule, 'approve')"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-archive"
                         v-if="row.rule?.status === 'APPROVED'"
                         label="Retire price"
-                        size="xs"
                         color="neutral"
-                        variant="outline"
                         :loading="operatingId === row.rule.id"
                         @click="moveRule(row.rule, 'retire')"
                       />
@@ -1612,18 +1607,17 @@ bindWorkflow(
                 </template>
                 <template #actions-cell="{ row: { original: discount } }">
                   <div class="flex justify-end gap-1">
-                    <UButton
+                    <EmhareRowAction
+                      icon="i-lucide-circle-check"
                       v-if="discount.status === 'DRAFT'"
                       label="Activate"
-                      size="xs"
                       :loading="operatingId === discount.id"
                       @click="moveDiscount(discount, 'activate')"
-                    /><UButton
+                    /><EmhareRowAction
+                      icon="i-lucide-archive"
                       v-if="discount.status === 'ACTIVE'"
                       label="Retire"
-                      size="xs"
                       color="neutral"
-                      variant="outline"
                       :loading="operatingId === discount.id"
                       @click="moveDiscount(discount, 'retire')"
                     />

@@ -203,6 +203,18 @@ describe("programme catalogue lifecycle and controlled references", () => {
     }
   });
 
+  it("shows an imported award once when its name repeats the programme title", async () => {
+    const title = "BACHELOR OF SCIENCE HONOURS DEGREE IN AERONAUTICAL ENGINEERING (AVIONICS)";
+    Object.assign(overview.value!.programmes[0]!, {
+      name: title,
+      awardName: title,
+      programmeLevelName: "Undergraduate (excluding Education)",
+    });
+    await render();
+    expect(wrapper.text().split(title)).toHaveLength(2);
+    expect(wrapper.get("details summary").text()).toBe("Undergraduate");
+    expect(wrapper.get("details").text()).toContain("Undergraduate (excluding Education)");
+  });
   it("renders counts, year-based duration, statuses and programme-specific curriculum links", async () => {
     overview.value!.programmes.push(
       { ...overview.value!.programmes[0]!, id: "active", status: "ACTIVE" },

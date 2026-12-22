@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type {
   CommunicationContentKind,
@@ -579,12 +580,10 @@ function statusTone(status: string) {
                 </template>
                 <template #actions-cell="{ row: { original: item } }"
                   ><div class="text-right">
-                    <UButton
+                    <EmhareRowAction
                       label="Open editor"
                       icon="i-lucide-pencil-line"
                       color="neutral"
-                      variant="outline"
-                      size="sm"
                       @click="openItem(item)"
                     /></div
                 ></template>

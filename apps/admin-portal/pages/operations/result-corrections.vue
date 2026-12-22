@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
@@ -346,11 +347,10 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
               }}</template>
               <template #actions-cell="{ row: { original: publishedResult } }"
                 ><div class="text-right">
-                  <UButton
+                  <EmhareRowAction
                     label="Request correction"
                     icon="i-lucide-file-pen-line"
                     color="neutral"
-                    variant="outline"
                     @click="openRequest(publishedResult)"
                   /></div
               ></template>

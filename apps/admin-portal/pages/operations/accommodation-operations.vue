@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import {
   useCampusRegister,
   firstCampusOption,
@@ -800,13 +801,11 @@ function tone(status: string) {
                 :tone="tone(row.original.status)"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 v-if="row.original.status === 'SUBMITTED'"
                 label="Evaluate"
                 icon="i-lucide-clipboard-check"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEvaluation(row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -887,43 +886,39 @@ function tone(status: string) {
             /></template>
             <template #actions-cell="{ row }"
               ><div class="flex flex-wrap justify-end gap-1">
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-check"
                   v-if="row.original.status === 'PROPOSED'"
                   label="Approve"
-                  size="xs"
                   :loading="operatingId === row.original.id"
                   @click="allocationAction(row.original, 'approve')"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-x"
                   v-if="row.original.status === 'PROPOSED'"
                   label="Cancel"
-                  size="xs"
                   color="neutral"
-                  variant="ghost"
                   @click="allocationAction(row.original, 'cancel')"
                 />
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'ALLOCATED'"
                   label="Check in"
-                  size="xs"
                   icon="i-lucide-key-round"
                   :loading="operatingId === row.original.id"
                   @click="allocationAction(row.original, 'check-in')"
                 />
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'CHECKED_IN'"
                   label="Check out"
-                  size="xs"
                   icon="i-lucide-log-out"
                   :loading="operatingId === row.original.id"
                   @click="allocationAction(row.original, 'check-out')"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-undo-2"
                   v-if="['ALLOCATED', 'CHECKED_IN'].includes(row.original.status)"
                   label="Withdraw"
-                  size="xs"
                   color="error"
-                  variant="ghost"
                   @click="allocationAction(row.original, 'withdraw')"
                 /></div
             ></template>
@@ -1003,12 +998,11 @@ function tone(status: string) {
                       ]
                 "
                 :loading="operatingId === row.original.id"
-                @click="rateAction(row.original, 'ACTIVE')" /><UButton
+                @click="rateAction(row.original, 'ACTIVE')" /><EmhareRowAction
+                icon="i-lucide-archive"
                 v-else-if="row.original.status === 'ACTIVE'"
                 label="Retire"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="rateAction(row.original, 'RETIRED')"
             /></template>
           </EmharePaginatedTable>

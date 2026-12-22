@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
 import {
@@ -538,24 +539,21 @@ function incidentColour(severity: ExamIncidentSeverity) {
                       v-if="operation.attendanceSession.status === 'OPEN'"
                       class="flex justify-end gap-1"
                     >
-                      <UButton
+                      <EmhareRowAction
+                        icon="i-lucide-check"
                         label="Present"
-                        size="xs"
                         color="success"
-                        variant="soft"
                         :loading="operatingId === record.id"
                         @click="recordAttendance(record, 'PRESENT')"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-x"
                         label="Absent"
-                        size="xs"
                         color="error"
-                        variant="soft"
                         @click="recordAttendance(record, 'ABSENT')"
-                      /><UButton
+                      /><EmhareRowAction
+                        icon="i-lucide-clock-3"
                         label="Excused"
-                        size="xs"
                         color="info"
-                        variant="soft"
                         @click="recordAttendance(record, 'EXCUSED')"
                       />
                     </div>

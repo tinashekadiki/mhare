@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareRowAction from "../../actions/EmhareRowAction.vue";
 import { requestRegisterPage } from "../../../utils/register-page";
 type Case = {
   id: string;
@@ -123,9 +124,9 @@ async function save() {
         item.registryAction?.replaceAll("_", " ").toLowerCase()
       }}</template>
       <template #actions-cell="{ row: { original: item } }"
-        ><UButton
+        ><EmhareRowAction
+          icon="i-lucide-file-pen-line"
           label="Review outcome"
-          variant="outline"
           :disabled="busy || current?.id === item.id"
           @click="review(item)"
       /></template>

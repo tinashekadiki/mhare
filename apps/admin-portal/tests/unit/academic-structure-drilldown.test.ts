@@ -148,7 +148,7 @@ describe("Academic Structure drill-down", () => {
       expect(wrapper.text()).toContain("Deleted Faculty");
       expect(wrapper.text()).not.toContain("Current Faculty");
       const actions = wrapper.get('[data-record-id="deleted"]').findAll("button");
-      expect(actions.map((button) => button.text())).toEqual([
+      expect(actions.map((button) => button.attributes("aria-label"))).toEqual([
         "Restore",
         "Edit",
         "Permanently delete",

@@ -389,7 +389,7 @@ describe("application-type governance through public form controls", () => {
     expect(
       wrapper
         .findAll("button")
-        .find((button) => button.text() === "Create application type")!
+        .find((button) => button.text() === "Save draft")!
         .attributes("disabled"),
     ).toBeDefined();
   });
@@ -405,7 +405,7 @@ describe("application-type governance through public form controls", () => {
       if (linked) await setField(wrapper, "Fee structure", "fee");
       await toggle("Require employment history", true);
       await toggle("Require referees", true);
-      await clickButton(wrapper, "Create application type");
+      await clickButton(wrapper, "Save draft");
       expect(writes()[0]).toEqual([
         "/api/admissions/application-types",
         {
@@ -478,7 +478,7 @@ describe("application-type governance through public form controls", () => {
       if (action === "created") await validType();
       else await routeReason();
       context.request.mockRejectedValueOnce(new Error("Version conflict"));
-      await clickButton(wrapper, action === "created" ? "Create application type" : "Save changes");
+      await clickButton(wrapper, action === "created" ? "Save draft" : "Save changes");
       expect(context.showError).toHaveBeenCalledWith(
         `Application type could not be ${action}`,
         "Version conflict",
@@ -776,7 +776,7 @@ it("clears an application fee selection when adding a route", async () => {
   await validType();
   await setField(wrapper, "Fee structure", "fee");
   await setField(wrapper, "Fee structure", "");
-  await clickButton(wrapper, "Create application type");
+  await clickButton(wrapper, "Save draft");
   expect(writes()[0]?.[1].body.financeFeeStructureId).toBeNull();
 });
 it.each([true, false])("ignores an obsolete application fee lookup (fails %s)", async (fails) => {
@@ -805,4 +805,112 @@ it.each([true, false])("ignores an obsolete application fee lookup (fails %s)", 
   await flushPromises();
   expect(wrapper.text()).not.toContain("obsolete lookup");
   expect(wrapper.text()).not.toContain("STALE");
+});
+
+it("creates and activates with group scope and a single audited exemption in one submit", async () => {
+  await render();
+  await clickButton(wrapper, "New application type");
+  await validType();
+  const activate = () =>
+    wrapper.findAll("button").find((button) => button.text() === "Create and activate")!;
+  expect(activate().attributes("disabled")).toBeDefined();
+  await wrapper.get('[aria-label="Programme levels"]').setValue(["programmeLevels"]);
+  await flushPromises();
+  expect(wrapper.text()).toContain("2 active programmes match");
+  await toggle("Record fee-free decision", true);
+  await toggle("Require referees", true);
+  await toggle("Require a confidential reference letter", true);
+  await toggle("Research-only route", true);
+  await setField(wrapper, "Fee-free reason", "short");
+  expect(activate().attributes("disabled")).toBeDefined();
+  await setField(wrapper, "Fee-free reason", "  Approved scholarship intake  ");
+  await clickButton(wrapper, "Create and activate");
+  expect(writes().at(-1)).toEqual([
+    "/api/admissions/application-types/configured",
+    {
+      method: "POST",
+      body: {
+        type: expect.objectContaining({
+          code: "DIPLOMA_1",
+          active: false,
+          requiresReferees: true,
+          financeFeeStructureId: null,
+        }),
+        programmeScope: {
+          programmeLevelIds: ["programmeLevels"],
+          programmeTypeIds: [],
+          academicUnitIds: [],
+          excludedProgrammeIds: [],
+        },
+        programmes: [],
+        activate: true,
+        feeFree: true,
+        changeReason: "Approved scholarship intake",
+        referenceLetterRequired: true,
+        researchOnly: true,
+      },
+    },
+  ]);
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+});
+
+it("keeps individual mappings and a linked fee when activation fails and the user saves a draft", async () => {
+  await render();
+  await clickButton(wrapper, "New application type");
+  await validType();
+  await setField(wrapper, "Fee structure", "fee");
+  await wrapper.findComponent(EmhareProgrammePicker).vm.$emit("update:modelValue", ["programme"]);
+  await flushPromises();
+  await setField(wrapper, "Change reason", "Approved new programme offering");
+  context.request.mockRejectedValueOnce(new Error("Fee does not match"));
+  await clickButton(wrapper, "Create and activate");
+  expect(context.showError).toHaveBeenCalledWith(
+    "Application type could not be created",
+    "Fee does not match",
+  );
+  expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+  await clickButton(wrapper, "Save draft");
+  expect(writes().at(-1)?.[1].body).toMatchObject({
+    type: { financeFeeStructureId: "fee" },
+    activate: false,
+    feeFree: false,
+    programmes: [{ programmeId: "programme", programmeCode: "BSC", programmeName: "Science" }],
+  });
+});
+
+it("shows fixed requirements and clears abandoned programme rules on reopen", async () => {
+  await render();
+  await clickButton(wrapper, "New application type");
+  await setField(wrapper, "Code", "mba");
+  expect(wrapper.text()).toContain("3 referees");
+  await wrapper.get('[aria-label="Programme levels"]').setValue(["programmeLevels"]);
+  await flushPromises();
+  await clickButton(wrapper, "Cancel");
+  await clickButton(wrapper, "New application type");
+  expect(wrapper.text()).not.toContain("active programmes match");
+  await setField(wrapper, "Code", "POSTGRAD");
+  expect(wrapper.text()).toContain("2 referees");
+});
+
+it("shows a singular match and rechecks the fee when the scope changes", async () => {
+  const original = context.request.getMockImplementation()!;
+  context.request.mockImplementation(async (path: string, opts?: any) =>
+    path.endsWith("route-programmes")
+      ? { programmeIds: ["programme"], programmeLevelIds: ["ug"] }
+      : original(path, opts),
+  );
+  await render();
+  await clickButton(wrapper, "New application type");
+  await validType();
+  await wrapper.get('[aria-label="Programme levels"]').setValue(["programmeLevels"]);
+  await flushPromises();
+  expect(wrapper.text()).toContain("1 active programme matches");
+  await setField(wrapper, "Fee structure", "fee");
+  await setField(wrapper, "Change reason", "Academic year approved by council");
+  await clickButton(wrapper, "Create and activate");
+  expect(writes().at(-1)?.[1].body).toMatchObject({
+    type: { financeFeeStructureId: "fee" },
+    activate: true,
+    feeFree: false,
+  });
 });

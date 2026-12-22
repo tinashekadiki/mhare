@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 // Author: Tinashe K
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import { checkEcoCashPayment } from "../../utils/check-ecocash-payment";
@@ -215,9 +216,9 @@ function checkAttempt(attempt: MobileAttempt) {
           attempt.state.replaceAll("_", " ").toLowerCase()
         }}</template>
         <template #actions-cell="{ row: { original: attempt } }">
-          <UButton
+          <EmhareRowAction
+            icon="i-lucide-refresh-cw"
             label="Check with EcoCash"
-            variant="outline"
             :disabled="busy"
             @click="checkAttempt(attempt)"
           />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import type { TableColumn } from "@nuxt/ui";
@@ -506,11 +507,10 @@ onMounted(async () => {
 
             <template #actions-cell="{ row }">
               <div class="flex justify-end">
-                <UButton
+                <EmhareRowAction
                   label="View"
                   icon="i-lucide-eye"
                   color="neutral"
-                  variant="ghost"
                   @click="openApplicant(row.original)"
                 />
               </div>

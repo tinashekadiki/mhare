@@ -218,6 +218,23 @@ test("deletes unused types and keeps archived types read-only", async ({ page },
     ),
   ).toBeLessThanOrEqual(1);
   await expect(education.getByRole("button", { name: "Delete", exact: true })).toBeInViewport();
+  const controls = education.getByRole("button");
+  await expect(controls).toHaveCount(3);
+  const tops = await controls.evaluateAll((buttons) =>
+    buttons.map((b) => b.getBoundingClientRect().top),
+  );
+  expect(new Set(tops).size).toBe(1);
+  const configure = education.getByRole("button", { name: "Configure" });
+  await expect(configure.locator('[data-slot="label"]')).toHaveClass(/sr-only/);
+  if (!testInfo.project.use.isMobile) {
+    await configure.hover();
+    await expect(
+      page
+        .locator('[data-slot="content"] [data-slot="text"]:visible')
+        .filter({ hasText: /^Configure$/ }),
+    ).toBeVisible();
+    await page.mouse.move(0, 0);
+  }
   await page.screenshot({ path: testInfo.outputPath("register.png") });
   const dialog = page.getByRole("dialog");
   await education.getByRole("button", { name: "Delete", exact: true }).click();

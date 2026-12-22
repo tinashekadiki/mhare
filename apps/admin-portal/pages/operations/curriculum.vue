@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
   useServerRegister,
@@ -785,18 +786,16 @@ bindCompactAction(
               }}</template>
               <template #actions-cell="{ row }">
                 <div class="flex justify-end gap-1">
-                  <UButton
+                  <EmhareRowAction
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="ghost"
                     @click="openCurriculumModuleAmendment(row.original)"
                   />
-                  <UButton
+                  <EmhareRowAction
                     label="Remove"
                     icon="i-lucide-list-minus"
                     color="error"
-                    variant="ghost"
                     @click="removeCurriculumModule(row.original)"
                   />
                 </div>

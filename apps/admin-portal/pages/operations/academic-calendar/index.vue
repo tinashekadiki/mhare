@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
@@ -665,26 +666,25 @@ bindCompactAction(
             /></template>
             <template #actions-cell="{ row }">
               <div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editAcademicYear(row.original)"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-external-link"
                   v-if="row.original.status === 'DRAFT'"
                   label="Open"
                   color="primary"
-                  variant="ghost"
                   :loading="activeYearActionId === row.original.id"
                   @click="changeAcademicYearStatus(row.original, 'open')"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-x-circle"
                   v-else-if="row.original.status === 'OPEN'"
                   label="Close"
                   color="warning"
-                  variant="ghost"
                   :loading="activeYearActionId === row.original.id"
                   @click="changeAcademicYearStatus(row.original, 'close')"
                 />
@@ -726,11 +726,10 @@ bindCompactAction(
             /></template>
             <template #actions-cell="{ row }"
               ><div class="flex justify-end">
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editPeriodType(row.original)"
                 /></div
             ></template>
@@ -782,26 +781,25 @@ bindCompactAction(
             /></template>
             <template #actions-cell="{ row }">
               <div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editAcademicPeriod(row.original)"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-external-link"
                   v-if="row.original.status === 'DRAFT'"
                   label="Open"
                   color="primary"
-                  variant="ghost"
                   :loading="activeCalendarActionKey === `periods-${row.original.id}`"
                   @click="changeCalendarRecordStatus(row.original, 'periods', 'open')"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-x-circle"
                   v-else-if="row.original.status === 'OPEN'"
                   label="Close"
                   color="warning"
-                  variant="ghost"
                   :loading="activeCalendarActionKey === `periods-${row.original.id}`"
                   @click="changeCalendarRecordStatus(row.original, 'periods', 'close')"
                 />
@@ -876,20 +874,19 @@ bindCompactAction(
             /></template>
             <template #actions-cell="{ row }">
               <div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   :label="row.original.status === 'DRAFT' ? 'Continue setup' : 'Edit'"
                   :icon="
                     row.original.status === 'DRAFT' ? 'i-lucide-list-checks' : 'i-lucide-pencil'
                   "
                   color="neutral"
-                  variant="ghost"
                   @click="editIntake(row.original)"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-x-circle"
                   v-if="row.original.status === 'OPEN'"
                   label="Close"
                   color="warning"
-                  variant="ghost"
                   :loading="activeCalendarActionKey === `intakes-${row.original.id}`"
                   @click="changeCalendarRecordStatus(row.original, 'intakes', 'close')"
                 />

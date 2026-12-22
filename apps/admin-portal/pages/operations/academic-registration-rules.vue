@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 // Author: Tinashe K
@@ -358,10 +359,10 @@ function title(value: string) {
               </template>
               <template #actions-cell="{ row: { original: item } }"
                 ><div class="text-right">
-                  <UButton
+                  <EmhareRowAction
+                    icon="i-lucide-circle-check"
                     v-if="item.status === 'DRAFT' && canApprove"
                     label="Activate"
-                    size="sm"
                     :loading="saving"
                     @click="activate('requirements', item)"
                   /></div
@@ -415,10 +416,10 @@ function title(value: string) {
               </template>
               <template #actions-cell="{ row: { original: item } }"
                 ><div class="text-right">
-                  <UButton
+                  <EmhareRowAction
+                    icon="i-lucide-circle-check"
                     v-if="item.status === 'DRAFT' && canApprove"
                     label="Activate"
-                    size="sm"
                     :loading="saving"
                     @click="activate('offerings', item)"
                   /></div

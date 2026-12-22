@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareRowAction from "../../actions/EmhareRowAction.vue";
 import { useServerRegister } from "../../../composables/useServerRegister";
 import type { TableColumn } from "@nuxt/ui";
 import type {
@@ -170,12 +171,11 @@ onBeforeUnmount(() => {
           </template>
           <template #effectiveTo-cell="{ row }">{{ row.original.effectiveTo ?? "—" }}</template>
           <template #actions-cell="{ row }">
-            <UButton
+            <EmhareRowAction
               label="Open"
               :aria-label="`Open version ${row.original.versionCode}`"
               icon="i-lucide-arrow-right"
               color="primary"
-              variant="ghost"
               @click="selectedVersion = row.original"
             />
           </template>

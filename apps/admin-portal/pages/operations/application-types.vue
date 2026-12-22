@@ -1,23 +1,17 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
 import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
-import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
-import EmhareProgrammePicker from "@emhare/portal-shell/components/forms/EmhareProgrammePicker.vue";
-
+import EmhareProgrammeScope, {
+  type ProgrammeScope,
+} from "@emhare/portal-shell/components/domain/admissions/EmhareProgrammeScope.vue";
 import type { TableColumn } from "@nuxt/ui";
 import type { AdmissionsApplicationTypeSummary } from "@emhare/portal-shell/types/admissions";
 import type { ApplicationFeeStructureOption } from "@emhare/portal-shell/types/finance";
 
 definePageMeta({ layout: "dashboard" });
 
-const programmeSelectors = [
-  { key: "programmeLevelIds", resource: "programmeLevels", label: "Programme levels" },
-  { key: "programmeTypeIds", resource: "programmeTypes", label: "Programme types" },
-  { key: "academicUnitIds", resource: "academicUnits", label: "Academic units" },
-  { key: "excludedProgrammeIds", resource: "programmes", label: "Exclude programmes" },
-] as const;
-type ProgrammeScope = Record<(typeof programmeSelectors)[number]["key"], string[]>;
 function emptyProgrammeScope(): ProgrammeScope {
   return {
     programmeLevelIds: [],
@@ -294,6 +288,13 @@ function feeAmount(structure: ApplicationFeeStructureOption) {
 }
 
 function openCreateDrawer() {
+  Object.assign(routeConfigurationForm, {
+    programmeScope: emptyProgrammeScope(),
+    programmeIds: [],
+    researchOnly: false,
+    referenceLetterRequired: false,
+    feeFree: false,
+  });
   selectedFeeStructure.value = null;
   void checkAvailableFees();
   Object.assign(applicationTypeForm, {
@@ -438,14 +439,23 @@ const requireReferenceLetters = computed(
   () => canRequireReferenceLetters.value && routeConfigurationForm.referenceLetterRequired,
 );
 
+async function selectedMappings() {
+  await academicSetup.ensureOverview({ programmes: routeConfigurationForm.programmeIds });
+  const programmesById = new Map(
+    activeAcademicProgrammes.value.map((programme) => [programme.id, programme]),
+  );
+  return routeConfigurationForm.programmeIds.map((programmeId) => {
+    const programme = programmesById.get(programmeId);
+    if (!programme) throw new Error("A selected Programme is no longer active in Academic Setup.");
+    return { programmeId, programmeCode: programme.code, programmeName: programme.name };
+  });
+}
+
 async function saveRouteConfiguration() {
   if (routeConfigurationGuidance.value.length || !loadedRouteConfiguration.value) return;
   savingRouteConfiguration.value = true;
   try {
-    await academicSetup.ensureOverview({ programmes: routeConfigurationForm.programmeIds });
-    const programmesById = new Map(
-      activeAcademicProgrammes.value.map((programme) => [programme.id, programme]),
-    );
+    const programmes = await selectedMappings();
     const result = await api.request<ApplicationRouteConfiguration>(
       `/api/admissions/application-types/${routeConfigurationForm.applicationTypeId}/route-configuration`,
       {
@@ -454,16 +464,7 @@ async function saveRouteConfiguration() {
           ...(hasRules.value || loadedRouteConfiguration.value.programmeScope
             ? { programmeScope: routeConfigurationForm.programmeScope }
             : {}),
-          programmes: routeConfigurationForm.programmeIds.map((programmeId) => {
-            const programme = programmesById.get(programmeId);
-            if (!programme)
-              throw new Error("A selected Programme is no longer active in Academic Setup.");
-            return {
-              programmeId,
-              programmeCode: programme.code,
-              programmeName: programme.name,
-            };
-          }),
+          programmes,
           sections: routeConfigurationForm.sections.map((section) => ({
             ...section,
             minimumRecords: Number(section.minimumRecords),
@@ -512,16 +513,57 @@ async function saveRouteConfiguration() {
   }
 }
 
-async function saveApplicationType() {
-  if (formGuidance.value.length) return;
+const newCode = computed(() => applicationTypeForm.code.trim().toUpperCase());
+const fixedReferees = computed(
+  () => (({ MBA: 3, EDUCATION: 3, POSTGRAD: 2 }) as Record<string, number>)[newCode.value],
+);
+const additionalSetup = computed(
+  () =>
+    !editingApplicationType.value &&
+    (hasRules.value ||
+      routeConfigurationForm.programmeIds.length > 0 ||
+      routeConfigurationForm.feeFree ||
+      routeConfigurationForm.researchOnly ||
+      newLetterRequired.value),
+);
+const newLetterRequired = computed(
+  () =>
+    Boolean(fixedReferees.value || applicationTypeForm.requiresReferees) &&
+    routeConfigurationForm.referenceLetterRequired,
+);
+const draftBlocked = computed(
+  () =>
+    formGuidance.value.length > 0 ||
+    (additionalSetup.value && applicationTypeForm.changeReason.trim().length < 10),
+);
+const activationHint = computed(() => {
+  if (formGuidance.value.length) return formGuidance.value[0];
+  if (
+    hasRules.value
+      ? !preview.value?.programmeIds.length
+      : !routeConfigurationForm.programmeIds.length
+  )
+    return "Choose a group or include a programme.";
+  if (!routeConfigurationForm.feeFree) {
+    if (!selectedFeeStructure.value) return "Select a fee or record an exemption.";
+    if (preview.value && preview.value.programmeLevelIds.length > 1)
+      return "A fee requires a single programme level.";
+  }
+  if (draftBlocked.value) return "Enter a reason of at least 10 characters.";
+  return "";
+});
+
+async function saveApplicationType(activate = false) {
+  if (saving.value || draftBlocked.value || (activate && activationHint.value)) return;
   const applicationTypeId = applicationTypeForm.id;
   saving.value = true;
   try {
     const requestBody = applicationTypeId
       ? {
           name: applicationTypeForm.name.trim(),
-          requiresEmploymentHistory: applicationTypeForm.requiresEmploymentHistory,
-          requiresReferees: applicationTypeForm.requiresReferees,
+          requiresEmploymentHistory:
+            Boolean(fixedReferees.value) || applicationTypeForm.requiresEmploymentHistory,
+          requiresReferees: Boolean(fixedReferees.value) || applicationTypeForm.requiresReferees,
           financeFeeStructureId: selectedFeeStructure.value?.id ?? null,
           financeFeeStructureCode: selectedFeeStructure.value?.code ?? null,
           financeFeeStructureName: selectedFeeStructure.value?.name ?? null,
@@ -532,26 +574,46 @@ async function saveApplicationType() {
       : {
           code: applicationTypeForm.code.trim().toUpperCase(),
           name: applicationTypeForm.name.trim(),
-          requiresEmploymentHistory: applicationTypeForm.requiresEmploymentHistory,
-          requiresReferees: applicationTypeForm.requiresReferees,
+          requiresEmploymentHistory:
+            Boolean(fixedReferees.value) || applicationTypeForm.requiresEmploymentHistory,
+          requiresReferees: Boolean(fixedReferees.value) || applicationTypeForm.requiresReferees,
           financeFeeStructureId: selectedFeeStructure.value?.id ?? null,
           financeFeeStructureCode: selectedFeeStructure.value?.code ?? null,
           financeFeeStructureName: selectedFeeStructure.value?.name ?? null,
           active: false,
         };
-    await api.request(
-      applicationTypeId
-        ? `/api/admissions/application-types/${applicationTypeId}`
-        : "/api/admissions/application-types",
-      { method: applicationTypeId ? "PUT" : "POST", body: requestBody },
-    );
+    if (additionalSetup.value) {
+      await api.request("/api/admissions/application-types/configured", {
+        method: "POST",
+        body: {
+          type: requestBody,
+          programmeScope: routeConfigurationForm.programmeScope,
+          programmes: await selectedMappings(),
+          activate,
+          feeFree: routeConfigurationForm.feeFree,
+          researchOnly: routeConfigurationForm.researchOnly,
+          referenceLetterRequired: newLetterRequired.value,
+          changeReason: applicationTypeForm.changeReason.trim(),
+        },
+      });
+    } else
+      await api.request(
+        applicationTypeId
+          ? `/api/admissions/application-types/${applicationTypeId}`
+          : "/api/admissions/application-types",
+        { method: applicationTypeId ? "PUT" : "POST", body: requestBody },
+      );
     await loadApplicationTypes();
     drawerOpen.value = false;
     toast.add({
-      title: `Application type ${applicationTypeId ? "updated" : "created"}`,
-      description: applicationTypeForm.active
-        ? "The route is available to applicants."
-        : "The route remains inactive until it is activated.",
+      title: activate
+        ? "Application type activated"
+        : `Application type ${applicationTypeId ? "updated" : "created"}`,
+      description: activate
+        ? "Applicants can use it when an open intake offers a matching programme."
+        : applicationTypeForm.active
+          ? "The route is available to applicants."
+          : "The route remains inactive until it is activated.",
       color: "success",
       icon: "i-lucide-badge-check",
     });
@@ -563,6 +625,13 @@ async function saveApplicationType() {
   } finally {
     saving.value = false;
   }
+}
+
+function setFeeFree(enabled: boolean) {
+  routeConfigurationForm.feeFree = enabled;
+
+  applicationTypeForm.financeFeeStructureId = "";
+  selectedFeeStructure.value = null;
 }
 
 function requirementLabels(applicationType: AdmissionsApplicationTypeSummary) {
@@ -642,6 +711,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           <UButton
             v-if="canManage"
             label="New application type"
+            variant="solid"
             icon="i-lucide-plus"
             color="primary"
             @click="openCreateDrawer"
@@ -729,24 +799,21 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
                 v-if="canManage && !row.original.archived"
                 class="flex items-center gap-0.5 whitespace-nowrap max-sm:justify-between"
               >
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-sliders-horizontal"
                   label="Configure"
-                  size="xs"
-                  variant="ghost"
                   @click="openRouteConfiguration(row.original)"
                 />
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-pencil"
                   label="Edit"
-                  size="xs"
-                  variant="ghost"
                   color="neutral"
                   @click="openEditDrawer(row.original)"
                 />
-                <UButton
+                <EmhareRowAction
+                  :icon="row.original.hasHistory ? 'i-lucide-archive' : 'i-lucide-trash-2'"
                   v-if="row.original.hasHistory != null"
                   :label="row.original.hasHistory ? 'Archive' : 'Delete'"
-                  size="xs"
-                  variant="ghost"
                   :color="row.original.hasHistory ? 'neutral' : 'error'"
                   :disabled="!!retiring"
                   :loading="retiring === row.original.id"
@@ -775,46 +842,37 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
     v-model:open="drawerOpen"
     presentation="page"
     :title="editingApplicationType ? 'Edit application type' : 'Create application type'"
-    :description="
-      editingApplicationType
-        ? 'Maintain the applicant route. Every correction is retained in audit history.'
-        : 'Define a governed route applicants may use when admissions are open.'
-    "
-    :submit-label="editingApplicationType ? 'Save changes' : 'Create application type'"
     :busy="saving"
-    :submit-disabled="formGuidance.length > 0"
+    :submit-disabled="draftBlocked"
     :submit-disabled-reason="formGuidance.join(' ')"
-    @submit="saveApplicationType"
+    :submit-label="editingApplicationType ? 'Save changes' : 'Save draft'"
+    @submit="saveApplicationType()"
   >
     <template #body>
-      <UAlert
-        v-if="editingApplicationType"
-        color="info"
-        variant="soft"
-        icon="i-lucide-lock-keyhole"
-        title="Stable operational code"
-        description="The code is locked after creation so integrations and historical application records keep the same route identifier."
-      />
-      <UAlert
-        v-else
-        color="warning"
-        variant="soft"
-        icon="i-lucide-circle-pause"
-        title="Start inactive unless this route is ready"
-        description="An active type becomes available to applicants while an eligible intake is open."
-      />
-      <form id="application-type-form" class="space-y-5" @submit.prevent="saveApplicationType">
-        <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Code" help="Letters, numbers, hyphens, or underscores." required>
+      <form
+        id="application-type-form"
+        class="space-y-4 rounded-lg border border-default bg-default p-4 sm:p-5"
+        @submit.prevent="saveApplicationType()"
+      >
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <UFormField
+            label="Code"
+            :help="
+              editingApplicationType
+                ? 'Codes are permanent.'
+                : 'Letters, numbers, hyphens or underscores.'
+            "
+            required
+          >
             <UInput
               v-model="applicationTypeForm.code"
               :disabled="editingApplicationType"
               maxlength="50"
               placeholder="UNDERGRAD"
-              class="w-full"
+              class="w-full font-mono uppercase"
             />
           </UFormField>
-          <UFormField label="Name" required>
+          <UFormField label="Name" help="Shown to applicants." required>
             <UInput
               v-model="applicationTypeForm.name"
               maxlength="150"
@@ -823,103 +881,177 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             />
           </UFormField>
         </div>
-
-        <UCard variant="subtle" :ui="{ body: 'space-y-3' }">
-          <div>
-            <h3 class="font-medium text-highlighted">Application fee structure</h3>
-            <p class="mt-1 text-sm text-muted">
-              Associate this applicant route with the Finance-governed application fee schedule.
+        <div
+          class="grid gap-4 border-y border-default py-4"
+          :class="{ 'lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]': !editingApplicationType }"
+        >
+          <div v-if="!editingApplicationType" class="min-w-0">
+            <EmhareProgrammeScope
+              v-model:scope="routeConfigurationForm.programmeScope"
+              v-model:included="routeConfigurationForm.programmeIds"
+              :checking="hasRules"
+              close-on-select
+              :expand-individual="false"
+              :preview="preview"
+              :preview-error="previewError"
+              :sample="sample"
+            />
+            <p v-if="!hasRules" class="mt-2 text-xs text-muted">
+              Only programmes on offer in the selected intake are available to applicants.
             </p>
           </div>
-          <UFormField
-            label="Fee structure"
-            description="Create and activate application fee schedules in Finance before applicant go-live."
+          <div
+            class="min-w-0 space-y-4"
+            :class="{ 'lg:border-l lg:border-default lg:pl-5': !editingApplicationType }"
           >
-            <EmhareFinanceSelect
-              v-model="applicationTypeForm.financeFeeStructureId"
-              resource="applicationOptions"
-              @selected="selectedFeeStructure = $event ?? null"
-              value-key="value"
-              searchable
-              clearable
-              class="w-full"
-              placeholder="No fee structure associated"
-            />
-          </UFormField>
-          <UAlert
-            v-if="feeStructuresError"
-            color="error"
-            variant="soft"
-            icon="i-lucide-circle-alert"
-            title="Fee structures could not be loaded"
-            :description="feeStructuresError"
-          />
-          <UAlert
-            v-else-if="noFeesAvailable"
-            color="warning"
-            variant="soft"
-            icon="i-lucide-badge-dollar-sign"
-            title="No application fee structures found"
-            description="Open Finance → Fee catalogue and pricing, create an Application fee structure, then return here to link it to the application type."
-          />
-        </UCard>
-
-        <UCard variant="subtle" :ui="{ body: 'space-y-4' }">
-          <div>
-            <h3 class="font-medium text-highlighted">Required application sections</h3>
-            <p class="mt-1 text-sm text-muted">
-              Turn on only the evidence sections that apply to this route.
-            </p>
+            <section class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold text-highlighted">Application fee</h3>
+                <label
+                  v-if="!editingApplicationType"
+                  class="flex items-center gap-2 text-sm max-sm:min-h-11"
+                  >No fee
+                  <USwitch
+                    :model-value="routeConfigurationForm.feeFree"
+                    aria-label="Record fee-free decision"
+                    @update:model-value="setFeeFree"
+                  />
+                </label>
+              </div>
+              <template v-if="editingApplicationType || !routeConfigurationForm.feeFree">
+                <UFormField label="Fee structure">
+                  <EmhareFinanceSelect
+                    v-model="applicationTypeForm.financeFeeStructureId"
+                    resource="applicationOptions"
+                    @selected="selectedFeeStructure = $event ?? null"
+                    value-key="value"
+                    searchable
+                    clearable
+                    class="w-full"
+                    placeholder="Select an application fee"
+                  />
+                </UFormField>
+                <UAlert
+                  v-if="feeStructuresError"
+                  color="error"
+                  title="Fee structures could not be loaded"
+                  :description="feeStructuresError"
+                />
+                <UAlert
+                  v-else-if="noFeesAvailable"
+                  color="warning"
+                  title="No application fee structures found"
+                  description="Set up the application fee in Finance."
+                />
+              </template>
+              <p v-else class="text-sm text-muted">
+                Applicants will pay no application fee. Record the approval below.
+              </p>
+            </section>
+            <section class="space-y-2 border-t border-default pt-4 text-sm">
+              <h3 class="font-semibold text-highlighted">Applicant requirements</h3>
+              <p v-if="fixedReferees" class="text-muted">
+                {{ newCode }} requires employment history and {{ fixedReferees }} referees.<span
+                  v-if="newCode === 'MBA'"
+                >
+                  Prior UZ study and professional achievements are also required.</span
+                >
+              </p>
+              <template v-else>
+                <label class="flex min-h-8 items-center justify-between gap-3 max-sm:min-h-11"
+                  >Employment history<USwitch
+                    v-model="applicationTypeForm.requiresEmploymentHistory"
+                    aria-label="Require employment history"
+                /></label>
+                <label class="flex min-h-8 items-center justify-between gap-3 max-sm:min-h-11"
+                  >Referees (2)<USwitch
+                    v-model="applicationTypeForm.requiresReferees"
+                    aria-label="Require referees"
+                /></label>
+              </template>
+              <template v-if="!editingApplicationType">
+                <label
+                  v-if="fixedReferees || applicationTypeForm.requiresReferees"
+                  class="flex min-h-8 items-center justify-between gap-3 max-sm:min-h-11"
+                  >Confidential letters<USwitch
+                    v-model="routeConfigurationForm.referenceLetterRequired"
+                    aria-label="Require a confidential reference letter"
+                /></label>
+                <label class="flex min-h-8 items-center justify-between gap-3 max-sm:min-h-11"
+                  >Research only (MPhil or DPhil)<USwitch
+                    v-model="routeConfigurationForm.researchOnly"
+                    aria-label="Research-only route"
+                /></label>
+                <details class="pt-1 text-muted">
+                  <summary class="cursor-pointer font-medium text-primary">
+                    Standard sections and documents
+                  </summary>
+                  <p class="mt-2">
+                    Personal details, next of kin, qualifications, programme choices, supporting
+                    documents, payment and declaration.
+                  </p>
+                  <p class="mt-2">
+                    Local applicants need a national ID and birth certificate. SADC, international
+                    and credit transfer applicants need a passport. Everyone needs academic
+                    evidence.
+                  </p>
+                  <p class="mt-2">
+                    To change these requirements before activation, save a draft and select
+                    Configure.
+                  </p>
+                </details>
+              </template>
+            </section>
           </div>
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <p class="text-sm font-medium text-highlighted">Employment history</p>
-              <p class="text-xs text-muted">Applicants must provide their relevant work history.</p>
-            </div>
-            <USwitch
-              v-model="applicationTypeForm.requiresEmploymentHistory"
-              aria-label="Require employment history"
-            />
-          </div>
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <p class="text-sm font-medium text-highlighted">Referees</p>
-              <p class="text-xs text-muted">Applicants must provide referee details.</p>
-            </div>
-            <USwitch v-model="applicationTypeForm.requiresReferees" aria-label="Require referees" />
-          </div>
-        </UCard>
-
-        <div class="flex items-center justify-between gap-4 rounded-lg border border-muted p-4">
-          <div>
-            <p class="text-sm font-medium text-highlighted">Active for applications</p>
-            <p class="text-xs text-muted">
-              Activation is controlled by the atomic route configuration after programmes, sections,
-              documents, fees, and reference thresholds are ready.
-            </p>
-          </div>
-          <EmhareStatusPill
-            :label="applicationTypeForm.active ? 'Active' : 'Inactive'"
-            :tone="applicationTypeForm.active ? 'success' : 'warning'"
-          />
         </div>
-
         <UFormField
-          v-if="editingApplicationType"
-          label="Change reason"
-          description="Required for the audited correction history. Enter at least 10 characters."
+          v-if="editingApplicationType || additionalSetup"
+          :label="
+            !editingApplicationType && routeConfigurationForm.feeFree
+              ? 'Fee-free reason'
+              : 'Change reason'
+          "
+          hint="10 characters minimum"
           required
         >
           <UTextarea
             v-model="applicationTypeForm.changeReason"
-            :rows="4"
+            :rows="2"
             minlength="10"
             maxlength="1000"
-            placeholder="Explain why this application route is being changed."
+            placeholder="Record the reason for this decision"
             class="w-full"
           />
         </UFormField>
       </form>
+    </template>
+    <template v-if="!editingApplicationType" #footer>
+      <div class="flex flex-wrap items-center gap-2">
+        <p class="w-full text-sm text-muted sm:min-w-0 sm:flex-1" role="status">
+          {{ activationHint || "Activation applies to matching open intakes." }}
+        </p>
+        <UButton
+          label="Cancel"
+          color="neutral"
+          variant="ghost"
+          :disabled="saving"
+          @click="drawerOpen = false"
+        />
+        <UButton
+          label="Save draft"
+          variant="outline"
+          :disabled="saving || draftBlocked"
+          @click="saveApplicationType()"
+        />
+        <UButton
+          label="Create and activate"
+          color="primary"
+          variant="solid"
+          :disabled="saving || !!activationHint"
+          :loading="saving"
+          @click="saveApplicationType(true)"
+        />
+      </div>
     </template>
   </EmhareRecordDrawer>
 
@@ -931,7 +1063,6 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
         ? `Configure ${loadedRouteConfiguration.name}`
         : 'Configure application route'
     "
-    description="Choose eligible programmes, confirm applicant evidence, define supporting documents, and activate the route as one audited change."
     submit-label="Save route configuration"
     :busy="savingRouteConfiguration"
     :submit-disabled="loadingRouteConfiguration || routeConfigurationGuidance.length > 0"
@@ -970,79 +1101,15 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           "
         />
 
-        <UCard variant="subtle" :ui="{ body: 'space-y-4' }">
-          <div>
-            <h3 class="font-medium text-highlighted">Eligible Programmes</h3>
-            <p class="mt-1 text-sm text-muted">
-              A programme qualifies if it matches any selected level, type or academic unit. A
-              faculty includes its departments. Exclusions take priority over all inclusions.
-            </p>
-          </div>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField
-              v-for="selector in programmeSelectors"
-              :key="selector.key"
-              :label="selector.label"
-            >
-              <EmhareRemoteSelect
-                v-model="routeConfigurationForm.programmeScope[selector.key]"
-                :aria-label="selector.label"
-                :resource="selector.resource"
-                :params="{ status: 'ACTIVE' }"
-                multiple
-                clear
-                class="w-full"
-                placeholder="No selection"
-              />
-            </UFormField>
-          </div>
-          <div
-            v-if="hasRules"
-            class="rounded-md border border-default p-3 text-sm"
-            aria-live="polite"
-          >
-            <p v-if="previewError" role="alert">
-              Preview unavailable. Check Academic Setup and retry.
-            </p>
-            <template v-else-if="preview">
-              <details v-if="preview.programmeIds.length">
-                <summary class="cursor-pointer font-medium text-primary">
-                  {{ preview.programmeIds.length }} active programmes match
-                </summary>
-                <p v-if="preview.programmeIds.length > 25" class="mt-2 text-muted">
-                  Showing the first 25 programmes.
-                </p>
-                <ul class="mt-2 max-h-56 overflow-auto">
-                  <li v-for="row in sample" :key="row.id">{{ row.code }} · {{ row.name }}</li>
-                </ul>
-              </details>
-              <p v-else>No active programmes match. Check the rules and exclusions.</p>
-              <p v-if="preview.programmeLevelIds.length > 1" class="mt-1 text-warning">
-                This route spans multiple programme levels. A priced route must cover one level.
-              </p>
-            </template>
-            <p v-else>Checking active programmes…</p>
-            <p class="mt-1 text-muted">
-              Applicants can choose only programmes offered in their selected intake.
-            </p>
-          </div>
-          <details :open="!hasRules || routeConfigurationForm.programmeIds.length > 0">
-            <summary class="cursor-pointer text-sm font-medium text-highlighted">
-              Include individual programmes ({{ routeConfigurationForm.programmeIds.length }})
-            </summary>
-            <UFormField
-              class="mt-3"
-              description="Add programmes outside the selected groups or keep an individual list."
-            >
-              <EmhareProgrammePicker
-                label="Programme mappings"
-                v-model="routeConfigurationForm.programmeIds"
-                :params="{ status: 'ACTIVE' }"
-              />
-            </UFormField>
-          </details>
-        </UCard>
-
+        <EmhareProgrammeScope
+          v-model:scope="routeConfigurationForm.programmeScope"
+          v-model:included="routeConfigurationForm.programmeIds"
+          :checking="hasRules"
+          :expand-individual="!hasRules || routeConfigurationForm.programmeIds.length > 0"
+          :preview="preview"
+          :preview-error="previewError"
+          :sample="sample"
+        />
         <UCard variant="subtle" :ui="{ body: 'space-y-4' }">
           <div>
             <UFormField
@@ -1064,11 +1131,8 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
                 aria-label="Require a confidential reference letter"
               />
             </UFormField>
-            <h3 class="mt-4 font-medium text-highlighted">Governed application sections</h3>
-            <p class="mt-1 text-sm text-muted">
-              Required sections and record thresholds are snapshotted when an applicant creates a
-              draft.
-            </p>
+            <h3 class="mt-4 font-medium text-highlighted">Application sections</h3>
+            <p class="mt-1 text-sm text-muted">Changes apply to new applications only.</p>
           </div>
           <div class="divide-y divide-muted rounded-lg border border-muted">
             <div
@@ -1147,7 +1211,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           <div class="space-y-3">
             <div
               v-for="(document, index) in routeConfigurationForm.documents"
-              :key="`${document.code}-${index}`"
+              :key="document.id ?? index"
               class="grid gap-3 rounded-lg border border-muted p-3 lg:grid-cols-2 lg:items-end"
             >
               <UFormField label="Document code" required>
@@ -1278,7 +1342,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
         >
           <UTextarea
             v-model="routeConfigurationForm.changeReason"
-            :rows="4"
+            :rows="2"
             minlength="10"
             maxlength="1000"
             placeholder="Explain why this route configuration is being changed."

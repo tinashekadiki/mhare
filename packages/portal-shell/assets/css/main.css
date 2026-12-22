@@ -129,7 +129,7 @@ body {
   }
 
   [data-emhare-paginated-table] :is(th, td) {
-    padding: 0.625rem 0.75rem;
+    padding: 0.5rem 0.625rem;
     vertical-align: middle;
   }
 
@@ -152,7 +152,16 @@ body {
 
 /* Keep desktop registers dense while making every operational control safe to tap. */
 @media (max-width: 767px), (hover: none), (pointer: coarse) {
-  button[data-slot],
+  /* Enlarge the hit area without stretching the switch track or thumb. */
+  button[data-slot][role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 2.75rem);
+    height: 2.75rem;
+    transform: translate(-50%, -50%);
+  }
+  button[data-slot]:not([role="switch"]),
   a[data-slot="link"],
   [role="tab"],
   [role="menuitem"],
@@ -162,7 +171,7 @@ body {
     min-height: 2.75rem;
   }
 
-  button[data-slot],
+  button[data-slot]:not([role="switch"]),
   [role="tab"] {
     min-width: 2.75rem;
   }

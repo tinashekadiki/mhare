@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
 import { notifyTasksChanged } from "@emhare/portal-shell/utils/task-events";
@@ -312,12 +313,11 @@ function tone(value: string) {
               </div></template
             >
             <template #actions-cell="{ row: { original: row } }">
-              <UButton
+              <EmhareRowAction
                 label="Open"
                 icon="i-lucide-arrow-right"
                 trailing
                 color="neutral"
-                variant="outline"
                 :to="`/operations/admissions/${row.applicationId}`"
               />
             </template>

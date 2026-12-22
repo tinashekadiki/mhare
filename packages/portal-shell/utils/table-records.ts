@@ -55,7 +55,8 @@ export function tableRecords<T extends Record<string, unknown>>(
   });
 }
 export function columnSize(width?: number) {
-  if (!width) return { maxWidth: "24rem", whiteSpace: "normal", overflowWrap: "anywhere" } as const;
+  if (!width)
+    return { maxWidth: "24rem", whiteSpace: "normal", overflowWrap: "break-word" } as const;
   const size = width + "px";
   return {
     width: size,

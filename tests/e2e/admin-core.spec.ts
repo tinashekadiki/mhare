@@ -955,9 +955,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     const applicationTypeDrawer = page.getByRole("region", {
       name: "Create application type",
     });
-    await applicationTypeDrawer.getByLabel("Code").fill("UNDERGRAD");
-    await applicationTypeDrawer.getByLabel("Name").fill("Undergraduate");
-    await applicationTypeDrawer.getByRole("button", { name: "Create application type" }).click();
+    await applicationTypeDrawer.getByRole("textbox", { name: /^Code\b/ }).fill("UNDERGRAD");
+    await applicationTypeDrawer.getByRole("textbox", { name: /^Name\b/ }).fill("Undergraduate");
+    await applicationTypeDrawer.getByRole("button", { name: "Save draft" }).click();
     await expect(applicationTypeDrawer).not.toBeVisible();
     expect(createdApplicationTypeRequest).toEqual(
       expect.objectContaining({
@@ -2432,15 +2432,12 @@ test.describe("Core Identity authentication and RBAC", () => {
       .getByRole("row")
       .filter({ hasText: "RSLIP-PRG-2027-S1-STU-2027-0000214-V1" });
     await expect(storedDocumentRow).toBeVisible();
-    await storedDocumentRow.getByRole("button", { name: "Open row actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Open PDF" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(storedDocumentRow.getByRole("button", { name: "Open PDF" })).toBeVisible();
     const failedDocumentRow = page
       .getByRole("row")
       .filter({ hasText: "RSLIP-PRG-2027-S1-STU-2027-0000215-V1" });
     await expect(failedDocumentRow.getByText("FAILED", { exact: true })).toBeVisible();
-    await failedDocumentRow.getByRole("button", { name: "Open row actions" }).click();
-    await page.getByRole("menuitem", { name: "Retry generation" }).click();
+    await failedDocumentRow.getByRole("button", { name: "Retry generation" }).click();
     await expect(page.getByText("The same immutable progression evidence")).toBeVisible();
     await page.getByRole("button", { name: "Queue retry" }).click();
     await expect(page.getByText("Document retry queued", { exact: true })).toBeVisible();

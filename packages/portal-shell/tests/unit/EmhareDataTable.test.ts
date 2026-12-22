@@ -57,6 +57,7 @@ function render(props: Record<string, unknown> = {}) {
     global: {
       stubs: {
         UButton: Button,
+        UTooltip: { template: "<slot />" },
         EmhareCompactRecordLink,
         NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
         EmhareGuidedActionButton: Button,
@@ -239,8 +240,7 @@ describe("shared operational data table", () => {
       "pdf",
       "print",
     ]);
-    const rowMenu = wrapper.findAll("tbody .menu")[1]!;
-    await rowMenu.findAll("button")[1]!.trigger("click");
+    await wrapper.findAll('tbody button[aria-label="Open student"]')[1]!.trigger("click");
     expect(wrapper.emitted("row-action")).toEqual([[{ action, row: rows[1] }]]);
   });
 
@@ -323,4 +323,26 @@ it("only offers configured actions and useful paging controls on a short list", 
   expect(wrapper.find('select[aria-label="Rows per page"]').exists()).toBe(false);
   expect(wrapper.find("u-pagination-stub").exists()).toBe(false);
   expect(wrapper.get("tfoot").text()).toContain("30");
+});
+
+it("leaves three actions inline and moves extras into a labelled menu", async () => {
+  const actions = ["Edit", "Review", "Archive", "Delete"].map((label) => ({
+    id: label,
+    label,
+    icon: "i-lucide-pencil",
+  }));
+  const table = render({ rowActions: actions.slice(0, 3) });
+  expect(table.findAll("tbody .menu")).toHaveLength(0);
+  expect(table.findAll("tbody button[aria-label=Archive]")).toHaveLength(2);
+  await table.setProps({ rowActions: actions });
+  const more = table.findAll("tbody .menu")[0]!;
+  expect(more.get("button").attributes("aria-label")).toBe("More actions");
+  expect(
+    more
+      .findAll("button")
+      .slice(1)
+      .map((button) => button.text()),
+  ).toEqual(["Archive", "Delete"]);
+  await more.findAll("button")[2]!.trigger("click");
+  expect(table.emitted("row-action")).toEqual([[{ action: actions[3], row: rows[0] }]]);
 });

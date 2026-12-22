@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
   useServerRegister,
@@ -693,21 +694,19 @@ bindCompactAction(
                     :tone="row.original.status === 'ACTIVE' ? 'success' : 'neutral'"
                 /></template>
                 <template #actions-cell="{ row }">
-                  <UButton
+                  <EmhareRowAction
                     label="Open"
                     :aria-label="`Open ${row.original.name}`"
                     icon="i-lucide-arrow-right"
                     color="primary"
-                    variant="ghost"
                     @click="openedProgrammeId = row.original.id"
                   />
-                  <UButton
+                  <EmhareRowAction
                     v-if="hasPermission('ACADEMIC_SETUP_PROGRAMME_UPDATE')"
                     label="Edit"
                     :aria-label="`Edit ${row.original.name}`"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="ghost"
                     :to="{
                       path: '/operations/programmes',
                       query: { unitId: openedUnit.id, edit: row.original.id },
@@ -771,12 +770,11 @@ bindCompactAction(
                 />
               </template>
               <template #actions-cell="{ row }">
-                <UButton
+                <EmhareRowAction
                   v-if="hasPermission('ACADEMIC_SETUP_MODULE_UPDATE')"
                   label="Edit"
                   :aria-label="`Edit ${row.original.name}`"
                   icon="i-lucide-pencil"
-                  variant="ghost"
                   :to="{
                     path: '/operations/modules',
                     query: { unitId: openedUnit.id, edit: row.original.id },
@@ -885,29 +883,26 @@ bindCompactAction(
               /></template>
               <template #actions-cell="{ row }">
                 <div class="flex justify-end gap-1">
-                  <UButton
+                  <EmhareRowAction
                     label="Open"
                     :aria-label="`Open ${row.original.name}`"
                     icon="i-lucide-arrow-right"
                     color="primary"
-                    variant="ghost"
                     @click="openUnit(row.original.id)"
                   />
-                  <UButton
+                  <EmhareRowAction
                     v-if="hasPermission('ACADEMIC_SETUP_UNIT_UPDATE')"
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="ghost"
                     @click="editAcademicUnit(row.original)"
                   />
-                  <UButton
+                  <EmhareRowAction
                     v-if="hasPermission('ACADEMIC_SETUP_UNIT_DELETE')"
                     label="Delete"
                     :aria-label="`Delete ${row.original.name}`"
                     icon="i-lucide-trash-2"
                     color="error"
-                    variant="ghost"
                     @click="deleteAcademicUnit(row.original)"
                   />
                 </div>
@@ -938,31 +933,25 @@ bindCompactAction(
           <template #actions="{ record }">
             <div class="flex flex-wrap gap-1">
               <template v-if="hasPermission('ACADEMIC_SETUP_UNIT_UPDATE')">
-                <UButton
+                <EmhareRowAction
                   label="Restore"
                   icon="i-lucide-undo-2"
-                  size="sm"
-                  variant="soft"
                   :disabled="saving"
                   @click="changeDeletedUnit(record, 'restore')"
                 />
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
-                  size="sm"
                   color="neutral"
-                  variant="ghost"
                   :disabled="saving"
                   @click="editAcademicUnit({ ...record, deleted: true })"
                 />
               </template>
-              <UButton
+              <EmhareRowAction
                 v-if="!record.parentId && hasPermission('ACADEMIC_SETUP_UNIT_DELETE')"
                 label="Permanently delete"
                 icon="i-lucide-trash-2"
                 color="error"
-                size="sm"
-                variant="ghost"
                 :disabled="saving"
                 @click="changeDeletedUnit(record, 'permanent')"
               />
@@ -1014,12 +1003,11 @@ bindCompactAction(
               /></template>
               <template #actions-cell="{ row }">
                 <div class="flex justify-end">
-                  <UButton
+                  <EmhareRowAction
                     v-if="hasPermission('ACADEMIC_SETUP_UNIT_TYPE_UPDATE')"
                     label="Edit"
                     icon="i-lucide-pencil"
                     color="neutral"
-                    variant="ghost"
                     @click="editUnitType(row.original)"
                   />
                 </div>

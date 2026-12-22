@@ -24,6 +24,7 @@ const props = withDefaults(
     params?: RegisterParams;
     modelValue?: Selection;
     multiple?: boolean;
+    closeOnSelect?: boolean;
     items?: Choice[];
     lookup?: boolean;
     placeholder?: string;
@@ -87,6 +88,7 @@ function recordsFor(value: Selection) {
 function choose(value: Selection) {
   const records = recordsFor(value);
   selected.value = records;
+  if (props.closeOnSelect) open.value = false;
   emit("update:modelValue", value ?? (props.multiple ? [] : ""));
   emit("selected", props.multiple ? records : records[0]);
 }

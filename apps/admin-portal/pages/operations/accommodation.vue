@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import {
   useCampusRegister,
   firstCampusOption,
@@ -641,12 +642,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('premise', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -678,12 +677,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('room-type', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -724,12 +721,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('residence-hall', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -771,12 +766,10 @@ bindWorkflow(
                 :tone="row.original.accessibilityReady ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('room', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -831,20 +824,17 @@ bindWorkflow(
             /></template>
             <template #actions-cell="{ row }">
               <div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Edit"
                   icon="i-lucide-pencil"
-                  size="xs"
                   color="neutral"
-                  variant="ghost"
                   @click="openEdit('application-period', row.original)"
                 />
-                <UButton
+                <EmhareRowAction
                   v-if="nextPeriodStatus(row.original.status)"
                   :label="title(nextPeriodStatus(row.original.status)!)"
                   icon="i-lucide-stamp"
-                  size="xs"
                   :loading="actionRecordId === row.original.id"
                   @click="transitionPeriod(row.original)"
                 />

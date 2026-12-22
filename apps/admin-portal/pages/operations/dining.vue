@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import {
   useCampusRegister,
   firstCampusOption,
@@ -660,12 +661,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('hall', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -697,12 +696,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('meal', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -740,12 +737,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('service-time', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -779,20 +774,17 @@ bindWorkflow(
             /></template>
             <template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Activate"
                   icon="i-lucide-stamp"
-                  size="xs"
                   :loading="actionRecordId === row.original.id"
                   @click="transitionPlan(row.original, 'ACTIVE')"
-                /><UButton
+                /><EmhareRowAction
                   v-if="row.original.status === 'ACTIVE'"
                   label="Retire"
                   icon="i-lucide-archive"
-                  size="xs"
                   color="neutral"
-                  variant="ghost"
                   :loading="actionRecordId === row.original.id"
                   @click="transitionPlan(row.original, 'RETIRED')"
                 /></div
@@ -868,12 +860,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('rule', row.original)"
             /></template>
           </EmharePaginatedTable>
@@ -914,12 +904,10 @@ bindWorkflow(
                 :tone="row.original.active ? 'success' : 'neutral'"
             /></template>
             <template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Edit"
                 icon="i-lucide-pencil"
-                size="xs"
                 color="neutral"
-                variant="ghost"
                 @click="openEdit('attendant', row.original)"
             /></template>
           </EmharePaginatedTable>

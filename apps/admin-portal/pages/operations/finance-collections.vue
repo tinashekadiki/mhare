@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
 import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
@@ -621,12 +622,12 @@ bindWorkflow(
             </template>
             <template #actions-cell="{ row: { original: payment } }">
               <div class="flex justify-end gap-2">
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-percent"
                   v-if="
                     payment.ratingStatus === 'UNRATED' && payment.reconciliationStatus === 'PENDING'
                   "
                   label="Apply rate"
-                  size="xs"
                   :loading="operatingId === payment.id"
                   @click="applyRate(payment)"
                 /><UDropdownMenu

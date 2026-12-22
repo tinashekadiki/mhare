@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
 import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
@@ -319,10 +320,10 @@ bindWorkflow(
             </template>
             <template #actions-cell="{ row: { original: note } }"
               ><div class="text-right">
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-badge-check"
                   v-if="note.status === 'DRAFT'"
                   label="Verify and post"
-                  size="xs"
                   :loading="operatingId === note.id"
                   @click="postCredit(note)"
                 />

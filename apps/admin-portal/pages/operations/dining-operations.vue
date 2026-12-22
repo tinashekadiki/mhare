@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import {
   useCampusRegister,
   firstCampusOption,
@@ -847,24 +848,22 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
                 :tone="statusTone(row.original.status)" /></template
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Activate"
-                  size="xs"
                   icon="i-lucide-stamp"
                   :loading="actionRecordId === row.original.id"
                   @click="assignmentAction(row.original, 'activate')"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-pause"
                   v-if="row.original.status === 'ACTIVE'"
                   label="Suspend"
-                  size="xs"
                   color="warning"
-                  variant="soft"
                   @click="assignmentAction(row.original, 'suspend')"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-play"
                   v-if="row.original.status === 'SUSPENDED'"
                   label="Resume"
-                  size="xs"
                   @click="assignmentAction(row.original, 'resume')"
                 /><UDropdownMenu
                   v-if="['DRAFT', 'ACTIVE', 'SUSPENDED'].includes(row.original.status)"
@@ -883,7 +882,13 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
                       },
                     ],
                   ]"
-                  ><UButton icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost"
+                  ><UButton
+                    aria-label="More actions"
+                    title="More actions"
+                    icon="i-lucide-ellipsis"
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
                 /></UDropdownMenu></div></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
 
@@ -940,12 +945,10 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
                     },
                   ],
                 ]"
-                ><UButton
+                ><EmhareRowAction
                   label="Update state"
                   icon="i-lucide-ellipsis"
-                  size="xs"
-                  color="neutral"
-                  variant="ghost" /></UDropdownMenu></template></EmharePaginatedTable
+                  color="neutral" /></UDropdownMenu></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
 
         <EmhareRegisterPanel
@@ -979,25 +982,21 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
                 :tone="statusTone(row.original.status)" /></template
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'PLANNED'"
                   label="Open"
                   icon="i-lucide-door-open"
-                  size="xs"
                   @click="sessionAction(row.original, 'open')"
-                /><UButton
+                /><EmhareRowAction
                   v-if="row.original.status === 'OPEN'"
                   label="Close"
                   icon="i-lucide-door-closed"
-                  size="xs"
                   color="warning"
-                  variant="soft"
                   @click="sessionAction(row.original, 'close')"
-                /><UButton
+                /><EmhareRowAction
                   v-if="row.original.status === 'CLOSED'"
                   label="Reconcile"
                   icon="i-lucide-scale"
-                  size="xs"
                   @click="openReconcile(row.original)"
                 /></div></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
@@ -1039,13 +1038,11 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
                 :label="row.original.reversed ? 'Reversed' : 'Effective'"
                 :tone="row.original.reversed ? 'warning' : 'success'" /></template
             ><template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 v-if="!row.original.reversed"
                 label="Reverse"
                 icon="i-lucide-undo-2"
-                size="xs"
                 color="error"
-                variant="ghost"
                 :loading="actionRecordId === row.original.id"
                 @click="reverseAttendance(row.original)" /></template></EmharePaginatedTable
         ></EmhareRegisterPanel>

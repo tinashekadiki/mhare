@@ -236,5 +236,5 @@ it("keeps header words intact while allowing long record values to wrap", () => 
   const table = render({ columns: [{ accessorKey: "name", header: "Status" }] });
   const [column] = table.getComponent(Table).props("columns");
   expect(column.meta.style.th.overflowWrap).toBe("normal");
-  expect(column.meta.style.td.overflowWrap).toBe("anywhere");
+  expect(column.meta.style.td.overflowWrap).toBe("break-word");
 });

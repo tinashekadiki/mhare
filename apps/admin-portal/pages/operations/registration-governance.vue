@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 // Author: Tinashe K
@@ -438,17 +439,16 @@ function formatDate(value: string) {
               </template>
               <template #actions-cell="{ row: { original: window } }">
                 <div class="flex justify-end gap-2">
-                  <UButton
+                  <EmhareRowAction
+                    icon="i-lucide-circle-check"
                     v-if="window.status === 'DRAFT' && canApproveWindows"
                     label="Activate"
-                    size="sm"
                     @click="decide('window', window, 'activate')"
-                  /><UButton
+                  /><EmhareRowAction
+                    icon="i-lucide-archive"
                     v-if="window.status === 'ACTIVE' && canManageWindows"
                     label="Retire"
-                    size="sm"
                     color="error"
-                    variant="outline"
                     @click="decide('window', window, 'retire')"
                   />
                 </div>
@@ -526,15 +526,14 @@ function formatDate(value: string) {
                   v-if="item.status === 'REQUESTED' && canApproveOverrides"
                   class="flex justify-end gap-2"
                 >
-                  <UButton
+                  <EmhareRowAction
+                    icon="i-lucide-check"
                     label="Approve"
-                    size="sm"
                     @click="decide('override', item, 'approve')"
-                  /><UButton
+                  /><EmhareRowAction
+                    icon="i-lucide-x"
                     label="Reject"
-                    size="sm"
                     color="error"
-                    variant="outline"
                     @click="decide('override', item, 'reject')"
                   />
                 </div>

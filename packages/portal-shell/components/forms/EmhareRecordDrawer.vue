@@ -192,13 +192,7 @@ function updateOpen(open: boolean) {
             @click="showBack ? emit('back') : updateOpen(false)"
           />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              Form workspace
-            </p>
-            <h1
-              :id="workspaceTitleId"
-              class="mt-1 text-xl font-semibold text-emhare-ink sm:text-2xl"
-            >
+            <h1 :id="workspaceTitleId" class="text-lg font-semibold text-emhare-ink sm:text-xl">
               {{ title }}
             </h1>
             <p
@@ -213,7 +207,7 @@ function updateOpen(open: boolean) {
       </header>
 
       <main class="min-h-0 flex-1 overflow-y-auto">
-        <UContainer :class="workspaceWidthClass" class="w-full py-6 sm:py-8">
+        <UContainer :class="workspaceWidthClass" class="w-full py-4">
           <div class="min-w-0 space-y-6">
             <slot name="body">
               <slot />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "../actions/EmhareRowAction.vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
 import { columnSize } from "../../utils/table-records";
 import type {
@@ -217,8 +218,11 @@ function columnTotal(column: EmhareDataTableColumn) {
   }, 0);
 }
 
+const inlineActions = computed(() =>
+  props.rowActions.length > 3 ? props.rowActions.slice(0, 2) : props.rowActions,
+);
 function rowActionItems(row: TableRow) {
-  return props.rowActions.map((action) => ({
+  return props.rowActions.slice(2).map((action) => ({
     label: action.label,
     icon: action.icon,
     color: action.tone,
@@ -406,15 +410,26 @@ function rowActionItems(row: TableRow) {
                 </EmhareCompactRecordLink>
               </td>
               <td v-if="rowActions.length" class="p-3 text-right">
-                <UDropdownMenu :items="rowActionItems(row)">
-                  <UButton
-                    icon="i-lucide-ellipsis"
-                    aria-label="Open row actions"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
+                <div class="flex items-center justify-end gap-1">
+                  <EmhareRowAction
+                    v-for="action in inlineActions"
+                    :key="action.id"
+                    :label="action.label"
+                    :icon="action.icon ?? 'i-lucide-arrow-right'"
+                    :color="action.tone"
+                    @click="emit('row-action', { action, row })"
                   />
-                </UDropdownMenu>
+                  <UDropdownMenu v-if="rowActions.length > 3" :items="rowActionItems(row)">
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      aria-label="More actions"
+                      title="More actions"
+                      color="neutral"
+                      variant="ghost"
+                      square
+                    />
+                  </UDropdownMenu>
+                </div>
               </td>
             </tr>
             <tr v-if="expandable && isExpanded(row)" class="border-t border-muted bg-elevated/40">

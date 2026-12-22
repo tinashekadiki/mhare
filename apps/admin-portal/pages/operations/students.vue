@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import Swal from "sweetalert2";
 import type { OfficialDocumentDownload } from "@emhare/portal-shell/types/documents";
 import type {
@@ -513,10 +514,10 @@ function emptyPage<T>(): PageSummary<T> {
                   <p class="text-xs text-muted">{{ student.primaryPhone || "No phone" }}</p>
                 </template>
                 <template #actions-cell="{ row: { original: student } }">
-                  <UButton
+                  <EmhareRowAction
+                    icon="i-lucide-external-link"
                     label="Open"
                     color="neutral"
-                    variant="outline"
                     @click="selectStudent(student)"
                   />
                 </template>

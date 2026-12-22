@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
   useServerRegister,
@@ -372,10 +373,10 @@ function statusTone(status: string) {
               ><div>
                 <NuxtLink
                   :to="'/operations/records/modules/' + row.original.id"
-                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  class="block min-w-48 font-medium text-primary underline-offset-4 hover:underline"
                   >{{ row.original.name }}</NuxtLink
                 >
-                <p class="max-w-md truncate text-xs text-muted" :title="row.original.description">
+                <p class="max-w-56 truncate text-xs text-muted" :title="row.original.description">
                   {{ row.original.description }}
                 </p>
               </div></template
@@ -389,18 +390,17 @@ function statusTone(status: string) {
                 :tone="statusTone(row.original.status)"
             /></template>
             <template #actions-cell="{ row }"
-              ><div class="flex justify-end gap-2">
-                <UButton
-                  label="Edit"
+              ><div class="flex flex-wrap justify-end gap-1">
+                <EmhareRowAction
                   icon="i-lucide-pencil"
+                  label="Edit"
                   color="neutral"
-                  variant="ghost"
                   @click="editModule(row.original)"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-circle-check"
                   v-if="row.original.status === 'DRAFT'"
                   label="Activate"
                   color="primary"
-                  variant="ghost"
                   :loading="activeModuleId === row.original.id"
                   @click="activateModule(row.original)"
                 /></div

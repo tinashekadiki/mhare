@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
   useServerRegister,
@@ -617,12 +618,26 @@ bindCompactAction(
               ><div>
                 <NuxtLink
                   :to="'/operations/records/programmes/' + row.original.id"
-                  class="font-medium text-primary underline-offset-4 hover:underline"
+                  class="block min-w-48 font-medium text-primary underline-offset-4 hover:underline"
                   >{{ row.original.name }}</NuxtLink
                 >
-                <p class="text-xs text-muted">{{ row.original.awardName }}</p>
+                <p v-if="row.original.awardName !== row.original.name" class="text-xs text-muted">
+                  {{ row.original.awardName }}
+                </p>
               </div></template
             >
+            <template #programmeLevelName-cell="{ row }">
+              <details
+                v-if="row.original.programmeLevelName?.includes(' (')"
+                class="max-w-48 text-sm"
+              >
+                <summary class="cursor-pointer font-medium">
+                  {{ row.original.programmeLevelName.split(" (")[0] }}
+                </summary>
+                <p class="mt-1 text-xs">{{ row.original.programmeLevelName }}</p>
+              </details>
+              <span v-else>{{ row.original.programmeLevelName }}</span>
+            </template>
             <template #minimumDurationPeriods-cell="{ row }"
               ><span class="whitespace-nowrap">{{
                 durationLabel(
@@ -637,24 +652,22 @@ bindCompactAction(
                 :tone="statusTone(row.original.status)"
             /></template>
             <template #actions-cell="{ row }"
-              ><div class="flex justify-end gap-2">
-                <UButton
-                  label="Edit"
+              ><div class="flex flex-wrap justify-end gap-1">
+                <EmhareRowAction
                   icon="i-lucide-pencil"
+                  label="Edit"
                   color="neutral"
-                  variant="ghost"
                   @click="editProgramme(row.original)"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-list-tree"
                   label="Curriculum"
                   color="neutral"
-                  variant="ghost"
-                  icon="i-lucide-list-tree"
                   :to="`/operations/curriculum?programmeId=${row.original.id}`"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-circle-check"
                   v-if="row.original.status === 'DRAFT'"
                   label="Activate"
                   color="primary"
-                  variant="ghost"
                   :loading="activeProgrammeId === row.original.id"
                   @click="activateProgramme(row.original)"
                 /></div
@@ -713,11 +726,10 @@ bindCompactAction(
             </template>
             <template #actions-cell="{ row: { original: level } }"
               ><div class="text-right">
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editReference('level', level)"
                 /></div
             ></template>
@@ -756,11 +768,10 @@ bindCompactAction(
             </template>
             <template #actions-cell="{ row: { original: programmeType } }"
               ><div class="text-right">
-                <UButton
+                <EmhareRowAction
                   label="Edit"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editReference('type', programmeType)"
                 /></div
             ></template>

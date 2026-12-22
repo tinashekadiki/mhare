@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useFinanceRegister } from "@emhare/portal-shell/composables/useFinanceRegister";
 import EmhareFinanceCollection from "@emhare/portal-shell/components/domain/finance/EmhareFinanceCollection.vue";
 import EmhareFinanceSelect from "@emhare/portal-shell/components/domain/finance/EmhareFinanceSelect.vue";
@@ -448,16 +449,15 @@ bindWorkflow(
             </template>
             <template #actions-cell="{ row: { original: event } }">
               <div v-if="event.status === 'PENDING_APPROVAL'" class="flex justify-end gap-2">
-                <UButton
+                <EmhareRowAction
+                  icon="i-lucide-check"
                   label="Approve"
-                  size="xs"
                   :loading="operatingId === event.id"
                   @click="decideEvent(event, 'approve')"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-x"
                   label="Reject"
-                  size="xs"
                   color="error"
-                  variant="outline"
                   @click="decideEvent(event, 'reject')"
                 />
               </div>

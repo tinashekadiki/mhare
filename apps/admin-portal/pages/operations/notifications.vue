@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -710,22 +711,20 @@ bindWorkflow(
             }}</template
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'FAILED'"
                   label="Retry"
-                  size="xs"
                   icon="i-lucide-refresh-cw"
                   @click="requestAction(row.original, 'retry')"
-                /><UButton
+                /><EmhareRowAction
+                  icon="i-lucide-x"
                   v-if="
                     ['QUEUED', 'RETRY_SCHEDULED', 'SUPPRESSED', 'FAILED'].includes(
                       row.original.status,
                     )
                   "
                   label="Cancel"
-                  size="xs"
                   color="error"
-                  variant="ghost"
                   @click="requestAction(row.original, 'cancel')"
                 /></div></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
@@ -754,10 +753,9 @@ bindWorkflow(
             }}</template
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'DEAD'"
                   label="Retry"
-                  size="xs"
                   icon="i-lucide-refresh-cw"
                   @click="retryEvent(row.original)"
                 /></div></template></EmharePaginatedTable
@@ -786,27 +784,22 @@ bindWorkflow(
                 :tone="tone(row.original.status)" /></template
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
-                <UButton
+                <EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Edit"
-                  size="xs"
                   icon="i-lucide-pencil"
                   color="neutral"
-                  variant="ghost"
                   @click="editTemplate(row.original)"
-                /><UButton
+                /><EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Activate"
-                  size="xs"
                   icon="i-lucide-stamp"
                   @click="transitionTemplate(row.original, 'ACTIVE')"
-                /><UButton
+                /><EmhareRowAction
                   v-if="row.original.status === 'ACTIVE'"
                   label="Retire"
-                  size="xs"
                   icon="i-lucide-archive"
                   color="neutral"
-                  variant="ghost"
                   @click="transitionTemplate(row.original, 'RETIRED')"
                 /></div></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
@@ -836,12 +829,10 @@ bindWorkflow(
               formatDateTime(row.original.effectiveFrom)
             }}</template
             ><template #actions-cell="{ row }"
-              ><UButton
+              ><EmhareRowAction
                 label="Update"
-                size="xs"
                 icon="i-lucide-pencil"
                 color="neutral"
-                variant="ghost"
                 @click="editConsent(row.original)" /></template></EmharePaginatedTable
         ></EmhareRegisterPanel>
         <EmhareRegisterPanel
