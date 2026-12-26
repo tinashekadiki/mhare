@@ -408,7 +408,7 @@ async function saveProgramme() {
         ? { title: "Programme updated", color: "success", icon: "i-lucide-graduation-cap" }
         : {
             title: "Programme created in draft",
-            description: "Build and approve a curriculum version before activation.",
+            description: "You can activate the programme before setting up its curriculum.",
             color: "success",
             icon: "i-lucide-graduation-cap",
           },
@@ -426,7 +426,7 @@ async function saveProgramme() {
 async function activateProgramme(programme: ProgrammeSummary) {
   const confirmed = await confirmAction({
     title: `Activate ${programme.code}?`,
-    text: "The programme becomes available to downstream Admissions and Student Records. An approved curriculum is required.",
+    text: "Activation locks the programme code. You can approve the curriculum separately.",
     confirmButtonText: "Activate programme",
     icon: "question",
   });

@@ -54,6 +54,7 @@ type ApplicantFixtureOptions = {
   referenceLetterRequired?: boolean;
   route?: "UNDERGRAD" | "POSTGRAD" | "MBA" | "EDUCATION";
   minimumProgrammeChoices?: number;
+  withoutCurriculum?: boolean;
 };
 
 type ApplicantLoginFixture = Pick<ApplicantFixture, "userId" | "username">;
@@ -310,11 +311,16 @@ VALUES ('${fixture.moduleId}', '${fixture.academicUnitLeafId}', 'BCS_${codeSuffi
 LOCK TABLE programmes IN SHARE ROW EXCLUSIVE MODE;
 INSERT INTO programmes (id, owning_academic_unit_id, programme_type_id, programme_level_id, code, name, award_name, minimum_duration_periods, maximum_duration_periods, status, created_at, updated_at, version)
 VALUES ('${fixture.programmeId}', '${fixture.academicUnitLeafId}', '${fixture.programmeTypeId}', '${fixture.programmeLevelId}', ${availableProgrammeCode(programmeCodePrefix, codeSuffix)}, '${programmeName}', '${isPostgraduateProgramme ? programmeName : "Bachelor of Science Honours Degree"}', ${isPostgraduateProgramme ? 4 : 8}, ${isPostgraduateProgramme ? 6 : 12}, 'ACTIVE', now(), now(), 0);
-INSERT INTO programme_versions (id, programme_id, version_code, effective_from, status, created_at, updated_at, version)
+${
+  options.withoutCurriculum
+    ? ""
+    : `INSERT INTO programme_versions (id, programme_id, version_code, effective_from, status, created_at, updated_at, version)
 VALUES ('${fixture.programmeVersionId}', '${fixture.programmeId}', '${year}.1', CURRENT_DATE - 1, 'DRAFT', now(), now(), 0);
 INSERT INTO curriculum_modules (id, programme_version_id, module_id, period_number, module_type, credit_value, minimum_mark_required, sort_order, created_at, updated_at, version)
 VALUES ('${fixture.curriculumModuleId}', '${fixture.programmeVersionId}', '${fixture.moduleId}', 1, 'COMPULSORY', 12.00, 50.00, 1, now(), now(), 0);
 UPDATE programme_versions SET status = 'APPROVED', approved_by_user_id = '${userId}', approved_at = now(), version = 1 WHERE id = '${fixture.programmeVersionId}';
+`
+}
 SELECT code FROM programmes WHERE id = '${fixture.programmeId}';
 COMMIT;
 `,
@@ -2643,10 +2649,18 @@ test.describe("Applicant programme choices", () => {
   test("selects an Academic Setup programme and persists its curriculum snapshot", async ({
     page,
   }, testInfo) => {
+    await verifyProgrammeChoice(page, testInfo, false);
+  });
+
+  test("saves an eligible programme choice before curriculum setup", async ({ page }, testInfo) => {
+    await verifyProgrammeChoice(page, testInfo, true);
+  });
+
+  async function verifyProgrammeChoice(page: Page, testInfo: TestInfo, withoutCurriculum: boolean) {
     test.setTimeout(60_000);
     let fixture: ApplicantFixture | null = null;
     try {
-      fixture = await createFixture();
+      fixture = await createFixture({ withoutCurriculum });
       const consoleErrors: string[] = [];
       page.on(
         "console",
@@ -2765,10 +2779,22 @@ test.describe("Applicant programme choices", () => {
       await expect(
         page
           .locator("#application-section-editor")
-          .getByText(`Department of Computing · Curriculum ${fixture.calendarYear}.1`, {
-            exact: true,
-          }),
+          .getByText(
+            withoutCurriculum
+              ? "Department of Computing"
+              : `Department of Computing · Curriculum ${fixture.calendarYear}.1`,
+            {
+              exact: true,
+            },
+          ),
       ).toBeVisible();
+      const savedVersion = executeSql(
+        "emhare_admissions",
+        `SELECT COALESCE(programme_version_id::text, 'unassigned') FROM application_programme_choices
+         WHERE programme_id = '${fixture.programmeId}' AND catalogue_snapshot_status = 'VALIDATED' AND deleted_at IS NULL;`,
+        true,
+      ).trim();
+      expect(savedVersion).toBe(withoutCurriculum ? "unassigned" : fixture.programmeVersionId);
       await page.screenshot({
         path: testInfo.outputPath("applicant-programme-choice.png"),
         fullPage: true,
@@ -2777,7 +2803,7 @@ test.describe("Applicant programme choices", () => {
     } finally {
       await cleanupFixture(fixture);
     }
-  });
+  }
 
   test("enforces the configured minimum of two programme choices before saving", async ({
     page,

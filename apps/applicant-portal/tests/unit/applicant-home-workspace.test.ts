@@ -283,6 +283,19 @@ describe("applicant home authenticated workspace", () => {
       expect(context.navigateTo).toHaveBeenCalledWith("/applications/application");
     },
   );
+  it("shows the owning unit without a curriculum label before approval", async () => {
+    applications = [
+      applicationFixture({
+        programmeChoices: [
+          { ...applicationFixture().programmeChoices[0], programmeVersionCode: null },
+        ],
+      }),
+    ];
+    await render();
+    expect(wrapper.text()).toContain("Science Faculty");
+    expect(wrapper.text()).not.toContain("Curriculum");
+  });
+
   it("lists blockers for missing choices, payment, missing and rejected evidence", async () => {
     applications = [
       applicationFixture({

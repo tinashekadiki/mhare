@@ -4,6 +4,7 @@ import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemo
 
 import Swal from "sweetalert2";
 import type { RegistrationCatalogue } from "@emhare/portal-shell/types/academic";
+import { registrationCatalogueUrl } from "@emhare/portal-shell/utils/registration-catalogue";
 import type {
   RegistrationStatus,
   RegistrationSummary,
@@ -142,13 +143,12 @@ async function loadApprovedCurriculum() {
   }
   catalogueLoading.value = true;
   try {
-    const params = new URLSearchParams({
-      academicPeriodId: registrationForm.academicPeriodId,
-      programmeVersionId: selectedConversion.value.programmeVersionId,
-      periodNumber: String(selectedProgrammePeriodNumber.value),
-    });
     registrationCatalogue.value = await api.request<RegistrationCatalogue>(
-      `/api/academic/registration-catalogue?${params.toString()}`,
+      registrationCatalogueUrl(
+        registrationForm.academicPeriodId,
+        selectedConversion.value,
+        selectedProgrammePeriodNumber.value,
+      ),
     );
   } catch (error) {
     registrationCatalogue.value = null;

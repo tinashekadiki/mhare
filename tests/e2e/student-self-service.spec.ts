@@ -118,3 +118,166 @@ test.describe("Student self-service workspace", () => {
     }
   });
 });
+
+test("waits for the selected study stage before creating a registration draft", async ({
+  page,
+}) => {
+  const studentId = "registration-flow-student";
+  const academicPeriodId = "registration-flow-academic-period";
+  const programmeEnrolmentId = "registration-flow-enrolment";
+  const programmeVersionId = "registration-flow-curriculum";
+  const programme = { id: "registration-flow-programme", code: "CS", name: "Computer Science" };
+  const academicPeriod = {
+    id: academicPeriodId,
+    code: "REG-E2E",
+    name: "Registration test period",
+    status: "OPEN",
+    startDate: "2026-01-01",
+    endDate: "2030-12-31",
+  };
+  const issuer =
+    process.env.NUXT_PUBLIC_OIDC_ISSUER ??
+    process.env.VITE_EMHARE_OIDC_ISSUER ??
+    "http://localhost:8099/realms/emhare";
+  const clientId =
+    process.env.NUXT_PUBLIC_OIDC_CLIENT_ID ??
+    process.env.VITE_EMHARE_OIDC_CLIENT_ID ??
+    "emhare-web";
+  await page.addInitScript(
+    ({ storageKey, studentId }) =>
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          access_token: "local-registration-browser-fixture",
+          token_type: "Bearer",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          profile: { sub: studentId },
+        }),
+      ),
+    { storageKey: `oidc.user:${issuer}:${clientId}`, studentId },
+  );
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: {} }));
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: studentId, displayName: "Registration Test Student", status: "ACTIVE" },
+        realmRoles: ["student"],
+        roleAssignments: [],
+        effectivePermissionCodes: [],
+        operationalAccess: false,
+      },
+    }),
+  );
+  const enrolment = {
+    id: programmeEnrolmentId,
+    programmeId: programme.id,
+    programmeCode: programme.code,
+    programmeName: programme.name,
+    programmeVersionId: null,
+    status: "ACTIVE",
+    commencementDate: "2026-01-01",
+  };
+  await page.route("**/api/student-records/me", (route) =>
+    route.fulfill({
+      json: {
+        id: studentId,
+        studentNumber: "R260001A",
+        firstName: "Registration Test",
+        lastName: "Student",
+        status: "ACTIVE",
+        studentType: "REGULAR",
+        activeProgrammeEnrolmentCount: 1,
+        defaultProgrammeEnrolment: enrolment,
+        programmeEnrolments: [enrolment],
+      },
+    }),
+  );
+  await page.route("**/api/student-records/identity-cards/mine", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/student-records/registrations/mine?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        totalElements: 0,
+        counts: {},
+        context: { periods: [], latestConfirmed: null, confirmedCredits: 0 },
+      },
+    }),
+  );
+  for (const [url, items] of [
+    ["**/api/documents/uploads?**", []],
+    ["**/api/student-records/me/*/programmeEnrolments?**", [enrolment]],
+    ["**/api/academic/*/programmes?**", [{ ...programme, maximumDurationPeriods: 6 }]],
+    ["**/api/academic/*/academicPeriods?**", [academicPeriod]],
+  ] as const) {
+    await page.route(url, (route) =>
+      route.fulfill({ json: { items, totalElements: items.length } }),
+    );
+  }
+  const secondSemester = Promise.withResolvers<void>();
+  await page.route("**/api/academic/registration-catalogue?**", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("programmeId")).toBe(programme.id);
+    expect(query.has("programmeVersionId")).toBe(false);
+    const periodNumber = Number(query.get("periodNumber"));
+    if (periodNumber === 2) await secondSemester.promise;
+    await route.fulfill({
+      json: {
+        programmeCode: programme.code,
+        programmeVersionId,
+        programmeVersionCode: "2026.1",
+        academicPeriodId,
+        academicPeriodCode: academicPeriod.code,
+        academicPeriodName: academicPeriod.name,
+        periodNumber,
+        modules: [
+          {
+            curriculumModuleId: `curriculum-module-${periodNumber}`,
+            moduleCode: `CS10${periodNumber}`,
+            moduleName: periodNumber === 1 ? "Programming Foundations" : "Data Structures",
+            moduleType: "COMPULSORY",
+            creditValue: 15,
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/student-records/registrations/mine/access?**", (route) =>
+    route.fulfill({
+      json: { allowed: true, registrationType: "NORMAL", explanation: "Registration is open." },
+    }),
+  );
+
+  let draftAttemptCount = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname.endsWith("/api/student-records/registrations/mine")
+    ) {
+      draftAttemptCount++;
+    }
+  });
+  await page.goto(studentWorkspaceUrl);
+  await page.getByRole("button", { name: "Start registration" }).first().click({ timeout: 20_000 });
+  const drawer = page.getByRole("dialog", { name: "Start academic registration" });
+  const oldModule = drawer.getByText(/Programming Foundations/);
+  await expect(oldModule).toBeVisible();
+
+  try {
+    await drawer.getByLabel("Semester").click();
+    await page.getByRole("option", { name: "Semester 2", exact: true }).click();
+    await expect(drawer.getByText("Validating approved curriculum")).toBeVisible();
+    await expect(oldModule).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Create draft registration" }).click();
+    const guidance = page.getByRole("dialog", { name: "Registration details are incomplete" });
+    await expect(guidance).toContainText("Wait for the curriculum Module catalogue");
+    await guidance.getByRole("button", { name: "Understood", exact: true }).click();
+    expect(draftAttemptCount).toBe(0);
+  } finally {
+    secondSemester.resolve();
+  }
+  await expect(drawer.getByText(/Data Structures/)).toBeVisible();
+  await expect(oldModule).toHaveCount(0);
+});

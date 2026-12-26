@@ -374,6 +374,29 @@ describe("student registration workspace controls", () => {
     expect(showError).toHaveBeenCalledTimes(2);
   });
 
+  it("requests the effective curriculum by programme for an unassigned enrolment", async () => {
+    const original = request.getMockImplementation()!;
+    request.mockImplementation(async (url, options) =>
+      url.startsWith("/api/student-records/conversions/lookups/studentEnrolments?")
+        ? {
+            items: [
+              {
+                ...conversion("eligible", { programmeVersionId: null }),
+                code: "R-eligible",
+                name: "Computer Science",
+              },
+            ],
+            totalElements: 1,
+          }
+        : original(url, options),
+    );
+    await render();
+    await prepareDraft();
+    expect(request).toHaveBeenCalledWith(
+      "/api/academic/registration-catalogue?academicPeriodId=current-period&programmeId=programme&periodNumber=1",
+    );
+  });
+
   it("maps year and semester to the approved curriculum request and clears stale selections", async () => {
     await render();
     await prepareDraft();

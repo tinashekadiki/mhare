@@ -5,6 +5,7 @@ definePageMeta({ public: false });
 
 import type { TableColumn } from "@nuxt/ui";
 import Swal from "sweetalert2";
+import { registrationCatalogueUrl } from "@emhare/portal-shell/utils/registration-catalogue";
 import type {
   AcademicPeriodSummary,
   RegistrationCatalogue,
@@ -603,7 +604,11 @@ async function loadRegistrationCatalogue() {
   try {
     const [loadedCatalogue, access] = await Promise.all([
       api.request<RegistrationCatalogue>(
-        `/api/academic/registration-catalogue?academicPeriodId=${encodeURIComponent(registrationForm.academicPeriodId)}&programmeVersionId=${encodeURIComponent(enrolment.programmeVersionId)}&periodNumber=${programmePeriodNumber.value}`,
+        registrationCatalogueUrl(
+          registrationForm.academicPeriodId,
+          enrolment,
+          programmePeriodNumber.value,
+        ),
       ),
       api.request<RegistrationAccessSummary>(
         `/api/student-records/registrations/mine/access?programmeEnrolmentId=${encodeURIComponent(enrolment.id)}&academicPeriodId=${encodeURIComponent(registrationForm.academicPeriodId)}&programmePeriodNumber=${programmePeriodNumber.value}`,

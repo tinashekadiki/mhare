@@ -132,12 +132,12 @@ export type ApplicantDetails = {
 export type AdmissionsProgrammeChoiceSummary = {
   id: string;
   programmeId: string;
-  programmeVersionId: string;
+  programmeVersionId: string | null;
   programmeCode: string;
   programmeName: string;
   awardName: string;
   owningAcademicUnitName: string;
-  programmeVersionCode: string;
+  programmeVersionCode: string | null;
   choiceRank: number;
   choiceSource?: "APPLICANT_CHOICE" | "ADMISSIONS_REASSIGNMENT";
   choiceStatus: string;
@@ -313,7 +313,7 @@ export type AdmissionOfferSummary = {
   applicantName: string;
   programmeChoiceId: string;
   programmeId: string;
-  programmeVersionId: string;
+  programmeVersionId: string | null;
   programmeCode: string;
   programmeName: string;
   intakeId: string;
@@ -412,12 +412,12 @@ export type AdmissionIntakeOption = {
 
 export type ProgrammeOption = {
   id: string;
-  programmeVersionId: string;
+  programmeVersionId: string | null;
   code: string;
   name: string;
   awardName: string;
   owningAcademicUnitName: string;
-  programmeVersionCode: string;
+  programmeVersionCode: string | null;
   programmeTypeCode: string | null;
   programmeTypeName: string | null;
   programmeLevelCode: string | null;

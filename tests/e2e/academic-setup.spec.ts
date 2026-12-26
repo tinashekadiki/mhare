@@ -1478,7 +1478,7 @@ test.describe("Academic Setup operational UI", () => {
     }
   });
 
-  test("creates a Module, a programme, and its curriculum mapping with an independent checker", async ({
+  test("activates a programme before creating its curriculum and obtaining independent approval", async ({
     page,
     browser,
   }) => {
@@ -1702,6 +1702,18 @@ test.describe("Academic Setup operational UI", () => {
         ).trim(),
       ).toBe(programmeChangeReason);
 
+      // Activate before creating any curriculum version.
+      await programmeRow.getByRole("button", { name: "Activate" }).click();
+      const [programmeActivateResponse] = await Promise.all([
+        page.waitForResponse((response) =>
+          response.url().endsWith(`/api/academic/programmes/${created.programmeId}/activate`),
+        ),
+        page.locator("button.swal2-confirm").click(),
+      ]);
+      expect(programmeActivateResponse.ok()).toBeTruthy();
+      await expect(page.getByText("Programme activated", { exact: true })).toBeVisible();
+      await expect(programmeRow.getByText("ACTIVE", { exact: true })).toBeVisible();
+
       // --- Curriculum mapping ---
       await programmeRow.getByRole("link", { name: "Curriculum" }).click();
       await page.waitForURL(
@@ -1809,22 +1821,6 @@ test.describe("Academic Setup operational UI", () => {
       await expect(curriculumRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
       await expect(curriculumRow.getByRole("button", { name: "Remove" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Add Module" })).toHaveCount(0);
-
-      // --- Activate the programme once its curriculum is approved ---
-      await page.goto("/operations/programmes");
-      await page.getByPlaceholder("Search the current register").fill(programmeCode);
-      const activatedProgrammeRow = page.getByRole("row").filter({ hasText: programmeCode });
-      await expect(activatedProgrammeRow.getByText("DRAFT", { exact: true })).toBeVisible();
-      await activatedProgrammeRow.getByRole("button", { name: "Activate" }).click();
-      const [programmeActivateResponse] = await Promise.all([
-        page.waitForResponse((response) =>
-          response.url().endsWith(`/api/academic/programmes/${created.programmeId}/activate`),
-        ),
-        page.locator("button.swal2-confirm").click(),
-      ]);
-      expect(programmeActivateResponse.ok()).toBeTruthy();
-      await expect(page.getByText("Programme activated", { exact: true })).toBeVisible();
-      await expect(activatedProgrammeRow.getByText("ACTIVE", { exact: true })).toBeVisible();
 
       // --- Retire the approved curriculum version ---
       await page.goto(`/operations/curriculum?programmeId=${created.programmeId}`);

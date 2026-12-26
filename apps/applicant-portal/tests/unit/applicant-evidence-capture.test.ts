@@ -55,9 +55,7 @@ describe("applicant evidence-first qualification capture", () => {
   });
 
   it("keeps programme-version and employment evidence visible while reviewing a draft", () => {
-    expect(source).toContain(
-      "description: `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`",
-    );
+    expect(source).toContain("description: programme.programmeVersionCode");
     expect(source).toContain('v-if="workspace.employmentHistory.length"');
     expect(
       source.match(

@@ -396,7 +396,9 @@ const programmeItems = computed(() =>
   eligibleProgrammes.value.map((programme) => ({
     label: `${programme.code} · ${programme.name}`,
     value: programme.id,
-    description: `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`,
+    description: programme.programmeVersionCode
+      ? `${programme.owningAcademicUnitName} · Curriculum ${programme.programmeVersionCode}`
+      : programme.owningAcademicUnitName,
   })),
 );
 const uploadableRequirements = computed(
@@ -4324,8 +4326,12 @@ function formatStatus(value: string) {
                         {{ choice.programmeCode }} · {{ choice.programmeName }}
                       </h3>
                       <p class="mt-1 text-sm text-muted">
-                        {{ choice.awardName }} · {{ choice.owningAcademicUnitName }} · Curriculum
-                        {{ choice.programmeVersionCode }}
+                        {{ choice.awardName }} · {{ choice.owningAcademicUnitName
+                        }}{{
+                          choice.programmeVersionCode
+                            ? ` · Curriculum ${choice.programmeVersionCode}`
+                            : ""
+                        }}
                       </p>
                     </div>
                   </li>

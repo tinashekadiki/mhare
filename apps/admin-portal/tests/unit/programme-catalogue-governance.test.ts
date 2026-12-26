@@ -346,7 +346,10 @@ describe("programme catalogue lifecycle and controlled references", () => {
           .value,
       ).toBe("BTECH");
       expect(context.notify).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Programme created in draft" }),
+        expect.objectContaining({
+          title: "Programme created in draft",
+          description: "You can activate the programme before setting up its curriculum.",
+        }),
       );
     },
   );
@@ -434,6 +437,11 @@ describe("programme catalogue lifecycle and controlled references", () => {
     await render();
     confirmAction.mockResolvedValueOnce(false);
     await clickButton(wrapper, "Activate");
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "Activation locks the programme code. You can approve the curriculum separately.",
+      }),
+    );
     expect(context.request).not.toHaveBeenCalled();
     await clickButton(wrapper, "Activate");
     expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/programme/activate", {
@@ -445,13 +453,15 @@ describe("programme catalogue lifecycle and controlled references", () => {
       expect.objectContaining({ title: "Programme activated" }),
     );
   });
-  it("surfaces activation rejection when an approved curriculum is missing", async () => {
-    context.request.mockRejectedValue(new Error("Approved curriculum required"));
+  it("surfaces activation rejection when the programme has changed", async () => {
+    context.request.mockRejectedValue(
+      new Error("Programme was changed by another user. Refresh before retrying."),
+    );
     await render();
     await clickButton(wrapper, "Activate");
     expect(context.showError).toHaveBeenCalledWith(
       "Programme could not be activated",
-      "Approved curriculum required",
+      "Programme was changed by another user. Refresh before retrying.",
     );
     expect(readCount("academicUnits")).toBe(1);
   });

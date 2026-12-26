@@ -430,6 +430,21 @@ describe("student workspace at /student", () => {
     expect(page.selectedEnrolment).toBeNull();
     wrapper.unmount();
   });
+  it("looks up the curriculum by programme when conversion had no assigned version", async () => {
+    const wrapper = await mountWorkspace();
+    const page = wrapper.vm as unknown as Record<string, any>;
+    page.workspace = {
+      ...workspace,
+      defaultProgrammeEnrolment: { ...enrolment, programmeVersionId: null },
+    };
+    page.openRegistrationDrawer();
+    await page.loadRegistrationCatalogue();
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("&programmeId=programme-1&periodNumber="),
+    );
+    wrapper.unmount();
+  });
+
   it("loads the owned record and completes registration preparation and submission", async () => {
     const wrapper = await mountWorkspace();
     const page = wrapper.vm as unknown as Record<string, any>;

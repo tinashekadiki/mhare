@@ -853,8 +853,12 @@ function formatDate(value: string | null) {
                           {{ choice.programmeCode }} · {{ choice.programmeName }}
                         </p>
                         <p class="mt-1 text-xs text-muted">
-                          {{ choice.owningAcademicUnitName }} · Curriculum
-                          {{ choice.programmeVersionCode }}
+                          {{ choice.owningAcademicUnitName
+                          }}{{
+                            choice.programmeVersionCode
+                              ? ` · Curriculum ${choice.programmeVersionCode}`
+                              : ""
+                          }}
                         </p>
                       </div>
                     </li>

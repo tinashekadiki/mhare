@@ -306,7 +306,7 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 
 ### A.7 Modules (System admin)
 
-**Academic Setup → Modules → New Module**, then **Activate** each one. A curriculum can only be approved with **active** modules, and a programme can only be activated with an approved curriculum.
+**Academic Setup → Modules → New Module**, then **Activate** each one. Curriculum approval requires **active** Modules. You can activate a programme before setting up its curriculum.
 
 | Owning academic unit | Module code | Module name | Academic level | Credit value |
 |---|---|---|---|---|
@@ -328,16 +328,20 @@ The **intake** is created last (A.12), once programmes, the fee and the applicat
 
 ![Create programme](images/S33-create-programme.jpg)
 
-**2. Curriculum version** (**Academic Setup → Curriculum**). Select the programme, then:
+**2. Activate the programme** (**Programmes →** row → **Activate**). Check the code first. Activation locks the code. Repeat steps 1 and 2 for each programme.
+
+![Programme catalogue](images/S30-programme-catalogue.jpg)
+
+**3. Set up the curriculum before Module registration.** You can complete admissions and student conversion first.
+
+**Curriculum version** (**Academic Setup → Curriculum**). Select the programme, then:
 1. **New version** → Version code `2026.1`, Effective from `01/01/2026` → **Create draft version**.
 2. **Add Module:** the programme's module, Year of study 1, Semester 1, Requirement type *Compulsory*, Credit value 12, Minimum pass mark 50, Sort order 1.
 3. **Approve curriculum.**
 
 ![Curriculum](images/S35-curriculum.jpg)
 
-**3. Activate the programme** (**Programmes →** row → **Activate**). Repeat steps 1–3 for each programme.
-
-![Programme catalogue](images/S30-programme-catalogue.jpg)
+If an enrolment has no assigned curriculum, the first registration draft uses the approved version effective on the academic period start date.
 
 ### Bulk entry for college setup
 
@@ -345,7 +349,7 @@ Use the import action on the destination register under **Staff → Academic Set
 
 1. Define the institution's hierarchy levels. Import top-level units from the academic unit tree, then open each parent to import its child units. A college is an academic unit at the configured level. The legal institution profile is maintained under **Core Identity**.
 2. Create programme levels and types. Open the owning department or other eligible leaf unit to import its Modules and programmes. Use the existing catalogue forms when correcting a record.
-3. Activate Modules intended for use. Create a draft programme version and attach its curriculum Modules. Review and approve the curriculum and activate the programme through the normal workflows.
+3. Activate Modules intended for use. Create a draft programme version and attach its curriculum Modules. Activate the programme independently. Review and approve its curriculum before Module registration.
 4. For each file, download the template from the destination and complete it using that destination’s codes. Select **Preview file** and review the count and sample. Select **Import records** and confirm. Look up an imported code in the catalogue before moving to the next dataset. A validation failure identifies the row and saves no part of the file. If the connection drops during confirmation, check the catalogue before retrying.
 
 Each dataset requires its existing create permission. Preparing the catalogue does not publish an admissions intake or register students. Complete intake, admissions and finance setup separately as described below.
@@ -465,7 +469,7 @@ At **Review and open**, select **Save draft** or **Create and open intake**. For
 - [ ] Institution profile: real registrar name, logo and signature uploaded, bank accounts correct.
 - [ ] Faculties and departments active; one academic reviewer per faculty.
 - [ ] Academic year and current semester **open**.
-- [ ] Every programme **ACTIVE** with an **approved** curriculum version.
+- [ ] Every eligible programme **ACTIVE**. Curriculum approval can follow admissions.
 - [ ] Application fee **active** and linked; the UNDERGRAD route **active** with its programmes and documents.
 - [ ] An **approved** entry requirement set for every programme.
 - [ ] Intake **OPEN**, and today falls inside its application window.

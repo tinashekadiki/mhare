@@ -10,7 +10,7 @@ export type StudentConversionSummary = {
   studentStatus: StudentStatus;
   programmeEnrolmentId: string;
   programmeId: string;
-  programmeVersionId: string;
+  programmeVersionId: string | null;
   programmeCode: string;
   programmeName: string;
   programmeEnrolmentStatus:
@@ -57,7 +57,7 @@ export type RegistrationType = "NORMAL" | "LATE" | "AMENDMENT";
 export type StudentProgrammeEnrolmentSummary = {
   id: string;
   programmeId: string;
-  programmeVersionId: string;
+  programmeVersionId: string | null;
   programmeCode: string;
   programmeName: string;
   intakeId: string;
