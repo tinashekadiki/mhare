@@ -109,7 +109,7 @@ Keep each service's database private to that service. Cross-service access must 
 
 ## Coding Workflow
 
-- Do not commit unless explicitly asked.
+- For this project, you may commit and push task-related changes to non-main branches without further approval. This overrides the general no-commit default. Only commit to, merge into, or push to `main` with explicit user approval.
 - Preserve unrelated local changes.
 - Keep changes narrow and aligned to the existing ADRs.
 - Use descriptive names for classes, packages, modules, migrations, tests, and database objects.
@@ -140,5 +140,5 @@ Author: Tinashe K
 - A login-started local service checks saved source changes every minute, coalesces edits, and refreshes graphs, reports, and HTML sequentially. Larger rebuilds can take several minutes.
 - After editing code, run `graphify update .` if a fresh graph is needed immediately; otherwise the service handles it. Check maintenance status with `/Users/tinashekadiki/.local/share/uv/tools/graphifyy/bin/python3 "/Users/tinashekadiki/Library/Application Support/GraphifyAuto/graphify_auto.py" status`.
 - Verify consequential graph claims against source. During a pending refresh, or for unsupported formats and missing edges, inspect the current source directly; absence from the graph does not prove absence of a dependency.
-- Preserve `.graphifyignore` exclusions. Automatic updates use local code extraction without LLM API calls. Do not commit unless explicitly instructed.
+- Preserve `.graphifyignore` exclusions. Automatic updates use local code extraction without LLM API calls. Follow the branch permissions in Coding Workflow.
 <!-- local-graphify:end -->
