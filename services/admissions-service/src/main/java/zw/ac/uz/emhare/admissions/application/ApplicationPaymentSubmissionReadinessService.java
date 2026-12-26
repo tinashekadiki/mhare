@@ -46,11 +46,14 @@ public class ApplicationPaymentSubmissionReadinessService {
           documentsReportingClient.paymentProofs(financePaymentReferenceId).stream()
               .anyMatch(
                   document ->
-                      PAYMENT_PROOF_DOCUMENT_TYPE.equals(document.documentTypeCode())
-                          && !"REJECTED".equals(document.verificationStatus()));
+                      "FINANCE_RECORD".equals(document.ownerType())
+                          && financePaymentReferenceId.equals(document.ownerId())
+                          && PAYMENT_PROOF_DOCUMENT_TYPE.equals(document.documentTypeCode())
+                          && ("PENDING".equals(document.verificationStatus())
+                              || "VERIFIED".equals(document.verificationStatus())));
       return proofUploaded
           ? new PaymentSubmissionReadiness(
-              false, false, "Proof of payment uploaded. Finance verification is pending.")
+              true, false, "Proof of payment uploaded. Finance verification is pending.")
           : missingEvidence();
     } catch (ServiceDependencyUnavailableException exception) {
       return new PaymentSubmissionReadiness(

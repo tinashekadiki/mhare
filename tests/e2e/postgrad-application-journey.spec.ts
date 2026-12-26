@@ -237,7 +237,7 @@ test("POSTGRAD-UAT-016 [FR-ADM-020, FR-PAY-002, FR-PAY-010] the application fee 
   expect(await missing()).toMatch(/fee|payment/i);
 });
 
-test("POSTGRAD-UAT-017 [FR-APP-035, FR-PAY-011] uploaded proof of payment alone does not clear the gate", async () => {
+test("POSTGRAD-UAT-017 [FR-APP-023, FR-PAY-011] uploaded proof satisfies submission but not review", async () => {
   const { application } = await readWorkspace(api, applicationId);
   const upload = await api.post("/api/documents/uploads", {
     multipart: {
@@ -252,7 +252,9 @@ test("POSTGRAD-UAT-017 [FR-APP-035, FR-PAY-011] uploaded proof of payment alone 
     },
   });
   expect(upload.ok(), await upload.text()).toBeTruthy();
-  const after = (await readWorkspace(api, applicationId)).application;
+  const { application: after, missingRequirements } = await readWorkspace(api, applicationId);
+  expect(missingRequirements.join(" | ")).not.toMatch(/fee|payment/i);
+  expect(after.canEnterReview).toBe(false);
   expect(after.payment.workflowCleared).toBe(false);
   expect(after.payment.status).not.toBe("PAID");
 });

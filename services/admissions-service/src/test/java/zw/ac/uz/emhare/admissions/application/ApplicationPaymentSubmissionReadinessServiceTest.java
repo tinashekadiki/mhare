@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,41 +33,63 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
 
   @InjectMocks private ApplicationPaymentSubmissionReadinessService service;
 
-  @Test
-  void blocksSubmissionWhenProofOfPaymentHasBeenUploadedButNotYetVerified() {
-    UUID applicationId = UUID.randomUUID();
-    UUID financePaymentReferenceId = UUID.randomUUID();
-    Application application = pendingPaymentApplication(applicationId);
-    ApplicationPaymentReference paymentReference = mock(ApplicationPaymentReference.class);
-    when(paymentReference.getFinancePaymentReferenceId()).thenReturn(financePaymentReferenceId);
-    when(paymentReferenceRepository.findByApplicationIdAndDeletedAtIsNull(applicationId))
-        .thenReturn(Optional.of(paymentReference));
-    when(documentsReportingClient.paymentProofs(financePaymentReferenceId))
-        .thenReturn(List.of(paymentProof("PENDING")));
+  private final UUID applicationId = UUID.randomUUID();
+  private final UUID financePaymentReferenceId = UUID.randomUUID();
 
-    var readiness = service.evaluate(application);
+  @ParameterizedTest
+  @ValueSource(strings = {"PENDING", "VERIFIED"})
+  void uploadedProofAllowsSubmissionWhileFinanceClearanceIsPending(String verificationStatus) {
+    var readiness = evaluateWithDocuments(paymentProof(verificationStatus));
 
-    assertFalse(readiness.readyForSubmission());
+    assertTrue(readiness.readyForSubmission());
     assertFalse(readiness.clearedForReview());
     assertTrue(readiness.summary().contains("pending"));
   }
 
   @Test
-  void rejectsSubmissionWhenTheOnlyPaymentProofWasRejected() {
-    UUID applicationId = UUID.randomUUID();
-    UUID financePaymentReferenceId = UUID.randomUUID();
+  void rejectedProofDoesNotBlockAReplacementAwaitingVerification() {
+    var readiness = evaluateWithDocuments(paymentProof("REJECTED"), paymentProof("PENDING"));
+
+    assertTrue(readiness.readyForSubmission());
+    assertFalse(readiness.clearedForReview());
+  }
+
+  @Test
+  void pendingPaymentWithoutProofDoesNotAllowSubmission() {
+    assertFalse(evaluateWithDocuments().readyForSubmission());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"REJECTED", "UNKNOWN"})
+  void unusablePaymentProofDoesNotAllowSubmission(String verificationStatus) {
+    var readiness = evaluateWithDocuments(paymentProof(verificationStatus));
+
+    assertFalse(readiness.readyForSubmission());
+    assertFalse(readiness.clearedForReview());
+  }
+
+  @Test
+  void unrelatedDocumentsDoNotAllowSubmission() {
+    var readiness =
+        evaluateWithDocuments(
+            document("APPLICATION", financePaymentReferenceId, "PROOF_OF_PAYMENT", "PENDING"),
+            document("FINANCE_RECORD", UUID.randomUUID(), "PROOF_OF_PAYMENT", "PENDING"),
+            document("FINANCE_RECORD", financePaymentReferenceId, "RECEIPT", "PENDING"));
+
+    assertFalse(readiness.readyForSubmission());
+  }
+
+  private ApplicationPaymentSubmissionReadinessService.PaymentSubmissionReadiness
+      evaluateWithDocuments(UploadedDocumentSnapshot... documents) {
     Application application = pendingPaymentApplication(applicationId);
     ApplicationPaymentReference paymentReference = mock(ApplicationPaymentReference.class);
     when(paymentReference.getFinancePaymentReferenceId()).thenReturn(financePaymentReferenceId);
     when(paymentReferenceRepository.findByApplicationIdAndDeletedAtIsNull(applicationId))
         .thenReturn(Optional.of(paymentReference));
     when(documentsReportingClient.paymentProofs(financePaymentReferenceId))
-        .thenReturn(List.of(paymentProof("REJECTED")));
+        .thenReturn(List.of(documents));
 
-    var readiness = service.evaluate(application);
-
-    assertFalse(readiness.readyForSubmission());
-    assertFalse(readiness.clearedForReview());
+    return service.evaluate(application);
   }
 
   private Application pendingPaymentApplication(UUID applicationId) {
@@ -77,11 +101,17 @@ class ApplicationPaymentSubmissionReadinessServiceTest {
   }
 
   private UploadedDocumentSnapshot paymentProof(String verificationStatus) {
+    return document(
+        "FINANCE_RECORD", financePaymentReferenceId, "PROOF_OF_PAYMENT", verificationStatus);
+  }
+
+  private UploadedDocumentSnapshot document(
+      String ownerType, UUID ownerId, String documentType, String verificationStatus) {
     return new UploadedDocumentSnapshot(
         UUID.randomUUID(),
-        "FINANCE_RECORD",
-        UUID.randomUUID(),
-        "PROOF_OF_PAYMENT",
+        ownerType,
+        ownerId,
+        documentType,
         "payment.pdf",
         "application/pdf",
         1200L,

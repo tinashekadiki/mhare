@@ -433,7 +433,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-APP-022:** Applicants shall be able to save and return to each section before submission.
 
-**FR-APP-023:** Submission shall require the applicant's declaration, complete required sections and, for a fee-required application, Finance confirmation or an authorised recorded waiver or override. An uploaded slip, pending provider attempt or browser return shall leave the application in draft and show the next action. An approved fee-free route shall skip the payment step.
+**FR-APP-023:** Submission shall require the applicant's declaration and complete required sections. For a fee-required application, a pending or verified proof of payment on its Finance reference shall satisfy the submission step, as shall confirmed payment or an authorised waiver or override. Missing or rejected evidence, a pending provider attempt or a browser return alone shall not satisfy this step. Admissions review still requires clearance under FR-PAY-009. An approved fee-free route shall skip the payment step.
 
 **FR-APP-024:** The system shall use the applicant's national ID number as a natural key to detect duplicate applications.
 
@@ -1119,7 +1119,7 @@ Release 1 shall be accepted only when:
 3. An intake can be opened as the application window only after its programme targets, route mappings, required sections, documents, references, and fee or fee-free policy are ready.
 4. A Finance officer can draft an application fee by programme level and applicant category, with currency and effective dates. A second authorised Finance operator can activate a complete, rated price. An ordinary maker's self-approval is denied. A Sysadmin with the same decision permission can use the audited exception in FR-ROLE-011 and must satisfy the same pricing checks.
 5. Application creation resolves the one applicable active Finance fee by route, programme level, applicant category, and effective instant; a missing, expired, future, category-mismatched, or ambiguous fee prevents pricing and exposes a clear corrective action.
-6. An applicant can sign in, complete the required sections, upload evidence, select unique ordered choices and see the amount, reference, status and next action. For a fee-required case, the applicant can submit only after Finance clearance or an authorised waiver or override. An applicant on a fee-free route can submit without a payment reference.
+6. An applicant can sign in, complete the required sections, upload evidence, select unique ordered choices and see the amount, reference, status and next action. For a fee-required case, the applicant can submit with uploaded proof pending verification. Admissions review waits for Finance clearance or an authorised waiver or override. An applicant on a fee-free route can submit without a payment reference.
 7. A fee-required application cannot enter verification, eligibility, or academic review until Finance confirms payment or an authorised waiver/override is recorded; neither uploaded evidence nor a hosted-payment browser return clears the gate by itself.
 8. Admissions staff can inspect one consolidated case workspace, verify required sections, documents, qualifications, duplicate-check evidence, and payment clearance, and confirm or invalidate the clearance with an audit reason.
 9. On confirmed clearance, the system automatically evaluates each programme choice and shows the eligible, conditionally eligible, not eligible, or requires-review outcome with the rule evidence used.
