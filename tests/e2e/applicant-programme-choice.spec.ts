@@ -1947,8 +1947,6 @@ test.describe("Applicant programme choices", () => {
     let fixture: ApplicantFixture | null = null;
     try {
       fixture = await createFixture();
-      await page.goto(applicantPortalUrl);
-      await login(page, fixture);
 
       const publishedOfferId = randomUUID();
       const unpublishedOfferId = randomUUID();
@@ -2041,7 +2039,12 @@ test.describe("Applicant programme choices", () => {
           }),
       );
 
-      await page.reload();
+      await page.goto(applicantPortalUrl);
+      const [offersResponse] = await Promise.all([
+        page.waitForResponse("**/api/admissions/registers/myOffers?**"),
+        login(page, fixture),
+      ]);
+      expect(offersResponse.ok()).toBe(true);
       await expect(
         page.getByRole("heading", { name: "Admission offers", exact: true }),
       ).toBeVisible();

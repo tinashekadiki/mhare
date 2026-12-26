@@ -316,12 +316,12 @@ test.describe("Core Identity authentication and RBAC", () => {
     await loginWithKeycloak(page, username);
 
     await expect(page).toHaveURL(
-      (url) => url.origin !== new URL(adminPortalUrl).origin && url.pathname === "/",
+      (url) => url.origin === new URL(applicantPortalUrl).origin && url.pathname === "/",
       { timeout: 15_000 },
     );
     await expect(
       page.getByRole("heading", { name: "University of Zimbabwe admissions" }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     expect(coreUsersRequests).toHaveLength(0);
   });
 
@@ -665,8 +665,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       "NATIONAL_ID",
     );
     await routeConfigurationDrawer.getByLabel("Activate application route").click();
-    const routeChangeReason = routeConfigurationDrawer.getByLabel("Change reason");
-    await routeChangeReason.fill("Activate the configured postgraduate admissions route.");
+    await expect(routeConfigurationDrawer.getByLabel("Change reason")).toHaveCount(0);
     await routeConfigurationDrawer
       .getByRole("button", { name: "Save route configuration" })
       .click();
@@ -689,7 +688,6 @@ test.describe("Core Identity authentication and RBAC", () => {
             })),
         ],
         activate: true,
-        changeReason: "Activate the configured postgraduate admissions route.",
       }),
     );
     expect(
@@ -1335,9 +1333,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByText("Keycloak user is missing")).toBeVisible();
 
     await page.getByRole("button", { name: "Retry provisioning" }).click();
-    await page
-      .getByLabel("Retry reason")
-      .fill("Core Identity user was synchronised from Keycloak.");
+    await expect(page.getByLabel("Retry reason")).toHaveCount(0);
     await page.getByRole("button", { name: "Retry provisioning" }).last().click();
     await expect(page.getByText("Provisioning retry queued", { exact: true })).toBeVisible();
     await expect(page.locator("p").filter({ hasText: "1 recorded retry" })).toBeVisible();
@@ -1474,7 +1470,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByText("Legacy pending").first()).toBeVisible();
 
     await page.getByRole("button", { name: "Complete registration", exact: true }).click();
-    await page.getByLabel("Decision reason").fill("Student and Module selection verified.");
+    await expect(page.getByLabel("Decision reason")).toHaveCount(0);
     await page.getByRole("button", { name: "Complete registration", exact: true }).last().click();
     await expect(page.getByText("Registration confirmed", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Registry confirm" })).toHaveCount(0);
@@ -1851,7 +1847,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       }
       if (request.url().endsWith("/submit")) {
         const decision = await request.postDataJSON();
-        expect(decision.reason).toBe("Department board verified the calculation evidence.");
+        expect(decision).not.toHaveProperty("reason");
         expect(decision.expectedVersion).toBe(0);
         batchStatus = "SUBMITTED";
         await route.fulfill({
@@ -1890,9 +1886,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByText("STU-2027-0000214")).toBeVisible();
     await expect(page.getByRole("cell", { name: "74", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Submit for moderation" }).click();
-    await page
-      .getByLabel("Decision reason")
-      .fill("Department board verified the calculation evidence.");
+    await expect(page.getByLabel("Decision reason")).toHaveCount(0);
     await page.getByRole("button", { name: "Submit for moderation" }).last().click();
 
     await expect(page.getByText("Result batch submitted", { exact: true })).toBeVisible();

@@ -109,9 +109,7 @@ test("an application type covers 901 programmes with one rule and saves only the
   await drawer.getByLabel("Exclude programmes").click();
   await expect(page.getByRole("listbox")).toBeHidden();
   await expect(drawer).toContainText("900 active programmes match");
-  await drawer
-    .getByLabel("Change reason")
-    .fill("Exclude the specialist programme from this route.");
+  await expect(drawer.getByLabel("Change reason")).toHaveCount(0);
   await drawer.getByRole("button", { name: "Save route configuration" }).click();
   await expect.poll(() => writes.length).toBe(1);
   await expect(drawer).toBeHidden();

@@ -452,7 +452,18 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
     maker.page.getByRole("heading", { name: "Roles and access governance" }),
   ).toBeVisible();
   await maker.page.getByLabel("Search register").fill(roleCode);
-  await maker.page.getByRole("button", { name: "Apply", exact: true }).click();
+  const applySearch = maker.page.getByRole("button", { name: "Apply", exact: true });
+  // The unfiltered list can already contain the role. Replacing it closes expanded versions.
+  const filteredRoles = maker.page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname.endsWith("/registers/governedRoles") &&
+      url.searchParams.get("search") === roleCode
+    );
+  });
+  await applySearch.click();
+  expect((await filteredRoles).ok()).toBeTruthy();
+  await expect(applySearch).toBeEnabled();
   const createdRoleRecord = maker.page.locator("article").filter({ hasText: roleCode });
   await expect(createdRoleRecord).toBeVisible();
   await expect(createdRoleRecord.getByText("Published", { exact: true }).first()).toBeVisible();

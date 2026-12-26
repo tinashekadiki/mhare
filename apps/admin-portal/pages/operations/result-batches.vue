@@ -99,19 +99,27 @@ async function move(batch: ResultBatchSummary) {
         ? "Publication creates immutable student-facing results. Corrections require a governed amendment."
         : "The decision and actor are retained in the result lifecycle.",
     icon: next.action === "publish" ? "warning" : "question",
-    input: "textarea",
-    inputLabel: "Decision reason",
-    inputPlaceholder: "Record evidence reviewed and authority for this decision.",
+    ...(next.action !== "submit"
+      ? {
+          input: "textarea" as const,
+          inputLabel: "Decision reason",
+          inputPlaceholder: "Record evidence reviewed and authority for this decision.",
+          inputValidator: (value: string) =>
+            value.trim() ? undefined : "A decision reason is required.",
+        }
+      : {}),
     showCancelButton: true,
     confirmButtonText: next.label,
     confirmButtonColor: "#006633",
-    inputValidator: (value) => (value.trim() ? undefined : "A decision reason is required."),
   });
-  if (!result.isConfirmed || !result.value?.trim()) return;
+  if (!result.isConfirmed || (next.action !== "submit" && !result.value?.trim())) return;
   try {
     await api.request(`/api/results/batches/${batch.id}/${next.action}`, {
       method: "POST",
-      body: { expectedVersion: batch.version, reason: result.value.trim() },
+      body: {
+        expectedVersion: batch.version,
+        ...(next.action !== "submit" ? { reason: result.value.trim() } : {}),
+      },
     });
     await load();
     toast.add({

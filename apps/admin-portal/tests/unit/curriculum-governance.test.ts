@@ -276,11 +276,11 @@ describe("curriculum versions and guarded Module amendments", () => {
             button.text() === "Add Module" && button.attributes("form") === "curriculum-form",
         )!
         .attributes("disabled"),
-    ).toBeDefined();
+    ).toBeUndefined();
     await setField(wrapper, "Year of study", "2");
     await setField(wrapper, "Semester", "2");
     await setField(wrapper, "Requirement type", "ELECTIVE");
-    await setField(wrapper, "Amendment reason", "Committee minute 42");
+    expect(wrapper.find('[data-label="Amendment reason"]').exists()).toBe(false);
     await submit("curriculum-form");
     expect(writes()[0]).toEqual([
       "/api/academic/programme-versions/version/curriculum",
@@ -293,7 +293,6 @@ describe("curriculum versions and guarded Module amendments", () => {
           creditValue: 18,
           minimumMarkRequired: 50,
           sortOrder: 2,
-          changeReason: "Committee minute 42",
         },
       },
     ]);
@@ -316,7 +315,7 @@ describe("curriculum versions and guarded Module amendments", () => {
       expect(field("Semester").get("select").element.value).toBe("1");
       await setField(wrapper, "Semester", "2");
       await setField(wrapper, "Credit value", "24");
-      await setField(wrapper, "Amendment reason", "Audited correction evidence");
+      expect(wrapper.find('[data-label="Amendment reason"]').exists()).toBe(false);
       await submit("curriculum-form");
       expect(writes()[0]).toEqual([
         "/api/academic/programme-versions/version/curriculum/placement",
@@ -328,7 +327,6 @@ describe("curriculum versions and guarded Module amendments", () => {
             creditValue: 24,
             minimumMarkRequired: mark ?? 50,
             sortOrder: 1,
-            changeReason: "Audited correction evidence",
             expectedVersion: 7,
           },
         },
@@ -340,7 +338,7 @@ describe("curriculum versions and guarded Module amendments", () => {
     async (mode) => {
       await render();
       await clickButton(wrapper, mode === "add" ? "Add Module" : "Edit");
-      await setField(wrapper, "Amendment reason", "Committee authorisation evidence");
+      expect(wrapper.find('[data-label="Amendment reason"]').exists()).toBe(false);
       failWrite = true;
       await submit("curriculum-form");
       expect(context.showError).toHaveBeenCalledWith(
@@ -380,12 +378,10 @@ describe("curriculum versions and guarded Module amendments", () => {
       "/api/academic/programme-versions/version/curriculum/placement/removal",
       {
         method: "POST",
-        body: { changeReason: "Committee minute confirms correction", expectedVersion: 7 },
+        body: { expectedVersion: 7 },
       },
     ]);
-    const validator = confirm.mock.calls[0]![0].inputValidator;
-    expect(validator("short")).toContain("10 characters");
-    expect(validator("A complete committee minute")).toBeUndefined();
+    expect(confirm.mock.calls[0]![0]).not.toHaveProperty("input");
   });
   it("does not remove when the operator cancels after usage verification", async () => {
     confirm.mockResolvedValue({ isConfirmed: false });

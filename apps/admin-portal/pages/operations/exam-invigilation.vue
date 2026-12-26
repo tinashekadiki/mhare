@@ -138,22 +138,18 @@ async function openRegister(operation: ExamVenueOperationSummary) {
   const result = await Swal.fire({
     title: "Open attendance register?",
     text: `This snapshots all ${operation.allocatedCandidateCount} published seats for ${operation.moduleCode} in ${operation.venueCode}.`,
-    input: "textarea",
-    inputLabel: "Opening control evidence",
-    inputPlaceholder: "Record room, materials, and published roster checks.",
     icon: "question",
     showCancelButton: true,
     confirmButtonText: "Open register",
     confirmButtonColor: "#006633",
-    inputValidator: (value) => (value.trim() ? undefined : "Opening evidence is required."),
   });
-  if (!result.isConfirmed || !result.value?.trim()) return;
+  if (!result.isConfirmed) return;
   await perform(
     operation.venueAllocationId,
     async () =>
       api.request(
         `/api/exams/invigilation/venue-allocations/${operation.venueAllocationId}/attendance-session`,
-        { method: "POST", body: { openingReason: result.value.trim() } },
+        { method: "POST", body: {} },
       ),
     "Attendance register opened",
   );
@@ -212,23 +208,18 @@ async function closeRegister(operation: ExamVenueOperationSummary) {
   const result = await Swal.fire({
     title: "Close reconciled register?",
     text: "Closure makes candidate attendance evidence immutable. Confirm scripts, seats, incidents, and all candidate outcomes have been reconciled.",
-    input: "textarea",
-    inputLabel: "Closure evidence",
-    inputPlaceholder: "Record the completed room reconciliation.",
     icon: "question",
     showCancelButton: true,
     confirmButtonText: "Close register",
     confirmButtonColor: "#006633",
-    inputValidator: (value) => (value.trim() ? undefined : "Closure evidence is required."),
   });
-  if (!result.isConfirmed || !result.value?.trim()) return;
+  if (!result.isConfirmed) return;
   await perform(
     session.id,
     async () =>
       api.request(`/api/exams/invigilation/attendance-sessions/${session.id}/close`, {
         method: "POST",
         body: {
-          closureReason: result.value.trim(),
           expectedVersion: session.version,
         },
       }),

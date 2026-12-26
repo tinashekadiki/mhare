@@ -102,6 +102,11 @@ const writes = () => context.request.mock.calls.filter(([, options]) => options?
 async function rejectedConfirmation(button: string) {
   confirm.mockResolvedValueOnce({ isConfirmed: false });
   await clickButton(wrapper, button);
+  if (button === "Open register" || button === "Close reconciled register") {
+    expect(confirm.mock.calls[0]![0].input).toBeUndefined();
+    expect(writes()).toHaveLength(0);
+    return;
+  }
   confirm.mockResolvedValueOnce({ isConfirmed: true, value: " " });
   await clickButton(wrapper, button);
   expect(writes()).toHaveLength(0);
@@ -166,7 +171,7 @@ describe("exam invigilation controls", () => {
     await clickButton(wrapper, "Refresh");
     expect(wrapper.text()).toContain("R260001");
   });
-  it("opens the exact published allocation only with opening evidence", async () => {
+  it("opens the exact published allocation after confirmation", async () => {
     operations = [{ ...operation, attendanceSession: null }];
     await render();
     expect(wrapper.text()).toContain("1 published candidate seat");
@@ -174,7 +179,7 @@ describe("exam invigilation controls", () => {
     await clickButton(wrapper, "Open register");
     expect(writes()[0]).toEqual([
       "/api/exams/invigilation/venue-allocations/allocation/attendance-session",
-      { method: "POST", body: { openingReason: "Independent room evidence" } },
+      { method: "POST", body: {} },
     ]);
   });
   it("records presence against the persisted attendance version with seat checks", async () => {
@@ -227,7 +232,7 @@ describe("exam invigilation controls", () => {
     await clickButton(wrapper, "Close reconciled register");
     expect(writes()[0]).toEqual([
       "/api/exams/invigilation/attendance-sessions/attendance/close",
-      { method: "POST", body: { closureReason: "Independent room evidence", expectedVersion: 8 } },
+      { method: "POST", body: { expectedVersion: 8 } },
     ]);
   });
   it("shows immutable closed attendance and all recorded outcome colours", async () => {

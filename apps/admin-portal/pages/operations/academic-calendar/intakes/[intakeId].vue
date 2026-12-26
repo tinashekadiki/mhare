@@ -94,7 +94,6 @@ const coverageTotal = ref(0);
 const initialCapacity = ref(0);
 const unassignedCode = ref<string | null>(null);
 
-const openingChangeReason = ref("");
 const intakeForm = reactive({
   id: null as string | null,
   status: "DRAFT" as IntakeSummary["status"],
@@ -242,8 +241,6 @@ const openingIssue = computed(() => {
   if (quotaIssue.value) return quotaIssue.value;
   if (selectedAcademicYear.value?.status !== "OPEN")
     return "Open the selected academic year before opening this intake.";
-  if (openingChangeReason.value.trim().length < 10)
-    return "Record an opening reason of at least 10 characters for the audit trail.";
   return "";
 });
 const setupSteps = computed(() => [
@@ -544,7 +541,6 @@ async function configureProgrammeQuotas(intakeId: string) {
           reservedCapacity: quota.reservedCapacity,
           expectedVersion: quota.version,
         })),
-        changeReason: openingChangeReason.value.trim(),
       },
     },
   );
@@ -586,7 +582,6 @@ async function saveIntake(openAfterSave: boolean) {
         body: intakeForm.id
           ? {
               ...values,
-              changeReason: openingChangeReason.value.trim(),
               expectedVersion: intakeForm.expectedVersion,
             }
           : values,
@@ -1335,28 +1330,8 @@ function formatDate(value: string) {
                     </div>
                   </section>
 
-                  <section class="rounded-xl border border-muted bg-elevated p-5 sm:p-6">
-                    <p class="text-xs font-bold uppercase tracking-[0.14em] text-primary">
-                      Final governance check
-                    </p>
-                    <h3 class="mt-2 text-xl font-semibold text-highlighted">
-                      Record why this intake is ready
-                    </h3>
-                    <p class="mt-2 text-sm leading-6 text-muted">
-                      The intake and its capacity changes retain this reason.
-                    </p>
-                    <UFormField label="Opening reason" required class="mt-5">
-                      <UTextarea
-                        v-model="openingChangeReason"
-                        class="w-full"
-                        :rows="6"
-                        minlength="10"
-                        maxlength="1000"
-                        placeholder="Explain why this admissions intake is ready to open."
-                      />
-                    </UFormField>
+                  <section>
                     <UAlert
-                      class="mt-5"
                       :color="openingIssue ? 'warning' : 'success'"
                       variant="soft"
                       :icon="openingIssue ? 'i-lucide-circle-alert' : 'i-lucide-badge-check'"

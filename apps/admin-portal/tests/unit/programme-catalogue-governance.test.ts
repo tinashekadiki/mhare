@@ -359,7 +359,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
     await clickButton(wrapper, "Edit");
     expect(field("Programme code").get("input").attributes("maxlength")).toBe("12");
     await setField(wrapper, "Programme name", "Revised Biology");
-    await setField(wrapper, "Change reason", "Corrected programme name");
+    expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
     await submit();
     expect(context.request).toHaveBeenCalledWith(
       "/api/academic/programmes/programme",
@@ -392,7 +392,9 @@ describe("programme catalogue lifecycle and controlled references", () => {
       await owner.setValue("maths");
       if (status === "ACTIVE") expect(wrapper.text()).toContain("Programme code locked");
       await setField(wrapper, "Programme name", "Revised Computing");
-      await setField(wrapper, "Change reason", "Committee-approved correction");
+      if (status !== "DRAFT")
+        await setField(wrapper, "Change reason", "Committee-approved correction");
+      else expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
       await submit();
       expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/programme", {
         method: "PUT",
@@ -400,7 +402,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
           code: "BSC",
           name: "Revised Computing",
           owningAcademicUnitId: "maths",
-          changeReason: "Committee-approved correction",
+          ...(status !== "DRAFT" ? { changeReason: "Committee-approved correction" } : {}),
           expectedVersion: 7,
           minimumDurationPeriods: 8,
           maximumDurationPeriods: 12,

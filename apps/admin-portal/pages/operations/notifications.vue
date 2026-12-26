@@ -460,19 +460,28 @@ async function transitionTemplate(
 ) {
   const result = await Swal.fire({
     title: `${title(targetStatus)} notification template`,
-    input: "textarea",
-    inputLabel: "Decision evidence",
-    inputPlaceholder: "Record the review, authority, and reason…",
+    ...(targetStatus === "RETIRED"
+      ? {
+          input: "textarea" as const,
+          inputLabel: "Decision evidence",
+          inputPlaceholder: "Record the review, authority, and reason…",
+          inputValidator: (value: string) =>
+            value.trim() ? undefined : "Decision evidence is required.",
+        }
+      : {}),
     showCancelButton: true,
     confirmButtonText: title(targetStatus),
     confirmButtonColor: "var(--color-uzazure-600)",
-    inputValidator: (value) => (value.trim() ? undefined : "Decision evidence is required."),
   });
   if (!result.isConfirmed) return;
   try {
     await api.request(`/api/notifications/templates/${item.id}/transition`, {
       method: "POST",
-      body: { targetStatus, reason: result.value, expectedVersion: item.version },
+      body: {
+        targetStatus,
+        ...(targetStatus === "RETIRED" ? { reason: result.value } : {}),
+        expectedVersion: item.version,
+      },
     });
     await load();
   } catch (error) {
@@ -482,18 +491,25 @@ async function transitionTemplate(
 async function requestAction(item: NotificationRequestSummary, action: "retry" | "cancel") {
   const result = await Swal.fire({
     title: `${title(action)} notification`,
-    input: "textarea",
-    inputLabel: "Operational evidence",
+    ...(action === "cancel"
+      ? {
+          input: "textarea" as const,
+          inputLabel: "Operational evidence",
+          inputValidator: (value: string) => (value.trim() ? undefined : "A reason is required."),
+        }
+      : {}),
     showCancelButton: true,
     confirmButtonText: title(action),
     confirmButtonColor: action === "cancel" ? "#b91c1c" : "var(--color-uzazure-600)",
-    inputValidator: (value) => (value.trim() ? undefined : "A reason is required."),
   });
   if (!result.isConfirmed) return;
   try {
     await api.request(`/api/notifications/requests/${item.id}/${action}`, {
       method: "POST",
-      body: { reason: result.value, expectedVersion: item.version },
+      body: {
+        ...(action === "cancel" ? { reason: result.value } : {}),
+        expectedVersion: item.version,
+      },
     });
     await load();
   } catch (error) {

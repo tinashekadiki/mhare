@@ -717,9 +717,7 @@ test.describe("Academic Setup operational UI", () => {
       await expect(
         intakeWorkspace.getByText(`February ${fixture.calendarYear} Intake`, { exact: true }),
       ).toBeVisible();
-      await intakeWorkspace
-        .getByLabel("Opening reason")
-        .fill("Configured all admission opening controls for browser verification.");
+      await expect(intakeWorkspace.getByLabel("Opening reason")).toHaveCount(0);
       await expect(intakeWorkspace.getByRole("button", { name: "Save draft" })).toBeVisible();
       await expect(
         intakeWorkspace.getByRole("button", { name: "Create and open intake" }),
@@ -1254,9 +1252,7 @@ test.describe("Academic Setup operational UI", () => {
       await expect(
         intakeWorkspace.getByRole("heading", { name: "Review and open applications" }),
       ).toBeVisible();
-      await intakeWorkspace
-        .getByLabel("Opening reason")
-        .fill("Configured the complete intake opening for validation testing.");
+      await expect(intakeWorkspace.getByLabel("Opening reason")).toHaveCount(0);
       const [invalidIntakeResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -1671,8 +1667,7 @@ test.describe("Academic Setup operational UI", () => {
 
       // --- Edit programme (governed correction while still in draft) ---
       const correctedProgrammeName = `${programmeName} — corrected`;
-      const programmeChangeReason =
-        "Corrected the programme name and extended the maximum duration.";
+      const programmeChangeReason = "Automatic: Programme updated.";
       await programmeRow.getByRole("button", { name: "Edit" }).click();
       const editProgrammeDrawer = page.getByRole("region", { name: "Edit programme" });
       await expect(
@@ -1680,7 +1675,7 @@ test.describe("Academic Setup operational UI", () => {
       ).toBeVisible();
       await editProgrammeDrawer.getByLabel("Programme name").fill(correctedProgrammeName);
       await editProgrammeDrawer.getByLabel("Maximum duration (years)").fill("4.5");
-      await editProgrammeDrawer.getByLabel("Change reason").fill(programmeChangeReason);
+      await expect(editProgrammeDrawer.getByLabel("Change reason")).toHaveCount(0);
       const [programmeUpdateResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -1749,9 +1744,7 @@ test.describe("Academic Setup operational UI", () => {
       await curriculumDrawer.getByLabel("Semester").click();
       await page.getByRole("option", { name: "Semester 2", exact: true }).click();
       await curriculumDrawer.getByLabel("Sort order").fill("1");
-      await curriculumDrawer
-        .getByLabel("Amendment reason")
-        .fill("Added as part of the approved programme curriculum design.");
+      await expect(curriculumDrawer.getByLabel("Amendment reason")).toHaveCount(0);
       const [curriculumResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>

@@ -69,7 +69,6 @@ const curriculumForm = reactive({
   creditValue: 12,
   minimumMarkRequired: 50,
   sortOrder: 1,
-  changeReason: "",
 });
 
 const curriculumColumns: TableColumn<CurriculumModuleSummary>[] = [
@@ -90,7 +89,7 @@ const curriculumDrawerTitle = computed(() =>
 const curriculumDrawerDescription = computed(() =>
   curriculumDrawerMode.value === "add"
     ? "Add an active Module to this programme version."
-    : "Correct the study stage, requirement, credits, pass mark, or ordering with an audited reason.",
+    : "Correct the study stage, requirement, credits, pass mark, or ordering.",
 );
 
 const programmeRegister = useServerRegister("programmes", () => ({
@@ -215,7 +214,6 @@ watch(curriculumModalOpen, (open) => {
       creditValue: Number(availableModules.items[0]?.creditValue ?? 12),
       minimumMarkRequired: 50,
       sortOrder: placements.totalAllocations + 1,
-      changeReason: "",
     });
 });
 async function loadProgrammeVersions(programmeId: string, id = ""): Promise<void> {
@@ -281,7 +279,6 @@ async function addCurriculumModule() {
         creditValue: curriculumForm.creditValue,
         minimumMarkRequired: curriculumForm.minimumMarkRequired,
         sortOrder: curriculumForm.sortOrder,
-        changeReason: curriculumForm.changeReason,
       },
     });
     await refreshSelectedVersion();
@@ -319,7 +316,6 @@ function openCurriculumModuleAmendment(curriculumModule: CurriculumModuleSummary
         ? 50
         : Number(curriculumModule.minimumMarkRequired),
     sortOrder: curriculumModule.sortOrder,
-    changeReason: "",
   });
   curriculumModalOpen.value = true;
 }
@@ -342,7 +338,6 @@ async function updateCurriculumModule() {
           creditValue: curriculumForm.creditValue,
           minimumMarkRequired: curriculumForm.minimumMarkRequired,
           sortOrder: curriculumForm.sortOrder,
-          changeReason: curriculumForm.changeReason,
           expectedVersion: curriculumModule.version,
         },
       },
@@ -386,14 +381,6 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
     const result = await Swal.fire({
       title: `Remove ${curriculumModule.moduleCode} from this curriculum?`,
       text: "Student Records and Results both report no usage. The removal remains in the audit history.",
-      input: "textarea",
-      inputLabel: "Amendment reason",
-      inputPlaceholder: "Record the curriculum committee decision or correction evidence.",
-      inputAttributes: { maxlength: "1000" },
-      inputValidator: (value) =>
-        value.trim().length >= 10
-          ? undefined
-          : "Provide at least 10 characters of amendment evidence.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Remove Module",
@@ -405,7 +392,7 @@ async function removeCurriculumModule(curriculumModule: CurriculumModuleSummary)
       `/api/academic/programme-versions/${selectedVersionId.value}/curriculum/${curriculumModule.id}/removal`,
       {
         method: "POST",
-        body: { changeReason: result.value.trim(), expectedVersion: curriculumModule.version },
+        body: { expectedVersion: curriculumModule.version },
       },
     );
     await refreshSelectedVersion();
@@ -954,19 +941,6 @@ bindCompactAction(
         <UFormField label="Sort order" required
           ><UInput v-model.number="curriculumForm.sortOrder" type="number" min="1" class="w-full"
         /></UFormField>
-        <UFormField
-          label="Amendment reason"
-          description="Stored with the audited curriculum revision."
-          required
-          class="col-span-2"
-          ><UTextarea
-            v-model="curriculumForm.changeReason"
-            :rows="3"
-            autoresize
-            :maxrows="6"
-            class="w-full"
-            placeholder="Record the curriculum committee decision, correction evidence, or implementation reason."
-        /></UFormField>
       </form>
     </template>
     <template #footer>
@@ -983,7 +957,6 @@ bindCompactAction(
           :label="curriculumDrawerMode === 'add' ? 'Add Module' : 'Save amendment'"
           :icon="curriculumDrawerMode === 'add' ? 'i-lucide-list-plus' : 'i-lucide-save'"
           :loading="saving"
-          :disabled="curriculumForm.changeReason.trim().length < 10"
         />
       </div>
     </template>

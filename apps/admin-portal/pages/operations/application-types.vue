@@ -98,12 +98,14 @@ const applicationTypeForm = reactive({
   financeFeeStructureId: "",
   active: false,
   originalActive: false,
+  hasHistory: false,
   changeReason: "",
   expectedVersion: 0,
 });
 
 const routeConfigurationForm = reactive({
   applicationTypeId: "",
+  hasHistory: false,
   researchOnly: false,
   referenceLetterRequired: false,
   programmeScope: emptyProgrammeScope(),
@@ -163,8 +165,8 @@ const formGuidance = computed(() => {
     instructions.push("Use only letters, numbers, hyphens, or underscores in the code.");
   if (!applicationTypeForm.name.trim())
     instructions.push("Enter the applicant-facing application type name.");
-  if (editingApplicationType.value && applicationTypeForm.changeReason.trim().length < 10) {
-    instructions.push("Provide at least 10 characters explaining this audited change.");
+  if (applicationTypeForm.hasHistory && applicationTypeForm.changeReason.trim().length < 10) {
+    instructions.push("Explain the change to this previously used type in at least 10 characters.");
   }
   return instructions;
 });
@@ -230,10 +232,12 @@ const routeConfigurationGuidance = computed(() => {
   ) {
     instructions.push("Link a Finance fee structure or record an audited fee-free decision.");
   }
-  if (routeConfigurationForm.changeReason.trim().length < 10) {
-    instructions.push(
-      "Provide at least 10 characters explaining this audited route configuration.",
-    );
+  if (
+    routeConfigurationForm.hasHistory &&
+    !routeConfigurationForm.feeFree &&
+    routeConfigurationForm.changeReason.trim().length < 10
+  ) {
+    instructions.push("Explain the change to this previously used type in at least 10 characters.");
   }
   return instructions;
 });
@@ -306,6 +310,7 @@ function openCreateDrawer() {
     financeFeeStructureId: "",
     active: false,
     originalActive: false,
+    hasHistory: false,
     changeReason: "",
     expectedVersion: 0,
   });
@@ -331,6 +336,7 @@ function openEditDrawer(applicationType: AdmissionsApplicationTypeSummary) {
     financeFeeStructureId: applicationType.financeFeeStructureId ?? "",
     active: applicationType.active,
     originalActive: applicationType.active,
+    hasHistory: !!applicationType.hasHistory,
     changeReason: "",
     expectedVersion: applicationType.version,
   });
@@ -382,6 +388,7 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
     loadedRouteConfiguration.value = configuration;
     Object.assign(routeConfigurationForm, {
       applicationTypeId: configuration.applicationTypeId,
+      hasHistory: !!applicationType.hasHistory,
       researchOnly: configuration.researchOnly ?? false,
       referenceLetterRequired: configuration.referenceLetterRequired ?? false,
       programmeScope: { ...(configuration.programmeScope ?? emptyProgrammeScope()) },
@@ -404,7 +411,7 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
         captureSectionCode: document.captureSectionCode ?? "SUPPORTING_DOCUMENTS",
         applicantCategoryCodes: document.applicantCategoryCodes ?? [],
       })),
-      feeFree: configuration.feePolicyStatus === "FEE_FREE",
+      feeFree: false,
       feeFreeReason: "",
       activate: configuration.active,
       changeReason: "",
@@ -491,7 +498,9 @@ async function saveRouteConfiguration() {
             Boolean(loadedRouteConfiguration.value.researchOnly) && {
             researchOnly: routeConfigurationForm.researchOnly,
           }),
-          changeReason: routeConfigurationForm.changeReason.trim(),
+          ...(routeConfigurationForm.hasHistory && !routeConfigurationForm.feeFree
+            ? { changeReason: routeConfigurationForm.changeReason.trim() }
+            : {}),
           expectedVersion: routeConfigurationForm.expectedVersion,
         },
       },
@@ -534,7 +543,9 @@ const newLetterRequired = computed(
 const draftBlocked = computed(
   () =>
     formGuidance.value.length > 0 ||
-    (additionalSetup.value && applicationTypeForm.changeReason.trim().length < 10),
+    (!editingApplicationType.value &&
+      routeConfigurationForm.feeFree &&
+      applicationTypeForm.changeReason.trim().length < 10),
 );
 const activationHint = computed(() => {
   if (formGuidance.value.length) return formGuidance.value[0];
@@ -568,7 +579,9 @@ async function saveApplicationType(activate = false) {
           financeFeeStructureCode: selectedFeeStructure.value?.code ?? null,
           financeFeeStructureName: selectedFeeStructure.value?.name ?? null,
           active: applicationTypeForm.active,
-          changeReason: applicationTypeForm.changeReason.trim(),
+          ...(applicationTypeForm.hasHistory
+            ? { changeReason: applicationTypeForm.changeReason.trim() }
+            : {}),
           expectedVersion: applicationTypeForm.expectedVersion,
         }
       : {
@@ -593,7 +606,9 @@ async function saveApplicationType(activate = false) {
           feeFree: routeConfigurationForm.feeFree,
           researchOnly: routeConfigurationForm.researchOnly,
           referenceLetterRequired: newLetterRequired.value,
-          changeReason: applicationTypeForm.changeReason.trim(),
+          ...(routeConfigurationForm.feeFree
+            ? { changeReason: applicationTypeForm.changeReason.trim() }
+            : {}),
         },
       });
     } else
@@ -1005,7 +1020,9 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
           </div>
         </div>
         <UFormField
-          v-if="editingApplicationType || additionalSetup"
+          v-if="
+            editingApplicationType ? applicationTypeForm.hasHistory : routeConfigurationForm.feeFree
+          "
           :label="
             !editingApplicationType && routeConfigurationForm.feeFree
               ? 'Fee-free reason'
@@ -1286,10 +1303,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
               {{ loadedRouteConfiguration.feePolicyStatus.replaceAll("_", " ").toLowerCase() }}.
             </p>
           </div>
-          <div
-            v-if="loadedRouteConfiguration.feePolicyStatus !== 'FEE_STRUCTURE'"
-            class="space-y-3"
-          >
+          <div v-if="loadedRouteConfiguration.feePolicyStatus === 'UNCONFIGURED'" class="space-y-3">
             <div class="flex items-center justify-between gap-4">
               <div>
                 <p class="text-sm font-medium text-highlighted">Audited fee-free decision</p>
@@ -1312,6 +1326,9 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
               />
             </UFormField>
           </div>
+          <p v-else-if="loadedRouteConfiguration.feePolicyStatus === 'FEE_FREE'" class="text-sm">
+            No fee · exemption already recorded
+          </p>
           <UAlert
             v-else
             color="success"
@@ -1336,8 +1353,9 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
         </div>
 
         <UFormField
+          v-if="routeConfigurationForm.hasHistory && !routeConfigurationForm.feeFree"
           label="Change reason"
-          description="Required for the audited route-configuration history."
+          description="This application type has linked records."
           required
         >
           <UTextarea

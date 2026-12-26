@@ -344,7 +344,6 @@ async function reviewStep() {
     await input.setValue(100);
   await flushPromises();
   await clickButton(wrapper, "Review admissions opening");
-  await setField(wrapper, "Opening reason", "  Approved admissions readiness  ");
 }
 function writes() {
   return context.request.mock.calls.filter(
@@ -552,7 +551,6 @@ describe("intake route coverage and capacity safeguards", () => {
     await clickButton(wrapper, "Continue to routes and fees");
     await clickButton(wrapper, "Continue to Programme quotas");
     await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "A revised programme scope");
     await clickButton(wrapper, "Save draft");
     expect(writes().map(([path]) => path)).toEqual(["/api/academic/intakes"]);
   });
@@ -577,7 +575,6 @@ describe("intake route coverage and capacity safeguards", () => {
       (wrapper.get('[aria-label="BSC total capacity"]').element as HTMLInputElement).value,
     ).toBe("12");
     await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "Planning capacity changes");
     await clickButton(wrapper, "Save draft");
     expect(writes()[1]![1].body.quotas.map((item: any) => item.capacity)).toEqual([12, 34]);
   });
@@ -698,7 +695,6 @@ describe("audited intake draft and opening persistence", () => {
     routeConfigurations[0].active = true;
     await quotasStep();
     await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "Reuse the published intake route");
     await clickButton(wrapper, "Create and open intake");
     expect(writes().map(([path]) => path)).toEqual([
       "/api/academic/intakes",
@@ -754,7 +750,6 @@ describe("audited intake draft and opening persistence", () => {
                 expectedVersion: 0,
               },
             ],
-            changeReason: "Approved admissions readiness",
           },
         },
       ]);
@@ -781,7 +776,6 @@ describe("audited intake draft and opening persistence", () => {
     await wrapper.get('[aria-label="BSC total capacity"]').setValue("0");
     await wrapper.get('[aria-label="BSC reserved capacity"]').setValue("0");
     await clickButton(wrapper, "Review admissions opening");
-    await setField(wrapper, "Opening reason", "Updated general capacity");
     await clickButton(wrapper, "Save draft");
     expect(writes()[1]![1].body.quotas).toEqual([
       expect.objectContaining({
@@ -798,17 +792,9 @@ describe("audited intake draft and opening persistence", () => {
     expect(wrapper.text()).toContain("Admissions must activate UNDERGRAD in Application Types.");
     expect(writes()).toEqual([]);
   });
-  it("requires an open academic year and audited opening reason", async () => {
+  it("requires an open academic year without an opening justification", async () => {
     await reviewStep();
-    await setField(wrapper, "Opening reason", "short");
-    expect(wrapper.text()).toContain("at least 10 characters");
-    expect(
-      wrapper
-        .findAll("button")
-        .find((button) => button.text() === "Create and open intake")!
-        .attributes("disabled"),
-    ).toBeDefined();
-    await setField(wrapper, "Opening reason", "Complete opening review");
+    expect(wrapper.find('[data-label="Opening reason"]').exists()).toBe(false);
     overview.value.academicYears[0].status = "DRAFT";
     await flushPromises();
     expect(wrapper.text()).toContain("Open the selected academic year before opening this intake.");

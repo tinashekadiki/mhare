@@ -281,9 +281,14 @@ for (const viewport of [
     await workspace.getByRole("button", { name: "Add line item" }).click();
     await page.getByRole("menuitem", { name: "Student levy" }).click();
     await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(2);
-    await workspace.getByLabel("Amount", { exact: true }).first().fill("100");
-    await workspace.getByLabel("Amount", { exact: true }).last().fill("25");
-    await workspace.getByLabel("Amount", { exact: true }).last().press("Tab");
+    const amounts = workspace.getByLabel("Amount", { exact: true });
+    for (const [index, amount] of ["100", "25"].entries()) {
+      const input = amounts.nth(index);
+      await input.click();
+      await input.fill(amount);
+      await input.press("Tab");
+      await expect(input).toHaveValue(amount);
+    }
     await expect(workspace.getByText("US$125.00", { exact: true })).toBeVisible();
     await workspace.getByRole("button", { name: "Remove fee line" }).last().click();
     await expect(workspace.getByLabel("Fee code", { exact: true })).toHaveCount(1);
@@ -775,6 +780,7 @@ test("loads the live fee structure workspace through the gateway", async ({ page
 test("presents the governed billing, collections, corrections, and student account workspaces", async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const accountId = randomUUID();
   const invoiceId = randomUUID();
   const invoiceLineId = randomUUID();
@@ -1073,21 +1079,18 @@ test("presents the governed billing, collections, corrections, and student accou
   );
 
   await page.goto("/operations/finance-billing");
-  await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Billing events", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-BEV-0000000042")).toBeVisible();
   await page.getByRole("tab", { name: /Invoices/ }).click();
   await expect(page.getByText("EMH-INV-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-collections");
-  await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Student payments", exact: true })).toBeVisible();
   await expect(page.getByText("EMH-SPY-0000000042", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /Allocations/ }).click();
   await expect(page.getByText("EMH-SAL-0000000042")).toBeVisible();
 
   await page.goto("/operations/finance-corrections");
-  await page.waitForLoadState("networkidle");
   await expect(
     page.getByRole("heading", { name: "Invoice credit notes", exact: true }),
   ).toBeVisible();
@@ -1095,7 +1098,6 @@ test("presents the governed billing, collections, corrections, and student accou
   await expect(page.getByRole("button", { name: "Verify and post" })).toBeVisible();
 
   await page.goto("/operations/finance-accounts");
-  await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Students", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /R260042A/ }).click();
   await expect(

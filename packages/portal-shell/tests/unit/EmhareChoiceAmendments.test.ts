@@ -150,7 +150,7 @@ it("persists dated and closed windows with the version returned by Admissions", 
   request.mockResolvedValueOnce(window);
   await click("Programme choice-change period");
   await flushPromises();
-  await page.get("textarea").setValue(reason);
+  expect(page.find("textarea").exists()).toBe(false);
   await page.findAll("input")[0]!.setValue("2026-12-01T10:00");
   expect(page.findAll("button")[0]!.attributes("disabled")).toBeDefined();
   await page.findAll("input")[1]!.setValue("2026-12-02T10:00");
@@ -161,6 +161,7 @@ it("persists dated and closed windows with the version returned by Admissions", 
   await click("Save period");
   await flushPromises();
   const saved = request.mock.calls.at(-1)![1].body;
+  expect(saved).not.toHaveProperty("reason");
   expect(saved.opensAt).toBe(new Date("2026-12-01T10:00").toISOString());
   request.mockResolvedValueOnce({ ...saved, version: 1 });
   await click("Programme choice-change period");

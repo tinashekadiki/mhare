@@ -67,7 +67,7 @@ describe("server-backed conversion queue", () => {
     await view.retryConversion(record);
     expect(context.request).toHaveBeenCalledWith("/api/student-records/conversions/record/retry", {
       method: "POST",
-      body: { reason: "corrected" },
+      body: {},
     });
     expect(view.totals).toEqual({ total: 0, provisioning: 0, failed: 0, completed: 0 });
     expect(context.notify).toHaveBeenCalled();
@@ -93,18 +93,15 @@ describe("server-backed conversion queue", () => {
     expect(view.loading).toBe(false);
   });
 });
-it("validates retry reasons and reports a rejected retry without changing the register", async () => {
+it("confirms a retry without requesting a reason and reports a rejected retry without changing the register", async () => {
   context.request.mockClear();
   fire
     .mockResolvedValueOnce({ isConfirmed: false })
-    .mockResolvedValueOnce({ isConfirmed: true, value: " " })
+
     .mockResolvedValueOnce({ isConfirmed: true, value: "corrected" });
   await view.retryConversion(record);
-  await view.retryConversion(record);
   expect(context.request).not.toHaveBeenCalled();
-  const validator = fire.mock.calls[0]![0].inputValidator;
-  expect(validator(" ")).toContain("required");
-  expect(validator("corrected")).toBeUndefined();
+  expect(fire.mock.calls[0]![0].input).toBeUndefined();
   context.request.mockRejectedValueOnce(new Error("Not eligible"));
   await view.retryConversion(record);
   expect(context.showError).toHaveBeenCalledWith(

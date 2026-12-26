@@ -31,6 +31,7 @@ const periodTypeModalOpen = ref(false);
 const periodModalOpen = ref(false);
 const intakeModalOpen = ref(false);
 const yearForm = reactive({
+  status: "DRAFT" as AcademicYearSummary["status"],
   id: null as string | null,
   name: "",
   startDate: "",
@@ -43,7 +44,6 @@ const periodTypeForm = reactive({
   code: "",
   name: "",
   sortOrder: 1,
-  changeReason: "",
   expectedVersion: 0,
 });
 const periodForm = reactive({
@@ -214,6 +214,7 @@ onMounted(async () => {
 
 function createAcademicYear() {
   Object.assign(yearForm, {
+    status: "DRAFT",
     id: null,
     name: "",
     startDate: "",
@@ -226,6 +227,7 @@ function createAcademicYear() {
 
 function editAcademicYear(year: AcademicYearSummary) {
   Object.assign(yearForm, {
+    status: year.status,
     id: year.id,
     name: year.name,
     startDate: year.startDate,
@@ -242,7 +244,6 @@ function createPeriodType() {
     code: "",
     name: "",
     sortOrder: periodTypeRegister.total + 1,
-    changeReason: "",
     expectedVersion: 0,
   });
   periodTypeModalOpen.value = true;
@@ -254,7 +255,6 @@ function editPeriodType(periodType: AcademicPeriodTypeSummary) {
     code: periodType.code,
     name: periodType.name,
     sortOrder: periodType.sortOrder,
-    changeReason: "",
     expectedVersion: periodType.version,
   });
   periodTypeModalOpen.value = true;
@@ -373,7 +373,7 @@ function saveAcademicYear() {
       name: yearForm.name,
       startDate: yearForm.startDate,
       endDate: yearForm.endDate,
-      changeReason: yearForm.changeReason,
+      ...(yearForm.status !== "DRAFT" ? { changeReason: yearForm.changeReason.trim() } : {}),
       expectedVersion: yearForm.expectedVersion,
     },
     () => (yearModalOpen.value = false),
@@ -390,7 +390,7 @@ function savePeriodType() {
       code: periodTypeForm.code,
       name: periodTypeForm.name,
       sortOrder: periodTypeForm.sortOrder,
-      changeReason: periodTypeForm.changeReason,
+
       expectedVersion: periodTypeForm.expectedVersion,
     },
     () => (periodTypeModalOpen.value = false),
@@ -413,7 +413,7 @@ function saveAcademicPeriod() {
     values,
     {
       ...values,
-      changeReason: periodForm.changeReason,
+      ...(periodForm.status !== "DRAFT" ? { changeReason: periodForm.changeReason.trim() } : {}),
       expectedVersion: periodForm.expectedVersion,
     },
     () => (periodModalOpen.value = false),
@@ -442,7 +442,7 @@ async function saveIntakeCorrection() {
     values,
     {
       ...values,
-      changeReason: intakeForm.changeReason,
+      ...(intakeForm.status !== "DRAFT" ? { changeReason: intakeForm.changeReason.trim() } : {}),
       expectedVersion: intakeForm.expectedVersion,
     },
     () => (intakeModalOpen.value = false),
@@ -920,7 +920,7 @@ bindCompactAction(
           ><UInput v-model="yearForm.endDate" type="date" class="w-full"
         /></UFormField>
         <UFormField
-          v-if="yearForm.id"
+          v-if="yearForm.id && yearForm.status !== 'DRAFT'"
           label="Change reason"
           description="Recorded in the audited calendar history."
           required
@@ -982,19 +982,6 @@ bindCompactAction(
         /></UFormField>
         <UFormField label="Name" required class="sm:col-span-2"
           ><UInput v-model="periodTypeForm.name" class="w-full" placeholder="Semester"
-        /></UFormField>
-        <UFormField
-          v-if="periodTypeForm.id"
-          label="Change reason"
-          description="Recorded in the audited reference history."
-          required
-          class="sm:col-span-2"
-          ><UTextarea
-            v-model="periodTypeForm.changeReason"
-            class="w-full"
-            :rows="3"
-            minlength="10"
-            maxlength="1000"
         /></UFormField>
       </form>
     </template>
@@ -1073,7 +1060,7 @@ bindCompactAction(
           ><UInput v-model="periodForm.endDate" type="date" class="w-full"
         /></UFormField>
         <UFormField
-          v-if="periodForm.id"
+          v-if="periodForm.id && periodForm.status !== 'DRAFT'"
           label="Change reason"
           description="Required for the audited correction history."
           required
@@ -1108,7 +1095,7 @@ bindCompactAction(
     v-model:open="intakeModalOpen"
     presentation="page"
     title="Edit intake"
-    description="Correct the published intake details with an audited reason."
+    description="Edit intake dates and application settings."
   >
     <template #body>
       <form
@@ -1189,6 +1176,7 @@ bindCompactAction(
             class="w-full"
         /></UFormField>
         <UFormField
+          v-if="intakeForm.status !== 'DRAFT'"
           label="Change reason"
           description="Required for the audited correction history."
           required

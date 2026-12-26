@@ -390,7 +390,7 @@ async function saveProgramme() {
       legacyProgrammeCode: programmeForm.legacyProgrammeCode || null,
     };
     if (isEdit) {
-      body.changeReason = programmeForm.changeReason;
+      if (programmeForm.status !== "DRAFT") body.changeReason = programmeForm.changeReason.trim();
       body.expectedVersion = programmeForm.expectedVersion;
     }
     await api.request(
@@ -907,7 +907,7 @@ bindCompactAction(
             class="w-full"
         /></UFormField>
         <UFormField
-          v-if="programmeForm.id"
+          v-if="programmeForm.id && programmeForm.status !== 'DRAFT'"
           label="Change reason"
           description="Recorded in the audited programme history."
           required

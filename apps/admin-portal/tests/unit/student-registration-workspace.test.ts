@@ -466,12 +466,18 @@ describe("student registration workspace controls", () => {
       await click(label);
       expect(request).toHaveBeenCalledWith(`/api/student-records/registrations/${id}/${action}`, {
         method: "POST",
-        body: { expectedVersion: 4, reason: "Evidence verified" },
+        body: {
+          expectedVersion: 4,
+          ...(action === "reject" ? { reason: "Evidence verified" } : {}),
+        },
       });
       expect(wrapper.findAll(".queue article")).toHaveLength(4);
       const options = fire.mock.calls[0]![0];
-      expect(options.inputValidator("   ")).toBe("A decision reason is required.");
-      expect(options.inputValidator("Evidence verified")).toBeUndefined();
+      if (action === "complete") expect(options.input).toBeUndefined();
+      else {
+        expect(options.inputValidator("   ")).toBe("A decision reason is required.");
+        expect(options.inputValidator("Evidence verified")).toBeUndefined();
+      }
       expect(options.icon).toBe(action === "reject" ? "warning" : "question");
       if (action === "complete")
         expect(options.text).toContain("automatically approves registration");
@@ -487,7 +493,7 @@ describe("student registration workspace controls", () => {
       await render();
       fire.mockResolvedValue(result);
       request.mockClear();
-      await click("Complete registration");
+      await click("Reject");
       expect(request).not.toHaveBeenCalled();
       expect(notify).not.toHaveBeenCalled();
     },

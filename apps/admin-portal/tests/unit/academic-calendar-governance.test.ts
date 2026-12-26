@@ -257,7 +257,7 @@ describe("academic calendar governance", () => {
         referenced,
       );
       await setField(wrapper, "Name", "Semester corrected");
-      await setField(wrapper, "Change reason", "Governed rename");
+      expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
       await submitForm();
       expect(context.request).toHaveBeenCalledWith("/api/academic/period-types/type", {
         method: "PUT",
@@ -265,7 +265,7 @@ describe("academic calendar governance", () => {
           code: "SEMESTER",
           name: "Semester corrected",
           sortOrder: 1,
-          changeReason: "Governed rename",
+
           expectedVersion: 4,
         },
       });
@@ -320,14 +320,15 @@ describe("academic calendar governance", () => {
       );
       expect(wrapper.text().includes("Operational identity locked")).toBe(status !== "DRAFT");
       await setField(wrapper, "Name", "Corrected semester");
-      await setField(wrapper, "Change reason", "Approved date correction");
+      if (status !== "DRAFT") await setField(wrapper, "Change reason", "Approved date correction");
+      else expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
       await submitForm();
       expect(context.request).toHaveBeenCalledWith("/api/academic/periods/period", {
         method: "PUT",
         body: expect.objectContaining({
           name: "Corrected semester",
           expectedVersion: 6,
-          changeReason: "Approved date correction",
+          ...(status !== "DRAFT" ? { changeReason: "Approved date correction" } : {}),
           academicYearId: "year",
           academicPeriodTypeId: "type",
         }),

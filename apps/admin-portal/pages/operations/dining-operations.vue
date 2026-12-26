@@ -598,22 +598,28 @@ async function evidenceAction(
   confirmText: string,
   endpoint: string,
   expectedVersion: number,
+  requiresEvidence: boolean,
   extraBody: Record<string, unknown> = {},
 ) {
   const result = await Swal.fire({
     title: titleText,
-    input: "textarea",
-    inputLabel: "Decision evidence",
-    inputPlaceholder: "Record the reason, authority, and relevant operational context…",
+    ...(requiresEvidence
+      ? {
+          input: "textarea" as const,
+          inputLabel: "Decision evidence",
+          inputPlaceholder: "Record the reason, authority, and relevant operational context…",
+          inputValidator: (value: string) =>
+            value.trim() ? undefined : "Decision evidence is required.",
+        }
+      : {}),
     showCancelButton: true,
     confirmButtonText: confirmText,
     confirmButtonColor: "var(--color-uzazure-600)",
-    inputValidator: (value) => (value.trim() ? undefined : "Decision evidence is required."),
   });
   if (!result.isConfirmed) return false;
   await api.request(endpoint, {
     method: "POST",
-    body: { ...extraBody, reason: result.value, expectedVersion },
+    body: { ...extraBody, ...(requiresEvidence ? { reason: result.value } : {}), expectedVersion },
   });
   return true;
 }
@@ -630,6 +636,7 @@ async function assignmentAction(
         title(action),
         `/api/dining/operations/assignments/${assignment.id}/${action}`,
         assignment.version,
+        action !== "activate" && action !== "resume",
       )
     ) {
       const completedAction = {
@@ -661,6 +668,7 @@ async function dietaryAction(
         title(targetStatus),
         `/api/dining/operations/dietary-requirements/${requirement.id}/resolve`,
         requirement.version,
+        true,
         { targetStatus },
       )
     ) {
@@ -683,6 +691,7 @@ async function sessionAction(session: MealServiceSessionSummary, action: "open" 
         title(action),
         `/api/dining/operations/sessions/${session.id}/${action}`,
         session.version,
+        false,
       )
     ) {
       toast.add({

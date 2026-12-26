@@ -205,16 +205,20 @@ async function moveRegistration(registration: RegistrationSummary, action: "comp
         ? "Successful validation automatically approves registration and publishes the Module roster to Finance, Assessment/Results and Exams. No further staff approval is needed."
         : "This decision is retained in the registration status history.",
     icon: action === "reject" ? "warning" : "question",
-    input: "textarea",
-    inputLabel: "Decision reason",
-    inputPlaceholder: "Record the evidence and reason for this decision.",
-    inputAttributes: { maxlength: "1000" },
+    ...(action === "reject"
+      ? {
+          input: "textarea" as const,
+          inputLabel: "Decision reason",
+          inputAttributes: { maxlength: "1000" },
+          inputValidator: (value: string) =>
+            value.trim() ? undefined : "A decision reason is required.",
+        }
+      : {}),
     showCancelButton: true,
     confirmButtonText: labels[action][1],
     confirmButtonColor: action === "reject" ? "#b42318" : "#006633",
-    inputValidator: (value) => (value.trim() ? undefined : "A decision reason is required."),
   });
-  if (!result.isConfirmed || !result.value?.trim()) return;
+  if (!result.isConfirmed || (action === "reject" && !result.value?.trim())) return;
 
   activeActionId.value = registration.id;
   try {
@@ -222,7 +226,10 @@ async function moveRegistration(registration: RegistrationSummary, action: "comp
       `/api/student-records/registrations/${registration.id}/${action}`,
       {
         method: "POST",
-        body: { expectedVersion: registration.version, reason: result.value.trim() },
+        body: {
+          expectedVersion: registration.version,
+          ...(action === "reject" ? { reason: result.value.trim() } : {}),
+        },
       },
     );
     await loadWorkspace();

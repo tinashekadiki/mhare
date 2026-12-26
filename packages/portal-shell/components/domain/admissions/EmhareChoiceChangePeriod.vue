@@ -32,7 +32,7 @@ async function open() {
   }
 }
 async function save() {
-  if (busy.value || reason.value.trim().length < 10) return;
+  if (busy.value || (version.value !== null && reason.value.trim().length < 10)) return;
   busy.value = true;
   try {
     await api.request(path.value, {
@@ -41,7 +41,7 @@ async function save() {
         opensAt: from.value ? new Date(from.value).toISOString() : null,
         closesAt: until.value ? new Date(until.value).toISOString() : null,
         expectedVersion: version.value,
-        reason: reason.value.trim(),
+        ...(version.value !== null ? { reason: reason.value.trim() } : {}),
       },
     });
     editing.value = false;
@@ -78,11 +78,19 @@ async function save() {
           type="datetime-local"
           class="rounded border border-default px-2 py-1"
       /></label>
-      <EmhareFormField v-model="reason" label="Reason for changing the period" />
+      <EmhareFormField
+        v-if="version !== null"
+        v-model="reason"
+        label="Reason for changing the period"
+      />
       <UButton
         type="button"
         label="Save period"
-        :disabled="reason.trim().length < 10 || !!from !== !!until || (!!from && from >= until)"
+        :disabled="
+          (version !== null && reason.trim().length < 10) ||
+          !!from !== !!until ||
+          (!!from && from >= until)
+        "
         :loading="busy"
         @click="save"
       />

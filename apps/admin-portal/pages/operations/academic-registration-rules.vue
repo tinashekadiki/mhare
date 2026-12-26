@@ -59,13 +59,11 @@ const requirementForm = reactive({
   requiredCurriculumModuleId: "",
   requirementType: "PREREQUISITE" as "PREREQUISITE" | "COREQUISITE",
   minimumMark: 50 as number | null,
-  reason: "",
 });
 const offeringForm = reactive({
   curriculumModuleId: "",
   capacityLimit: null as number | null,
   timetableSlots: [{ dayOfWeek: "MONDAY", startsAt: "08:00", endsAt: "10:00" }],
-  reason: "",
 });
 
 const canManage = computed(() => auth.hasPermission("ACADEMIC_REGISTRATION_RULE_MANAGE"));
@@ -129,7 +127,6 @@ function openRequirementDrawer() {
     requiredCurriculumModuleId: defaultModules.items[1]?.id ?? "",
     requirementType: "PREREQUISITE",
     minimumMark: 50,
-    reason: "",
   });
   requirementDrawerOpen.value = true;
 }
@@ -139,7 +136,6 @@ function openOfferingDrawer() {
     curriculumModuleId: defaultModules.items[0]?.id ?? "",
     capacityLimit: null,
     timetableSlots: [{ dayOfWeek: "MONDAY", startsAt: "08:00", endsAt: "10:00" }],
-    reason: "",
   });
   offeringDrawerOpen.value = true;
 }
@@ -473,9 +469,6 @@ function title(value: string) {
         /></UFormField>
         <UFormField v-if="requirementForm.requirementType === 'PREREQUISITE'" label="Minimum mark"
           ><UInput v-model.number="requirementForm.minimumMark" type="number" min="0" max="100"
-        /></UFormField>
-        <UFormField label="Governance reason" required class="sm:col-span-2"
-          ><UTextarea v-model="requirementForm.reason" :rows="3" maxlength="1000"
         /></UFormField></div
     ></template>
     <template #footer
@@ -559,10 +552,7 @@ function title(value: string) {
               @click="removeTimetableSlot(index)"
             />
           </div>
-        </div>
-        <UFormField label="Governance reason" required class="sm:col-span-2"
-          ><UTextarea v-model="offeringForm.reason" :rows="3" maxlength="1000"
-        /></UFormField></div
+        </div></div
     ></template>
     <template #footer
       ><div class="flex w-full justify-end gap-2">

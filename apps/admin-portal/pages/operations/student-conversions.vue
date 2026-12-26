@@ -45,23 +45,18 @@ async function retryConversion(conversion: StudentConversionSummary) {
     title: "Retry student provisioning?",
     text: "A new event is created only for each pending or failed provisioning operation. Completed operations remain unchanged.",
     icon: "question",
-    input: "textarea",
-    inputLabel: "Retry reason",
-    inputPlaceholder: "Record what was corrected and why this retry is authorised.",
-    inputAttributes: { maxlength: "1000" },
     showCancelButton: true,
     confirmButtonText: "Retry provisioning",
     confirmButtonColor: "#006633",
     cancelButtonText: "Cancel",
-    inputValidator: (value) => (value.trim() ? undefined : "A retry reason is required."),
   });
-  if (!result.isConfirmed || !result.value?.trim()) return;
+  if (!result.isConfirmed) return;
 
   activeActionId.value = conversion.id;
   try {
     const updated = await api.request<StudentConversionSummary>(
       `/api/student-records/conversions/${conversion.id}/retry`,
-      { method: "POST", body: { reason: result.value.trim() } },
+      { method: "POST", body: {} },
     );
     await loadConversions();
     toast.add({

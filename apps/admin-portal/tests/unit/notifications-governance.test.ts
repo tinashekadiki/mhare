@@ -514,18 +514,23 @@ describe("notification governance", () => {
       await clickButton(wrapper, button);
       expect(writes()).toHaveLength(0);
       const options = confirm.mock.calls[0]![0];
-      expect(options.inputValidator(" ")).toBeTruthy();
-      expect(options.inputValidator("Investigated and authorised")).toBeUndefined();
-      if (tab === "Event inbox") expect(options.inputValidator("short")).toBeTruthy();
+      const routine = button === "Activate" || (tab === "Delivery queue" && button === "Retry");
+      if (routine) expect(options.input).toBeUndefined();
+      else {
+        expect(options.inputValidator(" ")).toBeTruthy();
+        expect(options.inputValidator("Investigated and authorised")).toBeUndefined();
+        if (tab === "Event inbox") expect(options.inputValidator("short")).toBeTruthy();
+      }
       failPath = String(path);
       await clickButton(wrapper, button);
       expect(context.showError).toHaveBeenCalledWith(errorTitle, "Unavailable");
       expect(writes()[0]![1].body).toEqual(
         expect.objectContaining({
-          reason: "Investigated and authorised",
+          ...(routine ? {} : { reason: "Investigated and authorised" }),
           expectedVersion: version,
         }),
       );
+      if (routine) expect(writes()[0]![1].body).not.toHaveProperty("reason");
       failPath = undefined;
       await clickButton(wrapper, button);
       expect(writes()).toHaveLength(2);

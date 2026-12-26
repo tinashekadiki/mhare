@@ -225,8 +225,8 @@ async function configure() {
   await render();
   await clickButton(wrapper, "Configure");
 }
-async function routeReason() {
-  await setField(wrapper, "Change reason", "  Approved route review  ");
+function expectRoutineForm() {
+  expect(wrapper.find('[data-label="Change reason"]').exists()).toBe(false);
 }
 
 describe("application-type governance through public form controls", () => {
@@ -431,6 +431,16 @@ describe("application-type governance through public form controls", () => {
       expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     },
   );
+  it("requires a single explanation when changing a type with recorded history", async () => {
+    records[0].hasHistory = true;
+    await render();
+    await clickButton(wrapper, "Edit");
+    await wrapper.get("#application-type-form").trigger("submit");
+    expect(writes()).toHaveLength(0);
+    await setField(wrapper, "Change reason", "Correct the published name");
+    await clickButton(wrapper, "Save changes");
+    expect(writes()[0]![1].body.changeReason).toBe("Correct the published name");
+  });
   it.each([true, false])(
     "preserves locked code/version and active=%s in audited edits",
     async (active) => {
@@ -439,11 +449,8 @@ describe("application-type governance through public form controls", () => {
       await render();
       await clickButton(wrapper, "Edit");
       expect(wrapper.get('[data-label="Code"] input').attributes("disabled")).toBeDefined();
-      await setField(wrapper, "Change reason", "short");
-      await wrapper.get("#application-type-form").trigger("submit");
-      expect(writes()).toHaveLength(0);
       await setField(wrapper, "Name", "  Renamed route  ");
-      await routeReason();
+      expectRoutineForm();
       await clickButton(wrapper, "Save changes");
       expect(writes()[0]).toEqual([
         "/api/admissions/application-types/undergrad",
@@ -453,7 +460,6 @@ describe("application-type governance through public form controls", () => {
             name: "Renamed route",
             expectedVersion: 8,
             active,
-            changeReason: "Approved route review",
           }),
         },
       ]);
@@ -476,7 +482,7 @@ describe("application-type governance through public form controls", () => {
       await clickButton(wrapper, action === "created" ? "New application type" : "Edit");
       expect(wrapper.text()).toContain("No application fee structures found");
       if (action === "created") await validType();
-      else await routeReason();
+      else expectRoutineForm();
       context.request.mockRejectedValueOnce(new Error("Version conflict"));
       await clickButton(wrapper, action === "created" ? "Save draft" : "Save changes");
       expect(context.showError).toHaveBeenCalledWith(
@@ -516,7 +522,7 @@ describe("application-type governance through public form controls", () => {
   it("previews the union and saves only rules and individual overrides", async () => {
     configuration.programmes = [];
     await configure();
-    await routeReason();
+    expectRoutineForm();
     await wrapper.get('[aria-label="Programme levels"]').setValue(["programmeLevels"]);
     await flushPromises();
     expect(wrapper.text()).toContain("2 active programmes match");
@@ -557,7 +563,7 @@ describe("application-type governance through public form controls", () => {
     expect(wrapper.text()).toContain("Preview unavailable");
     await wrapper.get('[aria-label="Programme types"]').setValue([]);
     await wrapper.get('[aria-label="Programme levels"]').setValue([]);
-    await routeReason();
+    expectRoutineForm();
     await clickButton(wrapper, "Save route configuration");
     expect(writes().at(-1)?.[1]).toMatchObject({
       method: "PUT",
@@ -572,6 +578,29 @@ describe("application-type governance through public form controls", () => {
     });
   });
 
+  it("blocks unexplained changes to historical programme mappings", async () => {
+    records = [typeFixture({ hasHistory: true })];
+    await configure();
+    await setField(wrapper, "Change reason", "short");
+    await wrapper.get("#application-route-configuration-form").trigger("submit");
+    expect(writes()).toHaveLength(0);
+    await setField(wrapper, "Change reason", "  Correct published entry requirements  ");
+    await clickButton(wrapper, "Save route configuration");
+    expect(writes()[0]![1].body.changeReason).toBe("Correct published entry requirements");
+  });
+
+  it("records a new fee exemption on a historical route with one explanation", async () => {
+    records = [typeFixture({ hasHistory: true })];
+    configuration = routeFixture({ feePolicyStatus: "UNCONFIGURED" });
+    await configure();
+    await toggle("Record fee-free decision", true);
+    expectRoutineForm();
+    await setField(wrapper, "Fee-free reason", "Approved exemption for the intake");
+    await clickButton(wrapper, "Save route configuration");
+    expect(writes()[0]![1].body.feeFreeReason).toBe("Approved exemption for the intake");
+    expect(writes()[0]![1].body).not.toHaveProperty("changeReason");
+  });
+
   it("loads programme mappings, section thresholds and ready fee-governed configuration", async () => {
     await configure();
     expect(ensureOverview).toHaveBeenCalledOnce();
@@ -582,7 +611,7 @@ describe("application-type governance through public form controls", () => {
     ).toHaveLength(1);
     await setField(wrapper, "Minimum records", "2");
     await toggle("Require Referees", true);
-    await routeReason();
+    expectRoutineForm();
     await setField(wrapper, "Document code", " identity ");
     await setField(wrapper, "Applicant-facing name", " Identity proof ");
     await setField(wrapper, "Capture section", "QUALIFICATIONS");
@@ -615,7 +644,6 @@ describe("application-type governance through public form controls", () => {
           feeFree: false,
           feeFreeReason: null,
           activate: true,
-          changeReason: "Approved route review",
           expectedVersion: 11,
         },
       },
@@ -635,7 +663,7 @@ describe("application-type governance through public form controls", () => {
     await configure();
     expect(wrapper.text()).toContain("Fee decision missing · Evidence review required");
     expect(wrapper.findAll('[data-label="Document code"]')).toHaveLength(3);
-    await routeReason();
+    expectRoutineForm();
     await wrapper.get("#application-route-configuration-form").trigger("submit");
     expect(writes()).toHaveLength(0);
     await toggle("Record fee-free decision", true);
@@ -664,16 +692,17 @@ describe("application-type governance through public form controls", () => {
       }),
     );
   });
-  it("maps historical document defaults and requires renewed fee-free audit evidence", async () => {
+  it("maps historical document defaults without repeating a recorded exemption", async () => {
     configuration = routeFixture({
       feePolicyStatus: "FEE_FREE",
       documents: [{ code: "OLD", name: "Historical proof", required: true, sortOrder: 100 }],
     });
     await configure();
-    expect(wrapper.find('[data-label="Fee-free reason"]').exists()).toBe(true);
-    await routeReason();
-    await setField(wrapper, "Fee-free reason", "Policy reconfirmed by Finance");
+    expect(wrapper.find('[data-label="Fee-free reason"]').exists()).toBe(false);
+    expectRoutineForm();
+
     await clickButton(wrapper, "Save route configuration");
+    expect(writes()[0]![1].body.feeFree).toBe(false);
     expect(writes()[0]![1].body.documents).toEqual([
       {
         code: "OLD",
@@ -688,7 +717,7 @@ describe("application-type governance through public form controls", () => {
   it("blocks missing programme/document evidence and supports removing and replacing requirements", async () => {
     configuration.programmes = [];
     await configure();
-    await routeReason();
+    expectRoutineForm();
     await wrapper.get("#application-route-configuration-form").trigger("submit");
     expect(writes()).toHaveLength(0);
     await wrapper.get('[aria-label="Programme mappings"] input[value="programme"]').setValue(true);
@@ -707,6 +736,7 @@ describe("application-type governance through public form controls", () => {
     await toggle("Require  Results ", true);
     await toggle("Activate application route", false);
     await clickButton(wrapper, "Save route configuration");
+    expect(writes()[0]![1].body.feeFree).toBe(false);
     expect(writes()[0]![1].body.documents).toEqual([
       {
         code: "RESULT",
@@ -720,7 +750,7 @@ describe("application-type governance through public form controls", () => {
   });
   it("prevents stale programme mapping when Academic Setup withdraws a programme", async () => {
     await configure();
-    await routeReason();
+    expectRoutineForm();
     overview.value = { programmes: [] };
     await flushPromises();
     expect(wrapper.get('[aria-label="Programme mappings"]').text()).not.toContain("Computing");
@@ -745,7 +775,7 @@ describe("application-type governance through public form controls", () => {
     );
     overview.value = { programmes: [programme] };
     await clickButton(wrapper, "Configure");
-    await routeReason();
+    expectRoutineForm();
     context.request.mockRejectedValueOnce(new Error("Readiness changed"));
     await clickButton(wrapper, "Save route configuration");
     expect(context.showError).toHaveBeenCalledWith(
@@ -861,7 +891,7 @@ it("keeps individual mappings and a linked fee when activation fails and the use
   await setField(wrapper, "Fee structure", "fee");
   await wrapper.findComponent(EmhareProgrammePicker).vm.$emit("update:modelValue", ["programme"]);
   await flushPromises();
-  await setField(wrapper, "Change reason", "Approved new programme offering");
+  expectRoutineForm();
   context.request.mockRejectedValueOnce(new Error("Fee does not match"));
   await clickButton(wrapper, "Create and activate");
   expect(context.showError).toHaveBeenCalledWith(
@@ -906,7 +936,7 @@ it("shows a singular match and rechecks the fee when the scope changes", async (
   await flushPromises();
   expect(wrapper.text()).toContain("1 active programme matches");
   await setField(wrapper, "Fee structure", "fee");
-  await setField(wrapper, "Change reason", "Academic year approved by council");
+  expectRoutineForm();
   await clickButton(wrapper, "Create and activate");
   expect(writes().at(-1)?.[1].body).toMatchObject({
     type: { financeFeeStructureId: "fee" },

@@ -445,9 +445,21 @@ describe("Dining operations workspace", () => {
     await clickButton(wrapper, label);
     expect(context.request).toHaveBeenCalledWith(
       `/api/dining/operations/assignments/${id}/${action}`,
-      { method: "POST", body: { expectedVersion: 3, reason: "Approved operational evidence" } },
+      {
+        method: "POST",
+        body: {
+          expectedVersion: 3,
+          ...(action === "activate" || action === "resume"
+            ? {}
+            : { reason: "Approved operational evidence" }),
+        },
+      },
     );
     const validator = (vi.mocked(Swal.fire).mock.calls[0]?.[0] as any).inputValidator;
+    if (action === "activate" || action === "resume") {
+      expect(validator).toBeUndefined();
+      return;
+    }
     expect(validator(" ")).toBe("Decision evidence is required.");
     expect(validator("Valid")).toBeUndefined();
   });
@@ -475,7 +487,7 @@ describe("Dining operations workspace", () => {
     await clickButton(wrapper, label);
     expect(context.request).toHaveBeenCalledWith(
       `/api/dining/operations/sessions/${id}/${action}`,
-      { method: "POST", body: { expectedVersion: 4, reason: "Approved operational evidence" } },
+      { method: "POST", body: { expectedVersion: 4 } },
     );
   });
   it("reconciles against the selected closed session's version", async () => {
