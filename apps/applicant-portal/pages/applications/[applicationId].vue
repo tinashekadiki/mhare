@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
+import { schoolCountryName } from "@emhare/portal-shell/utils/school-country";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 // Author: Tinashe K
 import Swal from "sweetalert2";
@@ -1416,7 +1417,83 @@ function openReferee(record?: ApplicantReferee) {
   focusInlineEditor(record != null);
 }
 
+const schoolLookupError = ref("");
+const qualificationSchools = computed(() => workspace.value?.schoolsAttended ?? []);
+const savedSchoolItems = computed(() => [
+  ...qualificationSchools.value.map((school) => ({
+    label: school.schoolName + " · " + schoolCountryName(school.countryCode, countries.value),
+    value: school.id,
+  })),
+  { label: "Enter another institution", value: "manual" },
+]);
+
+const matchingSchoolId = computed(() => {
+  const country = countries.value.find((item) => item.id === qualificationForm.countryId);
+  return qualificationSchools.value.find(
+    (school) =>
+      school.schoolName === qualificationForm.institutionName &&
+      school.countryCode === country?.iso2Code,
+  )?.id;
+});
+
+function rememberQualificationCountry(country?: CountryOption) {
+  if (country && !countries.value.some((item) => item.id === country.id))
+    countries.value.push(country);
+}
+
+async function qualificationCountry(key: "iso2Code" | "iso3Code", code: string) {
+  const known = countries.value.find((item) => item[key] === code);
+  if (known) return known;
+  const page = await requestRegisterPage<CountryOption>(
+    api,
+    "countries",
+    { [key]: code, size: 1 },
+    true,
+  );
+  const country = page.items.find((item) => item[key] === code);
+  rememberQualificationCountry(country);
+  return country;
+}
+
+async function useQualificationSchool(id: unknown) {
+  schoolLookupError.value = "";
+  if (id === "manual") {
+    qualificationForm.institutionName = "";
+    qualificationForm.countryId = "";
+    return;
+  }
+  const school = qualificationSchools.value.find((item) => item.id === id);
+  if (!school) return;
+  working.value = true;
+  try {
+    const country = await qualificationCountry("iso2Code", school.countryCode);
+    if (!country) throw new Error("Unknown school country");
+    qualificationForm.institutionName = school.schoolName;
+    qualificationForm.countryId = country.id;
+  } catch {
+    schoolLookupError.value =
+      "Could not find the school country. Try again or enter the details below.";
+  } finally {
+    working.value = false;
+  }
+}
+
+async function editSavedQualification(sitting: ApplicantQualificationSitting) {
+  if (
+    sectionHasChanges.value &&
+    !(await confirmAction({
+      title: "Discard unsaved qualification changes?",
+      text: "Opening this qualification will replace your current draft.",
+      confirmButtonText: "Discard changes",
+      destructive: true,
+    }))
+  )
+    return;
+  openQualification(sitting);
+}
+
 function openQualification(record?: ApplicantQualificationSitting) {
+  schoolLookupError.value = "";
   editingId.value = record?.id ?? null;
   const firstType = workspace.value?.qualificationTypes[0];
   const kind = record?.awardTypeCode ?? record?.level ?? firstType?.value ?? "";
@@ -1578,17 +1655,8 @@ async function applyDocumentPrefill(documentId: string, qualificationLevel?: str
       const countryCode =
         typeof fields.countryCode === "string" ? fields.countryCode.trim().toUpperCase() : "";
       if (!qualificationForm.countryId && countryCode) {
-        qualificationForm.countryId =
-          countries.value.find((country) => country.iso3Code === countryCode)?.id ??
-          (
-            await requestRegisterPage<CountryOption>(
-              api,
-              "countries",
-              { iso3Code: countryCode, size: 1 },
-              true,
-            )
-          ).items[0]?.id ??
-          "";
+        const country = await qualificationCountry("iso3Code", countryCode);
+        if (!qualificationForm.countryId && country) qualificationForm.countryId = country.id;
       }
       if (prefill.qualificationResults.length) {
         const proposals = prefill.qualificationResults.slice(0, 20);
@@ -3191,17 +3259,128 @@ function formatStatus(value: string) {
                 :schools="workspace.schoolsAttended ?? []"
                 :countries="countries"
                 :read-only="!isDraft"
-                @saved="loadWorkspace()"
+                @saved="workspace.schoolsAttended = $event"
               />
-              <UButton
-                v-if="isDraft && !inlineEditor && activeSection?.repeatable"
-                label="Add another qualification"
-                icon="i-lucide-plus"
-                color="neutral"
-                variant="outline"
-                class="min-h-11"
-                @click="openQualification()"
-              />
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-semibold text-highlighted">
+                    Qualifications and results
+                  </h2>
+                  <UBadge
+                    color="neutral"
+                    variant="subtle"
+                    :label="`${workspace.qualifications.length} saved`"
+                  />
+                </div>
+                <UButton
+                  v-if="isDraft && !inlineEditor && activeSection?.repeatable"
+                  label="Add another qualification"
+                  icon="i-lucide-plus"
+                  color="neutral"
+                  variant="outline"
+                  class="min-h-11"
+                  @click="openQualification()"
+                />
+              </div>
+              <EmharePaginatedCollection
+                v-if="workspace.qualifications.length"
+                :items="workspace.qualifications"
+                :show-pagination="workspace.qualifications.length > 5"
+                :initial-page-size="5"
+                v-slot="{ items }"
+              >
+                <div class="space-y-4">
+                  <article
+                    v-for="sitting in items"
+                    :key="sitting.id"
+                    class="overflow-hidden rounded-lg border border-muted"
+                  >
+                    <header
+                      class="flex flex-wrap items-center justify-between gap-3 bg-muted/30 p-4"
+                    >
+                      <div class="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+                        <p class="font-semibold text-highlighted">
+                          {{
+                            sitting.qualificationName ||
+                            formatStatus(sitting.awardTypeCode || sitting.level)
+                          }}
+                          <template v-if="sitting.yearWritten">
+                            · {{ sitting.yearWritten }}</template
+                          >
+                        </p>
+                        <p class="text-sm text-muted">
+                          {{
+                            [
+                              sitting.institutionName,
+                              countries.find((country) => country.id === sitting.countryId)?.name,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          }}
+                        </p>
+                        <p
+                          v-if="sitting.examBody || sitting.candidateNumber"
+                          class="mt-1 text-sm text-muted"
+                        >
+                          {{
+                            [
+                              sitting.examBody?.name,
+                              sitting.candidateNumber && "Candidate " + sitting.candidateNumber,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")
+                          }}
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <EmhareStatusPill
+                          :label="formatStatus(sitting.verificationStatus)"
+                          :tone="
+                            sitting.verificationStatus === 'VERIFIED'
+                              ? 'success'
+                              : sitting.verificationStatus === 'REJECTED'
+                                ? 'error'
+                                : 'warning'
+                          "
+                        /><UButton
+                          v-if="isDraft && activeSection?.repeatable"
+                          :disabled="sectionBusy"
+                          icon="i-lucide-pencil"
+                          label="Edit"
+                          color="neutral"
+                          variant="ghost"
+                          @click="editSavedQualification(sitting)"
+                        />
+                      </div>
+                    </header>
+                    <div class="grid gap-px bg-muted sm:grid-cols-2">
+                      <div
+                        v-for="result in sitting.results"
+                        :key="result.id"
+                        class="flex min-w-0 items-center justify-between gap-3 bg-default px-4 py-2 [overflow-wrap:anywhere]"
+                      >
+                        <div>
+                          <span class="font-medium">{{ result.subjectNameSnapshot }}</span
+                          ><span class="ml-3 text-sm text-muted"
+                            >Grade {{ result.grade
+                            }}<template v-if="result.points != null">
+                              · {{ result.points }} points</template
+                            ><template v-else-if="result.pointsExclusionReason">
+                              · {{ result.pointsExclusionReason }}</template
+                            ></span
+                          >
+                        </div>
+                      </div>
+                      <p
+                        v-if="!sitting.results.length"
+                        class="col-span-full bg-default p-4 text-sm text-muted"
+                      >
+                        No subject results captured.
+                      </p>
+                    </div>
+                  </article>
+                </div>
+              </EmharePaginatedCollection>
               <EmhareInlineRecordForm
                 embedded
                 v-if="isDraft && inlineEditor === 'qualification'"
@@ -3213,6 +3392,12 @@ function formatStatus(value: string) {
                 @submit="saveInlineRecord"
               >
                 <div class="space-y-5">
+                  <div class="flex items-center justify-between gap-3">
+                    <h3 class="text-base font-semibold text-highlighted">
+                      {{ editingId ? "Edit qualification" : "Add qualification" }}
+                    </h3>
+                    <UBadge label="Draft" color="warning" variant="subtle" />
+                  </div>
                   <EmhareFormField
                     v-model="qualificationForm.kind"
                     type="select"
@@ -3241,6 +3426,41 @@ function formatStatus(value: string) {
                   />
 
                   <div v-else class="grid gap-4 md:grid-cols-2">
+                    <div v-if="qualificationSchools.length" class="col-span-full space-y-1">
+                      <EmhareFormField
+                        type="select"
+                        label="Use a saved school"
+                        placeholder="Choose a school"
+                        :model-value="matchingSchoolId ?? ''"
+                        :items="savedSchoolItems"
+                        :disabled="working"
+                        :error="schoolLookupError || undefined"
+                        @update:model-value="useQualificationSchool"
+                      />
+                      <p class="text-sm text-muted">
+                        Choose a school to fill in its name and country. Changes below apply only to
+                        this qualification.
+                      </p>
+                    </div>
+                    <EmhareFormField
+                      v-model="qualificationForm.institutionName"
+                      label="School or institution"
+                      required
+                      :disabled="working"
+                      @update:model-value="schoolLookupError = ''"
+                      :error="fieldErrors['School or institution']"
+                    />
+                    <EmhareFormField
+                      v-model="qualificationForm.countryId"
+                      :required="!schoolQualification"
+                      type="searchable-select"
+                      label="Country"
+                      resource="countries"
+                      :disabled="working"
+                      @selected="rememberQualificationCountry"
+                      @update:model-value="schoolLookupError = ''"
+                      :error="fieldErrors['Country']"
+                    />
                     <EmhareFormField
                       v-if="schoolQualification"
                       v-model="qualificationForm.examBodyId"
@@ -3256,12 +3476,6 @@ function formatStatus(value: string) {
                       label="Qualification title"
                       required
                       :error="fieldErrors['Qualification title']"
-                    />
-                    <EmhareFormField
-                      v-model="qualificationForm.institutionName"
-                      label="School or institution"
-                      required
-                      :error="fieldErrors['School or institution']"
                     />
                     <EmhareFormField
                       v-model="qualificationForm.yearWritten"
@@ -3293,14 +3507,6 @@ function formatStatus(value: string) {
                       label="Candidate number"
                       :required="schoolQualification"
                       :error="fieldErrors['Candidate number']"
-                    />
-                    <EmhareFormField
-                      v-model="qualificationForm.countryId"
-                      :required="!schoolQualification"
-                      type="searchable-select"
-                      label="Country"
-                      resource="countries"
-                      :error="fieldErrors['Country']"
                     />
                   </div>
 
@@ -3373,84 +3579,6 @@ function formatStatus(value: string) {
                   </div>
                 </div>
               </EmhareInlineRecordForm>
-
-              <h2
-                v-if="workspace.qualifications.length && (!isDraft || activeSection?.repeatable)"
-                class="pt-2 text-base font-semibold text-highlighted"
-              >
-                Saved qualifications and results
-              </h2>
-              <EmharePaginatedCollection
-                v-if="workspace.qualifications.length && (!isDraft || activeSection?.repeatable)"
-                :items="workspace.qualifications"
-                :show-pagination="workspace.qualifications.length > 5"
-                :initial-page-size="5"
-                v-slot="{ items }"
-              >
-                <div class="space-y-4">
-                  <article
-                    v-for="sitting in items"
-                    :key="sitting.id"
-                    class="overflow-hidden rounded-lg border border-muted"
-                  >
-                    <header
-                      class="flex flex-wrap items-center justify-between gap-3 bg-muted/30 p-4"
-                    >
-                      <div>
-                        <p class="font-semibold">
-                          {{ formatStatus(sitting.level) }} ·
-                          {{ sitting.examBody?.name ?? sitting.institutionName }}
-                        </p>
-                        <p class="text-sm text-muted">
-                          {{ sitting.yearWritten }} · Candidate
-                          {{ sitting.candidateNumber || "not supplied" }}
-                        </p>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <EmhareStatusPill
-                          :label="formatStatus(sitting.verificationStatus)"
-                          :tone="
-                            sitting.verificationStatus === 'VERIFIED'
-                              ? 'success'
-                              : sitting.verificationStatus === 'REJECTED'
-                                ? 'error'
-                                : 'warning'
-                          "
-                        /><UButton
-                          v-if="isDraft"
-                          icon="i-lucide-pencil"
-                          label="Edit"
-                          color="neutral"
-                          variant="ghost"
-                          @click="openQualification(sitting)"
-                        />
-                      </div>
-                    </header>
-                    <div class="divide-y divide-muted">
-                      <div
-                        v-for="result in sitting.results"
-                        :key="result.id"
-                        class="flex items-center justify-between gap-3 px-4 py-3"
-                      >
-                        <div>
-                          <span class="font-medium">{{ result.subjectNameSnapshot }}</span
-                          ><span class="ml-3 text-sm text-muted"
-                            >Grade {{ result.grade
-                            }}<template v-if="result.points != null">
-                              · {{ result.points }} points</template
-                            ><template v-else-if="result.pointsExclusionReason">
-                              · {{ result.pointsExclusionReason }}</template
-                            ></span
-                          >
-                        </div>
-                      </div>
-                      <p v-if="!sitting.results.length" class="p-4 text-sm text-muted">
-                        No subject results captured.
-                      </p>
-                    </div>
-                  </article>
-                </div>
-              </EmharePaginatedCollection>
             </div>
 
             <div v-else-if="activeSectionCode === 'PROGRAMME_CHOICES'" class="space-y-5">

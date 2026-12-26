@@ -34,6 +34,12 @@ function render(
     },
     global: {
       stubs: {
+        UModal: defineComponent({
+          name: "UModal",
+          props: ["title", "open"],
+          template:
+            '<section role="dialog"><h2>{{title}}</h2><slot name="body"/><slot name="footer"/></section>',
+        }),
         UButton: defineComponent({
           props: ["label", "disabled"],
           template: '<button :disabled="disabled">{{label}}</button>',
@@ -70,6 +76,16 @@ describe("school attendance", () => {
     await wrapper.setProps({ schools: [{ ...school, countryCode: "ZWE" }] });
     expect(wrapper.text()).toContain("ZWE");
   });
+  it("closes the new school dialog without saving", async () => {
+    const wrapper = render();
+    await wrapper.setProps({ schools: [] });
+    expect(wrapper.text()).toContain("No schools recorded");
+    await button(wrapper, "Add school").trigger("click");
+    wrapper.getComponent({ name: "UModal" }).vm.$emit("update:open", false);
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
   it("uses configured country names and offers searchable two-letter country values", async () => {
     const wrapper = render(false, [{ name: "Republic of Zimbabwe", iso2Code: "ZW" }]);
     expect(wrapper.get("li").text()).toContain("Republic of Zimbabwe");
@@ -86,9 +102,15 @@ describe("school attendance", () => {
   it("adds a school without an examination, then edits using the saved version", async () => {
     const wrapper = render();
     await button(wrapper, "Add school").trigger("click");
+    expect(wrapper.get('[role="dialog"]').text()).toContain("Add school");
     await wrapper.get('[aria-label="School name"]').setValue("West");
     await wrapper.get('[aria-label="Country"]').setValue("ZW");
     await wrapper.get('[aria-label="From"]').setValue("2014-01-01");
+    expect(button(wrapper, "Save school").attributes("disabled")).toBeDefined();
+    await wrapper.get('[aria-label="To"]').setValue("2013-05-01");
+    expect(wrapper.text()).toContain("End date cannot be earlier");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    request.mockResolvedValueOnce({ ...school, id: "s2", schoolName: "West" });
     await button(wrapper, "Save school").trigger("click");
     await flushPromises();
     expect(request).toHaveBeenCalledWith("/api/admissions/applications/a1/schools", {
@@ -102,6 +124,9 @@ describe("school attendance", () => {
       },
     });
     await button(wrapper, "Edit").trigger("click");
+    expect(wrapper.get('input[type="checkbox"]').element).toHaveProperty("checked", true);
+    await wrapper.get('input[type="checkbox"]').setValue(false);
+    request.mockResolvedValueOnce({ ...school, countryCode: "ZA", version: 4 });
     await wrapper.get('[aria-label="Country"]').setValue("ZA");
     await wrapper.get('[aria-label="To"]').setValue("2021-12-01");
     await button(wrapper, "Save school").trigger("click");
@@ -116,7 +141,10 @@ describe("school attendance", () => {
         expectedVersion: 3,
       },
     });
-    expect(wrapper.emitted("saved")).toHaveLength(2);
+    expect(wrapper.emitted("saved")).toEqual([
+      [[school, expect.objectContaining({ id: "s2", schoolName: "West" })]],
+      [[expect.objectContaining({ id: "s1", version: 4, countryCode: "ZA" })]],
+    ]);
     await wrapper.setProps({ schools: [{ ...school, countryCode: "ZA", endedOn: "2021-12-01" }] });
     expect(wrapper.get("li").text()).toContain("South Africa");
     expect(wrapper.get("li").text()).toContain("1 Jan 2020 – 1 Dec 2021");
@@ -134,6 +162,7 @@ describe("school attendance", () => {
       { method: "DELETE" },
     );
     await button(wrapper, "Edit").trigger("click");
+    expect(wrapper.emitted("saved")).toEqual([[[]]]);
     request.mockRejectedValueOnce(new Error("refresh"));
     await button(wrapper, "Save school").trigger("click");
     await flushPromises();

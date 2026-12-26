@@ -355,13 +355,29 @@ beforeEach(() => {
       return { items: [{ id: "bw", name: "Botswana", iso3Code: "BWA" }] };
     if (path.includes("/lookups/countries?"))
       return {
-        items: [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }],
+        items: [
+          {
+            id: "zw",
+            iso2Code: "ZW",
+            iso3Code: "ZWE",
+            name: "Zimbabwe",
+            nationalityName: "Zimbabwean",
+          },
+        ],
       };
     if (path.includes("/registers/myOffers?")) return { items: [] };
     if (path === "/api/admissions/qualification-reference-data")
       return structuredClone(referenceData);
     if (path === "/api/core/reference/countries")
-      return [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }];
+      return [
+        {
+          id: "zw",
+          iso2Code: "ZW",
+          iso3Code: "ZWE",
+          name: "Zimbabwe",
+          nationalityName: "Zimbabwean",
+        },
+      ];
     if (path.endsWith("/payment-options")) return paymentOptions;
     if (path.startsWith("/api/documents/uploads?"))
       return { items: paymentProofs, totalElements: paymentProofs.length };

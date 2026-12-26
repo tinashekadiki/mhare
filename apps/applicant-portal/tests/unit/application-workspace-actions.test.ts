@@ -18,6 +18,7 @@ import {
 const FormField = defineComponent({
   props: [
     "label",
+    "error",
     "type",
     "modelValue",
     "items",
@@ -39,7 +40,7 @@ const FormField = defineComponent({
     ToggleControl: operationalStubs.UCheckbox,
   },
   template:
-    '<label class="field" :data-label="label">{{ label }}<SelectControl v-if="type===\'select\'||type===\'searchable-select\'" :model-value="multiple?modelValue[0]:modelValue" :items="items??remoteItems" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',multiple?[$event]:$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" :type="type===\'number\'?\'number\':\'text\'" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
+    '<label class="field" :data-label="label">{{ label }}{{error}}<SelectControl v-if="type===\'select\'||type===\'searchable-select\'" :model-value="multiple?modelValue[0]:modelValue" :items="items??remoteItems" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',multiple?[$event]:$event)"/><ToggleControl v-else-if="type===\'toggle\'" :model-value="modelValue" :disabled="disabled" @update:model-value="$emit(\'update:modelValue\',$event)"/><InputControl v-else :model-value="modelValue" :disabled="disabled" :readonly="readonly" :type="type===\'number\'?\'number\':\'text\'" @update:model-value="$emit(\'update:modelValue\',type===\'number\'?Number($event):$event)"/></label>',
 });
 const InlineForm = InlineFormComponent;
 const EvidenceUploader = defineComponent({
@@ -239,6 +240,12 @@ async function render() {
     global: {
       stubs: {
         ...operationalStubs,
+        EmhareSchoolAttendance: defineComponent({
+          name: "EmhareSchoolAttendance",
+          props: ["schools"],
+          emits: ["saved"],
+          template: '<div class="schools">{{schools.length}}</div>',
+        }),
         EmhareTopNav: defineComponent({
           template: '<nav><slot name="meta"/><slot name="actions"/></nav>',
         }),
@@ -804,6 +811,121 @@ describe("Applicant workspace public actions", () => {
         },
       },
     );
+  });
+  it("confirms before replacing an unsaved qualification and displays saved outcomes", async () => {
+    workspace.qualifications = [
+      {
+        id: "old",
+        level: "A_LEVEL",
+        examBody: null,
+        institutionName: "North",
+        countryId: "zw",
+        yearWritten: 2023,
+        candidateNumber: "123",
+        results: [
+          {
+            id: "old-result",
+            subject: { id: "physics" },
+            subjectNameSnapshot: "Physics",
+            grade: "B",
+            points: null,
+            pointsExclusionReason: "Excluded",
+            version: 0,
+          },
+        ],
+        verificationStatus: "REJECTED",
+        version: 0,
+      },
+    ];
+    await render();
+    await section("Qualifications");
+    expect(wrapper.text()).toContain("North · Zimbabwe");
+    expect(wrapper.text()).toContain("Excluded");
+    await clickButton(wrapper, "Add another qualification");
+    await clickButton(wrapper, "Upload Qualification evidence");
+    await setField(wrapper, "School or institution", "In progress");
+    confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await clickButton(wrapper, "Edit");
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "In progress",
+    );
+    await clickButton(wrapper, "Edit");
+    expect(confirmAction).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain("Edit qualification");
+  });
+  it("keeps a qualification draft when the school list changes and copies a saved school independently", async () => {
+    await render();
+    await section("Qualifications");
+    await setField(wrapper, "Qualification type", "DIPLOMA");
+    await clickButton(wrapper, "Upload Qualification evidence");
+    await setField(wrapper, "Year written", "2023");
+    const schools = wrapper.getComponent({ name: "EmhareSchoolAttendance" });
+    const school = {
+      id: "east",
+      schoolName: "East College",
+      countryCode: "ZW",
+      startedOn: "2021-01-01",
+      endedOn: null,
+      version: 0,
+    };
+    schools.vm.$emit("saved", [school]);
+    await flushPromises();
+    expect(wrapper.get(".schools").text()).toBe("1");
+    expect(wrapper.get('[data-label="Year written"] input').element).toHaveProperty(
+      "value",
+      "2023",
+    );
+    await setField(wrapper, "Use a saved school", "east");
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "East College",
+    );
+    expect(wrapper.get('[data-label="Country"] select').element).toHaveProperty("value", "zw");
+    await setField(wrapper, "School or institution", "East Campus");
+    expect(schools.props("schools")).toEqual([school]);
+    await setField(wrapper, "Use a saved school", "manual");
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "",
+    );
+    await setField(wrapper, "Use a saved school", "east");
+    schools.vm.$emit("saved", []);
+    await flushPromises();
+    expect(wrapper.find('[data-label="Use a saved school"]').exists()).toBe(false);
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "East College",
+    );
+  });
+  it("resolves a country outside the profile, keeping manual entries on a failed lookup", async () => {
+    workspace.schoolsAttended = [
+      { id: "north", schoolName: "North High", countryCode: "BW" },
+      { id: "south", schoolName: "South High", countryCode: "ZA" },
+    ];
+    await render();
+    await section("Qualifications");
+    await clickButton(wrapper, "Upload Qualification evidence");
+    await setField(wrapper, "School or institution", "Manual");
+    await setField(wrapper, "Use a saved school", "north");
+    expect(wrapper.text()).toContain("Could not find the school country");
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "Manual",
+    );
+    context.request.mockRejectedValueOnce(new Error("unavailable"));
+    await setField(wrapper, "Use a saved school", "south");
+    expect(wrapper.text()).toContain("Could not find the school country");
+    context.request.mockResolvedValueOnce({
+      items: [{ id: "bw-id", iso2Code: "BW", name: "Botswana" }],
+    });
+    await setField(wrapper, "Use a saved school", "north");
+    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("iso2Code=BW"));
+    expect(wrapper.get('[data-label="School or institution"] input').element).toHaveProperty(
+      "value",
+      "North High",
+    );
+    expect(wrapper.text()).not.toContain("Could not find the school country");
   });
   it.each(["DIPLOMA", "CERTIFICATE", "DEGREE", "MASTERS", "PROFESSIONAL", "OTHER"])(
     "saves %s evidence with the correct eligibility-level mapping",

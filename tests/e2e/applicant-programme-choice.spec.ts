@@ -1202,6 +1202,7 @@ test.describe("Applicant programme choices", () => {
       const documentId = randomUUID();
       const examBodyId = randomUUID();
       const countryId = randomUUID();
+      const botswanaId = randomUUID();
       const school = {
         id: randomUUID(),
         schoolName: "North High",
@@ -1314,6 +1315,16 @@ test.describe("Applicant programme choices", () => {
       );
       await page.route("**/api/core/lookups/countries?**", (route) => {
         const params = new URL(route.request().url()).searchParams;
+        if (params.get("iso2Code") === "BW" || params.get("ids") === botswanaId) {
+          return route.fulfill({
+            json: {
+              items: [
+                { id: botswanaId, code: "BW", iso2Code: "BW", iso3Code: "BWA", name: "Botswana" },
+              ],
+              totalElements: 1,
+            },
+          });
+        }
         const byCode = params.get("byCode") === "true";
         const schoolCountry =
           params.get("search") === "Bots"
@@ -1370,16 +1381,6 @@ test.describe("Applicant programme choices", () => {
       );
       await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
       const schools = page.getByRole("region", { name: "Schools attended" });
-      await expect(schools).toContainText("North High · South Africa");
-      await schools.getByRole("button", { name: "Edit" }).click();
-      const schoolCountry = schools.getByLabel("Country", { exact: true });
-      await expect(schoolCountry).toContainText("South Africa");
-      await schoolCountry.click();
-      await page.locator('[data-slot="content"] input[role="combobox"]:visible').fill("Bots");
-      await page.getByRole("option", { name: "Botswana", exact: true }).click();
-      await schools.getByRole("button", { name: "Save school" }).click();
-      await expect(schools).toContainText("North High · Botswana");
-      expect(school.countryCode).toBe("BW");
       await page.getByRole("combobox", { name: "Qualification type" }).click();
       await page.getByRole("option", { name: "A Level", exact: true }).click();
       const evidencePath = testInfo.outputPath("redacted-a-level-evidence.pdf");
@@ -1388,7 +1389,29 @@ test.describe("Applicant programme choices", () => {
       await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
       await expect(page.getByLabel("Year written")).toHaveAttribute("aria-valuenow", "2005");
       await expect(page.getByLabel("Country", { exact: true })).toContainText("Zimbabwe");
-      await expect(schools).toContainText("North High · Botswana");
+      await expect(schools).toContainText("South Africa");
+      await schools.getByRole("button", { name: "Edit" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit school" });
+      const schoolCountry = dialog.getByLabel("Country", { exact: true });
+      await expect(schoolCountry).toContainText("South Africa");
+      await schoolCountry.click();
+      await page.locator('[data-slot="content"] input[role="combobox"]:visible').fill("Bots");
+      await page.getByRole("option", { name: "Botswana", exact: true }).click();
+      await dialog.getByRole("button", { name: "Save school" }).click();
+      await expect(schools).toContainText("Botswana");
+      expect(school.countryCode).toBe("BW");
+      await expect(dialog).toBeHidden();
+      await expect(page.getByLabel("Year written")).toHaveAttribute("aria-valuenow", "2005");
+      await expect(page.getByLabel("Country", { exact: true })).toContainText("Zimbabwe");
+      const selector = page.getByLabel("Use a saved school", { exact: true });
+      await selector.click();
+      await page.getByRole("option", { name: "North High · Botswana" }).click();
+      await expect(page.getByRole("listbox")).toBeHidden();
+      await expect(page.getByLabel("School or institution")).toHaveValue("North High");
+      await expect(page.getByLabel("Country", { exact: true })).toContainText("Botswana");
+      await page.getByLabel("School or institution").fill("North High Campus");
+      await expect(schools).not.toContainText("North High Campus");
+      await expect(schools).toContainText("North High");
       for (const [index, subject] of subjects.entries()) {
         await expect(page.getByLabel("Subject", { exact: true }).nth(index)).toContainText(
           subject.name,
