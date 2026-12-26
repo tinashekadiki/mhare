@@ -50,7 +50,7 @@ type QualificationResultDraft = {
   expectedVersion: number;
 };
 type ProfessionalAchievementDraft = {
-  type: "AWARD" | "PROFESSIONAL_MEMBERSHIP" | "PUBLICATION" | "PRESENTATION" | "OTHER";
+  type: string;
   title: string;
   organisation: string;
   achievedOn: string;
@@ -188,8 +188,8 @@ const refereeForm = reactive({
   expectedVersion: 0,
 });
 const qualificationForm = reactive({
-  kind: "O_LEVEL",
-  level: "O_LEVEL",
+  kind: "",
+  level: "",
   examBodyId: "",
   institutionName: "",
   centreNumber: "",
@@ -198,8 +198,7 @@ const qualificationForm = reactive({
   durationMonths: null as number | null,
   countryId: "",
   documentId: "",
-  awardTypeCode: "" as
-    "" | "DIPLOMA" | "CERTIFICATE" | "DEGREE" | "MASTERS" | "PROFESSIONAL" | "OTHER",
+  awardTypeCode: "",
   qualificationName: "",
   expectedVersion: 0,
 });
@@ -289,6 +288,25 @@ const nextWorkspaceSection = computed(() => {
     ? workspaceSections.value[nextIndex]
     : null;
 });
+const nationalIdRequired = computed(() =>
+  personalEvidenceRequirements.value.some(
+    (item) => item.required && item.requirementCode === "NATIONAL_ID",
+  ),
+);
+const passportRequired = computed(() =>
+  personalEvidenceRequirements.value.some(
+    (item) => item.required && item.requirementCode === "PASSPORT",
+  ),
+);
+const identityFields = computed(() => {
+  const identity: Record<string, string> = {};
+  if (nationalIdRequired.value) identity["National ID number"] = profileForm.nationalIdNumber;
+  if (passportRequired.value) identity["Passport number"] = profileForm.passportNumber;
+  if (!nationalIdRequired.value && !passportRequired.value)
+    identity["National ID or passport number"] =
+      profileForm.nationalIdNumber.trim() || profileForm.passportNumber;
+  return identity;
+});
 const profileReadyForAutosave = computed(() =>
   Boolean(
     nullableString(profileForm.applicantCategoryCode) &&
@@ -297,9 +315,7 @@ const profileReadyForAutosave = computed(() =>
     nullableString(profileForm.lastName) &&
     localDate(profileForm.dateOfBirth) &&
     nullableString(profileForm.genderCode) &&
-    (profileForm.applicantCategoryCode === "LOCAL"
-      ? nullableString(profileForm.nationalIdNumber)
-      : nullableString(profileForm.passportNumber)) &&
+    Object.values(identityFields.value).every((value) => nullableString(value)) &&
     nullableString(profileForm.countryId) &&
     nullableString(profileForm.nationalityCountryId) &&
     nullableString(profileForm.primaryEmail) &&
@@ -458,22 +474,10 @@ watch(paymentCheckoutOpen, (open) => {
 watch(
   () => qualificationForm.kind,
   (kind, previousKind) => {
-    const mapping: Record<
-      string,
-      { level: string; awardTypeCode: typeof qualificationForm.awardTypeCode }
-    > = {
-      O_LEVEL: { level: "O_LEVEL", awardTypeCode: "" },
-      A_LEVEL: { level: "A_LEVEL", awardTypeCode: "" },
-      DIPLOMA: { level: "DIPLOMA", awardTypeCode: "DIPLOMA" },
-      CERTIFICATE: { level: "OTHER", awardTypeCode: "CERTIFICATE" },
-      DEGREE: { level: "DEGREE", awardTypeCode: "DEGREE" },
-      MASTERS: { level: "DEGREE", awardTypeCode: "MASTERS" },
-      PROFESSIONAL: { level: "PROFESSIONAL", awardTypeCode: "PROFESSIONAL" },
-      OTHER: { level: "OTHER", awardTypeCode: "OTHER" },
-    };
-    const selected = mapping[kind] ?? mapping.OTHER!;
+    const selected = workspace.value?.qualificationTypes.find((option) => option.value === kind);
+    if (!selected) return;
     qualificationForm.level = selected.level;
-    qualificationForm.awardTypeCode = selected.awardTypeCode;
+    qualificationForm.awardTypeCode = selected.awardTypeCode ?? "";
     if (!editingId.value && ["O_LEVEL", "A_LEVEL"].includes(kind) && kind !== previousKind) {
       resultForms.value = Array.from({ length: kind === "O_LEVEL" ? 8 : 3 }, () =>
         createResultDraft(),
@@ -1180,12 +1184,7 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
           "Last name": profileForm.lastName,
           "Date of birth": localDate(profileForm.dateOfBirth),
           Gender: profileForm.genderCode,
-          [profileForm.applicantCategoryCode === "LOCAL"
-            ? "National ID number"
-            : "Passport number"]:
-            profileForm.applicantCategoryCode === "LOCAL"
-              ? profileForm.nationalIdNumber
-              : profileForm.passportNumber,
+          ...identityFields.value,
           "Country of residence": profileForm.countryId,
           Nationality: profileForm.nationalityCountryId,
           Email: profileForm.primaryEmail,
@@ -1415,7 +1414,8 @@ function openReferee(record?: ApplicantReferee) {
 
 function openQualification(record?: ApplicantQualificationSitting) {
   editingId.value = record?.id ?? null;
-  const kind = record?.awardTypeCode ?? record?.level ?? "O_LEVEL";
+  const firstType = workspace.value?.qualificationTypes[0];
+  const kind = record?.awardTypeCode ?? record?.level ?? firstType?.value ?? "";
   Object.assign(
     qualificationForm,
     record
@@ -1435,8 +1435,8 @@ function openQualification(record?: ApplicantQualificationSitting) {
           expectedVersion: record.version,
         }
       : {
-          kind: "O_LEVEL",
-          level: "O_LEVEL",
+          kind,
+          level: firstType?.level ?? "",
           examBodyId: "",
           institutionName: "",
           centreNumber: "",
@@ -1988,7 +1988,7 @@ async function savePriorUzDeclaration(): Promise<boolean> {
 function addAchievement() {
   achievementsDeclaredNone.value = false;
   achievementForms.value.push({
-    type: "AWARD",
+    type: workspace.value?.achievementTypes[0]?.value ?? "",
     title: "",
     organisation: "",
     achievedOn: "",
@@ -2510,19 +2510,25 @@ function formatStatus(value: string) {
                     :disabled="!isDraft"
                     :error="fieldErrors['Marital status']"
                   />
+                  <p
+                    v-if="!nationalIdRequired && !passportRequired"
+                    class="md:col-span-2 text-sm text-muted"
+                  >
+                    Enter a national ID number or a passport number.
+                  </p>
                   <EmhareFormField
-                    v-if="profileForm.applicantCategoryCode === 'LOCAL'"
+                    v-if="nationalIdRequired || !passportRequired"
                     v-model="profileForm.nationalIdNumber"
                     label="National ID number"
-                    required
+                    :required="nationalIdRequired"
                     :disabled="!isDraft"
                     :error="fieldErrors['National ID number']"
                   />
                   <EmhareFormField
-                    v-else
+                    v-if="passportRequired || !nationalIdRequired"
                     v-model="profileForm.passportNumber"
                     label="Passport number"
-                    required
+                    :required="passportRequired"
                     :disabled="!isDraft"
                     :error="fieldErrors['Passport number']"
                   />
@@ -3113,13 +3119,7 @@ function formatStatus(value: string) {
                       v-model="achievement.type"
                       type="select"
                       label="Achievement type"
-                      :items="[
-                        { label: 'Award', value: 'AWARD' },
-                        { label: 'Professional membership', value: 'PROFESSIONAL_MEMBERSHIP' },
-                        { label: 'Publication', value: 'PUBLICATION' },
-                        { label: 'Presentation', value: 'PRESENTATION' },
-                        { label: 'Other', value: 'OTHER' },
-                      ]"
+                      :items="workspace.achievementTypes"
                       required
                       :disabled="!isDraft"
                       :error="fieldErrors['Achievement type']"
@@ -3207,16 +3207,7 @@ function formatStatus(value: string) {
                     v-model="qualificationForm.kind"
                     type="select"
                     label="Qualification type"
-                    :items="[
-                      { label: 'O Level', value: 'O_LEVEL' },
-                      { label: 'A Level', value: 'A_LEVEL' },
-                      { label: 'Diploma', value: 'DIPLOMA' },
-                      { label: 'Certificate', value: 'CERTIFICATE' },
-                      { label: 'Degree', value: 'DEGREE' },
-                      { label: 'Masters', value: 'MASTERS' },
-                      { label: 'Professional qualification', value: 'PROFESSIONAL' },
-                      { label: 'Other', value: 'OTHER' },
-                    ]"
+                    :items="workspace.qualificationTypes"
                     required
                     :disabled="Boolean(editingId)"
                     :error="fieldErrors['Qualification type']"

@@ -155,6 +155,13 @@ beforeEach(() => {
   ];
   configuration = routeFixture();
   context.request.mockImplementation(async (path: string, options?: any) => {
+    if (path.endsWith("/applicant-categories"))
+      return [
+        { code: "MATURE_ENTRY", label: "Mature Entry" },
+        { code: "LOCAL", label: "Local" },
+        { code: "SADC", label: "SADC" },
+        { code: "INTERNATIONAL", label: "International" },
+      ];
     if (path.endsWith("/route-programmes")) {
       if (options.body.excludedProgrammeIds.length && !options.body.academicUnitIds.length)
         return { programmeIds: [], programmeLevelIds: [] };
@@ -655,6 +662,32 @@ describe("application-type governance through public form controls", () => {
   it("supports standard document defaults, category scopes and audited fee-free inactive saves", async () => {
     configuration = routeFixture({
       documents: [],
+      suggestedDocuments: [
+        {
+          code: "NATIONAL_ID",
+          name: "National ID",
+          required: true,
+          sortOrder: 10,
+          captureSectionCode: "PERSONAL_DETAILS",
+          applicantCategoryCodes: ["LOCAL"],
+        },
+        {
+          code: "BIRTH_CERTIFICATE",
+          name: "Birth certificate",
+          required: true,
+          sortOrder: 20,
+          captureSectionCode: "PERSONAL_DETAILS",
+          applicantCategoryCodes: ["LOCAL"],
+        },
+        {
+          code: "PASSPORT",
+          name: "Passport",
+          required: true,
+          sortOrder: 30,
+          captureSectionCode: "PERSONAL_DETAILS",
+          applicantCategoryCodes: ["SADC", "INTERNATIONAL"],
+        },
+      ],
       feePolicyStatus: "UNCONFIGURED",
       active: false,
       readyForActivation: false,
@@ -662,6 +695,7 @@ describe("application-type governance through public form controls", () => {
     });
     await configure();
     expect(wrapper.text()).toContain("Fee decision missing · Evidence review required");
+    expect(wrapper.text()).toContain("Mature Entry");
     expect(wrapper.findAll('[data-label="Document code"]')).toHaveLength(3);
     expectRoutineForm();
     await wrapper.get("#application-route-configuration-form").trigger("submit");

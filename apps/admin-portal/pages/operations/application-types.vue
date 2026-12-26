@@ -64,6 +64,7 @@ type ApplicationRouteConfiguration = {
   suggestedSections?: RouteSectionConfiguration[];
   requiredDocumentCount: number;
   documents: RouteDocumentConfiguration[];
+  suggestedDocuments: RouteDocumentConfiguration[];
   feePolicyStatus: "UNCONFIGURED" | "FEE_STRUCTURE" | "FEE_FREE";
   version: number;
 };
@@ -343,45 +344,22 @@ function openEditDrawer(applicationType: AdmissionsApplicationTypeSummary) {
   drawerOpen.value = true;
 }
 
-function standardDocumentRequirements(): RouteDocumentConfiguration[] {
-  return [
-    {
-      code: "NATIONAL_ID",
-      name: "National ID",
-      required: true,
-      sortOrder: 10,
-      captureSectionCode: "PERSONAL_DETAILS",
-      applicantCategoryCodes: ["LOCAL"],
-    },
-    {
-      code: "BIRTH_CERTIFICATE",
-      name: "Birth Certificate",
-      required: true,
-      sortOrder: 20,
-      captureSectionCode: "PERSONAL_DETAILS",
-      applicantCategoryCodes: ["LOCAL"],
-    },
-    {
-      code: "PASSPORT",
-      name: "Passport",
-      required: true,
-      sortOrder: 30,
-      captureSectionCode: "PERSONAL_DETAILS",
-      applicantCategoryCodes: ["SADC", "INTERNATIONAL"],
-    },
-  ];
-}
+const applicantCategoryItems = ref<{ label: string; value: string }[]>([]);
 
 async function openRouteConfiguration(applicationType: AdmissionsApplicationTypeSummary) {
   routeConfigurationDrawerOpen.value = true;
   loadingRouteConfiguration.value = true;
   loadedRouteConfiguration.value = null;
   try {
-    const [configuration] = await Promise.all([
+    const [configuration, categories] = await Promise.all([
       api.request<ApplicationRouteConfiguration>(
         `/api/admissions/application-types/${applicationType.id}/route-configuration`,
       ),
+      api.request<{ code: string; label: string }[]>(
+        "/api/admissions/applications/applicant-categories",
+      ),
     ]);
+    applicantCategoryItems.value = categories.map(({ code, label }) => ({ value: code, label }));
     await academicSetup.ensureOverview({
       programmes: configuration.programmes.map((row) => row.programmeId),
     });
@@ -405,7 +383,7 @@ async function openRouteConfiguration(applicationType: AdmissionsApplicationType
         })),
       documents: (configuration.documents.length
         ? configuration.documents
-        : standardDocumentRequirements()
+        : configuration.suggestedDocuments
       ).map((document) => ({
         ...document,
         captureSectionCode: document.captureSectionCode ?? "SUPPORTING_DOCUMENTS",
@@ -1006,9 +984,8 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
                     documents, payment and declaration.
                   </p>
                   <p class="mt-2">
-                    Local applicants need a national ID and birth certificate. SADC, international
-                    and credit transfer applicants need a passport. Everyone needs academic
-                    evidence.
+                    The route configuration lists required evidence and the applicant categories it
+                    applies to.
                   </p>
                   <p class="mt-2">
                     To change these requirements before activation, save a draft and select
@@ -1266,12 +1243,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
                   multiple
                   class="w-full"
                   value-key="value"
-                  :items="[
-                    { label: 'Local', value: 'LOCAL' },
-                    { label: 'SADC', value: 'SADC' },
-                    { label: 'International', value: 'INTERNATIONAL' },
-                    { label: 'Credit transfer', value: 'CLE' },
-                  ]"
+                  :items="applicantCategoryItems"
                   placeholder="All categories"
                 />
               </UFormField>

@@ -25,3 +25,25 @@ export function applicantLookup(
     ).filter((row) => !params?.excludeIds?.split(",").includes(row.value));
   return [];
 }
+
+export const applicantFormOptions = {
+  qualificationTypes: [
+    { value: "O_LEVEL", label: "O Level", level: "O_LEVEL", awardTypeCode: null },
+    { value: "A_LEVEL", label: "A Level", level: "A_LEVEL", awardTypeCode: null },
+    { value: "CERTIFICATE", label: "Certificate", level: "OTHER", awardTypeCode: "CERTIFICATE" },
+    { value: "DIPLOMA", label: "Diploma", level: "DIPLOMA", awardTypeCode: "DIPLOMA" },
+    {
+      value: "PROFESSIONAL",
+      label: "Professional qualification",
+      level: "PROFESSIONAL",
+      awardTypeCode: "PROFESSIONAL",
+    },
+    { value: "DEGREE", label: "Degree", level: "DEGREE", awardTypeCode: "DEGREE" },
+    { value: "MASTERS", label: "Masters", level: "DEGREE", awardTypeCode: "MASTERS" },
+    { value: "OTHER", label: "Other", level: "OTHER", awardTypeCode: "OTHER" },
+  ],
+  achievementTypes: [
+    { value: "AWARD", label: "Award" },
+    { value: "OTHER", label: "Other" },
+  ],
+} as const;

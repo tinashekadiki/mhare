@@ -47,13 +47,11 @@ const savingProfile = ref(false);
 const openingOfferDocumentId = ref<string | null>(null);
 const applicationOffersById = ref<Record<string, AdmissionOfferSummary>>({});
 
-const categoryItems = [
+const profileCategoryItems = ref<{ label: string; value: string }[]>([]);
+const categoryItems = computed(() => [
   { label: "All categories", value: "ALL" },
-  { label: "Local applicant", value: "LOCAL" },
-  { label: "SADC applicant", value: "SADC" },
-  { label: "International applicant", value: "INTERNATIONAL" },
-  { label: "Continuing legal education applicant", value: "CLE" },
-];
+  ...profileCategoryItems.value,
+]);
 
 const statusItems = [
   { label: "Any application status", value: "ALL" },
@@ -75,10 +73,8 @@ const statusItems = [
   ].map((status) => ({ label: formatStatus(status), value: status })),
 ];
 
-const profileCategoryItems = categoryItems.filter((item) => item.value !== "ALL");
-
 const profileForm = reactive({
-  applicantCategoryCode: "LOCAL",
+  applicantCategoryCode: "",
   titleCode: "",
   firstName: "",
   middleNames: "",
@@ -136,7 +132,23 @@ const saveDisabled = computed(
     profileForm.changeReason.trim().length < 10,
 );
 
-onMounted(loadApplicants);
+onMounted(async () => {
+  await Promise.all([loadApplicants(), loadCategories()]);
+});
+
+async function loadCategories() {
+  try {
+    const choices = await api.request<{ code: string; label: string }[]>(
+      "/api/admissions/applications/applicant-categories",
+    );
+    profileCategoryItems.value = choices.map(({ code, label }) => ({ value: code, label }));
+  } catch (error) {
+    await showError(
+      "Applicant categories could not be loaded",
+      api.errorMessage(error, "Refresh to try again."),
+    );
+  }
+}
 watch(
   [categoryFilter, statusFilter, pageSize],
   () => {
@@ -309,7 +321,7 @@ function closeDrawer() {
 }
 
 function categoryLabel(code: string) {
-  return categoryItems.find((item) => item.value === code)?.label ?? code;
+  return profileCategoryItems.value.find((item) => item.value === code)?.label ?? code;
 }
 
 function completenessTone(percentage: number) {

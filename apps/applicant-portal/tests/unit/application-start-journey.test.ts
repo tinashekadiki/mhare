@@ -89,21 +89,14 @@ beforeEach(() => {
   }
   vi.stubGlobal("useEmhareAuth", () => ({ authenticated, loadUser, syncCoreUser }));
   existingApplicationsRequest.mockResolvedValue([]);
-  categoryLookup.mockResolvedValue({
-    items: [
-      { id: "LOCAL", name: "Local" },
-      { id: "SADC", name: "SADC" },
-    ],
-  });
+  categoryLookup.mockResolvedValue(options().applicantCategories);
   vi.stubGlobal("useEmhareApi", () => ({
     request: (path: string, ...args: unknown[]) =>
       path === "/api/admissions/registers/myApplications?page=0&size=1"
         ? existingApplicationsRequest().then((items: unknown[]) => ({ items }))
         : path === "/api/admissions/applications/applicant-categories"
-          ? Promise.resolve(options().applicantCategories)
-          : path.startsWith("/api/core/lookups/applicantProfile/APPLICANT_CATEGORIES?")
-            ? categoryLookup(path)
-            : request(path, ...args),
+          ? categoryLookup(path)
+          : request(path, ...args),
     errorMessage: (error: Error) => error.message,
   }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
@@ -152,20 +145,26 @@ describe("Authenticated application start journey", () => {
     expect(journey.loadingOptions.value).toBe(false);
   });
 
-  it("uses managed names and order for supported categories without defaulting to a disabled category", async () => {
-    categoryLookup.mockResolvedValue({ items: [{ id: "SADC", name: "Regional applicants" }] });
-    const journey = await start();
-    expect(categoryLookup).toHaveBeenCalledWith(expect.stringContaining("ids=LOCAL%2CSADC"));
-    expect(journey.applicantCategoryItems.value).toEqual([
-      { label: "Regional applicants", value: "SADC" },
+  it("uses the authoritative Admissions response for Mature Entry and configured category codes", async () => {
+    categoryLookup.mockResolvedValue([
+      { code: "MATURE_ENTRY", label: "Mature Entry" },
+      { code: "CUSTOM", label: "Custom intake" },
     ]);
-    expect(journey.form.applicantCategoryCode).toBe("SADC");
+    const journey = await start();
+    expect(categoryLookup).toHaveBeenCalledWith(
+      "/api/admissions/applications/applicant-categories",
+    );
+    expect(journey.applicantCategoryItems.value).toEqual([
+      { label: "Mature Entry", value: "MATURE_ENTRY" },
+      { label: "Custom intake", value: "CUSTOM" },
+    ]);
+    expect(journey.form.applicantCategoryCode).toBe("MATURE_ENTRY");
     expect(request).toHaveBeenCalledWith(
-      "/api/admissions/lookups/startAvailability?applicantCategoryCode=SADC",
+      "/api/admissions/lookups/startAvailability?applicantCategoryCode=MATURE_ENTRY",
     );
   });
   it("does not offer hardcoded categories if none are configured", async () => {
-    categoryLookup.mockResolvedValue({ items: [] });
+    categoryLookup.mockResolvedValue([]);
     const journey = await start();
     expect(journey.form.applicantCategoryCode).toBe("");
     expect(journey.applicantCategoryItems.value).toEqual([]);

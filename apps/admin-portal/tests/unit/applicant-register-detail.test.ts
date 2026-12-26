@@ -412,7 +412,13 @@ describe("applicant register correction duties", () => {
 });
 
 it("combines applicant header filters and ordering with register criteria", async () => {
-  const request = vi.fn().mockResolvedValue({ content: [], totalElements: 44 });
+  const request = vi
+    .fn()
+    .mockImplementation(async (path: string) =>
+      path.endsWith("/applicant-categories")
+        ? [{ code: "MATURE_ENTRY", label: "Managed Mature Entry" }]
+        : { content: [], totalElements: 44 },
+    );
   vi.stubGlobal("useEmhareApi", () => ({ request, errorMessage: String }));
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => true }));
   const wrapper = mountApplicantRegisterPage(
@@ -428,6 +434,7 @@ it("combines applicant header filters and ordering with register criteria", asyn
     loadError: string;
   };
   await flushPromises();
+  expect((wrapper.vm as any).categoryLabel("MATURE_ENTRY")).toBe("Managed Mature Entry");
   vm.page = 2;
   await flushPromises();
   const table = wrapper.getComponent({ name: "EmharePaginatedTable" });

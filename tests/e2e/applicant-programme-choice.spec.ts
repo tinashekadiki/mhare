@@ -1,3 +1,4 @@
+import { applicantFormOptions } from "../unit/support/applicant-lookup";
 import {
   expect,
   request as playwrightRequest,
@@ -1093,6 +1094,7 @@ test.describe("Applicant programme choices", () => {
             employmentHistory: [],
             referees: [],
             qualifications: [],
+            ...applicantFormOptions,
             professionalAchievements: [],
             programmeEntryPreferences: [],
             priorUzDeclaration: null,
@@ -1251,6 +1253,7 @@ test.describe("Applicant programme choices", () => {
             employmentHistory: [],
             referees: [],
             qualifications: [],
+            ...applicantFormOptions,
             professionalAchievements: [],
             programmeEntryPreferences: [],
             priorUzDeclaration: null,
@@ -1500,6 +1503,7 @@ test.describe("Applicant programme choices", () => {
           qualifications: [],
           priorUzDeclaration: null,
           professionalAchievementsDeclaredNone: false,
+          ...applicantFormOptions,
           professionalAchievements: [],
           programmeEntryPreferences: [],
           documents: {
@@ -1778,10 +1782,17 @@ test.describe("Applicant programme choices", () => {
         })),
       }));
       let routesAvailable = false;
+      const applicantCategories = [
+        { code: "LOCAL", label: "Local applicant" },
+        { code: "MATURE_ENTRY", label: "Mature Entry" },
+      ];
+      await page.route("**/api/admissions/applications/applicant-categories", (route) =>
+        route.fulfill({ json: applicantCategories }),
+      );
       await page.route("**/api/admissions/lookups/startAvailability?**", (route) =>
         route.fulfill({
           json: {
-            applicantCategories: [{ code: "LOCAL", label: "Local applicant" }],
+            applicantCategories,
             open: routesAvailable,
           },
         }),
@@ -1821,6 +1832,12 @@ test.describe("Applicant programme choices", () => {
       ).toBeVisible();
       await expect(page.getByText("Build your application on the right route.")).toHaveCount(0);
       await expect(page.getByTestId("selected-route-evidence")).toHaveCount(0);
+      const matureAvailability = page.waitForResponse((response) =>
+        response.url().includes("startAvailability?applicantCategoryCode=MATURE_ENTRY"),
+      );
+      await page.getByLabel("Applicant category", { exact: true }).first().click();
+      await page.getByRole("option", { name: "Mature Entry", exact: true }).click();
+      expect((await matureAvailability).ok()).toBe(true);
       for (const routeDefinition of routeDefinitions) {
         await selectStartField(page, "Application type", routeDefinition.name);
         const navigation = page.getByRole("navigation", { name: "Application process" });
@@ -2195,6 +2212,7 @@ test.describe("Applicant programme choices", () => {
               referees: [],
               priorUzDeclaration: null,
               professionalAchievementsDeclaredNone: true,
+              ...applicantFormOptions,
               professionalAchievements: [],
               programmeEntryPreferences: [],
               qualifications: [],
@@ -2370,6 +2388,7 @@ test.describe("Applicant programme choices", () => {
             qualifications: [],
             priorUzDeclaration: null,
             professionalAchievementsDeclaredNone: false,
+            ...applicantFormOptions,
             professionalAchievements: [],
             documents: {
               requirements: [],

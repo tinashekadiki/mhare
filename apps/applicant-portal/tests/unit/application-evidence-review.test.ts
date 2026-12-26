@@ -1,5 +1,8 @@
 // Author: Tinashe K
-import { applicantLookup } from "../../../../tests/unit/support/applicant-lookup";
+import {
+  applicantFormOptions,
+  applicantLookup,
+} from "../../../../tests/unit/support/applicant-lookup";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,6 +153,7 @@ function documentRequirement(overrides = {}) {
 }
 function fixture() {
   return {
+    ...applicantFormOptions,
     application: {
       id: "application",
       applicationNumber: "APP-001",
@@ -423,6 +427,30 @@ async function uploadEvidence(label: string, documentId = "identity-document") {
 }
 
 describe("applicant identity extraction and governed corrections", () => {
+  it("accepts a passport when a Mature Entry route does not prescribe an ID type", async () => {
+    workspace.profile.applicantCategoryCode = "MATURE_ENTRY";
+    workspace.profile.nationalIdNumber = null;
+    workspace.profile.passportNumber = "QA0001";
+    workspace.documents.requirements = [];
+    await render();
+    expect(field("Passport number").props("modelValue")).toBe("QA0001");
+    expect(field("National ID number")).toBeDefined();
+    await section("Next of kin");
+    expect(wrapper.get("h1").text()).toBe("Next of kin");
+  });
+  it("does not assume a passport for Mature Entry and uses the route evidence", async () => {
+    workspace.profile.applicantCategoryCode = "MATURE_ENTRY";
+    workspace.documents.requirements = [
+      documentRequirement({
+        requirementCode: "NATIONAL_ID",
+        state: "VERIFIED",
+        documentId: "verified",
+      }),
+    ];
+    await render();
+    expect(field("National ID number")).toBeDefined();
+    expect(field("Passport number")).toBeUndefined();
+  });
   it("loads managed profile and next-of-kin fields by dataset rather than embedded lists", async () => {
     await render();
     for (const [label, dataset] of [
@@ -845,6 +873,13 @@ describe("applicant profile and programme preference contracts", () => {
   it("blocks malformed calendar values and uses passports for international applicants", async () => {
     workspace.profile.applicantCategoryCode = "INTERNATIONAL";
     workspace.profile.passportNumber = "P123";
+    workspace.documents.requirements = [
+      documentRequirement({
+        requirementCode: "PASSPORT",
+        state: "VERIFIED",
+        documentId: "verified",
+      }),
+    ];
     await render();
     expect(wrapper.find('[data-label="National ID number"]').exists()).toBe(false);
     expect(field("Passport number").props("modelValue")).toBe("P123");

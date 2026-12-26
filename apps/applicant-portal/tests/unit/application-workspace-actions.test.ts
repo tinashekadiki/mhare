@@ -1,5 +1,8 @@
 // Author: Tinashe K
-import { applicantLookup } from "../../../../tests/unit/support/applicant-lookup";
+import {
+  applicantFormOptions,
+  applicantLookup,
+} from "../../../../tests/unit/support/applicant-lookup";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +86,7 @@ const sections = [
 ];
 function fixture() {
   return {
+    ...applicantFormOptions,
     application: {
       id: "application",
       applicationNumber: "APP-001",
@@ -502,6 +506,15 @@ describe("Applicant workspace public actions", () => {
       { method: "PUT", body: { previouslyStudiedAtUz: false } },
     );
     expect(wrapper.get("h1").text()).toBe("Professional achievements");
+  });
+  it("leaves qualification and achievement choices empty when the server returns no options", async () => {
+    workspace.qualificationTypes = [];
+    workspace.achievementTypes = [];
+    await render();
+    await section("Qualifications");
+    expect(wrapper.get('[data-label="Qualification type"]').text()).not.toContain("O Level");
+    await section("Professional achievements");
+    expect(wrapper.get('[data-label="Achievement type"]').text()).not.toContain("Award");
   });
   it("shows the first achievement form immediately and saves it on Next", async () => {
     await render();

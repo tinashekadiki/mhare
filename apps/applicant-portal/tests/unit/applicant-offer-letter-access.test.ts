@@ -1,3 +1,4 @@
+import { applicantFormOptions } from "../../../../tests/unit/support/applicant-lookup";
 // Author: Tinashe K
 
 import { flushPromises, shallowMount } from "@vue/test-utils";
@@ -177,6 +178,16 @@ describe("Applicant offer-letter access", () => {
     });
     expect(viewModel.qualificationForm).toMatchObject({ level: "DIPLOMA", durationMonths: null });
 
+    Object.assign(viewModel, {
+      workspace: {
+        ...applicantFormOptions,
+        application: { status: "DRAFT", applicantCategoryCode: "MATURE_ENTRY" },
+        documents: { requirements: [] },
+        sections: [],
+        qualifications: [],
+        profile: {},
+      },
+    });
     viewModel.openQualification();
     await nextTick();
     expect(viewModel.qualificationForm).toMatchObject({ level: "O_LEVEL", durationMonths: null });
@@ -383,6 +394,16 @@ describe("Applicant offer-letter access", () => {
     };
 
     viewModel.qualificationReferences = { oLevelGrades: [{ grade: "A" }, { grade: "B" }] };
+    Object.assign(viewModel, {
+      workspace: {
+        ...applicantFormOptions,
+        application: { status: "DRAFT", applicantCategoryCode: "MATURE_ENTRY" },
+        documents: { requirements: [] },
+        sections: [],
+        qualifications: [],
+        profile: {},
+      },
+    });
     viewModel.openQualification();
     expect(viewModel.qualificationForm.yearWritten).toBeNull();
 

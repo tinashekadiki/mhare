@@ -36,9 +36,10 @@ describe("applicant evidence-first qualification capture", () => {
     expect(source).toContain("prefill.qualificationResults.slice(0, 20)");
   });
 
-  it("maps certificate and masters awards onto the existing eligibility levels", () => {
-    expect(source).toContain('CERTIFICATE: { level: "OTHER", awardTypeCode: "CERTIFICATE" }');
-    expect(source).toContain('MASTERS: { level: "DEGREE", awardTypeCode: "MASTERS" }');
+  it("uses the eligibility mapping provided with each workspace qualification type", () => {
+    expect(source).toContain(':items="workspace.qualificationTypes"');
+    expect(source).toContain("selected.awardTypeCode");
+    expect(source).toContain("selected.level");
   });
 
   it("keeps a persistent identity mismatch workflow without blocking the draft", () => {

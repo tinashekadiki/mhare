@@ -65,7 +65,7 @@ export type ApplicantRegisterRow = {
   id: string;
   applicantNumber: string;
   displayName: string;
-  applicantCategoryCode: "LOCAL" | "SADC" | "INTERNATIONAL" | "CLE";
+  applicantCategoryCode: string;
   primaryEmail: string;
   primaryPhone: string | null;
   profileCompletenessPercentage: number;
@@ -96,7 +96,7 @@ export type ApplicantProfile = {
   id: string;
   userId: string;
   applicantNumber: string;
-  applicantCategoryCode: "LOCAL" | "SADC" | "INTERNATIONAL" | "CLE";
+  applicantCategoryCode: string;
   titleCode: string | null;
   firstName: string;
   middleNames: string | null;
@@ -733,6 +733,13 @@ export type ApplicantSchoolAttendance = {
 };
 
 export type ApplicantApplicationWorkspace = {
+  qualificationTypes: {
+    value: string;
+    label: string;
+    level: string;
+    awardTypeCode: string | null;
+  }[];
+  achievementTypes: { value: string; label: string }[];
   schoolsAttended?: ApplicantSchoolAttendance[];
   application: AdmissionsApplicationSummary;
   profile: ApplicantProfile;
