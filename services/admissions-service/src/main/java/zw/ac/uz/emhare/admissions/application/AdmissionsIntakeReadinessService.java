@@ -4,7 +4,6 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
-import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
 import zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest;
 import zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest.ProgrammeTarget;
 
@@ -16,15 +15,15 @@ import zw.ac.uz.emhare.common.admissions.IntakeOpeningRequest.ProgrammeTarget;
 public class AdmissionsIntakeReadinessService {
   private final ApplicationTypeRepository types;
   private final ApplicationRouteConfigurationService routes;
-  private final FinanceCatalogueClient finance;
+  private final ApplicationRouteFeeReadiness feeReadiness;
 
   public AdmissionsIntakeReadinessService(
       ApplicationTypeRepository types,
       ApplicationRouteConfigurationService routes,
-      FinanceCatalogueClient finance) {
+      ApplicationRouteFeeReadiness feeReadiness) {
     this.types = types;
     this.routes = routes;
-    this.finance = finance;
+    this.feeReadiness = feeReadiness;
   }
 
   @Transactional(readOnly = true)
@@ -83,12 +82,7 @@ public class AdmissionsIntakeReadinessService {
       return;
     }
     issues.addAll(
-        ApplicationRouteFeeReadiness.categoryBlockers(
-            finance,
-            routeCode,
-            target.levelId(),
-            target.levelCode(),
-            request.effectiveAt(),
-            authorization));
+        feeReadiness.categoryBlockers(
+            routeCode, target.levelId(), target.levelCode(), request.effectiveAt(), authorization));
   }
 }

@@ -96,6 +96,7 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
   @Mock private ObjectMapper objectMapper;
   @Mock private Clock clock;
 
+  @Mock private ApplicationDocumentDefaults documentDefaults;
   @InjectMocks private AdmissionsSelectionOfferService service;
 
   @Test
@@ -145,6 +146,8 @@ class AdmissionsSelectionOfferServiceCycleUpdateTest {
             org.mockito.ArgumentMatchers.any(ApplicationType.class)))
         .thenReturn(applicationType);
 
+    when(documentDefaults.requirements())
+        .thenReturn(ApplicantCategoryFixtures.DOCUMENT_DEFAULTS.requirements());
     ApplicationTypeSummary result =
         service.createApplicationType(
             " postgrad ", "Postgraduate", true, true, null, null, null, false);

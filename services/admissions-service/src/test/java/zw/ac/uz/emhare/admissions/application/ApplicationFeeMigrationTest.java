@@ -149,19 +149,19 @@ class ApplicationFeeMigrationTest {
   }
 
   @Test
-  void rejectsUnknownApplicantCategoryCodes() {
-    SQLException unknownCategoryException =
+  void acceptsManagedApplicantCategoryCodes() throws SQLException {
+    insertFee("MATURE_ENTRY", "USD", new BigDecimal("25.00"), LocalDate.of(2026, 1, 1), null, true);
+  }
+
+  @Test
+  void rejectsBlankApplicantCategoryCodes() {
+    SQLException blankCategoryException =
         assertThrows(
             SQLException.class,
             () ->
                 insertFee(
-                    "UNCONTROLLED",
-                    "USD",
-                    new BigDecimal("25.00"),
-                    LocalDate.of(2026, 1, 1),
-                    null,
-                    true));
-    assertEquals("23514", unknownCategoryException.getSQLState());
+                    "  ", "USD", new BigDecimal("25.00"), LocalDate.of(2026, 1, 1), null, true));
+    assertEquals("23514", blankCategoryException.getSQLState());
   }
 
   @Test

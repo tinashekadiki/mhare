@@ -26,6 +26,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSect
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 /** Atomically configures and validates an admissions route before activation. @author Tinashe K */
 @Service
@@ -44,6 +45,8 @@ public class ApplicationRouteConfigurationService {
           "PAYMENT",
           "REVIEW_DECLARATION");
 
+  private final ApplicationDocumentDefaults documentDefaults;
+  private final ApplicantCategoryLookup categories;
   private final ApplicationTypeRepository applicationTypeRepository;
   private final ApplicationTypeProgrammeMappingRepository mappingRepository;
   private final ApplicationTypeSectionRepository sectionRepository;
@@ -54,6 +57,8 @@ public class ApplicationRouteConfigurationService {
   private final AcademicSetupCatalogueClient academic;
 
   public ApplicationRouteConfigurationService(
+      ApplicationDocumentDefaults documentDefaults,
+      ApplicantCategoryLookup categories,
       ApplicationTypeRepository applicationTypeRepository,
       ApplicationTypeProgrammeMappingRepository mappingRepository,
       ApplicationTypeSectionRepository sectionRepository,
@@ -62,6 +67,8 @@ public class ApplicationRouteConfigurationService {
       ApplicationRouteFeeReadiness feeReadiness,
       Clock clock,
       AcademicSetupCatalogueClient academic) {
+    this.documentDefaults = documentDefaults;
+    this.categories = categories;
     this.academic = academic;
     this.feeReadiness = feeReadiness;
     this.applicationTypeRepository = applicationTypeRepository;
@@ -273,6 +280,7 @@ public class ApplicationRouteConfigurationService {
       Map<String, ApplicationTypeDocumentRequirement> requirements,
       List<ConfigureApplicationRouteRequest.DocumentInput> inputs,
       UUID actorUserId) {
+    var activeCategories = categories.active();
     for (ConfigureApplicationRouteRequest.DocumentInput input : inputs) {
       ApplicationTypeDocumentRequirement requirement = requirements.get(normalize(input.code()));
       List<ApplicationTypeDocumentRequirementCategory> current =
@@ -280,7 +288,7 @@ public class ApplicationRouteConfigurationService {
               requirement.getId());
       Set<String> requested =
           input.applicantCategoryCodes().stream()
-              .map(this::normalizeApplicantCategory)
+              .map(zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode::normalize)
               .collect(Collectors.toCollection(LinkedHashSet::new));
       current.stream()
           .filter(category -> !requested.contains(category.getApplicantCategoryCode()))
@@ -294,7 +302,10 @@ public class ApplicationRouteConfigurationService {
           .filter(code -> !existingCodes.contains(code))
           .forEach(
               code ->
-                  current.add(new ApplicationTypeDocumentRequirementCategory(requirement, code)));
+                  current.add(
+                      new ApplicationTypeDocumentRequirementCategory(
+                          requirement,
+                          ApplicantCategoryLookup.requireActive(activeCategories, code))));
       documentCategoryRepository.saveAll(current);
     }
     documentCategoryRepository.flush();
@@ -456,6 +467,7 @@ public class ApplicationRouteConfigurationService {
                         categoriesByRequirement.getOrDefault(document.getId(), List.of()),
                         document.getSortOrder()))
             .toList(),
+        documents.isEmpty() ? documentDefaults.requirements() : List.of(),
         applicationType.getFeePolicyStatus(),
         applicationType.getVersion());
   }
@@ -466,11 +478,6 @@ public class ApplicationRouteConfigurationService {
 
   private String normalize(String value) {
     return value.trim().toUpperCase(Locale.ROOT);
-  }
-
-  private String normalizeApplicantCategory(String value) {
-    return zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode.from(normalize(value))
-        .name();
   }
 
   private void requireDistinct(List<?> values, String message) {

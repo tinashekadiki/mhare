@@ -78,6 +78,7 @@ import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 @Service
 public class AdmissionsSelectionOfferService {
 
+  private final ApplicationDocumentDefaults documentDefaults;
   private final AdmissionCycleRepository admissionCycleRepository;
   private final AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
   private final AdmissionCycleArchiveSummaryRepository admissionCycleArchiveSummaryRepository;
@@ -114,6 +115,7 @@ public class AdmissionsSelectionOfferService {
   private final Clock clock;
 
   public AdmissionsSelectionOfferService(
+      ApplicationDocumentDefaults documentDefaults,
       AdmissionCycleRepository admissionCycleRepository,
       AdmissionsIntakeProjectionService admissionsIntakeProjectionService,
       AdmissionCycleArchiveSummaryRepository admissionCycleArchiveSummaryRepository,
@@ -146,6 +148,7 @@ public class AdmissionsSelectionOfferService {
       AdmissionsIntegrationOutboxService integrationOutboxService,
       ObjectMapper objectMapper,
       Clock clock) {
+    this.documentDefaults = documentDefaults;
     this.admissionCycleRepository = admissionCycleRepository;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
     this.admissionCycleArchiveSummaryRepository = admissionCycleArchiveSummaryRepository;
@@ -215,11 +218,32 @@ public class AdmissionsSelectionOfferService {
     applicationType.associateFeeStructure(
         financeFeeStructureId, financeFeeStructureCode, financeFeeStructureName);
     ApplicationType savedApplicationType = applicationTypeRepository.saveAndFlush(applicationType);
-    List<ApplicationTypeDocumentRequirement> documentRequirements =
-        defaultDocumentRequirements(savedApplicationType);
+    var defaults = documentDefaults.requirements();
+    var documentRequirements =
+        defaults.stream()
+            .map(
+                rule ->
+                    new ApplicationTypeDocumentRequirement(
+                        savedApplicationType,
+                        rule.code(),
+                        rule.name(),
+                        rule.required(),
+                        rule.captureSectionCode(),
+                        rule.sortOrder()))
+            .toList();
     applicationTypeDocumentRequirementRepository.saveAllAndFlush(documentRequirements);
     applicationTypeDocumentRequirementCategoryRepository.saveAllAndFlush(
-        defaultDocumentRequirementCategories(documentRequirements));
+        documentRequirements.stream()
+            .flatMap(
+                document ->
+                    defaults.stream()
+                        .filter(rule -> rule.code().equals(document.getRequirementCode()))
+                        .flatMap(rule -> rule.applicantCategoryCodes().stream())
+                        .map(
+                            categoryCode ->
+                                new ApplicationTypeDocumentRequirementCategory(
+                                    document, categoryCode)))
+            .toList());
     applicationTypeSectionRepository.saveAllAndFlush(defaultSections(savedApplicationType));
     return ApplicationTypeSummary.from(savedApplicationType);
   }
@@ -237,52 +261,6 @@ public class AdmissionsSelectionOfferService {
                     section.minimumRecords(),
                     section.sortOrder()))
         .toList();
-  }
-
-  private List<ApplicationTypeDocumentRequirement> defaultDocumentRequirements(
-      ApplicationType applicationType) {
-    return List.of(
-        new ApplicationTypeDocumentRequirement(
-            applicationType, "NATIONAL_ID", "National ID", true, "PERSONAL_DETAILS", 10),
-        new ApplicationTypeDocumentRequirement(
-            applicationType,
-            "BIRTH_CERTIFICATE",
-            "Birth certificate",
-            true,
-            "PERSONAL_DETAILS",
-            20),
-        new ApplicationTypeDocumentRequirement(
-            applicationType, "PASSPORT", "Passport", true, "PERSONAL_DETAILS", 30),
-        new ApplicationTypeDocumentRequirement(
-            applicationType,
-            "ACADEMIC_QUALIFICATION_EVIDENCE",
-            "Academic qualification evidence",
-            true,
-            "QUALIFICATIONS",
-            40));
-  }
-
-  private List<ApplicationTypeDocumentRequirementCategory> defaultDocumentRequirementCategories(
-      List<ApplicationTypeDocumentRequirement> requirements) {
-    ApplicationTypeDocumentRequirement nationalId =
-        documentRequirement(requirements, "NATIONAL_ID");
-    ApplicationTypeDocumentRequirement birthCertificate =
-        documentRequirement(requirements, "BIRTH_CERTIFICATE");
-    ApplicationTypeDocumentRequirement passport = documentRequirement(requirements, "PASSPORT");
-    return List.of(
-        new ApplicationTypeDocumentRequirementCategory(nationalId, "LOCAL"),
-        new ApplicationTypeDocumentRequirementCategory(birthCertificate, "LOCAL"),
-        new ApplicationTypeDocumentRequirementCategory(passport, "SADC"),
-        new ApplicationTypeDocumentRequirementCategory(passport, "INTERNATIONAL"),
-        new ApplicationTypeDocumentRequirementCategory(passport, "CLE"));
-  }
-
-  private ApplicationTypeDocumentRequirement documentRequirement(
-      List<ApplicationTypeDocumentRequirement> requirements, String requirementCode) {
-    return requirements.stream()
-        .filter(requirement -> requirementCode.equals(requirement.getRequirementCode()))
-        .findFirst()
-        .orElseThrow();
   }
 
   @Transactional

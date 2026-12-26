@@ -53,6 +53,8 @@ class ApplicationRouteConfigurationServiceTest {
   void setUp() {
     service =
         new ApplicationRouteConfigurationService(
+            ApplicantCategoryFixtures.DOCUMENT_DEFAULTS,
+            ApplicantCategoryFixtures.LOOKUP,
             applicationTypeRepository,
             mappingRepository,
             sectionRepository,

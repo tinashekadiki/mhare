@@ -19,7 +19,10 @@ class AdmissionsIntakeReadinessServiceTest {
       mock(ApplicationRouteConfigurationService.class);
   private final FinanceCatalogueClient finance = mock(FinanceCatalogueClient.class);
   private final AdmissionsIntakeReadinessService service =
-      new AdmissionsIntakeReadinessService(types, routes, finance);
+      new AdmissionsIntakeReadinessService(
+          types,
+          routes,
+          new ApplicationRouteFeeReadiness(ApplicantCategoryFixtures.LOOKUP, null, finance));
   private final ProgrammeTarget target =
       new ProgrammeTarget(UUID.randomUUID(), "MATH", UUID.randomUUID(), "UG");
   private final IntakeOpeningRequest request =
@@ -62,7 +65,8 @@ class AdmissionsIntakeReadinessServiceTest {
         .singleElement()
         .asString()
         .contains("UG", "SADC", "Finance");
-    verify(finance, times(4)).resolveApplicationFeeStructure(eq("Bearer fixture"), any());
+    verify(finance, times(ApplicantCategoryFixtures.ACTIVE.size()))
+        .resolveApplicationFeeStructure(eq("Bearer fixture"), any());
   }
 
   @Test

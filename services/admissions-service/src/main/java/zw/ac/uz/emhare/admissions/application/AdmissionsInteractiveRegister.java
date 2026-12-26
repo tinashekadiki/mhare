@@ -132,9 +132,8 @@ public class AdmissionsInteractiveRegister {
       boolean open) {}
 
   public Availability availability(String category) {
-    ApplicantCategoryCode.from(category);
     return new Availability(
-        configuration.getApplicantCategories(),
+        configuration.categoriesFor(category),
         !availableTypes(matches -> !matches.isEmpty()).isEmpty());
   }
 

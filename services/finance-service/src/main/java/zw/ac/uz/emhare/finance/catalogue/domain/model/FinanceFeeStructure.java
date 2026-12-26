@@ -221,7 +221,6 @@ public class FinanceFeeStructure extends MakerCheckerEntity {
           || !ObjectsRequired.same(scopeReferenceName, programmeLevelName)) {
         throw new IllegalArgumentException("Application fee scope must match its programme level.");
       }
-      validateApplicantCategoryCode(applicantCategoryCode);
     } else if (scopeType != ScopeType.GLOBAL
         || academicPeriodId != null
         || programmePeriodNumber != null
@@ -263,23 +262,6 @@ public class FinanceFeeStructure extends MakerCheckerEntity {
   private static String upperOptional(String value) {
     String normalized = FinanceFeeCatalogue.optional(value);
     return normalized == null ? null : normalized.toUpperCase(Locale.ROOT);
-  }
-
-  private static void validateApplicantCategoryCode(String applicantCategoryCode) {
-    if (applicantCategoryCode == null) return;
-    try {
-      ApplicantCategoryCode.valueOf(applicantCategoryCode);
-    } catch (IllegalArgumentException exception) {
-      throw new IllegalArgumentException(
-          "Unsupported applicant category: " + applicantCategoryCode, exception);
-    }
-  }
-
-  private enum ApplicantCategoryCode {
-    LOCAL,
-    SADC,
-    INTERNATIONAL,
-    CLE
   }
 
   public String getCode() {

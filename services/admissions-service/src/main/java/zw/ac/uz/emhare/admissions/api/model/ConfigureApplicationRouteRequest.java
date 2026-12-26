@@ -66,6 +66,6 @@ public record ConfigureApplicationRouteRequest(
       @NotBlank @Size(max = 160) String name,
       boolean required,
       @NotBlank @Size(max = 60) String captureSectionCode,
-      @NotNull @Size(max = 4) List<@NotBlank @Size(max = 30) String> applicantCategoryCodes,
+      @NotNull List<@NotBlank @Size(max = 80) String> applicantCategoryCodes,
       @Min(1) int sortOrder) {}
 }

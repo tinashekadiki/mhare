@@ -23,7 +23,7 @@ public class ApplicationFee extends AuditableEntity {
   @JoinColumn(name = "application_type_id", nullable = false)
   private ApplicationType applicationType;
 
-  @Column(name = "applicant_category_code", nullable = false, length = 30)
+  @Column(name = "applicant_category_code", nullable = false, length = 80)
   private String applicantCategoryCode;
 
   @Column(name = "currency_code", nullable = false, length = 3)

@@ -1,6 +1,5 @@
 package zw.ac.uz.emhare.admissions.application;
 
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -16,17 +15,18 @@ import zw.ac.uz.emhare.admissions.application.ApplicationStartOptionsSummary.App
 import zw.ac.uz.emhare.admissions.application.ApplicationStartOptionsSummary.ApplicationTypeOption;
 import zw.ac.uz.emhare.admissions.application.ApplicationStartOptionsSummary.EntryOption;
 import zw.ac.uz.emhare.admissions.application.ApplicationStartOptionsSummary.ProgrammeOption;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationType;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProgrammeMappingRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.AcademicAdmissionsIntake;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 @Service
 public class ApplicantApplicationConfigurationService {
 
+  private final ApplicantCategoryLookup categories;
   private final AcademicSetupCatalogueClient academic;
   private final AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
   private final ApplicationTypeRepository applicationTypeRepository;
@@ -34,11 +34,13 @@ public class ApplicantApplicationConfigurationService {
   private final ApplicationTypeProgrammeMappingRepository programmeMappingRepository;
 
   public ApplicantApplicationConfigurationService(
+      ApplicantCategoryLookup categories,
       AcademicSetupCatalogueClient academic,
       AdmissionsIntakeProjectionService admissionsIntakeProjectionService,
       ApplicationTypeRepository applicationTypeRepository,
       ApplicationTypeSectionRepository applicationTypeSectionRepository,
       ApplicationTypeProgrammeMappingRepository programmeMappingRepository) {
+    this.categories = categories;
     this.academic = academic;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
     this.applicationTypeRepository = applicationTypeRepository;
@@ -48,7 +50,9 @@ public class ApplicantApplicationConfigurationService {
 
   @Transactional
   public ApplicationStartOptionsSummary getStartOptions(String applicantCategoryValue) {
-    ApplicantCategoryCode applicantCategory = ApplicantCategoryCode.from(applicantCategoryValue);
+    var active = categories.active();
+    String applicantCategory =
+        ApplicantCategoryLookup.requireActive(active, applicantCategoryValue);
 
     List<AcademicAdmissionsIntake> openIntakes =
         admissionsIntakeProjectionService.openIntakes().stream()
@@ -74,12 +78,22 @@ public class ApplicantApplicationConfigurationService {
             .toList();
 
     return new ApplicationStartOptionsSummary(
-        applicantCategory.name(), getApplicantCategories(), intakes, applicationTypes, routes);
+        applicantCategory, options(active), intakes, applicationTypes, routes);
   }
 
   public List<ApplicantCategoryOption> getApplicantCategories() {
-    return Arrays.stream(ApplicantCategoryCode.values())
-        .map(category -> new ApplicantCategoryOption(category.name(), category.label()))
+    return options(categories.active());
+  }
+
+  public List<ApplicantCategoryOption> categoriesFor(String code) {
+    var active = categories.active();
+    ApplicantCategoryLookup.requireActive(active, code);
+    return options(active);
+  }
+
+  private List<ApplicantCategoryOption> options(List<ApplicantCategoryLookup.Category> active) {
+    return active.stream()
+        .map(category -> new ApplicantCategoryOption(category.id(), category.name()))
         .toList();
   }
 

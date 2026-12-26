@@ -10,6 +10,7 @@ import zw.ac.uz.emhare.admissions.integration.http.CoreIdentityHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.DocumentsReportingHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.FinanceHttpService;
 import zw.ac.uz.emhare.admissions.integration.http.StudentRecordsReportingHttpService;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 @SpringBootApplication(scanBasePackages = "zw.ac.uz.emhare")
 @ImportHttpServices(group = "academic-setup", types = AcademicSetupHttpService.class)
@@ -19,7 +20,9 @@ import zw.ac.uz.emhare.admissions.integration.http.StudentRecordsReportingHttpSe
 @ImportHttpServices(
     group = "confidential-reference-storage",
     types = ConfidentialReferenceStorageHttpService.class)
-@ImportHttpServices(group = "core-identity", types = CoreIdentityHttpService.class)
+@ImportHttpServices(
+    group = "core-identity",
+    types = {CoreIdentityHttpService.class, ApplicantCategoryLookup.class})
 @ImportHttpServices(group = "documents-reporting", types = DocumentsReportingHttpService.class)
 @ImportHttpServices(group = "finance", types = FinanceHttpService.class)
 @ImportHttpServices(

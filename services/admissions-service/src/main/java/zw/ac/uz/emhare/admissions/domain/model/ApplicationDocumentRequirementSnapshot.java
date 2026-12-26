@@ -36,7 +36,7 @@ public class ApplicationDocumentRequirementSnapshot extends AuditableEntity {
   private String captureSectionCode;
 
   @JdbcTypeCode(SqlTypes.ARRAY)
-  @Column(name = "applicant_category_codes", nullable = false, columnDefinition = "varchar(30)[]")
+  @Column(name = "applicant_category_codes", nullable = false, columnDefinition = "varchar(80)[]")
   private String[] applicantCategoryCodes;
 
   @Column(name = "sort_order", nullable = false)

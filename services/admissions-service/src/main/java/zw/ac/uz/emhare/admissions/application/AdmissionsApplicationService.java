@@ -14,7 +14,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.admissions.application.command.*;
 import zw.ac.uz.emhare.admissions.domain.model.Applicant;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantQualificationSitting;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearance;
@@ -49,10 +48,12 @@ import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolveApplicationFeeStructureRequest;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient.ResolvedApplicationFeeStructure;
 import zw.ac.uz.emhare.common.messaging.ApplicationPaymentReferenceUpdatedEvent;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 @Service
 public class AdmissionsApplicationService {
 
+  private final ApplicantCategoryLookup categories;
   private final ApplicantRepository applicantRepository;
   private final AcademicSetupCatalogueClient academic;
   private final AdmissionsIntakeProjectionService admissionsIntakeProjectionService;
@@ -78,6 +79,7 @@ public class AdmissionsApplicationService {
   private final ApplicationDuplicateCheckService duplicateCheckService;
 
   public AdmissionsApplicationService(
+      ApplicantCategoryLookup categories,
       ApplicantRepository applicantRepository,
       AcademicSetupCatalogueClient academic,
       AdmissionsIntakeProjectionService admissionsIntakeProjectionService,
@@ -101,6 +103,7 @@ public class AdmissionsApplicationService {
       Clock clock,
       ObjectMapper objectMapper,
       ApplicationDuplicateCheckService duplicateCheckService) {
+    this.categories = categories;
     this.applicantRepository = applicantRepository;
     this.academic = academic;
     this.admissionsIntakeProjectionService = admissionsIntakeProjectionService;
@@ -130,8 +133,7 @@ public class AdmissionsApplicationService {
   public ApplicationSummary startApplication(
       CreateApplicationCommand command, String authorization) {
     assertNoExistingApplication(command.applicantUserId());
-    String applicantCategoryCode =
-        ApplicantCategoryCode.from(command.applicantCategoryCode()).name();
+    String applicantCategoryCode = categories.requireActive(command.applicantCategoryCode());
     AdmissionsIntakeProjectionService.ResolvedAdmissionsIntake resolvedIntake =
         admissionsIntakeProjectionService.requireOpenIntake(command.intakeId());
     var intake = resolvedIntake.intake();
@@ -170,6 +172,7 @@ public class AdmissionsApplicationService {
                             command.primaryEmail())));
     // Recheck after locking the applicant so concurrent starts cannot both create a draft.
     assertNoExistingApplication(command.applicantUserId());
+    applicant.recordApplicationCategory(applicantCategoryCode);
     applicant.synchronizeRegisteredName(command.firstName(), command.lastName());
     applicantRepository.saveAndFlush(applicant);
     if (command.nationalIdNumber() != null && !command.nationalIdNumber().isBlank()) {

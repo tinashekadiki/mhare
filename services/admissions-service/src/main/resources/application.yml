@@ -59,6 +59,9 @@ emhare:
     # whole manifest (a partial one would retire capabilities that are not yet annotated).
     manifest-complete: true
   admissions:
+    document-defaults:
+      national-id-categories: LOCAL
+      passport-categories: SADC,INTERNATIONAL,CLE
     academic-client:
       enabled: ${ADMISSIONS_ACADEMIC_CLIENT_ENABLED:false}
   messaging:

@@ -6,7 +6,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.util.Locale;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
@@ -22,7 +21,7 @@ public class ApplicationTypeDocumentRequirementCategory extends AuditableEntity 
   @JoinColumn(name = "document_requirement_id", nullable = false)
   private ApplicationTypeDocumentRequirement documentRequirement;
 
-  @Column(name = "applicant_category_code", nullable = false, length = 30)
+  @Column(name = "applicant_category_code", nullable = false, length = 80)
   private String applicantCategoryCode;
 
   protected ApplicationTypeDocumentRequirementCategory() {}
@@ -30,7 +29,7 @@ public class ApplicationTypeDocumentRequirementCategory extends AuditableEntity 
   public ApplicationTypeDocumentRequirementCategory(
       ApplicationTypeDocumentRequirement documentRequirement, String applicantCategoryCode) {
     this.documentRequirement = documentRequirement;
-    this.applicantCategoryCode = normalize(applicantCategoryCode);
+    this.applicantCategoryCode = ApplicantCategoryCode.normalize(applicantCategoryCode);
   }
 
   public ApplicationTypeDocumentRequirement getDocumentRequirement() {
@@ -39,12 +38,5 @@ public class ApplicationTypeDocumentRequirementCategory extends AuditableEntity 
 
   public String getApplicantCategoryCode() {
     return applicantCategoryCode;
-  }
-
-  private String normalize(String value) {
-    if (value == null || value.isBlank()) {
-      throw new IllegalArgumentException("Applicant category code is required.");
-    }
-    return ApplicantCategoryCode.from(value.trim().toUpperCase(Locale.ROOT)).name();
   }
 }

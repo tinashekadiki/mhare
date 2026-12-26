@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.ApplicationFeePricing;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.AttachmentInput;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.CreateStructure;
@@ -41,6 +42,7 @@ import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.ExchangeRateRe
  */
 @Service
 public class GovernedFinanceFeeStructureService {
+  private final ApplicantCategoryLookup categories;
   private final FinanceFeeStructureRepository structureRepository;
   private final FinanceFeeCatalogueRepository catalogueRepository;
   private final FinanceFeeRuleRepository ruleRepository;
@@ -50,6 +52,7 @@ public class GovernedFinanceFeeStructureService {
   private final Clock clock;
 
   public GovernedFinanceFeeStructureService(
+      ApplicantCategoryLookup categories,
       FinanceFeeStructureRepository structureRepository,
       FinanceFeeCatalogueRepository catalogueRepository,
       FinanceFeeRuleRepository ruleRepository,
@@ -57,6 +60,7 @@ public class GovernedFinanceFeeStructureService {
       FinanceFeeStructureAttachmentRepository attachmentRepository,
       ExchangeRateRepository exchangeRateRepository,
       Clock clock) {
+    this.categories = categories;
     this.structureRepository = structureRepository;
     this.catalogueRepository = catalogueRepository;
     this.ruleRepository = ruleRepository;
@@ -120,6 +124,10 @@ public class GovernedFinanceFeeStructureService {
               throw new IllegalStateException("Fee structure code already exists.");
             });
     validateLineUniqueness(command.lines());
+    String applicantCategoryCode = command.applicantCategoryCode();
+    if (applicantCategoryCode != null && !applicantCategoryCode.isBlank()) {
+      applicantCategoryCode = categories.requireActive(applicantCategoryCode);
+    }
     BigDecimal structureTotal =
         command.lines().stream().map(LineInput::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     List<AttachmentInput> attachments =
@@ -146,7 +154,7 @@ public class GovernedFinanceFeeStructureService {
                 command.academicPeriodCode(),
                 command.academicPeriodName(),
                 command.programmePeriodNumber(),
-                command.applicantCategoryCode(),
+                applicantCategoryCode,
                 command.transactionCurrencyCode(),
                 command.effectiveFrom(),
                 command.effectiveUntil(),

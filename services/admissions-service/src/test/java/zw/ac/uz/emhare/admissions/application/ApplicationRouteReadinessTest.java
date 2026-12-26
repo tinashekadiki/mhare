@@ -41,6 +41,8 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.*;
 @ExtendWith(MockitoExtension.class)
 class ApplicationRouteReadinessTest {
   private static final Instant NOW = Instant.parse("2026-08-12T08:00:00Z");
+  @Mock private zw.ac.uz.emhare.common.web.ApplicantCategoryLookup categoryLookup;
+  @Mock private ApplicationDocumentDefaults documentDefaults;
   @Mock private ApplicationTypeRepository types;
   @Mock private zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient academic;
   @Mock private ApplicationRouteFeeReadiness feeReadiness;
@@ -59,6 +61,10 @@ class ApplicationRouteReadinessTest {
 
   @BeforeEach
   void setUp() {
+    lenient().when(categoryLookup.active()).thenReturn(ApplicantCategoryFixtures.ACTIVE);
+    lenient()
+        .when(documentDefaults.requirements())
+        .thenReturn(ApplicantCategoryFixtures.DOCUMENT_DEFAULTS.requirements());
     route = identified(new ApplicationType("UNDERGRAD", "Undergraduate", false, false, false));
     route.recordFeeFreeDecision(actor, "Authorised fee exemption", NOW);
     lenient()

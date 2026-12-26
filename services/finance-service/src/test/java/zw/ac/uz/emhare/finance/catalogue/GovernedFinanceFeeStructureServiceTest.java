@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 import zw.ac.uz.emhare.finance.catalogue.api.model.FinanceFeeStructureApiModels.*;
 import zw.ac.uz.emhare.finance.catalogue.domain.model.*;
 import zw.ac.uz.emhare.finance.catalogue.infrastructure.persistence.*;
@@ -49,6 +50,12 @@ class GovernedFinanceFeeStructureServiceTest {
   void configureStores() {
     service =
         new GovernedFinanceFeeStructureService(
+            (page, size) ->
+                new ApplicantCategoryLookup.Page(
+                    List.of(
+                        new ApplicantCategoryLookup.Category("LOCAL", "Local"),
+                        new ApplicantCategoryLookup.Category("MATURE_ENTRY", "Mature Entry")),
+                    2),
             structures,
             catalogues,
             rules,
@@ -535,7 +542,24 @@ class GovernedFinanceFeeStructureServiceTest {
     assertEquals(List.of(linkable.id()), options.stream().map(option -> option.id()).toList());
   }
 
+  @Test
+  void validatesCategoryAgainstCoreBeforeSavingFinanceStructures() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.create(applicationCommand("INVALID", "INACTIVE"), PREPARER));
+    assertTrue(storedStructures.isEmpty());
+    assertEquals(
+        "MATURE_ENTRY",
+        service
+            .create(applicationCommand("MATURE", "mature_entry"), PREPARER)
+            .applicantCategoryCode());
+  }
+
   private CreateStructure applicationCommand(String code) {
+    return applicationCommand(code, "LOCAL");
+  }
+
+  private CreateStructure applicationCommand(String code, String category) {
     return new CreateStructure(
         code,
         "Undergraduate application fee",
@@ -552,7 +576,7 @@ class GovernedFinanceFeeStructureServiceTest {
         null,
         null,
         null,
-        "LOCAL",
+        category,
         "USD",
         NOW,
         null,

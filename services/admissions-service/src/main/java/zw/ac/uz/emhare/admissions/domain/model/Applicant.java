@@ -28,7 +28,7 @@ public class Applicant extends AuditableEntity {
   @Column(name = "applicant_number", nullable = false, length = 40)
   private String applicantNumber;
 
-  @Column(name = "applicant_category_code", nullable = false, length = 30)
+  @Column(name = "applicant_category_code", nullable = false, length = 80)
   private String applicantCategoryCode;
 
   @Column(name = "title_code", length = 30)
@@ -131,6 +131,10 @@ public class Applicant extends AuditableEntity {
 
   public String getApplicantNumber() {
     return applicantNumber;
+  }
+
+  public void recordApplicationCategory(String code) {
+    applicantCategoryCode = ApplicantCategoryCode.normalize(code);
   }
 
   public String getApplicantCategoryCode() {
@@ -241,7 +245,7 @@ public class Applicant extends AuditableEntity {
       throw new IllegalStateException(
           "Applicant profile was changed by another user. Refresh before retrying.");
     }
-    applicantCategoryCode = ApplicantCategoryCode.from(correction.applicantCategoryCode()).name();
+    applicantCategoryCode = ApplicantCategoryCode.normalize(correction.applicantCategoryCode());
     titleCode = optionalCode(correction.titleCode());
     firstName = requiredText(correction.firstName(), "First name");
     middleNames = optionalText(correction.middleNames());

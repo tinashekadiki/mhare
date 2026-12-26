@@ -111,6 +111,7 @@ class AdmissionsApplicationServiceTest {
   void setUp() {
     admissionsApplicationService =
         new AdmissionsApplicationService(
+            ApplicantCategoryFixtures.LOOKUP,
             applicantRepository,
             academic,
             admissionsIntakeProjectionService,
@@ -165,8 +166,9 @@ class AdmissionsApplicationServiceTest {
     verify(applicationRepository, org.mockito.Mockito.never()).saveAndFlush(any());
   }
 
-  @Test
-  void startApplication_shouldResolveAndSnapshotFinanceOwnedApplicationFee() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"LOCAL", "MATURE_ENTRY", "STAFF_ROUTE"})
+  void startApplication_shouldResolveAndSnapshotFinanceOwnedApplicationFee(String category) {
     UUID userId = UUID.randomUUID();
     UUID intakeId = UUID.randomUUID();
     UUID applicationTypeId = UUID.randomUUID();
@@ -189,7 +191,7 @@ class AdmissionsApplicationServiceTest {
         new CreateApplicationCommand(
             userId,
             UUID.randomUUID(),
-            "LOCAL",
+            category,
             "Nyasha",
             "Moyo",
             null,
@@ -220,7 +222,7 @@ class AdmissionsApplicationServiceTest {
                 "USD",
                 currentInstant.minusSeconds(86400),
                 null,
-                "LOCAL",
+                category,
                 PROGRAMME_LEVEL_ID,
                 "UG",
                 List.of(
@@ -264,7 +266,8 @@ class AdmissionsApplicationServiceTest {
     assertEquals(financeFeeStructureId, feeSnapshot.getFeeStructureId());
     assertEquals(4L, feeSnapshot.getFeeStructureVersion());
     assertEquals(PROGRAMME_LEVEL_ID, feeSnapshot.getProgrammeLevelId());
-    assertEquals("LOCAL", feeSnapshot.getApplicantCategoryCode());
+    assertEquals(category, applicationCaptor.getValue().getApplicant().getApplicantCategoryCode());
+    assertEquals(category, feeSnapshot.getApplicantCategoryCode());
     assertEquals(new BigDecimal("25.00"), feeSnapshot.getAmount());
     assertEquals(currentInstant, feeSnapshot.getEffectiveAt());
     assertEquals(financeFeeStructureId, summary.feePolicy().feeStructureId());

@@ -115,6 +115,9 @@ class ApplicantApplicationWorkspaceServiceTest {
             profile("LOCAL", "63-100001A01", null),
             "Applicant supplied a signed paper form");
     assertEquals(USER, result.profile().userId());
+    var json = new tools.jackson.databind.ObjectMapper().valueToTree(result);
+    assertEquals("O_LEVEL", json.at("/qualificationTypes/0/value").asText());
+    assertEquals("AWARD", json.at("/achievementTypes/0/value").asText());
     assertNull(result.declarationAcceptedAt());
     var event = org.mockito.ArgumentCaptor.forClass(ApplicationStatusEvent.class);
     verify(caseEvents).save(event.capture());

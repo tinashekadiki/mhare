@@ -19,13 +19,12 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
   private static final String NAME = "concat_ws(' ',p.first_name,p.middle_names,p.last_name)";
   private static final String UPDATED =
       "to_char(p.updated_at at time zone 'Africa/Harare','YYYY-MM-DD DD Mon YYYY DD/MM/YYYY')";
-  // Same ten required fields as ApplicantProfileAssembler, including category-specific ID.
+  // Same ten required fields as ApplicantProfileAssembler, including either identity number.
   private static final String COMPLETENESS =
       """
       (10 * num_nonnulls(nullif(trim(p.title_code),''),nullif(trim(p.first_name),''),
        nullif(trim(p.last_name),''),p.date_of_birth,nullif(trim(p.gender_code),''),
-       nullif(trim(case when p.applicant_category_code='INTERNATIONAL' then p.passport_number
-                       else p.national_id_number end),''),
+       coalesce(nullif(trim(p.national_id_number),''),nullif(trim(p.passport_number),'')),
        p.nationality_country_id,nullif(trim(p.primary_email),''),nullif(trim(p.primary_phone),''),
        nullif(trim(p.residential_address),'')))
       """;
@@ -42,7 +41,7 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
           "applicantCategoryCode",
               new Column(
                   "lower(p.applicant_category_code)",
-                  "case when p.applicant_category_code='CLE' then 'Continuing legal education applicant CLE' else p.applicant_category_code || ' applicant' end"),
+                  "concat_ws(' ',p.applicant_category_code,replace(p.applicant_category_code,'_',' '))"),
           "primaryEmail",
               new Column(
                   "lower(p.primary_email)", "concat_ws(' ',p.primary_email,p.primary_phone)"),

@@ -55,6 +55,7 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.*;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.*;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 /** Actual PostgreSQL queue boundaries and recommendation hand-off. @author Tinashe K */
 @Testcontainers
@@ -1190,6 +1191,27 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   @Autowired AdmissionQuotaRepository admissionQuotas;
   @Autowired PlatformTransactionManager transactionManager;
   @Autowired MockMvc http;
+  @MockitoBean ApplicantCategoryLookup categories;
+
+  @org.junit.jupiter.api.BeforeEach
+  void activeApplicantCategories() {
+    when(categories.active()).thenReturn(ApplicantCategoryFixtures.ACTIVE);
+  }
+
+  @Test
+  void applicantCategoryRegisterUsesCurrentCoreValues() throws Exception {
+    http.perform(get("/api/admissions/applications/applicant-categories").with(jwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[1].code").value("MATURE_ENTRY"))
+        .andExpect(jsonPath("$[1].label").value("Mature Entry"))
+        .andExpect(jsonPath("$[5].code").value("STAFF_ROUTE"));
+    http.perform(
+            get("/api/admissions/lookups/startAvailability")
+                .with(jwt())
+                .param("applicantCategoryCode", "DISABLED"))
+        .andExpect(status().isBadRequest());
+  }
+
   @MockitoBean CoreIdentityClient coreIdentity;
   @MockitoBean ApplicantApplicationWorkspaceService workspace;
   @MockitoBean AcademicSetupCatalogueClient academicSetup;

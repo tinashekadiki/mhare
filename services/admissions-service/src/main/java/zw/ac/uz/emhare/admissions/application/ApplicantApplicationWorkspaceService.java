@@ -247,7 +247,7 @@ public class ApplicantApplicationWorkspaceService {
   private ApplicationWorkspace saveDraftProfile(
       Application application, UpdateApplicantProfileCommand command) {
     Applicant applicant = application.getApplicant();
-    String requestedCategory = ApplicantCategoryCode.from(command.applicantCategoryCode()).name();
+    String requestedCategory = ApplicantCategoryCode.normalize(command.applicantCategoryCode());
     if (!requestedCategory.equals(applicant.getApplicantCategoryCode())) {
       throw new IllegalStateException(
           "Applicant category cannot change after an application draft has been created because fee"
@@ -1365,7 +1365,7 @@ public class ApplicantApplicationWorkspaceService {
     List<String> missing = missingRequirements(sections);
     return new ApplicationWorkspace(
         summary,
-        ApplicantProfileAssembler.profile(application),
+        ApplicantProfileAssembler.profile(application, documents),
         sections.stream().map(ApplicationSectionSummary::from).toList(),
         nextOfKinRepository
             .findAllByApplicantIdAndDeletedAtIsNullOrderByPrimaryDescFullNameAsc(applicant.getId())
@@ -1476,7 +1476,8 @@ public class ApplicantApplicationWorkspaceService {
                     LinkedHashMap::new));
     Applicant applicant = application.getApplicant();
     Instant now = clock.instant();
-    var profile = ApplicantProfileAssembler.profile(applicant);
+    ApplicationDocumentRegister documents = documentService.staffRegister(application.getId());
+    var profile = ApplicantProfileAssembler.profile(application, documents);
     updateSection(
         byCode.get("PERSONAL_DETAILS"),
         profile.missingRequiredFields().isEmpty(),
@@ -1535,7 +1536,6 @@ public class ApplicantApplicationWorkspaceService {
         now);
     updateCountSection(
         byCode.get("PROGRAMME_CHOICES"), activeProgrammeChoices(application.getId()).size(), now);
-    ApplicationDocumentRegister documents = documentService.staffRegister(application.getId());
     updateSection(
         byCode.get("DOCUMENTS"),
         documents.requiredDocumentsUploaded(),

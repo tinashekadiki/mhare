@@ -48,6 +48,7 @@ class ApplicantApplicationConfigurationServiceTest {
   void setUp() {
     configurationService =
         new ApplicantApplicationConfigurationService(
+            ApplicantCategoryFixtures.LOOKUP,
             academic,
             admissionsIntakeProjectionService,
             applicationTypeRepository,
@@ -74,7 +75,7 @@ class ApplicantApplicationConfigurationServiceTest {
     ApplicationStartOptionsSummary summary = configurationService.getStartOptions("local");
 
     assertEquals("LOCAL", summary.applicantCategoryCode());
-    assertEquals(4, summary.applicantCategories().size());
+    assertEquals(6, summary.applicantCategories().size());
     assertEquals(
         List.of("2027-AUG"), summary.intakes().stream().map(option -> option.code()).toList());
     assertEquals(1, summary.applicationTypes().size());
@@ -116,18 +117,29 @@ class ApplicantApplicationConfigurationServiceTest {
   }
 
   @Test
+  void acceptsMatureEntryAndCustomCategoriesFromCore() {
+    assertEquals(
+        "MATURE_ENTRY",
+        configurationService.getStartOptions(" mature_entry ").applicantCategoryCode());
+    assertEquals(
+        "STAFF_ROUTE", configurationService.getStartOptions("staff_route").applicantCategoryCode());
+  }
+
+  @Test
   void getApplicantCategories_shouldReturnThePortalApplicantChoices() {
     assertEquals(
-        List.of("LOCAL", "SADC", "INTERNATIONAL", "CLE"),
+        List.of("LOCAL", "MATURE_ENTRY", "SADC", "INTERNATIONAL", "CLE", "STAFF_ROUTE"),
         configurationService.getApplicantCategories().stream()
             .map(option -> option.code())
             .toList());
     assertEquals(
         List.of(
-            "Local applicant",
-            "SADC applicant",
-            "International applicant",
-            "Continuing legal education applicant"),
+            "Local",
+            "Mature Entry",
+            "SADC",
+            "International",
+            "Continuing legal education applicant",
+            "Staff applicants"),
         configurationService.getApplicantCategories().stream()
             .map(option -> option.label())
             .toList());

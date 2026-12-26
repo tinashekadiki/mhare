@@ -14,7 +14,7 @@ import zw.ac.uz.emhare.admissions.domain.model.StaffSponsorship;
  * @author Tinashe K
  */
 public record UpdateApplicantProfileRequest(
-    @NotBlank @Size(max = 30) String applicantCategoryCode,
+    @NotBlank @Size(max = 80) String applicantCategoryCode,
     @Size(max = 30) String titleCode,
     @NotBlank @Size(max = 100) String firstName,
     @Size(max = 150) String middleNames,

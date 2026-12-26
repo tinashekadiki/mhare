@@ -41,7 +41,10 @@ class AdmissionsApplicantServiceTest {
   void setUp() {
     admissionsApplicantService =
         new AdmissionsApplicantService(
-            applicantRepository, applicationRepository, admissionsApplicationService);
+            ApplicantCategoryFixtures.LOOKUP,
+            applicantRepository,
+            applicationRepository,
+            admissionsApplicationService);
   }
 
   @AfterEach

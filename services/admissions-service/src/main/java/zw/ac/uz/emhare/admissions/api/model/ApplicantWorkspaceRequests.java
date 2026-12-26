@@ -19,7 +19,7 @@ public final class ApplicantWorkspaceRequests {
   private ApplicantWorkspaceRequests() {}
 
   public record SaveOwnProfileRequest(
-      @NotBlank @Size(max = 30) String applicantCategoryCode,
+      @NotBlank @Size(max = 80) String applicantCategoryCode,
       @Size(max = 30) String titleCode,
       @NotBlank @Size(max = 150) String firstName,
       @Size(max = 150) String middleNames,

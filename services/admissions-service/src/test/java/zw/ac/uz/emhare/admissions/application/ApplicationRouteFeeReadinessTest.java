@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
 
@@ -20,7 +19,8 @@ class ApplicationRouteFeeReadinessTest {
   void activationUsesPublishedProgrammeLevelsAndTheLinkedStructuresEffectiveDate() {
     var academic = mock(AcademicSetupCatalogueClient.class);
     var finance = mock(FinanceCatalogueClient.class);
-    var service = new ApplicationRouteFeeReadiness(academic, finance);
+    var service =
+        new ApplicationRouteFeeReadiness(ApplicantCategoryFixtures.LOOKUP, academic, finance);
     var price = mock(FinanceCatalogueClient.ApplicationFeeStructureOption.class);
     var feeId = UUID.randomUUID();
     var programmeId = UUID.randomUUID();
@@ -42,12 +42,12 @@ class ApplicationRouteFeeReadinessTest {
     when(price.status()).thenReturn("ACTIVE");
     when(price.effectiveFrom()).thenReturn(future);
     service.requirePricedRoute("UG", feeId, Set.of(programmeId), now, "token");
-    for (var category : ApplicantCategoryCode.values())
+    for (var category : ApplicantCategoryFixtures.ACTIVE)
       verify(finance)
           .resolveApplicationFeeStructure(
               "token",
               new FinanceCatalogueClient.ResolveApplicationFeeStructureRequest(
-                  "APPLICATION", future, levelId, "UG", category.name()));
+                  "APPLICATION", future, levelId, "UG", category.id()));
     assertThrows(
         IllegalStateException.class,
         () -> service.requirePricedRoute("UG", feeId, Set.of(UUID.randomUUID()), now, "token"));
@@ -85,7 +85,8 @@ class ApplicationRouteFeeReadinessTest {
   void verifiesEveryMatchingProgrammeLevelAndTheCurrentPricingInterval() {
     var academic = mock(AcademicSetupCatalogueClient.class);
     var finance = mock(FinanceCatalogueClient.class);
-    var readiness = new ApplicationRouteFeeReadiness(academic, finance);
+    var readiness =
+        new ApplicationRouteFeeReadiness(ApplicantCategoryFixtures.LOOKUP, academic, finance);
     var price = mock(FinanceCatalogueClient.ApplicationFeeStructureOption.class);
     var other = mock(FinanceCatalogueClient.ApplicationFeeStructureOption.class);
     UUID feeId = UUID.randomUUID(), levelId = UUID.randomUUID(), programmeId = UUID.randomUUID();
@@ -116,7 +117,7 @@ class ApplicationRouteFeeReadinessTest {
     }
     var requiredFee =
         new FinanceCatalogueClient.ResolveApplicationFeeStructureRequest(
-            "APPLICATION", today, levelId, "UG", ApplicantCategoryCode.values()[0].name());
+            "APPLICATION", today, levelId, "UG", ApplicantCategoryFixtures.ACTIVE.getFirst().id());
     when(finance.resolveApplicationFeeStructure("token", requiredFee))
         .thenThrow(new IllegalStateException("Missing category rate"));
     assertThrows(

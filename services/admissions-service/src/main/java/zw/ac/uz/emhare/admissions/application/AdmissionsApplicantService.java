@@ -23,20 +23,24 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionsRegisterC
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 @Service
 public class AdmissionsApplicantService {
 
   private static final int MAXIMUM_PAGE_SIZE = 100;
 
+  private final ApplicantCategoryLookup categories;
   private final ApplicantRepository applicantRepository;
   private final ApplicationRepository applicationRepository;
   private final AdmissionsApplicationService admissionsApplicationService;
 
   public AdmissionsApplicantService(
+      ApplicantCategoryLookup categories,
       ApplicantRepository applicantRepository,
       ApplicationRepository applicationRepository,
       AdmissionsApplicationService admissionsApplicationService) {
+    this.categories = categories;
     this.applicantRepository = applicantRepository;
     this.applicationRepository = applicationRepository;
     this.admissionsApplicationService = admissionsApplicationService;
@@ -113,6 +117,11 @@ public class AdmissionsApplicantService {
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
     EmhareRevisionContext.setRequestMetadata(correlationId, command.changeReason().trim());
     try {
+      if (!applicant
+          .getApplicantCategoryCode()
+          .equals(ApplicantCategoryCode.normalize(command.applicantCategoryCode()))) {
+        categories.requireActive(command.applicantCategoryCode());
+      }
       applicant.correctProfile(command.toProfileCorrection());
       applicantRepository.saveAndFlush(applicant);
       return new ApplicantDetails(
@@ -155,7 +164,7 @@ public class AdmissionsApplicantService {
   private String normalizeApplicantCategory(String applicantCategoryCode) {
     return applicantCategoryCode == null || applicantCategoryCode.isBlank()
         ? null
-        : ApplicantCategoryCode.from(applicantCategoryCode).name();
+        : ApplicantCategoryCode.normalize(applicantCategoryCode);
   }
 
   private ApplicationStatus normalizeApplicationStatus(String applicationStatus) {

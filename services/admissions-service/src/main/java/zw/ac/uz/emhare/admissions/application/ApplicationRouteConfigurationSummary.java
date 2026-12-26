@@ -27,6 +27,7 @@ public record ApplicationRouteConfigurationSummary(
     List<ApplicationStartOptionsSummary.ApplicationSectionOption> suggestedSections,
     int requiredDocumentCount,
     List<DocumentRequirementSummary> documents,
+    List<DocumentRequirementSummary> suggestedDocuments,
     String feePolicyStatus,
     long version) {
 

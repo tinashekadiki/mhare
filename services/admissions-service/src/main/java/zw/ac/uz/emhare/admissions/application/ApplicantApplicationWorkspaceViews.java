@@ -3,16 +3,21 @@ package zw.ac.uz.emhare.admissions.application;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import zw.ac.uz.emhare.admissions.application.AdmissionsDocumentViews.ApplicationDocumentRegister;
 import zw.ac.uz.emhare.admissions.application.ApplicantViews.ApplicantProfile;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantEmploymentHistory;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantNextOfKin;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantReferee;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicantRefereeInvitation;
+import zw.ac.uz.emhare.admissions.domain.model.ApplicationProfessionalAchievement;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationRefereeNomination;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationSection;
+import zw.ac.uz.emhare.admissions.domain.model.QualificationAwardType;
+import zw.ac.uz.emhare.admissions.domain.model.QualificationLevel;
 
 /** Applicant workspace and staff-verification API contracts. @author Tinashe K */
 public final class ApplicantApplicationWorkspaceViews {
@@ -37,7 +42,54 @@ public final class ApplicantApplicationWorkspaceViews {
       List<String> missingRequirements,
       Instant declarationAcceptedAt,
       String declarationVersion,
-      AdmissionsApplicationWorkflowProgress workflowProgress) {}
+      AdmissionsApplicationWorkflowProgress workflowProgress) {
+    public List<QualificationTypeOption> getQualificationTypes() {
+      return Stream.concat(
+              Stream.of(QualificationLevel.O_LEVEL, QualificationLevel.A_LEVEL)
+                  .map(
+                      level ->
+                          new QualificationTypeOption(
+                              level.name(),
+                              level == QualificationLevel.O_LEVEL ? "O Level" : "A Level",
+                              level,
+                              null)),
+              Arrays.stream(QualificationAwardType.values())
+                  .map(
+                      award -> {
+                        QualificationLevel level =
+                            switch (award) {
+                              case MASTERS, DEGREE -> QualificationLevel.DEGREE;
+                              case CERTIFICATE, OTHER -> QualificationLevel.OTHER;
+                              case DIPLOMA -> QualificationLevel.DIPLOMA;
+                              case PROFESSIONAL -> QualificationLevel.PROFESSIONAL;
+                            };
+                        return new QualificationTypeOption(
+                            award.name(),
+                            award == QualificationAwardType.PROFESSIONAL
+                                ? "Professional qualification"
+                                : label(award),
+                            level,
+                            award);
+                      }))
+          .toList();
+    }
+
+    public List<AchievementTypeOption> getAchievementTypes() {
+      return Arrays.stream(ApplicationProfessionalAchievement.Type.values())
+          .map(type -> new AchievementTypeOption(type.name(), label(type)))
+          .toList();
+    }
+
+    private static String label(Enum<?> type) {
+      return type.name().charAt(0)
+          + type.name().substring(1).toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+    }
+  }
+
+  public record QualificationTypeOption(
+      String value, String label, QualificationLevel level, QualificationAwardType awardTypeCode) {}
+
+  public record AchievementTypeOption(String value, String label) {}
 
   public record PriorUzDeclarationSummary(
       boolean previouslyStudiedAtUz,

@@ -7,9 +7,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicantCategoryCode;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
+import zw.ac.uz.emhare.common.web.ApplicantCategoryLookup;
 
 /**
  * Uses the same category prices when Admissions activates a route and Academic Setup opens an
@@ -17,11 +17,15 @@ import zw.ac.uz.emhare.admissions.integration.FinanceCatalogueClient;
  */
 @Service
 public class ApplicationRouteFeeReadiness {
+  private final ApplicantCategoryLookup categories;
   private final AcademicSetupCatalogueClient academic;
   private final FinanceCatalogueClient finance;
 
   public ApplicationRouteFeeReadiness(
-      AcademicSetupCatalogueClient academic, FinanceCatalogueClient finance) {
+      ApplicantCategoryLookup categories,
+      AcademicSetupCatalogueClient academic,
+      FinanceCatalogueClient finance) {
+    this.categories = categories;
     this.academic = academic;
     this.finance = finance;
   }
@@ -68,25 +72,21 @@ public class ApplicationRouteFeeReadiness {
     var issues = new ArrayList<String>();
     for (var level : levels)
       issues.addAll(
-          categoryBlockers(
-              finance, routeCode, level.id(), level.code(), effectiveAt, authorization));
+          categoryBlockers(routeCode, level.id(), level.code(), effectiveAt, authorization));
     if (!issues.isEmpty()) throw new IllegalStateException(String.join(". ", issues));
   }
 
-  static List<String> categoryBlockers(
-      FinanceCatalogueClient finance,
-      String routeCode,
-      UUID levelId,
-      String levelCode,
-      Instant effectiveAt,
-      String authorization) {
+  List<String> categoryBlockers(
+      String routeCode, UUID levelId, String levelCode, Instant effectiveAt, String authorization) {
     var issues = new ArrayList<String>();
-    for (var category : ApplicantCategoryCode.values()) {
+    var active = categories.active();
+    if (active.isEmpty()) return List.of("No active applicant categories are configured in Core.");
+    for (var category : active) {
       try {
         finance.resolveApplicationFeeStructure(
             authorization,
             new FinanceCatalogueClient.ResolveApplicationFeeStructureRequest(
-                "APPLICATION", effectiveAt, levelId, levelCode, category.name()));
+                "APPLICATION", effectiveAt, levelId, levelCode, category.id()));
       } catch (IllegalStateException exception) {
         issues.add(
             "Finance must resolve the "
@@ -94,7 +94,7 @@ public class ApplicationRouteFeeReadiness {
                 + " fee for "
                 + levelCode
                 + " and "
-                + category.label()
+                + category.name()
                 + ". "
                 + exception.getMessage());
       }
