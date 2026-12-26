@@ -189,6 +189,7 @@ const refereeForm = reactive({
   postalAddress: "",
   expectedVersion: 0,
 });
+const qualificationEditorVersion = ref(0);
 const qualificationForm = reactive({
   kind: "",
   level: "",
@@ -1221,9 +1222,32 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
   }
 }
 
+const canAddQualification = computed(
+  () => isDraft.value && inlineEditor.value === "qualification" && activeSection.value?.repeatable,
+);
+const optionalQualificationDraft = computed(
+  () =>
+    canAddQualification.value &&
+    !editingId.value &&
+    (workspace.value?.qualifications.length ?? 0) >=
+      Math.max(1, activeSection.value?.minimumRecords ?? 1),
+);
+
+async function saveAndAddQualification() {
+  if (!(await saveActiveSectionBeforeLeaving(true))) return;
+  if (!inlineEditor.value) openQualification();
+  focusInlineEditor(true);
+  toast.add({ title: "Qualification saved", color: "success", icon: "i-lucide-check" });
+}
+
 async function activateNextSection() {
   const next = nextWorkspaceSection.value;
-  if (!(await saveActiveSectionBeforeLeaving(sectionCanSave.value))) return;
+  if (
+    !(await saveActiveSectionBeforeLeaving(
+      sectionCanSave.value && !optionalQualificationDraft.value,
+    ))
+  )
+    return;
   if (next) await activateSection(next.code);
 }
 
@@ -1493,6 +1517,7 @@ async function editSavedQualification(sitting: ApplicantQualificationSitting) {
 }
 
 function openQualification(record?: ApplicantQualificationSitting) {
+  qualificationEditorVersion.value++;
   schoolLookupError.value = "";
   editingId.value = record?.id ?? null;
   const firstType = workspace.value?.qualificationTypes[0];
@@ -2427,7 +2452,11 @@ function formatStatus(value: string) {
           />
         </aside>
 
-        <section id="application-section-editor" class="emhare-panel min-w-0 overflow-hidden">
+        <section
+          id="application-section-editor"
+          class="emhare-panel min-w-0"
+          :class="activeSectionCode === 'QUALIFICATIONS' ? 'overflow-clip' : 'overflow-hidden'"
+        >
           <div
             class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-6 py-5 sm:px-8"
           >
@@ -3384,6 +3413,7 @@ function formatStatus(value: string) {
               <EmhareInlineRecordForm
                 embedded
                 v-if="isDraft && inlineEditor === 'qualification'"
+                class="scroll-mt-24"
                 :title="editingId ? 'Edit qualification' : 'Add qualification'"
                 :show-cancel="Boolean(editingId)"
                 :busy="working"
@@ -3408,6 +3438,7 @@ function formatStatus(value: string) {
                     :error="fieldErrors['Qualification type']"
                   />
                   <EmhareEvidenceUploader
+                    :key="qualificationEditorVersion"
                     :application-id="applicationId"
                     :document-type-code="qualificationEvidenceTypeCode()"
                     label="Qualification evidence"
@@ -4803,7 +4834,7 @@ function formatStatus(value: string) {
               sectionHasChanges && isDraft ? "Unsaved changes" : ""
             }}</span>
             <UButton
-              v-if="isDraft && (sectionHasChanges || editingId)"
+              v-if="isDraft && (sectionHasChanges || editingId || optionalQualificationDraft)"
               label="Cancel"
               color="neutral"
               variant="ghost"
@@ -4811,7 +4842,10 @@ function formatStatus(value: string) {
               :disabled="sectionBusy"
               @click="cancelSectionChanges"
             />
-            <div class="ml-auto flex items-center gap-2">
+            <div
+              class="ml-auto flex flex-wrap items-center justify-end gap-2"
+              :class="{ 'w-full sm:w-auto': canAddQualification }"
+            >
               <UButton
                 v-if="sectionCanSave"
                 label="Save"
@@ -4822,6 +4856,15 @@ function formatStatus(value: string) {
                 :loading="sectionBusy"
                 :disabled="sectionSaveDisabled"
                 @click="saveDraft"
+              />
+              <UButton
+                v-if="canAddQualification"
+                label="Save and add another"
+                icon="i-lucide-plus"
+                variant="outline"
+                class="order-last min-h-11 w-full justify-center sm:order-none sm:w-auto"
+                :disabled="sectionBusy || sectionSaveDisabled"
+                @click="saveAndAddQualification"
               />
               <UButton
                 v-if="nextWorkspaceSection"

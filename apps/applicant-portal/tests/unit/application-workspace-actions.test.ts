@@ -898,6 +898,59 @@ describe("Applicant workspace public actions", () => {
       "East College",
     );
   });
+  it("saves a qualification and opens another without reusing evidence or blocking Next", async () => {
+    await render();
+    await section("Qualifications");
+    const addNext = () =>
+      wrapper.findAll("button").find((button) => button.text() === "Save and add another");
+    expect(addNext()).toBeDefined();
+    expect(addNext()!.attributes("disabled")).toBeDefined();
+    await setField(wrapper, "Qualification type", "DIPLOMA");
+    await clickButton(wrapper, "Upload Qualification evidence");
+    await setField(wrapper, "Qualification title", "Accounting");
+    await setField(wrapper, "School or institution", "East College");
+    await setField(wrapper, "Year written", "2024");
+    await setField(wrapper, "Qualification duration (months)", "24");
+    await setField(wrapper, "Country", "zw");
+    expect(addNext()!.attributes("disabled")).toBeUndefined();
+    context.request.mockRejectedValueOnce(new Error("Failed to save"));
+    await clickButton(wrapper, "Save and add another");
+    expect(wrapper.get('[data-label="Qualification title"] input').element).toHaveProperty(
+      "value",
+      "Accounting",
+    );
+    workspace.qualifications = [
+      {
+        id: "east",
+        level: "DIPLOMA",
+        qualificationName: "Accounting",
+        yearWritten: 2024,
+        verificationStatus: "CAPTURED",
+        results: [],
+        version: 0,
+      },
+    ];
+    await clickButton(wrapper, "Save and add another");
+    expect(wrapper.get("h1").text()).toBe("Qualifications");
+    expect(wrapper.text()).toMatch(/Accounting\s+· 2024/);
+    expect(wrapper.text()).toContain("Upload evidence to continue");
+    expect(wrapper.text()).toContain("Add qualification");
+    expect(addNext()!.attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).not.toContain("Unsaved changes");
+    await clickButton(wrapper, "Next");
+    expect(wrapper.get("h1").text()).toBe("Programme choices");
+    expect(
+      context.request.mock.calls.filter(([path]) =>
+        String(path).endsWith("/qualification-aggregates"),
+      ),
+    ).toHaveLength(2);
+  });
+  it("does not offer another qualification on a single-entry route", async () => {
+    workspace.sections.find((item: any) => item.code === "QUALIFICATIONS").repeatable = false;
+    await render();
+    await section("Qualifications");
+    expect(wrapper.text()).not.toContain("Save and add another");
+  });
   it("resolves a country outside the profile, keeping manual entries on a failed lookup", async () => {
     workspace.schoolsAttended = [
       { id: "north", schoolName: "North High", countryCode: "BW" },

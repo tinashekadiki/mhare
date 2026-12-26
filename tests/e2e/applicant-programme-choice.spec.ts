@@ -743,6 +743,7 @@ async function completeSchoolQualification(
   institutionName: string,
   centreNumber: string,
   candidateNumber: string,
+  saveAction: "Save" | "Save and add another" = "Save",
 ) {
   const evidencePath = testInfo.outputPath(`qualification-evidence-${fixture.codeSuffix}.pdf`);
   mkdirSync(dirname(evidencePath), { recursive: true });
@@ -776,7 +777,7 @@ async function completeSchoolQualification(
         response.request().method() === "POST" &&
         response.ok(),
     ),
-    clickVisibleButtonContaining(page, "Save"),
+    page.getByRole("button", { name: saveAction, exact: true }).click(),
   ]);
   await expect(page.getByText(`English Language ${fixture.codeSuffix}`)).toBeVisible();
   await expect(page.getByText(`Mathematics ${fixture.codeSuffix}`)).toBeVisible();
@@ -3130,8 +3131,14 @@ test.describe("Applicant programme choices", () => {
         "Browser Test High School",
         "C1234",
         `N${fixture.codeSuffix}`,
+        "Save and add another",
       );
-
+      await expect(
+        page.getByRole("heading", { name: "Add qualification", exact: true }),
+      ).toBeInViewport();
+      await expect(page.getByText("Upload evidence to continue", { exact: true })).toBeVisible();
+      await expect(page.getByLabel("School or institution")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Save and add another" })).toBeDisabled();
       await clickVisibleButtonContaining(page, "Continue: Programme choices");
       await expect(
         page.getByRole("heading", {
