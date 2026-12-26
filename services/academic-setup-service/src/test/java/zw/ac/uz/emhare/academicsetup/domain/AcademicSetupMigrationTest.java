@@ -208,7 +208,7 @@ class AcademicSetupMigrationTest {
   }
 
   @Test
-  void databaseAllowsActiveOwnerTransfersButProtectsProgrammeCode() throws SQLException {
+  void databaseAllowsActiveOwnerTransfersAndProgrammeCodeCorrections() throws SQLException {
     UUID leafTypeId = insertAcademicUnitType("FACULTY_PROG", 1, true);
     UUID ownerId = insertAcademicUnit(leafTypeId, null, "FACULTY_A");
     UUID otherOwnerId = insertAcademicUnit(leafTypeId, null, "FACULTY_B");
@@ -221,11 +221,7 @@ class AcademicSetupMigrationTest {
         otherOwnerId,
         programmeId);
     execute("UPDATE modules SET owning_academic_unit_id = ? WHERE id = ?", otherOwnerId, moduleId);
-    SQLException exception =
-        assertThrows(
-            SQLException.class,
-            () -> execute("UPDATE programmes SET code = 'NEW' WHERE id = ?", programmeId));
-    assertEquals("23514", exception.getSQLState());
+    execute("UPDATE programmes SET code = 'NEW' WHERE id = ?", programmeId);
   }
 
   @Test

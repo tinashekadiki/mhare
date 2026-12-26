@@ -100,6 +100,7 @@ public class AcademicUnit extends AuditableEntity {
   }
 
   public void updateDetails(
+      String code,
       AcademicUnitType unitType,
       AcademicUnit parent,
       String name,
@@ -112,6 +113,7 @@ public class AcademicUnit extends AuditableEntity {
     }
     this.academicUnitType = unitType;
     this.parent = parent;
+    this.code = code.trim().toUpperCase(Locale.ROOT);
     this.name = name.trim();
     this.legacyFacultyCode = trimToNull(legacyFacultyCode);
     this.legacyDepartmentCode = trimToNull(legacyDepartmentCode);

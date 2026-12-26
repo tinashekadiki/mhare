@@ -100,14 +100,11 @@ public class Programme extends AuditableEntity {
       String changeReason,
       long expectedVersion) {
     requireVersion(expectedVersion);
-    String normalizedCode = code.trim().toUpperCase(Locale.ROOT);
-    if (status != AcademicOfferingStatus.DRAFT && !this.code.equals(normalizedCode)) {
-      throw new IllegalStateException("Programme code cannot change after activation.");
-    }
+
     this.owningAcademicUnit = owningAcademicUnit;
     this.programmeType = programmeType;
     this.programmeLevel = programmeLevel;
-    this.code = normalizedCode;
+    this.code = code.trim().toUpperCase(Locale.ROOT);
     this.name = name.trim();
     this.awardName = awardName.trim();
     this.minimumDurationPeriods = minimumDurationPeriods;

@@ -96,12 +96,9 @@ public class AcademicModule extends AuditableEntity {
       throw new IllegalStateException(
           "Module was changed by another user. Refresh before retrying.");
     }
-    String normalizedCode = code.trim().toUpperCase(Locale.ROOT);
-    if (status != AcademicOfferingStatus.DRAFT && !this.code.equals(normalizedCode)) {
-      throw new IllegalStateException("Module code cannot change after activation.");
-    }
+
     this.owningAcademicUnit = owningAcademicUnit;
-    this.code = normalizedCode;
+    this.code = code.trim().toUpperCase(Locale.ROOT);
     this.name = name.trim();
     this.description = description.trim();
     this.creditValue = creditValue;

@@ -82,7 +82,7 @@ class ProgrammeLifecycleTest {
   }
 
   @Test
-  void activeProgrammeRejectsCodeChange() {
+  void activeProgrammeAllowsCodeCorrections() {
     Programme programme =
         new Programme(
             owningUnit,
@@ -96,22 +96,19 @@ class ProgrammeLifecycleTest {
             null);
     programme.activate(0);
 
-    assertThatThrownBy(
-            () ->
-                programme.update(
-                    owningUnit,
-                    degree,
-                    undergraduate,
-                    "BSCCS",
-                    programme.getName(),
-                    programme.getAwardName(),
-                    programme.getMinimumDurationPeriods(),
-                    programme.getMaximumDurationPeriods(),
-                    programme.getLegacyProgrammeCode(),
-                    "Attempted to replace the operational programme code.",
-                    0))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("Programme code cannot change after activation.");
+    programme.update(
+        owningUnit,
+        degree,
+        undergraduate,
+        "bsccs",
+        programme.getName(),
+        programme.getAwardName(),
+        programme.getMinimumDurationPeriods(),
+        programme.getMaximumDurationPeriods(),
+        programme.getLegacyProgrammeCode(),
+        "Corrected programme code.",
+        0);
+    assertThat(programme.getCode()).isEqualTo("BSCCS");
   }
 
   @Test

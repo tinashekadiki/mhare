@@ -20,6 +20,52 @@ import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
  */
 class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
   @Test
+  void duplicateCodeEditsExcludeOnlyTheRecordBeingChanged() {
+    when(units.existsByCodeIgnoreCaseAndIdNot("other", owner.getId())).thenReturn(true);
+    when(levels.existsByCodeIgnoreCaseAndIdNot("other", level.getId())).thenReturn(true);
+    when(types.existsByCodeIgnoreCaseAndIdNot("other", type.getId())).thenReturn(true);
+    when(programmes.existsByCodeIgnoreCaseAndIdNot("other", programme.getId())).thenReturn(true);
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateAcademicUnit(
+                owner.getId(),
+                new UpdateAcademicUnit("Science", null, null, 0, null, null, "other")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateProgrammeLevel(
+                level.getId(), new UpdateProgrammeLevel("other", "Degree", 1, 0)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateProgrammeType(
+                type.getId(), new UpdateProgrammeType("other", "Degree", 0)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateProgramme(
+                programme.getId(),
+                new UpdateProgramme(
+                    owner.getId(),
+                    type.getId(),
+                    level.getId(),
+                    "other",
+                    "Science",
+                    "BSc",
+                    6,
+                    8,
+                    null,
+                    "Correct duplicate code",
+                    0)));
+    verify(units, never()).saveAndFlush(any());
+    verify(levels, never()).saveAndFlush(any());
+    verify(types, never()).saveAndFlush(any());
+    verify(programmes, never()).saveAndFlush(any());
+  }
+
+  @Test
   void changesUnitTypeAndParentTogetherAndProtectsExistingRelationships() {
     when(unitTypes.existsByLevelOrder(1)).thenReturn(true);
     var department =
@@ -194,16 +240,16 @@ class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
   }
 
   @Test
-  void programmeReferenceCataloguesRetainStableCodesAndRejectOrderingConflicts() {
+  void programmeReferenceCataloguesAllowCorrectionsAndRejectOrderingConflicts() {
     var postgraduate =
         service.createProgrammeLevel(new CreateProgrammeLevel("PG", "Postgraduate", 2));
     assertEquals("PG", postgraduate.code());
     assertEquals(
-        "Postgraduate awards",
+        "PGA",
         service
             .updateProgrammeLevel(
-                postgraduate.id(), new UpdateProgrammeLevel("Postgraduate awards", 3, 0))
-            .name());
+                postgraduate.id(), new UpdateProgrammeLevel("pga", "Postgraduate awards", 3, 0))
+            .code());
     when(levels.existsBySortOrderAndIdNot(1, postgraduate.id())).thenReturn(true);
     assertThrows(
         IllegalArgumentException.class,
@@ -212,10 +258,10 @@ class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
                 postgraduate.id(), new UpdateProgrammeLevel("Duplicate order", 1, 0)));
     var diploma = service.createProgrammeType(new CreateProgrammeType("DIPLOMA", "Diploma"));
     assertEquals(
-        "Diploma award",
+        "DIP",
         service
-            .updateProgrammeType(diploma.id(), new UpdateProgrammeType("Diploma award", 0))
-            .name());
+            .updateProgrammeType(diploma.id(), new UpdateProgrammeType("dip", "Diploma award", 0))
+            .code());
     assertThrows(
         IllegalStateException.class,
         () -> service.updateProgrammeType(diploma.id(), new UpdateProgrammeType("Stale", 1)));
@@ -298,23 +344,22 @@ class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
     assertEquals(
         AcademicOfferingStatus.ACTIVE, service.activateProgramme(created.id(), 0).status());
     assertThrows(IllegalStateException.class, () -> service.activateProgramme(created.id(), 0));
-    assertThrows(
-        IllegalStateException.class,
-        () ->
-            service.updateProgramme(
-                created.id(),
-                new UpdateProgramme(
-                    owner.getId(),
-                    type.getId(),
-                    level.getId(),
-                    "NEW",
-                    "Changed identity",
-                    "BSc",
-                    6,
-                    10,
-                    null,
-                    "Incorrect identity change",
-                    0)));
+    var renamed =
+        service.updateProgramme(
+            created.id(),
+            new UpdateProgramme(
+                owner.getId(),
+                type.getId(),
+                level.getId(),
+                "new",
+                "Changed identity",
+                "BSc",
+                6,
+                10,
+                null,
+                "Corrected programme code",
+                0));
+    assertEquals("NEW", renamed.code());
     assertEquals(
         owner.getId(), service.resolveProgrammeHierarchy(created.id()).highestAcademicUnit().id());
   }

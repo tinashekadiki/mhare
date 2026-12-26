@@ -54,7 +54,13 @@ public final class AcademicSetupRequests {
       @Size(max = 50) String legacyDepartmentCode,
       @Min(0) long expectedVersion,
       UUID parentId,
-      UUID academicUnitTypeId) {
+      UUID academicUnitTypeId,
+      @Pattern(regexp = "[A-Za-z][A-Za-z0-9_-]*") @Size(max = 50) String code) {
+    public UpdateAcademicUnit(
+        String name, String faculty, String department, long version, UUID parentId, UUID typeId) {
+      this(name, faculty, department, version, parentId, typeId, null);
+    }
+
     public UpdateAcademicUnit(
         String name, String faculty, String department, long version, UUID parentId) {
       this(name, faculty, department, version, parentId, null);
@@ -193,16 +199,27 @@ public final class AcademicSetupRequests {
       @Min(1) int sortOrder) {}
 
   public record UpdateProgrammeLevel(
+      @Pattern(regexp = "[A-Za-z][A-Za-z0-9_-]*") @Size(max = 40) String code,
       @NotBlank @Size(max = 120) String name,
       @Min(1) int sortOrder,
-      @Min(0) long expectedVersion) {}
+      @Min(0) long expectedVersion) {
+    public UpdateProgrammeLevel(String name, int sortOrder, long expectedVersion) {
+      this(null, name, sortOrder, expectedVersion);
+    }
+  }
 
   public record CreateProgrammeType(
       @NotBlank @Pattern(regexp = "[A-Za-z][A-Za-z0-9_-]*") @Size(max = 40) String code,
       @NotBlank @Size(max = 120) String name) {}
 
   public record UpdateProgrammeType(
-      @NotBlank @Size(max = 120) String name, @Min(0) long expectedVersion) {}
+      @Pattern(regexp = "[A-Za-z][A-Za-z0-9_-]*") @Size(max = 40) String code,
+      @NotBlank @Size(max = 120) String name,
+      @Min(0) long expectedVersion) {
+    public UpdateProgrammeType(String name, long expectedVersion) {
+      this(null, name, expectedVersion);
+    }
+  }
 
   public record CreateProgramme(
       @NotNull UUID owningAcademicUnitId,

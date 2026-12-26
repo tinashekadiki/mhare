@@ -52,6 +52,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -194,11 +195,6 @@ public class AcademicSetupService {
         !academicUnitTypeRepository.existsByCodeIgnoreCaseAndIdNot(
             command.code(), academicUnitTypeId),
         "Academic unit type code already exists.");
-    if (!unitType.getCode().equalsIgnoreCase(command.code())
-        && academicUnitRepository.existsByAcademicUnitTypeId(academicUnitTypeId)) {
-      throw new IllegalStateException(
-          "Academic unit type code cannot change after academic units reference it.");
-    }
     if (unitType.isLeafAllowed()
         && !command.leafAllowed()
         && (programmeRepository.existsByOwningAcademicUnitAcademicUnitTypeId(academicUnitTypeId)
@@ -279,6 +275,10 @@ public class AcademicSetupService {
       AcademicUnit academicUnit, UpdateAcademicUnit command) {
     AcademicUnitType type = academicUnit.getAcademicUnitType();
     UUID id = academicUnit.getId();
+    String code = Objects.requireNonNullElse(command.code(), academicUnit.getCode());
+    requireUnique(
+        !academicUnitRepository.existsByCodeIgnoreCaseAndIdNot(code, id),
+        "Academic unit code already exists.");
     if (id.equals(command.parentId())) {
       throw new IllegalArgumentException("An academic unit cannot be its own parent.");
     }
@@ -303,6 +303,7 @@ public class AcademicSetupService {
             ? validateParent(type, command.parentId())
             : academicUnit.getParent();
     academicUnit.updateDetails(
+        code,
         type,
         parent,
         command.name(),
@@ -603,10 +604,14 @@ public class AcademicSetupService {
   public ProgrammeLevelSummary updateProgrammeLevel(
       UUID programmeLevelId, UpdateProgrammeLevel command) {
     ProgrammeLevel programmeLevel = requireProgrammeLevel(programmeLevelId);
+    String code = Objects.requireNonNullElse(command.code(), programmeLevel.getCode());
+    requireUnique(
+        !programmeLevelRepository.existsByCodeIgnoreCaseAndIdNot(code, programmeLevelId),
+        "Programme level code already exists.");
     requireUnique(
         !programmeLevelRepository.existsBySortOrderAndIdNot(command.sortOrder(), programmeLevelId),
         "Programme level order already exists.");
-    programmeLevel.update(command.name(), command.sortOrder(), command.expectedVersion());
+    programmeLevel.update(code, command.name(), command.sortOrder(), command.expectedVersion());
     return AcademicSetupSummaryMapper.programmeLevel(
         programmeLevelRepository.saveAndFlush(programmeLevel));
   }
@@ -622,7 +627,11 @@ public class AcademicSetupService {
   public ProgrammeTypeSummary updateProgrammeType(
       UUID programmeTypeId, UpdateProgrammeType command) {
     ProgrammeType programmeType = requireProgrammeType(programmeTypeId);
-    programmeType.update(command.name(), command.expectedVersion());
+    String code = Objects.requireNonNullElse(command.code(), programmeType.getCode());
+    requireUnique(
+        !programmeTypeRepository.existsByCodeIgnoreCaseAndIdNot(code, programmeTypeId),
+        "Programme type code already exists.");
+    programmeType.update(code, command.name(), command.expectedVersion());
     return AcademicSetupSummaryMapper.programmeType(
         programmeTypeRepository.saveAndFlush(programmeType));
   }
@@ -678,6 +687,9 @@ public class AcademicSetupService {
     // Staff may retain a legacy identifier during corrections, but any replacement is a new code.
     if (!programme.getCode().equalsIgnoreCase(command.code()))
       requireNewProgrammeCode(command.code());
+    requireUnique(
+        !programmeRepository.existsByCodeIgnoreCaseAndIdNot(command.code(), programmeId),
+        "Programme code already exists.");
     AcademicUnit owner = requireLeafOwner(command.owningAcademicUnitId());
     ProgrammeType programmeType = requireProgrammeType(command.programmeTypeId());
     ProgrammeLevel programmeLevel = requireProgrammeLevel(command.programmeLevelId());

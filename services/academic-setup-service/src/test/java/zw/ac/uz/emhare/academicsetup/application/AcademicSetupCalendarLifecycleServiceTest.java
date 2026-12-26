@@ -159,23 +159,17 @@ class AcademicSetupCalendarLifecycleServiceTest {
   }
 
   @Test
-  void academicUnitTypeCodeCannotChangeAfterUnitsReferenceIt() {
+  void referencedAcademicUnitTypeCanBeRenamed() {
     UUID unitTypeId = UUID.randomUUID();
     AcademicUnitType unitType = new AcademicUnitType("FACULTY", "Faculty", 1, false);
     ReflectionTestUtils.setField(unitType, "id", unitTypeId);
     when(academicUnitTypeRepository.findById(unitTypeId)).thenReturn(Optional.of(unitType));
-    when(academicUnitRepository.existsByAcademicUnitTypeId(unitTypeId)).thenReturn(true);
-
-    assertThatThrownBy(
-            () ->
-                academicSetupService.updateAcademicUnitType(
-                    unitTypeId,
-                    new AcademicSetupRequests.UpdateAcademicUnitType(
-                        "COLLEGE", "College", false, 0)))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("Academic unit type code cannot change after academic units reference it.");
-
-    verify(academicUnitTypeRepository, never()).saveAndFlush(any());
+    when(academicUnitTypeRepository.saveAndFlush(unitType)).thenReturn(unitType);
+    var updated =
+        academicSetupService.updateAcademicUnitType(
+            unitTypeId,
+            new AcademicSetupRequests.UpdateAcademicUnitType("COLLEGE", "College", false, 0));
+    assertThat(updated.code()).isEqualTo("COLLEGE");
   }
 
   @Test
@@ -323,7 +317,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
   }
 
   @Test
-  void activeModuleAllowsOwnerChangeButRejectsCodeChanges() {
+  void activeModuleAllowsOwnerAndCodeChanges() {
     UUID moduleId = UUID.randomUUID();
     AcademicUnitType unitType = new AcademicUnitType("DEPARTMENT", "Department", 1, true);
     ReflectionTestUtils.setField(unitType, "id", UUID.randomUUID());
@@ -341,8 +335,6 @@ class AcademicSetupCalendarLifecycleServiceTest {
     ReflectionTestUtils.setField(module, "id", moduleId);
     module.activate(0);
     when(academicModuleRepository.findById(moduleId)).thenReturn(Optional.of(module));
-    when(academicUnitRepository.findByIdAndDeletedAtIsNull(owner.getId()))
-        .thenReturn(Optional.of(owner));
 
     AcademicUnit other =
         new AcademicUnit(unitType, null, "IT", "Information Technology", null, null);
@@ -364,21 +356,19 @@ class AcademicSetupCalendarLifecycleServiceTest {
                 0));
     assertThat(moved.owningAcademicUnitId()).isEqualTo(other.getId());
     assertThat(module.getStatus().name()).isEqualTo("ACTIVE");
-    assertThatThrownBy(
-            () ->
-                academicSetupService.updateAcademicModule(
-                    moduleId,
-                    new AcademicSetupRequests.UpdateAcademicModule(
-                        owner.getId(),
-                        "CSC102",
-                        "Professional Communication",
-                        "Updated description",
-                        new BigDecimal("12.00"),
-                        2,
-                        null,
-                        0)))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessage("Module code cannot change after activation.");
+    var renamed =
+        academicSetupService.updateAcademicModule(
+            moduleId,
+            new AcademicSetupRequests.UpdateAcademicModule(
+                other.getId(),
+                "csc102",
+                "Professional Communication",
+                "Updated description",
+                new BigDecimal("12.00"),
+                2,
+                null,
+                0));
+    assertThat(renamed.code()).isEqualTo("CSC102");
   }
 
   @Test

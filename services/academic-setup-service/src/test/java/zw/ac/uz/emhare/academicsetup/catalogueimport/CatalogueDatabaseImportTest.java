@@ -797,10 +797,29 @@ class CatalogueDatabaseImportTest {
           .contains(module.id());
       assertThatThrownBy(() -> academic.purgeAcademicUnit(root.id(), 2, "Bearer test"))
           .hasMessageContaining("Deleted");
+      assertThatThrownBy(
+              () ->
+                  academic.updateAcademicUnit(
+                      child.id(),
+                      new UpdateAcademicUnit(
+                          "Moved",
+                          null,
+                          null,
+                          moved.version() + 1,
+                          root.id(),
+                          null,
+                          root.code().toLowerCase(java.util.Locale.ROOT))))
+          .hasMessageContaining("Academic unit code already exists");
       var current =
           academic.updateAcademicUnit(
               child.id(),
-              new UpdateAcademicUnit("Moved", null, null, moved.version() + 1, root.id()));
+              new UpdateAcademicUnit(
+                  "Moved", null, null, moved.version() + 1, root.id(), null, "faefs"));
+      assertThat(current.code()).isEqualTo("FAEFS");
+      assertThat(
+              db.queryForObject(
+                  "select code from academic_units where id = ?", String.class, child.id()))
+          .isEqualTo("FAEFS");
       assertThat(current.parentId()).isEqualTo(root.id());
       assertThatThrownBy(
               () ->

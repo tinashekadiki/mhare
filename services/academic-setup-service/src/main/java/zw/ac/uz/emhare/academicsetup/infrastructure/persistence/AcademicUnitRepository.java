@@ -22,6 +22,8 @@ public interface AcademicUnitRepository extends JpaRepository<AcademicUnit, UUID
       nativeQuery = true)
   boolean existsByCodeIgnoreCase(String code);
 
+  boolean existsByCodeIgnoreCaseAndIdNot(String code, UUID id);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   Optional<AcademicUnit> findByIdAndDeletedAtIsNull(UUID id);
 
@@ -46,8 +48,6 @@ public interface AcademicUnitRepository extends JpaRepository<AcademicUnit, UUID
       "select unit from AcademicUnit unit where unit.id in :ids and unit.deletedAt is null order by"
           + " unit.id")
   List<AcademicUnit> lockCurrentBranch(List<UUID> ids);
-
-  boolean existsByAcademicUnitTypeId(UUID academicUnitTypeId);
 
   // Deliberately include archived relationships, which the register filters hide.
   @Query(
