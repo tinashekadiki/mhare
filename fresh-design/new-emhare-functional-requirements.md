@@ -299,6 +299,8 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ACAD-026:** Programme files use minimumDurationYears and maximumDurationYears in half-year steps. Store two periods per year. Staff with programme update permission may preview an original period-header file whose values were years and confirm audited duration corrections for matching records. Never automatically convert all existing records.
 
+**FR-ACAD-027:** Authorised staff shall be able to activate a programme without creating or approving a curriculum version. Activation shall leave existing curriculum versions unchanged. An eligible active programme shall be available for applications, selection, offers and student conversion even if it has no approved curriculum. Only approved, effective versions may supply entry options.
+
 ### 9.4 Module Management
 
 **FR-ACAD-030:** The system shall allow authorised users to create and maintain modules.
@@ -773,7 +775,7 @@ These requirements preserve the Functional Requirements 4.2 baseline and define 
 
 **FR-REG-001:** The system shall support student registration sessions by academic period.
 
-**FR-REG-002:** The system shall allow students or authorised staff to register modules from the approved curriculum.
+**FR-REG-002:** Students and authorised staff shall register Modules only from an approved curriculum. If an enrolment has no assigned version, Academic Setup shall resolve the approved version effective on the academic period start date. Previewing the catalogue shall leave the enrolment unchanged. Creating the first registration draft shall assign the resolved version atomically. Without an applicable approved version, registration shall remain blocked.
 
 **FR-REG-003:** The system shall automatically include compulsory modules where institution rules require it.
 

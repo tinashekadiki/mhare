@@ -669,6 +669,8 @@ class AcademicSetupCalendarLifecycleServiceTest {
         .thenReturn(java.util.List.of(new IntakeProgrammeLevelTarget(intake, programmeLevel)));
     when(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intakeId))
         .thenReturn(java.util.List.of(selectedProgrammeId));
+    when(programmeRepository.findActiveInLevels(java.util.Set.of(programmeLevel.getId())))
+        .thenReturn(java.util.List.of(selectedProgramme, excludedProgramme));
     when(programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()))
         .thenReturn(java.util.List.of(selectedVersion, excludedVersion));
 

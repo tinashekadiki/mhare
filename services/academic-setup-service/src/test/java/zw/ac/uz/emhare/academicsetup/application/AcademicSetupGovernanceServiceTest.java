@@ -243,11 +243,31 @@ class AcademicSetupGovernanceServiceTest extends AcademicServiceTestFixture {
   }
 
   @Test
-  void createsAndUpdatesProgrammeBeforeCurriculumApprovalControlsActivation() {
+  void activatesProgrammeWithoutCreatingACurriculum() {
+    var created = service.createProgramme(programmeCommand(owner.getId(), 6, 8));
+    assertThrows(IllegalStateException.class, () -> service.activateProgramme(created.id(), 1));
+
+    var activated = service.activateProgramme(created.id(), 0);
+
+    assertEquals(AcademicOfferingStatus.ACTIVE, activated.status());
+    assertTrue(service.programmeVersions(created.id()).isEmpty());
+  }
+
+  @Test
+  void activatingProgrammeLeavesDraftCurriculumUnchanged() {
+    var draft = draftVersion(programme);
+
+    var activated = service.activateProgramme(programme.getId(), 0);
+
+    assertEquals(AcademicOfferingStatus.ACTIVE, activated.status());
+    assertEquals(ProgrammeVersionStatus.DRAFT, draft.getStatus());
+  }
+
+  @Test
+  void createsAndUpdatesProgrammeThenActivatesAfterCurriculumApproval() {
     var created = service.createProgramme(programmeCommand(owner.getId(), 6, 8));
     assertEquals(AcademicOfferingStatus.DRAFT, created.status());
     assertEquals("BIO", created.code());
-    assertThrows(IllegalStateException.class, () -> service.activateProgramme(created.id(), 0));
     var updated =
         service.updateProgramme(
             created.id(),

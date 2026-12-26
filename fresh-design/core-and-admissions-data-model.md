@@ -1079,9 +1079,9 @@ Student-number allocation is owned by Student Records. Prefixes, year/serial wid
 - `student_id`
 - `predecessor_enrolment_id` nullable for the original offer-derived enrolment and required by an approved transfer successor
 - `programme_id`
-- `programme_version_id`
+- `programme_version_id` nullable until the first registration draft, immutable once assigned
 - `intake_id`
-- immutable programme code, name, version, intake, and source-offer snapshots
+- immutable programme code, name, intake, and source-offer snapshots
 - `status` enum: `PROVISIONING`, `ACTIVE`, `DEFERRED`, `SUSPENDED`, `TRANSFERRED`, `WITHDRAWN`, `COMPLETED`
 - `started_on`
 - `ended_on`

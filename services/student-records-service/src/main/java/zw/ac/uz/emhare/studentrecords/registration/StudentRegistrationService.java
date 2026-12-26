@@ -162,9 +162,7 @@ public class StudentRegistrationService {
     }
 
     RegistrationCatalogue catalogue =
-        academicCatalogueClient.getRegistrationCatalogue(
-            academicPeriodId, programmeEnrolment.getProgrammeVersionId(), programmePeriodNumber);
-    validateCatalogue(programmeEnrolment, catalogue);
+        registrationCatalogue(programmeEnrolment, academicPeriodId, programmePeriodNumber);
     RegistrationWindowContext windowContext = windowContext(student, programmeEnrolment, catalogue);
     OptionalPolicy initialPolicy =
         resolveRegistrationPolicy(
@@ -208,6 +206,11 @@ public class StudentRegistrationService {
           "Registration must contain at least one approved curriculum Module.");
     }
 
+    if (programmeEnrolment.getProgrammeVersionId() == null) {
+      programmeEnrolment.assignRegistrationCurriculum(catalogue.programmeVersionId());
+      // The database checks the enrolment version before inserting the registration session.
+      programmeEnrolmentRepository.saveAndFlush(programmeEnrolment);
+    }
     String registrationNumber = student.getStudentNumber();
     Instant now = clock.instant();
     RegistrationSession registration =
@@ -396,7 +399,7 @@ public class StudentRegistrationService {
     if (!student.isActive()
         || !enrolment.isActive()
         || !enrolment.getStudent().getId().equals(student.getId())
-        || !enrolment.getProgrammeVersionId().equals(registration.getProgrammeVersionId())) {
+        || !registration.getProgrammeVersionId().equals(enrolment.getProgrammeVersionId())) {
       throw new IllegalStateException(
           "Registration requires the same active student and programme enrolment.");
     }
@@ -540,9 +543,7 @@ public class StudentRegistrationService {
           "Programme enrolment does not belong to the authenticated student.");
     }
     RegistrationCatalogue catalogue =
-        academicCatalogueClient.getRegistrationCatalogue(
-            academicPeriodId, enrolment.getProgrammeVersionId(), programmePeriodNumber);
-    validateCatalogue(enrolment, catalogue);
+        registrationCatalogue(enrolment, academicPeriodId, programmePeriodNumber);
     try {
       ResolvedRegistrationWindow window =
           windowPolicyService
@@ -613,9 +614,23 @@ public class StudentRegistrationService {
         .toList();
   }
 
+  private RegistrationCatalogue registrationCatalogue(
+      StudentProgrammeEnrolment enrolment, UUID academicPeriodId, int programmePeriodNumber) {
+    RegistrationCatalogue catalogue =
+        enrolment.getProgrammeVersionId() == null
+            ? academicCatalogueClient.getRegistrationCatalogueForProgramme(
+                academicPeriodId, enrolment.getProgrammeId(), programmePeriodNumber)
+            : academicCatalogueClient.getRegistrationCatalogue(
+                academicPeriodId, enrolment.getProgrammeVersionId(), programmePeriodNumber);
+    validateCatalogue(enrolment, catalogue);
+    return catalogue;
+  }
+
   private void validateCatalogue(
       StudentProgrammeEnrolment enrolment, RegistrationCatalogue catalogue) {
-    if (!enrolment.getProgrammeVersionId().equals(catalogue.programmeVersionId())
+    if (catalogue.programmeVersionId() == null
+        || (enrolment.getProgrammeVersionId() != null
+            && !enrolment.getProgrammeVersionId().equals(catalogue.programmeVersionId()))
         || !enrolment.getProgrammeId().equals(catalogue.programmeId())) {
       throw new IllegalStateException(
           "Academic catalogue does not match the student's programme enrolment.");

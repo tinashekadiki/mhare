@@ -482,7 +482,7 @@ VALUES
 INSERT INTO programme_versions
   (id, programme_id, version_code, effective_from, status, approved_by_user_id, approved_at, created_at, updated_at, created_by_user_id, version)
 VALUES
-  ('${programme_version_id}', '${programme_id}', '2027.1', DATE '2026-08-01', 'DRAFT', NULL, NULL, now(), now(), '${primary_local_user_id}', 0);
+  ('${programme_version_id}', '${programme_id}', '2027.1', DATE '${academic_year_start}', 'DRAFT', NULL, NULL, now(), now(), '${primary_local_user_id}', 0);
 INSERT INTO modules
   (id, owning_academic_unit_id, code, name, description, credit_value, academic_level, status, created_at, updated_at, created_by_user_id, version)
 VALUES
@@ -497,9 +497,6 @@ VALUES
   ('${elective_curriculum_module_id}', '${programme_version_id}', '${elective_module_id}', 4, 'ELECTIVE', 12.00, 50.00, 2, now(), now(), '${primary_local_user_id}', 0),
   ('${next_compulsory_curriculum_module_id}', '${programme_version_id}', '${next_compulsory_module_id}', 5, 'COMPULSORY', 12.00, 50.00, 3, now(), now(), '${primary_local_user_id}', 0),
   ('${next_elective_curriculum_module_id}', '${programme_version_id}', '${next_elective_module_id}', 5, 'ELECTIVE', 12.00, 50.00, 4, now(), now(), '${primary_local_user_id}', 0);
-UPDATE programme_versions
-SET status = 'APPROVED', approved_by_user_id = '${secondary_local_user_id}', approved_at = now(), updated_at = now(), version = 1
-WHERE id = '${programme_version_id}';
 COMMIT;
 SQL
 
@@ -513,7 +510,7 @@ VALUES
 INSERT INTO student_programme_enrolments
   (id, student_id, source_offer_id, source_programme_choice_id, programme_id, programme_version_id, programme_code, programme_name, intake_id, commencement_date, status, status_reason, approved_by_user_id, approved_at, created_at, updated_at, created_by_user_id, version)
 VALUES
-  ('${primary_enrolment_id}', '${primary_student_id}', '$(uuid)', '$(uuid)', '${programme_id}', '${programme_version_id}', '${programme_code}', 'Self-service Biology', '${intake_id}', DATE '2026-08-08', 'ACTIVE', 'Provisioning completed.', '${primary_local_user_id}', now(), now(), now(), '${primary_local_user_id}', 0),
+  ('${primary_enrolment_id}', '${primary_student_id}', '$(uuid)', '$(uuid)', '${programme_id}', NULL, '${programme_code}', 'Self-service Biology', '${intake_id}', DATE '2026-08-08', 'ACTIVE', 'Provisioning completed.', '${primary_local_user_id}', now(), now(), now(), '${primary_local_user_id}', 0),
   ('${secondary_enrolment_id}', '${secondary_student_id}', '$(uuid)', '$(uuid)', '${programme_id}', '${programme_version_id}', '${programme_code}', 'Self-service Biology', '${intake_id}', DATE '2026-08-08', 'ACTIVE', 'Provisioning completed.', '${secondary_local_user_id}', now(), now(), now(), '${secondary_local_user_id}', 0);
 SQL
 
@@ -542,15 +539,37 @@ jq -e --arg studentId "${primary_student_id}" --arg enrolmentId "${primary_enrol
   '.id == $studentId and .status == "ACTIVE" and (.programmeEnrolments | any(.id == $enrolmentId and .status == "ACTIVE"))' \
   <<<"${workspace_response}" >/dev/null
 
-current_step="creating the owned draft registration through the gateway"
-registration_response="$(curl -fsS -X POST "${gateway_base_url}/api/student-records/registrations/mine" \
-  -H "Authorization: Bearer ${primary_access_token}" \
-  -H 'Content-Type: application/json' \
-  -d "$(jq -nc \
+current_step="checking registration is blocked until the curriculum is approved"
+registration_request="$(jq -nc \
     --arg enrolmentId "${primary_enrolment_id}" \
     --arg academicPeriodId "${academic_period_id}" \
     --arg electiveId "${elective_curriculum_module_id}" \
-    '{programmeEnrolmentId:$enrolmentId,academicPeriodId:$academicPeriodId,programmePeriodNumber:4,selectedElectiveCurriculumModuleIds:[$electiveId]}')")"
+    '{programmeEnrolmentId:$enrolmentId,academicPeriodId:$academicPeriodId,programmePeriodNumber:4,selectedElectiveCurriculumModuleIds:[$electiveId]}')"
+unapproved_response="$(curl -sS -w '\n%{http_code}' -X POST "${gateway_base_url}/api/student-records/registrations/mine" \
+  -H "Authorization: Bearer ${primary_access_token}" -H 'Content-Type: application/json' -d "${registration_request}")"
+unapproved_status="${unapproved_response##*$'\n'}"
+[[ "${unapproved_status}" == "409" ]] || { echo "Expected a curriculum conflict, received ${unapproved_status}." >&2; exit 1; }
+jq -e '.detail | contains("No approved curriculum")' <<<"${unapproved_response%$'\n'*}" >/dev/null
+[[ "$(database_value emhare_student_records "SELECT programme_version_id IS NULL FROM student_programme_enrolments WHERE id = '${primary_enrolment_id}';")" == "t" ]]
+
+current_step="approving the curriculum for first registration"
+database_sql emhare_academic_setup <<SQL
+UPDATE programme_versions
+SET status = 'APPROVED', approved_by_user_id = '${secondary_local_user_id}', approved_at = now(), updated_at = now(), version = 1
+WHERE id = '${programme_version_id}';
+SQL
+
+current_step="previewing the approved curriculum without assigning it"
+preview="$(curl -fsS "${gateway_base_url}/api/academic/registration-catalogue?academicPeriodId=${academic_period_id}&programmeId=${programme_id}&periodNumber=4" \
+  -H "Authorization: Bearer ${primary_access_token}")"
+jq -e --arg version "${programme_version_id}" '.programmeVersionId == $version' <<<"${preview}" >/dev/null
+[[ "$(database_value emhare_student_records "SELECT programme_version_id IS NULL FROM student_programme_enrolments WHERE id = '${primary_enrolment_id}';")" == "t" ]]
+
+current_step="creating the owned draft registration through the gateway"
+registration_response="$(curl -fsS -X POST "${gateway_base_url}/api/student-records/registrations/mine" \
+  -H "Authorization: Bearer ${primary_access_token}" \
+  -H 'Content-Type: application/json' -d "${registration_request}")"
+[[ "$(database_value emhare_student_records "SELECT programme_version_id FROM student_programme_enrolments WHERE id = '${primary_enrolment_id}';")" == "${programme_version_id}" ]]
 registration_id="$(jq -er '.id' <<<"${registration_response}")"
 jq -e \
   '.status == "DRAFT" and .programmePeriodNumber == 4 and (.modules | length == 2) and (.modules | any(.selectionSource == "AUTO_COMPULSORY")) and (.modules | any(.selectionSource == "STUDENT_ELECTIVE"))' \

@@ -102,6 +102,17 @@ class StudentConversionContractTest {
     verifyNoInteractions(students, enrolments, events, preferences, numbers, outbox);
   }
 
+  @Test
+  void currentOfferCanConvertBeforeTheFirstCurriculumIsApproved() {
+    var tree = (tools.jackson.databind.node.ObjectNode) mapper.valueToTree(offer());
+    tree.put("schemaVersion", AcceptedOfferReadyForConversionEvent.CURRENT_SCHEMA_VERSION);
+    tree.putNull("programmeVersionId");
+    var event = mapper.treeToValue(tree, AcceptedOfferReadyForConversionEvent.class);
+    var result = service.startConversion(event);
+    assertEquals(event.programmeId(), result.programmeId());
+    assertNull(result.programmeVersionId());
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {0, AcceptedOfferReadyForConversionEvent.CURRENT_SCHEMA_VERSION + 1})
   void unsupportedSchemaCannotStartConversion(int version) {

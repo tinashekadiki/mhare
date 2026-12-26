@@ -213,25 +213,6 @@ order by 5,2
     if (intake.getStatus() != CalendarStatus.OPEN) {
       throw new IllegalStateException("Intake is not open for admissions.");
     }
-    Set<UUID> programmeLevelIds =
-        intakeProgrammeLevelTargetRepository.findAllByIntakeIdWithProgrammeLevels(intakeId).stream()
-            .map(target -> target.getProgrammeLevel().getId())
-            .collect(Collectors.toSet());
-    if (programmeLevelIds.isEmpty()) {
-      throw new IllegalStateException("Intake programme eligibility is not configured.");
-    }
-    Set<UUID> specificProgrammeIds =
-        Set.copyOf(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intakeId));
-    List<AdmissionsProgrammeOption> programmes =
-        programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()).stream()
-            .filter(
-                version ->
-                    specificProgrammeIds.isEmpty()
-                        ? programmeLevelIds.contains(
-                            version.getProgramme().getProgrammeLevel().getId())
-                        : specificProgrammeIds.contains(version.getProgramme().getId()))
-            .map(this::admissionsProgrammeOption)
-            .toList();
     return new AdmissionsCatalogue(
         academicYear.getId(),
         academicYear.getName(),
@@ -240,7 +221,7 @@ order by 5,2
         intake.getName(),
         intake.getStartsOn(),
         intake.getEndsOn(),
-        programmes);
+        programmesForAdmissionsIntake(intake, true));
   }
 
   public List<AdmissionsIntakeOption> openAdmissionsIntakes() {
@@ -259,7 +240,11 @@ order by 5,2
   }
 
   public RegistrationCatalogue registrationCatalogue(
-      UUID academicPeriodId, UUID programmeVersionId, int periodNumber) {
+      UUID academicPeriodId, UUID programmeVersionId, UUID programmeId, int periodNumber) {
+    if ((programmeVersionId == null) == (programmeId == null)) {
+      throw new IllegalArgumentException(
+          "Specify either a programme or an assigned curriculum version.");
+    }
     if (periodNumber < 1) {
       throw new IllegalArgumentException("Programme period number must be at least one.");
     }
@@ -267,7 +252,10 @@ order by 5,2
     if (academicPeriod.getStatus() != CalendarStatus.OPEN) {
       throw new IllegalStateException("Academic period is not open for registration.");
     }
-    ProgrammeVersion programmeVersion = requireProgrammeVersion(programmeVersionId);
+    ProgrammeVersion programmeVersion =
+        programmeVersionId == null
+            ? approvedCurriculumAt(programmeId, academicPeriod.getStartDate())
+            : requireProgrammeVersion(programmeVersionId);
     if (programmeVersion.getStatus() != ProgrammeVersionStatus.APPROVED) {
       throw new IllegalStateException(
           "Only an approved programme version can be used for registration.");
@@ -277,7 +265,7 @@ order by 5,2
     }
     List<RegistrationModuleOption> modules =
         curriculumModuleRepository
-            .findAllByProgrammeVersionIdOrderByPeriodNumberAscSortOrderAsc(programmeVersionId)
+            .findAllByProgrammeVersionIdOrderByPeriodNumberAscSortOrderAsc(programmeVersion.getId())
             .stream()
             .filter(module -> module.getPeriodNumber() == periodNumber)
             .map(
@@ -354,6 +342,21 @@ order by 5,2
         modules);
   }
 
+  private ProgrammeVersion approvedCurriculumAt(UUID programmeId, LocalDate date) {
+    return programmeVersionRepository
+        .findAllByProgrammeIdOrderByEffectiveFromDesc(programmeId)
+        .stream()
+        .filter(version -> version.getStatus() == ProgrammeVersionStatus.APPROVED)
+        .filter(version -> !version.getEffectiveFrom().isAfter(date))
+        .filter(
+            version -> version.getEffectiveTo() == null || !version.getEffectiveTo().isBefore(date))
+        .findFirst()
+        .orElseThrow(
+            () ->
+                new IllegalStateException(
+                    "No approved curriculum is effective for this programme at the start of the academic period."));
+  }
+
   private AdmissionsIntakeOption admissionsIntakeOption(Intake intake) {
     return new AdmissionsIntakeOption(
         intake.getId(),
@@ -369,41 +372,50 @@ order by 5,2
         intake.getCommencementDate(),
         intake.getStatus(),
         intake.getMaximumProgrammeChoices(),
-        programmeVersionsForAdmissionsIntake(intake),
+        programmesForAdmissionsIntake(intake, false),
         offerDates.findAllByIntakeIdOrderByProgrammeId(intake.getId()).stream()
             .map(row -> row.summary())
             .toList());
   }
 
-  private List<AdmissionsProgrammeOption> programmeVersionsForAdmissionsIntake(Intake intake) {
+  private List<AdmissionsProgrammeOption> programmesForAdmissionsIntake(
+      Intake intake, boolean requireEligibility) {
     Set<UUID> programmeLevelIds =
         intakeProgrammeLevelTargetRepository
             .findAllByIntakeIdWithProgrammeLevels(intake.getId())
             .stream()
             .map(target -> target.getProgrammeLevel().getId())
             .collect(Collectors.toSet());
-    if (programmeLevelIds.isEmpty()) return List.of();
+    if (programmeLevelIds.isEmpty()) {
+      if (requireEligibility)
+        throw new IllegalStateException("Intake programme eligibility is not configured.");
+      return List.of();
+    }
     Set<UUID> specificProgrammeIds =
         Set.copyOf(intakeProgrammeTargetRepository.findConfiguredProgrammeIds(intake.getId()));
-    return programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()).stream()
+    Map<UUID, ProgrammeVersion> approvedVersions =
+        programmeVersionRepository.findAdmissionsCatalogueVersions(intake.getStartsOn()).stream()
+            .collect(
+                Collectors.toMap(version -> version.getProgramme().getId(), version -> version));
+    return programmeRepository.findActiveInLevels(programmeLevelIds).stream()
         .filter(
-            version ->
-                specificProgrammeIds.isEmpty()
-                    ? programmeLevelIds.contains(version.getProgramme().getProgrammeLevel().getId())
-                    : specificProgrammeIds.contains(version.getProgramme().getId()))
-        .map(this::admissionsProgrammeOption)
+            programme ->
+                specificProgrammeIds.isEmpty() || specificProgrammeIds.contains(programme.getId()))
+        .map(
+            programme ->
+                admissionsProgrammeOption(programme, approvedVersions.get(programme.getId())))
         .toList();
   }
 
-  private AdmissionsProgrammeOption admissionsProgrammeOption(ProgrammeVersion version) {
-    Programme programme = version.getProgramme();
+  private AdmissionsProgrammeOption admissionsProgrammeOption(
+      Programme programme, ProgrammeVersion version) {
     return new AdmissionsProgrammeOption(
         programme.getId(),
         programme.getCode(),
         programme.getName(),
         programme.getAwardName(),
-        version.getId(),
-        version.getVersionCode(),
+        version == null ? null : version.getId(),
+        version == null ? null : version.getVersionCode(),
         programme.getOwningAcademicUnit().getId(),
         programme.getOwningAcademicUnit().getName(),
         programme.getMinimumDurationPeriods(),
@@ -414,18 +426,20 @@ order by 5,2
         programme.getProgrammeLevel().getId(),
         programme.getProgrammeLevel().getCode(),
         programme.getProgrammeLevel().getName(),
-        version.getMinimumEntryOptionSelections(),
-        version.getMaximumEntryOptionSelections(),
-        version.getEntryOptions().stream()
-            .map(
-                option ->
-                    new AcademicSetupResponses.ProgrammeEntryOptionSummary(
-                        option.getId(),
-                        option.getCode(),
-                        option.getName(),
-                        option.getDescription(),
-                        option.getSortOrder()))
-            .toList());
+        version == null ? 0 : version.getMinimumEntryOptionSelections(),
+        version == null ? 0 : version.getMaximumEntryOptionSelections(),
+        version == null
+            ? List.of()
+            : version.getEntryOptions().stream()
+                .map(
+                    option ->
+                        new AcademicSetupResponses.ProgrammeEntryOptionSummary(
+                            option.getId(),
+                            option.getCode(),
+                            option.getName(),
+                            option.getDescription(),
+                            option.getSortOrder()))
+                .toList());
   }
 
   private ProgrammeVersionSummary programmeVersionSummary(ProgrammeVersion value) {

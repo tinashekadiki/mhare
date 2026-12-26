@@ -43,7 +43,7 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
   @Column(name = "programme_id", nullable = false)
   private UUID programmeId;
 
-  @Column(name = "programme_version_id", nullable = false)
+  @Column(name = "programme_version_id")
   private UUID programmeVersionId;
 
   @Column(name = "programme_code", nullable = false, length = 50)
@@ -156,6 +156,13 @@ public class StudentProgrammeEnrolment extends AuditableEntity {
 
   public UUID getProgrammeId() {
     return programmeId;
+  }
+
+  public void assignRegistrationCurriculum(UUID approvedVersionId) {
+    if (programmeVersionId != null) {
+      throw new IllegalStateException("This enrolment already has an assigned curriculum.");
+    }
+    programmeVersionId = java.util.Objects.requireNonNull(approvedVersionId);
   }
 
   public UUID getProgrammeVersionId() {

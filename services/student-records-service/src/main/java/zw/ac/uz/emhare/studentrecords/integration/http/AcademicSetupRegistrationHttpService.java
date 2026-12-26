@@ -22,6 +22,13 @@ public interface AcademicSetupRegistrationHttpService {
       @RequestParam("programmeVersionId") UUID programmeVersionId,
       @RequestParam("periodNumber") int programmePeriodNumber);
 
+  @GetExchange("/api/academic/registration-catalogue")
+  RegistrationCatalogue getRegistrationCatalogueForProgramme(
+      @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+      @RequestParam("academicPeriodId") UUID academicPeriodId,
+      @RequestParam("programmeId") UUID programmeId,
+      @RequestParam("periodNumber") int programmePeriodNumber);
+
   @GetExchange("/api/academic/programmes/{programmeId}/hierarchy")
   ProgrammeHierarchy getProgrammeHierarchy(
       @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,

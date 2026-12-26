@@ -69,6 +69,40 @@ class StudentConversionMigrationTest {
   }
 
   @Test
+  void enrolmentCanBindItsFirstCurriculumOnceAndRegistrationMustMatchIt() throws SQLException {
+    var fixture = createConversionFixture(null);
+    insertConversionRequest(fixture, fixture.offerId());
+    UUID version = UUID.randomUUID();
+    execute(
+        "UPDATE student_programme_enrolments SET programme_version_id = ? WHERE id = ?",
+        version,
+        fixture.enrolmentId());
+    insertRegistration(
+        fixture.studentId(),
+        new ConversionFixture(
+            fixture.studentId(),
+            fixture.studentNumber(),
+            fixture.offerId(),
+            fixture.enrolmentId(),
+            version),
+        UUID.randomUUID());
+    assertThrows(
+        SQLException.class,
+        () ->
+            execute(
+                "UPDATE student_programme_enrolments SET programme_version_id = NULL WHERE id = ?",
+                fixture.enrolmentId()));
+  }
+
+  @Test
+  void registrationCannotStartWithoutAnAssignedCurriculum() throws SQLException {
+    var fixture = createConversionFixture(null);
+    assertThrows(
+        SQLException.class,
+        () -> insertRegistration(fixture.studentId(), fixture, UUID.randomUUID()));
+  }
+
+  @Test
   void keepsAcceptedOfferProgrammeSnapshotImmutable() throws SQLException {
     ConversionFixture fixture = createConversionFixture();
 
@@ -320,12 +354,15 @@ class StudentConversionMigrationTest {
   }
 
   private ConversionFixture createConversionFixture() throws SQLException {
+    return createConversionFixture(UUID.randomUUID());
+  }
+
+  private ConversionFixture createConversionFixture(UUID programmeVersionId) throws SQLException {
     UUID studentId = UUID.randomUUID();
     String studentNumber =
         "R27" + studentId.toString().replace("-", "").substring(0, 4).toUpperCase() + "A";
     UUID offerId = UUID.randomUUID();
     UUID enrolmentId = UUID.randomUUID();
-    UUID programmeVersionId = UUID.randomUUID();
     execute(
         """
                 INSERT INTO students (

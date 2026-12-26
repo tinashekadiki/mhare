@@ -774,15 +774,6 @@ public class AcademicSetupService {
 
   public ProgrammeSummary activateProgramme(UUID programmeId, long expectedVersion) {
     Programme programme = requireProgramme(programmeId);
-    boolean hasApprovedVersion =
-        programmeVersionRepository
-            .findAllByProgrammeIdOrderByEffectiveFromDesc(programmeId)
-            .stream()
-            .anyMatch(version -> version.getStatus() == ProgrammeVersionStatus.APPROVED);
-    if (!hasApprovedVersion) {
-      throw new IllegalStateException(
-          "Programme cannot be activated until it has an approved curriculum version.");
-    }
     programme.activate(expectedVersion);
     return AcademicSetupSummaryMapper.programme(programmeRepository.saveAndFlush(programme));
   }
@@ -1045,9 +1036,9 @@ public class AcademicSetupService {
 
   @Transactional(readOnly = true)
   public RegistrationCatalogue registrationCatalogue(
-      UUID academicPeriodId, UUID programmeVersionId, int periodNumber) {
+      UUID academicPeriodId, UUID programmeVersionId, UUID programmeId, int periodNumber) {
     return academicCatalogueQueryService.registrationCatalogue(
-        academicPeriodId, programmeVersionId, periodNumber);
+        academicPeriodId, programmeVersionId, programmeId, periodNumber);
   }
 
   private AcademicUnit requireLeafOwner(UUID academicUnitId) {

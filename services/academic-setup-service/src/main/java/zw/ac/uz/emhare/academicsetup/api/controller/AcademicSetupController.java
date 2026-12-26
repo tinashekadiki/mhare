@@ -135,10 +135,11 @@ public class AcademicSetupController {
   @GetMapping("/registration-catalogue")
   public RegistrationCatalogue registrationCatalogue(
       @RequestParam UUID academicPeriodId,
-      @RequestParam UUID programmeVersionId,
+      @RequestParam(required = false) UUID programmeVersionId,
+      @RequestParam(required = false) UUID programmeId,
       @RequestParam int periodNumber) {
     return academicSetupService.registrationCatalogue(
-        academicPeriodId, programmeVersionId, periodNumber);
+        academicPeriodId, programmeVersionId, programmeId, periodNumber);
   }
 
   @RequiresPermission(

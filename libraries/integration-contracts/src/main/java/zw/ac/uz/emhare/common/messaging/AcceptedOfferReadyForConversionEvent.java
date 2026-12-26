@@ -87,7 +87,10 @@ public record AcceptedOfferReadyForConversionEvent(
         null);
   }
 
-  public static final int CURRENT_SCHEMA_VERSION = 3;
+  /** From version 4 an accepted programme may have no curriculum until registration. */
+  public static final int OPTIONAL_CURRICULUM_SCHEMA_VERSION = 4;
+
+  public static final int CURRENT_SCHEMA_VERSION = OPTIONAL_CURRICULUM_SCHEMA_VERSION;
   public static final int MINIMUM_SUPPORTED_SCHEMA_VERSION = 1;
 
   public AcceptedOfferReadyForConversionEvent(

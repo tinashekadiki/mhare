@@ -236,7 +236,9 @@ public class StudentConversionService {
         || event.applicantUserId() == null
         || event.programmeChoiceId() == null
         || event.programmeId() == null
-        || event.programmeVersionId() == null
+        || (event.programmeVersionId() == null
+            && event.schemaVersion()
+                < AcceptedOfferReadyForConversionEvent.OPTIONAL_CURRICULUM_SCHEMA_VERSION)
         || event.intakeId() == null
         || event.commencementDate() == null) {
       throw new IllegalArgumentException(

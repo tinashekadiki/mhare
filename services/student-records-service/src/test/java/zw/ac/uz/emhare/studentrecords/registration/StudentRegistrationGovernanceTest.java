@@ -139,6 +139,39 @@ class StudentRegistrationGovernanceTest {
   }
 
   @Test
+  void firstRegistrationAssignsTheApprovedVersionOnlyWhenTheDraftIsSaved() {
+    ReflectionTestUtils.setField(enrolment, "programmeVersionId", null);
+    when(academic.getRegistrationCatalogueForProgramme(periodId, enrolment.getProgrammeId(), 1))
+        .thenReturn(catalogue);
+    assertTrue(service.registrationAccessForUser(enrolment.getId(), periodId, 1, actor).allowed());
+    assertNull(enrolment.getProgrammeVersionId());
+    var result = service.create(command(Set.of()), actor);
+    assertEquals(catalogue.programmeVersionId(), result.programmeVersionId());
+    assertEquals(catalogue.programmeVersionId(), enrolment.getProgrammeVersionId());
+    var order = inOrder(enrolments, registrations);
+    order.verify(enrolments).saveAndFlush(enrolment);
+    order.verify(registrations).saveAndFlush(any());
+    assertThrows(
+        IllegalStateException.class,
+        () -> enrolment.assignRegistrationCurriculum(UUID.randomUUID()));
+  }
+
+  @Test
+  void rejectsMissingOrMismatchedCurriculumBeforeBindingAnEnrolment() {
+    ReflectionTestUtils.setField(enrolment, "programmeVersionId", null);
+    when(academic.getRegistrationCatalogueForProgramme(periodId, enrolment.getProgrammeId(), 1))
+        .thenReturn(catalogue(null, enrolment.getProgrammeId(), List.of(compulsory)))
+        .thenReturn(catalogue(UUID.randomUUID(), UUID.randomUUID(), List.of(compulsory)))
+        .thenThrow(new IllegalStateException("No approved curriculum"));
+    for (int attempt = 0; attempt < 3; attempt++) {
+      assertThrows(IllegalStateException.class, () -> service.create(command(Set.of()), actor));
+    }
+    assertNull(enrolment.getProgrammeVersionId());
+    verify(enrolments, never()).saveAndFlush(any());
+    verify(registrations, never()).saveAndFlush(any());
+  }
+
+  @Test
   void staffRegistrationUsesAuthoritativeCurriculumAndCapturesSelectionProvenance() {
     RegistrationSummary result =
         service.create(command(Set.of(elective.curriculumModuleId())), actor);

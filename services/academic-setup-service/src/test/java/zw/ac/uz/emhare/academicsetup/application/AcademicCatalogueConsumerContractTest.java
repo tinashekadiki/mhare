@@ -15,6 +15,23 @@ import zw.ac.uz.emhare.academicsetup.domain.model.*;
  */
 class AcademicCatalogueConsumerContractTest extends AcademicServiceTestFixture {
   @Test
+  void activeProgrammeIsAvailableBeforeCurriculumApprovalWithoutLeakingDraftOptions() {
+    var intake = openEligibleIntake();
+    assertTrue(service.admissionsIntake(intake.getId()).programmes().isEmpty());
+    programme.activate(0);
+    var option = service.admissionsCatalogue(year.getId(), intake.getId()).programmes().getFirst();
+    assertEquals(programme.getId(), option.programmeId());
+    assertNull(option.programmeVersionId());
+    assertNull(option.programmeVersionCode());
+    assertTrue(option.entryOptions().isEmpty());
+    assertEquals(0, option.minimumEntryOptionSelections());
+    assertEquals(0, option.maximumEntryOptionSelections());
+    draftVersion(programme);
+    assertEquals(List.of(option), service.admissionsIntake(intake.getId()).programmes());
+    assertEquals(List.of(option), service.openAdmissionsIntakes().getFirst().programmes());
+  }
+
+  @Test
   void admissionsCatalogueReturnsApprovedProgrammeAndOrderedEntryOptionSnapshots() {
     var version = prepareApprovedProgramme();
     var intake = openEligibleIntake();
@@ -131,12 +148,56 @@ class AcademicCatalogueConsumerContractTest extends AcademicServiceTestFixture {
   }
 
   @Test
+  void registrationResolvesOnlyAnApprovedCurriculumEffectiveAtPeriodStart() {
+    var period =
+        save(new AcademicPeriod(year, periodType, "S1", "Semester one", START, END), storedPeriods);
+    period.open(0);
+    var controller =
+        new zw.ac.uz.emhare.academicsetup.api.controller.AcademicSetupController(
+            service, null, null, null);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> controller.registrationCatalogue(period.getId(), null, null, 1));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            controller.registrationCatalogue(
+                period.getId(), UUID.randomUUID(), programme.getId(), 1));
+    assertThrows(
+        IllegalStateException.class,
+        () -> controller.registrationCatalogue(period.getId(), null, programme.getId(), 1));
+    var previous =
+        save(
+            new ProgrammeVersion(programme, "OLD", START.minusYears(1), START.minusDays(1)),
+            storedVersions);
+    previous.approve(ACTOR, NOW, 0);
+    var future =
+        save(new ProgrammeVersion(programme, "NEXT", START.plusDays(1), null), storedVersions);
+    future.approve(ACTOR, NOW, 0);
+    save(new ProgrammeVersion(programme, "DRAFT", START, END), storedVersions);
+    assertThrows(
+        IllegalStateException.class,
+        () -> controller.registrationCatalogue(period.getId(), null, programme.getId(), 1));
+    var version = prepareApprovedProgramme();
+    assertEquals(
+        version.getId(),
+        controller
+            .registrationCatalogue(period.getId(), null, programme.getId(), 1)
+            .programmeVersionId());
+    assertEquals(
+        version.getId(),
+        controller
+            .registrationCatalogue(period.getId(), version.getId(), null, 1)
+            .programmeVersionId());
+  }
+
+  @Test
   void registrationCatalogueReturnsOnlyRequestedCurriculumPeriodWithAuthoritativeOwnership() {
     var version = prepareApprovedProgramme();
     var period =
         save(new AcademicPeriod(year, periodType, "S1", "Semester one", START, END), storedPeriods);
     period.open(0);
-    var catalogue = service.registrationCatalogue(period.getId(), version.getId(), 1);
+    var catalogue = service.registrationCatalogue(period.getId(), version.getId(), null, 1);
     assertEquals(owner.getId(), catalogue.owningAcademicUnitId());
     assertEquals(level.getId(), catalogue.programmeLevelId());
     assertEquals(version.getId(), catalogue.programmeVersionId());
@@ -175,7 +236,7 @@ class AcademicCatalogueConsumerContractTest extends AcademicServiceTestFixture {
             : IllegalStateException.class;
     assertThrows(
         expected,
-        () -> service.registrationCatalogue(period.getId(), version.getId(), periodNumber));
+        () -> service.registrationCatalogue(period.getId(), version.getId(), null, periodNumber));
   }
 
   @Test
@@ -213,7 +274,7 @@ class AcademicCatalogueConsumerContractTest extends AcademicServiceTestFixture {
       case "period" ->
           assertThrows(
               IllegalArgumentException.class,
-              () -> service.registrationCatalogue(missing, missing, 1));
+              () -> service.registrationCatalogue(missing, missing, null, 1));
     }
   }
 

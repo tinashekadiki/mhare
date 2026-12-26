@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,29 +30,50 @@ public class AcademicRegistrationCatalogueClient {
 
   public RegistrationCatalogue getRegistrationCatalogue(
       UUID academicPeriodId, UUID programmeVersionId, int programmePeriodNumber) {
+    return requestCatalogue(
+        () ->
+            academicSetupRegistrationHttpService.getRegistrationCatalogue(
+                bearerAuthorization(),
+                academicPeriodId,
+                programmeVersionId,
+                programmePeriodNumber));
+  }
+
+  public RegistrationCatalogue getRegistrationCatalogueForProgramme(
+      UUID academicPeriodId, UUID programmeId, int programmePeriodNumber) {
+    return requestCatalogue(
+        () ->
+            academicSetupRegistrationHttpService.getRegistrationCatalogueForProgramme(
+                bearerAuthorization(), academicPeriodId, programmeId, programmePeriodNumber));
+  }
+
+  private RegistrationCatalogue requestCatalogue(
+      java.util.function.Supplier<RegistrationCatalogue> request) {
     try {
-      RegistrationCatalogue catalogue =
-          academicSetupRegistrationHttpService.getRegistrationCatalogue(
-              bearerAuthorization(), academicPeriodId, programmeVersionId, programmePeriodNumber);
+      RegistrationCatalogue catalogue = request.get();
       if (catalogue == null) {
         throw new ServiceDependencyUnavailableException(
             "Academic Setup returned an empty registration catalogue.", null);
       }
       return catalogue;
-    } catch (ServiceDependencyUnavailableException exception) {
-      throw exception;
-    } catch (RestClientResponseException exception) {
-      String detail = rejectionDetail(exception);
-      if (exception.getStatusCode().value() == HttpStatus.BAD_REQUEST.value()) {
-        throw new IllegalArgumentException(detail, exception);
-      }
-      if (exception.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
-        throw new IllegalStateException(detail, exception);
+    } catch (NoFallbackAvailableException exception) {
+      if (exception.getCause() instanceof RestClientResponseException response) {
+        throw catalogueFailure(response);
       }
       throw unavailable(exception);
+    } catch (RestClientResponseException exception) {
+      throw catalogueFailure(exception);
     } catch (RestClientException exception) {
       throw unavailable(exception);
     }
+  }
+
+  private RuntimeException catalogueFailure(RestClientResponseException response) {
+    return switch (response.getStatusCode().value()) {
+      case 400 -> new IllegalArgumentException(rejectionDetail(response), response);
+      case 409 -> new IllegalStateException(rejectionDetail(response), response);
+      default -> unavailable(response);
+    };
   }
 
   public ProgrammeTransferRoute getProgrammeTransferRoute(
@@ -121,7 +142,7 @@ public class AcademicRegistrationCatalogueClient {
     return "Bearer " + jwtAuthenticationToken.getToken().getTokenValue();
   }
 
-  private ServiceDependencyUnavailableException unavailable(RestClientException exception) {
+  private ServiceDependencyUnavailableException unavailable(RuntimeException exception) {
     return new ServiceDependencyUnavailableException(
         "Academic Setup is unavailable, so registration cannot be safely validated.", exception);
   }
