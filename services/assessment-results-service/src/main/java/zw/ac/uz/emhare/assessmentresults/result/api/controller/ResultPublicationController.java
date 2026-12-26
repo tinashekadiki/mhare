@@ -83,8 +83,9 @@ public class ResultPublicationController {
       Authentication authentication,
       @PathVariable UUID id,
       @PathVariable String action,
-      @Valid @RequestBody Decision request) {
-    return resultPublicationService.moveBatch(id, action, request, actor(authentication));
+      @Valid @RequestBody ResultRequests.BatchTransition request) {
+    return resultPublicationService.moveBatch(
+        id, action, request.decisionFor(action), actor(authentication));
   }
 
   @RequiresPermission(

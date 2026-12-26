@@ -400,14 +400,12 @@ class GovernedExamInvigilationWorkflowTest extends ExamTimetableWorkflowFixture 
   @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(strings = {" "})
-  void requiredAttendanceAndIncidentEvidenceCannotBeBlank(String reason) {
+  void openingIsAuditedAutomaticallyButAnIncidentStillNeedsEvidence(String reason) {
     var allocation = publishedRoster(1);
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> invigilation.open(allocation.getId(), new OpenAttendanceSession(reason), ACTOR));
-    assertTrue(savedSessions.isEmpty());
-    var opened =
-        invigilation.open(allocation.getId(), new OpenAttendanceSession("Open roster"), ACTOR);
+    var opened = invigilation.open(allocation.getId(), new OpenAttendanceSession(reason), ACTOR);
+    assertEquals("Automatic: Exam attendance register opened.", opened.openingReason());
+    assertEquals(ACTOR, opened.openedByUserId());
+    assertEquals(NOW, opened.openedAt());
     assertThrows(
         IllegalArgumentException.class,
         () ->

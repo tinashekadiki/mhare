@@ -91,6 +91,7 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeLevelRe
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeTypeRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ProgrammeVersionRepository;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 import zw.ac.uz.emhare.common.persistence.RecordAuditView;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
@@ -355,7 +356,10 @@ public class AcademicSetupService {
         command.name(),
         command.startDate(),
         command.endDate(),
-        command.changeReason(),
+        AuditDescription.change(
+            command.changeReason(),
+            "Academic year updated.",
+            academicYear.getStatus() != CalendarStatus.DRAFT),
         command.expectedVersion());
     return AcademicSetupSummaryMapper.year(academicYearRepository.saveAndFlush(academicYear));
   }
@@ -410,7 +414,7 @@ public class AcademicSetupService {
         command.code(),
         command.name(),
         command.sortOrder(),
-        command.changeReason(),
+        AuditDescription.routine(command.changeReason(), "Academic period type updated."),
         command.expectedVersion());
     return AcademicSetupSummaryMapper.periodType(
         academicPeriodTypeRepository.saveAndFlush(periodType));
@@ -454,7 +458,10 @@ public class AcademicSetupService {
         command.name(),
         command.startDate(),
         command.endDate(),
-        command.changeReason(),
+        AuditDescription.change(
+            command.changeReason(),
+            "Academic period updated.",
+            academicPeriod.getStatus() != CalendarStatus.DRAFT),
         command.expectedVersion());
     return AcademicSetupSummaryMapper.period(academicPeriodRepository.saveAndFlush(academicPeriod));
   }
@@ -529,7 +536,8 @@ public class AcademicSetupService {
         command.registrationDate(),
         command.orientationDate(),
         command.commencementDate(),
-        command.changeReason(),
+        AuditDescription.change(
+            command.changeReason(), "Intake updated.", intake.getStatus() != CalendarStatus.DRAFT),
         command.expectedVersion());
     Intake savedIntake = intakeRepository.saveAndFlush(intake);
     if (eligibilityChanged) {
@@ -701,7 +709,10 @@ public class AcademicSetupService {
         command.minimumDurationPeriods(),
         command.maximumDurationPeriods(),
         command.legacyProgrammeCode(),
-        command.changeReason(),
+        AuditDescription.change(
+            command.changeReason(),
+            "Programme updated.",
+            programme.getStatus() != AcademicOfferingStatus.DRAFT),
         command.expectedVersion());
     return AcademicSetupSummaryMapper.programme(programmeRepository.saveAndFlush(programme));
   }
@@ -942,7 +953,9 @@ public class AcademicSetupService {
           "Curriculum period exceeds the programme maximum duration.");
     }
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
-    EmhareRevisionContext.setRequestMetadata(correlationId, command.changeReason().trim());
+    EmhareRevisionContext.setRequestMetadata(
+        correlationId,
+        AuditDescription.routine(command.changeReason(), "Draft curriculum Module updated."));
     try {
       curriculumModule.updatePlacement(
           command.periodNumber(),

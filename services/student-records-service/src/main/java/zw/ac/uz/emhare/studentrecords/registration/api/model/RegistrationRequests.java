@@ -24,6 +24,9 @@ public final class RegistrationRequests {
       @NotNull RegistrationType registrationType,
       @NotNull Set<UUID> selectedElectiveCurriculumModuleIds) {}
 
+  public record CompleteRegistration(
+      @Min(0) long expectedVersion, @Size(max = 1000) String reason) {}
+
   public record RegistrationDecision(
       @Min(0) long expectedVersion, @NotBlank @Size(max = 1000) String reason) {}
 

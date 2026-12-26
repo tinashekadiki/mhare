@@ -7,6 +7,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 
 public class EmhareRevisionListener implements RevisionListener {
 
@@ -16,7 +19,21 @@ public class EmhareRevisionListener implements RevisionListener {
     emhareRevisionEntity.setActorUserId(resolveCurrentUserId().orElse(null));
     emhareRevisionEntity.setServiceName(EmhareRevisionContext.getServiceName());
     emhareRevisionEntity.setCorrelationId(EmhareRevisionContext.getCorrelationId().orElse(null));
-    emhareRevisionEntity.setReason(EmhareRevisionContext.getReason().orElse(null));
+    emhareRevisionEntity.setReason(
+        EmhareRevisionContext.getReason()
+            .or(EmhareRevisionContext::transactionReason)
+            .orElseGet(this::operationDescription));
+  }
+
+  private String operationDescription() {
+    if (!(RequestContextHolder.getRequestAttributes()
+        instanceof ServletRequestAttributes attributes)) return null;
+    var request = attributes.getRequest();
+    // Use the route template only. A URL can contain personal identifiers or document tokens.
+    var pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+    return pattern == null
+        ? null
+        : AuditDescription.routine(null, request.getMethod() + " " + pattern);
   }
 
   private Optional<UUID> resolveCurrentUserId() {

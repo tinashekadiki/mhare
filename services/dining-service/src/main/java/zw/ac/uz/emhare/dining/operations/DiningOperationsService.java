@@ -4,6 +4,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.dining.operations.api.model.DiningOperationsApiModels.*;
 import zw.ac.uz.emhare.dining.operations.domain.model.DiningWorkflowEvent;
 import zw.ac.uz.emhare.dining.operations.domain.model.MealAttendanceEvent;
@@ -136,20 +137,21 @@ public class DiningOperationsService {
     StudentDiningAssignment item = assignment(id);
     String before = item.getStatus().name();
     Instant now = clock.instant();
+    String reason =
+        switch (action) {
+          case "activate" -> AuditDescription.routine(c.reason(), "Dining assignment activated.");
+          case "resume" -> AuditDescription.routine(c.reason(), "Dining assignment resumed.");
+          default -> c.reason();
+        };
     switch (action) {
-      case "activate" -> item.activate(actor, c.reason(), now, c.expectedVersion());
-      case "suspend" -> item.suspend(c.reason(), c.expectedVersion());
-      case "resume" -> item.resume(c.reason(), c.expectedVersion());
+      case "activate" -> item.activate(actor, reason, now, c.expectedVersion());
+      case "suspend" -> item.suspend(reason, c.expectedVersion());
+      case "resume" -> item.resume(reason, c.expectedVersion());
       case "end" ->
-          item.end(
-              StudentDiningAssignment.Status.ENDED, actor, c.reason(), now, c.expectedVersion());
+          item.end(StudentDiningAssignment.Status.ENDED, actor, reason, now, c.expectedVersion());
       case "cancel" ->
           item.end(
-              StudentDiningAssignment.Status.CANCELLED,
-              actor,
-              c.reason(),
-              now,
-              c.expectedVersion());
+              StudentDiningAssignment.Status.CANCELLED, actor, reason, now, c.expectedVersion());
       default -> throw new IllegalArgumentException("Unsupported dining assignment action.");
     }
     assignments.saveAndFlush(item);
@@ -159,7 +161,7 @@ public class DiningOperationsService {
         before,
         item.getStatus().name(),
         action,
-        c.reason(),
+        reason,
         actor);
     return view(item);
   }
@@ -251,7 +253,7 @@ public class DiningOperationsService {
         before,
         item.getStatus().name(),
         action,
-        c.reason(),
+        AuditDescription.routine(c.reason(), "Meal session " + action + "."),
         actor);
     return view(item);
   }

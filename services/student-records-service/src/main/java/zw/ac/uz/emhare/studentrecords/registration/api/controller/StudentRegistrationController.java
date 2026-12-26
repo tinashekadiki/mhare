@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.common.security.permission.DeclaresPermissions;
 import zw.ac.uz.emhare.common.security.permission.PermissionGroup;
@@ -157,9 +158,12 @@ public class StudentRegistrationController {
   public RegistrationSummary complete(
       Authentication authentication,
       @PathVariable UUID registrationId,
-      @Valid @RequestBody RegistrationDecision request) {
+      @Valid @RequestBody RegistrationRequests.CompleteRegistration request) {
     return registrationService.complete(
-        registrationId, request.expectedVersion(), request.reason(), actor(authentication));
+        registrationId,
+        request.expectedVersion(),
+        AuditDescription.routine(request.reason(), "Student registration completed."),
+        actor(authentication));
   }
 
   @RequiresPermission(

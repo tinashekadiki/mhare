@@ -19,6 +19,7 @@ import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.AcademicPeriodRe
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRequirementRepository;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.ModuleOfferingPolicyRepository;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 
 /** Governs Academic Setup-owned registration rules and Module offerings. @author Tinashe K */
 @Service
@@ -56,7 +57,7 @@ public class AcademicRegistrationRuleAdministrationService {
                 required,
                 command.requirementType(),
                 command.minimumMark(),
-                command.reason()));
+                AuditDescription.routine(command.reason(), "Module requirement created.")));
     return requirementSummary(created);
   }
 
@@ -85,7 +86,7 @@ public class AcademicRegistrationRuleAdministrationService {
                 module,
                 command.capacityLimit(),
                 toJson(command.timetableSlots()),
-                command.reason()));
+                AuditDescription.routine(command.reason(), "Module offering policy created.")));
     return offeringSummary(created);
   }
 

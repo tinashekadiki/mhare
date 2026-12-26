@@ -127,7 +127,9 @@ class StudentRegistrationAuthorizationTest {
     authenticate(role);
     decide(action);
     switch (action) {
-      case "submit" -> verify(service).complete(registrationId, 7, "Authority checked", localUser);
+      case "submit" ->
+          verify(service)
+              .complete(registrationId, 7, "Automatic: Student registration completed.", localUser);
       case "reject" -> verify(service).reject(registrationId, 7, "Authority checked", localUser);
       default -> throw new AssertionError(action);
     }
@@ -236,7 +238,8 @@ class StudentRegistrationAuthorizationTest {
   private void decide(String action) {
     var request = new RegistrationDecision(7, "Authority checked");
     switch (action) {
-      case "submit" -> controller.complete(authentication, registrationId, request);
+      case "submit" ->
+          controller.complete(authentication, registrationId, new CompleteRegistration(7, null));
       case "approve" -> controller.approveAcademically(authentication, registrationId, request);
       case "confirm" -> controller.confirm(authentication, registrationId, request);
       case "reject" -> controller.reject(authentication, registrationId, request);

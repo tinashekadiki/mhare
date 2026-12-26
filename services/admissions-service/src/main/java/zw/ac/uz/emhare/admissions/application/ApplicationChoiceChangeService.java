@@ -10,6 +10,7 @@ import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.*;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 
 /**
  * Ordered preferences stay in the case until the requested amendment is approved. @author Tinashe K
@@ -85,7 +86,11 @@ public class ApplicationChoiceChangeService {
     if (!Objects.equals(current.map(IntakeChoiceChangeWindow::getVersion).orElse(null), version))
       throw new IllegalStateException("The change period was updated. Refresh the intake.");
     var row = current.orElseGet(() -> new IntakeChoiceChangeWindow(intakeId));
-    row.configure(from, until, reason);
+    row.configure(
+        from,
+        until,
+        AuditDescription.change(
+            reason, "Programme choice-change period set.", current.isPresent()));
     return windowView(windows.saveAndFlush(row));
   }
 

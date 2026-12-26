@@ -74,7 +74,7 @@ public final class AcademicSetupRequests {
       @NotBlank @Size(max = 50) String name,
       @NotNull LocalDate startDate,
       @NotNull LocalDate endDate,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {}
 
   public record CreateAcademicPeriodType(
@@ -86,7 +86,7 @@ public final class AcademicSetupRequests {
       @NotBlank @Pattern(regexp = "[A-Za-z][A-Za-z0-9_-]*") @Size(max = 40) String code,
       @NotBlank @Size(max = 120) String name,
       @Min(1) int sortOrder,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {}
 
   public record CreateAcademicPeriod(
@@ -104,7 +104,7 @@ public final class AcademicSetupRequests {
       @NotBlank @Size(max = 150) String name,
       @NotNull LocalDate startDate,
       @NotNull LocalDate endDate,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {}
 
   public record CreateIntake(
@@ -157,7 +157,7 @@ public final class AcademicSetupRequests {
       @Min(1) @Max(20) int maximumProgrammeChoices,
       @NotEmpty @Size(max = 100) List<@NotNull UUID> programmeLevelIds,
       @NotNull @Size(max = 500) List<@NotNull UUID> programmeIds,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {
     public UpdateIntake(
         UUID academicYearId,
@@ -228,7 +228,7 @@ public final class AcademicSetupRequests {
       @Min(1) @Max(100) int minimumDurationPeriods,
       @Min(1) @Max(100) int maximumDurationPeriods,
       @Size(max = 50) String legacyProgrammeCode,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {}
 
   public record CreateProgrammeVersion(
@@ -282,11 +282,11 @@ public final class AcademicSetupRequests {
       @NotNull @DecimalMin("0.01") @DecimalMax("9999.99") BigDecimal creditValue,
       @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal minimumMarkRequired,
       @Min(1) int sortOrder,
-      @NotBlank @Size(min = 10, max = 1000) String changeReason,
+      @Size(min = 10, max = 1000) String changeReason,
       @Min(0) long expectedVersion) {}
 
   public record RemoveCurriculumModule(
-      @NotBlank @Size(min = 10, max = 1000) String changeReason, @Min(0) long expectedVersion) {}
+      @Size(min = 10, max = 1000) String changeReason, @Min(0) long expectedVersion) {}
 
   public record VersionedAction(@Min(0) long expectedVersion) {}
 

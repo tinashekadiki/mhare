@@ -28,7 +28,7 @@ public class ApplicationChoiceChangeController {
       Instant opensAt,
       Instant closesAt,
       Long expectedVersion,
-      @NotBlank @Size(min = 10, max = 1000) String reason) {}
+      @Size(min = 10, max = 1000) String reason) {}
 
   public record Request(
       @NotNull UUID requestId,

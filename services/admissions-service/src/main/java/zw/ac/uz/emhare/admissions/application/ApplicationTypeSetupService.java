@@ -27,9 +27,6 @@ public class ApplicationTypeSetupService {
     if (request.feeFree() && type.financeFeeStructureId() != null) {
       throw new IllegalArgumentException("Choose a Finance fee or a fee exemption, not both.");
     }
-    if (request.changeReason().trim().length() < 10) {
-      throw new IllegalArgumentException("Provide at least 10 characters for the change reason.");
-    }
     var created =
         types.createApplicationType(
             type.code(),

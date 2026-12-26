@@ -69,6 +69,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferStatusEventRep
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.SelectionDecisionRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.SelectionRoundRepository;
 import zw.ac.uz.emhare.admissions.integration.AdmissionsIntegrationOutboxService;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 
 /**
@@ -296,11 +297,13 @@ public class AdmissionsSelectionOfferService {
       boolean active,
       String changeReason,
       long expectedVersion) {
-    String normalizedChangeReason = requiredText(changeReason, "Application type change reason");
-    if (normalizedChangeReason.length() < 10) {
-      throw new IllegalArgumentException(
-          "Application type change reason must contain at least 10 characters.");
-    }
+    String normalizedChangeReason =
+        AuditDescription.change(
+            changeReason,
+            "Application type updated.",
+            applicationTypeRepository
+                .referencedIds(List.of(applicationTypeId))
+                .contains(applicationTypeId));
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
     EmhareRevisionContext.setRequestMetadata(correlationId, normalizedChangeReason);
     try {
@@ -404,7 +407,7 @@ public class AdmissionsSelectionOfferService {
         closesAt,
         maximumProgrammeChoices,
         applicationType,
-        changeReason,
+        AuditDescription.routine(changeReason, "Draft admission cycle updated."),
         expectedVersion);
     return AdmissionCycleSummary.from(admissionCycleRepository.saveAndFlush(cycle));
   }

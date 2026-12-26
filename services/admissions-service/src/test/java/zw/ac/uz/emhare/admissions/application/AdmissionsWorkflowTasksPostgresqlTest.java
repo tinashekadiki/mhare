@@ -317,6 +317,40 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  void preservesExemptionWhenRenamingAndRequiresExplanationForHistoricalAmendments() {
+    var type = new ApplicationType("SCHOLARSHIPS", "Scholarships", false, false);
+    var decided = Instant.now();
+    type.recordFeeFreeDecision(actor, "Scholarships committee approved", decided);
+    type.update("Scholarship intake", true, false, true, null, null, null, 0);
+    assertThat(type.getFeeFreeReason()).isEqualTo("Scholarships committee approved");
+    assertThat(type.getFeePolicyStatus()).isEqualTo("FEE_FREE");
+    assertThat(type.getFeePolicyDecidedAt()).isEqualTo(decided);
+    assertThat(type.getFeePolicyDecidedByUserId()).isEqualTo(actor);
+    type.update(
+        "Scholarship intake", true, false, true, UUID.randomUUID(), "REG", "Standard fee", 0);
+    assertThat(type.getFeePolicyStatus()).isEqualTo("FEE_STRUCTURE");
+    assertThat(type.getFeeFreeReason()).isNull();
+    var used = application(false).getApplicationType();
+    entityManager.flush();
+    var service = context.getBean(AdmissionsSelectionOfferService.class);
+    assertThatThrownBy(
+            () ->
+                service.updateApplicationType(
+                    used.getId(),
+                    "Changed",
+                    false,
+                    false,
+                    null,
+                    null,
+                    null,
+                    used.isActive(),
+                    null,
+                    used.getVersion()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Explain");
+  }
+
+  @Test
   void preventsRetiringChangedOrArchivedApplicationTypes() {
     var type = new ApplicationType("UNUSED", "Unused", false, false);
     assertThat(type.getRegisterStatus()).isEqualTo("ACTIVE");
@@ -390,19 +424,38 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             jsonPath("$.documents[2].applicantCategoryCodes")
                 .value(org.hamcrest.Matchers.containsInAnyOrder("INTERNATIONAL", "SADC", "CLE")))
         .andExpect(jsonPath("$.activeProgrammeCount").value(1));
+    String draftCode = "D-" + UUID.randomUUID();
     http.perform(
             post(url)
                 .with(admin)
                 .contentType("application/json")
                 .content(
                     request
-                        .replace(code, "D-" + UUID.randomUUID())
+                        .replace(code, draftCode)
+                        .replace(
+                            ",\n\"changeReason\":\"Approved exemption for the new intake\"", "")
                         .replace(
                             "\"activate\":true,\"feeFree\":true",
                             "\"activate\":false,\"feeFree\":false")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.active").value(false))
         .andExpect(jsonPath("$.feePolicyStatus").value("UNCONFIGURED"));
+    assertThat(
+            usageDatabase
+                .sql(
+                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
+                .param(draftCode)
+                .query(String.class)
+                .single())
+        .isEqualTo("Automatic: Inactive application route configured.");
+    assertThat(
+            usageDatabase
+                .sql(
+                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
+                .param(code)
+                .query(String.class)
+                .single())
+        .isEqualTo("Approved exemption for the new intake");
   }
 
   @Test

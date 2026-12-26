@@ -106,13 +106,15 @@ class ApplicationChoiceChangeServiceTest {
     when(catalogue.getAdmissionsIntake(intakeId)).thenReturn(intake);
     assertThat(service.window(intakeId).opensAt()).isNull();
     when(windows.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-    assertThat(service.configure(intakeId, now, now.plusSeconds(3600), null, reason).opensAt())
+    assertThat(service.configure(intakeId, now, now.plusSeconds(3600), null, null).opensAt())
         .isEqualTo(now);
     var saved = openWindow();
     assertThat(service.window(intakeId).closesAt()).isEqualTo(now.plusSeconds(3600));
     assertThatThrownBy(
             () -> service.configure(intakeId, null, null, saved.getVersion() + 1, reason))
         .hasMessageContaining("updated");
+    assertThatThrownBy(() -> service.configure(intakeId, null, null, saved.getVersion(), null))
+        .hasMessageContaining("Explain");
     assertThat(service.configure(intakeId, null, null, saved.getVersion(), reason).closesAt())
         .isNull();
     when(intake.status()).thenReturn("ARCHIVED");

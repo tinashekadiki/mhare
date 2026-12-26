@@ -22,14 +22,14 @@ public final class AcademicRegistrationRuleModels {
       @NotNull UUID requiredCurriculumModuleId,
       @NotNull CurriculumModuleRequirement.Type requirementType,
       @DecimalMin("0") @DecimalMax("100") BigDecimal minimumMark,
-      @NotBlank String reason) {}
+      @jakarta.validation.constraints.Size(max = 1000) String reason) {}
 
   public record CreateModuleOfferingPolicy(
       @NotNull UUID academicPeriodId,
       @NotNull UUID curriculumModuleId,
       @Min(1) Integer capacityLimit,
       @Valid List<TimetableSlot> timetableSlots,
-      @NotBlank String reason) {}
+      @jakarta.validation.constraints.Size(max = 1000) String reason) {}
 
   public record TimetableSlot(
       @NotBlank String dayOfWeek, @NotBlank String startsAt, @NotBlank String endsAt) {

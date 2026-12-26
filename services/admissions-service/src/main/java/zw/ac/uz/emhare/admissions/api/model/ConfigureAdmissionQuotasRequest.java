@@ -11,7 +11,7 @@ import java.util.UUID;
 /** Audited replacement of one intake's planning quotas. @author Tinashe K */
 public record ConfigureAdmissionQuotasRequest(
     @NotNull @Size(max = 500) List<@Valid QuotaInput> quotas,
-    @NotBlank @Size(min = 10, max = 1000) String changeReason) {
+    @Size(min = 10, max = 1000) String changeReason) {
 
   public record QuotaInput(
       @NotNull UUID programmeId,

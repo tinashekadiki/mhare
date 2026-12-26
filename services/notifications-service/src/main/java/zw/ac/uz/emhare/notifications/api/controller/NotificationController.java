@@ -85,8 +85,8 @@ public class NotificationController {
   public RequestSummary retry(
       Authentication authentication,
       @PathVariable UUID id,
-      @Valid @RequestBody ManualAction request) {
-    return service.retry(id, request, actor(authentication));
+      @Valid @RequestBody DeliveryRetry request) {
+    return service.retry(id, request.asAction(), actor(authentication));
   }
 
   @RequiresPermission(

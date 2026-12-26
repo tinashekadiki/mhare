@@ -24,6 +24,7 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeProg
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationTypeSectionRepository;
 import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 
 /** Atomically configures and validates an admissions route before activation. @author Tinashe K */
@@ -101,7 +102,18 @@ public class ApplicationRouteConfigurationService {
     }
 
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
-    EmhareRevisionContext.setRequestMetadata(correlationId, request.changeReason());
+    boolean used =
+        applicationTypeRepository
+            .referencedIds(List.of(applicationTypeId))
+            .contains(applicationTypeId);
+    String description =
+        AuditDescription.change(
+            request.feeFree() ? request.feeFreeReason() : request.changeReason(),
+            request.activate()
+                ? "Active application route configured."
+                : "Inactive application route configured.",
+            used || request.feeFree());
+    EmhareRevisionContext.setRequestMetadata(correlationId, description);
     try {
       applicationType.replaceProgrammeScope(request.programmeScope(), actorUserId);
       synchronizeMappings(applicationType, request.programmes());

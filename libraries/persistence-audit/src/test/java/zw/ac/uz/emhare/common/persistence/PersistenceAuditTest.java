@@ -11,11 +11,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.MDC;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * @author Tinashe K
@@ -23,6 +28,51 @@ import org.springframework.test.util.ReflectionTestUtils;
 class PersistenceAuditTest {
   private static final UUID LOCAL_USER = new UUID(0, 1), SUBJECT_USER = new UUID(0, 2);
   private final String previousServiceName = EmhareRevisionContext.getServiceName();
+
+  @Test
+  void automaticallyDescribesTheMatchedOperationWithoutIncludingSubmittedData() {
+    var request = new MockHttpServletRequest("PUT", "/api/records/private-id");
+    request.setQueryString("private-value");
+    var revision = new EmhareRevisionEntity();
+    var listener = new EmhareRevisionListener();
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      listener.newRevision(revision);
+      assertNull(revision.getReason());
+      request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/records/{id}");
+      listener.newRevision(revision);
+      assertEquals("Automatic: PUT /api/records/{id}", revision.getReason());
+      EmhareRevisionContext.setRequestMetadata("tracking", "Operator explanation");
+      listener.newRevision(revision);
+      assertEquals("Operator explanation", revision.getReason());
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
+  }
+
+  @Test
+  void preservesTheDescriptionUntilEnversRunsAndNeverReusesItOnTheNextTransaction() {
+    var listener = new EmhareRevisionListener();
+    var revision = new EmhareRevisionEntity();
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      EmhareRevisionContext.setRequestMetadata("correlation", "Initial description");
+      EmhareRevisionContext.setRequestMetadata("correlation", "Final decision");
+      EmhareRevisionContext.setRequestMetadata("correlation", null);
+      assertTrue(EmhareRevisionContext.getReason().isEmpty());
+      listener.newRevision(revision);
+      assertEquals("Final decision", revision.getReason());
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      listener.newRevision(revision);
+      assertNull(revision.getReason());
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
 
   @AfterEach
   void clearContext() {

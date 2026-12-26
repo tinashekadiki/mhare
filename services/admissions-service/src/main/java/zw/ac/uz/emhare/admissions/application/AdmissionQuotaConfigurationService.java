@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.api.model.ConfigureAdmissionQuotasRequest;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionQuota;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionQuotaRepository;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 
 /**
@@ -45,7 +46,9 @@ public class AdmissionQuotaConfigurationService {
       boolean replaceAll) {
     requireDistinctScopes(request.quotas());
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
-    EmhareRevisionContext.setRequestMetadata(correlationId, request.changeReason());
+    EmhareRevisionContext.setRequestMetadata(
+        correlationId,
+        AuditDescription.routine(request.changeReason(), "Programme capacities configured."));
     try {
       Map<QuotaScope, AdmissionQuota> existingByScope = new LinkedHashMap<>();
       List<AdmissionQuota> existing =

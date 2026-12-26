@@ -219,7 +219,11 @@ public class ApplicationType extends AuditableEntity {
     this.requiresEmploymentHistory = requiresEmploymentHistory;
     this.requiresReferees = requiresReferees;
     this.active = active;
-    associateFeeStructure(financeFeeStructureId, financeFeeStructureCode, financeFeeStructureName);
+    // Editing the name or sections does not revoke an existing exemption.
+    if (financeFeeStructureId != null || !"FEE_FREE".equals(feePolicyStatus)) {
+      associateFeeStructure(
+          financeFeeStructureId, financeFeeStructureCode, financeFeeStructureName);
+    }
   }
 
   public void associateFeeStructure(
@@ -238,6 +242,8 @@ public class ApplicationType extends AuditableEntity {
     this.financeFeeStructureName = requiredText(financeFeeStructureName, "Fee structure name");
     this.feePolicyStatus = "FEE_STRUCTURE";
     this.feeFreeReason = null;
+    this.feePolicyDecidedByUserId = null;
+    this.feePolicyDecidedAt = null;
   }
 
   public void recordFeeFreeDecision(UUID actorUserId, String reason, Instant decidedAt) {

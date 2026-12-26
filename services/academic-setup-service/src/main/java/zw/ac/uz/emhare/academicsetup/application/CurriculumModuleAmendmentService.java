@@ -9,6 +9,7 @@ import zw.ac.uz.emhare.academicsetup.curriculum.application.port.CurriculumModul
 import zw.ac.uz.emhare.academicsetup.domain.model.CurriculumModule;
 import zw.ac.uz.emhare.academicsetup.domain.model.ProgrammeVersionStatus;
 import zw.ac.uz.emhare.academicsetup.infrastructure.persistence.CurriculumModuleRepository;
+import zw.ac.uz.emhare.common.persistence.AuditDescription;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 
@@ -58,7 +59,9 @@ public class CurriculumModuleAmendmentService {
               + " result record(s) reference it.");
     }
     String correlationId = EmhareRevisionContext.getCorrelationId().orElse(null);
-    EmhareRevisionContext.setRequestMetadata(correlationId, command.changeReason().trim());
+    EmhareRevisionContext.setRequestMetadata(
+        correlationId,
+        AuditDescription.routine(command.changeReason(), "Module removed from draft curriculum."));
     try {
       curriculumModule.markDeleted(currentUserResolver.requireCurrentUser().auditUserId());
       curriculumModuleRepository.saveAndFlush(curriculumModule);
