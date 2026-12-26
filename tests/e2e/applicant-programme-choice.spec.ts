@@ -1638,7 +1638,21 @@ test.describe("Applicant programme choices", () => {
         );
         await expect(page.getByLabel("First name")).toBeEditable();
         await expect(page.getByLabel("Last name")).toBeEditable();
-        await expect(page.getByLabel("Applicant category")).not.toBeEditable();
+        await expect(page.getByLabel("Applicant category")).toBeDisabled();
+        if (evidenceScenario.extractionStatus === "COMPLETED") {
+          const titleLookup = page.waitForResponse(
+            (response) =>
+              response.url().includes("/api/core/lookups/applicantProfile/TITLES?") &&
+              response.ok(),
+          );
+          await page.getByLabel("Title", { exact: true }).click();
+          const { items } = await (await titleLookup).json();
+          const firstTitle = page.getByRole("listbox").getByRole("option").first();
+          await expect(firstTitle).toHaveText(items[0].name);
+          await firstTitle.click();
+          await expect(page.getByLabel("Title", { exact: true })).toContainText(items[0].name);
+          await expect(page.getByLabel("Gender", { exact: true })).toContainText("Female");
+        }
         if (evidenceScenario.extractionStatus === "QUEUED") {
           await page.getByLabel("Date of birth").fill("1999-01-15");
           for (const [, requirementName] of evidenceScenario.requirements) {

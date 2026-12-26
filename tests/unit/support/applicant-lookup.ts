@@ -4,6 +4,12 @@ export function applicantLookup(
   params?: { level?: string; excludeIds?: string },
 ) {
   const advanced = params?.level === "A_LEVEL";
+  if (resource?.endsWith("/DISABILITY_STATUSES")) return [{ value: "DECLARED", label: "Declared" }];
+  if (resource?.endsWith("/NEXT_OF_KIN_RELATIONSHIPS"))
+    return [
+      { value: "PARENT", label: "Parent" },
+      { value: "GUARDIAN", label: "Guardian" },
+    ];
   if (resource === "countries") return [{ value: "zw", label: "Zimbabwe" }];
   if (resource?.endsWith("/examBodies")) return [{ value: "zimsec", label: "ZIMSEC" }];
   if (resource?.endsWith("/grades"))

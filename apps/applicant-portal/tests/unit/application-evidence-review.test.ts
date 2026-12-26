@@ -345,6 +345,10 @@ beforeEach(() => {
         ).map(({ grade }: { grade: string }) => ({ id: grade, name: grade })),
       };
     if (path.includes("/lookups/examBodies?")) return { items: referenceData.examBodies };
+    if (path.includes("/lookups/applicantProfile/")) return { items: [] };
+    if (path.includes("iso3Code=ZZZ")) return { items: [] };
+    if (path.includes("iso3Code=BWA"))
+      return { items: [{ id: "bw", name: "Botswana", iso3Code: "BWA" }] };
     if (path.includes("/lookups/countries?"))
       return {
         items: [{ id: "zw", iso2Code: "ZW", name: "Zimbabwe", nationalityName: "Zimbabwean" }],
@@ -419,6 +423,56 @@ async function uploadEvidence(label: string, documentId = "identity-document") {
 }
 
 describe("applicant identity extraction and governed corrections", () => {
+  it("loads managed profile and next-of-kin fields by dataset rather than embedded lists", async () => {
+    await render();
+    for (const [label, dataset] of [
+      ["Applicant category", "APPLICANT_CATEGORIES"],
+      ["Title", "TITLES"],
+      ["Gender", "GENDERS"],
+      ["Marital status", "MARITAL_STATUSES"],
+      ["Disability status", "DISABILITY_STATUSES"],
+    ] as const) {
+      expect(field(label).props("resource")).toBe(`/api/core/lookups/applicantProfile/${dataset}`);
+      expect(field(label).props("items")).toBeUndefined();
+    }
+    expect(field("Applicant category").props("disabled")).toBeDefined();
+    await section("Next of kin");
+    expect(field("Relationship").props("resource")).toBe(
+      "/api/core/lookups/applicantProfile/NEXT_OF_KIN_RELATIONSHIPS",
+    );
+  });
+  it("uses managed labels in review and keeps historical codes when a value is unavailable", async () => {
+    let unavailable = true;
+    workspace.profile.titleCode = "DR";
+    workspace.profile.maritalStatusCode = "FORMER";
+    workspace.nextOfKin = [{ id: "contact", fullName: "Alex", relationshipCode: "CARER" }];
+    const original = context.request.getMockImplementation()!;
+    context.request.mockImplementation(async (path: string, options?: any) => {
+      if (path.includes("applicantProfile/TITLES?"))
+        return { items: [{ id: "DR", name: "Doctor" }] };
+      if (path.includes("applicantProfile/NEXT_OF_KIN_RELATIONSHIPS?"))
+        return { items: [{ id: "CARER", name: "Primary carer" }] };
+      if (path.includes("applicantProfile/MARITAL_STATUSES?")) return { items: [] };
+      if (path.includes("applicantProfile/GENDERS?")) {
+        if (unavailable) throw new Error("Temporarily unavailable");
+        return { items: [{ id: "FEMALE", name: "Female" }] };
+      }
+      return original(path, options);
+    });
+    await render();
+    await section("Review and declaration");
+    expect(wrapper.get('[data-review="Title"]').text()).toContain("Doctor");
+    expect(wrapper.get('[data-review="Marital status"]').text()).toContain("FORMER");
+    expect(wrapper.get('[data-review="Gender"]').text()).toContain("FEMALE");
+    expect(wrapper.text()).toContain("Primary carer");
+    expect(wrapper.text()).toContain("Some lookup labels could not be loaded");
+    unavailable = false;
+    await clickButton(wrapper, "Retry");
+    expect(wrapper.text()).not.toContain("Some lookup labels could not be loaded");
+    expect(wrapper.get('[data-review="Gender"]').text()).toContain("Female");
+    await section("Next of kin");
+    expect(wrapper.text()).toContain("Primary carer");
+  });
   it("requires authenticated identity before loading private workspace data", async () => {
     authenticated.value = false;
     await render();
@@ -681,6 +735,14 @@ describe("applicant evidence-aware qualification edits", () => {
         .filter((component) => component.props("label") === "Grade"),
     ).toHaveLength(20);
     expect(field("Principal subject").props("modelValue")).toBe(true);
+  });
+  it("resolves non-local qualification countries through the country catalogue", async () => {
+    prefill.personalFields = { countryCode: " bwa " };
+    await render();
+    await section("Qualifications");
+    await uploadEvidence("Qualification evidence");
+    await extraction("Qualification evidence");
+    expect(field("Country").props("modelValue")).toBe("bw");
   });
   it("keeps unknown exam bodies and countries unselected and rejects nonintegral extracted years", async () => {
     prefill.personalFields = { examBodyCode: "UNKNOWN", countryCode: "ZZZ", yearWritten: 2024.5 };

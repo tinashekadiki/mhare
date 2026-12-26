@@ -280,6 +280,7 @@ type CoreDrawer =
   | "country"
   | "lookup-set"
   | "lookup-value"
+  | "exam-body"
   | "qualification-subject"
   | "qualification-grade"
   | "workflow-task";
@@ -493,6 +494,22 @@ const lookupValueForm = reactive({
   sortOrder: 0,
   active: true,
 });
+const examBodyForm = reactive({
+  id: "",
+  code: "",
+  name: "",
+  countryId: "",
+  active: true,
+  version: 0,
+});
+const examBodies = ref<Record<string, unknown>[]>([]);
+const examBodyTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const examBodyColumns = [
+  { key: "code", label: "Code", sortable: true, frozen: true },
+  { key: "name", label: "Examination body", sortable: true },
+  { key: "active", label: "Status", sortable: true },
+];
+
 const qualificationSubjectForm = reactive({
   id: "",
   level: "O_LEVEL",
@@ -873,6 +890,16 @@ const referenceDatasets = computed(() => [
     icon: "i-lucide-list-checks",
     badge: countryLookupSelected.value ? countryTable.total : lookupValueTable.total,
   },
+  ...(auth.hasPermission("ADMISSIONS_SETUP_MANAGE")
+    ? [
+        {
+          label: "Examination bodies",
+          value: "exam-bodies",
+          icon: "i-lucide-building-2",
+          badge: examBodyTable.total,
+        },
+      ]
+    : []),
   {
     label: "O Level subjects",
     value: "o-level-subjects",
@@ -933,6 +960,8 @@ const drawerTitle = computed(() => {
       return lookupSetForm.id ? "Edit lookup set" : "Create lookup set";
     case "lookup-value":
       return lookupValueForm.id ? "Edit lookup value" : "Create lookup value";
+    case "exam-body":
+      return examBodyForm.id ? "Edit examination body" : "Create examination body";
     case "qualification-subject":
       return qualificationSubjectForm.id
         ? "Edit qualification subject"
@@ -968,6 +997,8 @@ const drawerDescription = computed(() => {
       return "Create or update a governed reference-data collection.";
     case "lookup-value":
       return "Maintain one value within the selected lookup set.";
+    case "exam-body":
+      return "Active examination bodies are available when entering applicant qualifications.";
     case "qualification-subject":
       return "Maintain the subject code, classification, and availability used during applicant qualification capture.";
     case "qualification-grade":
@@ -1032,6 +1063,8 @@ const drawerSubmitDisabled = computed(() => {
       return (
         !selectedLookupSetId.value || !lookupValueForm.code.trim() || !lookupValueForm.name.trim()
       );
+    case "exam-body":
+      return !examBodyForm.code.trim() || !examBodyForm.name.trim();
     case "qualification-subject":
       return (
         !qualificationSubjectForm.code.trim() ||
@@ -1460,6 +1493,16 @@ function createCoreTable<Row>(
   return reactive({ total, pending, cancel, refresh, change, reset, counts });
 }
 
+const examBodyTable = createCoreTable(
+  "/api/admissions/registers/examBodies",
+  "Examination bodies",
+  examBodyTableState,
+  examBodies,
+);
+watch(activeReferenceDataset, (dataset) => {
+  if (dataset === "exam-bodies") void examBodyTable.refresh();
+});
+
 const aLevelSubjectTable = createCoreTable(
   "/api/admissions/registers/subjects",
   "Subjects",
@@ -1548,6 +1591,7 @@ function cancelCoreTables() {
     lookupSetTable,
     countryTable,
     lookupValueTable,
+    examBodyTable,
     aLevelSubjectTable,
     aLevelGradeTable,
     oLevelSubjectTable,
@@ -1593,6 +1637,7 @@ async function loadCoreData() {
           countryTable.refresh(),
           lookupSetTable.refresh(),
           lookupValueTable.refresh(),
+          activeReferenceDataset.value === "exam-bodies" ? examBodyTable.refresh() : undefined,
           aLevelSubjectTable.refresh(),
           aLevelGradeTable.refresh(),
           oLevelSubjectTable.refresh(),
@@ -1885,6 +1930,9 @@ function handleDrawerClosed() {
     case "lookup-value":
       resetLookupValueForm();
       break;
+    case "exam-body":
+      resetExamBody();
+      break;
     case "qualification-subject":
       resetQualificationSubjectForm();
       break;
@@ -1939,6 +1987,9 @@ async function submitDrawer() {
         break;
       case "lookup-value":
         await saveLookupValue();
+        break;
+      case "exam-body":
+        await saveExamBody();
         break;
       case "qualification-subject":
         await saveQualificationSubject();
@@ -2571,6 +2622,38 @@ function resetLookupValueForm() {
     sortOrder: 0,
     active: true,
   });
+}
+
+function resetExamBody() {
+  Object.assign(examBodyForm, {
+    id: "",
+    code: "",
+    name: "",
+    countryId: "",
+    active: true,
+    version: 0,
+  });
+}
+function openExamBody(row?: Record<string, unknown>) {
+  resetExamBody();
+  if (row) Object.assign(examBodyForm, row, { countryId: row.countryId ?? "" });
+  openDrawer("exam-body");
+}
+async function saveExamBody() {
+  const { id, code, name, countryId, active, version } = examBodyForm;
+  const path = "/api/admissions/qualification-reference-data/exam-bodies";
+  await api.request(id ? `${path}/${id}` : path, {
+    method: id ? "PUT" : "POST",
+    body: {
+      code: code.trim(),
+      name: name.trim(),
+      countryId: countryId || null,
+      active,
+      expectedVersion: version,
+    },
+  });
+  await examBodyTable.refresh();
+  await showSuccess(id ? "Examination body updated" : "Examination body created", name);
 }
 
 async function saveQualificationSubject() {
@@ -3309,6 +3392,38 @@ bindCompactAction(
             :loading="referenceArchiveLoading"
             :error="referenceArchiveError"
           />
+
+          <EmhareRegisterPanel
+            v-if="activeReferenceDataset === 'exam-bodies'"
+            title="Examination bodies"
+            :record-count="examBodyTable.total"
+          >
+            <template #actions>
+              <UButton
+                icon="i-lucide-plus"
+                label="Create examination body"
+                color="primary"
+                @click="openExamBody()"
+              />
+            </template>
+            <EmhareDataTable
+              :columns="examBodyColumns"
+              :rows="examBodies"
+              :total="examBodyTable.total"
+              :state="examBodyTableState"
+              :loading="examBodyTable.pending"
+              :row-actions="[{ id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' }]"
+              @update:state="examBodyTable.change"
+              @row-action="rowAction($event, { edit: openExamBody })"
+            >
+              <template #active-cell="{ value }">
+                <EmhareStatusPill
+                  :label="value ? 'Active' : 'Inactive'"
+                  :tone="value ? 'success' : 'neutral'"
+                />
+              </template>
+            </EmhareDataTable>
+          </EmhareRegisterPanel>
 
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'o-level-subjects'"
@@ -4559,6 +4674,34 @@ bindCompactAction(
               type="toggle"
               name="active"
               label="Active"
+            />
+          </div>
+
+          <div v-else-if="drawerKind === 'exam-body'" class="space-y-4">
+            <EmhareFormField
+              v-model="examBodyForm.code"
+              label="Code"
+              name="examBodyCode"
+              required
+            />
+            <EmhareFormField
+              v-model="examBodyForm.name"
+              label="Name"
+              name="examBodyName"
+              required
+            />
+            <EmhareFormField
+              v-model="examBodyForm.countryId"
+              label="Country"
+              name="examBodyCountry"
+              type="searchable-select"
+              resource="countries"
+            />
+            <EmhareFormField
+              v-model="examBodyForm.active"
+              label="Active"
+              name="active"
+              type="toggle"
             />
           </div>
 

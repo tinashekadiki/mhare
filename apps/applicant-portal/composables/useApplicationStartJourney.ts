@@ -1,5 +1,6 @@
 // Author: Tinashe K
 
+import { registerRecordsById } from "@emhare/portal-shell/utils/register-page";
 import type {
   AdmissionsApplicationSummary,
   ApplicationSectionOption,
@@ -23,18 +24,12 @@ export function useApplicationStartJourney() {
   const pageError = ref("");
   const activeStartStep = ref<ApplicationStartStepCode>("APPLICATION_ROUTE");
   const form = reactive({
-    applicantCategoryCode: "LOCAL",
+    applicantCategoryCode: "",
     intakeId: "",
     applicationTypeId: "",
   });
 
-  const applicantCategoryItems = computed(
-    () =>
-      startOptions.value?.applicantCategories.map((category) => ({
-        label: category.label,
-        value: category.code,
-      })) ?? [],
-  );
+  const applicantCategoryItems = ref<{ label: string; value: string }[]>([]);
   const selectedApplicationType = ref<ApplicationTypeOption | null>(null);
   function applyApplicationType(type?: ApplicationTypeOption) {
     selectedApplicationType.value = type ?? null;
@@ -175,6 +170,25 @@ export function useApplicationStartJourney() {
     loadingOptions.value = true;
     pageError.value = "";
     try {
+      if (!applicantCategoryItems.value.length) {
+        const supported = await api.request<ApplicationStartOptions["applicantCategories"]>(
+          "/api/admissions/applications/applicant-categories",
+        );
+        const categories = await registerRecordsById<{ id: string; name: string }>(
+          api,
+          "/api/core/lookups/applicantProfile/APPLICANT_CATEGORIES",
+          supported.map((category) => category.code),
+        );
+        applicantCategoryItems.value = categories.map((category) => ({
+          label: category.name,
+          value: category.id,
+        }));
+        if (!categories.length) {
+          pageError.value = "No active applicant categories are available.";
+          return;
+        }
+        form.applicantCategoryCode = categories[0]!.id;
+      }
       startOptions.value = await api.request<StartAvailability>(
         `/api/admissions/lookups/startAvailability?applicantCategoryCode=${encodeURIComponent(form.applicantCategoryCode)}`,
       );

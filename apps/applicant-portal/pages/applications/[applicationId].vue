@@ -33,7 +33,13 @@ import { entryOptionSelectionsByProgramme } from "@emhare/portal-shell/utils/adm
 import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 definePageMeta({ public: true });
 
-type CountryOption = { id: string; iso2Code: string; name: string; nationalityName: string };
+type CountryOption = {
+  id: string;
+  iso2Code: string;
+  iso3Code: string;
+  name: string;
+  nationalityName: string;
+};
 type InlineEditorKind =
   "kin" | "employment" | "referee" | "qualification" | "result" | "document" | null;
 type QualificationResultDraft = {
@@ -127,7 +133,7 @@ let applyingWorkspace = false;
 let workspaceDisposed = false;
 
 const profileForm = reactive({
-  applicantCategoryCode: "LOCAL",
+  applicantCategoryCode: "",
   titleCode: "",
   firstName: "",
   middleNames: "",
@@ -1565,14 +1571,16 @@ async function applyDocumentPrefill(documentId: string, qualificationLevel?: str
       if (typeof fields.candidateNumber === "string" && !qualificationForm.candidateNumber) {
         qualificationForm.candidateNumber = fields.candidateNumber.trim();
       }
-      if (!qualificationForm.countryId && fields.countryCode === "ZWE") {
+      const countryCode =
+        typeof fields.countryCode === "string" ? fields.countryCode.trim().toUpperCase() : "";
+      if (!qualificationForm.countryId && countryCode) {
         qualificationForm.countryId =
-          countries.value.find((country) => country.name.toUpperCase() === "ZIMBABWE")?.id ??
+          countries.value.find((country) => country.iso3Code === countryCode)?.id ??
           (
             await requestRegisterPage<CountryOption>(
               api,
               "countries",
-              { iso3Code: "ZWE", size: 1 },
+              { iso3Code: countryCode, size: 1 },
               true,
             )
           ).items[0]?.id ??
@@ -2151,6 +2159,53 @@ function downloadReviewDocument() {
   link.click();
 }
 
+const profileLabels = ref(new Map<string, string>());
+const labelLoadFailed = ref(false);
+const labelRetry = ref(0);
+
+watch([activeSectionCode, workspace, labelRetry], async ([section, current], _, onCleanup) => {
+  labelLoadFailed.value = false;
+  if (!current || !["NEXT_OF_KIN", "REVIEW_DECLARATION"].includes(section)) return;
+  const { profile, nextOfKin } = current;
+  const selected: Record<string, (string | null | undefined)[]> = {
+    NEXT_OF_KIN_RELATIONSHIPS: nextOfKin.map((contact) => contact.relationshipCode),
+  };
+  if (section === "REVIEW_DECLARATION") {
+    selected.APPLICANT_CATEGORIES = [profile.applicantCategoryCode];
+    selected.TITLES = [profile.titleCode];
+    selected.GENDERS = [profile.genderCode];
+    selected.MARITAL_STATUSES = [profile.maritalStatusCode];
+    selected.DISABILITY_STATUSES = [profile.disabilityStatusCode];
+  }
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  const labels = new Map<string, string>();
+  let failed = false;
+  await Promise.all(
+    Object.entries(selected).map(async ([dataset, codes]) => {
+      try {
+        const options = await registerRecordsById<{ id: string; name: string }>(
+          api,
+          `/api/core/lookups/applicantProfile/${dataset}`,
+          codes,
+        );
+        for (const option of options) labels.set(`${dataset}:${option.id}`, option.name);
+      } catch {
+        failed = true;
+      }
+    }),
+  );
+  if (stale) return;
+  profileLabels.value = labels;
+  labelLoadFailed.value = failed;
+});
+
+function profileLabel(dataset: string, code?: string | null) {
+  return profileLabels.value.get(`${dataset}:${code}`) ?? code;
+}
+
 function countryName(countryId: string | null | undefined) {
   if (!countryId) return null;
   const country = countries.value.find((item) => item.id === countryId);
@@ -2329,6 +2384,10 @@ function formatStatus(value: string) {
               :title="sectionError"
               role="alert"
             />
+            <div v-if="labelLoadFailed" class="mb-4 text-sm text-amber-800" role="alert">
+              Some lookup labels could not be loaded. Saved codes are shown instead.
+              <UButton label="Retry" variant="link" size="sm" @click="labelRetry++" />
+            </div>
             <div v-if="activeSectionCode === 'PERSONAL_DETAILS'" class="space-y-8">
               <section v-if="personalEvidenceRequirements.length" class="space-y-4">
                 <div>
@@ -2392,12 +2451,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.applicantCategoryCode"
                     type="select"
                     label="Applicant category"
-                    :items="[
-                      { label: 'Local', value: 'LOCAL' },
-                      { label: 'SADC', value: 'SADC' },
-                      { label: 'International', value: 'INTERNATIONAL' },
-                      { label: 'Credit transfer', value: 'CLE' },
-                    ]"
+                    resource="/api/core/lookups/applicantProfile/APPLICANT_CATEGORIES"
                     required
                     disabled
                     :error="fieldErrors['Applicant category']"
@@ -2406,7 +2460,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.titleCode"
                     type="select"
                     label="Title"
-                    :items="['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof']"
+                    resource="/api/core/lookups/applicantProfile/TITLES"
                     required
                     :disabled="!isDraft"
                     :error="fieldErrors['Title']"
@@ -2443,12 +2497,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.genderCode"
                     type="select"
                     label="Gender"
-                    :items="[
-                      { label: 'Female', value: 'FEMALE' },
-                      { label: 'Male', value: 'MALE' },
-                      { label: 'Other', value: 'OTHER' },
-                      { label: 'Prefer not to say', value: 'PREFER_NOT_TO_SAY' },
-                    ]"
+                    resource="/api/core/lookups/applicantProfile/GENDERS"
                     required
                     :disabled="!isDraft"
                     :error="fieldErrors['Gender']"
@@ -2457,12 +2506,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.maritalStatusCode"
                     type="select"
                     label="Marital status"
-                    :items="
-                      ['SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED'].map((value) => ({
-                        label: formatStatus(value),
-                        value,
-                      }))
-                    "
+                    resource="/api/core/lookups/applicantProfile/MARITAL_STATUSES"
                     :disabled="!isDraft"
                     :error="fieldErrors['Marital status']"
                   />
@@ -2547,10 +2591,7 @@ function formatStatus(value: string) {
                     v-model="profileForm.disabilityStatusCode"
                     type="select"
                     label="Disability status"
-                    :items="[
-                      { label: 'None', value: 'NONE' },
-                      { label: 'Declared', value: 'DECLARED' },
-                    ]"
+                    resource="/api/core/lookups/applicantProfile/DISABILITY_STATUSES"
                     :disabled="!isDraft"
                     :error="fieldErrors['Disability status']"
                   />
@@ -2597,11 +2638,7 @@ function formatStatus(value: string) {
                     v-model="kinForm.relationshipCode"
                     type="select"
                     label="Relationship"
-                    :items="
-                      ['PARENT', 'SPOUSE', 'SIBLING', 'GUARDIAN', 'RELATIVE', 'OTHER'].map(
-                        (value) => ({ label: formatStatus(value), value }),
-                      )
-                    "
+                    resource="/api/core/lookups/applicantProfile/NEXT_OF_KIN_RELATIONSHIPS"
                     required
                     :error="fieldErrors['Relationship']"
                   />
@@ -2663,7 +2700,8 @@ function formatStatus(value: string) {
                         />
                       </p>
                       <p class="text-sm text-muted">
-                        {{ formatStatus(record.relationshipCode) }} · {{ record.phoneNumber }}
+                        {{ profileLabel("NEXT_OF_KIN_RELATIONSHIPS", record.relationshipCode) }} ·
+                        {{ record.phoneNumber }}
                       </p>
                     </div>
                     <div v-if="isDraft" class="flex gap-2">
@@ -3901,9 +3939,14 @@ function formatStatus(value: string) {
                 <dl class="grid gap-x-6 gap-y-5 p-5 md:grid-cols-2">
                   <EmhareReviewField
                     label="Applicant category"
-                    :value="formatStatus(workspace.profile.applicantCategoryCode)"
+                    :value="
+                      profileLabel('APPLICANT_CATEGORIES', workspace.profile.applicantCategoryCode)
+                    "
                   />
-                  <EmhareReviewField label="Title" :value="workspace.profile.titleCode" />
+                  <EmhareReviewField
+                    label="Title"
+                    :value="profileLabel('TITLES', workspace.profile.titleCode)"
+                  />
                   <EmhareReviewField label="First name" :value="workspace.profile.firstName" />
                   <EmhareReviewField label="Middle names" :value="workspace.profile.middleNames" />
                   <EmhareReviewField label="Last name" :value="workspace.profile.lastName" />
@@ -3918,19 +3961,11 @@ function formatStatus(value: string) {
                   />
                   <EmhareReviewField
                     label="Gender"
-                    :value="
-                      workspace.profile.genderCode
-                        ? formatStatus(workspace.profile.genderCode)
-                        : null
-                    "
+                    :value="profileLabel('GENDERS', workspace.profile.genderCode)"
                   />
                   <EmhareReviewField
                     label="Marital status"
-                    :value="
-                      workspace.profile.maritalStatusCode
-                        ? formatStatus(workspace.profile.maritalStatusCode)
-                        : null
-                    "
+                    :value="profileLabel('MARITAL_STATUSES', workspace.profile.maritalStatusCode)"
                   />
                   <EmhareReviewField
                     label="National ID number"
@@ -4005,9 +4040,7 @@ function formatStatus(value: string) {
                   <EmhareReviewField
                     label="Disability status"
                     :value="
-                      workspace.profile.disabilityStatusCode
-                        ? formatStatus(workspace.profile.disabilityStatusCode)
-                        : null
+                      profileLabel('DISABILITY_STATUSES', workspace.profile.disabilityStatusCode)
                     "
                   />
                   <EmhareReviewField
@@ -4041,7 +4074,7 @@ function formatStatus(value: string) {
                     <EmhareReviewField label="Full name" :value="record.fullName" />
                     <EmhareReviewField
                       label="Relationship"
-                      :value="formatStatus(record.relationshipCode)"
+                      :value="profileLabel('NEXT_OF_KIN_RELATIONSHIPS', record.relationshipCode)"
                     />
                     <EmhareReviewField label="Phone number" :value="record.phoneNumber" />
                     <EmhareReviewField label="Email" :value="record.email" />

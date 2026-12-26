@@ -221,6 +221,7 @@ describe("Applicant offer-letter access", () => {
       countries: Array<{
         id: string;
         iso2Code: string;
+        iso3Code: string;
         name: string;
         nationalityName: string;
       }>;
@@ -249,6 +250,7 @@ describe("Applicant offer-letter access", () => {
     viewModel.countries.push({
       id: "zimbabwe-id",
       iso2Code: "ZW",
+      iso3Code: "ZWE",
       name: "Zimbabwe",
       nationalityName: "Zimbabwean",
     });

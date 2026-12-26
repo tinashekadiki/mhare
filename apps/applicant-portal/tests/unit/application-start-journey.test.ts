@@ -10,6 +10,7 @@ import type {
 import { useApplicationStartJourney } from "../../composables/useApplicationStartJourney";
 
 const request = vi.fn();
+const categoryLookup = vi.fn();
 const existingApplicationsRequest = vi.fn();
 const loadUser = vi.fn();
 const syncCoreUser = vi.fn();
@@ -88,11 +89,21 @@ beforeEach(() => {
   }
   vi.stubGlobal("useEmhareAuth", () => ({ authenticated, loadUser, syncCoreUser }));
   existingApplicationsRequest.mockResolvedValue([]);
+  categoryLookup.mockResolvedValue({
+    items: [
+      { id: "LOCAL", name: "Local" },
+      { id: "SADC", name: "SADC" },
+    ],
+  });
   vi.stubGlobal("useEmhareApi", () => ({
     request: (path: string, ...args: unknown[]) =>
       path === "/api/admissions/registers/myApplications?page=0&size=1"
         ? existingApplicationsRequest().then((items: unknown[]) => ({ items }))
-        : request(path, ...args),
+        : path === "/api/admissions/applications/applicant-categories"
+          ? Promise.resolve(options().applicantCategories)
+          : path.startsWith("/api/core/lookups/applicantProfile/APPLICANT_CATEGORIES?")
+            ? categoryLookup(path)
+            : request(path, ...args),
     errorMessage: (error: Error) => error.message,
   }));
   vi.stubGlobal("useEmhareConfirm", () => ({ showError }));
@@ -141,6 +152,26 @@ describe("Authenticated application start journey", () => {
     expect(journey.loadingOptions.value).toBe(false);
   });
 
+  it("uses managed names and order for supported categories without defaulting to a disabled category", async () => {
+    categoryLookup.mockResolvedValue({ items: [{ id: "SADC", name: "Regional applicants" }] });
+    const journey = await start();
+    expect(categoryLookup).toHaveBeenCalledWith(expect.stringContaining("ids=LOCAL%2CSADC"));
+    expect(journey.applicantCategoryItems.value).toEqual([
+      { label: "Regional applicants", value: "SADC" },
+    ]);
+    expect(journey.form.applicantCategoryCode).toBe("SADC");
+    expect(request).toHaveBeenCalledWith(
+      "/api/admissions/lookups/startAvailability?applicantCategoryCode=SADC",
+    );
+  });
+  it("does not offer hardcoded categories if none are configured", async () => {
+    categoryLookup.mockResolvedValue({ items: [] });
+    const journey = await start();
+    expect(journey.form.applicantCategoryCode).toBe("");
+    expect(journey.applicantCategoryItems.value).toEqual([]);
+    expect(journey.pageError.value).toContain("applicant categories");
+    expect(request).not.toHaveBeenCalled();
+  });
   it("does not expose or reload application options for unauthenticated users", async () => {
     authenticated.value = false;
     const journey = await start();

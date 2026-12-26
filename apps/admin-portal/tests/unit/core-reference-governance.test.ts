@@ -199,6 +199,20 @@ beforeEach(() => {
         ],
         totalElements: 2,
       };
+    if (path.startsWith("/api/admissions/registers/examBodies?"))
+      return {
+        items: [
+          {
+            id: "board",
+            code: "BOARD",
+            name: "Regional Board",
+            countryId: "country",
+            active: true,
+            version: 3,
+          },
+        ],
+        totalElements: 1,
+      };
     if (path.startsWith("/api/admissions/registers/")) {
       const data = {
         oLevelSubjects: [
@@ -435,6 +449,40 @@ describe("Core reference and access governance", () => {
       ).value,
     ).toBe("");
   });
+  it("creates an examination body and deactivates an existing body with its current version", async () => {
+    await render();
+    await navigate("Reference Data", "Examination bodies");
+    expect(wrapper.text()).toContain("Regional Board");
+    await clickButton(wrapper, "Create examination body");
+    expect(wrapper.get('[role="dialog"] button').attributes("disabled")).toBeDefined();
+    await setField(wrapper, "Code", "NEW");
+    await setField(wrapper, "Name", "New Board");
+    await clickButton(wrapper, "Save record");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/qualification-reference-data/exam-bodies",
+      {
+        method: "POST",
+        body: { code: "NEW", name: "New Board", countryId: null, active: true, expectedVersion: 0 },
+      },
+    );
+    await clickButton(wrapper, "Edit");
+    await setField(wrapper, "Active", false);
+    await clickButton(wrapper, "Save record");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/qualification-reference-data/exam-bodies/board",
+      {
+        method: "PUT",
+        body: {
+          code: "BOARD",
+          name: "Regional Board",
+          countryId: "country",
+          active: false,
+          expectedVersion: 3,
+        },
+      },
+    );
+  });
+
   it("maintains selected lookup values and their active flags", async () => {
     await render();
     await navigate("Reference Data", "Lookup values");
