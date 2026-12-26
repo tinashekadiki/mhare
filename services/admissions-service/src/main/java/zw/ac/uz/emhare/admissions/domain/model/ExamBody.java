@@ -7,7 +7,6 @@ import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import zw.ac.uz.emhare.admissions.application.*;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 @Audited
@@ -33,10 +32,14 @@ public class ExamBody extends AuditableEntity {
   protected ExamBody() {}
 
   public ExamBody(String code, String name, UUID countryId) {
+    updateReference(code, name, countryId, true);
+  }
+
+  public void updateReference(String code, String name, UUID countryId, boolean active) {
     this.code = code;
     this.name = name;
     this.countryId = countryId;
-    this.active = true;
+    this.active = active;
   }
 
   public String getCode() {

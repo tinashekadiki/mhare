@@ -63,6 +63,15 @@ public class CoreAccessRegisterController {
     return register.assignments(params);
   }
 
+  @PublicEndpoint(
+      "Active applicant profile choices. Staff reference registers remain permission protected.")
+  @GetMapping("/lookups/applicantProfile/{dataset}")
+  public CoreRegisterPage<CoreAccessRegister.ApplicantOption> applicantOptions(
+      @PathVariable("dataset") CoreAccessRegister.ApplicantDataset dataset,
+      @RequestParam Map<String, String> params) {
+    return register.applicantOptions(dataset, params);
+  }
+
   @PublicEndpoint("Active country references for applicants and governed profile forms.")
   @GetMapping("/lookups/countries")
   public CoreRegisterPage<CoreAccessRegister.CountryOption> countryOptions(

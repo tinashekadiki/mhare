@@ -56,6 +56,17 @@ public class AdmissionsInteractiveRegisterController {
       value = "ADMISSIONS_SETUP_MANAGE",
       name = "Manage admissions setup",
       risk = PermissionRisk.ELEVATED)
+  @GetMapping("/registers/examBodies")
+  public Result<
+          zw.ac.uz.emhare.admissions.application.QualificationReferenceDataService.ExamBodyOption>
+      managedExamBodies(@RequestParam Map<String, String> params) {
+    return register.managedExamBodies(params);
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @GetMapping("/registers/subjects")
   public Result<SubjectReferenceOption> managedSubjects(@RequestParam Map<String, String> params) {
     return register.subjects(params, false);

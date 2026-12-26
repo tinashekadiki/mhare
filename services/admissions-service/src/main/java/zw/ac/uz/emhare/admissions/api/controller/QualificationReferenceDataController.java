@@ -64,6 +64,39 @@ public class QualificationReferenceDataController {
       value = "ADMISSIONS_SETUP_MANAGE",
       name = "Manage admissions setup",
       risk = PermissionRisk.ELEVATED)
+  @PostMapping("/exam-bodies")
+  @ResponseStatus(HttpStatus.CREATED)
+  public QualificationReferenceDataService.ExamBodyOption createExamBody(
+      @Valid @RequestBody SaveExamBodyRequest request) {
+    return referenceDataService.saveExamBody(
+        null,
+        request.code(),
+        request.name(),
+        request.countryId(),
+        request.active(),
+        request.expectedVersion());
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
+  @PutMapping("/exam-bodies/{id}")
+  public QualificationReferenceDataService.ExamBodyOption updateExamBody(
+      @PathVariable("id") UUID id, @Valid @RequestBody SaveExamBodyRequest request) {
+    return referenceDataService.saveExamBody(
+        id,
+        request.code(),
+        request.name(),
+        request.countryId(),
+        request.active(),
+        request.expectedVersion());
+  }
+
+  @RequiresPermission(
+      value = "ADMISSIONS_SETUP_MANAGE",
+      name = "Manage admissions setup",
+      risk = PermissionRisk.ELEVATED)
   @PostMapping("/subjects")
   @ResponseStatus(HttpStatus.CREATED)
   public SubjectReferenceOption createSubject(

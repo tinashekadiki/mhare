@@ -1,6 +1,9 @@
 package zw.ac.uz.emhare.coreidentity.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -14,11 +17,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import zw.ac.uz.emhare.coreidentity.api.controller.CoreAccessRegisterController;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.*;
 import zw.ac.uz.emhare.coreidentity.workflow.domain.model.*;
 import zw.ac.uz.emhare.coreidentity.workflow.infrastructure.persistence.WorkflowTaskRepository;
@@ -62,6 +67,47 @@ class WorkflowQueuePostgresqlTest {
   private static final Instant NOW = Instant.parse("2026-08-30T10:00:00Z");
 
   @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void applicantLookupsPageActiveOptionsByStableCodeWithoutExposingPrivateSets() throws Exception {
+    var mvc = MockMvcBuilders.standaloneSetup(new CoreAccessRegisterController(access)).build();
+    var titles =
+        entityManager
+            .createQuery("from LookupSet where code = 'TITLES'", LookupSet.class)
+            .getSingleResult();
+    entityManager.persist(new LookupValue(titles, "CUSTOM", "Configured title", 1, true));
+    entityManager.persist(new LookupValue(titles, "HIDDEN", "Hidden title", 0, false));
+    entityManager.flush();
+    usageDatabase
+        .sql("update lookup_values set deleted_at = now() where lookup_set_id = ? and code = 'MR'")
+        .param(titles.getId())
+        .update();
+    String path = "/api/core/lookups/applicantProfile/{dataset}";
+    mvc.perform(get(path, "TITLES").param("size", "1").param("deleted", "true"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(4))
+        .andExpect(jsonPath("$.items[0].id").value("CUSTOM"))
+        .andExpect(jsonPath("$.items[0].name").value("Configured title"))
+        .andExpect(jsonPath("$.items[0].lookupSetId").doesNotExist());
+    mvc.perform(get(path, "TITLES").param("page", "1").param("size", "1"))
+        .andExpect(jsonPath("$.items[0].id").value("MRS"));
+    mvc.perform(
+            get(path, "TITLES").param("ids", "HIDDEN,MR,CUSTOM,MS").param("search", "Configured"))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].id").value("CUSTOM"));
+    mvc.perform(get(path, "GENDERS").param("id", "FEMALE"))
+        .andExpect(jsonPath("$.items[0].name").value("Female"));
+    mvc.perform(get(path, "DISABILITY_STATUSES")).andExpect(jsonPath("$.totalElements").value(2));
+    mvc.perform(get(path, "NEXT_OF_KIN_RELATIONSHIPS"))
+        .andExpect(jsonPath("$.totalElements").value(6));
+    mvc.perform(get(path, "APPLICANT_CATEGORIES").param("ids", "CLE,SADC"))
+        .andExpect(jsonPath("$.totalElements").value(2));
+    mvc.perform(get(path, "DOCUMENT_TYPES")).andExpect(status().isBadRequest());
+    usageDatabase
+        .sql("update lookup_sets set deleted_at = now() where code = 'MARITAL_STATUSES'")
+        .update();
+    mvc.perform(get(path, "MARITAL_STATUSES")).andExpect(jsonPath("$.totalElements").value(0));
+  }
 
   @Test
   void checksAcademicUnitReferencesAgainstTheMigratedSchema() {

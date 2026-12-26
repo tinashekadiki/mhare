@@ -25,6 +25,17 @@ class CoreAccessRegisterTest {
   private final UUID id = UUID.randomUUID();
 
   @Test
+  void rejectsOversizedApplicantSelectionsBeforeQuerying() {
+    var tooMany = String.join(",", Collections.nCopies(101, "MR"));
+    assertThatThrownBy(
+            () ->
+                controller.applicantOptions(
+                    CoreAccessRegister.ApplicantDataset.TITLES, Map.of("ids", tooMany)))
+        .isInstanceOf(IllegalArgumentException.class);
+    verifyNoInteractions(reader);
+  }
+
+  @Test
   void pagesRoleAndReferenceRecordsUsingUserProvidedCriteria() {
     var params =
         Map.of("page", "2", "size", "10", "search", "reg", "sort", "name", "filter.code", "abc");

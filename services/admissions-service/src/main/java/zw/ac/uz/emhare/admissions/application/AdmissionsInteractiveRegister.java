@@ -353,6 +353,18 @@ public class AdmissionsInteractiveRegister {
         reference::gradeOption);
   }
 
+  public Result<QualificationReferenceDataService.ExamBodyOption> managedExamBodies(
+      Map<String, String> params) {
+    return page(
+        ExamBody.class,
+        params,
+        "from ExamBody r where r.deletedAt is null",
+        Map.of(),
+        columns("code name active"),
+        "r.name",
+        QualificationReferenceDataService.ExamBodyOption::from);
+  }
+
   public Result<ReferenceOption> examBodies(Map<String, String> params) {
     String scope = "from ExamBody r where r.deletedAt is null and r.active=true";
     var args = new HashMap<String, Object>();

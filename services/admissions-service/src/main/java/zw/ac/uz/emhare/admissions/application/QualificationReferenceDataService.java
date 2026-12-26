@@ -15,6 +15,7 @@ import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.ReferenceOption;
 import zw.ac.uz.emhare.admissions.application.ApplicantApplicationWorkspaceViews.SubjectReferenceOption;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionSubject;
+import zw.ac.uz.emhare.admissions.domain.model.ExamBody;
 import zw.ac.uz.emhare.admissions.domain.model.GradingScale;
 import zw.ac.uz.emhare.admissions.domain.model.GradingScaleValue;
 import zw.ac.uz.emhare.admissions.domain.model.QualificationLevel;
@@ -50,6 +51,44 @@ public class QualificationReferenceDataService {
     this.gradingScaleRepository = gradingScaleRepository;
     this.gradingScaleValueRepository = gradingScaleValueRepository;
     this.clock = clock;
+  }
+
+  public record ExamBodyOption(
+      UUID id, String code, String name, UUID countryId, boolean active, long version) {
+    static ExamBodyOption from(ExamBody body) {
+      return new ExamBodyOption(
+          body.getId(),
+          body.getCode(),
+          body.getName(),
+          body.getCountryId(),
+          body.isActive(),
+          body.getVersion());
+    }
+  }
+
+  @Transactional
+  public ExamBodyOption saveExamBody(
+      UUID id, String code, String name, UUID countryId, boolean active, long expectedVersion) {
+    String normalizedCode = requiredUppercase(code, "Examination body code", 50);
+    String normalizedName = requiredText(name, "Examination body name", 150);
+    if (examBodyRepository
+        .findByCodeIgnoreCase(normalizedCode)
+        .filter(existing -> !existing.getId().equals(id))
+        .isPresent()) {
+      throw new IllegalArgumentException("An examination body with this code already exists.");
+    }
+    ExamBody body;
+    if (id == null) {
+      body = new ExamBody(normalizedCode, normalizedName, countryId);
+    } else {
+      body =
+          examBodyRepository
+              .findById(id)
+              .orElseThrow(() -> new IllegalArgumentException("Examination body was not found."));
+      assertVersion(body.getVersion(), expectedVersion, "Examination body");
+    }
+    body.updateReference(normalizedCode, normalizedName, countryId, active);
+    return ExamBodyOption.from(examBodyRepository.saveAndFlush(body));
   }
 
   @Transactional

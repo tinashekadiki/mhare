@@ -112,6 +112,48 @@ public class CoreAccessRegister {
         CountrySummary::from);
   }
 
+  public enum ApplicantDataset {
+    TITLES,
+    GENDERS,
+    MARITAL_STATUSES,
+    APPLICANT_CATEGORIES,
+    DISABILITY_STATUSES,
+    NEXT_OF_KIN_RELATIONSHIPS
+  }
+
+  // Admissions stores the stable code, not the reference row UUID.
+  public record ApplicantOption(String id, String name) {}
+
+  public CoreRegisterPage<ApplicantOption> applicantOptions(
+      ApplicantDataset dataset, Map<String, String> params) {
+    var bindings = new HashMap<String, Object>();
+    bindings.put("dataset", dataset.name());
+    var scope =
+        new StringBuilder(
+            "from LookupValue r where r.deletedAt is null and r.active = true"
+                + " and r.lookupSet.deletedAt is null and r.lookupSet.code = :dataset");
+    if (params.containsKey("id")) {
+      scope.append(" and r.code = :id");
+      bindings.put("id", params.get("id"));
+    }
+    if (params.containsKey("ids")) {
+      var codes = params.get("ids").split(",", -1);
+      if (codes.length > 100) throw new IllegalArgumentException("Select up to 100 records.");
+      scope.append(" and r.code in :ids");
+      bindings.put("ids", List.of(codes));
+    }
+    return CoreRegisterPage.from(
+        reader.read(
+            LookupValue.class,
+            scope.toString(),
+            bindings,
+            fields("code", "name"),
+            "r.sortOrder, r.name",
+            params,
+            CoreRegisterPage.request(params)),
+        row -> new ApplicantOption(row.getCode(), row.getName()));
+  }
+
   public record CountryOption(
       String id,
       String code,

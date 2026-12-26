@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -86,6 +87,53 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Autowired AdmissionsInteractiveRegister interactive;
+
+  @Test
+  void staffMaintainsExaminationBodiesAndApplicantsOnlySeeActiveValues() throws Exception {
+    var admin = jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE"));
+    String url = "/api/admissions/qualification-reference-data/exam-bodies";
+    String register = "/api/admissions/registers/examBodies";
+    String lookup = "/api/admissions/lookups/examBodies";
+    String body =
+        """
+      {"code":"regional","name":"Regional Board","active":true,"expectedVersion":0}
+      """;
+    http.perform(post(url).with(jwt()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    http.perform(get(register).with(jwt())).andExpect(status().isForbidden());
+    http.perform(post(url).with(admin).contentType("application/json").content(body))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.code").value("REGIONAL"));
+    var id = interactive.examBodies(Map.of("code", "regional")).items().getFirst().id();
+    http.perform(get(lookup).with(jwt()).param("ids", id.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].name").value("Regional Board"));
+    String updated = body.replace("Regional Board", "Renamed Board").replace("true", "false");
+    http.perform(
+            put(url + "/{id}", id).with(admin).contentType("application/json").content(updated))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(1));
+    http.perform(get(register).with(admin).param("search", "Renamed"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].active").value(false));
+    http.perform(get(lookup).with(jwt()).param("code", "REGIONAL"))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    http.perform(put(url + "/{id}", id).with(admin).contentType("application/json").content(body))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void duplicateExaminationBodyCodesAreRejected() throws Exception {
+    http.perform(
+            post("/api/admissions/qualification-reference-data/exam-bodies")
+                .with(jwt().authorities(new SimpleGrantedAuthority("PERM_ADMISSIONS_SETUP_MANAGE")))
+                .contentType("application/json")
+                .content(
+                    """
+        {"code":"zimsec","name":"Duplicate","active":true,"expectedVersion":0}
+        """))
+        .andExpect(status().isBadRequest());
+  }
 
   @Test
   void interactiveLookupsRespectOwnershipAndBoundaries() {
