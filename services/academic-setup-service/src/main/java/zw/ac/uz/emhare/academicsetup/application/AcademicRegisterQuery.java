@@ -138,7 +138,7 @@ final class AcademicRegisterQuery {
       case "offeredIn" -> {
         requireResource("Programme");
         predicates.add(
-            "exists(select 1 from ProgrammeVersion v join v.programme p, Intake r where r.id="
+            "exists(select 1 from Programme p, Intake r where r.id="
                 + bind(UUID.fromString(value))
                 + " and p=e and exists(select 1 from IntakeProgrammeLevelTarget l where l.intake=r)"
                 + " and "

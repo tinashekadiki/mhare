@@ -119,8 +119,7 @@ order by p.code, p.id
       """;
   static final String ELIGIBLE =
       """
-p.status=ACTIVE and v.status=APPROVED and v.effectiveFrom<=r.startsOn
-and (v.effectiveTo is null or v.effectiveTo>=r.startsOn)
+p.status=ACTIVE
 and (exists(select 1 from IntakeProgrammeTarget t where t.intake=r and t.programme=p)
 or (not exists(select 1 from IntakeProgrammeTarget t where t.intake=r)
 and exists(select 1 from IntakeProgrammeLevelTarget t where t.intake=r and t.programmeLevel=p.programmeLevel)))
@@ -130,8 +129,7 @@ and exists(select 1 from IntakeProgrammeLevelTarget t where t.intake=r and t.pro
   public List<UUID> programmeIds(int page) {
     return manager
         .createQuery(
-            "select distinct p.id from ProgrammeVersion v join v.programme p where exists (select 1"
-                + " "
+            "select p.id from Programme p where exists (select 1 "
                 + OPEN
                 + " and "
                 + ELIGIBLE
@@ -150,8 +148,7 @@ and exists(select 1 from IntakeProgrammeLevelTarget t where t.intake=r and t.pro
     args.put("programmes", selection.programmeIds());
     String scope =
         OPEN
-            + " and exists(select 1 from ProgrammeVersion v join v.programme p where p.id in"
-            + " :programmes and "
+            + " and exists(select 1 from Programme p where p.id in :programmes and "
             + ELIGIBLE
             + ")";
     if (params.containsKey("ids")) {

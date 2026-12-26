@@ -101,7 +101,7 @@ class CatalogueDatabaseImportTest {
 
   @Test
   @org.springframework.transaction.annotation.Transactional
-  void openIntakesRequireApprovedEffectiveProgrammesAndScopeOfferExceptions() {
+  void openIntakesUseActiveProgrammesBeforeCurriculumApprovalAndScopeOfferExceptions() {
     var actor = UUID.randomUUID();
     var jwt =
         Jwt.withTokenValue("test-token").header("alg", "none").subject(actor.toString()).build();
@@ -141,22 +141,29 @@ class CatalogueDatabaseImportTest {
       var intake = new Intake(year, "RGT", "Registry", now.minusDays(1), now.plusDays(1));
       for (Object row :
           List.of(
-              year,
-              route,
-              level,
-              programme,
-              version,
-              intake,
-              new IntakeProgrammeLevelTarget(intake, level))) manager.persist(row);
+              year, route, level, programme, intake, new IntakeProgrammeLevelTarget(intake, level)))
+        manager.persist(row);
       manager.flush();
       year.open(year.getVersion());
       intake.open(intake.getVersion());
-      programme.activate(programme.getVersion());
       var selection =
           new OpenIntakeLookup.Selection(
               List.of(programme.getId()),
               Map.of("ids", intake.getId().toString(), "search", "Regist", "size", "1"));
       assertThat(pages.startIntakes(selection).items()).isEmpty();
+      assertThat(pages.openProgrammeIds(0)).doesNotContain(programme.getId());
+      var offeredIn = Map.of("offeredIn", intake.getId().toString());
+      assertThat(pages.lookup("programmes", offeredIn).items()).isEmpty();
+
+      programme.activate(programme.getVersion());
+      manager.flush();
+      assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
+      assertThat(pages.openProgrammeIds(0)).contains(programme.getId());
+      assertThat(pages.lookup("programmes", offeredIn).items()).hasSize(1);
+
+      manager.persist(version);
+      manager.flush();
+      assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
       version.approve(UUID.randomUUID(), java.time.Instant.now(), version.getVersion());
       manager.flush();
       assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
