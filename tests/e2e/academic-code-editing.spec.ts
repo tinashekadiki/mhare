@@ -156,6 +156,14 @@ for (const [pageName, collection, title, label, newCode, tab] of [
     expect(await save.evaluate((button) => getComputedStyle(button).backgroundColor)).not.toBe(
       await cancel.evaluate((button) => getComputedStyle(button).backgroundColor),
     );
+    const originalCode = record.code;
+    await code.fill("TEMP");
+    await cancel.click();
+    await expect(editor).toBeHidden();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(code).toHaveValue(originalCode);
+    expect(updates).toHaveLength(0);
+
     if (collection === "programmes")
       await editor.getByLabel("Change reason").fill("Correcting the programme code");
     await code.fill("TAKEN");
