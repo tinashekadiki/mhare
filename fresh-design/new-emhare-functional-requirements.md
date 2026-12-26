@@ -267,7 +267,7 @@ The new eMhare shall be organised into these product modules:
 
 ### 9.2 Academic Calendar
 
-**FR-ACAD-010:** The system shall allow administrators to create academic years.
+**FR-ACAD-010:** The system shall allow administrators to create and update academic years with overlapping dates and keep multiple such years open at the same time.
 
 **FR-ACAD-011:** The system shall allow administrators to define academic period types such as semester, term, block, or session.
 
@@ -339,7 +339,7 @@ The new eMhare shall be organised into these product modules:
 
 **FR-ADM-002:** Every intake shall belong to an academic year and shall directly scope applications, requirements, quotas, and offers. Per ADR-0014, admissions processing (verification, eligibility, academic review, admission decision) is scoped directly to the application and programme choice, not to an intake-scoped selection round.
 
-**FR-ADM-003:** Intake start and end dates shall define the application window.
+**FR-ADM-003:** Intake start and end dates shall define the application window. The window may span academic years or fall outside the selected academic year without changing the intake’s academic year.
 
 **FR-ADM-004:** Intakes shall support draft, open, closed, and archived statuses. Per ADR-0014, selection and offer lifecycle states shall belong to academic reviews, academic recommendations, programme choice decisions, and offers — not to selection rounds or offer batches, which are retired and preserved only as historical records.
 

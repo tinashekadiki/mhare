@@ -119,17 +119,49 @@ class AcademicSetupMigrationTest {
   }
 
   @Test
-  void rejectsOverlappingNonArchivedAcademicYears() throws SQLException {
-    insertAcademicYear("2027", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31));
+  void overlappingAcademicYearsCanBeOpenedAndUpdatedTogether() throws SQLException {
+    UUID first = insertAcademicYear("2027", LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31));
+    UUID second =
+        insertAcademicYear("Rolling", LocalDate.of(2027, 7, 1), LocalDate.of(2028, 6, 30));
+    execute("UPDATE academic_years SET status = 'OPEN' WHERE id IN (?, ?)", first, second);
+    execute("UPDATE academic_years SET start_date = DATE '2027-01-01' WHERE id = ?", second);
+  }
 
-    SQLException exception =
+  @Test
+  void intakeCanCrossYearBoundariesButCannotReverseDates() throws SQLException {
+    UUID year = insertAcademicYear("2026", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+    UUID intake = UUID.randomUUID();
+    execute(
+        """
+        INSERT INTO intakes (id, academic_year_id, code, name, starts_on, ends_on, status, created_at, updated_at, version)
+        VALUES (?, ?, 'DEC', 'December', DATE '2026-12-26', DATE '2027-01-31', 'DRAFT', now(), now(), 0)
+        """,
+        intake,
+        year);
+    execute("UPDATE intakes SET starts_on = DATE '2025-12-01' WHERE id = ?", intake);
+    SQLException reversed =
+        assertThrows(
+            SQLException.class,
+            () -> execute("UPDATE intakes SET ends_on = DATE '2025-11-30' WHERE id = ?", intake));
+    assertEquals("23514", reversed.getSQLState());
+  }
+
+  @Test
+  void intakeStillRequiresANonArchivedYear() throws SQLException {
+    UUID year = insertAcademicYear("2026", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+    execute("UPDATE academic_years SET status = 'ARCHIVED' WHERE id = ?", year);
+    SQLException archived =
         assertThrows(
             SQLException.class,
             () ->
-                insertAcademicYear(
-                    "2027-OVERLAP", LocalDate.of(2027, 7, 1), LocalDate.of(2028, 6, 30)));
-
-    assertEquals("23P01", exception.getSQLState());
+                execute(
+                    """
+        INSERT INTO intakes (id, academic_year_id, code, name, starts_on, ends_on, status, created_at, updated_at, version)
+        VALUES (?, ?, 'DEC', 'December', DATE '2026-12-26', DATE '2026-12-31', 'DRAFT', now(), now(), 0)
+        """,
+                    UUID.randomUUID(),
+                    year));
+    assertEquals("23514", archived.getSQLState());
   }
 
   @Test

@@ -23,6 +23,4 @@ public interface IntakeRepository extends JpaRepository<Intake, UUID> {
   boolean existsByCodeIgnoreCaseAndIdNot(String code, UUID id);
 
   boolean existsByAcademicYearIdAndStatus(UUID academicYearId, CalendarStatus status);
-
-  List<Intake> findAllByAcademicYearId(UUID academicYearId);
 }

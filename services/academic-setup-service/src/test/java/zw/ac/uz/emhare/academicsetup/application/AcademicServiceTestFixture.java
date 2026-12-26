@@ -158,12 +158,6 @@ abstract class AcademicServiceTestFixture {
         .thenAnswer(inv -> Optional.ofNullable(storedIntakes.get(inv.getArgument(0))));
     when(intakes.findAllByOrderByStartsOnDesc())
         .thenAnswer(inv -> List.copyOf(storedIntakes.values()));
-    when(intakes.findAllByAcademicYearId(any()))
-        .thenAnswer(
-            inv ->
-                storedIntakes.values().stream()
-                    .filter(value -> value.getAcademicYear().getId().equals(inv.getArgument(0)))
-                    .toList());
     when(levels.saveAndFlush(any())).thenAnswer(inv -> save(inv.getArgument(0), storedLevels));
     when(levels.findById(any()))
         .thenAnswer(inv -> Optional.ofNullable(storedLevels.get(inv.getArgument(0))));

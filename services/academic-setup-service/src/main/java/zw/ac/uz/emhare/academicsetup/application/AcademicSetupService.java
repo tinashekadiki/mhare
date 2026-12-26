@@ -317,10 +317,6 @@ public class AcademicSetupService {
     requireUnique(
         !academicYearRepository.existsByNameIgnoreCase(command.name()),
         "Academic year name already exists.");
-    requireUnique(
-        !academicYearRepository.existsByStartDateLessThanEqualAndEndDateGreaterThanEqual(
-            command.endDate(), command.startDate()),
-        "Academic year dates overlap another academic year.");
     return AcademicSetupSummaryMapper.year(
         academicYearRepository.saveAndFlush(
             new AcademicYear(command.name(), command.startDate(), command.endDate())));
@@ -332,25 +328,15 @@ public class AcademicSetupService {
     requireUnique(
         !academicYearRepository.existsByNameIgnoreCaseAndIdNot(command.name(), academicYearId),
         "Academic year name already exists.");
-    requireUnique(
-        !academicYearRepository.existsByStartDateLessThanEqualAndEndDateGreaterThanEqualAndIdNot(
-            command.endDate(), command.startDate(), academicYearId),
-        "Academic year dates overlap another academic year.");
     boolean periodOutsideRange =
         academicPeriodRepository.findAllByAcademicYearId(academicYearId).stream()
             .anyMatch(
                 period ->
                     period.getStartDate().isBefore(command.startDate())
                         || period.getEndDate().isAfter(command.endDate()));
-    boolean intakeOutsideRange =
-        intakeRepository.findAllByAcademicYearId(academicYearId).stream()
-            .anyMatch(
-                intake ->
-                    intake.getStartsOn().isBefore(command.startDate())
-                        || intake.getEndsOn().isAfter(command.endDate()));
-    if (periodOutsideRange || intakeOutsideRange) {
+    if (periodOutsideRange) {
       throw new IllegalArgumentException(
-          "Academic year dates must continue to contain every linked academic period and intake.");
+          "Academic year dates must continue to contain every linked academic period.");
     }
     academicYear.update(
         command.name(),
@@ -484,7 +470,6 @@ public class AcademicSetupService {
     requireUnique(
         !intakeRepository.existsByCodeIgnoreCase(command.code()), "Intake code already exists.");
     AcademicYear academicYear = requireAcademicYear(command.academicYearId());
-    requireContainedDates(academicYear, command.startsOn(), command.endsOn(), "Intake");
     IntakeEligibilityTargets eligibilityTargets =
         validateIntakeEligibilityTargets(command.programmeLevelIds(), command.programmeIds());
     Intake intake =
@@ -511,7 +496,6 @@ public class AcademicSetupService {
         !intakeRepository.existsByCodeIgnoreCaseAndIdNot(command.code(), intakeId),
         "Intake code already exists.");
     AcademicYear academicYear = requireAcademicYear(command.academicYearId());
-    requireContainedDates(academicYear, command.startsOn(), command.endsOn(), "Intake");
     IntakeEligibilityTargets eligibilityTargets =
         validateIntakeEligibilityTargets(command.programmeLevelIds(), command.programmeIds());
     List<IntakeProgrammeLevelTarget> currentProgrammeLevelTargets =

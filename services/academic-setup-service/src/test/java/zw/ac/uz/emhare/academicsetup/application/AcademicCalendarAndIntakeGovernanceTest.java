@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -37,13 +38,70 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
     assertEquals(CalendarStatus.CLOSED, service.closeAcademicYear(created.id(), 0).status());
   }
 
+  @Test
+  void overlappingYearsCanStayOpenWhenCorrectingDatesPastAnIntakeWindow() {
+    year.open(0);
+    draftIntake("DEC", START, END);
+    var secondYear =
+        service.createAcademicYear(
+            new CreateAcademicYear("Rolling", START.plusMonths(6), END.plusMonths(6)));
+    service.openAcademicYear(secondYear.id(), 0);
+    var corrected =
+        service.updateAcademicYear(
+            year.getId(),
+            new UpdateAcademicYear(
+                "2026", START.plusDays(1), END.minusDays(1), "Approved revised term dates", 0));
+    assertEquals(END.minusDays(1), corrected.endDate());
+    assertEquals(CalendarStatus.OPEN, corrected.status());
+    assertEquals(CalendarStatus.OPEN, storedYears.get(secondYear.id()).getStatus());
+  }
+
+  @Test
+  void intakeKeepsSelectedYearWhenApplicationsCrossEitherBoundary() {
+    var levels = List.of(level.getId());
+    var created =
+        service.createIntake(
+            new CreateIntake(
+                year.getId(),
+                "DEC",
+                "December intake",
+                LocalDate.of(2026, 12, 26),
+                LocalDate.of(2027, 1, 31),
+                Instant.parse("2027-02-05T20:00:00Z"),
+                null,
+                null,
+                LocalDate.of(2027, 2, 15),
+                3,
+                levels,
+                List.of()));
+    assertEquals(LocalDate.of(2027, 1, 31), created.endsOn());
+    var updated =
+        service.updateIntake(
+            created.id(),
+            new UpdateIntake(
+                year.getId(),
+                "DEC",
+                "December intake",
+                START.minusDays(1),
+                END.plusDays(1),
+                Instant.parse("2027-02-05T20:00:00Z"),
+                null,
+                null,
+                LocalDate.of(2027, 2, 15),
+                3,
+                levels,
+                List.of(),
+                "Extended application dates",
+                0));
+    assertEquals(year.getId(), updated.academicYearId());
+    assertEquals(START.minusDays(1), updated.startsOn());
+    assertEquals(END.plusDays(1), updated.endsOn());
+  }
+
   @ParameterizedTest
-  @ValueSource(strings = {"name", "overlap", "reversed"})
-  void newAcademicYearRejectsDuplicateNamesOverlapsAndReversedDates(String invalid) {
+  @ValueSource(strings = {"name", "reversed"})
+  void newAcademicYearRejectsDuplicateNamesAndReversedDates(String invalid) {
     if ("name".equals(invalid)) when(years.existsByNameIgnoreCase("2027")).thenReturn(true);
-    if ("overlap".equals(invalid))
-      when(years.existsByStartDateLessThanEqualAndEndDateGreaterThanEqual(END, START))
-          .thenReturn(true);
     assertThrows(
         IllegalArgumentException.class,
         () ->
@@ -54,15 +112,10 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {"name", "overlap", "period-start", "period-end", "intake-start", "intake-end"})
+  @ValueSource(strings = {"name", "period-start", "period-end"})
   void academicYearCorrectionCannotInvalidateLinkedCalendarRecords(String invalid) {
     if ("name".equals(invalid))
       when(years.existsByNameIgnoreCaseAndIdNot("Corrected", year.getId())).thenReturn(true);
-    if ("overlap".equals(invalid))
-      when(years.existsByStartDateLessThanEqualAndEndDateGreaterThanEqualAndIdNot(
-              END.minusDays(1), START.plusDays(1), year.getId()))
-          .thenReturn(true);
     if (invalid.startsWith("period"))
       save(
           new AcademicPeriod(
@@ -73,11 +126,6 @@ class AcademicCalendarAndIntakeGovernanceTest extends AcademicServiceTestFixture
               "period-start".equals(invalid) ? START : START.plusDays(2),
               "period-end".equals(invalid) ? END : END.minusDays(2)),
           storedPeriods);
-    if (invalid.startsWith("intake"))
-      draftIntake(
-          "AUG",
-          "intake-start".equals(invalid) ? START : START.plusDays(2),
-          "intake-end".equals(invalid) ? END : END.minusDays(2));
     assertThrows(
         IllegalArgumentException.class,
         () ->

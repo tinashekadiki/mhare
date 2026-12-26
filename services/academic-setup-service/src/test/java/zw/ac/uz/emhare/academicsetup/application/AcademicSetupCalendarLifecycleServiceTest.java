@@ -569,8 +569,7 @@ class AcademicSetupCalendarLifecycleServiceTest {
                         "Corrected the academic year end date.",
                         0)))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage(
-            "Academic year dates must continue to contain every linked academic period and intake.");
+        .hasMessage("Academic year dates must continue to contain every linked academic period.");
     verify(academicYearRepository, never()).saveAndFlush(any());
   }
 
