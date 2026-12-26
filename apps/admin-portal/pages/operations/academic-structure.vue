@@ -341,13 +341,13 @@ async function saveUnitType() {
         method: editing ? "PUT" : "POST",
         body: editing
           ? {
-              code: unitTypeForm.code,
+              code: unitTypeForm.code.trim(),
               name: unitTypeForm.name,
               leafAllowed: unitTypeForm.leafAllowed,
               expectedVersion: unitTypeForm.expectedVersion,
             }
           : {
-              code: unitTypeForm.code,
+              code: unitTypeForm.code.trim(),
               name: unitTypeForm.name,
               levelOrder: unitTypeForm.levelOrder,
               leafAllowed: unitTypeForm.leafAllowed,
@@ -405,6 +405,7 @@ async function saveAcademicUnit() {
               }),
               ...(academicUnitForm.parentId &&
                 !deletedParent.value && { parentId: academicUnitForm.parentId }),
+              code: academicUnitForm.code.trim(),
               name: academicUnitForm.name,
               legacyFacultyCode: academicUnitForm.legacyFacultyCode || null,
               legacyDepartmentCode: academicUnitForm.legacyDepartmentCode || null,
@@ -413,7 +414,7 @@ async function saveAcademicUnit() {
           : {
               academicUnitTypeId: academicUnitForm.academicUnitTypeId,
               parentId: academicUnitForm.parentId || null,
-              code: academicUnitForm.code,
+              code: academicUnitForm.code.trim(),
               name: academicUnitForm.name,
               legacyFacultyCode: academicUnitForm.legacyFacultyCode || null,
               legacyDepartmentCode: academicUnitForm.legacyDepartmentCode || null,
@@ -1026,6 +1027,10 @@ bindCompactAction(
 
   <EmhareRecordDrawer
     v-model:open="unitTypeModalOpen"
+    form-id="unit-type-form"
+    :submit-label="unitTypeForm.id ? 'Save changes' : 'Create unit type'"
+    submit-icon="i-lucide-check"
+    :busy="saving"
     :title="unitTypeForm.id ? 'Edit academic unit type' : 'Create academic unit type'"
     :description="
       unitTypeForm.id
@@ -1036,12 +1041,17 @@ bindCompactAction(
     <template #body>
       <form id="unit-type-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="saveUnitType">
         <UFormField label="Code" required
-          ><UInput v-model="unitTypeForm.code" class="w-full" placeholder="FACULTY"
+          ><UInput
+            v-model="unitTypeForm.code"
+            required
+            maxlength="40"
+            class="w-full"
+            placeholder="FACULTY"
         /></UFormField>
         <UFormField
           label="Level order"
           required
-          description="Hierarchy positions are fixed after creation."
+          help="Hierarchy positions are fixed after creation."
           ><UInput
             v-model.number="unitTypeForm.levelOrder"
             type="number"
@@ -1059,26 +1069,15 @@ bindCompactAction(
         />
       </form>
     </template>
-    <template #footer>
-      <UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="unitTypeModalOpen = false"
-      />
-      <UButton
-        type="submit"
-        form="unit-type-form"
-        :label="unitTypeForm.id ? 'Save changes' : 'Create unit type'"
-        icon="i-lucide-check"
-        :loading="saving"
-      />
-    </template>
   </EmhareRecordDrawer>
 
   <EmhareRecordDrawer
     v-model:open="academicUnitModalOpen"
     presentation="page"
+    form-id="academic-unit-form"
+    :submit-label="academicUnitForm.id ? 'Save changes' : 'Create academic unit'"
+    submit-icon="i-lucide-check"
+    :busy="saving"
     :title="academicUnitForm.id ? 'Edit academic unit' : 'Create academic unit'"
     :description="
       academicUnitForm.id
@@ -1126,9 +1125,13 @@ bindCompactAction(
             v-model="academicUnitForm.code"
             class="w-full"
             placeholder="SCI"
-            :disabled="Boolean(academicUnitForm.id)"
+            required
+            maxlength="50"
         /></UFormField>
-        <UFormField label="Name" required
+        <UFormField
+          label="Name"
+          required
+          :class="{ 'sm:col-span-2': (selectedUnitType?.levelOrder ?? 1) === 1 }"
           ><UInput v-model="academicUnitForm.name" class="w-full" placeholder="College of Science"
         /></UFormField>
         <UFormField label="Legacy faculty code"
@@ -1138,21 +1141,6 @@ bindCompactAction(
           ><UInput v-model="academicUnitForm.legacyDepartmentCode" class="w-full"
         /></UFormField>
       </form>
-    </template>
-    <template #footer>
-      <UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="academicUnitModalOpen = false"
-      />
-      <UButton
-        type="submit"
-        form="academic-unit-form"
-        :label="academicUnitForm.id ? 'Save changes' : 'Create academic unit'"
-        icon="i-lucide-check"
-        :loading="saving"
-      />
     </template>
   </EmhareRecordDrawer>
 </template>

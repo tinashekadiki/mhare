@@ -372,7 +372,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
     );
   });
   it.each(["DRAFT", "ACTIVE"])(
-    "edits %s programmes with appropriate identity locks and version evidence",
+    "edits %s programmes with a corrected code and version evidence",
     async (status) => {
       overview.value!.academicUnits.push({
         ...overview.value!.academicUnits[1]!,
@@ -387,13 +387,11 @@ describe("programme catalogue lifecycle and controlled references", () => {
       expect(field("Minimum duration (years)").get("input").element.value).toBe("4");
       expect(field("Maximum duration (years)").get("input").element.value).toBe("6");
       expect(field("Legacy programme code").get("input").element.value).toBe("LEGACY");
-      expect(field("Programme code").get("input").attributes("disabled") !== undefined).toBe(
-        status !== "DRAFT",
-      );
+      expect(field("Programme code").get("input").attributes("disabled")).toBeUndefined();
+      await setField(wrapper, "Programme code", "BCS");
       const owner = field("Owning academic unit").get("select");
       expect(owner.attributes("disabled")).toBeUndefined();
       await owner.setValue("maths");
-      if (status === "ACTIVE") expect(wrapper.text()).toContain("Programme code locked");
       await setField(wrapper, "Programme name", "Revised Computing");
       if (status !== "DRAFT")
         await setField(wrapper, "Change reason", "Committee-approved correction");
@@ -402,7 +400,7 @@ describe("programme catalogue lifecycle and controlled references", () => {
       expect(context.request).toHaveBeenCalledWith("/api/academic/programmes/programme", {
         method: "PUT",
         body: expect.objectContaining({
-          code: "BSC",
+          code: "BCS",
           name: "Revised Computing",
           owningAcademicUnitId: "maths",
           ...(status !== "DRAFT" ? { changeReason: "Committee-approved correction" } : {}),
@@ -490,11 +488,12 @@ describe("programme catalogue lifecycle and controlled references", () => {
     },
   );
   it.each(["level", "type"] as const)(
-    "updates programme %s names while locking codes and passing version",
+    "updates programme %s names and codes and passing version",
     async (kind) => {
       await render(kind === "level" ? "Programme levels" : "Programme types");
       await clickButton(wrapper, "Edit");
-      expect(field("Code").get("input").attributes("disabled")).toBeDefined();
+      expect(field("Code").get("input").attributes("disabled")).toBeUndefined();
+      await setField(wrapper, "Code", "REV");
       await setField(wrapper, "Name", "Revised reference");
       if (kind === "level") await setField(wrapper, "Sort order", "3");
       await submit("programme-reference-form");
@@ -504,8 +503,8 @@ describe("programme catalogue lifecycle and controlled references", () => {
           method: "PUT",
           body:
             kind === "level"
-              ? { name: "Revised reference", sortOrder: 3, expectedVersion: 2 }
-              : { name: "Revised reference", expectedVersion: 5 },
+              ? { code: "REV", name: "Revised reference", sortOrder: 3, expectedVersion: 2 }
+              : { code: "REV", name: "Revised reference", expectedVersion: 5 },
         },
       );
       expect(context.notify).toHaveBeenCalledWith(

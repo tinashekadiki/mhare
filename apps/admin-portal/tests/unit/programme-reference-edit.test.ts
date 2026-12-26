@@ -71,7 +71,7 @@ describe("Programme reference editing", () => {
       { name: "Academic degree", expectedVersion: 4 },
     ],
   ] as const)(
-    "updates a programme %s while keeping its code stable",
+    "updates a programme %s and resubmits its own code",
     async (kind, record, endpoint, body) => {
       const ProgrammePage = (await import("../../pages/operations/programmes.vue")).default;
       const wrapper = shallowMount(ProgrammePage);
@@ -89,7 +89,10 @@ describe("Programme reference editing", () => {
       if (kind === "level") viewModel.referenceForm.sortOrder = 2;
       await viewModel.saveReference();
 
-      expect(request).toHaveBeenCalledWith(endpoint, { method: "PUT", body });
+      expect(request).toHaveBeenCalledWith(endpoint, {
+        method: "PUT",
+        body: { ...body, code: record.code },
+      });
       expect(readCount("academicUnits")).toBe(2);
       expect(toastAdd).toHaveBeenCalledWith(
         expect.objectContaining({ title: `Programme ${kind} updated` }),

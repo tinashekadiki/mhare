@@ -180,14 +180,14 @@ async function saveModule() {
   saving.value = true;
   const editing = Boolean(moduleForm.id);
   try {
-    const createdModuleCode = moduleForm.code.trim();
+    const savedModuleCode = moduleForm.code.trim();
     await api.request(
       editing ? `/api/academic/modules/${moduleForm.id}` : "/api/academic/modules",
       {
         method: editing ? "PUT" : "POST",
         body: {
           owningAcademicUnitId: moduleForm.owningAcademicUnitId,
-          code: moduleForm.code,
+          code: savedModuleCode,
           name: moduleForm.name,
           description: moduleForm.description,
           creditValue: moduleForm.creditValue,
@@ -198,7 +198,7 @@ async function saveModule() {
       },
     );
     await academicSetup.refresh();
-    search.value = createdModuleCode;
+    search.value = savedModuleCode;
     statusFilter.value = "ALL";
     moduleModalOpen.value = false;
     toast.add(
@@ -430,10 +430,14 @@ function statusTone(status: string) {
   <EmhareRecordDrawer
     v-model:open="moduleModalOpen"
     presentation="page"
+    form-id="module-form"
+    :submit-label="moduleForm.id ? 'Save changes' : 'Create draft Module'"
+    submit-icon="i-lucide-check"
+    :busy="saving"
     :title="moduleForm.id ? 'Edit Module' : 'Create Module'"
     :description="
       moduleForm.id
-        ? 'You can change the owning academic unit. The Module code stays the same after activation.'
+        ? 'Use a unique Module code. Existing curriculum links are preserved.'
         : undefined
     "
   >
@@ -454,7 +458,8 @@ function statusTone(status: string) {
             v-model="moduleForm.code"
             class="w-full"
             placeholder="CSC101"
-            :disabled="Boolean(moduleForm.id && moduleForm.status !== 'DRAFT')"
+            required
+            maxlength="50"
         /></UFormField>
         <UFormField label="Academic level" required
           ><UInput
@@ -482,23 +487,6 @@ function statusTone(status: string) {
           ><UInput v-model="moduleForm.legacyCourseCode" class="w-full"
         /></UFormField>
       </form>
-    </template>
-    <template #footer>
-      <div class="flex flex-wrap items-center gap-2">
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="outline"
-          @click="moduleModalOpen = false"
-        />
-        <UButton
-          type="submit"
-          form="module-form"
-          :label="moduleForm.id ? 'Save changes' : 'Create draft Module'"
-          icon="i-lucide-check"
-          :loading="saving"
-        />
-      </div>
     </template>
   </EmhareRecordDrawer>
 </template>

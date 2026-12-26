@@ -4,6 +4,7 @@ const props = withDefaults(
     open: boolean;
     title: string;
     description?: string;
+    formId?: string;
     submitLabel?: string;
     submitIcon?: string;
     busy?: boolean;
@@ -103,6 +104,11 @@ onBeforeUnmount(() => {
   }
 });
 
+function submitAction() {
+  // A linked form handles native validation, Enter and submission through its own handler.
+  if (!props.formId) emit("submit");
+}
+
 function updateOpen(open: boolean) {
   emit("update:open", open);
   if (!open) {
@@ -133,7 +139,7 @@ function updateOpen(open: boolean) {
 
     <template #footer>
       <slot name="footer">
-        <div class="flex w-full items-center justify-between gap-3">
+        <div class="flex w-full flex-wrap items-center gap-3">
           <UButton
             v-if="showBack"
             :label="backLabel"
@@ -143,16 +149,18 @@ function updateOpen(open: boolean) {
             :disabled="busy"
             @click="emit('back')"
           />
-          <span v-else aria-hidden="true" />
-          <div class="flex items-center justify-end gap-3">
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
             <UButton
               label="Cancel"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               :disabled="busy"
               @click="updateOpen(false)"
             />
             <EmhareGuidedActionButton
+              :type="formId ? 'submit' : 'button'"
+              :form="formId"
+              variant="solid"
               :icon="submitIcon"
               :label="submitLabel"
               color="primary"
@@ -160,7 +168,7 @@ function updateOpen(open: boolean) {
               :disabled="busy"
               guidance-title="Required information is incomplete"
               :guidance-instructions="submitDisabled && !busy ? [submitDisabledReason] : []"
-              @click="emit('submit')"
+              @click="submitAction"
             />
           </div>
         </div>
@@ -188,7 +196,7 @@ function updateOpen(open: boolean) {
             color="neutral"
             variant="ghost"
             :disabled="busy"
-            class="min-h-11 shrink-0"
+            class="shrink-0"
             @click="showBack ? emit('back') : updateOpen(false)"
           />
           <div class="min-w-0 flex-1">
@@ -217,11 +225,12 @@ function updateOpen(open: boolean) {
       </main>
 
       <footer class="shrink-0 border-t border-emhare-border bg-default">
-        <UContainer :class="workspaceWidthClass" class="w-full py-4">
+        <UContainer
+          :class="workspaceWidthClass"
+          class="flex w-full flex-wrap items-center justify-end gap-3 py-4"
+        >
           <slot name="footer">
-            <div
-              class="flex w-full flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"
-            >
+            <div class="flex w-full flex-wrap items-center gap-3">
               <UButton
                 v-if="showBack"
                 :label="backLabel"
@@ -229,29 +238,31 @@ function updateOpen(open: boolean) {
                 color="neutral"
                 variant="ghost"
                 :disabled="busy"
-                class="min-h-11"
+                class="min-h-10 justify-center"
                 @click="emit('back')"
               />
-              <span v-else aria-hidden="true" />
-              <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
+              <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
                 <UButton
                   label="Cancel"
                   color="neutral"
                   variant="outline"
                   :disabled="busy"
-                  class="min-h-11"
+                  class="min-h-10 justify-center"
                   @click="updateOpen(false)"
                 />
                 <EmhareGuidedActionButton
+                  :type="formId ? 'submit' : 'button'"
+                  :form="formId"
+                  variant="solid"
                   :icon="submitIcon"
                   :label="submitLabel"
                   color="primary"
                   :loading="busy"
                   :disabled="busy"
-                  class="min-h-11"
+                  class="min-h-10 justify-center"
                   guidance-title="Required information is incomplete"
                   :guidance-instructions="submitDisabled && !busy ? [submitDisabledReason] : []"
-                  @click="emit('submit')"
+                  @click="submitAction"
                 />
               </div>
             </div>

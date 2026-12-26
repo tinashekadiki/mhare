@@ -1,5 +1,6 @@
 import { readCount } from "../../../../tests/unit/support/academic-register";
 // Author: Tinashe K
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { flushPromises, shallowMount } from "@vue/test-utils";
@@ -53,6 +54,7 @@ describe("Academic structure hierarchy-level editing", () => {
     const view = wrapper.vm as any;
     view.editAcademicUnit({
       id: "maths",
+      code: "MATH",
       name: "Maths",
       parentId: "science",
       academicUnitTypeId: "dept",
@@ -143,7 +145,13 @@ describe("Academic structure hierarchy-level editing", () => {
       const page = (await import("../../pages/operations/academic-structure.vue")).default;
       const wrapper = shallowMount(page);
       const view = wrapper.vm as any;
-      view.editAcademicUnit({ id: "department", deleted, parentId: "old", version: 3 });
+      view.editAcademicUnit({
+        id: "department",
+        code: "DEPT",
+        deleted,
+        parentId: "old",
+        version: 3,
+      });
       view.academicUnitForm.parentId = "new";
       await view.saveAcademicUnit();
       expect(request).toHaveBeenCalledWith(
@@ -220,7 +228,15 @@ describe("Academic structure hierarchy-level editing", () => {
   it("prefills the selected level and sends an optimistic PUT update", async () => {
     const AcademicStructurePage = (await import("../../pages/operations/academic-structure.vue"))
       .default;
-    const wrapper = shallowMount(AcademicStructurePage);
+    const wrapper = shallowMount(AcademicStructurePage, {
+      global: {
+        stubs: {
+          EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
+          UInput: operationalStubs.UInput,
+          UFormField: operationalStubs.UFormField,
+        },
+      },
+    });
     const viewModel = wrapper.vm as unknown as {
       unitTypeModalOpen: boolean;
       unitTypeForm: {
@@ -246,6 +262,10 @@ describe("Academic structure hierarchy-level editing", () => {
       expectedVersion: 4,
     });
 
+    await nextTick();
+    const codeInput = wrapper.get('#unit-type-form [data-label="Code"] input');
+    expect(codeInput.attributes("disabled")).toBeUndefined();
+    await codeInput.setValue(" FAC ");
     viewModel.unitTypeForm.name = "Academic Faculty";
     await viewModel.saveUnitType();
     await flushPromises();
@@ -253,7 +273,7 @@ describe("Academic structure hierarchy-level editing", () => {
     expect(request).toHaveBeenCalledWith("/api/academic/unit-types/unit-type-1", {
       method: "PUT",
       body: {
-        code: "FACULTY",
+        code: "FAC",
         name: "Academic Faculty",
         leafAllowed: false,
         expectedVersion: 4,
@@ -347,7 +367,7 @@ describe("Academic structure hierarchy-level editing", () => {
     expect(readCount("academicUnits")).toBe(1);
   });
 
-  it("edits descriptive academic-unit details without changing its hierarchy identity", async () => {
+  it("corrects an academic unit code independently of its legacy codes", async () => {
     const academicUnit: AcademicUnitSummary = {
       id: "unit-1",
       academicUnitTypeId: "unit-type-1",
@@ -368,7 +388,15 @@ describe("Academic structure hierarchy-level editing", () => {
     }));
     const AcademicStructurePage = (await import("../../pages/operations/academic-structure.vue"))
       .default;
-    const wrapper = shallowMount(AcademicStructurePage);
+    const wrapper = shallowMount(AcademicStructurePage, {
+      global: {
+        stubs: {
+          EmhareRecordDrawer: operationalStubs.EmhareRecordDrawer,
+          UInput: operationalStubs.UInput,
+          UFormField: operationalStubs.UFormField,
+        },
+      },
+    });
     const viewModel = wrapper.vm as unknown as {
       academicUnitModalOpen: boolean;
       academicUnitForm: Record<string, unknown> & { name: string };
@@ -377,12 +405,17 @@ describe("Academic structure hierarchy-level editing", () => {
     };
 
     viewModel.editAcademicUnit(academicUnit);
+    await nextTick();
+    const codeInput = wrapper.get('#academic-unit-form [data-label="Code"] input');
+    expect(codeInput.attributes("disabled")).toBeUndefined();
+    await codeInput.setValue(" SCIT ");
     viewModel.academicUnitForm.name = "Faculty of Science and Technology";
     await viewModel.saveAcademicUnit();
 
     expect(request).toHaveBeenCalledWith("/api/academic/units/unit-1", {
       method: "PUT",
       body: {
+        code: "SCIT",
         name: "Faculty of Science and Technology",
         legacyFacultyCode: "SCI",
         legacyDepartmentCode: null,

@@ -105,9 +105,10 @@ export const operationalStubs = {
     template: '<label class="field" :data-label="label">{{ label }}<slot /></label>',
   }),
   EmhareRecordDrawer: defineComponent({
-    props: ["open", "title"],
+    props: ["open", "title", "formId"],
+    emits: ["update:open"],
     template:
-      '<section v-if="open" role="dialog"><h2>{{ title }}</h2><slot name="body" /><slot /><slot name="footer" /></section>',
+      '<section v-if="open" role="dialog"><h2>{{ title }}</h2><slot name="body" /><slot /><slot name="footer"><button v-if="formId" type="button" @click="$emit(\'update:open\', false)">Cancel</button></slot></section>',
   }),
   UModal: defineComponent({
     props: ["open", "title"],

@@ -333,30 +333,21 @@ async function saveReference() {
   const editing = Boolean(referenceForm.id);
   try {
     const isLevel = referenceKind.value === "level";
-    const createdReferenceCode = referenceForm.code.trim();
+    const savedReferenceCode = referenceForm.code.trim();
     const collectionPath = isLevel
       ? "/api/academic/programme-levels"
       : "/api/academic/programme-types";
     await api.request(editing ? `${collectionPath}/${referenceForm.id}` : collectionPath, {
       method: editing ? "PUT" : "POST",
-      body: editing
-        ? isLevel
-          ? {
-              name: referenceForm.name,
-              sortOrder: referenceForm.sortOrder,
-              expectedVersion: referenceForm.expectedVersion,
-            }
-          : { name: referenceForm.name, expectedVersion: referenceForm.expectedVersion }
-        : isLevel
-          ? {
-              code: referenceForm.code,
-              name: referenceForm.name,
-              sortOrder: referenceForm.sortOrder,
-            }
-          : { code: referenceForm.code, name: referenceForm.name },
+      body: {
+        code: savedReferenceCode,
+        name: referenceForm.name,
+        ...(isLevel ? { sortOrder: referenceForm.sortOrder } : {}),
+        ...(editing ? { expectedVersion: referenceForm.expectedVersion } : {}),
+      },
     });
     await academicSetup.refresh();
-    search.value = createdReferenceCode;
+    search.value = savedReferenceCode;
     referenceModalOpen.value = false;
     toast.add({
       title: `Programme ${referenceKind.value} ${editing ? "updated" : "created"}`,
@@ -382,7 +373,7 @@ async function saveProgramme() {
       owningAcademicUnitId: programmeForm.owningAcademicUnitId,
       programmeTypeId: programmeForm.programmeTypeId,
       programmeLevelId: programmeForm.programmeLevelId,
-      code: programmeForm.code,
+      code: savedProgrammeCode,
       name: programmeForm.name,
       awardName: programmeForm.awardName,
       minimumDurationPeriods: durationPeriodsFromYears(programmeForm.minimumDurationYears),
@@ -784,6 +775,10 @@ bindCompactAction(
 
   <EmhareRecordDrawer
     v-model:open="referenceModalOpen"
+    form-id="programme-reference-form"
+    :submit-label="referenceForm.id ? 'Save changes' : `Create ${referenceKind}`"
+    submit-icon="i-lucide-check"
+    :busy="saving"
     :title="`${referenceForm.id ? 'Edit' : 'Create'} programme ${referenceKind}`"
     description="Maintain controlled reference data used by programme records."
   >
@@ -797,7 +792,8 @@ bindCompactAction(
           ><UInput
             v-model="referenceForm.code"
             class="w-full"
-            :disabled="Boolean(referenceForm.id)" /></UFormField
+            required
+            maxlength="40" /></UFormField
         ><UFormField v-if="referenceKind === 'level'" label="Sort order" required
           ><UInput
             v-model.number="referenceForm.sortOrder"
@@ -808,36 +804,20 @@ bindCompactAction(
           ><UInput v-model="referenceForm.name" class="w-full"
         /></UFormField></form
     ></template>
-    <template #footer
-      ><UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="referenceModalOpen = false" /><UButton
-        type="submit"
-        form="programme-reference-form"
-        :label="referenceForm.id ? 'Save changes' : `Create ${referenceKind}`"
-        :loading="saving"
-    /></template>
   </EmhareRecordDrawer>
 
   <EmhareRecordDrawer
     v-model:open="programmeModalOpen"
     presentation="page"
+    form-id="programme-form"
+    :submit-label="programmeForm.id ? 'Save changes' : 'Create draft programme'"
+    submit-icon="i-lucide-check"
+    :busy="saving"
     :title="programmeForm.id ? 'Edit programme' : 'Create programme'"
-    description="Create the stable programme identity; curriculum content is versioned separately."
+    description="Use a unique programme code. Curriculum content is versioned separately."
   >
     <template #body>
       <form id="programme-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="saveProgramme">
-        <UAlert
-          v-if="programmeForm.id && programmeForm.status !== 'DRAFT'"
-          color="info"
-          variant="soft"
-          icon="i-lucide-lock-keyhole"
-          title="Programme code locked"
-          description="You can change the owning academic unit. The programme code stays the same after activation."
-          class="sm:col-span-2"
-        />
         <UFormField label="Owning academic unit" required class="sm:col-span-2"
           ><EmhareRemoteSelect
             role="combobox"
@@ -868,7 +848,7 @@ bindCompactAction(
         /></UFormField>
         <UFormField
           label="Programme code"
-          :description="
+          :help="
             originalProgrammeCode.length > 5
               ? 'Keep the imported code or replace it with a code of up to 5 characters.'
               : 'Up to 5 characters.'
@@ -879,7 +859,7 @@ bindCompactAction(
             class="w-full"
             placeholder="BSCIT"
             :maxlength="originalProgrammeCode.length > 5 ? 12 : 5"
-            :disabled="Boolean(programmeForm.id && programmeForm.status !== 'DRAFT')"
+            required
         /></UFormField>
         <UFormField label="Legacy programme code"
           ><UInput v-model="programmeForm.legacyProgrammeCode" class="w-full"
@@ -922,17 +902,5 @@ bindCompactAction(
         /></UFormField>
       </form>
     </template>
-    <template #footer
-      ><UButton
-        label="Cancel"
-        color="neutral"
-        variant="outline"
-        @click="programmeModalOpen = false" /><UButton
-        type="submit"
-        form="programme-form"
-        :label="programmeForm.id ? 'Save changes' : 'Create draft programme'"
-        icon="i-lucide-check"
-        :loading="saving"
-    /></template>
   </EmhareRecordDrawer>
 </template>

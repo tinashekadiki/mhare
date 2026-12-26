@@ -76,6 +76,19 @@ function button(label: string) {
   return match;
 }
 describe("shared record drawer accessibility and action contract", () => {
+  it.each(["page", "sidepanel"] as const)(
+    "associates the primary action with a native form in %s presentation",
+    async (presentation) => {
+      await render(presentation, { formId: "unit-form", submitLabel: "Save changes" });
+      const save = button("Save changes");
+      expect(save.type).toBe("submit");
+      expect(save.getAttribute("form")).toBe("unit-form");
+      expect(save.getAttribute("color")).toBe("primary");
+      expect(save.getAttribute("variant")).toBe("solid");
+      save.click();
+      expect(wrapper.emitted("submit")).toBeUndefined();
+    },
+  );
   it.each([
     ["contained", "max-w-6xl"],
     ["full", "max-w-none"],
