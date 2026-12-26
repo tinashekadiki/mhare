@@ -179,13 +179,6 @@ const detailsIssue = computed(() => {
   if (intakeForm.orientationDate && intakeForm.orientationDate > intakeForm.commencementDate) {
     return "Orientation cannot be after commencement.";
   }
-  const academicYear = selectedAcademicYear.value;
-  if (
-    academicYear &&
-    (intakeForm.startsOn < academicYear.startDate || intakeForm.endsOn > academicYear.endDate)
-  ) {
-    return `Keep the application window within ${academicYear.name}: ${formatDate(academicYear.startDate)} to ${formatDate(academicYear.endDate)}.`;
-  }
   if (intakeForm.maximumProgrammeChoices < 1 || intakeForm.maximumProgrammeChoices > 20) {
     return "Maximum Programme choices must be between 1 and 20.";
   }
@@ -803,7 +796,7 @@ function formatDate(value: string) {
                 <div v-if="setupStep === 1" class="grid max-w-5xl gap-5 md:grid-cols-2">
                   <UFormField
                     label="Academic year"
-                    description="The institution-wide year that contains this application window."
+                    description="Select the year for this intake. Applications can open or close outside that year."
                     required
                     class="md:col-span-2"
                   >

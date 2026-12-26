@@ -376,13 +376,23 @@ describe("intake date and eligibility governance", () => {
     ).toBeDefined();
   });
   it.each([
+    ["2025-12-26", "2026-01-31"],
+    ["2026-12-26", "2027-01-31"],
+  ])("advances with a cross-year application window from %s to %s", async (start, end) => {
+    await render();
+    await validDetails();
+    await setField(wrapper, "Applications open", start);
+    await setField(wrapper, "Applications close", end);
+    await clickButton(wrapper, "Continue to eligibility");
+    expect(wrapper.find('[aria-label="Programme Levels"]').exists()).toBe(true);
+    expect(writes()).toHaveLength(0);
+  });
+  it.each([
     ["Applications close", "2026-07-31", "end date"],
     ["Offer acceptance deadline", "", "offer acceptance deadline"],
     ["Commencement date", "", "commencement date"],
     ["Registration date", "2026-09-05", "Registration cannot"],
     ["Orientation date", "2026-09-05", "Orientation cannot"],
-    ["Applications open", "2025-12-31", "Keep the application window"],
-    ["Applications close", "2027-01-01", "Keep the application window"],
     ["Maximum Programme choices", "0", "between 1 and 20"],
     ["Maximum Programme choices", "21", "between 1 and 20"],
   ] as const)("blocks invalid %s=%s before advancing", async (label, value, message) => {

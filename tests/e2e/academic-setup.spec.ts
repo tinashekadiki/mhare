@@ -672,7 +672,8 @@ test.describe("Academic Setup operational UI", () => {
       await intakeWorkspace
         .getByLabel("Applicant-facing name")
         .fill(`February ${fixture.calendarYear} Intake`);
-      await intakeWorkspace.getByLabel("Applications open").fill(`${fixture.calendarYear}-03-01`);
+      const applicationsOpen = `${fixture.calendarYear - 1}-12-26`;
+      await intakeWorkspace.getByLabel("Applications open").fill(applicationsOpen);
       await intakeWorkspace.getByLabel("Applications close").fill(`${fixture.calendarYear}-04-30`);
       await intakeWorkspace
         .getByLabel("Offer acceptance deadline")
@@ -731,7 +732,7 @@ test.describe("Academic Setup operational UI", () => {
         academicYearName: fixture!.academicYearName,
         code: `FEB_${fixture!.calendarYear}`,
         name: `February ${fixture!.calendarYear} Intake`,
-        startsOn: `${fixture!.calendarYear}-03-01`,
+        startsOn: applicationsOpen,
         endsOn: `${fixture!.calendarYear}-04-30`,
         offerAcceptanceDeadline: `${fixture!.calendarYear}-05-15T21:59:59Z`,
         registrationDate: `${fixture!.calendarYear}-05-20`,
@@ -759,7 +760,12 @@ test.describe("Academic Setup operational UI", () => {
       });
       await page.route("**/api/academic/intakes", async (route) => {
         if (route.request().method() !== "POST") return route.continue();
-        expect(route.request().postDataJSON().programmeIds).toEqual([fixture!.programmeId]);
+        expect(route.request().postDataJSON()).toMatchObject({
+          academicYearId: fixture!.academicYearId,
+          startsOn: applicationsOpen,
+          endsOn: `${fixture!.calendarYear}-04-30`,
+          programmeIds: [fixture!.programmeId],
+        });
         openingRequests.push("create intake");
         await route.fulfill({ json: intakeResponse("DRAFT", 0) });
       });

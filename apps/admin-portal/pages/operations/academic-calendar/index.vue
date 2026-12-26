@@ -906,7 +906,7 @@ bindCompactAction(
   <EmhareRecordDrawer
     v-model:open="yearModalOpen"
     :title="yearForm.id ? 'Edit academic year' : 'Create academic year'"
-    description="Dates cannot overlap another academic year and must continue to contain all linked periods and intakes."
+    description="Academic years can overlap. All linked academic periods must stay within this year."
   >
     <template #body>
       <form id="year-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="saveAcademicYear">
