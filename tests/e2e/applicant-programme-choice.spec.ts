@@ -1202,6 +1202,22 @@ test.describe("Applicant programme choices", () => {
       const documentId = randomUUID();
       const examBodyId = randomUUID();
       const countryId = randomUUID();
+      const school = {
+        id: randomUUID(),
+        schoolName: "North High",
+        countryCode: "ZA",
+        startedOn: "2001-01-01",
+        endedOn: "2003-11-30",
+        version: 0,
+      };
+      await page.route(
+        `**/api/admissions/applications/${applicationId}/schools/${school.id}`,
+        (route) => {
+          expect(route.request().method()).toBe("PUT");
+          school.countryCode = route.request().postDataJSON().countryCode;
+          return route.fulfill({ json: school });
+        },
+      );
       const subjects = [
         { id: randomUUID(), code: "6073", name: "Economics", grade: "A", points: 5 },
         { id: randomUUID(), code: "6001", name: "Accounting", grade: "D", points: 2 },
@@ -1249,6 +1265,7 @@ test.describe("Applicant programme choices", () => {
                 version: 0,
               },
             ],
+            schoolsAttended: [school],
             nextOfKin: [],
             employmentHistory: [],
             referees: [],
@@ -1295,11 +1312,22 @@ test.describe("Applicant programme choices", () => {
           },
         }),
       );
-      await page.route("**/api/core/lookups/countries?**", (route) =>
-        route.fulfill({
-          json: { items: [{ id: countryId, code: "ZW", name: "Zimbabwe" }], totalElements: 1 },
-        }),
-      );
+      await page.route("**/api/core/lookups/countries?**", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const byCode = params.get("byCode") === "true";
+        const schoolCountry =
+          params.get("search") === "Bots"
+            ? { id: "BW", code: "BW", iso2Code: "BW", name: "Botswana" }
+            : { id: "ZA", code: "ZA", iso2Code: "ZA", name: "South Africa" };
+        return route.fulfill({
+          json: {
+            items: byCode
+              ? [schoolCountry]
+              : [{ id: countryId, code: "ZW", iso2Code: "ZW", iso3Code: "ZWE", name: "Zimbabwe" }],
+            totalElements: 1,
+          },
+        });
+      });
       await page.route("**/api/documents/uploads?**", (route) =>
         route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
@@ -1341,6 +1369,17 @@ test.describe("Applicant programme choices", () => {
           }),
       );
       await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
+      const schools = page.getByRole("region", { name: "Schools attended" });
+      await expect(schools).toContainText("North High · South Africa");
+      await schools.getByRole("button", { name: "Edit" }).click();
+      const schoolCountry = schools.getByLabel("Country", { exact: true });
+      await expect(schoolCountry).toContainText("South Africa");
+      await schoolCountry.click();
+      await page.locator('[data-slot="content"] input[role="combobox"]:visible').fill("Bots");
+      await page.getByRole("option", { name: "Botswana", exact: true }).click();
+      await schools.getByRole("button", { name: "Save school" }).click();
+      await expect(schools).toContainText("North High · Botswana");
+      expect(school.countryCode).toBe("BW");
       await page.getByRole("combobox", { name: "Qualification type" }).click();
       await page.getByRole("option", { name: "A Level", exact: true }).click();
       const evidencePath = testInfo.outputPath("redacted-a-level-evidence.pdf");
@@ -1348,6 +1387,8 @@ test.describe("Applicant programme choices", () => {
       writeFileSync(evidencePath, "%PDF-1.4\n% redacted browser fixture\n%%EOF\n");
       await uploadAutomaticEvidence(page, "Qualification evidence", evidencePath);
       await expect(page.getByLabel("Year written")).toHaveAttribute("aria-valuenow", "2005");
+      await expect(page.getByLabel("Country", { exact: true })).toContainText("Zimbabwe");
+      await expect(schools).toContainText("North High · Botswana");
       for (const [index, subject] of subjects.entries()) {
         await expect(page.getByLabel("Subject", { exact: true }).nth(index)).toContainText(
           subject.name,
@@ -2285,8 +2326,16 @@ test.describe("Applicant programme choices", () => {
       let paymentConfirmed = false;
       let paymentProofUploaded = false;
       let reconciledAttemptId: string | undefined;
-      await page.route(`**/api/admissions/applications/${applicationId}/workspace`, (route) =>
-        route.fulfill({
+      let declarationAcceptedAt: string | null = null;
+      const workspaceRoute = `**/api/admissions/applications/${applicationId}/{workspace,declaration}`;
+      await page.route(workspaceRoute, (route) => {
+        const feeStepComplete = paymentProofUploaded || paymentConfirmed;
+        if (route.request().method() === "PUT") {
+          expect(feeStepComplete).toBe(true);
+          expect(route.request().postDataJSON().accepted).toBe(true);
+          declarationAcceptedAt = "2026-08-10T08:16:00Z";
+        }
+        return route.fulfill({
           status: 200,
           contentType: "application/json",
           body: JSON.stringify({
@@ -2303,8 +2352,8 @@ test.describe("Applicant programme choices", () => {
               paymentRequired: true,
               paymentClearanceStatus: paymentConfirmed ? "PAID" : "PENDING",
               paymentWaiverReason: null,
-              canSubmit: false,
-              canEnterReview: false,
+              canSubmit: feeStepComplete && Boolean(declarationAcceptedAt),
+              canEnterReview: paymentConfirmed,
               calculatedTotalPoints: null,
               pointsCalculatedAt: null,
               programmeChoices: [],
@@ -2361,11 +2410,13 @@ test.describe("Applicant programme choices", () => {
                 repeatable: false,
                 minimumRecords: 0,
                 sortOrder: 80,
-                status: paymentConfirmed ? "COMPLETE" : "IN_PROGRESS",
-                completedAt: paymentConfirmed ? "2026-08-10T08:43:33Z" : null,
+                status: feeStepComplete ? "COMPLETE" : "IN_PROGRESS",
+                completedAt: feeStepComplete ? "2026-08-10T08:15:00Z" : null,
                 completionSummary: paymentConfirmed
                   ? "Application fee confirmed."
-                  : "Application fee confirmation or waiver is required.",
+                  : paymentProofUploaded
+                    ? "Proof of payment uploaded. Finance verification is pending."
+                    : "Upload proof of payment or pay online before submitting.",
                 version: 0,
               },
               {
@@ -2376,9 +2427,11 @@ test.describe("Applicant programme choices", () => {
                 repeatable: false,
                 minimumRecords: 0,
                 sortOrder: 90,
-                status: "IN_PROGRESS",
-                completedAt: null,
-                completionSummary: "Review and submit the application.",
+                status: declarationAcceptedAt ? "COMPLETE" : "IN_PROGRESS",
+                completedAt: declarationAcceptedAt,
+                completionSummary: declarationAcceptedAt
+                  ? "Applicant declaration accepted."
+                  : "Review and accept the applicant declaration.",
                 version: 0,
               },
             ],
@@ -2395,15 +2448,18 @@ test.describe("Applicant programme choices", () => {
               requiredDocumentsUploaded: true,
               allRequiredDocumentsVerified: false,
             },
-            readyForSubmission: false,
+            readyForSubmission: feeStepComplete && Boolean(declarationAcceptedAt),
             missingRequirements: [
-              "Application fee: Application fee confirmation or waiver is required.",
+              ...(!feeStepComplete
+                ? ["Application fee: Upload proof of payment or pay online before submitting."]
+                : []),
+              ...(!declarationAcceptedAt ? ["Review and accept the applicant declaration."] : []),
             ],
-            declarationAcceptedAt: null,
-            declarationVersion: null,
+            declarationAcceptedAt,
+            declarationVersion: declarationAcceptedAt ? "2026.1" : null,
           }),
-        }),
-      );
+        });
+      });
       await page.route("**/api/admissions/lookups/myRoute?**", (route) =>
         route.fulfill({ json: { sections: [] } }),
       );
@@ -2554,9 +2610,20 @@ test.describe("Applicant programme choices", () => {
         .getByRole("navigation", { name: "Application process" })
         .getByRole("button", { name: /Review and declaration/ })
         .click();
+      const submitApplication = page.getByRole("button", {
+        name: "Submit application",
+        exact: true,
+      });
+      await expect(submitApplication).toBeDisabled();
+      await page.getByRole("button", { name: "Accept declaration", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Accept declaration" }).click();
       await expect(
-        page.getByRole("button", { name: "Submit application", exact: true }),
-      ).toBeDisabled();
+        page.getByText("You can submit while Finance checks your payment."),
+      ).toBeVisible();
+      await expect(submitApplication).toBeEnabled();
+      await submitApplication.click();
+      await expect(page.getByRole("heading", { name: "Submit this application?" })).toBeVisible();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await page
         .getByRole("navigation", { name: "Application process" })
         .getByRole("button", { name: /Application fee/ })
@@ -2669,10 +2736,9 @@ test.describe("Applicant programme choices", () => {
       );
       await page.goto(applicantPortalUrl);
       await expect(
-        page.getByText(
-          "Successful online payments are confirmed automatically. Your application will enter review after confirmation.",
-          { exact: true },
-        ),
+        page.getByText("Admissions will review your application once Finance clears the fee.", {
+          exact: true,
+        }),
       ).toBeVisible();
     } finally {
       await cleanupFixture(fixture);

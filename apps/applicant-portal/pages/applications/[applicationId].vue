@@ -4,6 +4,7 @@ import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-do
 // Author: Tinashe K
 import Swal from "sweetalert2";
 import type {
+  AdmissionsApplicationSummary,
   ApplicantApplicationWorkspace,
   ApplicantEmploymentHistory,
   ApplicantNextOfKin,
@@ -619,7 +620,7 @@ async function uploadPaymentProof() {
     await loadWorkspace();
     await showSuccess(
       "Proof of payment uploaded",
-      "Finance will independently verify the evidence and reconcile the payment.",
+      "You can submit while Finance checks your payment. Complete the remaining sections and accept the declaration.",
     );
   } catch (error) {
     failedPaymentProof = file;
@@ -1000,11 +1001,14 @@ function sectionProgress(
   }
   if (code === "PAYMENT") {
     return {
-      status: value.application.canEnterReview ? "COMPLETE" : "IN_PROGRESS",
+      status:
+        value.application.canEnterReview || value.readyForSubmission ? "COMPLETE" : "IN_PROGRESS",
       completedAt: null,
       completionSummary: value.application.canEnterReview
         ? "Application fee cleared."
-        : "Application fee confirmation or waiver is required.",
+        : value.readyForSubmission
+          ? "Proof of payment uploaded. Finance verification is pending."
+          : "Upload proof of payment or pay online before submitting.",
     };
   }
   if (code === "REVIEW_DECLARATION") {
@@ -2106,10 +2110,16 @@ async function submitApplication() {
   if (!confirmed) return;
   working.value = true;
   try {
-    await api.request(`/api/admissions/applications/${applicationId.value}/submission`, {
-      method: "POST",
-    });
-    await showSuccess("Application submitted", "Admissions can now review your application.");
+    const submitted = await api.request<AdmissionsApplicationSummary>(
+      `/api/admissions/applications/${applicationId.value}/submission`,
+      { method: "POST" },
+    );
+    await showSuccess(
+      "Application submitted",
+      submitted.canEnterReview
+        ? "Admissions can now review your application."
+        : "Admissions will review your application once Finance clears the fee.",
+    );
     await router.push("/");
   } catch (error) {
     await showError("Application could not be submitted", api.errorMessage(error));
@@ -3603,7 +3613,7 @@ function formatStatus(value: string) {
                   variant="soft"
                   icon="i-lucide-badge-dollar-sign"
                   title="Awaiting an effective exchange rate"
-                  description="Finance must confirm the exchange rate for this payment before you can submit."
+                  description="Finance must confirm the exchange rate before clearing this payment."
                 />
 
                 <template
@@ -3868,7 +3878,9 @@ function formatStatus(value: string) {
                 "
                 :description="
                   workspace.readyForSubmission
-                    ? 'All server-side submission gates have passed.'
+                    ? workspace.application.canEnterReview
+                      ? 'All required sections are complete.'
+                      : 'You can submit while Finance checks your payment.'
                     : 'Resolve every item below before submitting.'
                 "
               />

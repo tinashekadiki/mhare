@@ -314,7 +314,7 @@ describe("applicant home authenticated workspace", () => {
     expect(wrapper.text()).toContain("Programme choices required");
     expect(wrapper.text()).toContain("Add at least one programme choice.");
     expect(wrapper.text()).toContain(
-      "Pay the application fee and wait for Finance confirmation, or obtain an authorised waiver.",
+      "If you paid by bank, upload your proof of payment. You can submit while Finance checks it.",
     );
     expect(wrapper.text()).toContain("Upload the missing required documents: ID.");
     expect(wrapper.text()).toContain("Replace the rejected documents: TRANSCRIPT.");
@@ -340,15 +340,13 @@ describe("applicant home authenticated workspace", () => {
       }),
     ];
     await render();
-    expect(wrapper.text()).toContain(
-      "Finance must confirm the exchange rate before you can submit.",
-    );
+    expect(wrapper.text()).toContain("Finance needs an effective exchange rate to clear the fee.");
     expect(wrapper.text()).toContain("Awaiting effective rate");
     expect(wrapper.text()).toContain("Exchange rate pending");
     expect(wrapper.text()).toContain("Rate pending");
     expect(wrapper.text()).toContain("ZWG-001");
   });
-  it("shows automatic online confirmation after submission without asking to submit again", async () => {
+  it("explains pending clearance after submission without asking to submit again", async () => {
     applications = [
       applicationFixture({
         status: "SUBMITTED",
@@ -366,7 +364,7 @@ describe("applicant home authenticated workspace", () => {
     ];
     await render();
     expect(wrapper.text()).toContain(
-      "Successful online payments are confirmed automatically. Your application will enter review after confirmation.",
+      "Admissions will review your application once Finance clears the fee.",
     );
     expect(wrapper.text()).not.toContain("Before submission");
     expect(wrapper.text()).not.toContain("unlock submission");

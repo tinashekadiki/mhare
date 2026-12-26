@@ -16,9 +16,25 @@ const api = useEmhareApi();
 const { confirmAction, showError } = useEmhareConfirm();
 const busy = ref(false);
 const draft = ref<ApplicantSchoolAttendance | null>(null);
-const countryOptions = computed(() =>
-  props.countries.map((country) => ({ label: country.name, value: country.iso2Code })),
-);
+const regionNames = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
+const attendanceDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function countryLabel(country: { name: string }) {
+  return country.name;
+}
+
+function countryName(code: string) {
+  const country = props.countries.find((item) => item.iso2Code === code);
+  if (country) return country.name;
+  // The staff case view receives the stored ISO code without the applicant catalogue.
+  return /^[A-Z]{2}$/.test(code) ? (regionNames.of(code) ?? code) : code;
+}
+
 function edit(school?: ApplicantSchoolAttendance) {
   draft.value = school
     ? { ...school }
@@ -77,11 +93,22 @@ async function remove(school: ApplicantSchoolAttendance) {
     <p v-if="!schools.length && !draft" class="text-sm text-muted">No schools recorded.</p>
     <ul v-if="schools.length" class="divide-y divide-default">
       <li v-for="school in schools" :key="school.id" class="flex flex-wrap items-center gap-2 py-2">
-        <span class="grow"
-          >{{ school.schoolName }} ({{ school.countryCode }}) · {{ school.startedOn }} –
-          {{ school.endedOn || "Present" }}</span
-        >
-        <template v-if="!readOnly && !draft">
+        <div class="min-w-0 grow basis-60">
+          <p class="break-words font-medium text-highlighted">
+            {{ school.schoolName }} · {{ countryName(school.countryCode) }}
+          </p>
+          <p class="text-sm text-muted">
+            <time class="whitespace-nowrap" :datetime="school.startedOn">{{
+              attendanceDate.format(new Date(school.startedOn))
+            }}</time>
+            –
+            <time v-if="school.endedOn" class="whitespace-nowrap" :datetime="school.endedOn">{{
+              attendanceDate.format(new Date(school.endedOn))
+            }}</time>
+            <span v-else>Present</span>
+          </p>
+        </div>
+        <div v-if="!readOnly && !draft" class="flex items-center gap-2">
           <UButton size="sm" variant="ghost" label="Edit" :disabled="busy" @click="edit(school)" />
           <UButton
             size="sm"
@@ -91,7 +118,7 @@ async function remove(school: ApplicantSchoolAttendance) {
             :disabled="busy"
             @click="remove(school)"
           />
-        </template>
+        </div>
       </li>
     </ul>
     <UButton
@@ -107,8 +134,10 @@ async function remove(school: ApplicantSchoolAttendance) {
       <EmhareFormField
         v-model="draft.countryCode"
         label="Country"
-        type="select"
-        :items="countryOptions"
+        type="searchable-select"
+        resource="countries"
+        :params="{ byCode: true }"
+        :format-label="countryLabel"
         required
       />
       <EmhareFormField v-model="draft.startedOn" label="From" type="date" required />
@@ -116,7 +145,7 @@ async function remove(school: ApplicantSchoolAttendance) {
         v-model="draft.endedOn"
         label="To"
         type="date"
-        description="Leave blank if still attending."
+        hint="Leave blank if still attending."
       />
       <div class="flex gap-2 sm:col-span-2">
         <UButton

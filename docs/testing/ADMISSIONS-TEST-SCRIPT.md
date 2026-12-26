@@ -4,12 +4,13 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Version: 1.3 (8 December 2026)
+Version: 1.4 (26 December 2026)
 
 ## Revision history
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.4 | 26 Dec 2026 | Tinashe K | Check submission with pending bank evidence before Finance clears the fee. |
 | 1.3 | 8 Dec 2026 | Tinashe K | Added applicant payment and receipt, choice amendment and historical student identity scenarios. |
 | 1.2 | 7 Dec 2026 | Tinashe K | Added role boundaries, research cases, school and staff declarations, route readiness, postal dispatch and confidential reference checks. |
 | 1.1 | 7 Dec 2026 | Tinashe K | Check that a pending bank transfer blocks submission, confirm it as Finance, then submit as the applicant. Clarified fee activation permissions. |
@@ -73,7 +74,7 @@ Create the staff accounts in **P1** and **P3-03**; applicants register themselve
 | [P2](#p2--assignable-permissions-roles-and-access) | Assignable permissions (Roles and access) | P0, P1 |
 | [P3](#p3--configuration-for-an-intake) | Configuration for an intake | P0, P1 |
 | [P4](#p4--applying-applicant-portal) | Applying (applicant portal) | P3 |
-| [P5](#p5--confirming-the-application-fee-finance) | Finance clearance, followed by applicant submission (P4-08) | P4-07 |
+| [P5](#p5--confirming-the-application-fee-finance) | Finance clearance after submission | P4-08 |
 | [P6](#p6--verification-and-eligibility-admissions-officer) | Verification and eligibility (Admissions officer) | P5 |
 | [P7](#p7--academic-recommendation-faculty-reviewer) | Academic recommendation (faculty reviewer) | P6 |
 | [P8](#p8--decision-offer-letter-and-publication-admissions-officer) | Decision, offer letter and publication (Admissions officer) | P7 |
@@ -84,7 +85,7 @@ Create the staff accounts in **P1** and **P3-03**; applicants register themselve
 ```mermaid
 flowchart LR
   P0[P0 Start] --> P1[P1 Staff accounts] --> P2[P2 Permissions]
-  P1 --> P3[P3 Configuration] --> P4[P4 Draft and upload proof] --> P5[P5 Finance confirms, then applicant submits in P4-08] --> P6[P6 Verify] --> P7[P7 Recommend] --> P8[P8 Offer] --> P9[P9 Accept → student]
+  P1 --> P3[P3 Configuration] --> P4[P4 Upload proof and submit] --> P5[P5 Finance confirms] --> P6[P6 Verify] --> P7[P7 Recommend] --> P8[P8 Offer] --> P9[P9 Accept → student]
   P3 --> P10[P10 Alternative paths]
   P9 --> P11[P11 Access checks]
 ```
@@ -154,7 +155,7 @@ Everything an applicant needs exists and is active. Follow the user manual secti
 
 ## P4 — Applying (applicant portal)
 
-An applicant can register, complete the draft and upload payment evidence. Run P5-01 before returning as the applicant for P4-08. Applicant portal: http://localhost:3001.
+Complete P4-08 while Finance is still checking the uploaded proof of payment. Use http://localhost:3001.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
@@ -164,16 +165,16 @@ An applicant can register, complete the draft and upload payment evidence. Run P
 | P4-04 | P4-03 | Applicant 1 (Tendai) | Next of kin: first try without a phone number, then complete it. | Missing phone is highlighted and not saved; after completing, it saves. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-05 | P4-04 | Applicant 1 (Tendai) | Qualifications: O Level (English, Maths) and A Level Maths A, Physics B, Chemistry B (principal subjects). | Both sittings saved. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P4-06 | P4-05 | Applicant 1 (Tendai) | Programme choices: BSCCS, BSMAT, BACC in that order. | Choices saved in that order. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P4-07 | P4-06 | Applicant 1 (Tendai) | Application fee: note the payment reference; upload a deposit slip as proof of payment. | The payment reference and uploaded proof are visible. While Finance confirmation is pending, submission stays blocked and the case stays in draft. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P4-07 | P4-06 | Applicant 1 (Tendai) | Record the fee reference. Check the missing fee requirement, then upload approved bank evidence. | The fee requirement clears for submission. The proof is visible and payment is still pending. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked |  |
+| P4-08 | P4-07 | Applicant 1 (Tendai) | Accept the declaration and submit while the proof is pending. | The application is *Submitted*. Check the submission notification. Admissions review awaits payment clearance. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P5 — Confirming the application fee (Finance)
 
-Finance confirms the bank payment. The applicant then submits their completed application.
+Finance confirms the bank payment. Check that the submitted application can proceed without resubmission.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P5-01 | P4-07 | Finance officer | Find the Finance reference in **Finance → Application fee payments**. Compare proof with the bank statement, enter its transaction reference, amount, currency and posting time, then confirm the payment. Repeat as a payment-reference reader. | The matched USD fee is paid and cleared. The reader can inspect the reference and has no confirmation action. Check delivery of the applicant notification. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
-| P4-08 | P5-01 | Applicant 1 (Tendai) | Refresh the case, check the cleared fee, accept the declaration and submit. | The status becomes *Submitted*. The applicant receives the submission notification and the case enters verification. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P5-01 | P4-08 | Finance officer | Find the Finance reference in **Finance → Application fee payments**. Compare proof with the bank statement, enter its transaction reference, amount, currency and posting time, then confirm the payment. Repeat as a payment-reference reader. | The matched USD fee is paid and cleared. The reader can inspect the reference and has no confirmation action. Check delivery of the applicant notification. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 
 ## P6 — Verification and eligibility (Admissions officer)
 
@@ -181,7 +182,7 @@ The officer checks evidence; eligibility then runs by itself.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P6-01 | P4-08 | Admissions officer | Admissions → **Admissions workflow**; open Applicant 1's case. | The case shows the current action *Verification* and the workflow timeline. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P6-01 | P5-01 | Admissions officer | Admissions → **Admissions workflow**; open Applicant 1's case. | The case shows the current action *Verification* and the workflow timeline. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-02 | P6-01 | Admissions officer | Academic evidence: **Verify qualification** for both sittings with a note. | Both sittings show Verified. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-03 | P6-02 | Admissions officer | Documents: preview and **Verify** the National ID; **Reject** the Birth Certificate with a reason. | ID Verified. Birth Certificate Rejected; the applicant gets an email with the reason. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P6-04 | P6-03 | Applicant 1 (Tendai) | Open the application; replace the rejected Birth Certificate. | The reason is shown under the document; the replacement uploads; other fields stay locked. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
@@ -224,7 +225,7 @@ The less common routes behave as designed. Uses Applicant 2.
 
 | ID | Depends on | Who | Steps | Expected result | Result | Notes |
 |---|---|---|---|---|---|---|
-| P10-01 | P3-15 | Applicant 2 (Chipo) | Apply with A Level Maths C, Physics C, Chemistry D (8 pts); choices BSMAT then BSCCS. Finance confirms the payment as in P5-01, the applicant submits as in P4-08 and the officer verifies all evidence. | BSMAT is **Ineligible** (points and Maths grade shown); the case moves to BSCCS for academic review. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
+| P10-01 | P3-15 | Applicant 2 (Chipo) | Apply with A Level Maths C, Physics C, Chemistry D (8 pts); choices BSMAT then BSCCS. The applicant submits as in P4-08, Finance confirms the payment as in P5-01 and the officer verifies all evidence. | BSMAT is **Ineligible** (points and Maths grade shown); the case moves to BSCCS for academic review. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-02 | P10-01 | Academic reviewer – Science | Recommend admission for BSCCS. | Recorded. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-03 | P10-02 | Admissions officer | Admit, save terms, generate and publish the offer. | Offer published. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |
 | P10-04 | P10-03 | Applicant 2 (Chipo) | **Decline** the offer with a note. | Response recorded permanently; no student record is created; the place is released. | ☐ Pass<br/>☐ Fail<br/>☐ Blocked | |

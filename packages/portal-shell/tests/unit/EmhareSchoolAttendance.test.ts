@@ -18,12 +18,18 @@ const school = {
   endedOn: null,
   version: 3,
 };
-function render(readOnly = false) {
+function render(
+  readOnly = false,
+  countries = [
+    { name: "Zimbabwe", iso2Code: "ZW" },
+    { name: "South Africa", iso2Code: "ZA" },
+  ],
+) {
   return mount(EmhareSchoolAttendance, {
     props: {
       applicationId: "a1",
       schools: [school],
-      countries: [{ name: "Zimbabwe", iso2Code: "ZW" }],
+      countries,
       readOnly,
     },
     global: {
@@ -33,7 +39,8 @@ function render(readOnly = false) {
           template: '<button :disabled="disabled">{{label}}</button>',
         }),
         EmhareFormField: defineComponent({
-          props: ["modelValue", "label"],
+          name: "EmhareFormField",
+          props: ["modelValue", "label", "resource", "params", "type", "formatLabel"],
           emits: ["update:modelValue"],
           template:
             '<input :aria-label="label" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
@@ -51,9 +58,30 @@ describe("school attendance", () => {
   });
   it("shows dated history and offers no edit actions during review", () => {
     const wrapper = render(true);
-    expect(wrapper.text()).toContain("East");
-    expect(wrapper.text()).toContain("Present");
+    expect(wrapper.get("li").text()).toContain("Zimbabwe");
+    expect(wrapper.text()).toContain("1 Jan 2020 – Present");
     expect(wrapper.findAll("button")).toHaveLength(0);
+  });
+  it("displays country names for staff without the applicant country catalogue", async () => {
+    const wrapper = render(true, []);
+    expect(wrapper.get("li").text()).toContain("Zimbabwe");
+    await wrapper.setProps({ schools: [{ ...school, countryCode: "XX" }] });
+    expect(wrapper.text()).toContain("XX");
+    await wrapper.setProps({ schools: [{ ...school, countryCode: "ZWE" }] });
+    expect(wrapper.text()).toContain("ZWE");
+  });
+  it("uses configured country names and offers searchable two-letter country values", async () => {
+    const wrapper = render(false, [{ name: "Republic of Zimbabwe", iso2Code: "ZW" }]);
+    expect(wrapper.get("li").text()).toContain("Republic of Zimbabwe");
+    await button(wrapper, "Edit").trigger("click");
+    const country = wrapper
+      .findAllComponents({ name: "EmhareFormField" })
+      .find((field) => field.props("label") === "Country")!;
+    expect(country.props("type")).toBe("searchable-select");
+    expect(country.props("resource")).toBe("countries");
+    expect(country.props("formatLabel")({ name: "Zimbabwe" })).toBe("Zimbabwe");
+    expect(country.props("params")).toEqual({ byCode: true });
+    expect(country.props("modelValue")).toBe("ZW");
   });
   it("adds a school without an examination, then edits using the saved version", async () => {
     const wrapper = render();
@@ -74,6 +102,7 @@ describe("school attendance", () => {
       },
     });
     await button(wrapper, "Edit").trigger("click");
+    await wrapper.get('[aria-label="Country"]').setValue("ZA");
     await wrapper.get('[aria-label="To"]').setValue("2021-12-01");
     await button(wrapper, "Save school").trigger("click");
     await flushPromises();
@@ -81,13 +110,16 @@ describe("school attendance", () => {
       method: "PUT",
       body: {
         schoolName: "East",
-        countryCode: "ZW",
+        countryCode: "ZA",
         startedOn: "2020-01-01",
         endedOn: "2021-12-01",
         expectedVersion: 3,
       },
     });
     expect(wrapper.emitted("saved")).toHaveLength(2);
+    await wrapper.setProps({ schools: [{ ...school, countryCode: "ZA", endedOn: "2021-12-01" }] });
+    expect(wrapper.get("li").text()).toContain("South Africa");
+    expect(wrapper.get("li").text()).toContain("1 Jan 2020 – 1 Dec 2021");
   });
   it("confirms removal and retains the edit on save failure", async () => {
     const wrapper = render();

@@ -4,7 +4,7 @@ Author: Tinashe K
 
 Editors: Tinashe D
 
-Version: 1.5 (8 December 2026). The recorded test runs below describe their original local Docker environment.
+Version: 1.6 (26 December 2026). The recorded test runs below describe their original local Docker environment.
 
 ## Revision history
 
@@ -12,6 +12,7 @@ Every change to this manual, or to the system behaviour it describes, gets a row
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.6 | 26 Dec 2026 | Tinashe K | Explained submission with pending bank evidence and the separate clearance needed for Admissions review. |
 | 1.5 | 8 Dec 2026 | Tinashe K | Added direct EcoCash payment, official application-fee receipts, programme date exceptions, individual offer conditions and withdrawal instructions. |
 | 1.4 | 7 Dec 2026 | Tinashe K | Added role assignments for caseworkers, research clerks, reference reviewers, report readers and dispatch staff. Updated route and intake setup, applicant capture and postal recording. |
 | 1.3 | 7 Dec 2026 | Tinashe K | Corrected the fee clearance and submission sequence, and clarified which operators may activate a fee under ADR-0026. |
@@ -51,9 +52,11 @@ This manual takes an administrator through everything needed to run undergraduat
 flowchart LR
   A[Applicant registers<br/>and verifies email] --> B[Draft application<br/>route, details, next of kin,<br/>qualifications, choices]
   B --> C[Application fee<br/>bank proof of payment]
+  C --> D[Applicant declares and submits]
   C --> E[Finance confirms payment<br/>or records authorised waiver]
-  E --> D[Applicant declares and submits]
-  D --> F{Admissions verifies<br/>documents and results}
+  D --> Ready[Submitted and fee cleared]
+  E --> Ready
+  Ready --> F{Admissions verifies<br/>documents and results}
   F -- rejected document --> B2[Applicant uploads<br/>replacement] --> F
   F --> G[Automatic eligibility<br/>per choice, in preference order]
   G -- first eligible choice --> H[Academic review<br/>owning faculty recommends]
@@ -559,14 +562,14 @@ The fee step shows the amount, currency and Finance payment reference. For a ban
 ![Application fee](images/B21-application-fee.jpg)
 ![Proof uploaded](images/B22-proof-of-payment-uploaded.jpg)
 
-Your application stays in draft while Finance checks the payment. Once the fee shows as cleared, return to **Review** and submit. An authorised waiver or override also clears this step. A fee-free route skips it.
+You can submit while Finance checks your uploaded bank receipt. If Finance has rejected the receipt, upload a replacement. For an online payment without uploaded proof, wait for confirmation. An authorised waiver or override also clears this step. A fee-free route skips it.
 
 ### B.8 Review, declaration and submission
 
 1. Review every section and preview each uploaded file.
 
    ![Review](images/B23-review-overview.jpg)
-2. Once the required fee is cleared, or on a fee-free route, select **Accept declaration**, then **Submit application** and confirm. You can't edit the application after submitting.
+2. Once all required sections are complete, select **Accept declaration**, then **Submit application** and confirm. You can't edit the application after submitting.
 
    ![Declaration](images/B24-declaration.jpg)
    ![Submit confirmation](images/B25-submit-confirm.jpg)
@@ -601,13 +604,13 @@ On **Student conversion operations**, Registry reviews applicants who declared e
 
 ### EcoCash and fee receipts
 
-On the **Application fee** step, enter the EcoCash mobile number, check the amount and currency, and choose **Pay with EcoCash**. Approve the prompt on the phone. If confirmation takes time, return to the same step and choose **Check EcoCash payment**. The last four digits identify the pending attempt. After a confirmed payment, **Download fee receipt** retrieves the stored PDF. If it is still being prepared, use the same button again. A confirmed ZWG fee awaits an effective rate before it clears submission.
+On the **Application fee** step, enter the EcoCash mobile number, check the amount and currency, and choose **Pay with EcoCash**. Approve the prompt on the phone. If confirmation takes time, return to the same step and choose **Check EcoCash payment**. The last four digits identify the pending attempt. After a confirmed payment, **Download fee receipt** retrieves the stored PDF. If it is still being prepared, use the same button again. A confirmed ZWG fee awaits an effective rate before Finance can clear it for review.
 
 Finance enables this method on the Finance service with `ECOCASH_ENABLED` and `ECOCASH_CURRENCIES`. Supply the assigned Basic username and password, merchant code, merchant PIN, merchant number, terminal ID, location, super-merchant name and merchant name through the service’s secret configuration. The default base URL is the EcoCash sandbox. Use the production base URL issued to the institution after merchant acceptance. A missing merchant setting keeps the payment method unavailable. [EcoCash Online Payments contract](https://developers.ecocash.co.zw/docs/online-payments)
 
 ### Bank evidence
 
-The applicant's proof of payment is held against the Finance payment reference. Once Finance confirms the payment, the fee is **cleared**. The applicant can submit their declaration and Admissions can then verify the submitted case.
+The applicant's proof of payment is held against the Finance payment reference. Once Finance confirms the payment, the fee is **cleared**. Admissions can then review the submitted case. The applicant does not need to submit again.
 
 Open **Finance → Application fee payments** and find the exact Finance reference. Billing staff with payment-reference read access can inspect its amount, currency and status. Accounts staff with payment confirmation access can also enter the amount, currency, transaction reference and posting time from the bank statement. Choose **Confirm bank payment** after matching the statement. The fee remains uncleared while its exchange rate is missing.
 
@@ -780,7 +783,7 @@ Earlier in the same testing cycle (before this manual) further fixes were made t
 | O-5 | A-Level subjects and grades aren't read from the slip (O-Level works; one O-Level subject, Accounting, was missed) |
 | O-6 | *Generate offer letter* is available before terms are saved, and the default terms aren't saved automatically |
 | O-7 | Offer letter: the fee table is blank until Finance publishes tuition fees, and the signatory shows "Registrar" (registrar name not set in the institution profile) |
-| O-8 | Dashboard banner says "Online payment confirmation pending… confirmed automatically" even for bank-transfer applicants |
+| O-8 | The dashboard previously described all payments as online. Verify the updated pending payment message with bank evidence in TEST. |
 | O-9 | Temporary staff passwords are shown on screen only, not emailed |
 | O-10 | API errors for wrong methods or missing parameters return 500 instead of 405/400 |
 | O-11 | Finance user's Operations home shows red "Metrics not available … 403" cards with raw API URLs for modules they can't access ([screenshot](images/F01-finance-home-403-cards.jpg)) |

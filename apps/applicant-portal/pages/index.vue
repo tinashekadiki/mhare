@@ -390,8 +390,8 @@ function applicationSubmissionGuidance(application: AdmissionsApplicationSummary
   ) {
     instructions.push(
       application.paymentClearanceStatus === "UNRATED"
-        ? "Finance must confirm the exchange rate before you can submit."
-        : "Pay the application fee and wait for Finance confirmation, or obtain an authorised waiver.",
+        ? "Finance needs an effective exchange rate to clear the fee."
+        : "If you paid by bank, upload your proof of payment. You can submit while Finance checks it.",
     );
   }
   if (documentRegister?.missingRequirementCodes.length) {
@@ -924,8 +924,8 @@ function formatDate(value: string | null) {
                   color="warning"
                   variant="soft"
                   icon="i-lucide-clock-3"
-                  title="Online payment confirmation pending"
-                  description="Successful online payments are confirmed automatically. Your application will enter review after confirmation."
+                  title="Payment confirmation pending"
+                  description="Admissions will review your application once Finance clears the fee."
                 />
                 <UAlert
                   v-else-if="application.paymentClearanceStatus === 'UNRATED'"
@@ -933,7 +933,7 @@ function formatDate(value: string | null) {
                   variant="soft"
                   icon="i-lucide-scale"
                   title="Exchange rate pending"
-                  description="Finance received the transaction, but submission remains locked until an effective USD exchange rate is available."
+                  description="Finance needs an effective exchange rate to clear the fee."
                 />
                 <UAlert
                   v-else-if="application.paymentClearanceStatus === 'WAIVED'"

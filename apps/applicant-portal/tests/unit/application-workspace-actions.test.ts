@@ -180,6 +180,7 @@ beforeEach(() => {
     showError: context.showError,
   }));
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (path.endsWith("/submission")) return structuredClone(workspace.application);
     if (options?.method || path.endsWith("/workspace")) return structuredClone(workspace);
     if (path.includes("/lookups/myProgrammes?"))
       return {
@@ -946,6 +947,10 @@ describe("Applicant workspace public actions", () => {
       "/api/admissions/applications/application/submission",
       { method: "POST" },
     );
+    expect(showSuccess).toHaveBeenCalledWith(
+      "Application submitted",
+      "Admissions can now review your application.",
+    );
     expect(push).toHaveBeenCalledWith("/");
   });
   it("renders submitted records read-only and never offers draft capture", async () => {
@@ -1158,6 +1163,36 @@ describe("Applicant payment and profile readiness", () => {
       return original(path, options);
     });
   }
+  it("submits with pending bank proof and explains that review awaits clearance", async () => {
+    configurePayment(true, [
+      {
+        id: "proof",
+        documentTypeCode: "PROOF_OF_PAYMENT",
+        originalFileName: "bank.pdf",
+        verificationStatus: "PENDING",
+        uploadedAt: "2026-08-01",
+      },
+    ]);
+    workspace.sections = [];
+    workspace.readyForSubmission = true;
+    workspace.missingRequirements = [];
+    workspace.declarationAcceptedAt = "2026-08-01";
+    await render();
+    await section("Review and declaration");
+    const steps = wrapper.findComponent(Stepper).props("steps") as any[];
+    expect(steps.find((step) => step.id === "PAYMENT").status).toBe("complete");
+    expect(wrapper.text()).toContain("You can submit while Finance checks your payment.");
+    await clickButton(wrapper, "Submit application");
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/applications/application/submission",
+      { method: "POST" },
+    );
+    expect(showSuccess).toHaveBeenCalledWith(
+      "Application submitted",
+      "Admissions will review your application once Finance clears the fee.",
+    );
+    expect(push).toHaveBeenCalledWith("/");
+  });
   it.each(["PAID", "UNRATED", "PENDING"])(
     "renders truthful fee guidance for %s",
     async (status) => {
@@ -1281,7 +1316,7 @@ describe("Applicant payment and profile readiness", () => {
       expect(form.get("replacesDocumentId")).toBe(replacing ? "old-proof" : null);
       expect(showSuccess).toHaveBeenCalledWith(
         "Proof of payment uploaded",
-        expect.stringContaining("independently verify"),
+        expect.stringContaining("You can submit while Finance checks your payment."),
       );
     },
   );
