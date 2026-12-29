@@ -24,12 +24,11 @@ import zw.ac.uz.emhare.finance.payment.application.command.CreateApplicationPaym
 
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Testcontainers
+@org.springframework.test.context.ActiveProfiles("ecocash-uat")
 @SpringBootTest(
     properties = {
       "spring.task.scheduling.enabled=false",
       "spring.rabbitmq.listener.simple.auto-startup=false",
-      "emhare.payments.ecocash.enabled=true",
-      "emhare.payments.ecocash.notify-url=https://notify.invalid/api/finance/application-payment-returns/ecocash/notify",
       "emhare.payments.ecocash.username=fixture",
       "emhare.payments.ecocash.password=fixture",
       "emhare.payments.ecocash.merchant-code=fixture",
@@ -38,8 +37,7 @@ import zw.ac.uz.emhare.finance.payment.application.command.CreateApplicationPaym
       "emhare.payments.ecocash.terminal-id=fixture",
       "emhare.payments.ecocash.location=fixture",
       "emhare.payments.ecocash.super-merchant-name=fixture",
-      "emhare.payments.ecocash.merchant-name=fixture",
-      "emhare.payments.ecocash.currencies=USD,ZWG"
+      "emhare.payments.ecocash.merchant-name=fixture"
     })
 class EcoCashPaymentPersistenceTest {
   @Container
@@ -601,5 +599,42 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
       assertThat(mobile.status(application, user).state()).isEqualTo(expected);
     }
     verify(provider, times(2)).lookup(any());
+  }
+
+  @Test
+  void testProfileUsesOnlyThePreproductionProviderAndTestCallback() {
+    var configuration = defaults.mobileSettings();
+    assertThat(configuration.baseUrl().toString())
+        .isEqualTo("https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1");
+    assertThat(configuration.notifyUrl().toString())
+        .isEqualTo(
+            "https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/ecocash/notify");
+    assertThat(configuration.currencies()).containsExactlyInAnyOrder("ZWG", "USD");
+    assertThat(configuration.configured()).isTrue();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.NullAndEmptySource
+  void missingDisplayNameDoesNotDiscloseTheUserIdentifier(String displayName) throws Exception {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mvc.perform(
+            post("/api/finance/application-payment-references/by-application/"
+                    + application
+                    + "/ecocash")
+                .with(
+                    jwt()
+                        .jwt(
+                            token -> {
+                              token.subject(user.toString());
+                              if (displayName != null) token.claim("name", displayName);
+                            }))
+                .contentType("application/json")
+                .content(
+                    "{\"requestId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"mobileNumber\":\"0771234567\"}"))
+        .andExpect(status().isOk());
+    verify(provider).initiate(any(), eq("Applicant"));
   }
 }

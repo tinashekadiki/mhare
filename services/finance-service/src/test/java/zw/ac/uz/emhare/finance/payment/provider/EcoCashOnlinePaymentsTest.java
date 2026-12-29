@@ -295,4 +295,48 @@ class EcoCashOnlinePaymentsTest {
                 .supports("EUR"))
         .isFalse();
   }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "ZWG,ZWG,CONFIRMED",
+    "ZWG,USD,RECONCILIATION_REQUIRED",
+    "EUR,USD,RECONCILIATION_REQUIRED"
+  })
+  void enquiriesDoNotApplyOtherCurrenciesToLocalPayments(
+      String expected, String actual, String state) {
+    var local =
+        new EcoCashAttempt(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "FEE-22",
+            new BigDecimal("20.00"),
+            expected,
+            "0771234567");
+    var payload =
+        response("Charged", "00")
+            .replace(attempt.correlator(), local.correlator())
+            .replace("{", "{\"currencyCode\":\"" + actual + "\",");
+    server.expect(anything()).andRespond(withSuccess(payload, MediaType.APPLICATION_JSON));
+    assertThat(client.lookup(local).state()).isEqualTo(state);
+  }
+
+  @Test
+  void missingNotificationUrlPreventsActivation() {
+    var noCallback =
+        new EcoCashSettings(
+            true,
+            settings.baseUrl(),
+            null,
+            "user",
+            "pass",
+            "code",
+            "secret",
+            "merchant-number",
+            "terminal",
+            "Harare",
+            "Super",
+            "Merchant",
+            Set.of("USD"));
+    assertThat(noCallback.configured()).isFalse();
+  }
 }
