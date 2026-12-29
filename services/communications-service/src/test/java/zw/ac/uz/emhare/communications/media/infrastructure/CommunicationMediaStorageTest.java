@@ -45,7 +45,10 @@ class CommunicationMediaStorageTest {
   }
 
   @Test
-  void toleratesUnavailableStartupStorageButSurfacesWriteErrorsAndUsesDefaultLimit() {
+  @org.junit.jupiter.api.extension.ExtendWith(
+      org.springframework.boot.test.system.OutputCaptureExtension.class)
+  void toleratesUnavailableStartupStorageButSurfacesWriteErrorsAndUsesDefaultLimit(
+      org.springframework.boot.test.system.CapturedOutput output) {
     S3Client s3Client = mock(S3Client.class);
     doThrow(S3Exception.builder().statusCode(503).message("offline").build())
         .when(s3Client)
@@ -53,6 +56,9 @@ class CommunicationMediaStorageTest {
     CommunicationMediaStorage storage = new CommunicationMediaStorage(s3Client, properties(0));
 
     storage.ensureBucket();
+    org.assertj.core.api.Assertions.assertThat(output.getAll())
+        .contains("WARN", "S3", "startup")
+        .doesNotContain("offline");
     assertEquals(10_485_760L, storage.maximumBytes());
     assertThrows(
         S3Exception.class, () -> storage.store("public/poster.png", "image/png", new byte[] {1}));

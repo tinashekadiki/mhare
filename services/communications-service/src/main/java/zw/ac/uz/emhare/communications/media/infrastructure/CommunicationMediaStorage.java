@@ -29,7 +29,12 @@ public class CommunicationMediaStorage {
     try {
       ensureBucketExists();
     } catch (RuntimeException exception) {
-      // Runtime environments may start before object storage. Uploads surface the dependency error.
+      org.slf4j.LoggerFactory.getLogger(CommunicationMediaStorage.class)
+          .atWarn()
+          .addKeyValue("event", "storage.startup")
+          .addKeyValue("dependency", "S3")
+          .addKeyValue("errorType", exception.getClass().getSimpleName())
+          .log("S3 media bucket unavailable at startup. The next upload will retry.");
     }
   }
 

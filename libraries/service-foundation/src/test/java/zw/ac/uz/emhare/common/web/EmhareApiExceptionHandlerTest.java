@@ -50,4 +50,14 @@ class EmhareApiExceptionHandlerTest {
     assertEquals("Record unavailable", problemDetail.getDetail());
     assertEquals("test-correlation-id", problemDetail.getProperties().get("correlationId"));
   }
+
+  @Test
+  void unknownRouteIsNotAnInternalFailure() {
+    var missing =
+        org.mockito.Mockito.mock(
+            org.springframework.web.servlet.resource.NoResourceFoundException.class);
+    var result = exceptionHandler.handleUnexpectedFailure(missing, request);
+    assertEquals(404, result.getStatus());
+    assertEquals("test-correlation-id", result.getProperties().get("correlationId"));
+  }
 }

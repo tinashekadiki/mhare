@@ -133,6 +133,10 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(Exception.class)
   ProblemDetail handleUnexpectedFailure(Exception exception, HttpServletRequest request) {
     CorrelationIdFilter.recordFailure(request, exception);
+    if (exception instanceof org.springframework.web.servlet.resource.NoResourceFoundException) {
+      return problem(
+          HttpStatus.NOT_FOUND, "Not found", "The requested resource was not found.", request);
+    }
     return problem(
         HttpStatus.INTERNAL_SERVER_ERROR,
         "Internal server error",
