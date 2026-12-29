@@ -119,6 +119,53 @@ class EcoCashOnlinePaymentsTest {
   }
 
   @Test
+  void preproductionEnquiryUsesBasicGetWithoutCookieOrChargeBodyAndLogsPausedStatus() {
+    var uat =
+        merchant(
+            true, java.net.URI.create(PaymentConnections.CASH_TEST), "user", "pass", Set.of("USD"));
+    var logger =
+        (ch.qos.logback.classic.Logger)
+            org.slf4j.LoggerFactory.getLogger(EcoCashOnlinePayments.class);
+    var events =
+        new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    events.start();
+    logger.addAppender(events);
+    try {
+      server
+          .expect(
+              requestTo(
+                  PaymentConnections.CASH_TEST
+                      + "/263771234567/transactions/amount/"
+                      + attempt.correlator()))
+          .andExpect(method(HttpMethod.GET))
+          .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
+          .andExpect(headerDoesNotExist("Cookie"))
+          .andExpect(content().contentType(MediaType.APPLICATION_FORM_URLENCODED))
+          .andExpect(content().string(""))
+          .andRespond(
+              withSuccess(
+                  response("PENDING SUBSCRIBER VALIDATION", "PAUSED")
+                      .replace("{", "{\"merchantPin\":\"private-value\",")
+                      .replace("\"PROVIDER-123\"", "null"),
+                  MediaType.APPLICATION_JSON));
+      var result = new EcoCashOnlinePayments(uat, builder).lookup(attempt);
+      assertThat(result.state()).isEqualTo("PENDING");
+      assertThat(events.list)
+          .singleElement()
+          .satisfies(
+              event ->
+                  assertThat(event.getFormattedMessage())
+                      .contains(
+                          "providerStatus=PENDING SUBSCRIBER VALIDATION", "responseCode=PAUSED")
+                      .doesNotContain("private-value", "771234567", attempt.correlator()));
+      server.verify();
+    } finally {
+      logger.detachAppender(events);
+      events.stop();
+    }
+  }
+
+  @Test
   void logsOnlySafeResponseEvidenceForEachChargeAndEnquiry() {
     var logger =
         (ch.qos.logback.classic.Logger)
@@ -236,6 +283,32 @@ class EcoCashOnlinePaymentsTest {
         .andRespond(withSuccess(response("Charged", "00"), MediaType.APPLICATION_JSON));
     assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
     assertThat(client.lookup(attempt).providerReference()).isEqualTo("PROVIDER-123");
+    server.verify();
+  }
+
+  @Test
+  void failedWalletTransactionRequiresMatchingEvidenceAndBothFailureFields() {
+    String failed =
+        response("FAILED", "FAILED")
+            .replace(
+                "{",
+                "{\"paymentAmount\":{\"charginginformation\":{\"amount\":20,\"currency\":\"USD\"}},");
+    for (String body :
+        new String[] {
+          failed,
+          failed.replace("FEE-22", "another"),
+          failed.replace("20,", "21,"),
+          failed.replace("PROVIDER-123", ""),
+          response("FAILED", "PAUSED"),
+          response("PENDING SUBSCRIBER VALIDATION", "FAILED")
+        }) server.expect(anything()).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+    assertThat(client.lookup(attempt))
+        .isEqualTo(new EcoCashOnlinePayments.Result("FAILED", "PROVIDER-123"));
+    for (int index = 0; index < 3; index++)
+      assertThat(client.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.hold());
+    assertThat(client.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.pending());
+    assertThat(client.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.pending());
     server.verify();
   }
 

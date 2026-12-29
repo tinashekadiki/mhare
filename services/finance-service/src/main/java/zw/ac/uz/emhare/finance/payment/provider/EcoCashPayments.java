@@ -210,8 +210,9 @@ public class EcoCashPayments {
                       fingerprint));
             }
           }
+          // A later negative enquiry cannot release an existing reconciliation hold.
           if (!"RECONCILIATION_REQUIRED".equals(attempt.state())
-              || !"PENDING".equals(result.state()))
+              || !java.util.Set.of("PENDING", "FAILED").contains(result.state()))
             attempt.record(result.state(), result.providerReference());
           return view(reference, attempt);
         });

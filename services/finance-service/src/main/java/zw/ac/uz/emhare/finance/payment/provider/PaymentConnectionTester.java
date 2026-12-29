@@ -83,29 +83,19 @@ class PaymentConnectionTester {
   }
 
   PaymentConnectionResult check(EcoCashSettings wallet, boolean testCheckout) {
-    // The developer sandbox uses GET with a local number. The USD/ZiG UAT contract uses
-    // an empty POST with the country code. Neither request contains a payment instruction.
-    boolean sandbox = PaymentConnections.CASH_SANDBOX.equals(wallet.baseUrl().toString());
-    String operation = (sandbox ? "GET" : "POST") + " /{merchant}/transactions/amount/{reference}";
+    String operation =
+        EcoCashOnlinePayments.enquiryMethod(wallet)
+            + " /{merchant}/transactions/amount/{reference}";
     var number = wallet.merchantNumber().trim().replaceFirst("^\\+", "").replaceFirst("^0", "263");
     if (number.matches("[0-9]{9}")) number = "263" + number;
     if (!number.matches("263[0-9]{9}"))
       return new PaymentConnectionResult(
           operation, false, null, "No request sent. Check the EcoCash merchant number.");
     String trace = reference.get();
-    var url = wallet.baseUrl() + "/{number}/transactions/amount/{trace}";
-    RestClient.RequestHeadersSpec<?> request =
-        sandbox
-            ? client.get().uri(url, number.substring(3), trace)
-            : client
-                .post()
-                .uri(url, number, trace)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED);
     return enquire(
         operation,
         true,
-        request
-            .headers(headers -> headers.setBasicAuth(wallet.username(), wallet.password()))
+        EcoCashOnlinePayments.enquiryRequest(client, wallet, number, trace)
             .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN),
         (name, status, response) -> {
           // Read the body independently of Content-Type. UAT can return an empty body or

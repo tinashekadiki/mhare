@@ -94,7 +94,7 @@ test("Finance defaults only offer configured methods and persist the selection",
       "ECOCASH",
       1,
       200,
-      "POST /{merchant}/transactions/amount/{reference}",
+      "GET /{merchant}/transactions/amount/{reference}",
       "EcoCash returned an empty response. This checks connectivity only.",
     ],
   ] as const) {
@@ -143,7 +143,7 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(
     page.getByText(/Response · HTTP 200 · EcoCash returned an empty response/),
   ).toBeVisible();
-  await expect(page.getByText(/POST .*transactions.*amount/)).toBeVisible();
+  await expect(page.getByText(/GET .*transactions.*amount/)).toBeVisible();
   await expect(wallet).toBeEnabled();
   await expect(wallet).not.toBeChecked();
   await page.getByRole("button", { name: "Dismiss test result" }).click();

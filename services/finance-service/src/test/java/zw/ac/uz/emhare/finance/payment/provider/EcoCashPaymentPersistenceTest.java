@@ -471,6 +471,46 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   }
 
   @Test
+  void failedLookupClosesOnlyTheAttemptWithoutPostingOrChargingAgain() {
+    fee("USD");
+    UUID requestId = UUID.randomUUID();
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("FAILED", "ECO-" + application));
+    mobile.start(application, user, requestId, "0771234567", "Test Applicant");
+    var reference = finance.findApplicantPaymentReference(application, user).reference();
+    var attempt =
+        mobile.awaitingReconciliation(0, 25, java.util.Map.of("search", reference)).items().stream()
+            .filter(item -> item.reference().equals(reference))
+            .findFirst()
+            .orElseThrow();
+    assertThat(mobile.checkForAccounts(attempt.id()).state()).isEqualTo("FAILED");
+    assertThat(mobile.checkForAccounts(attempt.id()).state()).isEqualTo("FAILED");
+    assertThat(mobile.start(application, user, requestId, "0771234567", "Test Applicant").state())
+        .isEqualTo("FAILED");
+    assertThat(finance.findApplicantPaymentReference(application, user).workflowCleared())
+        .isFalse();
+    verify(provider, times(1)).initiate(any(), anyString());
+    verify(provider, times(1)).lookup(any());
+  }
+
+  @Test
+  void laterVerifiedChargeCanReconcileAHeldUnpaidAttempt() {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.hold());
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+                .state())
+        .isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(mobile.check(application, user).state()).isEqualTo("CONFIRMED");
+    assertThat(finance.findApplicantPaymentReference(application, user).workflowCleared()).isTrue();
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
   void otherPayerAndCrossChannelSettlementStayProtected() {
     fee("USD");
     assertThatThrownBy(
@@ -496,7 +536,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     when(provider.lookup(any()))
         .thenReturn(
             new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application),
-            EcoCashOnlinePayments.Result.pending());
+            EcoCashOnlinePayments.Result.pending(),
+            new EcoCashOnlinePayments.Result("FAILED", "other"));
     String reference = finance.findApplicantPaymentReference(application, user).reference();
     assertThat(finance.findByReferenceCode("  " + reference.toLowerCase() + "  ").applicationId())
         .isEqualTo(application);
@@ -520,6 +561,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
             .findFirst()
             .orElseThrow();
     assertThat(pending.phoneEnding()).isEqualTo("4567");
+    assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(

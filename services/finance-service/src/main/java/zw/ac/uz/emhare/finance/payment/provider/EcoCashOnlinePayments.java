@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -45,14 +46,16 @@ public class EcoCashOnlinePayments {
 
   private static final Set<String> PROVIDER_STATUSES =
       Set.of(
-          "Charged",
-          "Pending",
-          "Failed",
-          "Cancelled",
-          "Rejected",
-          "Expired",
-          "Reversed",
-          "Refunded");
+          "CHARGED",
+          "PENDING",
+          "PENDING SUBSCRIBER VALIDATION",
+          "FAILED",
+          "CANCELLED",
+          "REJECTED",
+          "EXPIRED",
+          "REVERSED",
+          "REFUNDED",
+          "COMPLETED");
 
   record Result(String state, String providerReference) {
     static Result pending() {
@@ -162,12 +165,35 @@ public class EcoCashOnlinePayments {
     return send(
         attempt,
         "enquiry",
-        client(settings)
-            .post()
+        enquiryRequest(
+            clientBuilder.get().build(),
+            settings,
+            "263" + attempt.subscriber(),
+            attempt.correlator()));
+  }
+
+  static HttpMethod enquiryMethod(EcoCashSettings settings) {
+    // The two approved TEST gateways use GET. Retain the existing contract for other endpoints.
+    return Set.of(PaymentConnections.CASH_TEST, PaymentConnections.CASH_SANDBOX)
+            .contains(settings.baseUrl().toString())
+        ? HttpMethod.GET
+        : HttpMethod.POST;
+  }
+
+  static RestClient.RequestHeadersSpec<?> enquiryRequest(
+      RestClient client, EcoCashSettings settings, String internationalNumber, String correlator) {
+    boolean sandbox = PaymentConnections.CASH_SANDBOX.equals(settings.baseUrl().toString());
+    var request =
+        client
+            .method(enquiryMethod(settings))
             .uri(
-                "/{subscriber}/transactions/amount/{correlator}",
-                "263" + attempt.subscriber(),
-                attempt.correlator()));
+                settings.baseUrl() + "/{subscriber}/transactions/amount/{correlator}",
+                sandbox ? internationalNumber.substring(3) : internationalNumber,
+                correlator)
+            .headers(headers -> headers.setBasicAuth(settings.username(), settings.password()));
+    if (PaymentConnections.CASH_TEST.equals(settings.baseUrl().toString()))
+      request.contentType(MediaType.APPLICATION_FORM_URLENCODED);
+    return request;
   }
 
   private Result send(
@@ -255,8 +281,12 @@ public class EcoCashOnlinePayments {
         attempt.getId(),
         httpStatus,
         category,
-        status != null && PROVIDER_STATUSES.contains(status) ? status : "unknown",
-        code != null && code.matches("[0-9]{2,3}") ? code : "unknown",
+        status != null && PROVIDER_STATUSES.contains(status.toUpperCase(java.util.Locale.ROOT))
+            ? status
+            : "unknown",
+        code != null && code.matches("[0-9]{2,3}|PAUSED|FAILED|SUCCESS|EXPIRED|REJECTED|CANCELLED")
+            ? code
+            : "unknown",
         result.state());
     return result;
   }
@@ -283,12 +313,17 @@ public class EcoCashOnlinePayments {
           || attempt.amount().compareTo(charged.amount()) != 0
           || !matchesCurrency(attempt.currency(), charged.currency())) return Result.hold();
     }
-    if ("Charged".equalsIgnoreCase(reply.transactionOperationStatus())
-        && "00".equals(reply.responseCode())) {
+    boolean charged =
+        "Charged".equalsIgnoreCase(reply.transactionOperationStatus())
+            && "00".equals(reply.responseCode());
+    boolean failed =
+        "FAILED".equalsIgnoreCase(reply.transactionOperationStatus())
+            && "FAILED".equals(reply.responseCode());
+    if (charged || failed) {
       String reference = reply.ecocashReference();
       return reference == null || reference.isBlank() || reference.length() > 120
           ? Result.hold()
-          : new Result("CONFIRMED", reference);
+          : new Result(charged ? "CONFIRMED" : "FAILED", reference);
     }
     return Result.pending();
   }

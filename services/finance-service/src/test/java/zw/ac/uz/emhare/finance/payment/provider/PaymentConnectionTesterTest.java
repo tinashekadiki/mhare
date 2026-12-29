@@ -253,12 +253,15 @@ class PaymentConnectionTesterTest {
             .expect(
                 requestTo(
                     PaymentConnections.CASH_TEST + "/263771234567/transactions/amount/testtrace"))
-            .andExpect(method(HttpMethod.POST))
+            .andExpect(method(HttpMethod.GET))
             .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(headerDoesNotExist("Cookie"))
             .andExpect(content().contentType(MediaType.APPLICATION_FORM_URLENCODED))
             .andExpect(content().string(""))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-        assertThat(tester.check(wallet, true).passed())
+        var result = tester.check(wallet, true);
+        assertThat(result.operation()).isEqualTo("GET /{merchant}/transactions/amount/{reference}");
+        assertThat(result.passed())
             .isEqualTo(
                 body.contains("Transaction not found")
                     || (body.contains("testtrace") && body.contains("Pending")));
