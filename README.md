@@ -235,14 +235,14 @@ a signed download link, a card number, a document or a browser network dump.
    Check **eMhare TEST portals on Events → Logs → edge** for the entry point.
    A signed-in portal error shown through the shared API formatter uses the
    response header, falling back to the API problem's correlation ID.
-2. An authorised host operator can run the following from the checkout on
-   each relevant Docker host. The command reads current eMhare containers only,
+2. An authorised host operator can run this on College for the backend and
+   Events for the edge. It reads current eMhare containers and local history,
    joins related request, job and RabbitMQ event IDs, and prints selected JSON
    fields in time order. It does not print raw log messages. Do not grant Docker
    or server access solely for troubleshooting.
 
    ```sh
-   python3 infrastructure/coolify/support_logs.py REFERENCE --since 2h
+   sudo python3 -I -B /var/lib/emhare-support/support_logs.py REFERENCE --since 2h
    ```
 
 3. Follow the same `correlationId` from Events through the College gateway into
@@ -265,9 +265,24 @@ a signed download link, a card number, a document or a browser network dump.
 | 502, 503 or 504 | Edge upstream status, gateway target, dependency time and readiness at the incident time. |
 | 500 or failed task | Record the reference, operation, revision and error location. Escalate to the owning service team. |
 
-The lookup is limited to retained container logs. Rotation or replacement can
-remove them. Capture the selected records promptly in the restricted incident
-record. Grafana shows metrics and readiness separately. A green readiness
+Each TEST host samples the previous three minutes every minute. The local
+history keeps up to 24 hours or 32 MiB of selected diagnostic fields, whichever
+limit comes first. It excludes free text and request data such as headers,
+query strings and bodies. Identical events collapse into one row. Docker can
+still lose the last minute on container removal or more during an outage.
+Save relevant records promptly in the restricted incident record.
+
+To check collection, use `systemctl status emhare-support-history.timer` and
+`journalctl -u emhare-support-history.service --since "10 min ago"`.
+For host setup, install `infrastructure/coolify/support_logs.py` in the
+root-owned directory `/var/lib/emhare-support` with directory mode 0700
+and file mode 0600. Install the matching `emhare-support-history.service`
+and `.timer` in `/etc/systemd/system`. Run `systemctl daemon-reload`,
+then `systemctl enable --now emhare-support-history.timer`. The timer runs
+independently of application releases. Disabling it stops expiry as well
+as collection.
+
+Grafana shows metrics and readiness separately. A green readiness
 probe alone cannot confirm payment, notification delivery or a successful write.
 
 ## Coolify test deployment at /mhare/

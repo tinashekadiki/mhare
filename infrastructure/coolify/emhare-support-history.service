@@ -1,0 +1,19 @@
+# Author: Tinashe K
+[Unit]
+Description=Collect selected eMhare TEST support fields from local Docker logs
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /var/lib/emhare-support/support_logs.py --capture
+StateDirectory=emhare-support
+StateDirectoryMode=0700
+UMask=0077
+Nice=15
+MemoryMax=160M
+TimeoutStartSec=100
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/emhare-support

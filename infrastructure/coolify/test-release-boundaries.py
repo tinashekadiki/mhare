@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from gated_rollout import Release, health_options, previous_container, replace_one, selected_services
 from rollout_probe import Monitor
+from test_support_logs import SupportHistoryTest, SupportTimelineTest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
