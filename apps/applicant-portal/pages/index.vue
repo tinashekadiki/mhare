@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
-import {
-  collectionParams,
-  collectionQuery,
-  requestRegisterPage,
-} from "@emhare/portal-shell/utils/register-page";
+import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import EmharePublicGatewayHeader from "../../../packages/portal-shell/components/public/EmharePublicGatewayHeader.vue";
 import EmhareApplicantPublicLanding from "../../../packages/portal-shell/components/public/EmhareApplicantPublicLanding.vue";
@@ -24,8 +19,9 @@ const toast = useToast();
 const { confirmAction, showError, showSuccess } = useEmhareConfirm();
 const { openingOfferId, openOfferLetter } = useApplicantOfferLetter();
 
-const applicationQuery = ref(collectionQuery()),
-  offerQuery = ref(collectionQuery());
+const pageSize = 25;
+const applicationPage = ref(1);
+const offerPage = ref(1);
 const applicationTotal = ref(0),
   offerTotal = ref(0);
 let applicationTicket = 0,
@@ -100,7 +96,7 @@ async function loadApplications() {
     const response = await requestRegisterPage<AdmissionsApplicationSummary>(
       api,
       "/api/admissions/registers/myApplications",
-      collectionParams(applicationQuery.value),
+      { page: applicationPage.value - 1, size: pageSize },
     );
     if (ticket !== applicationTicket) return;
     applications.value = response.items;
@@ -202,7 +198,7 @@ async function loadOffers() {
     const response = await requestRegisterPage<AdmissionOfferSummary>(
       api,
       "/api/admissions/registers/myOffers",
-      collectionParams(offerQuery.value),
+      { page: offerPage.value - 1, size: pageSize },
     );
     if (ticket !== offerTicket) return;
     offers.value = response.items;
@@ -499,19 +495,16 @@ function formatDate(value: string | null) {
             :loading="loadingApplications"
             @click="refreshPortal"
           />
-          <UDropdownMenu
-            :items="[
-              [{ label: auth.displayName.value, disabled: true }],
-              [{ label: 'Sign out', icon: 'i-lucide-log-out', onSelect: () => auth.logout() }],
-            ]"
-          >
-            <UButton
-              :label="auth.displayName.value"
-              icon="i-lucide-circle-user-round"
-              color="neutral"
-              variant="ghost"
-            />
-          </UDropdownMenu>
+          <span class="hidden max-w-xs truncate text-sm font-medium text-default sm:block">
+            {{ auth.displayName.value }}
+          </span>
+          <UButton
+            label="Sign out"
+            icon="i-lucide-log-out"
+            color="primary"
+            variant="outline"
+            @click="auth.logout()"
+          />
         </div>
       </UContainer>
     </header>
@@ -540,7 +533,7 @@ function formatDate(value: string | null) {
       />
 
       <section
-        v-if="offers.length || offerQuery.search || offerQuery.status !== 'ALL'"
+        v-if="offers.length"
         class="mb-6 space-y-3"
         aria-labelledby="admission-offers-heading"
       >
@@ -553,22 +546,6 @@ function formatDate(value: string | null) {
           <span class="text-xs text-muted">Responses are permanent</span>
         </div>
 
-        <EmhareCollectionControls
-          label="offers"
-          :total="offerTotal"
-          :query="offerQuery"
-          :fields="{
-            createdAt: 'date',
-            offerNumber: 'offer',
-            programmeName: 'programme',
-            status: 'status',
-          }"
-          :statuses="['SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'WITHDRAWN', 'CONVERTED']"
-          @change="
-            offerQuery = $event;
-            loadOffers();
-          "
-        />
         <div class="space-y-3">
           <UCard
             v-for="offer in offers"
@@ -720,44 +697,17 @@ function formatDate(value: string | null) {
             </div>
           </UCard>
         </div>
+        <UPagination
+          v-if="offerTotal > pageSize"
+          v-model:page="offerPage"
+          class="mt-3"
+          aria-label="Offer pages"
+          :total="offerTotal"
+          :items-per-page="pageSize"
+          @update:page="loadOffers"
+        />
       </section>
 
-      <EmhareCollectionControls
-        label="applications"
-        :total="applicationTotal"
-        :query="applicationQuery"
-        :fields="{
-          createdAt: 'date',
-          applicationNumber: 'application',
-          intakeCode: 'intake',
-          applicationType: 'route',
-          status: 'status',
-        }"
-        :statuses="[
-          'DRAFT',
-          'SUBMITTED',
-          'PAYMENT_PENDING',
-          'UNDER_REVIEW',
-          'INCOMPLETE',
-          'ELIGIBLE',
-          'NOT_ELIGIBLE',
-          'UNDER_ACADEMIC_REVIEW',
-          'ADMITTED',
-          'REJECTED',
-          'SHORTLISTED',
-          'WAITLISTED',
-          'SELECTED',
-          'OFFERED',
-          'ACCEPTED',
-          'DECLINED',
-          'WITHDRAWN',
-          'CONVERTED',
-        ]"
-        @change="
-          applicationQuery = $event;
-          loadApplications();
-        "
-      />
       <div
         v-if="loadingApplications && !applications.length"
         class="space-y-3"
@@ -770,11 +720,7 @@ function formatDate(value: string | null) {
         v-else-if="applicationListLoaded && !applications.length"
         variant="subtle"
         icon="i-lucide-file-plus-2"
-        :title="
-          applicationQuery.search || applicationQuery.status !== 'ALL'
-            ? 'No matching applications'
-            : 'No applications yet'
-        "
+        title="No applications yet"
         description="Select an open application type and intake to create a draft."
       >
         <template #actions>
@@ -1007,6 +953,15 @@ function formatDate(value: string | null) {
             </div>
           </UCard>
         </div>
+        <UPagination
+          v-if="applicationTotal > pageSize"
+          v-model:page="applicationPage"
+          class="mt-3"
+          aria-label="Application pages"
+          :total="applicationTotal"
+          :items-per-page="pageSize"
+          @update:page="loadApplications"
+        />
       </section>
     </UContainer>
 

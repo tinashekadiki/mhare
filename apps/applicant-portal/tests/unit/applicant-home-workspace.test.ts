@@ -7,6 +7,7 @@ import ApplicantHome from "../../pages/index.vue";
 import { campusStubs } from "../../../../tests/unit/support/campus-page";
 import {
   clickButton,
+  interactiveTableStubs,
   operationalContext,
   operationalStubs,
 } from "../../../../tests/unit/support/operational-page";
@@ -32,11 +33,8 @@ const stubs = {
     template:
       '<section><h1><slot name="title"/></h1>{{ description }}<slot name="actions"/></section>',
   }),
-  UDropdownMenu: defineComponent({
-    props: ["items"],
-    template:
-      '<div><slot/><button v-for="item in items.flat()" :key="item.label" :disabled="item.disabled" @click="item.onSelect?.()">{{ item.label }}</button></div>',
-  }),
+  UDropdownMenu: true,
+  UPagination: interactiveTableStubs.UPagination,
 };
 let wrapper: VueWrapper;
 let context: ReturnType<typeof operationalContext>;
@@ -192,6 +190,9 @@ describe("applicant home authenticated workspace", () => {
     await render();
     expect(auth.syncCoreUser).toHaveBeenCalledOnce();
     expect(wrapper.text()).toContain("No applications yet");
+    expect(wrapper.get("header").text()).toContain("Sign out");
+    expect(wrapper.find('input[type="search"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("0 records");
     expect(wrapper.text()).toContain("Applicant Example");
     const starts = wrapper
       .findAll("button")
@@ -205,6 +206,30 @@ describe("applicant home authenticated workspace", () => {
     expect(wrapper.text()).not.toContain("No applications yet");
     await clickButton(wrapper, "Sign out");
     expect(auth.logout).toHaveBeenCalledOnce();
+  });
+  it("shows applications and offers without search, status or sort controls", async () => {
+    offers = [offerFixture()];
+    await render();
+    expect(wrapper.text()).toContain("APP-001");
+    expect(offerCard().text()).toContain("OFFER-001");
+    expect(wrapper.find('input[type="search"], select, [aria-label^="Reverse "]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.find("nav").exists()).toBe(false);
+  });
+  it("keeps older applications and offers reachable when a list spans multiple pages", async () => {
+    context.request
+      .mockResolvedValueOnce({ items: applications, totalElements: 26 })
+      .mockResolvedValueOnce({ items: [offerFixture()], totalElements: 26 });
+    await render();
+    await clickButton(wrapper, "Next", 0);
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/registers/myOffers?page=1&size=25",
+    );
+    await clickButton(wrapper, "Next", 0);
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/admissions/registers/myApplications?page=1&size=25",
+    );
   });
   it("shows loading before application data arrives", async () => {
     let resolve!: (value: { items: any[]; totalElements: number }) => void;
