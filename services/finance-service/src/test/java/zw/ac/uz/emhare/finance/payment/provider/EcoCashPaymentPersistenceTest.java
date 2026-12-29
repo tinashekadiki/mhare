@@ -238,6 +238,117 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   }
 
   @Test
+  void applicationRegisterCombinesProviderHistoryAndMasksMobileDetails() throws Exception {
+    String path = "/api/finance/registers/applicationPayments";
+    var reader = jwt().authorities(() -> "PERM_FINANCE_APPLICATION_PAYMENT_READ");
+    fee("USD");
+    var fee = finance.findApplicantPaymentReference(application, user);
+    mvc.perform(get(path).with(jwt())).andExpect(status().isForbidden());
+    mvc.perform(get(path).with(reader).param("search", fee.reference()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].kind").value("Reference"))
+        .andExpect(jsonPath("$.items[0].provider").value("Unassigned"))
+        .andExpect(jsonPath("$.items[0].status").value("PENDING"));
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    var pending =
+        mvc.perform(
+                get(path)
+                    .with(reader)
+                    .param("queue", "RECONCILIATION")
+                    .param("search", fee.reference()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.items[0].phoneEnding").value("4567"))
+            .andExpect(jsonPath("$.items[0].provider").value("EcoCash"))
+            .andExpect(jsonPath("$.items[0].ecoCashAttemptId").isNotEmpty())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(pending).doesNotContain("771234567", "subscriber", "fingerprint");
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    mobile.check(application, user);
+    mvc.perform(get(path).with(reader).param("search", fee.reference()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].kind").value("Payment"))
+        .andExpect(jsonPath("$.items[0].status").value("CONFIRMED"))
+        .andExpect(jsonPath("$.items[0].feeStatus").value("PAID"))
+        .andExpect(jsonPath("$.items[0].phoneEnding").value("4567"))
+        .andExpect(jsonPath("$.items[0].receiptNumber").isNotEmpty())
+        .andExpect(jsonPath("$.items[0].ecoCashAttemptId").isEmpty());
+    for (String providerCode : java.util.List.of("CBZ_IVERI_LITE", "ZIMSWITCH")) {
+      db.update(
+          """
+          insert into application_payment_provider_attempts
+          (id,payment_reference_id,source_application_id,provider_code,merchant_trace,merchant_reference,
+           return_nonce_hash,transaction_currency_code,transaction_amount,gateway_url,status,expires_at,
+           created_at,updated_at,version)
+          values (?,?,?,?,?,?,'private','USD',20,'private','FAILED',now(),now(),now(),0)
+          """,
+          UUID.randomUUID(),
+          fee.id(),
+          application,
+          providerCode,
+          UUID.randomUUID().toString(),
+          fee.reference() + "/" + providerCode);
+    }
+    for (int page = 0; page < 3; page++) {
+      mvc.perform(
+              get(path)
+                  .with(reader)
+                  .param("page", String.valueOf(page))
+                  .param("size", "1")
+                  .param("search", fee.reference())
+                  .param("filter.status", "failed")
+                  .param("sort", "provider")
+                  .param("direction", "desc")
+                  .param("queue", "ATTEMPTS"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(2))
+          .andExpect(
+              page == 2
+                  ? jsonPath("$.items").isEmpty()
+                  : jsonPath("$.items[0].provider").value(page == 0 ? "ZimSwitch" : "CBZ iVeri"));
+    }
+    mvc.perform(
+            get(path)
+                .with(reader)
+                .param("filter.provider", "iveri")
+                .param("search", fee.reference()))
+        .andExpect(jsonPath("$.totalElements").value(1));
+    for (String param : java.util.List.of("sort", "filter.secret", "queue", "size")) {
+      mvc.perform(get(path).with(reader).param(param, "101")).andExpect(status().isBadRequest());
+    }
+  }
+
+  @Test
+  void applicationRegisterIncludesBankPaymentsWithoutAnOnlineAttempt() throws Exception {
+    fee("ZWG");
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK_TRANSFER",
+            "STMT-" + application,
+            new BigDecimal("20"),
+            "ZWG",
+            java.time.Instant.now(),
+            "bank-" + application));
+    mvc.perform(
+            get("/api/finance/registers/applicationPayments")
+                .with(jwt().authorities(() -> "PERM_FINANCE_APPLICATION_PAYMENT_READ"))
+                .param("queue", "PAYMENTS")
+                .param("search", "STMT-" + application)
+                .param("filter.providerCode", "BANK_TRANSFER"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].provider").value("Bank transfer"))
+        .andExpect(jsonPath("$.items[0].ratingStatus").value("UNRATED"))
+        .andExpect(jsonPath("$.items[0].baseAmount").isEmpty());
+  }
+
+  @Test
   void concurrentInitiationPersistsOneChargeAndRepeatedEnquiryPostsOneReceipt() throws Exception {
     fee("USD");
     var started = new CountDownLatch(1);

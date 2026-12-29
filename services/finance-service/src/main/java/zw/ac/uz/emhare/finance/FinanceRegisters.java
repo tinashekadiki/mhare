@@ -71,6 +71,53 @@ select id,invoice_id,line_number,fee_code,description,transaction_currency_code,
               "line_number fee_code description transaction_currency_code transaction_amount"
                   + " base_amount",
               "line_number");
+      case "applicationPayments" ->
+          new Report(
+              """
+              with attempts as (
+                select id, payment_reference_id, 'ECOCASH' provider_code, provider_reference,
+                       reference_code, amount, currency, state, created_at, correlator,
+                       right(subscriber,4) phone_ending,
+                       case when state in ('PENDING','RECONCILIATION_REQUIRED') then id end eco_cash_attempt_id
+                from ecocash_payment_attempts where deleted_at is null
+                union all
+                select id, payment_reference_id, provider_code, provider_transaction_reference,
+                       merchant_reference, transaction_amount, transaction_currency_code, status,
+                       created_at, merchant_trace, null, null
+                from application_payment_provider_attempts where deleted_at is null
+              ), activity as (
+                -- A settled attempt and its Finance payment are one entry. Keep unmatched retries and bank postings.
+                select coalesce(p.payment_reference_id,a.payment_reference_id) fee_id,
+                       p.id payment_id, a.id attempt_id, a.eco_cash_attempt_id,
+                       coalesce(p.provider_code,a.provider_code) provider_code,
+                       coalesce(p.provider_transaction_reference,a.provider_reference) provider_reference,
+                       coalesce(p.amount,a.amount) amount, coalesce(p.currency_code,a.currency) currency,
+                       coalesce(p.status,a.state) status, coalesce(p.created_at,a.created_at) created_at,
+                       a.reference_code, a.correlator, a.phone_ending, p.paid_at, p.rating_status, p.base_amount
+                from attempts a full join (select * from application_payments where deleted_at is null) p
+                  on a.payment_reference_id=p.payment_reference_id and a.provider_code=p.provider_code
+                  and a.provider_reference=p.provider_transaction_reference and a.state='CONFIRMED'
+              )
+              select coalesce(x.payment_id,x.attempt_id,r.id) id,
+                     case when x.payment_id is not null then 'Payment'
+                          when x.attempt_id is not null then 'Attempt' else 'Reference' end kind,
+                     r.reference, r.status fee_status, x.reference_code attempt_reference,
+                     coalesce(x.provider_code,'UNASSIGNED') provider_code,
+                     case x.provider_code when 'ECOCASH' then 'EcoCash' when 'CBZ_IVERI_LITE' then 'CBZ iVeri'
+                          when 'ZIMSWITCH' then 'ZimSwitch' when 'BANK_TRANSFER' then 'Bank transfer'
+                          else coalesce(x.provider_code,'Unassigned') end provider,
+                     coalesce(x.amount,r.amount_due) amount, coalesce(x.currency,r.currency_code) currency,
+                     coalesce(x.status,r.status) status, coalesce(x.created_at,r.created_at) created_at,
+                     x.provider_reference, x.correlator, x.phone_ending, x.eco_cash_attempt_id,
+                     x.paid_at, receipt.receipt_number, coalesce(x.rating_status,r.rating_status) rating_status,
+                     case when x.payment_id is null then r.base_amount_due else x.base_amount end base_amount
+              from application_payment_references r left join activity x on x.fee_id=r.id
+              left join finance_receipts receipt on receipt.application_payment_id=x.payment_id and receipt.deleted_at is null
+              where r.deleted_at is null
+              """,
+              "reference kind provider provider_code amount currency status fee_status created_at paid_at"
+                  + " provider_reference receipt_number attempt_reference correlator phone_ending rating_status base_amount",
+              "created_at desc");
       case "payments" ->
           new Report(
               """
@@ -288,6 +335,16 @@ from student_financial_clearance_policies where deleted_at is null
     }
     if (resource.equals("allocations") && Boolean.parseBoolean(parameters.get("reversed")))
       scope.append(" and reversed");
+    if (resource.equals("applicationPayments")) {
+      scope.append(
+          switch (parameters.getOrDefault("queue", "ALL")) {
+            case "ALL" -> "";
+            case "PAYMENTS" -> " and kind='Payment'";
+            case "ATTEMPTS" -> " and kind='Attempt'";
+            case "RECONCILIATION" -> " and eco_cash_attempt_id is not null";
+            default -> throw new IllegalArgumentException("Unknown application payment queue.");
+          });
+    }
     if (resource.equals("payments")) {
       scope.append(
           switch (parameters.getOrDefault("queue", "ALL")) {

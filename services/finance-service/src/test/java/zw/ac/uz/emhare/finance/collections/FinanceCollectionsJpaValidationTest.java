@@ -244,6 +244,7 @@ from generate_series(1,3) as n
             "billingPolicies",
             "invoices",
             "invoiceLines",
+            "applicationPayments",
             "payments",
             "allocations",
             "creditNotes",
