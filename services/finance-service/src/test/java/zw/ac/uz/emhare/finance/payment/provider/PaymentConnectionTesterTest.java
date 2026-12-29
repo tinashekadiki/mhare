@@ -160,7 +160,7 @@ class PaymentConnectionTesterTest {
   }
 
   @Test
-  void cardReportsTheDecoratedMissingTransactionWithoutVerifyingAnUnknownMerchant() {
+  void testCheckoutAcceptsTheExpectedMissingTransactionAsConnectivityOnly() {
     String merchant = "00000000-0000-0000-0000-000000000000";
     var card =
         new CbzIveriLiteProperties(
@@ -182,29 +182,35 @@ class PaymentConnectionTesterTest {
       <input name="Lite_Result_Description" type="hidden" value="Invalid application">
       """,
                 MediaType.TEXT_HTML));
-    assertThat(tester.check(card).response()).contains("iVeri status -255", "rejected");
-    for (String status : List.of("-255", "9", "private")) {
-      server.reset();
-      server
-          .expect(anything())
-          .andRespond(
-              withSuccess(
-                  """
+    var rejected = tester.check(card, true);
+    assertThat(rejected.passed()).isFalse();
+    assertThat(rejected.response()).contains("iVeri status -255", "rejected");
+    for (boolean testCheckout : List.of(true, false)) {
+      for (String status : List.of("-255", "9", "private")) {
+        server.reset();
+        server
+            .expect(anything())
+            .andRespond(
+                withSuccess(
+                    """
         <input name="Lite_Merchant_ApplicationId" type="hidden" value="%s">
         <input name="Lite_Merchant_Trace" type="hidden" value="testtrace">
         <input name="Lite_Payment_Card_Status" type="hidden" value="%s">
         <input name="Lite_Result_Description" type="hidden" value="No Transaction found for [Lite_Merchant_ApplicationId: %s] [Lite_Merchant_Trace: testtrace]">
         """
-                      .formatted(merchant, status, merchant),
-                  MediaType.TEXT_HTML));
-      var result = tester.check(card);
-      assertThat(result.passed()).isFalse();
-      assertThat(result.httpStatus()).isEqualTo(200);
-      assertThat(result.response()).doesNotContain("testtrace", merchant, "private", "secret");
-      if (status.equals("-255"))
-        assertThat(result.response())
-            .contains("iVeri status -255", "No transaction found", "could not verify");
-      if (status.equals("9")) assertThat(result.response()).contains("iVeri status 9");
+                        .formatted(merchant, status, merchant),
+                    MediaType.TEXT_HTML));
+        var result = tester.check(card, testCheckout);
+        assertThat(result.passed()).isEqualTo(testCheckout && status.equals("-255"));
+        assertThat(result.httpStatus()).isEqualTo(200);
+        assertThat(result.response()).doesNotContain("testtrace", merchant, "private", "secret");
+        if (status.equals("-255")) {
+          assertThat(result.response()).contains("iVeri status -255", "No transaction found");
+          if (testCheckout) assertThat(result.response()).contains("expected", "connectivity only");
+          else assertThat(result.response()).contains("could not verify");
+        }
+        if (status.equals("9")) assertThat(result.response()).contains("iVeri status 9");
+      }
     }
   }
 
@@ -232,7 +238,8 @@ class PaymentConnectionTesterTest {
               withSuccess(
                   "<input name=\"Lite_Result_Description\" value=\"" + description + "\">",
                   MediaType.TEXT_HTML));
-      assertThat(tester.check(card).passed()).isEqualTo(description.startsWith("Transaction"));
+      assertThat(tester.check(card, true).passed())
+          .isEqualTo(description.startsWith("Transaction"));
     }
     for (String trace : List.of("testtrace", "wrong")) {
       server.reset();
@@ -244,11 +251,11 @@ class PaymentConnectionTesterTest {
                       + trace
                       + "\"><input name=\"Lite_Payment_Card_Status\" value=\"0\">",
                   MediaType.TEXT_HTML));
-      assertThat(tester.check(card).passed()).isEqualTo(trace.equals("testtrace"));
+      assertThat(tester.check(card, true).passed()).isEqualTo(trace.equals("testtrace"));
     }
     server.reset();
     server.expect(anything()).andRespond(withStatus(HttpStatus.FOUND));
-    assertThat(tester.check(card).passed()).isFalse();
+    assertThat(tester.check(card, true).passed()).isFalse();
     server.reset();
     server
         .expect(anything())
@@ -256,12 +263,12 @@ class PaymentConnectionTesterTest {
             withSuccess(
                 "<input name=\"Lite_Merchant_Trace\" value=\"testtrace\"><input name=\"Lite_Payment_Card_Status\" value=\"9\">",
                 MediaType.TEXT_HTML));
-    assertThat(tester.check(card).passed()).isFalse();
+    assertThat(tester.check(card, true).passed()).isFalse();
     server.reset();
     server.expect(anything()).andRespond(withStatus(HttpStatus.NOT_FOUND));
-    assertThat(tester.check(card).passed()).isFalse();
+    assertThat(tester.check(card, true).passed()).isFalse();
     server.reset();
     server.expect(anything()).andRespond(withServerError());
-    assertThat(tester.check(card).passed()).isFalse();
+    assertThat(tester.check(card, true).passed()).isFalse();
   }
 }

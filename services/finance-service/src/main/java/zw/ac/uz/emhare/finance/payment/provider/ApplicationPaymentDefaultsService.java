@@ -328,7 +328,7 @@ public class ApplicationPaymentDefaultsService {
     var z = switchSettings(row);
     var result =
         switch (code) {
-          case "IVERI" -> tester.check(c);
+          case "IVERI" -> tester.check(c, testCheckout);
           case "ECOCASH" -> tester.check(m);
           default -> tester.check(z);
         };

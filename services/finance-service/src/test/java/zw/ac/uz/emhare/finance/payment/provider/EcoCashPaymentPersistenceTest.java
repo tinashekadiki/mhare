@@ -73,7 +73,7 @@ class EcoCashPaymentPersistenceTest {
   void establishTestedEcoCashFixture() {
     when(connectionTester.check(any(EcoCashSettings.class)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
-    when(connectionTester.check(any(CbzIveriLiteProperties.class)))
+    when(connectionTester.check(any(CbzIveriLiteProperties.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
     when(connectionTester.check(any(ZimSwitchSettings.class)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
@@ -813,6 +813,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(updated.configured()).contains("IVERI");
     assertThat(updated.available()).doesNotContain("IVERI");
     var retested = defaults.testConnection("IVERI", updated.version());
+    assertThat(retested.available()).contains("IVERI");
+    assertThat(retested.active()).doesNotContain("IVERI");
     defaults.update(java.util.Set.of("IVERI"), retested.version());
     assertThat(defaults.cardAvailable("USD")).isTrue();
     assertThat(defaults.cardAvailable("ZWG")).isTrue();

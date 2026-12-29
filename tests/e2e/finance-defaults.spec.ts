@@ -50,7 +50,7 @@ test("Finance defaults only offer configured methods and persist the selection",
     },
     credentialsWritable: true,
     configured: ["IVERI", "ECOCASH"],
-    available: ["IVERI"],
+    available: [] as string[],
     active: [] as string[],
     version: 0,
   };
@@ -69,7 +69,7 @@ test("Finance defaults only offer configured methods and persist the selection",
   );
   await page.route("**/api/finance/defaults/payment-methods/ECOCASH", async (route) => {
     expect(route.request().postDataJSON()).toEqual({
-      version: 2,
+      version: 3,
       currencies: ["USD"],
       credentials: { password: "fixture" },
       connection: stored.methods.ECOCASH.connection,
@@ -79,33 +79,45 @@ test("Finance defaults only offer configured methods and persist the selection",
     stored.methods.ECOCASH.logoDocumentId = "logo";
     stored.available = ["IVERI"];
     stored.active = ["IVERI"];
-    stored.version = 3;
+    stored.version = 4;
     await route.fulfill({ json: stored });
   });
-  await page.route(
-    "**/api/finance/defaults/payment-methods/ECOCASH/test-connection",
-    async (route) => {
-      expect(route.request().method()).toEqual("POST");
-      expect(route.request().postDataJSON()).toEqual({ version: 0 });
-      stored.available.push("ECOCASH");
-      stored.version = 1;
-      await route.fulfill({
-        json: {
-          ...stored,
-          testResult: {
-            operation: "POST /{merchant}/transactions/amount/{reference}",
-            passed: true,
-            httpStatus: 404,
-            response: "No transaction found for the unused reference, as expected.",
+  for (const [code, version, httpStatus, operation, response] of [
+    [
+      "IVERI",
+      0,
+      200,
+      "POST /Lite/AuthoriseInfo.aspx",
+      "iVeri status -255 — No transaction found, as expected for an unused reference. This checks connectivity only.",
+    ],
+    [
+      "ECOCASH",
+      1,
+      404,
+      "POST /{merchant}/transactions/amount/{reference}",
+      "No transaction found for the unused reference, as expected.",
+    ],
+  ] as const) {
+    await page.route(
+      `**/api/finance/defaults/payment-methods/${code}/test-connection`,
+      async (route) => {
+        expect(route.request().method()).toEqual("POST");
+        expect(route.request().postDataJSON()).toEqual({ version });
+        stored.available.push(code);
+        stored.version = version + 1;
+        await route.fulfill({
+          json: {
+            ...stored,
+            testResult: { operation, passed: true, httpStatus, response },
           },
-        },
-      });
-    },
-  );
+        });
+      },
+    );
+  }
   await page.route("**/api/finance/defaults/payment-methods", async (route) => {
     if (route.request().method() === "PUT") {
-      expect(route.request().postDataJSON()).toEqual({ active: ["IVERI", "ECOCASH"], version: 1 });
-      stored = { ...stored, active: ["IVERI", "ECOCASH"], version: 2 };
+      expect(route.request().postDataJSON()).toEqual({ active: ["IVERI", "ECOCASH"], version: 2 });
+      stored = { ...stored, active: ["IVERI", "ECOCASH"], version: 3 };
     }
     await route.fulfill({ json: stored });
   });
@@ -116,7 +128,16 @@ test("Finance defaults only offer configured methods and persist the selection",
   const wallet = page.getByRole("checkbox", { name: "EcoCash" });
   await expect(wallet).toBeDisabled();
   await expect(page.getByRole("button", { name: "Test connection for ZimSwitch" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Test connection for iVeri" })).toBeEnabled();
+  const card = page.getByRole("checkbox", { name: "iVeri" });
+  await expect(card).toBeDisabled();
+  await page.getByRole("button", { name: "Test connection for iVeri" }).click();
+  await expect(page.getByText("POST /Lite/AuthoriseInfo.aspx")).toBeVisible();
+  await expect(
+    page.getByText(/Response · HTTP 200 · iVeri status -255.*connectivity only/),
+  ).toBeVisible();
+  await expect(card).toBeEnabled();
+  await expect(card).not.toBeChecked();
+  await expect(wallet).toBeDisabled();
   await page.getByRole("button", { name: "Test connection for EcoCash" }).click();
   await expect(page.getByText(/Selected methods apply to applicants and students/)).toBeVisible();
   await expect(page.getByText(/Response · HTTP 404/)).toBeVisible();

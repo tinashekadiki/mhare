@@ -34,7 +34,7 @@ class PaymentConnectionTester {
     this.reference = reference;
   }
 
-  PaymentConnectionResult check(CbzIveriLiteProperties card) {
+  PaymentConnectionResult check(CbzIveriLiteProperties card, boolean testCheckout) {
     String trace = reference.get();
     var form = new LinkedMultiValueMap<String, String>();
     form.add("Lite_Merchant_ApplicationId", card.applicationId().trim());
@@ -52,17 +52,19 @@ class PaymentConnectionTester {
               CbzIveriLiteTransactionStatusClient.parseResponse(response.bodyTo(String.class));
           var description = fields.getOrDefault("Lite_Result_Description", "");
           var cardStatus = fields.getOrDefault("Lite_Payment_Card_Status", "");
-          // AuthoriseInfo also returns -255 for a nonexistent application ID. The description
-          // echoes the merchant ID and trace, so never display it or treat it as verification.
+          // The probe uses an unused trace. This reply proves reachability only and may echo
+          // the application ID, so keep the raw description private in both environments.
           if (cardStatus.equals("-255")
               && description
                   .toLowerCase(java.util.Locale.ROOT)
                   .startsWith("no transaction found")) {
             return new PaymentConnectionResult(
                 operation,
-                false,
+                testCheckout,
                 status,
-                "iVeri status -255 — No transaction found. The gateway responded but could not verify the application ID. Confirm the ID and gateway with the acquiring bank.");
+                testCheckout
+                    ? "iVeri status -255 — No transaction found, as expected for an unused reference. This checks connectivity only. Use a test payment to verify the merchant setup."
+                    : "iVeri status -255 — No transaction found. The gateway responded but could not verify the application ID. Confirm the ID and gateway with the acquiring bank.");
           }
           boolean matched =
               trace.equals(fields.get("Lite_Merchant_Trace")) && "0".equals(cardStatus);
