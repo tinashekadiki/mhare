@@ -117,7 +117,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "datasource": {
@@ -200,9 +200,9 @@
       "title": "Metrics",
       "description": "A process CPU sample arrived in the last 105 seconds. Each JVM exports every minute.",
       "gridPos": {
-        "x": 6,
+        "x": 5,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "datasource": {
@@ -285,9 +285,9 @@
       "title": "Availability  ·  24h",
       "description": "Share of observed ready samples over the last day, starting when monitoring began. Excludes gaps.",
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "datasource": {
@@ -340,9 +340,9 @@
       "title": "Mean response  ·  5m",
       "description": "Weighted by request count over five minutes. Includes internal traffic and health checks. No value when idle.",
       "gridPos": {
-        "x": 18,
+        "x": 15,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "datasource": {
@@ -1162,6 +1162,78 @@
             "showPoints": "never",
             "spanNulls": false,
             "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Free disk · min",
+      "description": "Lowest available space on the application filesystem across reporting instances. Workers can share a disk. Red below 1 GiB and amber below 5 GiB.",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "min (last_over_time(disk_free_bytes{job=\"$service\"}[105s]))",
+          "legendFormat": "Available",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
           }
         },
         "overrides": []

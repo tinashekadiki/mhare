@@ -77,7 +77,7 @@ class ReleaseBoundaries(unittest.TestCase):
         self.assertEqual({"emhare-fleet", "emhare-service"}, {dashboard["uid"] for dashboard in dashboards})
         for dashboard in dashboards:
             queries = " ".join(target["expr"] for panel in dashboard["panels"] for target in panel["targets"])
-            for metric in ["emhare:ready", "process_cpu_usage", "jvm_memory_used_bytes",
+            for metric in ["emhare:ready", "process_cpu_usage", "jvm_memory_used_bytes", "disk_free_bytes",
                            "http_server_requests_milliseconds_sum", "http_server_requests_milliseconds_count",
                            "http_server_requests_max_milliseconds", "5.."]:
                 self.assertIn(metric, queries)
