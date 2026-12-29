@@ -1,5 +1,9 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareApplicationFeeDetails from "@emhare/portal-shell/components/domain/finance/EmhareApplicationFeeDetails.vue";
+import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
+import { resolveAuditActorNames } from "../../utils/compact-audit-actors";
+import { compactRegisters } from "../../utils/compact-registers";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareBankPaymentForm from "@emhare/portal-shell/components/domain/finance/EmhareBankPaymentForm.vue";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
@@ -18,6 +22,7 @@ const auth = useEmhareAuth();
 const { showError } = useEmhareConfirm();
 const canConfirm = computed(() => auth.hasPermission("FINANCE_APPLICATION_PAYMENT_CONFIRM"));
 const selected = ref<FeeReference>();
+const selectedRow = ref<ApplicationPaymentRow>();
 const busy = ref(false);
 const message = ref("");
 const search = ref("");
@@ -96,14 +101,37 @@ onMounted(async () => {
   const reference = route.query.reference;
   if (typeof reference === "string" && reference.trim()) await lookup(reference.trim());
 });
-function lookup(reference: string) {
+async function loadReferenceAudit(id: string, cursor = "") {
+  const endpoint = compactRegisters.get("application-payment-references")!.api;
+  const { audit: history } = await api.request<{ audit: RecordAudit | null }>(
+    endpoint +
+      "/" +
+      encodeURIComponent(id) +
+      "?audit=true" +
+      (cursor ? "&auditCursor=" + encodeURIComponent(cursor) : ""),
+  );
+  if (!history) return null;
+  const actorNames = await resolveAuditActorNames(history, {
+    currentUser: auth.currentUserProfile?.value?.user,
+    canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+    lookup: (ids) =>
+      api.request<Record<string, string>>(
+        "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+      ),
+  });
+  return { history, actorNames };
+}
+function lookup(reference: string, row?: ApplicationPaymentRow) {
   return run(async () => {
-    selected.value = await api.request<FeeReference>(
+    const fee = await api.request<FeeReference>(
       applicationPaymentPath + "/lookup?reference=" + encodeURIComponent(reference),
     );
+    selectedRow.value = row;
+    selected.value = fee;
   });
 }
 function bankPaymentConfirmed(payment: FeeReference) {
+  selectedRow.value = undefined;
   selected.value = payment;
   message.value = "Bank payment confirmed.";
   void payments.refresh();
@@ -188,7 +216,7 @@ function checkAttempt(row: ApplicationPaymentRow) {
                 type="button"
                 class="font-medium text-primary underline underline-offset-4"
                 :disabled="busy"
-                @click="lookup(original.reference)"
+                @click="lookup(original.reference, original)"
               >
                 {{ original.reference }}
               </button>
@@ -235,7 +263,7 @@ function checkAttempt(row: ApplicationPaymentRow) {
                   label="View reference"
                   icon="i-lucide-eye"
                   :disabled="busy"
-                  @click="lookup(original.reference)"
+                  @click="lookup(original.reference, original)"
                 />
                 <EmhareRowAction
                   v-if="canConfirm && original.ecoCashAttemptId"
@@ -257,11 +285,12 @@ function checkAttempt(row: ApplicationPaymentRow) {
         @update:open="selected = undefined"
       >
         <template #body>
-          <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
-            {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
-            {{ selected.status }}
-          </EmhareCompactRecordLink>
-          <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
+          <EmhareApplicationFeeDetails
+            :key="selected.id + selected.status"
+            :fee="selected"
+            :row="selectedRow"
+            :load-audit="loadReferenceAudit"
+          />
           <p v-if="message" role="status">{{ message }}</p>
           <EmhareBankPaymentForm
             v-model:busy="busy"

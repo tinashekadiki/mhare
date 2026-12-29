@@ -31,6 +31,12 @@ const reference = {
   status: "PENDING",
   applicationId: "app",
   ratingStatus: "UNRATED",
+  baseCurrencyCode: "USD",
+  baseAmountDue: null,
+  requiredForSubmission: true,
+  workflowCleared: false,
+  expiresAt: "2026-12-31T09:00:00Z",
+  paidAt: null,
 };
 const queue = {
   items: [
@@ -59,6 +65,22 @@ const queue = {
   ],
   totalElements: 31,
 };
+const auditPath = "/api/finance/compact-records/application-payment-references/fee?audit=true";
+const audit = {
+  createdAt: attempt.createdAt,
+  createdBy: "operator",
+  updatedBy: "operator",
+  updatedAt: attempt.createdAt,
+  entries: [
+    {
+      occurredAt: attempt.createdAt,
+      actor: "operator",
+      action: "Reference updated",
+      changes: [{ field: "Status", previous: "PENDING", current: "PAID" }],
+    },
+  ],
+  nextCursor: "25,1",
+};
 afterEach(() => vi.unstubAllGlobals());
 async function render(permission = true, query: unknown = "PAY-1") {
   const { request, showError } = operationalContext();
@@ -67,7 +89,15 @@ async function render(permission = true, query: unknown = "PAY-1") {
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => permission }));
   vi.stubGlobal("useEmhareConfirm", () => ({ confirmAction, showError }));
   request.mockImplementation(async (path: string) =>
-    path.includes("/lookup?") ? reference : queue,
+    path.includes("/lookup?")
+      ? reference
+      : path === auditPath
+        ? { audit }
+        : path.includes("auditCursor=")
+          ? { audit: { ...audit, entries: [], nextCursor: null } }
+          : path.includes("audit-actors")
+            ? { operator: "Finance officer" }
+            : queue,
   );
   const view = mount(Page, {
     global: {
@@ -144,7 +174,7 @@ it("only confirms matching reconciled payments after operator confirmation", asy
   confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   await bank.trigger("submit");
   await flushPromises();
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.some(([path]) => path.endsWith("reconciled-payments"))).toBe(false);
   request.mockResolvedValueOnce({ ...reference, status: "PAID" });
   await bank.trigger("submit");
   await flushPromises();
@@ -172,4 +202,57 @@ it("allows read-only reference search without confirmation actions", async () =>
   expect(request).toHaveBeenCalledWith(endpoint + "/lookup?reference=PAY%20%231");
   expect(view.text()).not.toContain("Check with EcoCash");
   expect(view.text()).not.toContain("Reconcile a bank payment");
+});
+
+it("shows the selected payment, fee and paged audit in the same drawer", async () => {
+  const { view, request, click } = await render(true, []);
+  request.mockResolvedValueOnce({
+    ...reference,
+    reference: "PAY #1",
+    status: "PAID",
+    ratingStatus: "RATED",
+    baseAmountDue: 20,
+    paidAt: attempt.createdAt,
+    workflowCleared: true,
+  });
+  await click("PAY #1");
+  const panel = view.get('[role="dialog"]');
+  expect(panel.find("a").exists()).toBe(false);
+  for (const text of [
+    "PAY #1",
+    "Bank transfer",
+    "RCT-01",
+    "USD 20.00",
+    "Required for submission",
+    "Workflow cleared",
+    "Application ID",
+    "Audit history",
+    "Finance officer",
+    "Reference updated",
+    "PAID",
+  ])
+    expect(panel.text()).toContain(text);
+  expect(request).toHaveBeenCalledWith(auditPath);
+  await click("Older revisions");
+  expect(request).toHaveBeenCalledWith(auditPath + "&auditCursor=25%2C1");
+  expect(panel.text()).toContain("No revision entries");
+  await click("Newer revisions");
+  expect(panel.text()).toContain("Reference updated");
+  await click("Close");
+  await click("View reference");
+  expect(view.get('[role="dialog"]').text()).toContain("4432");
+  expect(view.get('[role="dialog"]').text()).not.toContain("RCT-01");
+});
+it("keeps a pending reference usable when audit fails, then retries without directory access", async () => {
+  const { view, request, click } = await render(false, []);
+  request.mockResolvedValueOnce(reference).mockRejectedValueOnce(Error("unavailable"));
+  await click("View reference");
+  const panel = view.get('[role="dialog"]');
+  expect(panel.text()).toContain("Audit history unavailable");
+  expect(panel.text()).toContain("PAY-1/2");
+  expect(panel.text()).toContain("ABC");
+  await click("Retry audit history");
+  expect(panel.text()).toContain("Reference updated");
+  expect(panel.text()).toContain("operator");
+  expect(request.mock.calls.some(([path]) => path.includes("audit-actors"))).toBe(false);
 });

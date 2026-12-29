@@ -43,6 +43,11 @@ for (const canConfirm of [false, true]) {
         applicationId: id,
         reference: "EMH-PAY-001",
         amountDue: 20,
+        baseCurrencyCode: "USD",
+        baseAmountDue: 20,
+        requiredForSubmission: true,
+        expiresAt: null,
+        paidAt: null,
         currencyCode: "USD",
         status: "PENDING",
         ratingStatus: "RATED",
@@ -74,6 +79,7 @@ for (const canConfirm of [false, true]) {
             id: "fee",
             reference: fee.reference,
             amount: 20,
+            baseAmount: 20,
             currency: "USD",
             kind: posts ? "Payment" : "Reference",
             provider: posts ? "Bank transfer" : "Unassigned",
@@ -84,6 +90,7 @@ for (const canConfirm of [false, true]) {
             id: "card",
             reference: "EMH-PAY-003",
             amount: 35,
+            baseAmount: 35,
             currency: "USD",
             kind: "Payment",
             provider: "CBZ iVeri",
@@ -110,7 +117,45 @@ for (const canConfirm of [false, true]) {
         );
         return route.fulfill({ json: { items, totalElements: items.length } });
       });
-      await page.route(path + "lookup?*", (r) => r.fulfill({ json: fee }));
+      await page.route(path + "lookup?*", (r) => {
+        const reference = new URL(r.request().url()).searchParams.get("reference");
+        return r.fulfill({
+          json:
+            reference === fee.reference
+              ? fee
+              : {
+                  ...fee,
+                  reference,
+                  amountDue: 35,
+                  baseAmountDue: 35,
+                  status: "PAID",
+                  paidAt: "2026-12-13T10:22:00Z",
+                  workflowCleared: true,
+                },
+        });
+      });
+      await page.route(
+        "**/api/finance/compact-records/application-payment-references/*?audit=true",
+        (r) =>
+          r.fulfill({
+            json: {
+              audit: {
+                createdAt: "2026-12-13T10:15:00Z",
+                updatedAt: "2026-12-13T10:22:00Z",
+                createdBy: id,
+                updatedBy: id,
+                entries: [
+                  {
+                    occurredAt: "2026-12-13T10:22:00Z",
+                    actor: id,
+                    action: "Reference recorded",
+                    changes: [],
+                  },
+                ],
+              },
+            },
+          }),
+      );
       await page.route(path + "ecocash-reconciliation/*/check", (r) => {
         queries++;
         return r.fulfill({ json: { state: "PENDING" } });
@@ -130,6 +175,17 @@ for (const canConfirm of [false, true]) {
       await page.goto("/operations/application-fee-payments");
       await expect(page.getByText("RCT-700")).toBeVisible({ timeout: 30000 });
       await expect(page.getByRole("cell", { name: "ZimSwitch" })).toBeVisible();
+      await page.getByRole("button", { name: "EMH-PAY-003", exact: true }).click();
+      const drawer = page.getByRole("dialog", { name: "Application fee reference" });
+      await expect(drawer.getByText("CBZ iVeri", { exact: true })).toBeVisible();
+      await expect(drawer.getByText("Unrated")).toHaveCount(0);
+      await expect(drawer.getByText("CBZ-901", { exact: true })).toBeVisible();
+      await expect(drawer.getByText("RCT-700", { exact: true })).toBeVisible();
+      await expect(drawer.getByRole("heading", { name: "Audit history" })).toBeVisible();
+      await expect(drawer.getByText("Reference recorded")).toBeVisible();
+      await expect(drawer.getByRole("link")).toHaveCount(0);
+      await drawer.getByText("Close", { exact: true }).last().click();
+      await expect(drawer).toHaveCount(0);
       await page.getByRole("button", { name: "Columns", exact: true }).click();
       await page.getByRole("checkbox", { name: "Mobile ending" }).check();
       await page.keyboard.press("Escape");
@@ -151,7 +207,8 @@ for (const canConfirm of [false, true]) {
       await expect(page.getByText("RCT-700")).toHaveCount(0);
       await expect.poll(() => registerRequests.at(-1)?.get("search")).toBe(fee.reference);
       await page.getByRole("button", { name: fee.reference, exact: true }).click();
-      await expect(page.getByText(/EMH-PAY-001 · USD 20 · PENDING/)).toBeVisible();
+      await expect(drawer.getByRole("heading", { name: fee.reference })).toBeVisible();
+      await expect(drawer.getByText("pending", { exact: true })).toBeVisible();
       if (canConfirm) {
         await page.getByLabel("Bank transaction reference").fill("ST-890");
         await page.getByLabel("Statement currency").fill("USD");
@@ -161,7 +218,9 @@ for (const canConfirm of [false, true]) {
         await page.getByLabel("Amount received").fill("20");
         await page.getByRole("button", { name: "Confirm bank payment" }).click();
         await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
-        await expect(page.getByText(/EMH-PAY-001 · USD 20 · PAID/)).toBeVisible();
+        await expect(drawer.getByText("paid", { exact: true })).toBeVisible();
+        await expect(drawer.getByText("Bank transfer", { exact: true })).toBeVisible();
+        await expect(drawer.getByText("Reference recorded")).toBeVisible();
         expect([posts, queries]).toEqual([1, 1]);
       } else {
         await expect(page.getByRole("button", { name: "Confirm bank payment" })).toHaveCount(0);

@@ -36,6 +36,7 @@ const global = {
   },
 };
 const fee = {
+  id: "fee",
   applicationId: "case",
   reference: "PF-1",
   currencyCode: "USD",
@@ -121,7 +122,7 @@ it("requires matching statement evidence, respects cancellation and posts the or
   confirmAction.mockResolvedValueOnce(false);
   await confirm();
   await flushPromises();
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.some(([path]) => path.endsWith("reconciled-payments"))).toBe(false);
   confirmAction.mockResolvedValueOnce(true);
   request
     .mockResolvedValueOnce({ ...fee, status: "PAID", workflowCleared: true })
@@ -159,11 +160,27 @@ it("requires matching statement evidence, respects cancellation and posts the or
 it("opens the selected reference for bank reconciliation without submitting any payment", async () => {
   checker = true;
   vi.stubGlobal("useRoute", () => ({ query: { reference: fee.reference } }));
-  request.mockResolvedValueOnce({ items: [], totalElements: 0 }).mockResolvedValueOnce(fee);
+  request
+    .mockResolvedValueOnce({ items: [], totalElements: 0 })
+    .mockResolvedValueOnce(fee)
+    .mockResolvedValueOnce({ audit: null })
+    .mockRejectedValueOnce(Error("offline"));
   const view = mount(FeeOperations, { global });
   await flushPromises();
   expect(view.text()).toContain("Reconcile a bank payment");
-  expect(request).toHaveBeenLastCalledWith(
+  expect(view.text()).toContain("Payment activity unavailable");
+  request.mockResolvedValueOnce({
+    items: [{ ...attempt, reference: "PF-10", correlator: "unrelated" }, attempt],
+    totalElements: 2,
+  });
+  await view
+    .findAll("button")
+    .find((button) => button.text() === "Retry payment activity")!
+    .trigger("click");
+  await flushPromises();
+  expect(view.text()).toContain("original");
+  expect(view.text()).not.toContain("unrelated");
+  expect(request).toHaveBeenCalledWith(
     "/api/finance/application-payment-references/lookup?reference=PF-1",
   );
   expect(confirmAction).not.toHaveBeenCalled();

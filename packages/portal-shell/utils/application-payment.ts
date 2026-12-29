@@ -6,6 +6,11 @@ export type FeeReference = {
   reference: string;
   status: string;
   amountDue: number;
+  baseCurrencyCode: string;
+  baseAmountDue: number | null;
+  requiredForSubmission: boolean;
+  expiresAt: string | null;
+  paidAt: string | null;
   currencyCode: string;
   workflowCleared: boolean;
   ratingStatus: string;
