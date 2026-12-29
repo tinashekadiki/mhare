@@ -495,6 +495,32 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   }
 
   @Test
+  void verifiedPauseKeepsTheAttemptLockedAndRespectsAnyExistingProviderReference() {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.hold());
+    var paused = new EcoCashOnlinePayments.Result("PENDING", null, true);
+    when(provider.lookup(any()))
+        .thenReturn(
+            EcoCashOnlinePayments.Result.pending(),
+            paused,
+            new EcoCashOnlinePayments.Result("RECONCILIATION_REQUIRED", "ECO-" + application),
+            paused);
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    assertThat(mobile.check(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(mobile.check(application, user).state()).isEqualTo("PENDING");
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+                .state())
+        .isEqualTo("PENDING");
+    assertThat(mobile.check(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(mobile.check(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(finance.findApplicantPaymentReference(application, user).workflowCleared())
+        .isFalse();
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
   void laterVerifiedChargeCanReconcileAHeldUnpaidAttempt() {
     fee("USD");
     when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.hold());

@@ -57,7 +57,11 @@ public class EcoCashOnlinePayments {
           "REFUNDED",
           "COMPLETED");
 
-  record Result(String state, String providerReference) {
+  record Result(String state, String providerReference, boolean verifiedSubscriberPause) {
+    Result(String state, String providerReference) {
+      this(state, providerReference, false);
+    }
+
     static Result pending() {
       return new Result("PENDING", null);
     }
@@ -151,6 +155,7 @@ public class EcoCashOnlinePayments {
     return send(
         attempt,
         "charge",
+        false,
         client(settings)
             .post()
             .uri("/transactions/amount")
@@ -165,6 +170,7 @@ public class EcoCashOnlinePayments {
     return send(
         attempt,
         "enquiry",
+        PaymentConnections.CASH_TEST.equals(settings.baseUrl().toString()),
         enquiryRequest(
             clientBuilder.get().build(),
             settings,
@@ -197,7 +203,10 @@ public class EcoCashOnlinePayments {
   }
 
   private Result send(
-      EcoCashAttempt attempt, String operation, RestClient.RequestHeadersSpec<?> request) {
+      EcoCashAttempt attempt,
+      String operation,
+      boolean preproductionEnquiry,
+      RestClient.RequestHeadersSpec<?> request) {
     try {
       return request.exchange(
           (unused, response) -> {
@@ -231,7 +240,7 @@ public class EcoCashOnlinePayments {
                 httpStatus,
                 reply == null ? "EMPTY" : "PROVIDER_REPLY",
                 reply,
-                evidence(attempt, reply));
+                evidence(attempt, reply, preproductionEnquiry));
           });
     } catch (RestClientException failure) {
       String reason =
@@ -298,10 +307,17 @@ public class EcoCashOnlinePayments {
             && ("ZiG".equalsIgnoreCase(actual) || "932".equals(actual) || "ZWG".equals(actual));
   }
 
-  private Result evidence(EcoCashAttempt attempt, ProviderReply reply) {
+  private Result evidence(
+      EcoCashAttempt attempt, ProviderReply reply, boolean preproductionEnquiry) {
     if (reply == null) return Result.pending();
+    // On UAT, GET echoes the unique client correlator in both reference fields.
+    // Require a complete amount and currency match for this alternate representation.
+    boolean echoedCorrelator =
+        preproductionEnquiry
+            && attempt.correlator().equals(reply.referenceCode())
+            && reply.paymentAmount() != null;
     if (!attempt.correlator().equals(reply.clientCorrelator())
-        || !attempt.referenceCode().equals(reply.referenceCode())
+        || (!attempt.referenceCode().equals(reply.referenceCode()) && !echoedCorrelator)
         || !(attempt.subscriber().equals(reply.endUserId())
             || ("263" + attempt.subscriber()).equals(reply.endUserId()))) return Result.hold();
     if (reply.currencyCode() != null && !matchesCurrency(attempt.currency(), reply.currencyCode()))
@@ -313,6 +329,10 @@ public class EcoCashOnlinePayments {
           || attempt.amount().compareTo(charged.amount()) != 0
           || !matchesCurrency(attempt.currency(), charged.currency())) return Result.hold();
     }
+    if (echoedCorrelator
+        && "PENDING SUBSCRIBER VALIDATION".equals(reply.transactionOperationStatus())
+        && "PAUSED".equals(reply.responseCode())
+        && reply.ecocashReference() == null) return new Result("PENDING", null, true);
     boolean charged =
         "Charged".equalsIgnoreCase(reply.transactionOperationStatus())
             && "00".equals(reply.responseCode());

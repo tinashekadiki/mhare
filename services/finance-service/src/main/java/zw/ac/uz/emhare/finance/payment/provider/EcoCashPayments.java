@@ -210,9 +210,11 @@ public class EcoCashPayments {
                       fingerprint));
             }
           }
-          // A later negative enquiry cannot release an existing reconciliation hold.
+          // A verified UAT pause leaves the attempt unresolved and blocks another charge.
+          // Never overwrite an existing provider reference on the strength of a pause.
           if (!"RECONCILIATION_REQUIRED".equals(attempt.state())
-              || !java.util.Set.of("PENDING", "FAILED").contains(result.state()))
+              || !java.util.Set.of("PENDING", "FAILED").contains(result.state())
+              || (result.verifiedSubscriberPause() && attempt.providerReference() == null))
             attempt.record(result.state(), result.providerReference());
           return view(reference, attempt);
         });

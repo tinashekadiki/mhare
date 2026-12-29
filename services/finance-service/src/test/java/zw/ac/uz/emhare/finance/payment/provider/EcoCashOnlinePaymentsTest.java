@@ -313,6 +313,54 @@ class EcoCashOnlinePaymentsTest {
   }
 
   @Test
+  void onlyPreproductionGetAcceptsCorrelatorAsReferenceWithFullMatchingChargeDetails() {
+    var uat =
+        new EcoCashOnlinePayments(
+            merchant(
+                true,
+                java.net.URI.create(PaymentConnections.CASH_TEST),
+                "user",
+                "pass",
+                Set.of("USD")),
+            builder);
+    String paused =
+        response("PENDING SUBSCRIBER VALIDATION", "PAUSED")
+            .replace("FEE-22", attempt.correlator())
+            .replace("\"PROVIDER-123\"", "null");
+    String details =
+        "\"currencyCode\":\"USD\",\"paymentAmount\":{\"charginginformation\":{\"amount\":20.0,\"currency\":\"USD\"}},";
+    String matching = paused.replace("{", "{" + details);
+    String failed =
+        response("FAILED", "FAILED")
+            .replace("FEE-22", attempt.correlator())
+            .replace("{", "{" + details);
+    for (String body :
+        new String[] {
+          matching,
+          failed,
+          paused,
+          matching.replace("20.0", "10.0"),
+          matching.replace("USD", "ZWG"),
+          matching.replace("771234567", "771111111"),
+          matching.replace("referenceCode\":\"", "referenceCode\":\"x"),
+          matching,
+          matching,
+          matching.replace("PAUSED", "01"),
+          matching.replace("null", "\"unexpected\"")
+        }) server.expect(anything()).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    assertThat(uat.lookup(attempt).state()).isEqualTo("PENDING");
+    assertThat(uat.lookup(attempt))
+        .isEqualTo(new EcoCashOnlinePayments.Result("FAILED", "PROVIDER-123"));
+    for (int i = 0; i < 5; i++)
+      assertThat(uat.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.hold());
+    assertThat(client.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.hold());
+    assertThat(uat.initiate(attempt, "Applicant")).isEqualTo(EcoCashOnlinePayments.Result.hold());
+    assertThat(uat.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.pending());
+    assertThat(uat.lookup(attempt)).isEqualTo(EcoCashOnlinePayments.Result.pending());
+    server.verify();
+  }
+
+  @Test
   void ambiguousResponseIsNeverPaidOrRetried() {
     server.expect(anything()).andRespond(withServerError());
     assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
