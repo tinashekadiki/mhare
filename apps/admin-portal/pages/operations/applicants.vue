@@ -463,12 +463,14 @@ onMounted(async () => {
           :description="loadError"
         />
 
-        <div class="max-h-[65vh] overflow-auto rounded-lg border border-muted bg-default">
+        <UCard :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
             record-kind="applicants"
             :data="registerPage?.content ?? []"
             :columns="columns"
             :loading="loading"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+            :page-size-options="[5, 10, 25, 50, 100]"
             manual-pagination
             server-columns
             @update:columns-query="columnsQuery = $event"
@@ -558,7 +560,7 @@ onMounted(async () => {
               </div>
             </template>
           </EmharePaginatedTable>
-        </div>
+        </UCard>
 
         <EmhareRecordDrawer
           v-model:open="drawerOpen"

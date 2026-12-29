@@ -174,7 +174,7 @@ function tone(value: string) {
           v-model="search"
           icon="i-lucide-search"
           aria-label="Search applicant cases"
-          placeholder="Applicant, application number, email…"
+          placeholder="Name, application number, email…"
           class="min-w-0 grow basis-full sm:basis-40"
         />
         <EmhareRemoteSelect
@@ -230,7 +230,7 @@ function tone(value: string) {
           :cases="selectedCases"
           @saved="load"
         />
-        <div class="max-h-[65vh] overflow-auto rounded-lg border border-muted bg-default">
+        <UCard :ui="{ body: 'p-0' }">
           <EmharePaginatedTable
             :data="rows"
             :columns="[
@@ -238,7 +238,7 @@ function tone(value: string) {
                 ? [{ id: 'select', header: 'Select' }]
                 : []),
               { accessorKey: 'applicantName', header: 'Applicant' },
-              { accessorKey: 'applicationNumber', header: 'Application' },
+              { accessorKey: 'applicationNumber', header: 'Application number' },
               { accessorKey: 'intakeCode', header: 'Intake / type' },
               { accessorKey: 'programmeName', header: 'Programme' },
               { accessorKey: 'points', header: 'Points' },
@@ -247,6 +247,8 @@ function tone(value: string) {
               { accessorKey: 'lastActivityAt', header: 'Updated' },
               { id: 'actions', header: 'Open' },
             ]"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+            :page-size-options="[5, 10, 25, 50, 100]"
             manual-pagination
             server-columns
             :page="page + 1"
@@ -267,7 +269,6 @@ function tone(value: string) {
             </template>
             <template #applicantName-cell="{ row: { original: row } }">
               <p class="font-medium text-highlighted">{{ row.applicantName }}</p>
-              <p class="font-mono text-xs text-muted">{{ row.applicantNumber }}</p>
             </template>
             <template #applicationNumber-cell="{ row: { original: row } }">
               <p class="font-mono text-highlighted">
@@ -327,7 +328,7 @@ function tone(value: string) {
               No applicant cases match these filters.
             </template></EmharePaginatedTable
           >
-        </div>
+        </UCard>
       </div>
     </template>
   </UDashboardPanel>

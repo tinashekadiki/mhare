@@ -71,18 +71,30 @@ for (const [screen, endpoint, key] of [
     const table = page.locator("table").filter({ hasText: "Candidate" }).first();
     await expect(table.getByText("Candidate 25", { exact: true })).toBeVisible({ timeout: 25000 });
     if (screen !== "core") {
+      await expect(table.locator("tbody tr")).toHaveCount(25);
+      const pageBody = page.locator(
+        '#emhare-route-content > [data-slot="root"] > [data-slot="body"]',
+      );
+      await pageBody.evaluate((body) => {
+        body.scrollTop = body.scrollHeight;
+      });
+      await expect
+        .soft(table.getByText("Candidate 25", { exact: true }))
+        .toBeInViewport({ timeout: 3000 });
+      await expect.soft(page.locator("[data-emhare-pagination]")).toBeInViewport({ timeout: 3000 });
       const first = table.getByRole("row", { name: /Candidate 01/ });
       const kind = screen === "admissions" ? "applications" : "applicants";
       await expect(first.getByRole("link", { name: "Audit history" })).toHaveAttribute(
         "href",
         `/operations/register-records/${kind}/0?tab=audit`,
       );
-      if (screen === "admissions")
+      if (screen === "admissions") {
+        await expect(first.getByText("P0", { exact: true })).toHaveCount(0);
         await expect(first.getByRole("link", { name: "A0", exact: true })).toHaveAttribute(
           "href",
           "/operations/admissions/0",
         );
-      else await expect(first.getByRole("button", { name: /Candidate 01/ })).toBeVisible();
+      } else await expect(first.getByRole("button", { name: /Candidate 01/ })).toBeVisible();
     }
     const sort = page.getByRole("button", { name: "Sort by Applicant", exact: true });
     await sort.click();
