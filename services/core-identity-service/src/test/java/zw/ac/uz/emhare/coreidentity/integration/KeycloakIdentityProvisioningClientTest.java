@@ -85,8 +85,8 @@ class KeycloakIdentityProvisioningClientTest {
     UUID keycloakUserId = UUID.randomUUID();
     String keycloakUser =
         """
-                [{"id":"%s","username":"finance.operator@example.test","email":"finance.operator@example.test"}]
-                """
+[{"id":"%s","username":"finance.operator@example.test","email":"finance.operator@example.test"}]
+"""
             .formatted(keycloakUserId);
     expectAccessToken();
     expectEmptyUserLookup("username", "finance.operator");
@@ -131,6 +131,45 @@ class KeycloakIdentityProvisioningClientTest {
 
     provisioningClient.updateOfficialName(keycloakUserId, "Tinashe", "Kudzai", "Kadiki");
 
+    mockKeycloak.verify();
+  }
+
+  @Test
+  void reusesUnexpiredServiceAccountTokenAcrossOperations() {
+    UUID id = UUID.randomUUID();
+    mockKeycloak
+        .expect(method(POST))
+        .andRespond(
+            withSuccess(
+                "{\"access_token\":\"temporary\",\"expires_in\":300}", MediaType.APPLICATION_JSON));
+    for (int i = 0; i < 2; i++) {
+      mockKeycloak
+          .expect(method(DELETE))
+          .andExpect(
+              org.springframework.test.web.client.match.MockRestRequestMatchers.header(
+                  "Authorization", "Bearer temporary"))
+          .andRespond(withNoContent());
+    }
+    provisioningClient.deleteUser(id);
+    provisioningClient.deleteUser(id);
+    mockKeycloak.verify();
+  }
+
+  @Test
+  void invalidatesRejectedTokensWithoutReplayingWrites() {
+    UUID id = UUID.randomUUID();
+    mockKeycloak
+        .expect(method(POST))
+        .andRespond(
+            withSuccess(
+                "{\"access_token\":\"temporary\",\"expires_in\":300}", MediaType.APPLICATION_JSON));
+    mockKeycloak.expect(method(DELETE)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+    expectAccessToken();
+    mockKeycloak.expect(method(DELETE)).andRespond(withNoContent());
+    org.junit.jupiter.api.Assertions.assertThrows(
+        zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException.class,
+        () -> provisioningClient.deleteUser(id));
+    provisioningClient.deleteUser(id);
     mockKeycloak.verify();
   }
 

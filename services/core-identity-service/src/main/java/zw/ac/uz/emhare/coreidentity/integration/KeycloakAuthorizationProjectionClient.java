@@ -78,7 +78,12 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
       String administrationClientSecret,
       String projectionClientId,
       String permissionClientId) {
-    this.restClient = restClientBuilder.baseUrl(removeTrailingSlash(serverUrl)).build();
+    this.restClient =
+        restClientBuilder
+            .clone()
+            .baseUrl(removeTrailingSlash(serverUrl))
+            .requestInterceptor(tokens::intercept)
+            .build();
     this.realm = requireText(realm, "Keycloak realm");
     this.administrationClientId =
         requireText(administrationClientId, "Keycloak administration client id");
@@ -418,24 +423,30 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
     }
   }
 
+  private final ServiceAccountTokens tokens = new ServiceAccountTokens(System::nanoTime);
+
   private String accessToken() {
+    return tokens.get(this::requestToken);
+  }
+
+  private ServiceAccountTokens.Grant requestToken() {
     MultiValueMap<String, String> tokenRequest = new LinkedMultiValueMap<>();
     tokenRequest.add("grant_type", "client_credentials");
     tokenRequest.add("client_id", administrationClientId);
     tokenRequest.add("client_secret", administrationClientSecret);
     try {
-      KeycloakTokenResponse response =
+      ServiceAccountTokens.Grant response =
           restClient
               .post()
               .uri("/realms/{realm}/protocol/openid-connect/token", realm)
               .contentType(MediaType.APPLICATION_FORM_URLENCODED)
               .body(tokenRequest)
               .retrieve()
-              .body(KeycloakTokenResponse.class);
+              .body(ServiceAccountTokens.Grant.class);
       if (response == null || response.accessToken() == null || response.accessToken().isBlank()) {
         throw new IllegalStateException("Keycloak returned no administration token.");
       }
-      return response.accessToken();
+      return response;
     } catch (RestClientException exception) {
       throw unavailable("Keycloak projection authentication failed.", exception);
     }
@@ -479,7 +490,4 @@ public class KeycloakAuthorizationProjectionClient implements AuthorizationKeycl
   record KeycloakRoleRepresentation(String id, String name, String description) {}
 
   record KeycloakGroupRepresentation(String id, String name, String path) {}
-
-  record KeycloakTokenResponse(
-      @com.fasterxml.jackson.annotation.JsonProperty("access_token") String accessToken) {}
 }

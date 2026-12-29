@@ -61,7 +61,12 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
       String realm,
       String clientId,
       String clientSecret) {
-    this.restClient = restClientBuilder.baseUrl(removeTrailingSlash(serverUrl)).build();
+    this.restClient =
+        restClientBuilder
+            .clone()
+            .baseUrl(removeTrailingSlash(serverUrl))
+            .requestInterceptor(tokens::intercept)
+            .build();
     this.realm = requireConfigured(realm, "Keycloak provisioning realm");
     this.clientId = requireConfigured(clientId, "Keycloak provisioning client id");
     this.clientSecret = requireConfigured(clientSecret, "Keycloak provisioning client secret");
@@ -195,7 +200,8 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
       List<KeycloakRoleRepresentation> current =
           restClient
               .get()
-              .uri("/admin/realms/{realm}/users/{userId}/role-mappings/realm", realm, keycloakUserId)
+              .uri(
+                  "/admin/realms/{realm}/users/{userId}/role-mappings/realm", realm, keycloakUserId)
               .header(HttpHeaders.AUTHORIZATION, bearer)
               .retrieve()
               .body(ROLE_LIST);
@@ -203,7 +209,8 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
       if (current != null) current.forEach(role -> currentNames.add(role.name()));
       List<KeycloakRoleRepresentation> toAdd = new ArrayList<>();
       List<KeycloakRoleRepresentation> toRemove = new ArrayList<>();
-      for (KeycloakRoleRepresentation role : realmRoles == null ? List.<KeycloakRoleRepresentation>of() : realmRoles) {
+      for (KeycloakRoleRepresentation role :
+          realmRoles == null ? List.<KeycloakRoleRepresentation>of() : realmRoles) {
         if (!managedRealmRoles.contains(role.name())) continue;
         boolean granted = grantedRealmRoles.contains(role.name());
         boolean present = currentNames.contains(role.name());
@@ -235,27 +242,33 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
     }
   }
 
+  private final ServiceAccountTokens tokens = new ServiceAccountTokens(System::nanoTime);
+
   private String accessToken() {
+    return tokens.get(this::requestToken);
+  }
+
+  private ServiceAccountTokens.Grant requestToken() {
     MultiValueMap<String, String> tokenRequest = new LinkedMultiValueMap<>();
     tokenRequest.add("grant_type", "client_credentials");
     tokenRequest.add("client_id", clientId);
     tokenRequest.add("client_secret", clientSecret);
     try {
-      KeycloakTokenResponse tokenResponse =
+      ServiceAccountTokens.Grant tokenResponse =
           restClient
               .post()
               .uri("/realms/{realm}/protocol/openid-connect/token", realm)
               .contentType(MediaType.APPLICATION_FORM_URLENCODED)
               .body(tokenRequest)
               .retrieve()
-              .body(KeycloakTokenResponse.class);
+              .body(ServiceAccountTokens.Grant.class);
       if (tokenResponse == null
           || tokenResponse.accessToken() == null
           || tokenResponse.accessToken().isBlank()) {
         throw new ServiceDependencyUnavailableException(
             "Keycloak returned no access token for user provisioning.", null);
       }
-      return tokenResponse.accessToken();
+      return tokenResponse;
     } catch (ServiceDependencyUnavailableException exception) {
       throw exception;
     } catch (RestClientException exception) {
@@ -378,9 +391,6 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
     }
     return value.trim();
   }
-
-  private record KeycloakTokenResponse(
-      @com.fasterxml.jackson.annotation.JsonProperty("access_token") String accessToken) {}
 
   private record KeycloakUserRepresentation(UUID id, String username, String email) {}
 
