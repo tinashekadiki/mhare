@@ -29,6 +29,7 @@ import zw.ac.uz.emhare.finance.payment.application.command.CreateApplicationPaym
       "spring.task.scheduling.enabled=false",
       "spring.rabbitmq.listener.simple.auto-startup=false",
       "emhare.payments.ecocash.enabled=true",
+      "emhare.payments.ecocash.notify-url=https://notify.invalid/api/finance/application-payment-returns/ecocash/notify",
       "emhare.payments.ecocash.username=fixture",
       "emhare.payments.ecocash.password=fixture",
       "emhare.payments.ecocash.merchant-code=fixture",
@@ -164,7 +165,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     fee("USD");
     var started = new CountDownLatch(1);
     var resume = new CountDownLatch(1);
-    when(provider.initiate(any()))
+    when(provider.initiate(any(), anyString()))
         .thenAnswer(
             inv -> {
               started.countDown();
@@ -174,17 +175,23 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
             });
     try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
       var first =
-          pool.submit(() -> mobile.start(application, user, UUID.randomUUID(), "0771234567"));
+          pool.submit(
+              () ->
+                  mobile.start(
+                      application, user, UUID.randomUUID(), "0771234567", "Test Applicant"));
       try {
         assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(mobile.start(application, user, UUID.randomUUID(), "0770000000").phoneEnding())
+        assertThat(
+                mobile
+                    .start(application, user, UUID.randomUUID(), "0770000000", "Test Applicant")
+                    .phoneEnding())
             .isEqualTo("4567");
       } finally {
         resume.countDown();
       }
       assertThat(first.get(10, TimeUnit.SECONDS).state()).isEqualTo("PENDING");
     }
-    verify(provider, times(1)).initiate(any());
+    verify(provider, times(1)).initiate(any(), anyString());
     when(provider.lookup(any()))
         .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
     assertThat(mobile.check(application, user).state()).isEqualTo("CONFIRMED");
@@ -241,19 +248,24 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   void rejectedAttemptCanOnlyBeReplacedByFreshConsentAndUnratedPaymentStaysUncleared() {
     fee("ZWG");
     UUID first = UUID.randomUUID();
-    when(provider.initiate(any()))
+    when(provider.initiate(any(), anyString()))
         .thenReturn(
             new EcoCashOnlinePayments.Result("FAILED", null),
             new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
-    assertThat(mobile.start(application, user, first, "0771234567").state()).isEqualTo("FAILED");
-    assertThat(mobile.start(application, user, first, "0771234567").state()).isEqualTo("FAILED");
-    assertThat(mobile.start(application, user, UUID.randomUUID(), "0771234567").state())
+    assertThat(mobile.start(application, user, first, "0771234567", "Test Applicant").state())
+        .isEqualTo("FAILED");
+    assertThat(mobile.start(application, user, first, "0771234567", "Test Applicant").state())
+        .isEqualTo("FAILED");
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+                .state())
         .isEqualTo("CONFIRMED");
     var paid = finance.findApplicantPaymentReference(application, user);
     assertThat(paid.workflowCleared()).isFalse();
     assertThat(paid.baseAmountDue()).isNull();
     assertThat(paid.ratingStatus()).isEqualTo("UNRATED");
-    verify(provider, times(2)).initiate(any());
+    verify(provider, times(2)).initiate(any(), anyString());
     assertThat(finance.findByReferenceCode(paid.reference() + "/1").applicationId())
         .isEqualTo(application);
     assertThatThrownBy(() -> finance.findByReferenceCode(paid.reference() + "/2"))
@@ -264,10 +276,16 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   void otherPayerAndCrossChannelSettlementStayProtected() {
     fee("USD");
     assertThatThrownBy(
-            () -> mobile.start(application, UUID.randomUUID(), UUID.randomUUID(), "0771234567"))
+            () ->
+                mobile.start(
+                    application,
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    "0771234567",
+                    "Test Applicant"))
         .isInstanceOf(IllegalArgumentException.class);
-    when(provider.initiate(any())).thenReturn(EcoCashOnlinePayments.Result.pending());
-    mobile.start(application, user, UUID.randomUUID(), "0771234567");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
     finance.confirmReconciledPayment(
         new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
             application,
@@ -318,7 +336,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
               assertThat(held.id()).isEqualTo(pending.id());
               assertThat(held.providerReference()).isEqualTo("ECO-" + application);
             });
-    verify(provider, times(1)).initiate(any());
+    verify(provider, times(1)).initiate(any(), anyString());
     assertThat(
             db.queryForObject(
                 "select count(*) from application_payments where source_application_id=?",
@@ -527,5 +545,61 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
                     java.util.Map.of("key", "value"),
                     version))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void unsolicitedCallbackCannotConfirmAnApplicationPayment() throws Exception {
+    mvc.perform(
+            post("/api/finance/application-payment-returns/ecocash/notify")
+                .contentType("application/json")
+                .content("{\"transactionOperationStatus\":\"Charged\",\"responseCode\":\"00\"}"))
+        .andExpect(status().isNoContent());
+    mvc.perform(
+            post("/api/finance/application-payment-returns/ecocash/notify")
+                .contentType("application/json")
+                .content("{\"clientCorrelator\":\"fake\"}"))
+        .andExpect(status().isNoContent());
+    verifyNoInteractions(provider);
+  }
+
+  @Test
+  void notificationOnlyTriggersAuthenticatedEnquiryForKnownUnsettledCorrelator() throws Exception {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mvc.perform(
+            post("/api/finance/application-payment-references/by-application/"
+                    + application
+                    + "/ecocash")
+                .with(
+                    jwt()
+                        .jwt(
+                            token ->
+                                token.subject(user.toString()).claim("name", "Test Applicant")))
+                .contentType("application/json")
+                .content(
+                    "{\"requestId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"mobileNumber\":\"0771234567\"}"))
+        .andExpect(status().isOk());
+    var sent =
+        org.mockito.ArgumentCaptor.forClass(
+            zw.ac.uz.emhare.finance.payment.domain.model.EcoCashAttempt.class);
+    verify(provider).initiate(sent.capture(), eq("Test Applicant"));
+    when(provider.lookup(any()))
+        .thenReturn(
+            EcoCashOnlinePayments.Result.pending(),
+            new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    for (String expected : java.util.List.of("PENDING", "CONFIRMED", "CONFIRMED")) {
+      mvc.perform(
+              post("/api/finance/application-payment-returns/ecocash/notify")
+                  .contentType("application/json")
+                  .content(
+                      "{\"clientCorrelator\":\""
+                          + sent.getValue().correlator()
+                          + "\",\"transactionOperationStatus\":\"Charged\",\"responseCode\":\"00\"}"))
+          .andExpect(status().isNoContent());
+      assertThat(mobile.status(application, user).state()).isEqualTo(expected);
+    }
+    verify(provider, times(2)).lookup(any());
   }
 }

@@ -19,6 +19,8 @@ class EcoCashOnlinePaymentsTest {
       new EcoCashSettings(
           true,
           java.net.URI.create("https://test.invalid/payment/v1"),
+          java.net.URI.create(
+              "https://notify.invalid/api/finance/application-payment-returns/ecocash/notify"),
           "user",
           "pass",
           "code",
@@ -51,13 +53,21 @@ class EcoCashOnlinePaymentsTest {
   @Test
   void initiationUsesMerchantContractAndLookupUsesTheOriginalAttempt() {
     server
-        .expect(requestTo("https://test.invalid/payment/v1/transactions/amount/"))
+        .expect(requestTo("https://test.invalid/payment/v1/transactions/amount"))
         .andExpect(method(HttpMethod.POST))
         .andExpect(
             request ->
                 assertThat(request.getHeaders().getFirst("Authorization")).startsWith("Basic "))
         .andExpect(jsonPath("$.clientCorrelator").value(attempt.correlator()))
-        .andExpect(jsonPath("$.endUserId").value("771234567"))
+        .andExpect(jsonPath("$.endUserId").value("263771234567"))
+        .andExpect(
+            jsonPath("$.notifyUrl")
+                .value(
+                    "https://notify.invalid/api/finance/application-payment-returns/ecocash/notify"))
+        .andExpect(jsonPath("$.transactionOperationStatus").value("Charged"))
+        .andExpect(jsonPath("$.currencyCode").value("USD"))
+        .andExpect(jsonPath("$.remarks").value("Merchant"))
+        .andExpect(jsonPath("$.paymentAmount.chargeMetaData.onBeHalfOf").value("Example Applicant"))
         .andExpect(jsonPath("$.referenceCode").value("FEE-22"))
         .andExpect(jsonPath("$.paymentAmount.charginginformation.amount").value(20))
         .andExpect(jsonPath("$.paymentAmount.charginginformation.currency").value("USD"))
@@ -66,11 +76,11 @@ class EcoCashOnlinePaymentsTest {
     server
         .expect(
             requestTo(
-                "https://test.invalid/payment/v1/771234567/transactions/amount/"
+                "https://test.invalid/payment/v1/263771234567/transactions/amount/"
                     + attempt.correlator()))
-        .andExpect(method(HttpMethod.GET))
+        .andExpect(method(HttpMethod.POST))
         .andRespond(withSuccess(response("Charged", "00"), MediaType.APPLICATION_JSON));
-    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
     assertThat(client.lookup(attempt).providerReference()).isEqualTo("PROVIDER-123");
     server.verify();
   }
@@ -78,7 +88,7 @@ class EcoCashOnlinePaymentsTest {
   @Test
   void ambiguousResponseIsNeverPaidOrRetried() {
     server.expect(anything()).andRespond(withServerError());
-    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
     server.verify();
   }
 
@@ -108,7 +118,7 @@ class EcoCashOnlinePaymentsTest {
         .expect(anything())
         .andRespond(withStatus(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
     server.expect(anything()).andRespond(withResourceNotFound());
-    assertThat(client.initiate(attempt).state()).isEqualTo("FAILED");
+    assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("FAILED");
     assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
   }
 
@@ -143,7 +153,8 @@ class EcoCashOnlinePaymentsTest {
             Set.of("USD"));
     assertThat(merchant.configured()).isFalse();
     var disabled = new EcoCashOnlinePayments(merchant, builder);
-    assertThatThrownBy(() -> disabled.initiate(attempt)).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> disabled.initiate(attempt, "Example Applicant"))
+        .isInstanceOf(IllegalStateException.class);
     assertThat(disabled.lookup(attempt).state()).isEqualTo("PENDING");
     server.verify();
   }
@@ -165,6 +176,7 @@ class EcoCashOnlinePaymentsTest {
     return new EcoCashSettings(
         enabled,
         url,
+        settings.notifyUrl(),
         user,
         password,
         settings.merchantCode(),
@@ -215,7 +227,72 @@ class EcoCashOnlinePaymentsTest {
     assertThat(client.lookup(attempt).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(client.lookup(attempt).state()).isEqualTo("CONFIRMED");
     assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
-    assertThat(client.initiate(attempt).state()).isEqualTo("PENDING");
+    assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
     server.verify();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"ZiG", "932"})
+  void localChargesMapToZigWithoutConvertingTheTransactionAmount(String currency) {
+    var zig =
+        new EcoCashAttempt(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "A2700001/1",
+            new BigDecimal("182.34"),
+            "ZWG",
+            "0771234567");
+    var gateway =
+        new EcoCashOnlinePayments(
+            merchant(true, settings.baseUrl(), "user", "pass", Set.of("ZWG")), builder);
+    server
+        .expect(requestTo("https://test.invalid/payment/v1/transactions/amount"))
+        .andExpect(jsonPath("$.referenceCode").value("A2700001/1"))
+        .andExpect(jsonPath("$.currencyCode").value("ZiG"))
+        .andExpect(jsonPath("$.paymentAmount.charginginformation.currency").value("ZiG"))
+        .andExpect(jsonPath("$.paymentAmount.charginginformation.amount").value(182.34))
+        .andRespond(
+            withSuccess(
+                response("Charged", "00")
+                    .replace("FEE-22", zig.referenceCode())
+                    .replace(attempt.correlator(), zig.correlator())
+                    .replace("771234567", "263771234567")
+                    .replace(
+                        "{",
+                        "{\"paymentAmount\":{\"charginginformation\":{\"amount\":182.34,\"currency\":\""
+                            + currency
+                            + "\"}},"),
+                MediaType.APPLICATION_JSON));
+    assertThat(gateway.initiate(zig, "Example Applicant").state()).isEqualTo("CONFIRMED");
+    assertThat(zig.currency()).isEqualTo("ZWG");
+    server.verify();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "840,CONFIRMED",
+    "932,RECONCILIATION_REQUIRED",
+    "ZiG,RECONCILIATION_REQUIRED"
+  })
+  void explicitProviderCurrencyMustMatchEvenWithoutChargeDetails(String currency, String state) {
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess(
+                response("Charged", "00").replace("{", "{\"currencyCode\":\"" + currency + "\","),
+                MediaType.APPLICATION_JSON));
+    assertThat(client.lookup(attempt).state()).isEqualTo(state);
+  }
+
+  @Test
+  void unsupportedLocalAndUnrelatedWalletCodesAreUnavailable() {
+    assertThat(
+            merchant(true, settings.baseUrl(), "user", "pass", Set.of("ZWL", "EUR"))
+                .supports("ZWL"))
+        .isFalse();
+    assertThat(
+            merchant(true, settings.baseUrl(), "user", "pass", Set.of("ZWL", "EUR"))
+                .supports("EUR"))
+        .isFalse();
   }
 }

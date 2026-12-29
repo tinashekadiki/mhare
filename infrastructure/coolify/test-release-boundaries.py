@@ -192,6 +192,10 @@ else:raise ValueError(command)
         for filename in ("docker-compose.coolify.backend.yml", "docker-compose.services.yml", "docker-compose.coolify.yml"):
             self.assertNotIn("db/events-test", (ROOT / filename).read_text())
 
+    def test_ecocash_preproduction_profile_is_used_by_both_test_workers(self):
+        self.assertEqual("ecocash-uat", render("college")["services"]["finance-service"]["environment"]["SPRING_PROFILES_INCLUDE"])
+        self.assertIn("--spring.profiles.include=ecocash-uat", (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
+
     def test_college_admissions_passes_its_required_groups_to_spring(self):
         expected_groups = "academic-setup-background,confidential-reference-storage,registry-ownership"
         services = render("college")["services"]

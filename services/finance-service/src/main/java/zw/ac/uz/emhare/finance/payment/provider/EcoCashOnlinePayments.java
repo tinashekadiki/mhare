@@ -34,6 +34,7 @@ public class EcoCashOnlinePayments {
       String ecocashReference,
       String transactionOperationStatus,
       String responseCode,
+      String currencyCode,
       PaymentAmount paymentAmount) {}
 
   private final java.util.function.Supplier<EcoCashSettings> configuration;
@@ -73,32 +74,25 @@ public class EcoCashOnlinePayments {
         .build();
   }
 
-  Result initiate(EcoCashAttempt attempt) {
+  Result initiate(EcoCashAttempt attempt, String payerName) {
     var settings = configuration.get();
     if (!settings.supports(attempt.currency()))
       throw new IllegalStateException("EcoCash is unavailable for this currency.");
+    String currency = "ZWG".equals(attempt.currency()) ? "ZiG" : "USD";
     var charges =
-        Map.of(
-            "amount",
-            attempt.amount(),
-            "currency",
-            attempt.currency(),
-            "description",
-            "Application fee");
+        Map.of("amount", attempt.amount(), "currency", currency, "description", "Application fee");
     var metadata =
-        Map.of(
-            "channel",
-            "WEB",
-            "purchaseCategoryCode",
-            "Online Payment",
-            "onBeHalfOf",
-            settings.superMerchantName());
+        Map.of("channel", "WEB", "purchaseCategoryCode", "Online Payment", "onBeHalfOf", payerName);
     var body =
         Map.ofEntries(
             Map.entry("clientCorrelator", attempt.correlator()),
             Map.entry("referenceCode", attempt.referenceCode()),
             Map.entry("tranType", "MER"),
-            Map.entry("endUserId", attempt.subscriber()),
+            Map.entry("endUserId", "263" + attempt.subscriber()),
+            Map.entry("currencyCode", currency),
+            Map.entry("notifyUrl", settings.notifyUrl().toString()),
+            Map.entry("remarks", settings.merchantName()),
+            Map.entry("transactionOperationStatus", "Charged"),
             Map.entry(
                 "paymentAmount",
                 Map.of("charginginformation", charges, "chargeMetaData", metadata)),
@@ -115,7 +109,7 @@ public class EcoCashOnlinePayments {
           attempt,
           client(settings)
               .post()
-              .uri("/transactions/amount/")
+              .uri("/transactions/amount")
               .contentType(MediaType.APPLICATION_JSON)
               .body(body)
               .retrieve()
@@ -134,10 +128,10 @@ public class EcoCashOnlinePayments {
       return evidence(
           attempt,
           client(settings)
-              .get()
+              .post()
               .uri(
                   "/{subscriber}/transactions/amount/{correlator}",
-                  attempt.subscriber(),
+                  "263" + attempt.subscriber(),
                   attempt.correlator())
               .retrieve()
               .body(ProviderReply.class));
@@ -146,17 +140,27 @@ public class EcoCashOnlinePayments {
     }
   }
 
+  private static boolean matchesCurrency(String currency, String actual) {
+    return currency.equals("USD")
+        ? "USD".equals(actual) || "840".equals(actual)
+        : currency.equals("ZWG")
+            && ("ZiG".equalsIgnoreCase(actual) || "932".equals(actual) || "ZWG".equals(actual));
+  }
+
   private Result evidence(EcoCashAttempt attempt, ProviderReply reply) {
     if (reply == null) return Result.pending();
     if (!attempt.correlator().equals(reply.clientCorrelator())
         || !attempt.referenceCode().equals(reply.referenceCode())
-        || !attempt.subscriber().equals(reply.endUserId())) return Result.hold();
+        || !(attempt.subscriber().equals(reply.endUserId())
+            || ("263" + attempt.subscriber()).equals(reply.endUserId()))) return Result.hold();
+    if (reply.currencyCode() != null && !matchesCurrency(attempt.currency(), reply.currencyCode()))
+      return Result.hold();
     if (reply.paymentAmount() != null) {
       var charged = reply.paymentAmount().charginginformation();
       if (charged == null
           || charged.amount() == null
           || attempt.amount().compareTo(charged.amount()) != 0
-          || !attempt.currency().equals(charged.currency())) return Result.hold();
+          || !matchesCurrency(attempt.currency(), charged.currency())) return Result.hold();
     }
     if ("Charged".equalsIgnoreCase(reply.transactionOperationStatus())
         && "00".equals(reply.responseCode())) {

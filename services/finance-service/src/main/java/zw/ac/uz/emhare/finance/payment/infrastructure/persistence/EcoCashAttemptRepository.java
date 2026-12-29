@@ -9,6 +9,8 @@ public interface EcoCashAttemptRepository extends JpaRepository<EcoCashAttempt, 
   java.util.List<EcoCashAttempt> findByStateInOrderByCreatedAtAscIdAsc(
       java.util.List<String> states, org.springframework.data.domain.Pageable page);
 
+  Optional<EcoCashAttempt> findByCorrelator(String correlator);
+
   Optional<EcoCashAttempt> findByPaymentReferenceIdAndRequestId(
       UUID paymentReferenceId, UUID requestId);
 

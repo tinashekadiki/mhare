@@ -62,7 +62,7 @@ public class EcoCashPayments {
     return view(reference, attempt);
   }
 
-  public Status start(UUID application, UUID user, UUID requestId, String phone) {
+  public Status start(UUID application, UUID user, UUID requestId, String phone, String payerName) {
     if (requestId == null)
       throw new IllegalArgumentException("Payment request identifier is required.");
     var reservation =
@@ -90,7 +90,8 @@ public class EcoCashPayments {
             });
     // The reservation commits before the charge. A lost reply can only trigger an enquiry.
     if (!reservation.newCharge()) return status(application, user);
-    return record(application, reservation.attempt(), provider.initiate(reservation.attempt()));
+    return record(
+        application, reservation.attempt(), provider.initiate(reservation.attempt(), payerName));
   }
 
   public Status check(UUID application, UUID user) {
@@ -150,6 +151,13 @@ public class EcoCashPayments {
                         attempt.state()))
             .toList(),
         result.getTotalElements());
+  }
+
+  public void verifyNotification(String correlator) {
+    attempts
+        .findByCorrelator(correlator)
+        .filter(EcoCashAttempt::unresolved)
+        .ifPresent(attempt -> checkForAccounts(attempt.getId()));
   }
 
   public Status checkForAccounts(UUID attemptId) {

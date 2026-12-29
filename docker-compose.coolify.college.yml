@@ -218,6 +218,7 @@ services:
         EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-missing-coolify-commit}
     environment:
       SERVER_PORT: "8084"
+      SPRING_PROFILES_INCLUDE: ecocash-uat
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-finance-service
     networks:
       default:

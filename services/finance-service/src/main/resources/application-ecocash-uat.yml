@@ -1,0 +1,10 @@
+# Author: Tinashe K
+# Only the Events TEST workers include this profile. Staff must still configure
+# the merchant and activate the method in Finance Defaults.
+emhare:
+  payments:
+    ecocash:
+      enabled: true
+      base-url: https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1
+      notify-url: https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/ecocash/notify
+      currencies: USD,ZWG

@@ -34,11 +34,13 @@ public class EcoCashApplicationPaymentController {
       @PathVariable UUID applicationId,
       JwtAuthenticationToken authentication,
       @Valid @RequestBody Charge charge) {
+    String name = authentication.getToken().getClaimAsString("name");
     return payments.start(
         applicationId,
         UUID.fromString(authentication.getToken().getSubject()),
         charge.requestId(),
-        charge.mobileNumber());
+        charge.mobileNumber(),
+        name == null || name.isBlank() ? "Applicant" : name.strip());
   }
 
   @SelfServiceEndpoint

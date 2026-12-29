@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record EcoCashSettings(
     boolean enabled,
     URI baseUrl,
+    URI notifyUrl,
     String username,
     String password,
     String merchantCode,
@@ -20,13 +21,16 @@ public record EcoCashSettings(
     String merchantName,
     Set<String> currencies) {
   boolean endpointReady() {
-    return enabled
-        && baseUrl != null
-        && "https".equalsIgnoreCase(baseUrl.getScheme())
-        && baseUrl.getHost() != null
-        && baseUrl.getUserInfo() == null
-        && baseUrl.getQuery() == null
-        && baseUrl.getFragment() == null;
+    return enabled && secure(baseUrl) && secure(notifyUrl);
+  }
+
+  private static boolean secure(URI endpoint) {
+    return endpoint != null
+        && "https".equalsIgnoreCase(endpoint.getScheme())
+        && endpoint.getHost() != null
+        && endpoint.getUserInfo() == null
+        && endpoint.getQuery() == null
+        && endpoint.getFragment() == null;
   }
 
   public boolean configured() {
@@ -45,7 +49,10 @@ public record EcoCashSettings(
   }
 
   public boolean supports(String currency) {
-    return configured() && currencies != null && currencies.contains(currency);
+    return configured()
+        && currencies != null
+        && currencies.contains(currency)
+        && Set.of("USD", "ZWG").contains(currency);
   }
 
   @Override

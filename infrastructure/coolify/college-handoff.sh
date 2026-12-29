@@ -70,6 +70,7 @@ warm() {
         admissions-service) port=8083; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test --emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership ;;
         finance-service)
             port=8084
+            set -- --spring.profiles.include=ecocash-uat
             # Create once on the College host. Never pass key bytes through Compose or logs.
             docker run --rm --network none --read-only --user 0:0 \
                 --mount type=volume,src=emhare-college-finance-keys,dst=/keys \

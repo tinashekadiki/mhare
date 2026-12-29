@@ -82,7 +82,7 @@ public class ApplicationPaymentDefaultsService {
     return mobile.currencies() == null
         ? Set.of()
         : mobile.currencies().stream()
-            .filter(value -> value.matches("[A-Z]{3}"))
+            .filter(Set.of("USD", "ZWG")::contains)
             .collect(java.util.stream.Collectors.toSet());
   }
 
@@ -249,6 +249,7 @@ public class ApplicationPaymentDefaultsService {
     return new EcoCashSettings(
         mobile.enabled(),
         mobile.baseUrl(),
+        mobile.notifyUrl(),
         v.getOrDefault("username", mobile.username()),
         v.getOrDefault("password", mobile.password()),
         v.getOrDefault("merchantCode", mobile.merchantCode()),

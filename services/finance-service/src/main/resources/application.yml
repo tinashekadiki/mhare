@@ -36,6 +36,7 @@ emhare:
     ecocash:
       enabled: ${ECOCASH_ENABLED:false}
       base-url: ${ECOCASH_BASE_URL:https://developers.ecocash.co.zw/sandbox/payment/v1}
+      notify-url: ${ECOCASH_NOTIFY_URL:}
       currencies: ${ECOCASH_CURRENCIES:USD}
       username: ${ECOCASH_USERNAME:}
       password: ${ECOCASH_PASSWORD:}
