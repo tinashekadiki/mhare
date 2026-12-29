@@ -2,10 +2,7 @@
   "uid": "emhare-fleet",
   "title": "eMhare TEST · Service overview",
   "description": "Author: Tinashe K. College TEST service health and JVM metrics.",
-  "tags": [
-    "eMhare",
-    "TEST"
-  ],
+  "tags": ["eMhare", "TEST"],
   "timezone": "Africa/Harare",
   "schemaVersion": 39,
   "editable": false,
@@ -59,9 +56,7 @@
       "options": {
         "reduceOptions": {
           "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": ""
         },
         "textMode": "value",
@@ -129,9 +124,7 @@
       "options": {
         "reduceOptions": {
           "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": ""
         },
         "textMode": "value",
@@ -199,9 +192,7 @@
       "options": {
         "reduceOptions": {
           "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": ""
         },
         "textMode": "value",
@@ -256,9 +247,7 @@
       "options": {
         "reduceOptions": {
           "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": ""
         },
         "textMode": "value",
@@ -284,7 +273,7 @@
                 "color": "green"
               },
               {
-                "value": 1e-06,
+                "value": 1e-6,
                 "color": "red"
               }
             ]
@@ -326,9 +315,7 @@
       "options": {
         "reduceOptions": {
           "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "fields": ""
         },
         "textMode": "value_and_name",
@@ -424,9 +411,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -488,9 +473,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -552,9 +535,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -616,9 +597,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -680,9 +659,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -744,9 +721,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -808,9 +783,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -872,9 +845,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -936,9 +907,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
@@ -1017,9 +986,7 @@
         "legend": {
           "displayMode": "table",
           "placement": "right",
-          "calcs": [
-            "lastNotNull"
-          ],
+          "calcs": ["lastNotNull"],
           "showLegend": true
         }
       },
