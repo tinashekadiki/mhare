@@ -67,7 +67,7 @@ warm() {
     case "$service" in
         core-identity-service) port=8081 ;;
         academic-setup-service) port=8082; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
-        admissions-service) port=8083; set -- --emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership ;;
+        admissions-service) port=8083; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test --emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership ;;
         finance-service)
             port=8084
             # Create once on the College host. Never pass key bytes through Compose or logs.

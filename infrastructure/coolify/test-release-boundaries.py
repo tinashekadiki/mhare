@@ -182,10 +182,10 @@ else:raise ValueError(command)
                 self.assertIsNotNone(groups)
                 self.assertEqual(expected, set(groups.group(1).strip().split(",")))
 
-    def test_duration_repair_is_only_enabled_for_the_live_test_academic_service(self):
+    def test_events_repairs_are_scoped_to_academic_and_admissions_in_test(self):
         services = render("college")["services"]
         self.assertEqual(
-            {"academic-setup-service": "classpath:db/migration,classpath:db/events-test"},
+            {name: "classpath:db/migration,classpath:db/events-test" for name in ("academic-setup-service", "admissions-service")},
             {name: service["environment"]["SPRING_FLYWAY_LOCATIONS"]
              for name, service in services.items() if "SPRING_FLYWAY_LOCATIONS" in service["environment"]},
         )
