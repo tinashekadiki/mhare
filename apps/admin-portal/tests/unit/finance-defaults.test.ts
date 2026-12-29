@@ -58,7 +58,7 @@ it("blocks missing providers, selects configured methods and saves a versioned s
     .mockResolvedValueOnce({ ...settings, active: ["ECOCASH"], version: 2 });
   const page = await renderDefaults();
   expect(page.findAll("tbody input:disabled")).toHaveLength(2);
-  await clickButton(page, "Show all configured payment methods");
+  await clickButton(page, "Select ready methods");
   await clickButton(page, "Save defaults");
   await flushPromises();
   expect(ctx.request).toHaveBeenLastCalledWith("/api/finance/defaults/payment-methods", {
@@ -368,12 +368,12 @@ it("shows the shared audience and the sanitised result of each status enquiry", 
     expect(page.text()).toContain("GET /v1/query");
     expect(page.text()).toContain(expected);
   }
-  expect(ctx.showError).toHaveBeenCalledWith(
-    "EcoCash connection failed",
-    expect.stringContaining("HTTP 403"),
-  );
+  expect(ctx.showError).not.toHaveBeenCalled();
+  expect(page.get('[role="status"]').text()).toContain("EcoCash connection successful");
   expect(page.text()).toContain("No transaction found, as expected.");
   expect(page.text()).not.toContain("Gateway denied access.");
+  await page.get('[aria-label="Dismiss test result"]').trigger("click");
+  expect(page.text()).not.toContain("EcoCash connection successful");
 });
 
 it("saves USD and ZWG together for a supported iVeri connector", async () => {
@@ -397,4 +397,16 @@ it("saves USD and ZWG together for a supported iVeri connector", async () => {
       body: expect.objectContaining({ currencies: ["USD", "ZWG"] }),
     }),
   );
+});
+
+it("shows saved activation and lets staff discard selections without a request", async () => {
+  const ctx = operationalContext();
+  ctx.request.mockResolvedValue({ ...settings, active: ["ECOCASH"] });
+  const page = await renderDefaults();
+  expect(page.text()).toContain("Active");
+  const checkbox = page.get('input[aria-label="EcoCash"]');
+  await checkbox.setValue(false);
+  await clickButton(page, "Undo");
+  expect((checkbox.element as HTMLInputElement).checked).toBe(true);
+  expect(ctx.request).toHaveBeenCalledOnce();
 });

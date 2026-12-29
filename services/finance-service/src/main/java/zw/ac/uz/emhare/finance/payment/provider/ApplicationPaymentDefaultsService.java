@@ -329,7 +329,7 @@ public class ApplicationPaymentDefaultsService {
     var result =
         switch (code) {
           case "IVERI" -> tester.check(c, testCheckout);
-          case "ECOCASH" -> tester.check(m);
+          case "ECOCASH" -> tester.check(m, testCheckout);
           default -> tester.check(z);
         };
     var values = new HashMap<>(credentials.read(code, encryptedSettings(row, code)));

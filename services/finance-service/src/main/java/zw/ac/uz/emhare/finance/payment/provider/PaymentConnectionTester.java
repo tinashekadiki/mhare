@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Enquire about a fresh, deliberately unused reference. No checkout, charge or payment attempt is
@@ -76,24 +77,49 @@ class PaymentConnectionTester {
         });
   }
 
-  PaymentConnectionResult check(EcoCashSettings wallet) {
-    String operation = "POST /{merchant}/transactions/amount/{reference}";
+  PaymentConnectionResult check(EcoCashSettings wallet, boolean testCheckout) {
+    // The developer sandbox uses GET with a local number. The USD/ZiG UAT contract uses
+    // an empty POST with the country code. Neither request contains a payment instruction.
+    boolean sandbox = PaymentConnections.CASH_SANDBOX.equals(wallet.baseUrl().toString());
+    String operation = (sandbox ? "GET" : "POST") + " /{merchant}/transactions/amount/{reference}";
     var number = wallet.merchantNumber().trim().replaceFirst("^\\+", "").replaceFirst("^0", "263");
     if (number.matches("[0-9]{9}")) number = "263" + number;
     if (!number.matches("263[0-9]{9}"))
       return new PaymentConnectionResult(
           operation, false, null, "No request sent. Check the EcoCash merchant number.");
     String trace = reference.get();
+    var url = wallet.baseUrl() + "/{number}/transactions/amount/{trace}";
+    RestClient.RequestHeadersSpec<?> request =
+        sandbox
+            ? client.get().uri(url, number.substring(3), trace)
+            : client
+                .post()
+                .uri(url, number, trace)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED);
     return enquire(
         operation,
         true,
-        client
-            .post()
-            .uri(wallet.baseUrl() + "/{number}/transactions/amount/{trace}", number, trace)
+        request
             .headers(headers -> headers.setBasicAuth(wallet.username(), wallet.password()))
-            .accept(MediaType.APPLICATION_JSON),
+            .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN),
         (name, status, response) -> {
-          var reply = response.bodyTo(JsonNode.class);
+          // Read the body independently of Content-Type. UAT can return an empty body or
+          // text/plain for an unknown reference. Never echo gateway text or identifiers.
+          String body = java.util.Objects.toString(response.bodyTo(String.class), "").strip();
+          if (body.isEmpty() || body.equals("null")) {
+            boolean reachable = testCheckout && status == 200;
+            return new PaymentConnectionResult(
+                name,
+                reachable,
+                status,
+                reachable
+                    ? "EcoCash returned an empty response. This checks connectivity only. Use a test payment to verify the merchant setup."
+                    : "EcoCash returned an empty response. No transaction status was confirmed.");
+          }
+          if (!body.startsWith("{")) {
+            return statusReply(name, status, body, false);
+          }
+          var reply = JsonMapper.shared().readTree(body);
           String message = reply.path("message").asString("");
           var error = reply.path("error").asString("");
           boolean matched =

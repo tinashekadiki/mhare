@@ -105,9 +105,13 @@ class PaymentConnectionTesterTest {
   }
 
   private EcoCashSettings wallet(String number) {
+    return wallet(number, PaymentConnections.CASH_TEST);
+  }
+
+  private EcoCashSettings wallet(String number, String baseUrl) {
     return new EcoCashSettings(
         true,
-        URI.create(PaymentConnections.CASH_TEST),
+        URI.create(baseUrl),
         URI.create("https://example.test/notify"),
         "user",
         "pass",
@@ -123,8 +127,65 @@ class PaymentConnectionTesterTest {
 
   @Test
   void invalidSubscriberNeverSendsCredentials() {
-    assertThat(new PaymentConnectionTester().check(wallet("invalid")).passed()).isFalse();
-    assertThat(tester.check(wallet("not-a-number")).passed()).isFalse();
+    assertThat(new PaymentConnectionTester().check(wallet("invalid"), true).passed()).isFalse();
+    assertThat(tester.check(wallet("not-a-number"), true).passed()).isFalse();
+  }
+
+  @Test
+  void emptyWalletReplyProvesTestConnectivityOnly() {
+    server.expect(anything()).andRespond(withSuccess());
+    var result = tester.check(wallet("0771234567"), true);
+    assertThat(result.passed()).isTrue();
+    assertThat(result.httpStatus()).isEqualTo(200);
+    assertThat(result.response()).contains("empty", "connectivity only");
+  }
+
+  @Test
+  void walletAcceptsMissingReferencesAsTextOrJsonEvenWithTheWrongContentType() {
+    for (String body :
+        List.of("Transaction not found", "{\"message\":\"Transaction not found\"}")) {
+      server.reset();
+      server.expect(anything()).andRespond(withSuccess(body, MediaType.TEXT_PLAIN));
+      assertThat(tester.check(wallet("0771234567"), true).passed()).isTrue();
+    }
+  }
+
+  @Test
+  void sandboxUsesAnAuthenticatedGetAndLocalNumber() {
+    server
+        .expect(
+            requestTo(PaymentConnections.CASH_SANDBOX + "/771234567/transactions/amount/testtrace"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
+        .andRespond(
+            withStatus(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body("Transaction not found"));
+    var result = tester.check(wallet("+263771234567", PaymentConnections.CASH_SANDBOX), true);
+    assertThat(result.operation()).startsWith("GET ");
+    assertThat(result.passed()).isTrue();
+    server.verify();
+  }
+
+  @Test
+  void walletNeverConfusesAnEmptyReplyOutsideTestOrAnExplicitErrorWithSuccess() {
+    var wallet = wallet("0771234567");
+    server.expect(anything()).andRespond(withSuccess("null", MediaType.APPLICATION_JSON));
+    server.expect(anything()).andRespond(withStatus(HttpStatus.NOT_FOUND));
+    assertThat(tester.check(wallet, false).passed()).isFalse();
+    assertThat(tester.check(wallet, true).passed()).isFalse();
+    for (String body :
+        List.of(
+            "Access denied",
+            "<html>Sign in</html>",
+            "{broken",
+            "{\"error\":\"Invalid credentials\"}")) {
+      server.reset();
+      server.expect(anything()).andRespond(withSuccess(body, MediaType.TEXT_PLAIN));
+      var denied = tester.check(wallet, true);
+      assertThat(denied.passed()).isFalse();
+      assertThat(denied.response()).doesNotContain(body, "testtrace");
+    }
   }
 
   @Test
@@ -148,9 +209,10 @@ class PaymentConnectionTesterTest {
                     PaymentConnections.CASH_TEST + "/263771234567/transactions/amount/testtrace"))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(content().contentType(MediaType.APPLICATION_FORM_URLENCODED))
             .andExpect(content().string(""))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-        assertThat(tester.check(wallet).passed())
+        assertThat(tester.check(wallet, true).passed())
             .isEqualTo(
                 body.contains("Transaction not found")
                     || (body.contains("testtrace") && body.contains("Pending")));

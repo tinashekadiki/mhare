@@ -71,7 +71,7 @@ class EcoCashPaymentPersistenceTest {
 
   @org.junit.jupiter.api.BeforeEach
   void establishTestedEcoCashFixture() {
-    when(connectionTester.check(any(EcoCashSettings.class)))
+    when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
     when(connectionTester.check(any(CbzIveriLiteProperties.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
@@ -133,7 +133,7 @@ class EcoCashPaymentPersistenceTest {
         .andExpect(jsonPath("$[0].logoDocumentId").exists())
         .andExpect(jsonPath("$[0].connection").doesNotExist())
         .andExpect(jsonPath("$[0].configuredKeys").doesNotExist());
-    when(connectionTester.check(any(EcoCashSettings.class)))
+    when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", false, 200, "Status reply"));
     var failed = defaults.testConnection("ECOCASH", logo.version());
     assertThat(failed.available()).isEmpty();

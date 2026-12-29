@@ -93,9 +93,9 @@ test("Finance defaults only offer configured methods and persist the selection",
     [
       "ECOCASH",
       1,
-      404,
+      200,
       "POST /{merchant}/transactions/amount/{reference}",
-      "No transaction found for the unused reference, as expected.",
+      "EcoCash returned an empty response. This checks connectivity only.",
     ],
   ] as const) {
     await page.route(
@@ -140,9 +140,16 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(wallet).toBeDisabled();
   await page.getByRole("button", { name: "Test connection for EcoCash" }).click();
   await expect(page.getByText(/Selected methods apply to applicants and students/)).toBeVisible();
-  await expect(page.getByText(/Response · HTTP 404/)).toBeVisible();
+  await expect(
+    page.getByText(/Response · HTTP 200 · EcoCash returned an empty response/),
+  ).toBeVisible();
   await expect(page.getByText(/POST .*transactions.*amount/)).toBeVisible();
   await expect(wallet).toBeEnabled();
+  await expect(wallet).not.toBeChecked();
+  await page.getByRole("button", { name: "Dismiss test result" }).click();
+  await expect(page.getByText(/EcoCash returned an empty response/)).toHaveCount(0);
+  await wallet.check();
+  await page.getByRole("button", { name: "Undo" }).click();
   await expect(wallet).not.toBeChecked();
   const table = page.getByRole("table");
   const columns = page.getByRole("button", { name: "Columns", exact: true });
@@ -161,7 +168,7 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(view.getByText(stored.methods.ECOCASH.connection.baseUrl)).toBeVisible();
   await expect(view.locator("input, select, form")).toHaveCount(0);
   await view.getByText("Close", { exact: true }).click();
-  await page.getByRole("button", { name: /Show all configured/ }).click();
+  await page.getByRole("button", { name: "Select ready methods" }).click();
   await expect(firstMethod.getByRole("button", { name: "Configure EcoCash" })).toBeDisabled();
   await page.getByRole("button", { name: "Save defaults" }).click();
   await expect(page.getByText("Payment methods saved", { exact: true })).toBeVisible();

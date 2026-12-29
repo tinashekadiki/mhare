@@ -57,7 +57,7 @@ const emit = defineEmits<{
 const slots = useSlots();
 const recordSlot = computed(() => (props.recordColumn ? props.recordColumn + "-cell" : ""));
 function tableSlotNames() {
-  const names = Object.keys(slots);
+  const names = Object.keys(slots).filter((name) => name !== "toolbar");
   if (recordSlot.value && !Object.hasOwn(slots, recordSlot.value)) names.push(recordSlot.value);
   return names;
 }
@@ -285,6 +285,7 @@ const pageSizeItems = computed(() =>
         placeholder="Search register…"
         class="mr-auto w-full max-w-sm rounded border border-muted bg-default px-3 py-1.5 text-sm focus:border-primary"
       />
+      <slot name="toolbar" />
       <EmhareListingColumns
         :fields="listing.fields.value"
         :visible="listing.visible.value"

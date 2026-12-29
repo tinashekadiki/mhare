@@ -191,13 +191,15 @@ const methodRows = computed(() => {
     const config = defaults.methods[code];
     const available = defaults.available.includes(code);
     const configured = defaults.configured.includes(code);
-    const status = available
-      ? "Ready"
-      : configured
-        ? "Test required"
-        : config.supportedCurrencies.length
-          ? "Setup incomplete"
-          : "Unavailable";
+    const status = defaults.active.includes(code)
+      ? "Active"
+      : available
+        ? "Ready"
+        : configured
+          ? "Test required"
+          : config.supportedCurrencies.length
+            ? "Setup incomplete"
+            : "Unavailable";
     return {
       code,
       methodName: name,
@@ -223,10 +225,6 @@ const changed = computed(() =>
     (code) => settings.value!.active.includes(code) !== selected.value.includes(code),
   ),
 );
-const selectLabel =
-  typeof window !== "undefined" && window.location.hostname === "events.uz.ac.zw"
-    ? "Show all configured TEST payment methods"
-    : "Show all configured payment methods";
 function applySettings(result: PaymentDefaults) {
   lastTest.value = null;
   settings.value = result;
@@ -266,17 +264,10 @@ async function testConnection(code: MethodCode) {
     });
     applySettings(result);
     if (result.testResult) lastTest.value = { ...result.testResult, method: methodName(code) };
-    if (result.available.includes(code)) {
-      toast.add({ title: methodName(code) + " connection successful", color: "success" });
-    } else {
+    else if (!result.available.includes(code)) {
       await showError(
         methodName(code) + " connection failed",
-        result.testResult
-          ? "Test performed · " +
-              result.testResult.operation +
-              "\nResponse · " +
-              responseSummary(result.testResult)
-          : "Check the saved gateway and credentials, then test again.",
+        "Check the saved gateway and credentials, then test again.",
       );
     }
   } catch (error) {
@@ -309,16 +300,33 @@ onMounted(refresh);
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Finance defaults">
-        <template #right
-          ><UButton
+        <template #right>
+          <UButton
+            v-if="changed && settings"
+            label="Undo"
+            icon="i-lucide-undo-2"
+            variant="ghost"
+            color="neutral"
+            :disabled="busy"
+            @click="selected = [...settings.active]"
+          />
+          <UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :disabled="busy || !!editing || !!viewing"
+            :disabled="busy || changed || !!editing || !!viewing"
             :loading="loading"
             @click="refresh"
-        /></template>
+          />
+          <UButton
+            icon="i-lucide-save"
+            label="Save defaults"
+            :loading="saving"
+            :disabled="busy || !changed"
+            @click="save"
+          />
+        </template>
       </UDashboardNavbar>
     </template>
     <template #body>
@@ -335,54 +343,30 @@ onMounted(refresh);
         aria-labelledby="payment-heading"
         class="emhare-panel min-w-0 overflow-hidden"
       >
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-emhare-border px-4 py-3"
-        >
-          <div class="space-y-1">
-            <h2 id="payment-heading" class="font-semibold text-highlighted">
-              Online payment methods
-            </h2>
-            <p class="text-sm text-muted">
-              Selected methods apply to applicants and students. Save the configuration, then test
-              with an unused transaction reference. No payment is taken.
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <UButton
-              :label="selectLabel"
-              color="neutral"
-              variant="outline"
-              class="whitespace-normal"
-              :disabled="busy || !settings.available.length"
-              @click="selected = [...settings.available]"
-            />
-            <UButton
-              icon="i-lucide-save"
-              label="Save defaults"
-              :loading="saving"
-              :disabled="busy || !changed"
-              @click="save"
-            />
-          </div>
-        </div>
-        <div
-          v-if="lastTest"
-          role="status"
-          class="space-y-1 border-b border-muted px-4 py-3 text-sm"
-        >
-          <p class="font-semibold" :class="lastTest.passed ? 'text-success' : 'text-error'">
-            {{ lastTest.method }} connection {{ lastTest.passed ? "successful" : "failed" }}
-          </p>
-          <p>
-            Test performed · <code class="break-all">{{ lastTest.operation }}</code>
-          </p>
-          <p>Response · {{ responseSummary(lastTest) }}</p>
-        </div>
         <EmharePaginatedTable
           :columns="methodColumns"
           :data="methodRows"
           aria-label="Online payment methods"
         >
+          <template #toolbar>
+            <div class="mr-auto min-w-0 px-2">
+              <h2 id="payment-heading" class="font-semibold text-highlighted">
+                Online payment methods
+              </h2>
+              <p class="text-sm text-muted">
+                Selected methods apply to applicants and students. Connection tests do not take
+                payments.
+              </p>
+            </div>
+            <UButton
+              label="Select ready methods"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-list-checks"
+              :disabled="busy || !settings.available.length"
+              @click="selected = [...settings.available]"
+            />
+          </template>
           <template #methodName-cell="{ row: { original: method } }">
             <div class="flex items-center gap-2 font-semibold text-highlighted">
               <EmharePaymentMethodLogo
@@ -453,12 +437,41 @@ onMounted(refresh);
             </div>
           </template>
         </EmharePaginatedTable>
+        <div
+          v-if="lastTest"
+          role="status"
+          class="flex items-start gap-3 border-t border-emhare-border px-4 py-3 text-sm"
+          :class="lastTest.passed ? 'bg-success/5' : 'bg-error/5'"
+        >
+          <UIcon
+            class="mt-0.5 size-5 shrink-0"
+            :name="lastTest.passed ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'"
+            :class="lastTest.passed ? 'text-success' : 'text-error'"
+          />
+          <div class="min-w-0 grow space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <p class="font-semibold text-highlighted">
+                {{ lastTest.method }} connection {{ lastTest.passed ? "successful" : "failed" }}
+              </p>
+              <code class="break-all text-xs text-muted">{{ lastTest.operation }}</code>
+            </div>
+            <p class="break-words text-default">Response · {{ responseSummary(lastTest) }}</p>
+          </div>
+          <UButton
+            aria-label="Dismiss test result"
+            icon="i-lucide-x"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            @click="lastTest = null"
+          />
+        </div>
         <p
           v-if="changed"
           class="border-t border-emhare-border px-4 py-2 text-sm text-muted"
           role="status"
         >
-          Save defaults or undo your selection before configuring or testing a method.
+          Save or undo your selection before configuring or testing a method.
         </p>
       </section>
 
