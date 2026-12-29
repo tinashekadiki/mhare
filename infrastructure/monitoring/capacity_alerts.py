@@ -6,13 +6,13 @@ SOURCE = "emhare-prometheus"
 
 def rules(folder):
     for mount, panel in (("/home", 21), ("/var", 23), ("/", 25)):
-        for severity, threshold in (("warning", 75), ("critical", 85)):
+        for severity, threshold in (("target", 60), ("warning", 75), ("critical", 85)):
             name = mount[1:] or "root"
             query = f'last_over_time(college_filesystem_used_percent{{job="college-host",mountpoint="{mount}"}}[90s])'
             yield {
                 "uid": f"college-{name}-{severity}", "title": f"College {mount} disk usage ≥ {threshold}%",
                 "folderUID": folder, "ruleGroup": "College storage", "condition": "B",
-                "for": "1m", "noDataState": "NoData", "execErrState": "Error",
+                "for": "0s" if severity == "target" else "1m", "noDataState": "NoData", "execErrState": "Error",
                 "labels": {"severity": severity, "environment": "TEST"},
                 "annotations": {"summary": f"College {mount} is at least {threshold}% used",
                                 "__dashboardUid__": "emhare-fleet", "__panelId__": str(panel)},

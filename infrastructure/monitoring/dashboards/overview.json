@@ -365,7 +365,7 @@
       "id": 20,
       "type": "stat",
       "title": "Images free · /home",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 0,
         "y": 4,
@@ -438,7 +438,7 @@
       "id": 21,
       "type": "stat",
       "title": "/home used",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 4,
         "y": 4,
@@ -493,6 +493,10 @@
                 "value": null
               },
               {
+                "color": "yellow",
+                "value": 60
+              },
+              {
                 "color": "orange",
                 "value": 75
               },
@@ -512,7 +516,7 @@
       "id": 22,
       "type": "stat",
       "title": "Database free · /var",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 7,
         "y": 4,
@@ -585,7 +589,7 @@
       "id": 23,
       "type": "stat",
       "title": "/var used",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 11,
         "y": 4,
@@ -640,6 +644,10 @@
                 "value": null
               },
               {
+                "color": "yellow",
+                "value": 60
+              },
+              {
                 "color": "orange",
                 "value": 75
               },
@@ -659,7 +667,7 @@
       "id": 24,
       "type": "stat",
       "title": "System free · /",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 14,
         "y": 4,
@@ -732,7 +740,7 @@
       "id": 25,
       "type": "stat",
       "title": "/ used",
-      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 18,
         "y": 4,
@@ -785,6 +793,10 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 60
               },
               {
                 "color": "orange",
