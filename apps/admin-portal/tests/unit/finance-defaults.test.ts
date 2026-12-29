@@ -71,6 +71,7 @@ it("retains untouched keys and saves a currency selection and logo with the meth
     .mockResolvedValueOnce(settings);
   const page = await renderOperationalPage(Defaults);
   await clickButton(page, "Configure", 1);
+  expect(page.text()).toContain("EcoCash uses ZiG for ZWG payments.");
   const secret = page.get('input[name="password"]');
   expect(secret.attributes("type")).toBe("password");
   expect((secret.element as HTMLInputElement).value).toBe("");

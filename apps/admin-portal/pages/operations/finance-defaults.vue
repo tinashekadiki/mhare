@@ -300,6 +300,9 @@ onMounted(refresh);
                         />{{ currency }}
                       </label>
                     </div>
+                    <p v-if="method.code === 'ECOCASH'" class="text-sm text-muted">
+                      EcoCash uses ZiG for ZWG payments.
+                    </p>
                     <p v-if="!currencies.length" class="text-sm text-warning">
                       Select at least one currency to enable this method.
                     </p>
