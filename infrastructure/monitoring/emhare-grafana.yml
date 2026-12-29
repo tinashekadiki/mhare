@@ -4,7 +4,7 @@
       "emhare-grafana": {
         "rule": "Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))",
         "entryPoints": ["https"],
-        "priority": 201,
+        "priority": 20001,
         "tls": {},
         "service": "emhare-grafana"
       }

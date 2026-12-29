@@ -46,6 +46,8 @@ class ReleaseBoundaries(unittest.TestCase):
         route = json.loads((ROOT / "infrastructure/monitoring/emhare-grafana.yml").read_text())["http"]
         router = route["routers"]["emhare-grafana"]
         self.assertEqual(["https"], router["entryPoints"])
+        # College uses priority 20000 for every path on the Coolify host.
+        self.assertGreater(router["priority"], 20000)
         self.assertEqual({}, router["tls"])
         self.assertEqual("Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))",
                          router["rule"])
