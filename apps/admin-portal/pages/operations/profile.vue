@@ -164,7 +164,7 @@ function roleDates(assignment: ProfileRoleAssignment) {
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-5xl space-y-6" data-testid="my-profile">
+      <div class="min-w-0 space-y-3" data-testid="my-profile">
         <UAlert
           v-if="loadError"
           color="error"

@@ -562,7 +562,7 @@ bindCompactAction(
     </template>
 
     <template #body>
-      <div class="space-y-3 px-3 py-2 sm:px-6">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="academicSetup.loadError.value"
           color="error"

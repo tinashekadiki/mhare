@@ -620,7 +620,6 @@ bindWorkflow(
   <UDashboardPanel id="notifications"
     ><template #header
       ><UDashboardNavbar title="Notifications"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

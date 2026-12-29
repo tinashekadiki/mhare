@@ -332,7 +332,6 @@ function formatDate(value: string) {
   <UDashboardPanel id="registration-governance">
     <template #header>
       <UDashboardNavbar title="Registration policy and overrides">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             v-if="canRequestOverrides"

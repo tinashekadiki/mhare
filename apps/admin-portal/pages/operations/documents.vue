@@ -561,7 +561,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Documents and records">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             v-if="activeTab === 'uploaded'"

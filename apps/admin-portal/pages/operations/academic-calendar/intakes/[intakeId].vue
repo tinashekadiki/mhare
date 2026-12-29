@@ -630,7 +630,6 @@ function formatDate(value: string) {
   <UDashboardPanel data-testid="intake-setup-workspace">
     <template #header>
       <UDashboardNavbar title="Intake setup">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Return to calendar"
@@ -659,7 +658,7 @@ function formatDate(value: string) {
         </div>
       </div>
 
-      <div v-else-if="workspaceError" class="mx-auto max-w-4xl p-6 lg:p-10">
+      <div v-else-if="workspaceError" class="min-w-0">
         <UAlert
           color="error"
           variant="soft"

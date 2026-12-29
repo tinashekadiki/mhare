@@ -89,9 +89,9 @@ function formatColor(format: string) {
     </template>
 
     <template #body>
-      <UContainer
+      <div
         data-testid="admissions-reports-content"
-        class="w-full max-w-none space-y-4 py-3 sm:py-4 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
+        class="w-full max-w-none space-y-4 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
       >
         <UAlert
           v-if="errorMessage"
@@ -211,7 +211,7 @@ function formatColor(format: string) {
           variant="outline"
           class="min-h-64"
         />
-      </UContainer>
+      </div>
     </template>
   </UDashboardPanel>
 </template>

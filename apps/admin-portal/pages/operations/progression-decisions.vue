@@ -231,7 +231,6 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Programme progression decisions">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right
           ><UButton
             label="Refresh"

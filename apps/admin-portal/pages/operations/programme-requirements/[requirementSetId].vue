@@ -146,7 +146,6 @@ function formatDate(value: string | null) {
   <UDashboardPanel data-testid="programme-requirement-detail">
     <template #header>
       <UDashboardNavbar title="Programme requirement details">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Back to requirements"
@@ -175,7 +174,7 @@ function formatDate(value: string | null) {
     </template>
 
     <template #body>
-      <div class="space-y-5 p-4 sm:p-6">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"

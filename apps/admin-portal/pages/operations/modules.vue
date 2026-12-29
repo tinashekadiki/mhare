@@ -292,7 +292,7 @@ function statusTone(status: string) {
     </template>
 
     <template #body>
-      <div class="space-y-3 px-3 py-2 sm:px-6">
+      <div class="min-w-0 space-y-3">
         <div v-if="selectedOwner" class="flex flex-wrap items-center gap-3 text-sm">
           <UButton
             label="Back to Academic Structure"

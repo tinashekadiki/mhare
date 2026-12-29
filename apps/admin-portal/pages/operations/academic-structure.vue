@@ -537,7 +537,6 @@ bindCompactAction(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Academic structure">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UInput
             v-model="search"
@@ -559,7 +558,7 @@ bindCompactAction(
     </template>
 
     <template #body>
-      <div class="space-y-3 p-3 sm:p-4">
+      <div class="space-y-3">
         <UAlert
           v-if="academicSetup.loadError.value"
           color="error"

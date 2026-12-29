@@ -34,7 +34,8 @@ export default defineAppConfig({
     },
     dashboardNavbar: {
       slots: {
-        root: "emhare-workspace-masthead h-auto min-h-12 flex-wrap gap-2 py-2",
+        root: "emhare-workspace-masthead h-auto flex-wrap gap-2",
+        toggle: "hidden",
         title: "whitespace-normal font-semibold text-emhare-ink",
         right: "min-w-0 max-w-full flex-wrap justify-end",
       },

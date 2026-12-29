@@ -506,14 +506,9 @@ async function run(mode: "PREVIEW" | "APPLY", skip = false) {
 </script>
 <template>
   <UDashboardPanel
-    ><template #header
-      ><UDashboardNavbar :title="importTitle"
-        ><template #leading><UDashboardSidebarCollapse /></template></UDashboardNavbar></template
+    ><template #header><UDashboardNavbar :title="importTitle" /></template
     ><template #body>
-      <div
-        data-testid="catalogue-import-workspace"
-        class="mx-auto w-full max-w-5xl space-y-3 p-3 sm:p-4"
-      >
+      <div data-testid="catalogue-import-workspace" class="min-w-0 space-y-3">
         <header v-if="!ready" class="space-y-2 text-sm">
           <p v-if="!hasImportContext" class="text-muted">
             Open the register or academic unit where the records belong and select its import

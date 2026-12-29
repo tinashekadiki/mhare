@@ -107,7 +107,6 @@ bindWorkflow(
   <UDashboardPanel
     ><template #header
       ><UDashboardNavbar title="Student account inquiry"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

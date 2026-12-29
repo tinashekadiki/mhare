@@ -142,89 +142,91 @@ function checkAttempt(attempt: MobileAttempt) {
 }
 </script>
 <template>
-  <main class="min-w-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
-    <h1
-      class="emhare-workspace-masthead rounded-lg px-4 py-3 text-xl font-semibold text-emhare-ink"
-    >
-      Application fee payments
-    </h1>
-    <section class="emhare-panel space-y-3 p-4">
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookup">
-        <EmhareFormField
-          v-model="referenceCode"
-          label="Application fee reference"
-          placeholder="EMH-PAY-…"
-          required
-        />
-        <UButton type="submit" label="Find reference" :disabled="!referenceCode.trim() || busy" />
-      </form>
-      <div v-if="selected" class="space-y-2">
-        <p class="font-medium">
-          <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
-            {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
-            {{ selected.status }}
-          </EmhareCompactRecordLink>
-        </p>
-        <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
-        <form
-          v-if="selected.status === 'PENDING' && canConfirm"
-          class="space-y-3"
-          @submit.prevent="confirmBankPayment"
-        >
-          <h2 class="font-semibold">Reconcile a bank payment</h2>
-          <p class="text-sm text-muted">
-            Enter the posted transaction from the bank statement. The amount and currency must match
-            the fee.
-          </p>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <EmhareFormField v-model="bank.reference" label="Bank transaction reference" required />
-            <EmhareFormField v-model="bank.amount" label="Amount received" required />
-            <EmhareFormField v-model="bank.currency" label="Statement currency" required />
-            <UFormField label="Bank payment date and time (local)" required
-              ><UInput v-model="bank.paidAt" type="datetime-local" required
-            /></UFormField>
-          </div>
-          <UButton label="Confirm bank payment" type="submit" :disabled="busy || !matches" />
-        </form>
-      </div>
-    </section>
-    <section class="emhare-panel space-y-3 p-4">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold">EcoCash payments awaiting reconciliation</h2>
-        <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(refresh)" />
-      </div>
-      <EmharePaginatedTable
-        :columns="columns"
-        :loading="busy"
-        :data="queue"
-        :load-page="loadPage"
-        :total-records="total"
-      >
-        <template #empty>No pending attempts on this page.</template>
-        <template #reference-cell="{ row: { original: attempt } }"
-          ><EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">{{
-            attempt.reference
-          }}</EmhareCompactRecordLink></template
-        >
-        <template #amount-cell="{ row: { original: attempt } }"
-          >{{ attempt.currency }} {{ attempt.amount }}</template
-        >
-        <template #phoneEnding-cell="{ row: { original: attempt } }"
-          >mobile ending {{ attempt.phoneEnding }}</template
-        >
-        <template #state-cell="{ row: { original: attempt } }">{{
-          attempt.state.replaceAll("_", " ").toLowerCase()
-        }}</template>
-        <template #actions-cell="{ row: { original: attempt } }">
-          <EmhareRowAction
-            icon="i-lucide-refresh-cw"
-            label="Check with EcoCash"
-            :disabled="busy"
-            @click="checkAttempt(attempt)"
+  <UDashboardPanel>
+    <template #header><UDashboardNavbar title="Application fee payments" /></template>
+    <template #body>
+      <section class="emhare-panel space-y-3 p-4">
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookup">
+          <EmhareFormField
+            v-model="referenceCode"
+            label="Application fee reference"
+            placeholder="EMH-PAY-…"
+            required
           />
-        </template>
-      </EmharePaginatedTable>
-    </section>
-    <p role="status">{{ message }}</p>
-  </main>
+          <UButton type="submit" label="Find reference" :disabled="!referenceCode.trim() || busy" />
+        </form>
+        <div v-if="selected" class="space-y-2">
+          <p class="font-medium">
+            <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
+              {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
+              {{ selected.status }}
+            </EmhareCompactRecordLink>
+          </p>
+          <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
+          <form
+            v-if="selected.status === 'PENDING' && canConfirm"
+            class="space-y-3"
+            @submit.prevent="confirmBankPayment"
+          >
+            <h2 class="font-semibold">Reconcile a bank payment</h2>
+            <p class="text-sm text-muted">
+              Enter the posted transaction from the bank statement. The amount and currency must
+              match the fee.
+            </p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <EmhareFormField
+                v-model="bank.reference"
+                label="Bank transaction reference"
+                required
+              />
+              <EmhareFormField v-model="bank.amount" label="Amount received" required />
+              <EmhareFormField v-model="bank.currency" label="Statement currency" required />
+              <UFormField label="Bank payment date and time (local)" required
+                ><UInput v-model="bank.paidAt" type="datetime-local" required
+              /></UFormField>
+            </div>
+            <UButton label="Confirm bank payment" type="submit" :disabled="busy || !matches" />
+          </form>
+        </div>
+      </section>
+      <section class="emhare-panel space-y-3 p-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold">EcoCash payments awaiting reconciliation</h2>
+          <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(refresh)" />
+        </div>
+        <EmharePaginatedTable
+          :columns="columns"
+          :loading="busy"
+          :data="queue"
+          :load-page="loadPage"
+          :total-records="total"
+        >
+          <template #empty>No pending attempts on this page.</template>
+          <template #reference-cell="{ row: { original: attempt } }"
+            ><EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">{{
+              attempt.reference
+            }}</EmhareCompactRecordLink></template
+          >
+          <template #amount-cell="{ row: { original: attempt } }"
+            >{{ attempt.currency }} {{ attempt.amount }}</template
+          >
+          <template #phoneEnding-cell="{ row: { original: attempt } }"
+            >mobile ending {{ attempt.phoneEnding }}</template
+          >
+          <template #state-cell="{ row: { original: attempt } }">{{
+            attempt.state.replaceAll("_", " ").toLowerCase()
+          }}</template>
+          <template #actions-cell="{ row: { original: attempt } }">
+            <EmhareRowAction
+              icon="i-lucide-refresh-cw"
+              label="Check with EcoCash"
+              :disabled="busy"
+              @click="checkAttempt(attempt)"
+            />
+          </template>
+        </EmharePaginatedTable>
+      </section>
+      <p role="status">{{ message }}</p>
+    </template>
+  </UDashboardPanel>
 </template>

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import { shallowRef, onBeforeUnmount } from "vue";
+import { paymentMethodNames } from "@emhare/portal-shell/utils/payment-methods";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 definePageMeta({ layout: "dashboard" });
 const methods = [
-  { code: "IVERI", name: "iVeri", detail: "Online card payments" },
-  { code: "ECOCASH", name: "EcoCash", detail: "Mobile money" },
-  { code: "ZIMSWITCH", name: "ZimSwitch", detail: "Online card payments" },
+  { code: "IVERI", name: paymentMethodNames.IVERI, detail: "Online card payments" },
+  { code: "ECOCASH", name: paymentMethodNames.ECOCASH, detail: "Mobile money" },
+  { code: "ZIMSWITCH", name: paymentMethodNames.ZIMSWITCH, detail: "Online card payments" },
 ] as const;
 type MethodCode = (typeof methods)[number]["code"];
 type MethodSettings = {
@@ -17,7 +18,14 @@ type MethodSettings = {
   environmentReady: boolean;
   connection?: Record<string, string>;
 };
+type ConnectionResult = {
+  operation: string;
+  passed: boolean;
+  httpStatus: number | null;
+  response: string;
+};
 type PaymentDefaults = {
+  testResult?: ConnectionResult | null;
   id: string;
   version: number;
   configured: string[];
@@ -159,6 +167,7 @@ const { showError } = useEmhareConfirm();
 const settings = ref<PaymentDefaults | null>(null);
 const selected = ref<string[]>([]);
 const saving = ref(false);
+const lastTest = ref<(ConnectionResult & { method: string }) | null>(null);
 const testing = ref<MethodCode | null>(null);
 const busy = computed(() => saving.value || testing.value !== null);
 const loading = ref(false);
@@ -172,7 +181,7 @@ const methodColumns = [
   { accessorKey: "connector", header: "Connector", hidden: true },
   { accessorKey: "environment", header: "Environment", hidden: true },
   { accessorKey: "code", header: "Method code", hidden: true },
-  { id: "selection", header: "Show to applicants" },
+  { id: "selection", header: "Show in both portals" },
   { id: "actions", header: "Actions" },
 ];
 const methodRows = computed(() => {
@@ -219,6 +228,7 @@ const selectLabel =
     ? "Show all configured TEST payment methods"
     : "Show all configured payment methods";
 function applySettings(result: PaymentDefaults) {
+  lastTest.value = null;
   settings.value = result;
   selected.value = [...result.active];
 }
@@ -233,6 +243,10 @@ async function refresh() {
     loading.value = false;
   }
 }
+function responseSummary(result: ConnectionResult) {
+  const status = result.httpStatus ? "HTTP " + result.httpStatus : "No HTTP response";
+  return status + " · " + result.response;
+}
 async function testConnection(code: MethodCode) {
   const current = settings.value;
   if (
@@ -243,6 +257,7 @@ async function testConnection(code: MethodCode) {
     !current.configured.includes(code)
   )
     return;
+  lastTest.value = null;
   testing.value = code;
   try {
     const result = await api.request<PaymentDefaults>(endpoint + "/" + code + "/test-connection", {
@@ -250,12 +265,18 @@ async function testConnection(code: MethodCode) {
       body: { version: current.version },
     });
     applySettings(result);
+    if (result.testResult) lastTest.value = { ...result.testResult, method: methodName(code) };
     if (result.available.includes(code)) {
       toast.add({ title: methodName(code) + " connection successful", color: "success" });
     } else {
       await showError(
         methodName(code) + " connection failed",
-        "This method is unavailable to applicants. Check the saved gateway and credentials, then test again.",
+        result.testResult
+          ? "Test performed · " +
+              result.testResult.operation +
+              "\nResponse · " +
+              responseSummary(result.testResult)
+          : "Check the saved gateway and credentials, then test again.",
       );
     }
   } catch (error) {
@@ -288,7 +309,6 @@ onMounted(refresh);
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Finance defaults">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right
           ><UButton
             label="Refresh"
@@ -320,11 +340,11 @@ onMounted(refresh);
         >
           <div class="space-y-1">
             <h2 id="payment-heading" class="font-semibold text-highlighted">
-              Online application payments
+              Online payment methods
             </h2>
             <p class="text-sm text-muted">
-              Save the settings and test the connection before selecting a method. Tests do not
-              charge applicants.
+              Selected methods apply to applicants and students. Save the configuration, then test
+              with an unused transaction reference. No payment is taken.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -345,10 +365,23 @@ onMounted(refresh);
             />
           </div>
         </div>
+        <div
+          v-if="lastTest"
+          role="status"
+          class="space-y-1 border-b border-muted px-4 py-3 text-sm"
+        >
+          <p class="font-semibold" :class="lastTest.passed ? 'text-success' : 'text-error'">
+            {{ lastTest.method }} connection {{ lastTest.passed ? "successful" : "failed" }}
+          </p>
+          <p>
+            Test performed · <code class="break-all">{{ lastTest.operation }}</code>
+          </p>
+          <p>Response · {{ responseSummary(lastTest) }}</p>
+        </div>
         <EmharePaginatedTable
           :columns="methodColumns"
           :data="methodRows"
-          aria-label="Online application payment methods"
+          aria-label="Online payment methods"
         >
           <template #methodName-cell="{ row: { original: method } }">
             <div class="flex items-center gap-2 font-semibold text-highlighted">
@@ -390,6 +423,15 @@ onMounted(refresh);
                 variant="outline"
                 class="whitespace-nowrap"
                 :aria-label="'Test connection for ' + method.methodName"
+                :title="
+                  !settings.credentialsWritable
+                    ? 'Finance credential key unavailable'
+                    : !method.configured
+                      ? 'Complete and save the configuration first'
+                      : changed
+                        ? 'Save or undo your selection first'
+                        : 'Check the saved connection without taking payment'
+                "
                 :loading="testing === method.code"
                 :disabled="busy || changed || !method.configured || !settings.credentialsWritable"
                 @click="testConnection(method.code)"
@@ -430,7 +472,7 @@ onMounted(refresh);
         <dl class="grid grid-cols-2 gap-3 text-sm">
           <dt class="text-muted">Setup status</dt>
           <dd>{{ viewing.status }}</dd>
-          <dt class="text-muted">Shown to applicants</dt>
+          <dt class="text-muted">Shown to applicants and students</dt>
           <dd>{{ settings.active.includes(viewing.code) ? "Yes" : "No" }}</dd>
           <dt class="text-muted">Accepted currencies</dt>
           <dd>{{ viewing.currencies }}</dd>
@@ -585,8 +627,7 @@ onMounted(refresh);
                   </template>
                 </div>
                 <p v-if="editing === 'ZIMSWITCH'" class="text-xs text-muted">
-                  Separate brand codes with spaces. Applicants return to the payment step of their
-                  own application.
+                  Separate brand codes with spaces.
                 </p>
               </fieldset>
               <fieldset class="space-y-2">

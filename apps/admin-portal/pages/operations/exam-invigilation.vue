@@ -340,7 +340,6 @@ function incidentColour(severity: ExamIncidentSeverity) {
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Exam invigilation"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

@@ -334,3 +334,44 @@ it("only permits activation after a successful test of the saved version and rev
   expect(ctx.showError).toHaveBeenCalledTimes(2);
   expect(checkbox().attributes("disabled")).toBeDefined();
 });
+
+it("shows the shared audience and the sanitised result of each status enquiry", async () => {
+  const ctx = operationalContext();
+  const result = {
+    operation: "GET /v1/query",
+    passed: false,
+    httpStatus: 403,
+    response: "Gateway denied access.",
+  };
+  ctx.request
+    .mockResolvedValueOnce(settings)
+    .mockResolvedValueOnce({ ...settings, available: [], testResult: result })
+    .mockResolvedValueOnce({
+      ...settings,
+      available: [],
+      testResult: { ...result, httpStatus: null, response: "Gateway timed out." },
+    })
+    .mockResolvedValueOnce({
+      ...settings,
+      testResult: {
+        ...result,
+        passed: true,
+        httpStatus: 404,
+        response: "No transaction found, as expected.",
+      },
+    });
+  const page = await renderDefaults();
+  expect(page.text()).toContain("applicants and students");
+  for (const expected of ["HTTP 403", "Gateway timed out.", "HTTP 404"]) {
+    await page.get('[aria-label="Test connection for EcoCash"]').trigger("click");
+    await flushPromises();
+    expect(page.text()).toContain("GET /v1/query");
+    expect(page.text()).toContain(expected);
+  }
+  expect(ctx.showError).toHaveBeenCalledWith(
+    "EcoCash connection failed",
+    expect.stringContaining("HTTP 403"),
+  );
+  expect(page.text()).toContain("No transaction found, as expected.");
+  expect(page.text()).not.toContain("Gateway denied access.");
+});

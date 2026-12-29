@@ -75,7 +75,6 @@ onMounted(loadDefaults);
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Admissions defaults">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Refresh"

@@ -253,7 +253,6 @@ function statusColour(status: PublishedResultAmendmentSummary["status"]) {
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Published result corrections">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Refresh"

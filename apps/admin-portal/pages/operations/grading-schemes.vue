@@ -140,7 +140,6 @@ bindWorkflow("grading-schemes", queue.records, { approve }, undefined);
   <UDashboardPanel
     ><template #header
       ><UDashboardNavbar title="Grading scheme governance"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton label="New grading scheme" icon="i-lucide-plus" @click="openCreate" /><UButton
             label="Refresh"

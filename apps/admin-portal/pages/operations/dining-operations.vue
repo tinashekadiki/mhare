@@ -769,7 +769,6 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
   <UDashboardPanel id="dining-operations">
     <template #header
       ><UDashboardNavbar title="Dining operations"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

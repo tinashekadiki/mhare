@@ -201,7 +201,6 @@ bindWorkflow(
   <UDashboardPanel
     ><template #header
       ><UDashboardNavbar title="Finance corrections"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

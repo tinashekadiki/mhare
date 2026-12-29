@@ -366,7 +366,6 @@ function formatDate(value: string) {
   <UDashboardPanel id="registration-changes">
     <template #header
       ><UDashboardNavbar title="Registration changes"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right>
           <UButton
             v-if="canRequestTransfer"

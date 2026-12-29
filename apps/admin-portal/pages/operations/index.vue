@@ -183,9 +183,9 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
     </template>
 
     <template #body>
-      <UContainer
+      <div
         data-testid="operations-dashboard-content"
-        class="min-h-full w-full max-w-none space-y-4 bg-emhare-canvas px-3 py-3 sm:px-4 [--ui-primary:var(--ui-color-primary-800)]"
+        class="min-h-full w-full max-w-none space-y-4 bg-emhare-canvas [--ui-primary:var(--ui-color-primary-800)]"
       >
         <h1 class="sr-only">Operations</h1>
         <UAlert
@@ -527,7 +527,7 @@ function admissionsFunnel(module: OperationalDashboardSnapshot) {
             </li>
           </ul>
         </section>
-      </UContainer>
+      </div>
     </template>
   </UDashboardPanel>
 </template>

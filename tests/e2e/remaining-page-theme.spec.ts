@@ -37,6 +37,10 @@ test("operational workspaces use the shared masthead across staff services", asy
   for (const route of [
     "core",
     "academic-structure",
+    "programmes",
+    "modules",
+    "curriculum",
+    "finance-defaults",
     "admissions-dashboard",
     "finance-accounts",
     "students",
@@ -55,6 +59,13 @@ test("operational workspaces use the shared masthead across staff services", asy
     const masthead = page.locator(".emhare-workspace-masthead").first();
     await expect(masthead, route).toBeVisible({ timeout: 18_000 });
     await expect(masthead, route).toHaveCSS("border-inline-start-color", navy);
+    const body = page.locator('#emhare-route-content > [data-slot="root"] > [data-slot="body"]');
+    const gutter = await page.evaluate(() =>
+      matchMedia("(min-width: 40rem)").matches ? "16px" : "12px",
+    );
+    await expect(body, route).toHaveCSS("padding-left", gutter);
+    await expect(body, route).toHaveCSS("padding-top", gutter);
+    await expect(masthead, route).toHaveCSS("padding-top", "10px");
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);

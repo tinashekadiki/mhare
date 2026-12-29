@@ -912,7 +912,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Finance fee configuration">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             icon="i-lucide-refresh-cw"

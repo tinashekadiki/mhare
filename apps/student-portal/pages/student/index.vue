@@ -126,6 +126,7 @@ const sectionItems = [
   { label: "My profile", value: "PROFILE", icon: "i-lucide-contact-round" },
   { label: "My ID card", value: "IDENTITY_CARD", icon: "i-lucide-id-card" },
   { label: "Registrations", value: "REGISTRATIONS", icon: "i-lucide-clipboard-check" },
+  { label: "Payment methods", value: "PAYMENT_METHODS", icon: "i-lucide-credit-card" },
   { label: "My Modules", value: "MODULES", icon: "i-lucide-book-open-check" },
 ];
 
@@ -1178,6 +1179,7 @@ function formatDate(value?: string | null) {
               </UCard>
             </section>
 
+            <EmharePaymentMethods v-else-if="activeSection === 'PAYMENT_METHODS'" />
             <section v-else-if="activeSection === 'REGISTRATIONS'">
               <UCard :ui="{ body: 'p-0' }">
                 <template #header>

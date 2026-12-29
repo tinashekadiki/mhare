@@ -360,7 +360,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Exam setup"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             icon="i-lucide-refresh-cw"

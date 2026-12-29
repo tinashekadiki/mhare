@@ -250,21 +250,20 @@ async function discardDraft() {
   <UDashboardPanel>
     <template v-if="!record || !canRead" #header>
       <UDashboardNavbar>
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #title
           ><span class="font-semibold text-highlighted">Record details</span></template
         >
       </UDashboardNavbar>
     </template>
     <template #body>
-      <div v-if="!source || !canRead" class="p-4">
+      <div v-if="!source || !canRead" class="min-w-0">
         <UAlert
           title="Record unavailable"
           description="Check the record address and your access to its register."
         />
       </div>
-      <div v-else-if="pending" class="p-4" role="status">Loading record…</div>
-      <div v-else-if="error || !record" class="space-y-2 p-4">
+      <div v-else-if="pending" class="min-w-0" role="status">Loading record…</div>
+      <div v-else-if="error || !record" class="space-y-2">
         <UAlert
           title="Record could not be opened"
           :description="error ? api.errorMessage(error) : 'The record could not be found.'"

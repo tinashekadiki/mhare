@@ -51,7 +51,7 @@ function selectTab(value: string | number) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-7xl flex-col gap-3 p-3 sm:p-4">
+  <div class="flex min-w-0 flex-col gap-3">
     <nav aria-label="Record navigation">
       <UButton
         :to="props.registerTo"

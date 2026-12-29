@@ -149,7 +149,6 @@ bindWorkflow(
   <UDashboardPanel
     ><template #header
       ><UDashboardNavbar title="Result board workflow"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Create result batch"

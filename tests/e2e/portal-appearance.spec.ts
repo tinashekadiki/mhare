@@ -91,9 +91,7 @@ test("applicant and student entry pages use the same navy and card surfaces", as
   await page.screenshot({ path: testInfo.outputPath("student-gateway.png") });
 });
 
-test("signed-in applicant and student workspaces retain their primary actions", async ({
-  page,
-}, testInfo) => {
+test("signed-in applicant workspace retains its primary action", async ({ page }, testInfo) => {
   await installPortalProfile(page, "applicant");
   for (const register of ["myApplications", "myOffers"]) {
     await page.route("**/api/admissions/registers/" + register + "?**", (route) =>
@@ -110,8 +108,11 @@ test("signed-in applicant and student workspaces retain their primary actions", 
   );
   await expect(page.locator("body")).toHaveCSS("background-color", workspaceCanvas);
   await page.screenshot({ path: testInfo.outputPath("applicant-workspace.png") });
+});
 
-  const studentPage = await page.context().newPage();
+test("student workspace lists verified Finance methods and preserves Module navigation", async ({
+  page: studentPage,
+}, testInfo) => {
   await installPortalProfile(studentPage, "student");
   await studentPage.route("**/api/student-records/registrations/mine?**", (route) =>
     route.fulfill({
@@ -156,6 +157,16 @@ test("signed-in applicant and student workspaces retain their primary actions", 
   ).toBeVisible();
   await expect(studentPage.locator("body")).toHaveCSS("background-color", workspaceCanvas);
   await studentPage.screenshot({ path: testInfo.outputPath("student-workspace.png") });
+  await studentPage.route("**/api/finance/payment-methods", (route) =>
+    route.fulfill({
+      json: [{ code: "ECOCASH", currencies: ["USD", "ZWG"], logoDocumentId: null }],
+    }),
+  );
+  await studentPage.getByRole("tab", { name: "Payment methods", exact: true }).click();
+  const payments = studentPage.getByRole("region", { name: "Online payment methods" });
+  await expect(payments).toContainText("EcoCash");
+  await expect(payments).toContainText("USD · ZWG");
+  await expect(payments).not.toContainText("iVeri");
   const modulesTab = studentPage.getByRole("tab", { name: "My Modules", exact: true });
   await modulesTab.click();
   await expect(modulesTab).toHaveAttribute("aria-selected", "true");

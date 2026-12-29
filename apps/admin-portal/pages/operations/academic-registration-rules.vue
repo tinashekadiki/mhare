@@ -239,7 +239,6 @@ function title(value: string) {
   <UDashboardPanel id="academic-registration-rules">
     <template #header>
       <UDashboardNavbar title="Academic registration rules">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             v-if="canManage"

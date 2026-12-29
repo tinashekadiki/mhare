@@ -234,7 +234,6 @@ bindWorkflow("progression-rule-sets", queue.records, { approve }, undefined);
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Progression rule governance">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <EmhareGuidedActionButton
             label="New rule set"

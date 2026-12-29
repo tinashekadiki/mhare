@@ -205,7 +205,6 @@ async function approveScheme(offering: AssessmentOfferingSummary) {
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Assessment scheme setup"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Create Module offering"

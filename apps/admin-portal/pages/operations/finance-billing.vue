@@ -316,7 +316,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Billing and invoice control"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

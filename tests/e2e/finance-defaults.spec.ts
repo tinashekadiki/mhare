@@ -89,7 +89,17 @@ test("Finance defaults only offer configured methods and persist the selection",
       expect(route.request().postDataJSON()).toEqual({ version: 0 });
       stored.available.push("ECOCASH");
       stored.version = 1;
-      await route.fulfill({ json: stored });
+      await route.fulfill({
+        json: {
+          ...stored,
+          testResult: {
+            operation: "POST /{merchant}/transactions/amount/{reference}",
+            passed: true,
+            httpStatus: 404,
+            response: "No transaction found for the unused reference, as expected.",
+          },
+        },
+      });
     },
   );
   await page.route("**/api/finance/defaults/payment-methods", async (route) => {
@@ -108,6 +118,9 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(page.getByRole("button", { name: "Test connection for ZimSwitch" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Test connection for iVeri" })).toBeEnabled();
   await page.getByRole("button", { name: "Test connection for EcoCash" }).click();
+  await expect(page.getByText(/Selected methods apply to applicants and students/)).toBeVisible();
+  await expect(page.getByText(/Response · HTTP 404/)).toBeVisible();
+  await expect(page.getByText(/POST .*transactions.*amount/)).toBeVisible();
   await expect(wallet).toBeEnabled();
   await expect(wallet).not.toBeChecked();
   const table = page.getByRole("table");

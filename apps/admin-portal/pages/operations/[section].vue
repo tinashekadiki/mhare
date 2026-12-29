@@ -65,29 +65,25 @@ const sectionActions: Record<
   assessment: [
     {
       label: "Assessment schemes",
-      description:
-        "Version component weights, maxima, capture windows, and approval evidence.",
+      description: "Version component weights, maxima, capture windows, and approval evidence.",
       icon: "i-lucide-list-checks",
       to: "/operations/assessment-schemes",
     },
     {
       label: "Mark capture",
-      description:
-        "Capture and submit scores against confirmed rosters and approved rules.",
+      description: "Capture and submit scores against confirmed rosters and approved rules.",
       icon: "i-lucide-clipboard-pen-line",
       to: "/operations/assessment-capture",
     },
     {
       label: "Mark amendments",
-      description:
-        "Independently decide corrections without overwriting submitted evidence.",
+      description: "Independently decide corrections without overwriting submitted evidence.",
       icon: "i-lucide-history",
       to: "/operations/assessment-amendments",
     },
     {
       label: "Grading schemes",
-      description:
-        "Version complete, gap-free grade bands before any result batch uses them.",
+      description: "Version complete, gap-free grade bands before any result batch uses them.",
       icon: "i-lucide-chart-no-axes-column-increasing",
       to: "/operations/grading-schemes",
     },
@@ -183,9 +179,7 @@ const sectionActions: Record<
 };
 
 const sectionKey = computed(() => String(route.params.section ?? "operations"));
-const sectionTitle = computed(
-  () => sectionTitles[sectionKey.value] ?? "Operations",
-);
+const sectionTitle = computed(() => sectionTitles[sectionKey.value] ?? "Operations");
 const workflowItems = computed(() => sectionWorkflows[sectionKey.value] ?? []);
 const actionItems = computed(() => sectionActions[sectionKey.value] ?? []);
 </script>
@@ -193,23 +187,17 @@ const actionItems = computed(() => sectionActions[sectionKey.value] ?? []);
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar :title="sectionTitle">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-      </UDashboardNavbar>
+      <UDashboardNavbar :title="sectionTitle" />
     </template>
 
     <template #body>
-      <div class="p-4">
+      <div class="min-w-0">
         <UAlert
           color="primary"
           variant="soft"
           icon="i-lucide-shield-check"
           :title="
-            actionItems.length
-              ? `${sectionTitle} operations`
-              : `${sectionTitle} delivery status`
+            actionItems.length ? `${sectionTitle} operations` : `${sectionTitle} delivery status`
           "
           :description="
             actionItems.length
@@ -217,10 +205,7 @@ const actionItems = computed(() => sectionActions[sectionKey.value] ?? []);
               : 'This domain is queued for implementation from the accepted requirements and ADRs.'
           "
         />
-        <div
-          v-if="actionItems.length"
-          class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4"
-        >
+        <div v-if="actionItems.length" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <NuxtLink
             v-for="actionItem in actionItems"
             :key="actionItem.to"
@@ -229,10 +214,7 @@ const actionItems = computed(() => sectionActions[sectionKey.value] ?? []);
           >
             <UCard class="h-full" :ui="{ body: 'p-4' }">
               <div class="flex items-start gap-3">
-                <UIcon
-                  :name="actionItem.icon"
-                  class="mt-0.5 size-5 shrink-0 text-primary"
-                />
+                <UIcon :name="actionItem.icon" class="mt-0.5 size-5 shrink-0 text-primary" />
                 <div>
                   <p class="text-sm font-medium text-highlighted">
                     {{ actionItem.label }}
@@ -245,20 +227,10 @@ const actionItems = computed(() => sectionActions[sectionKey.value] ?? []);
             </UCard>
           </NuxtLink>
         </div>
-        <div
-          v-if="workflowItems.length"
-          class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3"
-        >
-          <UCard
-            v-for="workflowItem in workflowItems"
-            :key="workflowItem"
-            :ui="{ body: 'p-4' }"
-          >
+        <div v-if="workflowItems.length" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <UCard v-for="workflowItem in workflowItems" :key="workflowItem" :ui="{ body: 'p-4' }">
             <div class="flex items-start gap-3">
-              <UIcon
-                name="i-lucide-file-check-2"
-                class="mt-0.5 size-5 shrink-0 text-primary"
-              />
+              <UIcon name="i-lucide-file-check-2" class="mt-0.5 size-5 shrink-0 text-primary" />
               <p class="text-sm text-highlighted">
                 {{ workflowItem }}
               </p>

@@ -2910,9 +2910,6 @@ bindCompactAction(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Core Identity">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
         <template #right>
           <UButton
             icon="i-lucide-refresh-cw"

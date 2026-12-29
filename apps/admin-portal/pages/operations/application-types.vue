@@ -691,7 +691,6 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Application types">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Refresh"

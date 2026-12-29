@@ -578,7 +578,6 @@ bindCompactAction(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Academic calendar">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UInput
             v-model="search"

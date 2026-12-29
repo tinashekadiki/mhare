@@ -585,7 +585,6 @@ bindWorkflow(
   <UDashboardPanel id="dining-setup">
     <template #header>
       <UDashboardNavbar title="Dining setup">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right
           ><UButton
             label="Refresh"

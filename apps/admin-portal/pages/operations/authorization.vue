@@ -985,7 +985,6 @@ function statusColour(status: string) {
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Roles and access governance">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Refresh"

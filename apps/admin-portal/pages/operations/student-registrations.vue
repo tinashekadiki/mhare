@@ -325,7 +325,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Student registration">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Start registration"

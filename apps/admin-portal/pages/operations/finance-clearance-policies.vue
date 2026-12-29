@@ -179,7 +179,6 @@ bindWorkflow(
   <UDashboardPanel class="min-w-0">
     <template #header>
       <UDashboardNavbar title="Registration clearance policies">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             v-if="canManage"
@@ -192,7 +191,7 @@ bindWorkflow(
       </UDashboardNavbar>
     </template>
     <template #body>
-      <div class="mx-auto flex w-full max-w-none flex-col gap-5 p-4 sm:p-6">
+      <div class="mx-auto flex w-full max-w-none flex-col gap-3">
         <div
           class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30"
         >

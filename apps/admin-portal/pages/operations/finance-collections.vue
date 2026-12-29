@@ -472,7 +472,6 @@ bindWorkflow(
   <UDashboardPanel
     ><template #header
       ><UDashboardNavbar title="Cash collection and reconciliation"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

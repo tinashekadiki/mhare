@@ -365,7 +365,6 @@ function componentWindow(component: AssessmentComponentSummary) {
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Assessment mark capture"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"

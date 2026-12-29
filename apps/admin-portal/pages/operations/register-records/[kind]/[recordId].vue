@@ -263,9 +263,7 @@ function selectTab(value: "details" | "audit") {
 <template>
   <UDashboardPanel>
     <template v-if="!data || !readable" #header>
-      <UDashboardNavbar :title="register?.label ?? 'Record details'">
-        <template #leading><UDashboardSidebarCollapse /></template>
-      </UDashboardNavbar>
+      <UDashboardNavbar :title="register?.label ?? 'Record details'" />
     </template>
     <template #body>
       <EmhareCompactRecordDetail
@@ -352,7 +350,7 @@ function selectTab(value: "details" | "audit") {
           </div>
         </template>
       </EmhareCompactRecordDetail>
-      <div v-else class="mx-auto w-full max-w-7xl space-y-4 p-4 sm:p-6">
+      <div v-else class="min-w-0 space-y-3">
         <UButton
           v-if="register && readable"
           :to="register.path"

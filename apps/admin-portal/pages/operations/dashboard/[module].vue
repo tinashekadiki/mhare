@@ -92,9 +92,9 @@ function refreshedAtLabel() {
     </template>
 
     <template #body>
-      <UContainer
+      <div
         :data-testid="`operational-dashboard-${moduleKey}`"
-        class="w-full max-w-none space-y-6 py-4 sm:py-6 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
+        class="w-full max-w-none space-y-4 [--ui-primary:var(--ui-color-primary-800)] dark:[--ui-primary:var(--ui-color-primary-300)]"
       >
         <UAlert
           v-if="errorMessage"
@@ -124,7 +124,7 @@ function refreshedAtLabel() {
         </div>
 
         <EmhareOperationalDashboard v-else-if="snapshot" :snapshot="snapshot" />
-      </UContainer>
+      </div>
     </template>
   </UDashboardPanel>
 </template>

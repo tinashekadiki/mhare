@@ -488,7 +488,6 @@ function statusTone(status: string) {
   <UDashboardPanel id="communications">
     <template #header>
       <UDashboardNavbar title="Communications">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right
           ><UButton label="New public item" icon="i-lucide-plus" @click="startDraft"
         /></template>

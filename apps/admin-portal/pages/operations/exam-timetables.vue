@@ -229,7 +229,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Exam timetable control"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Generate timetable"

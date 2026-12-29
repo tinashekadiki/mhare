@@ -569,7 +569,6 @@ bindWorkflow(
   <UDashboardPanel>
     <template #header>
       <UDashboardNavbar title="Accommodation operations">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right
           ><UButton
             label="Refresh"

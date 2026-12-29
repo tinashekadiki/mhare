@@ -232,7 +232,6 @@ function statusTone(status: string) {
   <UDashboardPanel class="min-w-0">
     <template #header>
       <UDashboardNavbar title="Registration reports">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             label="Refresh"

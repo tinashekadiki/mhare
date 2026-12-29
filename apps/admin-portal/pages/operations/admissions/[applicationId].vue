@@ -1333,7 +1333,7 @@ function formatDateTime(value: string | null | undefined) {
     </template>
 
     <template #body>
-      <div v-if="loading" class="space-y-4 p-4 sm:p-6">
+      <div v-if="loading" class="space-y-4">
         <USkeleton class="h-40 w-full rounded-xl" />
         <div class="grid gap-4 xl:grid-cols-12">
           <USkeleton class="h-[42rem] xl:col-span-7" />
@@ -1341,7 +1341,7 @@ function formatDateTime(value: string | null | undefined) {
         </div>
       </div>
 
-      <div v-else-if="loadError" class="p-4 sm:p-6">
+      <div v-else-if="loadError" class="min-w-0">
         <UAlert
           color="error"
           variant="soft"

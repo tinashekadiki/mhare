@@ -701,7 +701,6 @@ function tone(status: string) {
   <UDashboardPanel>
     <template #header
       ><UDashboardNavbar title="Accommodation applications and occupancy"
-        ><template #leading><UDashboardSidebarCollapse /></template
         ><template #right
           ><UButton
             label="Refresh"
