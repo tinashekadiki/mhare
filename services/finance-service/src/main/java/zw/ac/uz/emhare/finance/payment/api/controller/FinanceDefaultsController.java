@@ -26,7 +26,7 @@ public class FinanceDefaultsController {
   @GetMapping
   @RequiresPermission(
       value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
-      name = "Manage application payment methods",
+      name = "Manage online payment methods",
       risk = PermissionRisk.CRITICAL)
   public Settings current() {
     return defaults.current();
@@ -37,7 +37,7 @@ public class FinanceDefaultsController {
   @PutMapping
   @RequiresPermission(
       value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
-      name = "Manage application payment methods",
+      name = "Manage online payment methods",
       risk = PermissionRisk.CRITICAL)
   public Settings update(@Valid @RequestBody Update request) {
     return defaults.update(request.active(), request.version());
@@ -48,7 +48,7 @@ public class FinanceDefaultsController {
   @PostMapping("/{method}/test-connection")
   @RequiresPermission(
       value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
-      name = "Manage application payment methods",
+      name = "Manage online payment methods",
       risk = PermissionRisk.CRITICAL)
   public Settings testConnection(
       @PathVariable("method") String method, @Valid @RequestBody ConnectionTest request) {
@@ -70,7 +70,7 @@ public class FinanceDefaultsController {
   @PutMapping("/{method}")
   @RequiresPermission(
       value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
-      name = "Manage application payment methods",
+      name = "Manage online payment methods",
       risk = PermissionRisk.CRITICAL)
   public Settings configure(
       @PathVariable("method") String method, @Valid @RequestBody MethodUpdate request) {

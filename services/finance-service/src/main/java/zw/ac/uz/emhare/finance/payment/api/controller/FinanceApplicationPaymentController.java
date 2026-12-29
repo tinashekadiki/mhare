@@ -79,6 +79,14 @@ public class FinanceApplicationPaymentController {
   }
 
   @SelfServiceEndpoint
+  @GetMapping("/api/finance/payment-methods")
+  public List<
+          zw.ac.uz.emhare.finance.payment.provider.ApplicationPaymentDefaultsService.PaymentMethod>
+      paymentMethods() {
+    return defaults.activeMethods();
+  }
+
+  @SelfServiceEndpoint
   @GetMapping(
       "/api/finance/application-payment-references/by-application/{applicationId}/payment-options")
   public PaymentOptions findApplicantPaymentOptions(

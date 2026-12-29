@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Enquire about a fresh, deliberately unused reference. No checkout, charge or payment attempt is
- * created. Never surface a provider response or exception.
+ * created. Never surface raw provider responses or exceptions.
  *
  * @author Tinashe K
  */
@@ -34,93 +34,161 @@ class PaymentConnectionTester {
     this.reference = reference;
   }
 
-  boolean check(CbzIveriLiteProperties card) {
-    return safely(
-        () -> {
-          String trace = reference.get();
-          var form = new LinkedMultiValueMap<String, String>();
-          form.add("Lite_Merchant_ApplicationId", card.applicationId().trim());
-          form.add("Lite_Merchant_Trace", trace);
-          var response =
-              client
-                  .post()
-                  .uri(
-                      CbzIveriLiteTransactionStatusClient.authorisationInformationUrl(
-                          card.gatewayUrl()))
-                  .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                  .body(form)
-                  .retrieve()
-                  .toEntity(String.class);
-          if (!response.getStatusCode().is2xxSuccessful()) return false;
-          var fields = CbzIveriLiteTransactionStatusClient.parseResponse(response.getBody());
-          return missing(fields.getOrDefault("Lite_Result_Description", ""))
-              || (trace.equals(fields.get("Lite_Merchant_Trace"))
-                  && "0".equals(fields.get("Lite_Payment_Card_Status")));
+  PaymentConnectionResult check(CbzIveriLiteProperties card) {
+    String trace = reference.get();
+    var form = new LinkedMultiValueMap<String, String>();
+    form.add("Lite_Merchant_ApplicationId", card.applicationId().trim());
+    form.add("Lite_Merchant_Trace", trace);
+    return enquire(
+        "POST /Lite/AuthoriseInfo.aspx",
+        false,
+        client
+            .post()
+            .uri(CbzIveriLiteTransactionStatusClient.authorisationInformationUrl(card.gatewayUrl()))
+            .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+            .body(form),
+        (operation, status, response) -> {
+          var fields =
+              CbzIveriLiteTransactionStatusClient.parseResponse(response.bodyTo(String.class));
+          var description = fields.getOrDefault("Lite_Result_Description", "");
+          boolean matched =
+              trace.equals(fields.get("Lite_Merchant_Trace"))
+                  && "0".equals(fields.get("Lite_Payment_Card_Status"));
+          return statusReply(operation, status, description, matched);
         });
   }
 
-  boolean check(EcoCashSettings wallet) {
-    return safely(
-        () -> {
-          var number =
-              wallet.merchantNumber().trim().replaceFirst("^\\+", "").replaceFirst("^0", "263");
-          if (number.matches("[0-9]{9}")) number = "263" + number;
-          if (!number.matches("263[0-9]{9}")) return false;
-          var trace = reference.get();
-          var reply =
-              enquiry(
-                  client
-                      .post()
-                      .uri(
-                          wallet.baseUrl() + "/{number}/transactions/amount/{trace}", number, trace)
-                      .headers(
-                          headers -> headers.setBasicAuth(wallet.username(), wallet.password())));
-          return missing(reply.path("message").asString(""))
-              || missing(reply.path("error").asString(""))
-              || (trace.equals(reply.path("clientCorrelator").asString(""))
+  PaymentConnectionResult check(EcoCashSettings wallet) {
+    String operation = "POST /{merchant}/transactions/amount/{reference}";
+    var number = wallet.merchantNumber().trim().replaceFirst("^\\+", "").replaceFirst("^0", "263");
+    if (number.matches("[0-9]{9}")) number = "263" + number;
+    if (!number.matches("263[0-9]{9}"))
+      return new PaymentConnectionResult(
+          operation, false, null, "No request sent. Check the EcoCash merchant number.");
+    String trace = reference.get();
+    return enquire(
+        operation,
+        true,
+        client
+            .post()
+            .uri(wallet.baseUrl() + "/{number}/transactions/amount/{trace}", number, trace)
+            .headers(headers -> headers.setBasicAuth(wallet.username(), wallet.password()))
+            .accept(MediaType.APPLICATION_JSON),
+        (name, status, response) -> {
+          var reply = response.bodyTo(JsonNode.class);
+          String message = reply.path("message").asString("");
+          var error = reply.path("error").asString("");
+          boolean matched =
+              trace.equals(reply.path("clientCorrelator").asString(""))
                   && "Pending"
-                      .equalsIgnoreCase(reply.path("transactionOperationStatus").asString("")));
+                      .equalsIgnoreCase(reply.path("transactionOperationStatus").asString(""));
+          return statusReply(
+              name, status, missing(error) || message.isBlank() ? error : message, matched);
         });
   }
 
-  boolean check(ZimSwitchSettings settings) {
-    return safely(
-        () -> {
-          var reply =
-              enquiry(
-                  client
-                      .get()
-                      .uri(
-                          PaymentConnections.SWITCH_TEST
-                              + "/v1/query?entityId={entity}&merchantTransactionId={trace}",
-                          settings.entityId(),
-                          reference.get())
-                      .headers(headers -> headers.setBearerAuth(settings.token())));
-          return "700.400.580".equals(reply.path("result").path("code").asString(""));
+  PaymentConnectionResult check(ZimSwitchSettings settings) {
+    return enquire(
+        "GET /v1/query",
+        true,
+        client
+            .get()
+            .uri(
+                PaymentConnections.SWITCH_TEST
+                    + "/v1/query?entityId={entity}&merchantTransactionId={trace}",
+                settings.entityId(),
+                reference.get())
+            .headers(headers -> headers.setBearerAuth(settings.token()))
+            .accept(MediaType.APPLICATION_JSON),
+        (operation, status, response) -> {
+          var code = response.bodyTo(JsonNode.class).path("result").path("code").asString("");
+          if ("700.400.580".equals(code))
+            return new PaymentConnectionResult(
+                operation,
+                true,
+                status,
+                "700.400.580 — No transaction found for the unused reference, as expected.");
+          return new PaymentConnectionResult(
+              operation,
+              false,
+              status,
+              code.matches("[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}")
+                  ? "Unexpected gateway result code " + code
+                  : "Unrecognised gateway result.");
         });
-  }
-
-  private static JsonNode enquiry(RestClient.RequestHeadersSpec<?> request) {
-    return request
-        .accept(MediaType.APPLICATION_JSON)
-        .exchange(
-            (unused, response) -> {
-              int status = response.getStatusCode().value();
-              if (status != 200 && status != 404)
-                throw new IllegalStateException("Provider rejected the enquiry.");
-              return response.bodyTo(JsonNode.class);
-            });
   }
 
   private static boolean missing(String description) {
     return NOT_FOUND.matcher(description.trim().replaceFirst("[.]$", "")).matches();
   }
 
-  private static boolean safely(java.util.function.BooleanSupplier action) {
+  private static PaymentConnectionResult statusReply(
+      String operation, int status, String description, boolean matched) {
+    if (missing(description))
+      return new PaymentConnectionResult(
+          operation, true, status, "No transaction found for the unused reference, as expected.");
+    if (matched)
+      return new PaymentConnectionResult(
+          operation, true, status, "Gateway returned the matching reference and expected status.");
+    String reason =
+        switch (description.trim().toLowerCase(java.util.Locale.ROOT)) {
+          case "invalid application", "invalid application id" ->
+              "Gateway rejected the application ID.";
+          case "invalid credentials", "access denied" ->
+              "Gateway denied access. Check the saved credentials.";
+          default -> "Unexpected reply. The gateway did not confirm the unused reference.";
+        };
+    return new PaymentConnectionResult(operation, false, status, reason);
+  }
+
+  @FunctionalInterface
+  private interface ReplyReader {
+    PaymentConnectionResult read(
+        String operation,
+        int status,
+        RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response);
+  }
+
+  private static PaymentConnectionResult enquire(
+      String operation,
+      boolean acceptsNotFound,
+      RestClient.RequestHeadersSpec<?> request,
+      ReplyReader reader) {
     try {
-      return action.getAsBoolean();
-    } catch (RuntimeException failure) {
-      return false;
+      return request.exchange(
+          (unused, response) -> {
+            int status = response.getStatusCode().value();
+            if (status != 200 && (status != 404 || !acceptsNotFound)) {
+              String reason =
+                  switch (status) {
+                    case 401, 403 ->
+                        "Gateway denied access. Check credentials and merchant permissions.";
+                    case 429 -> "Gateway rate limit reached. Retry later.";
+                    default ->
+                        "Gateway rejected the enquiry. Check the endpoint and provider availability.";
+                  };
+              return new PaymentConnectionResult(operation, false, status, reason);
+            }
+            try {
+              return reader.read(operation, status, response);
+            } catch (RuntimeException unreadable) {
+              return new PaymentConnectionResult(
+                  operation,
+                  false,
+                  status,
+                  "Empty or unreadable gateway response. Check the endpoint.");
+            }
+          });
+    } catch (org.springframework.web.client.ResourceAccessException failure) {
+      String reason =
+          switch (failure.getCause()) {
+            case java.net.SocketTimeoutException timeout -> "Gateway timed out.";
+            case java.net.http.HttpTimeoutException timeout -> "Gateway timed out.";
+            case javax.net.ssl.SSLException tls ->
+                "Secure gateway connection failed. Check the certificate.";
+            default -> "Gateway unreachable. Check the network and endpoint.";
+          };
+      return new PaymentConnectionResult(operation, false, null, reason);
     }
   }
 }

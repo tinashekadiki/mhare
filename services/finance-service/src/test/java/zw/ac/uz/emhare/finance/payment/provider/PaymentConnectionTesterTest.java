@@ -36,7 +36,7 @@ class PaymentConnectionTesterTest {
               withStatus(HttpStatus.NOT_FOUND)
                   .contentType(MediaType.APPLICATION_JSON)
                   .body("{\"result\":{\"code\":\"" + code + "\"}}"));
-      assertThat(tester.check(cards)).isEqualTo(!code.isEmpty() && code.startsWith("700"));
+      assertThat(tester.check(cards).passed()).isEqualTo(!code.isEmpty() && code.startsWith("700"));
       server.verify();
     }
     for (var status :
@@ -44,14 +44,64 @@ class PaymentConnectionTesterTest {
             HttpStatus.UNAUTHORIZED,
             HttpStatus.FORBIDDEN,
             HttpStatus.BAD_GATEWAY,
+            HttpStatus.TOO_MANY_REQUESTS,
             HttpStatus.FOUND,
             HttpStatus.OK)) {
       server.reset();
       server
           .expect(anything())
           .andRespond(withStatus(status).contentType(MediaType.TEXT_HTML).body("login"));
-      assertThat(tester.check(cards)).isFalse();
+      assertThat(tester.check(cards).passed()).isFalse();
     }
+  }
+
+  @Test
+  void reportsOnlySafeStatusAndProviderCodes() {
+    server.expect(anything()).andRespond(withStatus(HttpStatus.FORBIDDEN).body("private token"));
+    var denied = tester.check(cards);
+    assertThat(denied.httpStatus()).isEqualTo(403);
+    assertThat(denied.response()).contains("access");
+    assertThat(denied.operation()).contains("GET /v1/query");
+    assertThat(denied.toString()).doesNotContain("private token", "fixture", "testtrace");
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess(
+                "{\"result\":{\"code\":\"800.100.100\",\"description\":\"private token\"}}",
+                MediaType.APPLICATION_JSON));
+    assertThat(tester.check(cards).response())
+        .contains("800.100.100")
+        .doesNotContain("private token");
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(withException(new java.net.SocketTimeoutException("private token")));
+    var timeout = tester.check(cards);
+    assertThat(timeout.httpStatus()).isNull();
+    assertThat(timeout.response()).contains("timed out").doesNotContain("private token");
+    server.reset();
+    server.expect(anything()).andRespond(withException(new java.io.IOException("private token")));
+    assertThat(tester.check(cards).response()).contains("network");
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(withException(new javax.net.ssl.SSLException("private token")));
+    assertThat(tester.check(cards).response()).contains("certificate");
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(withException(new java.net.http.HttpTimeoutException("private token")));
+    assertThat(tester.check(cards).response()).contains("timed out");
+    server.reset();
+    server.expect(anything()).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+    assertThat(tester.check(cards).passed()).isFalse();
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess("{\"result\":{\"code\":\"private token\"}}", MediaType.APPLICATION_JSON));
+    assertThat(tester.check(cards).response()).doesNotContain("private token");
   }
 
   private EcoCashSettings wallet(String number) {
@@ -73,8 +123,8 @@ class PaymentConnectionTesterTest {
 
   @Test
   void invalidSubscriberNeverSendsCredentials() {
-    assertThat(new PaymentConnectionTester().check(wallet("invalid"))).isFalse();
-    assertThat(tester.check(wallet("not-a-number"))).isFalse();
+    assertThat(new PaymentConnectionTester().check(wallet("invalid")).passed()).isFalse();
+    assertThat(tester.check(wallet("not-a-number")).passed()).isFalse();
   }
 
   @Test
@@ -100,7 +150,7 @@ class PaymentConnectionTesterTest {
             .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
             .andExpect(content().string(""))
             .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-        assertThat(tester.check(wallet))
+        assertThat(tester.check(wallet).passed())
             .isEqualTo(
                 body.contains("Transaction not found")
                     || (body.contains("testtrace") && body.contains("Pending")));
@@ -133,7 +183,7 @@ class PaymentConnectionTesterTest {
               withSuccess(
                   "<input name=\"Lite_Result_Description\" value=\"" + description + "\">",
                   MediaType.TEXT_HTML));
-      assertThat(tester.check(card)).isEqualTo(description.startsWith("Transaction"));
+      assertThat(tester.check(card).passed()).isEqualTo(description.startsWith("Transaction"));
     }
     for (String trace : List.of("testtrace", "wrong")) {
       server.reset();
@@ -145,11 +195,11 @@ class PaymentConnectionTesterTest {
                       + trace
                       + "\"><input name=\"Lite_Payment_Card_Status\" value=\"0\">",
                   MediaType.TEXT_HTML));
-      assertThat(tester.check(card)).isEqualTo(trace.equals("testtrace"));
+      assertThat(tester.check(card).passed()).isEqualTo(trace.equals("testtrace"));
     }
     server.reset();
     server.expect(anything()).andRespond(withStatus(HttpStatus.FOUND));
-    assertThat(tester.check(card)).isFalse();
+    assertThat(tester.check(card).passed()).isFalse();
     server.reset();
     server
         .expect(anything())
@@ -157,9 +207,12 @@ class PaymentConnectionTesterTest {
             withSuccess(
                 "<input name=\"Lite_Merchant_Trace\" value=\"testtrace\"><input name=\"Lite_Payment_Card_Status\" value=\"9\">",
                 MediaType.TEXT_HTML));
-    assertThat(tester.check(card)).isFalse();
+    assertThat(tester.check(card).passed()).isFalse();
+    server.reset();
+    server.expect(anything()).andRespond(withStatus(HttpStatus.NOT_FOUND));
+    assertThat(tester.check(card).passed()).isFalse();
     server.reset();
     server.expect(anything()).andRespond(withServerError());
-    assertThat(tester.check(card)).isFalse();
+    assertThat(tester.check(card).passed()).isFalse();
   }
 }

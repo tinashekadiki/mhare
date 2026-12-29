@@ -41,7 +41,8 @@ public class ApplicationPaymentDefaultsService {
       long version,
       UUID id,
       boolean credentialsWritable,
-      Map<String, MethodSettings> methods) {}
+      Map<String, MethodSettings> methods,
+      PaymentConnectionResult testResult) {}
 
   public record MethodSettings(
       Set<String> supportedCurrencies,
@@ -102,6 +103,10 @@ public class ApplicationPaymentDefaultsService {
   }
 
   private Settings settings(ApplicationPaymentDefaults row) {
+    return settings(row, null);
+  }
+
+  private Settings settings(ApplicationPaymentDefaults row, PaymentConnectionResult result) {
     var c = cardSettings(row);
     var m = mobileSettings(row);
     var z = switchSettings(row);
@@ -172,7 +177,8 @@ public class ApplicationPaymentDefaultsService {
         row.getVersion(),
         row.getId(),
         credentials.available(),
-        methods);
+        methods,
+        result);
   }
 
   @Transactional
@@ -322,14 +328,14 @@ public class ApplicationPaymentDefaultsService {
     var c = cardSettings(row);
     var m = mobileSettings(row);
     var z = switchSettings(row);
-    boolean passed =
+    var result =
         switch (code) {
           case "IVERI" -> tester.check(c);
           case "ECOCASH" -> tester.check(m);
           default -> tester.check(z);
         };
     var values = new HashMap<>(credentials.read(code, encryptedSettings(row, code)));
-    if (passed) values.put(VERIFIED, fingerprint(code, method, c, m, z));
+    if (result.passed()) values.put(VERIFIED, fingerprint(code, method, c, m, z));
     else values.remove(VERIFIED);
     configure(
         row,
@@ -337,8 +343,8 @@ public class ApplicationPaymentDefaultsService {
         credentials.protect(code, values),
         String.join(",", new TreeSet<>(method.currencies())),
         method.logoDocumentId(),
-        passed && previous.active().contains(code));
-    return settings(repository.saveAndFlush(row));
+        result.passed() && previous.active().contains(code));
+    return settings(repository.saveAndFlush(row), result);
   }
 
   private String merge(
@@ -413,10 +419,24 @@ public class ApplicationPaymentDefaultsService {
         mobile.currencies());
   }
 
+  public record PaymentMethod(String code, Set<String> currencies, UUID logoDocumentId) {}
+
+  public List<PaymentMethod> activeMethods() {
+    var settings = current();
+    return settings.active().stream()
+        .sorted()
+        .map(
+            code -> {
+              var method = settings.methods().get(code);
+              return new PaymentMethod(
+                  code, new TreeSet<>(method.currencies()), method.logoDocumentId());
+            })
+        .toList();
+  }
+
   private boolean activeFor(String code, String currency) {
-    var defaults = current();
-    return defaults.active().contains(code)
-        && defaults.methods().get(code).currencies().contains(currency);
+    return activeMethods().stream()
+        .anyMatch(method -> method.code().equals(code) && method.currencies().contains(currency));
   }
 
   boolean cardAvailable(String currency) {

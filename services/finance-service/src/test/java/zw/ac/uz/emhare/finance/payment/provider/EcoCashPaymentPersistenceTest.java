@@ -71,9 +71,12 @@ class EcoCashPaymentPersistenceTest {
 
   @org.junit.jupiter.api.BeforeEach
   void establishTestedEcoCashFixture() {
-    when(connectionTester.check(any(EcoCashSettings.class))).thenReturn(true);
-    when(connectionTester.check(any(CbzIveriLiteProperties.class))).thenReturn(true);
-    when(connectionTester.check(any(ZimSwitchSettings.class))).thenReturn(true);
+    when(connectionTester.check(any(EcoCashSettings.class)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
+    when(connectionTester.check(any(CbzIveriLiteProperties.class)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
+    when(connectionTester.check(any(ZimSwitchSettings.class)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", true, 200, "Status reply"));
     if (!defaults.current().active().contains("ECOCASH")) activateTestedWallet();
   }
 
@@ -107,6 +110,8 @@ class EcoCashPaymentPersistenceTest {
     var response =
         mvc.perform(post(path).with(manager).contentType("application/json").content(body))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.testResult.httpStatus").value(200))
+            .andExpect(jsonPath("$.testResult.passed").value(true))
             .andExpect(jsonPath("$.available[0]").value("ECOCASH"))
             .andExpect(jsonPath("$.active").isEmpty())
             .andReturn()
@@ -118,10 +123,24 @@ class EcoCashPaymentPersistenceTest {
         defaults.updateMethod(
             "ECOCASH", usd, UUID.randomUUID(), java.util.Map.of(), enabled.version());
     assertThat(logo.active()).contains("ECOCASH");
-    when(connectionTester.check(any(EcoCashSettings.class))).thenReturn(false);
+    String catalogue = "/api/finance/payment-methods";
+    mvc.perform(get(catalogue)).andExpect(status().isUnauthorized());
+    mvc.perform(get(catalogue).with(jwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].code").value("ECOCASH"))
+        .andExpect(jsonPath("$[0].currencies[0]").value("USD"))
+        .andExpect(jsonPath("$[0].logoDocumentId").exists())
+        .andExpect(jsonPath("$[0].connection").doesNotExist())
+        .andExpect(jsonPath("$[0].configuredKeys").doesNotExist());
+    when(connectionTester.check(any(EcoCashSettings.class)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", false, 200, "Status reply"));
     var failed = defaults.testConnection("ECOCASH", logo.version());
     assertThat(failed.available()).isEmpty();
     assertThat(failed.active()).isEmpty();
+    mvc.perform(get(catalogue).with(jwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isEmpty());
     assertThat(defaults.mobileAvailable("USD")).isFalse();
     assertThatThrownBy(() -> defaults.update(java.util.Set.of("ECOCASH"), failed.version()))
         .isInstanceOf(IllegalArgumentException.class);
