@@ -160,6 +160,55 @@ class PaymentConnectionTesterTest {
   }
 
   @Test
+  void cardReportsTheDecoratedMissingTransactionWithoutVerifyingAnUnknownMerchant() {
+    String merchant = "00000000-0000-0000-0000-000000000000";
+    var card =
+        new CbzIveriLiteProperties(
+            true,
+            "https://portal.host.iveri.com/Lite/Authorise.aspx",
+            merchant,
+            "secret",
+            "USD",
+            "",
+            "",
+            "",
+            "");
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess(
+                """
+      <input name="Lite_Payment_Card_Status" type="hidden" value="-255">
+      <input name="Lite_Result_Description" type="hidden" value="Invalid application">
+      """,
+                MediaType.TEXT_HTML));
+    assertThat(tester.check(card).response()).contains("iVeri status -255", "rejected");
+    for (String status : List.of("-255", "9", "private")) {
+      server.reset();
+      server
+          .expect(anything())
+          .andRespond(
+              withSuccess(
+                  """
+        <input name="Lite_Merchant_ApplicationId" type="hidden" value="%s">
+        <input name="Lite_Merchant_Trace" type="hidden" value="testtrace">
+        <input name="Lite_Payment_Card_Status" type="hidden" value="%s">
+        <input name="Lite_Result_Description" type="hidden" value="No Transaction found for [Lite_Merchant_ApplicationId: %s] [Lite_Merchant_Trace: testtrace]">
+        """
+                      .formatted(merchant, status, merchant),
+                  MediaType.TEXT_HTML));
+      var result = tester.check(card);
+      assertThat(result.passed()).isFalse();
+      assertThat(result.httpStatus()).isEqualTo(200);
+      assertThat(result.response()).doesNotContain("testtrace", merchant, "private", "secret");
+      if (status.equals("-255"))
+        assertThat(result.response())
+            .contains("iVeri status -255", "No transaction found", "could not verify");
+      if (status.equals("9")) assertThat(result.response()).contains("iVeri status 9");
+    }
+  }
+
+  @Test
   void cardRequiresARecognisableStatusReplyWithoutPostingAnyOrder() {
     var card =
         new CbzIveriLiteProperties(

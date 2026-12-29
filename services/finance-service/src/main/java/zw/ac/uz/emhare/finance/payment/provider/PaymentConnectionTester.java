@@ -51,10 +51,26 @@ class PaymentConnectionTester {
           var fields =
               CbzIveriLiteTransactionStatusClient.parseResponse(response.bodyTo(String.class));
           var description = fields.getOrDefault("Lite_Result_Description", "");
+          var cardStatus = fields.getOrDefault("Lite_Payment_Card_Status", "");
+          // AuthoriseInfo also returns -255 for a nonexistent application ID. The description
+          // echoes the merchant ID and trace, so never display it or treat it as verification.
+          if (cardStatus.equals("-255")
+              && description
+                  .toLowerCase(java.util.Locale.ROOT)
+                  .startsWith("no transaction found")) {
+            return new PaymentConnectionResult(
+                operation,
+                false,
+                status,
+                "iVeri status -255 — No transaction found. The gateway responded but could not verify the application ID. Confirm the ID and gateway with the acquiring bank.");
+          }
           boolean matched =
-              trace.equals(fields.get("Lite_Merchant_Trace"))
-                  && "0".equals(fields.get("Lite_Payment_Card_Status"));
-          return statusReply(operation, status, description, matched);
+              trace.equals(fields.get("Lite_Merchant_Trace")) && "0".equals(cardStatus);
+          var result = statusReply(operation, status, description, matched);
+          if (!result.passed() && cardStatus.matches("-?[0-9]{1,4}"))
+            return new PaymentConnectionResult(
+                operation, false, status, "iVeri status " + cardStatus + " — " + result.response());
+          return result;
         });
   }
 
