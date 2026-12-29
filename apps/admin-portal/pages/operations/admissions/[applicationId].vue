@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
+import EmhareApplicationPaymentVerification from "@emhare/portal-shell/components/domain/finance/EmhareApplicationPaymentVerification.vue";
 import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
 import Swal from "sweetalert2";
@@ -93,6 +94,22 @@ const canReadApplication = computed(
     (application.value?.researchCase === true &&
       auth.hasPermission("ADMISSIONS_RESEARCH_CASE_READ")),
 );
+const paymentToVerify = computed(() => {
+  const current = application.value;
+  if (
+    !current ||
+    isAcademicRecommendationProfile.value ||
+    !canReadApplication.value ||
+    !["PENDING", "UNRATED"].includes(current.paymentClearanceStatus) ||
+    !auth.hasPermission("FINANCE_APPLICATION_PAYMENT_READ") ||
+    !auth.hasPermission("FINANCE_APPLICATION_PAYMENT_CONFIRM")
+  )
+    return null;
+  const payment = current.payment;
+  return payment?.status === "PENDING" && payment.financePaymentReferenceId && payment.reference
+    ? payment
+    : null;
+});
 const reviewDocumentRequirements = computed(() =>
   expandDocumentEvidence(workspace.value?.documents.requirements ?? []),
 );
@@ -197,13 +214,7 @@ const recordedEligibility = computed(
     null,
 );
 
-useHead({
-  title: computed(() =>
-    application.value
-      ? `${application.value.applicationNumber} · Admissions review`
-      : "Admissions review",
-  ),
-});
+useHead({ title: "Admissions review" });
 
 onMounted(loadApplication);
 watch(applicationId, (currentId, previousId) => {
@@ -919,7 +930,7 @@ async function returnApplicationToDraft() {
   if (!application.value) return;
   const result = await Swal.fire({
     title: "Return application to draft?",
-    text: `${application.value.applicationNumber} will reopen for the applicant to make corrections and submit again.`,
+    text: `${application.value.applicantName} will be able to make corrections and submit again.`,
     input: "textarea",
     inputLabel: "Required correction",
     inputPlaceholder: "Explain exactly what the applicant must edit",
@@ -1311,7 +1322,11 @@ function formatDateTime(value: string | null | undefined) {
 <template>
   <UDashboardPanel data-testid="admissions-application-detail">
     <template #header>
-      <UDashboardNavbar :title="application?.applicationNumber ?? 'Applicant application'">
+      <UDashboardNavbar
+        :title="
+          application ? 'Application ' + application.applicationNumber : 'Application details'
+        "
+      >
         <template #right>
           <UButton
             :label="isAcademicRecommendationProfile ? 'Back to recommendations' : 'Back to queue'"
@@ -1385,7 +1400,6 @@ function formatDateTime(value: string | null | undefined) {
                   >
                     {{ application.applicantName }}
                   </h1>
-                  <span class="font-mono text-xs text-muted">{{ profile.applicantNumber }}</span>
                   <EmhareStatusPill
                     :label="formatStatus(profile.applicantCategoryCode)"
                     tone="neutral"
@@ -1408,11 +1422,14 @@ function formatDateTime(value: string | null | undefined) {
                 :tone="paymentStatusTone(application.paymentClearanceStatus)"
                 icon="i-lucide-receipt-text"
               />
-              <span
-                v-if="application.payment?.reference"
-                class="break-all font-mono text-xs text-muted"
-                >{{ application.payment.reference }}</span
-              >
+              <EmhareApplicationPaymentVerification
+                v-if="paymentToVerify"
+                :key="paymentToVerify.financePaymentReferenceId"
+                :application-id="application.id"
+                :payment="paymentToVerify"
+                :applicant-name="application.applicantName"
+                @refresh="loadApplication({ background: true })"
+              />
             </div>
           </div>
           <section
@@ -1811,6 +1828,7 @@ function formatDateTime(value: string | null | undefined) {
               <EmhareIntakeMove
                 v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE') && canReadApplication"
                 :key="'move-' + application.id"
+                :applicant-name="application.applicantName"
                 :cases="[
                   {
                     applicationId: application.id,

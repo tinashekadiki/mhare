@@ -30,6 +30,11 @@ const stubs = {
   EmhareChoiceChangeRequest: caseAction("EmhareChoiceChangeRequest"),
   EmhareAssistedApplicationEntry: caseAction("EmhareAssistedApplicationEntry"),
   ...campusStubs,
+  EmhareFormField: campusStubs.UInput,
+  UPagination: defineComponent({
+    emits: ["update:page"],
+    template: `<button @click="$emit('update:page',2)">Next page</button>`,
+  }),
   EmhareIdentityNameMismatchPanel: IdentityPanel,
   UDashboardToolbar: defineComponent({
     template: '<nav><slot name="left"/><slot name="right"/></nav>',
@@ -401,11 +406,24 @@ describe("admissions case evidence and boundaries", () => {
     },
   );
 
+  it("shows the application number only once when Finance uses it as the payment reference", async () => {
+    const { application, profile } = workItem.workspace;
+    application.applicationNumber = "A2600002";
+    application.payment.reference = "A2600002";
+    profile.applicantNumber = "A000161";
+    await render();
+    expect(wrapper.text().match(/A2600002/g)).toHaveLength(1);
+    expect(wrapper.text()).not.toContain("A000161");
+    expect(wrapper.text()).toContain("Payment cleared");
+  });
+
   it("renders consolidated readiness, workflow stages, programme evidence and secure PDF", async () => {
     await render();
     const identity = wrapper.get('[aria-labelledby="applicant-name"]');
     expect(identity.text()).toContain("Ada Example");
-    expect(identity.text()).toContain("PAY-001");
+    expect(identity.text()).not.toContain("PAY-001");
+    expect(identity.text()).not.toContain("A001");
+    expect(wrapper.text().match(/APP-001/g)).toHaveLength(1);
     expect(wrapper.text().split("AUG-2026")).toHaveLength(2);
     expect(wrapper.text()).not.toContain("All Admissions cases");
     expect(wrapper.get("main").find('[data-testid="next-admissions-action"]').exists()).toBe(true);
@@ -1900,5 +1918,266 @@ describe("confidential reference duties and offer conditions", () => {
       { description: "New reference", dueDate: "2027-01-20" },
       { description: "Undated evidence", dueDate: null },
     ]);
+  });
+});
+
+describe("application payment verification", () => {
+  const financePath = "/api/finance/application-payment-references";
+  const fee = {
+    id: "finance-id",
+    applicationId: "application",
+    reference: "PAY/001",
+    amountDue: 20,
+    currencyCode: "USD",
+    ratingStatus: "RATED",
+    status: "PENDING",
+    workflowCleared: false,
+  };
+  const attempt = { id: "mobile", reference: "PAY/001/2", phoneEnding: "1234", state: "PENDING" };
+  beforeEach(() => {
+    workItem.workspace.documents.requirements = [];
+    permissions.add("FINANCE_APPLICATION_PAYMENT_READ");
+    permissions.add("FINANCE_APPLICATION_PAYMENT_CONFIRM");
+    Object.assign(workItem.workspace.application, {
+      status: "SUBMITTED",
+      paymentRequired: true,
+      paymentClearanceStatus: "PENDING",
+      payment: { ...fee, financePaymentReferenceId: fee.id },
+    });
+  });
+
+  it.each([
+    "reader",
+    "confirm only",
+    "recommendation",
+    "WAIVED",
+    "NOT_REQUIRED",
+    "PAID",
+    "EXPIRED",
+    "missing",
+  ])("does not offer payment verification for %s", async (scenario) => {
+    const application = workItem.workspace.application;
+    if (scenario === "reader") permissions.delete("FINANCE_APPLICATION_PAYMENT_CONFIRM");
+    else if (scenario === "confirm only") permissions.delete("FINANCE_APPLICATION_PAYMENT_READ");
+    else if (scenario === "recommendation") route.query.academicReviewAssignmentId = "assignment";
+    else if (scenario === "missing") application.payment = null;
+    else if (scenario === "EXPIRED") application.payment.status = scenario;
+    else application.paymentClearanceStatus = scenario;
+    await render();
+    expect(wrapper.text()).not.toContain("Verify payment");
+    expect(context.request).toHaveBeenCalledTimes(1);
+  });
+
+  async function openPayment(options: { proofError?: boolean; mobileError?: boolean } = {}) {
+    await render();
+    context.request.mockResolvedValueOnce(fee);
+    if (options.proofError) context.request.mockRejectedValueOnce(Error("denied"));
+    else
+      context.request.mockResolvedValueOnce({
+        items: [{ id: "proof", originalFileName: "statement.pdf", verificationStatus: "PENDING" }],
+        totalElements: 1,
+      });
+    if (options.mobileError) context.request.mockRejectedValueOnce(Error("offline"));
+    else
+      context.request.mockResolvedValueOnce({
+        items: [{ ...attempt, reference: "PAY/0019", phoneEnding: "9999" }, attempt],
+      });
+    await clickButton(wrapper, "Verify payment");
+  }
+
+  async function fillStatement(amount = "20") {
+    const form = wrapper.get('[role="dialog"] form');
+    const inputs = form.findAll("input");
+    for (const [index, value] of [" BANK-42 ", amount, "usd", "2026-12-01T13:00"].entries())
+      await inputs[index]!.setValue(value);
+    return form;
+  }
+
+  it("reviews evidence and posts only a matching statement entry for this application", async () => {
+    await openPayment();
+    expect(context.request).toHaveBeenCalledWith(financePath + "/lookup?reference=PAY%2F001");
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /uploads\?.*ownerType=FINANCE_RECORD&ownerId=finance-id&documentTypeCode=PROOF_OF_PAYMENT/,
+      ),
+    );
+    expect(wrapper.text()).toContain("statement.pdf");
+    expect(wrapper.text()).not.toContain(fee.reference);
+    expect(wrapper.text().match(/APP-001/g)).toHaveLength(1);
+    expect(writes()).toHaveLength(0);
+    const form = await fillStatement("19");
+    await form.trigger("submit");
+    expect(confirmAction).not.toHaveBeenCalled();
+    await form.findAll("input")[1]!.setValue("20");
+    confirmAction.mockResolvedValueOnce(false);
+    await form.trigger("submit");
+    await flushPromises();
+    expect(writes()).toHaveLength(0);
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "Ada Example · USD 20 · Bank transaction BANK-42",
+      }),
+    );
+    context.request.mockRejectedValueOnce(Error("Already used"));
+    await form.trigger("submit");
+    await flushPromises();
+    expect(context.showError).toHaveBeenCalledWith("Application fee payments", "Already used");
+    context.request.mockResolvedValueOnce({ ...fee, status: "PAID", workflowCleared: true });
+    workItem.workspace.application.paymentClearanceStatus = "PAID";
+    await form.trigger("submit");
+    await flushPromises();
+    expect(writes().at(-1)).toEqual([
+      financePath + "/reconciled-payments",
+      {
+        method: "POST",
+        body: {
+          applicationId: "application",
+          providerCode: "BANK_TRANSFER",
+          amount: 20,
+          currencyCode: "USD",
+          paidAt: new Date("2026-12-01T13:00").toISOString(),
+          providerTransactionReference: "BANK-42",
+          providerEventFingerprint: "manual-bank-BANK-42",
+        },
+      },
+    ]);
+    expect(context.request).toHaveBeenLastCalledWith("/api/admissions/work-items/application");
+    expect(wrapper.text()).toContain("Payment cleared");
+    expect(wrapper.text()).not.toContain("Verify payment");
+  });
+
+  it("checks only an existing EcoCash attempt and waits for Admissions clearance", async () => {
+    await openPayment({ proofError: true });
+    expect(wrapper.text()).toContain("1234");
+    expect(wrapper.text()).not.toContain("9999");
+    expect(wrapper.text()).toContain("Proof of payment could not be loaded");
+    context.request.mockResolvedValueOnce({ state: "RECONCILIATION_REQUIRED" });
+    await clickButton(wrapper, "Check with EcoCash");
+    expect(wrapper.text()).toContain("reconciliation required");
+    context.request.mockResolvedValueOnce({ state: "CONFIRMED" });
+    await clickButton(wrapper, "Check with EcoCash");
+    expect(writes()).toEqual(
+      Array(2).fill([financePath + "/ecocash-reconciliation/mobile/check", { method: "POST" }]),
+    );
+    expect(wrapper.text()).toContain("Payment pending");
+    expect(wrapper.text()).not.toContain("Confirm bank payment");
+    expect(wrapper.text()).toContain("Finance confirmed payment");
+  });
+
+  it("allows paging through older proof without posting and clears the form on close", async () => {
+    await render();
+    context.request
+      .mockResolvedValueOnce(fee)
+      .mockResolvedValueOnce({
+        items: [{ id: "new", originalFileName: "latest.pdf" }],
+        totalElements: 2,
+      })
+      .mockResolvedValueOnce({ items: [] });
+    await clickButton(wrapper, "Verify payment");
+    expect(wrapper.text()).toContain("latest.pdf");
+    context.request.mockResolvedValueOnce({
+      items: [{ id: "old", originalFileName: "earlier.pdf", verificationStatus: "REJECTED" }],
+      totalElements: 2,
+    });
+    await clickButton(wrapper, "Next page");
+    expect(context.request).toHaveBeenCalledWith(
+      expect.stringContaining("/uploads?page=1&size=1&ownerType=FINANCE_RECORD&ownerId=finance-id"),
+    );
+    expect(wrapper.text()).toContain("earlier.pdf · REJECTED");
+    expect(wrapper.text()).not.toContain("latest.pdf");
+    wrapper.getComponent(campusStubs.UModal).vm.$emit("update:open", false);
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Confirm bank payment");
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("does not report success on a pending bank response", async () => {
+    await openPayment();
+    const form = await fillStatement();
+    context.request.mockResolvedValueOnce(fee);
+    await form.trigger("submit");
+    await flushPromises();
+    expect(context.showError).toHaveBeenCalledWith(
+      "Application fee payments",
+      "Finance has not confirmed this payment. Check the reference before retrying.",
+    );
+    expect(wrapper.text()).not.toContain("Finance confirmed payment");
+  });
+
+  it("still permits statement matching when EcoCash is unavailable", async () => {
+    await openPayment({ mobileError: true });
+    expect(wrapper.text()).toContain("EcoCash attempts could not be loaded");
+    expect(wrapper.text()).toContain("Confirm bank payment");
+    expect(wrapper.text()).not.toContain("Check with EcoCash");
+  });
+
+  it("does not assume a payment when the provider is unavailable or reports a failed attempt", async () => {
+    await render();
+    context.request
+      .mockResolvedValueOnce(fee)
+      .mockResolvedValueOnce({ items: [], totalElements: 0 })
+      .mockResolvedValueOnce({ items: [{ ...attempt, reference: fee.reference }] });
+    await clickButton(wrapper, "Verify payment");
+    expect(wrapper.text()).toContain("No proof of payment is visible");
+    context.request.mockRejectedValueOnce(Error("unavailable"));
+    await clickButton(wrapper, "Check with EcoCash");
+    expect(context.showError).toHaveBeenCalledWith("EcoCash check failed", "unavailable");
+    context.request.mockResolvedValueOnce({ state: "FAILED" });
+    await clickButton(wrapper, "Check with EcoCash");
+    expect(wrapper.text()).toContain("EcoCash · failed");
+    expect(wrapper.text()).not.toContain("Check with EcoCash");
+    expect(wrapper.text()).toContain("Payment pending");
+  });
+
+  it("keeps the bank form closed for a stale reference", async () => {
+    await render();
+    context.request.mockResolvedValueOnce({ ...fee, status: "CANCELLED" });
+    await clickButton(wrapper, "Verify payment");
+    expect(context.showError).toHaveBeenCalledWith(
+      "Cannot verify payment",
+      "This payment reference is closed.",
+    );
+    expect(wrapper.text()).not.toContain("Confirm bank payment");
+  });
+
+  it("does not confirm twice or post a stale decision after navigating away", async () => {
+    await openPayment();
+    const form = await fillStatement();
+    let finish!: (accepted: boolean) => void;
+    confirmAction.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await form.trigger("submit");
+    await form.trigger("submit");
+    expect(confirmAction).toHaveBeenCalledOnce();
+    route.params.applicationId = "next";
+    await flushPromises();
+    finish(true);
+    await flushPromises();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("prevents reconciliation against another application or reference", async () => {
+    await render();
+    for (const invalid of [{ applicationId: "other" }, { id: "other" }, { reference: "other" }]) {
+      context.request.mockResolvedValueOnce({ ...fee, ...invalid });
+      await clickButton(wrapper, "Verify payment");
+      expect(wrapper.text()).not.toContain("Confirm bank payment");
+      expect(context.showError).toHaveBeenCalled();
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("refreshes a reference already paid in Finance without posting or clearing an unrated fee", async () => {
+    workItem.workspace.application.paymentClearanceStatus = "UNRATED";
+    await render();
+    context.request.mockResolvedValueOnce({ ...fee, status: "PAID", ratingStatus: "UNRATED" });
+    await clickButton(wrapper, "Verify payment");
+    expect(context.request).toHaveBeenLastCalledWith("/api/admissions/work-items/application");
+    expect(wrapper.text()).toContain("effective exchange rate");
+    expect(wrapper.text()).not.toContain("Confirm bank payment");
+    expect(writes()).toHaveLength(0);
   });
 });

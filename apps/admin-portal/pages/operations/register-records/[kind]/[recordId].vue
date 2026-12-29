@@ -9,7 +9,7 @@ import {
 } from "../../../../utils/compact-register-actions";
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 
-import { checkEcoCashPayment } from "../../../../utils/check-ecocash-payment";
+import { checkEcoCashPayment } from "@emhare/portal-shell/utils/application-payment";
 import { openRegisterDocument } from "../../../../utils/open-register-document";
 import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 

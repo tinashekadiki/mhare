@@ -2,50 +2,25 @@
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 // Author: Tinashe K
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
-import { checkEcoCashPayment } from "../../utils/check-ecocash-payment";
+import EmhareBankPaymentForm from "@emhare/portal-shell/components/domain/finance/EmhareBankPaymentForm.vue";
+import {
+  applicationPaymentPath as path,
+  checkEcoCashPayment,
+  type FeeReference,
+  type MobileAttempt,
+} from "@emhare/portal-shell/utils/application-payment";
 definePageMeta({ layout: "dashboard" });
-type FeeReference = {
-  id: string;
-  applicationId: string;
-  reference: string;
-  status: string;
-  amountDue: number;
-  currencyCode: string;
-  workflowCleared: boolean;
-  ratingStatus: string;
-};
-type MobileAttempt = {
-  id: string;
-  reference: string;
-  correlator: string;
-  providerReference: string | null;
-  phoneEnding: string;
-  amount: number;
-  currency: string;
-  state: string;
-};
 const api = useEmhareApi();
 const route = useRoute();
 const auth = useEmhareAuth();
-const { confirmAction, showError } = useEmhareConfirm();
+const { showError } = useEmhareConfirm();
 const canConfirm = computed(() => auth.hasPermission("FINANCE_APPLICATION_PAYMENT_CONFIRM"));
-const path = "/api/finance/application-payment-references";
 const referenceCode = ref("");
 const selected = ref<FeeReference | null>(null);
 const queue = ref<MobileAttempt[]>([]);
 const total = ref(0);
 const busy = ref(false);
 const message = ref("");
-const bank = reactive({ reference: "", amount: "", currency: "", paidAt: "" });
-const matches = computed(
-  () =>
-    !!selected.value &&
-    bank.reference.trim().length > 0 &&
-    bank.reference.trim().length <= 100 &&
-    Number(bank.amount) === Number(selected.value.amountDue) &&
-    bank.currency.trim().toUpperCase() === selected.value.currencyCode &&
-    !!bank.paidAt,
-);
 const columns = computed(() => [
   { accessorKey: "reference", header: "Reference" },
   { accessorKey: "amount", header: "Amount" },
@@ -92,45 +67,14 @@ onMounted(async () => {
 function lookup() {
   return run(async () => {
     selected.value = null;
-    Object.assign(bank, { reference: "", amount: "", currency: "", paidAt: "" });
     selected.value = await api.request<FeeReference>(
       path + "/lookup?reference=" + encodeURIComponent(referenceCode.value.trim()),
     );
   });
 }
-function confirmBankPayment() {
-  return run(async () => {
-    const fee = selected.value;
-    if (!canConfirm.value || !fee || fee.status !== "PENDING" || !matches.value) return;
-    if (
-      !(await confirmAction({
-        title: "Confirm reconciled bank payment?",
-        text:
-          fee.reference +
-          " · " +
-          fee.currencyCode +
-          " " +
-          fee.amountDue +
-          " · " +
-          bank.reference.trim(),
-        confirmButtonText: "Confirm payment",
-      }))
-    )
-      return;
-    selected.value = await api.request<FeeReference>(path + "/reconciled-payments", {
-      method: "POST",
-      body: {
-        applicationId: fee.applicationId,
-        providerCode: "BANK_TRANSFER",
-        providerTransactionReference: bank.reference.trim(),
-        amount: Number(bank.amount),
-        currencyCode: bank.currency.trim().toUpperCase(),
-        paidAt: new Date(bank.paidAt).toISOString(),
-        providerEventFingerprint: "manual-bank-" + bank.reference.trim(),
-      },
-    });
-    message.value = "Bank payment confirmed.";
-  });
+function bankPaymentConfirmed(payment: FeeReference) {
+  selected.value = payment;
+  message.value = "Bank payment confirmed.";
 }
 function checkAttempt(attempt: MobileAttempt) {
   return run(async () => {
@@ -163,30 +107,11 @@ function checkAttempt(attempt: MobileAttempt) {
             </EmhareCompactRecordLink>
           </p>
           <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
-          <form
-            v-if="selected.status === 'PENDING' && canConfirm"
-            class="space-y-3"
-            @submit.prevent="confirmBankPayment"
-          >
-            <h2 class="font-semibold">Reconcile a bank payment</h2>
-            <p class="text-sm text-muted">
-              Enter the posted transaction from the bank statement. The amount and currency must
-              match the fee.
-            </p>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <EmhareFormField
-                v-model="bank.reference"
-                label="Bank transaction reference"
-                required
-              />
-              <EmhareFormField v-model="bank.amount" label="Amount received" required />
-              <EmhareFormField v-model="bank.currency" label="Statement currency" required />
-              <UFormField label="Bank payment date and time (local)" required
-                ><UInput v-model="bank.paidAt" type="datetime-local" required
-              /></UFormField>
-            </div>
-            <UButton label="Confirm bank payment" type="submit" :disabled="busy || !matches" />
-          </form>
+          <EmhareBankPaymentForm
+            v-model:busy="busy"
+            :fee="selected"
+            @confirmed="bankPaymentConfirmed"
+          />
         </div>
       </section>
       <section class="emhare-panel space-y-3 p-4">

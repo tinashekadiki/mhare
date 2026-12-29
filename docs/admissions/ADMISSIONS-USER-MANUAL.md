@@ -628,6 +628,8 @@ The same page lists unresolved EcoCash attempts with the last four digits of the
 
 The case page shows the **Current Admissions action**, review readiness and the workflow timeline (Verification → Eligibility → Academic review → Decision → Offer → Response).
 
+If you can read and confirm Finance payments, select **Verify payment** beside the payment status. The application number appears once in the page heading. Review any visible proof, then match the bank statement and choose **Confirm bank payment**. For a pending EcoCash attempt, choose **Check with EcoCash** to check the existing charge. The case refreshes after confirmation. If Finance has confirmed payment and the case still shows **Payment pending**, select **Refresh** to check for clearance.
+
 ![Case – verification](images/C02-case-verification.jpg)
 
 ### D.2 Verify qualification sittings

@@ -118,6 +118,27 @@ it("handles unreadable and ineligible correction cases", async () => {
   await flushPromises();
   expect(draft.text()).toBe("");
 });
+it("keeps the single application number in the page header when moving an intake", async () => {
+  request.mockResolvedValueOnce({ items: [], totalElements: 1 });
+  const view = mount(EmhareIntakeMove, {
+    props: { cases: cases.slice(0, 1), applicantName: "Ada Example" },
+    global,
+  });
+  await view.get("button").trigger("click");
+  await flushPromises();
+  expect(view.text()).not.toContain("APP1");
+  await view.get("select").setValue("next");
+  await view.get("textarea").setValue(evidence);
+  request.mockResolvedValueOnce([
+    { applicationId: "a", movement: { movementId: "m" }, problem: null },
+  ]);
+  await view.get("form").trigger("submit");
+  await flushPromises();
+  expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({ text: "Ada Example" }));
+  expect(view.text()).not.toContain("APP1");
+  expect(view.text()).toContain("Moved.");
+});
+
 it("preserves per-case move identifiers and displays independent outcomes", async () => {
   request.mockResolvedValueOnce({ items: [{ id: "next", name: "Destination" }], totalElements: 1 });
   const view = mount(EmhareIntakeMove, { props: { cases }, global });

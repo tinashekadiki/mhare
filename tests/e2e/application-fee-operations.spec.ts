@@ -105,3 +105,178 @@ for (const canConfirm of [false, true]) {
     },
   );
 }
+
+test("verifies a bank payment from the application and refreshes the Admissions gate", async ({
+  page,
+}) => {
+  const userId = "10000000-0000-4000-8000-000000000001";
+  const applicationId = "20000000-0000-4000-8000-000000000002";
+  const fee = {
+    id: "30000000-0000-4000-8000-000000000003",
+    applicationId,
+    reference: "EMH-PAY-012",
+    currencyCode: "USD",
+    amountDue: 20,
+    status: "PENDING",
+    ratingStatus: "RATED",
+    workflowCleared: false,
+  };
+  await installStaffSession(page, userId, "accounts@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: userId,
+          keycloakUserId: userId,
+          username: "accounts",
+          displayName: "Accounts",
+          status: "ACTIVE",
+        },
+        realmRoles: [],
+        roleAssignments: [],
+        operationalAccess: true,
+        effectivePermissionCodes: [
+          "ADMISSIONS_CASE_READ",
+          "FINANCE_APPLICATION_PAYMENT_READ",
+          "FINANCE_APPLICATION_PAYMENT_CONFIRM",
+        ],
+      },
+    }),
+  );
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+  );
+  let posts = 0;
+  await page.route("**/api/admissions/work-items/" + applicationId, (route) =>
+    route.fulfill({
+      json: {
+        workspace: {
+          application: {
+            id: applicationId,
+            applicationNumber: "APP-12",
+            applicantName: "Ada Example",
+            applicationTypeName: "Undergraduate",
+            intakeCode: "AUG-2027",
+            status: "SUBMITTED",
+            paymentRequired: true,
+            paymentClearanceStatus: fee.status,
+            payment: { ...fee, financePaymentReferenceId: fee.id },
+            programmeChoices: [],
+          },
+          profile: {
+            firstName: "Ada",
+            lastName: "Example",
+            applicantNumber: "AP-12",
+            applicantCategoryCode: "LOCAL",
+            completenessPercentage: 100,
+          },
+          sections: [],
+          qualifications: [],
+          nextOfKin: [],
+          referees: [],
+          employmentHistory: [],
+          missingRequirements: [],
+          documents: {
+            requirements: [],
+            pendingRequirementCodes: [],
+            missingRequirementCodes: [],
+            rejectedRequirementCodes: [],
+          },
+          workflowProgress: { currentStageCode: "VERIFICATION", stages: [] },
+        },
+        availableActions: [],
+        blockers: fee.workflowCleared ? [] : ["Waiting for Finance"],
+        auditHistory: [],
+        documentVersions: [],
+        publications: [],
+      },
+    }),
+  );
+  const finance = "**/api/finance/application-payment-references/";
+  await page.route(finance + "lookup?reference=" + fee.reference, (route) =>
+    route.fulfill({ json: fee }),
+  );
+  await page.route(finance + "ecocash-reconciliation?**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("filter.reference")).toBe(fee.reference);
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: "original",
+            reference: fee.reference + "/1",
+            phoneEnding: "2745",
+            state: "PENDING",
+          },
+        ],
+        totalElements: 1,
+      },
+    });
+  });
+  await page.route(finance + "ecocash-reconciliation/original/check", (route) => {
+    expect(route.request().method()).toBe("POST");
+    return route.fulfill({ json: { state: "FAILED" } });
+  });
+  await page.route("**/api/documents/uploads?**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("ownerId")).toBe(fee.id);
+    return route.fulfill({
+      json: {
+        items: [{ id: "proof", originalFileName: "deposit.png", verificationStatus: "PENDING" }],
+        totalElements: 1,
+      },
+    });
+  });
+  await page.route("**/api/documents/uploads/proof/download?**", (route) =>
+    route.fulfill({
+      json: {
+        originalFileName: "deposit.png",
+        mimeType: "image/png",
+        downloadUrl: "/images/brand/emhare-emblem-blue.png",
+      },
+    }),
+  );
+  await page.route(finance + "reconciled-payments", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      applicationId,
+      providerCode: "BANK_TRANSFER",
+      providerTransactionReference: "ST-90",
+      amount: 20,
+      currencyCode: "USD",
+    });
+    posts++;
+    fee.status = "PAID";
+    fee.workflowCleared = true;
+    return route.fulfill({ json: fee });
+  });
+  const expectOneApplicationNumber = async () => {
+    await expect(page.getByText(/APP-12/)).toHaveCount(1);
+    await expect(page.getByText(/AP-12|EMH-PAY-012/)).toHaveCount(0);
+  };
+  // The isolated case run can compile the entire staff shell on first navigation.
+  test.setTimeout(90000);
+  const path = "/operations/admissions/" + applicationId;
+  await page.goto(path);
+  await expect(page.getByText("Payment pending", { exact: true })).toBeVisible({ timeout: 60000 });
+  await expectOneApplicationNumber();
+  await page.getByRole("button", { name: "Verify payment" }).click();
+  await expect(page.getByRole("img", { name: "Proof of payment preview" })).toBeVisible();
+  await expectOneApplicationNumber();
+  await page.getByRole("button", { name: "Check with EcoCash" }).click();
+  await expect(page.getByText("EcoCash · failed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check with EcoCash" })).toHaveCount(0);
+  await page.getByLabel("Bank transaction reference").fill("ST-90");
+  await page.getByLabel("Statement currency").fill("USD");
+  await page.getByLabel("Bank payment date and time (local)").fill("2026-12-11T13:00");
+  await page.getByLabel("Amount received").fill("20");
+  await page.getByRole("button", { name: "Confirm bank payment" }).click();
+  await expectOneApplicationNumber();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(posts).toBe(0);
+  await page.getByRole("button", { name: "Confirm bank payment" }).click();
+  await page.getByRole("button", { name: "Confirm payment", exact: true }).click();
+  await expect(page.getByText("Payment cleared", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify payment" })).toHaveCount(0);
+  await expect(page.getByText("Waiting for Finance")).toHaveCount(0);
+  await expectOneApplicationNumber();
+  await expect(page).toHaveURL(new RegExp(path + "$"));
+  expect(posts).toBe(1);
+});

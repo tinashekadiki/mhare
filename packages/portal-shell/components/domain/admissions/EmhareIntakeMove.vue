@@ -7,7 +7,7 @@ type Outcome = {
   movement: { movementId: string } | null;
   problem: string | null;
 };
-const props = defineProps<{ cases: Case[] }>();
+const props = defineProps<{ cases: Case[]; applicantName?: string }>();
 const emit = defineEmits<{ saved: [] }>();
 const api = useEmhareApi(),
   { confirmAction, showError } = useEmhareConfirm();
@@ -50,7 +50,7 @@ async function move() {
     if (
       !(await confirmAction({
         title: "Move the selected applications?",
-        text: selected.map((item) => item.applicationNumber).join(", "),
+        text: props.applicantName ?? selected.map((item) => item.applicationNumber).join(", "),
         confirmButtonText: "Move applications",
       }))
     )
@@ -106,7 +106,9 @@ async function move() {
       <h3 class="font-semibold">
         Move {{ cases.length }} {{ cases.length === 1 ? "application" : "applications" }}
       </h3>
-      <p class="text-sm">{{ cases.map((row) => row.applicationNumber).join(", ") }}</p>
+      <p v-if="!applicantName" class="text-sm">
+        {{ cases.map((row) => row.applicationNumber).join(", ") }}
+      </p>
       <UFormField label="Destination intake"
         ><EmhareRemoteSelect
           resource="intakes"
@@ -132,7 +134,9 @@ async function move() {
       <UButton type="button" label="Cancel" variant="ghost" @click="open = false" />
     </form>
     <ul v-if="outcomes.length" aria-live="polite">
-      <li v-for="row in outcomes" :key="row.label">{{ row.label }} · {{ row.detail }}</li>
+      <li v-for="row in outcomes" :key="row.label">
+        <template v-if="!applicantName">{{ row.label }} · </template>{{ row.detail }}
+      </li>
     </ul>
   </section>
 </template>
