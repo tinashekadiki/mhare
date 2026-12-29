@@ -14,9 +14,10 @@ public final class ApplicationPaymentCheckoutResponses {
   public record PaymentOptions(
       boolean proofOfPaymentUploadAvailable,
       OnlinePayment onlinePayment,
-      EcoCashPayments.Status ecoCash) {
+      EcoCashPayments.Status ecoCash,
+      Map<String, UUID> logos) {
     public PaymentOptions(boolean proofOfPaymentUploadAvailable, OnlinePayment onlinePayment) {
-      this(proofOfPaymentUploadAvailable, onlinePayment, null);
+      this(proofOfPaymentUploadAvailable, onlinePayment, null, Map.of());
     }
   }
 

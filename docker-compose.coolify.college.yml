@@ -228,6 +228,10 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: volume
+        source: payment-keys
+        target: /run/payment-keys
+        read_only: true
 
   notifications-service:
     <<: *backend
@@ -270,6 +274,11 @@ services:
         read_only: true
         bind:
           create_host_path: false
+
+volumes:
+  payment-keys:
+    name: emhare-college-finance-keys
+    external: true
 
 networks:
   default:

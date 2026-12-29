@@ -31,4 +31,55 @@ public class ApplicationPaymentDefaults extends AuditableEntity {
     iveri = card;
     ecocash = mobile;
   }
+
+  private String iveriCredentials, ecocashCredentials, iveriCurrencies, ecocashCurrencies;
+  private java.util.UUID iveriLogoDocumentId, ecocashLogoDocumentId, zimswitchLogoDocumentId;
+
+  public String cardCredentials() {
+    return iveriCredentials;
+  }
+
+  public String mobileCredentials() {
+    return ecocashCredentials;
+  }
+
+  public String cardCurrencies() {
+    return iveriCurrencies;
+  }
+
+  public String mobileCurrencies() {
+    return ecocashCurrencies;
+  }
+
+  public java.util.UUID cardLogo() {
+    return iveriLogoDocumentId;
+  }
+
+  public java.util.UUID mobileLogo() {
+    return ecocashLogoDocumentId;
+  }
+
+  public java.util.UUID switchLogo() {
+    return zimswitchLogoDocumentId;
+  }
+
+  public void configureCard(
+      String credentials, String currencies, java.util.UUID logo, boolean active) {
+    iveriCredentials = credentials;
+    iveriCurrencies = currencies;
+    iveriLogoDocumentId = logo;
+    iveri = active;
+  }
+
+  public void configureMobile(
+      String credentials, String currencies, java.util.UUID logo, boolean active) {
+    ecocashCredentials = credentials;
+    ecocashCurrencies = currencies;
+    ecocashLogoDocumentId = logo;
+    ecocash = active;
+  }
+
+  public void configureSwitchLogo(java.util.UUID logo) {
+    zimswitchLogoDocumentId = logo;
+  }
 }

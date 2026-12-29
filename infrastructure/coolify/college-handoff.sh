@@ -63,11 +63,30 @@ warm() {
         return
     fi
     shift
+    key_mount=
     case "$service" in
         core-identity-service) port=8081 ;;
         academic-setup-service) port=8082; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
         admissions-service) port=8083; set -- --emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership ;;
-        finance-service) port=8084 ;;
+        finance-service)
+            port=8084
+            # Create once on the College host. Never pass key bytes through Compose or logs.
+            docker run --rm --network none --read-only --user 0:0 \
+                --mount type=volume,src=emhare-college-finance-keys,dst=/keys \
+                --entrypoint /bin/sh "${info%% *}" -ec '
+                    umask 077
+                    if [ ! -e /keys/payment.key ]; then
+                        tmp=$(mktemp /keys/.new.XXXXXX)
+                        head -c 32 /dev/urandom > "$tmp"
+                        chown 10001:10001 "$tmp"
+                        chmod 400 "$tmp"
+                        ln "$tmp" /keys/payment.key
+                        rm "$tmp"
+                    fi
+                    test "$(wc -c < /keys/payment.key)" -eq 32
+                '
+            key_mount=--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly
+            ;;
         student-records-service) port=8085 ;;
         assessment-results-service) port=8086 ;;
         exams-timetabling-service) port=8087 ;;
@@ -84,7 +103,7 @@ warm() {
         --env "JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=2" \
         --network emhare-college-runtime --env "SERVER_PORT=$port" --env "EMHARE_COLLEGE_HOSTNAME=$name" \
         --mount "type=bind,src=/var/lib/emhare-college/settings/$service.env,dst=/run/emhare/service.env,readonly" \
-        --entrypoint /usr/local/bin/start-college-service "${info%% *}" "$@" \
+        ${key_mount:+"$key_mount"} --entrypoint /usr/local/bin/start-college-service "${info%% *}" "$@" \
         "--eureka.instance.instance-id=$name:$revision" "--eureka.instance.hostname=$name" \
         --spring.datasource.hikari.minimum-idle=1 --spring.datasource.hikari.maximum-pool-size=5 >/dev/null
     echo "Started private $service"

@@ -740,8 +740,9 @@
         "path": "/operations/finance-defaults",
         "steps": [
           "Open Finance and choose Defaults.",
-          "Select the configured methods applicants may use. Ask the integration administrator to complete any missing provider setup.",
-          "Save defaults and check the selection for the application fee currency."
+          "Choose Configure for the method. Select supported currencies, upload or replace the logo and enter merchant credentials. Leave stored keys blank to keep them.",
+          "Save the method. If setup is incomplete, check the deployment settings with the integration administrator.",
+          "Select the configured methods applicants may use and save defaults."
         ],
         "outcome": "Applicants can pay using enabled methods that support their fee currency."
       },

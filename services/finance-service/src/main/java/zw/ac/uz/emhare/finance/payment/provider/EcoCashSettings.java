@@ -19,14 +19,18 @@ public record EcoCashSettings(
     String superMerchantName,
     String merchantName,
     Set<String> currencies) {
-  public boolean configured() {
+  boolean endpointReady() {
     return enabled
         && baseUrl != null
         && "https".equalsIgnoreCase(baseUrl.getScheme())
         && baseUrl.getHost() != null
         && baseUrl.getUserInfo() == null
         && baseUrl.getQuery() == null
-        && baseUrl.getFragment() == null
+        && baseUrl.getFragment() == null;
+  }
+
+  public boolean configured() {
+    return endpointReady()
         && Stream.of(
                 username,
                 password,

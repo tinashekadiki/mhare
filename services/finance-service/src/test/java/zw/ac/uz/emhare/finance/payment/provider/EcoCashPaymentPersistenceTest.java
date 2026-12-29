@@ -45,8 +45,17 @@ class EcoCashPaymentPersistenceTest {
   static final PostgreSQLContainer postgres =
       new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
+  @org.junit.jupiter.api.io.TempDir static java.nio.file.Path keyDirectory;
+
   @DynamicPropertySource
   static void datasource(DynamicPropertyRegistry properties) {
+    try {
+      var keyFile = keyDirectory.resolve("test.key");
+      java.nio.file.Files.write(keyFile, new java.security.SecureRandom().generateSeed(32));
+      properties.add("emhare.payments.key-file", keyFile::toString);
+    } catch (java.io.IOException failure) {
+      throw new java.io.UncheckedIOException(failure);
+    }
     properties.add("spring.datasource.url", postgres::getJdbcUrl);
     properties.add("spring.datasource.username", postgres::getUsername);
     properties.add("spring.datasource.password", postgres::getPassword);
@@ -368,5 +377,155 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     mvc.perform(put(path).with(manager).contentType("application/json").content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.active[0]").value("ECOCASH"));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void persistsOnlyProtectedKeysAndRestrictsFeeCurrencies() throws Exception {
+    String path = "/api/finance/defaults/payment-methods";
+    var manager = jwt().authorities(() -> "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE");
+    var logo = UUID.randomUUID();
+    long version = defaults.current().version();
+    String update =
+        """
+ {"version":%d,"logoDocumentId":"%s","currencies":["USD"],"credentials":{"password":"synthetic-one","merchantPin":"synthetic-pin"}}
+ """
+            .formatted(version, logo);
+    mvc.perform(put(path + "/ECOCASH").with(jwt()).contentType("application/json").content(update))
+        .andExpect(status().isForbidden());
+    for (String invalid :
+        java.util.List.of(update.replace("password", "baseUrl"), update.replace("USD", "EUR"))) {
+      mvc.perform(
+              put(path + "/ECOCASH").with(manager).contentType("application/json").content(invalid))
+          .andExpect(status().isBadRequest());
+    }
+    mvc.perform(
+            put(path + "/ZIMSWITCH").with(manager).contentType("application/json").content(update))
+        .andExpect(status().isBadRequest());
+    var result =
+        mvc.perform(
+                put(path + "/ECOCASH")
+                    .with(manager)
+                    .contentType("application/json")
+                    .content(update))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.methods.ECOCASH.logoDocumentId").value(logo.toString()))
+            .andExpect(jsonPath("$.methods.ECOCASH.currencies[0]").value("USD"))
+            .andReturn();
+    assertThat(result.getResponse().getContentAsString())
+        .doesNotContain("synthetic-one", "synthetic-pin");
+    assertThat(
+            db.queryForObject(
+                "select ecocash_credentials from application_payment_defaults", String.class))
+        .isNotBlank()
+        .doesNotContain("synthetic-");
+    assertThat(defaults.mobileSettings().password()).isEqualTo("synthetic-one");
+    assertThat(defaults.mobileAvailable("ZWG")).isFalse();
+    assertThat(defaults.mobileAvailable("USD")).isTrue();
+    String replacement =
+        update
+            .replace("synthetic-one", "synthetic-two")
+            .replace(",\"merchantPin\":\"synthetic-pin\"", "")
+            .replace("\"version\":" + version, "\"version\":" + defaults.current().version());
+    mvc.perform(
+            put(path + "/ECOCASH")
+                .with(manager)
+                .contentType("application/json")
+                .content(replacement))
+        .andExpect(status().isOk());
+    assertThat(defaults.mobileSettings().password()).isEqualTo("synthetic-two");
+    assertThat(defaults.mobileSettings().merchantPin()).isEqualTo("synthetic-pin");
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void onlyPublishesEligibleMethodLogosAndKeepsCredentialsOffApplicantResponses() throws Exception {
+    var logo = UUID.randomUUID();
+    var cardLogo = UUID.randomUUID();
+    var switchLogo = UUID.randomUUID();
+    var empty = java.util.Map.<String, String>of();
+    long original = defaults.current().version();
+    defaults.updateMethod("ZIMSWITCH", java.util.Set.of(), switchLogo, empty, original);
+    assertThat(defaults.current().methods().get("ZIMSWITCH").logoDocumentId())
+        .isEqualTo(switchLogo);
+    assertThatThrownBy(
+            () -> defaults.updateMethod("IVERI", java.util.Set.of(), cardLogo, empty, original))
+        .isInstanceOf(IllegalStateException.class);
+    var card =
+        defaults.updateMethod(
+            "IVERI",
+            java.util.Set.of("USD"),
+            cardLogo,
+            java.util.Map.of(
+                "applicationId", UUID.randomUUID().toString(), "sharedSecret", "example-value"),
+            defaults.current().version());
+    assertThat(card.methods().get("IVERI").configuredKeys())
+        .containsExactlyInAnyOrder("applicationId", "sharedSecret");
+    assertThat(card.available()).doesNotContain("IVERI");
+    assertThat(defaults.cardSettings().toString()).doesNotContain("example-value");
+    var next =
+        defaults.updateMethod("ECOCASH", java.util.Set.of("USD"), logo, empty, card.version());
+    assertThat(defaults.logos(true, true))
+        .containsEntry("IVERI", cardLogo)
+        .containsEntry("ECOCASH", logo);
+    assertThat(defaults.logos(false, false)).isEmpty();
+    var principal = jwt().jwt(token -> token.subject(user.toString()));
+    String body =
+        """
+ {"applicationId":"%s","applicantUserId":"%s","amountDue":20,"currencyCode":"USD","requiredForSubmission":true,"applicationNumber":"A2712345"}
+ """
+            .formatted(application, UUID.randomUUID());
+    mvc.perform(
+            post("/internal/finance/application-payment-references")
+                .with(principal)
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.reference").value("A2712345"));
+    String path =
+        "/api/finance/application-payment-references/by-application/"
+            + application
+            + "/payment-options";
+    mvc.perform(get(path).with(principal))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.logos.ECOCASH").value(logo.toString()))
+        .andExpect(jsonPath("$.logos.IVERI").doesNotExist())
+        .andExpect(jsonPath("$.credentials").doesNotExist());
+    var off = defaults.updateMethod("ECOCASH", java.util.Set.of(), logo, empty, next.version());
+    assertThat(off.active()).isEmpty();
+    assertThat(off.available()).isEmpty();
+    mvc.perform(get(path).with(principal))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.logos").isEmpty());
+  }
+
+  @Test
+  void refusesInvalidMerchantSettings() {
+    long version = defaults.current().version();
+    for (String invalid : java.util.List.of("", "a".repeat(1025), "value\n", "bad-uuid")) {
+      assertThatThrownBy(
+              () ->
+                  defaults.updateMethod(
+                      "IVERI",
+                      java.util.Set.of(),
+                      null,
+                      java.util.Map.of("applicationId", invalid),
+                      version))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+    assertThatThrownBy(
+            () ->
+                defaults.updateMethod(
+                    "UNKNOWN", java.util.Set.of(), null, java.util.Map.of(), version))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                defaults.updateMethod(
+                    "ZIMSWITCH",
+                    java.util.Set.of(),
+                    null,
+                    java.util.Map.of("key", "value"),
+                    version))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 }

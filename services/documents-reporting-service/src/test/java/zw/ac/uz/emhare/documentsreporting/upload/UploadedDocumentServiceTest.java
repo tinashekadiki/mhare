@@ -463,4 +463,66 @@ class UploadedDocumentServiceTest {
     assertEquals(true, requestCaptor.getValue().key().startsWith("quarantine/application/"));
     verify(repository, never()).saveAndFlush(any(UploadedDocument.class));
   }
+
+  @Test
+  void requiresFinanceSetupPermissionForPublicLogos() {
+    var repository = mock(UploadedDocumentRepository.class);
+    var users = mock(EmhareCurrentUserResolver.class);
+    var id = UUID.randomUUID();
+    var s3 = mock(S3Client.class);
+    var service = service(repository, users, s3, 1000000);
+    when(users.requireCurrentUser())
+        .thenReturn(
+            new EmhareCurrentUser(
+                id, id, "applicant@example.test", "applicant", "Applicant", Set.of()));
+    var logo =
+        new MockMultipartFile(
+            "file",
+            "logo.png",
+            "image/png",
+            new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1});
+    var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    assertThrows(
+        org.springframework.security.access.AccessDeniedException.class,
+        () -> service.upload("FINANCE_RECORD", id, "PAYMENT_METHOD_LOGO", null, logo));
+    context.setAuthentication(
+        new org.springframework.security.authentication.TestingAuthenticationToken(
+            "manager", "fixture", "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE"));
+    try {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              service.upload(
+                  "FINANCE_RECORD",
+                  id,
+                  "PAYMENT_METHOD_LOGO",
+                  null,
+                  new MockMultipartFile(
+                      "file", "logo.pdf", "application/pdf", "%PDF-1".getBytes())));
+      when(s3.headBucket(any(java.util.function.Consumer.class)))
+          .thenReturn(HeadBucketResponse.builder().build());
+      when(s3.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+          .thenReturn(PutObjectResponse.builder().versionId("v1").build());
+      when(repository.saveAndFlush(any(UploadedDocument.class)))
+          .thenAnswer(call -> call.getArgument(0));
+      TransactionSynchronizationManager.initSynchronization();
+      var saved = service.upload("FINANCE_RECORD", id, "PAYMENT_METHOD_LOGO", null, logo);
+      var captor = ArgumentCaptor.forClass(UploadedDocument.class);
+      verify(repository).saveAndFlush(captor.capture());
+      var document = captor.getValue();
+      var documentId = UUID.randomUUID();
+      when(repository.findByIdAndDeletedAtIsNull(documentId))
+          .thenReturn(java.util.Optional.of(document));
+      org.springframework.security.core.context.SecurityContextHolder.clearContext();
+      var applicantId = UUID.randomUUID();
+      when(users.requireCurrentUser())
+          .thenReturn(
+              new EmhareCurrentUser(
+                  applicantId, applicantId, "second@example.test", "second", "Other", Set.of()));
+      assertEquals("PAYMENT_METHOD_LOGO", service.document(documentId).documentTypeCode());
+      assertEquals("image/png", saved.mimeType());
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+  }
 }

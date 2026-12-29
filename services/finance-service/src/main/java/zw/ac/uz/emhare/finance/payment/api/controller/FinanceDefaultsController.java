@@ -42,4 +42,30 @@ public class FinanceDefaultsController {
   public Settings update(@Valid @RequestBody Update request) {
     return defaults.update(request.active(), request.version());
   }
+
+  public record MethodUpdate(
+      @NotNull Set<@NotNull String> currencies,
+      java.util.UUID logoDocumentId,
+      @NotNull java.util.Map<String, String> credentials,
+      @NotNull Long version) {
+    @Override
+    public String toString() {
+      return "Payment method update";
+    }
+  }
+
+  @PutMapping("/{method}")
+  @RequiresPermission(
+      value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
+      name = "Manage application payment methods",
+      risk = PermissionRisk.CRITICAL)
+  public Settings configure(
+      @PathVariable("method") String method, @Valid @RequestBody MethodUpdate request) {
+    return defaults.updateMethod(
+        method,
+        request.currencies(),
+        request.logoDocumentId(),
+        request.credentials(),
+        request.version());
+  }
 }

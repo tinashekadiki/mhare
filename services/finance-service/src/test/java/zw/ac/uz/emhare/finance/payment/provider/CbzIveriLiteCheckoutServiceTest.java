@@ -48,16 +48,6 @@ class CbzIveriLiteCheckoutServiceTest {
         new CbzIveriLiteCheckoutService(
             Mockito.mock(ApplicationPaymentReferenceRepository.class),
             Mockito.mock(ApplicationPaymentProviderAttemptRepository.class),
-            new CbzIveriLiteProperties(
-                false,
-                "https://portal.host.iveri.com/Lite/Authorise.aspx",
-                "",
-                "",
-                "USD",
-                "",
-                "",
-                "",
-                ""),
             Clock.systemUTC(),
             mock(ApplicationPaymentDefaultsService.class));
 
@@ -126,12 +116,12 @@ class CbzIveriLiteCheckoutServiceTest {
               return attempt;
             });
     var defaults = mock(ApplicationPaymentDefaultsService.class);
+    when(defaults.cardSettings()).thenReturn(configuredProperties());
     when(defaults.cardAvailable("USD")).thenReturn(true);
     CbzIveriLiteCheckoutService service =
         new CbzIveriLiteCheckoutService(
             paymentReferenceRepository,
             attemptRepository,
-            configuredProperties(),
             Clock.fixed(Instant.parse("2026-08-10T08:00:00Z"), ZoneOffset.UTC),
             defaults);
     assertTrue(service.paymentOptions("USD").onlinePayment().available());
@@ -169,7 +159,8 @@ class CbzIveriLiteCheckoutServiceTest {
     when(repository.findFirstByOrderByIdAsc()).thenReturn(row);
     var mobile = mock(EcoCashSettings.class);
     var settings =
-        new ApplicationPaymentDefaultsService(repository, configuredProperties(), mobile);
+        new ApplicationPaymentDefaultsService(
+            repository, configuredProperties(), mobile, mock(PaymentCredentialStore.class));
     assertTrue(settings.current().available().contains("IVERI"));
     assertFalse(settings.cardAvailable("USD"));
     row.configure(true, false, row.getVersion());
@@ -198,7 +189,9 @@ class CbzIveriLiteCheckoutServiceTest {
               card.tryLaterUrl(),
               card.errorUrl());
       assertFalse(
-          new ApplicationPaymentDefaultsService(repository, invalid, mobile).cardAvailable("USD"));
+          new ApplicationPaymentDefaultsService(
+                  repository, invalid, mobile, mock(PaymentCredentialStore.class))
+              .cardAvailable("USD"));
     }
   }
 
@@ -211,11 +204,9 @@ class CbzIveriLiteCheckoutServiceTest {
     var id = UUID.randomUUID();
     var user = UUID.randomUUID();
     var card = configuredProperties();
-    var service =
-        new CbzIveriLiteCheckoutService(fees, attempts, card, Clock.systemUTC(), defaults);
-    var disabled =
-        new CbzIveriLiteCheckoutService(
-            fees, attempts, mock(CbzIveriLiteProperties.class), Clock.systemUTC(), defaults);
+    var service = new CbzIveriLiteCheckoutService(fees, attempts, Clock.systemUTC(), defaults);
+    when(defaults.cardSettings()).thenReturn(mock(CbzIveriLiteProperties.class), card);
+    var disabled = new CbzIveriLiteCheckoutService(fees, attempts, Clock.systemUTC(), defaults);
     assertThrows(
         IllegalStateException.class, () -> disabled.startCheckout(id, user, "a@example.test"));
     assertThrows(
@@ -261,7 +252,9 @@ class CbzIveriLiteCheckoutServiceTest {
         .thenReturn(new zw.ac.uz.emhare.finance.payment.domain.model.ApplicationPaymentDefaults());
     when(mobile.configured()).thenReturn(true);
     when(mobile.currencies()).thenReturn(null, java.util.Set.of());
-    var defaults = new ApplicationPaymentDefaultsService(repository, card, mobile);
+    var defaults =
+        new ApplicationPaymentDefaultsService(
+            repository, card, mobile, mock(PaymentCredentialStore.class));
     assertFalse(defaults.current().available().contains("ECOCASH"));
     assertFalse(defaults.current().available().contains("ECOCASH"));
     assertFalse(defaults.mobileAvailable("USD"));

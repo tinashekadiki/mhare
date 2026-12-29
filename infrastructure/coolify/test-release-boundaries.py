@@ -65,7 +65,12 @@ elif command=="image":
     print("sha256:"+name+" "+name+" "+revision)
 elif command=="run":
     assert "--publish" not in args and "--network" in args
+    if "--rm" in args:
+        assert args[args.index("--network")+1]=="none" and "--read-only" in args
+        assert "type=volume,src=emhare-college-finance-keys,dst=/keys" in args
+        sys.exit(0)
     name=args[args.index("--name")+1]
+    assert ("--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly" in args)==(name=="emhare-handoff-finance-service")
     # The built image itself includes Compose labels. Override both on the temporary containers.
     assert "com.docker.compose.project="+project+"-handoff" in args
     assert "com.docker.compose.service="+name in args
@@ -306,6 +311,16 @@ esac
                     (port["host_ip"], port["published"], port["target"]) for port in ports])
             else:
                 self.assertEqual([], ports)
+
+    def test_finance_key_is_private_and_shared_across_releases(self):
+        config = render("college")
+        key = config["volumes"]["payment-keys"]
+        self.assertTrue(key["external"])
+        workers = [name for name, service in config["services"].items()
+                   for mount in service["volumes"] if mount["target"] == "/run/payment-keys" and mount["read_only"]]
+        self.assertEqual(["finance-service"], workers)
+        self.assertIn("src=" + key["name"] + ",dst=/run/payment-keys,readonly",
+                      (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
 
     def test_full_backend_build_shares_one_bounded_reactor(self):
         recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()

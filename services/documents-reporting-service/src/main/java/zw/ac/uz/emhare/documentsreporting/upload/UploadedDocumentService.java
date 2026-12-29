@@ -129,9 +129,20 @@ public class UploadedDocumentService {
     EmhareCurrentUser user = currentUserResolver.requireCurrentUser();
     UUID actorUserId = requireActorUserId(user);
     String normalizedDocumentType = normalizeCode(documentTypeCode);
+    boolean paymentLogo = "PAYMENT_METHOD_LOGO".equals(normalizedDocumentType);
+    if (paymentLogo
+        && (ownerType != UploadedDocument.OwnerType.FINANCE_RECORD
+            || !hasEvidencePermission("FINANCE_PAYMENT_DEFAULTS_MANAGE"))) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Only Finance payment managers may upload a payment logo.");
+    }
     String originalFileName = normalizeFileName(file.getOriginalFilename());
     byte[] content = readAndValidateSize(file);
     InspectedContent inspectedContent = contentInspector.inspect(content);
+    if (paymentLogo
+        && (content.length > 2 * 1024 * 1024
+            || !java.util.Set.of("image/png", "image/jpeg").contains(inspectedContent.mimeType())))
+      throw new IllegalArgumentException("Choose a PNG or JPEG payment logo up to 2 MB.");
     MalwareScanner.ScanResult scanResult = malwareScanner.scan(content);
     if (!scanResult.clean()) {
       quarantine(
@@ -200,7 +211,8 @@ public class UploadedDocumentService {
             uploadedAt,
             replacedDocument == null ? null : replacedDocument.getId());
     UploadedDocument saved = repository.saveAndFlush(document);
-    if (ownerType != UploadedDocument.OwnerType.REFEREE_INVITATION) documentOcrService.queue(saved);
+    if (!paymentLogo && ownerType != UploadedDocument.OwnerType.REFEREE_INVITATION)
+      documentOcrService.queue(saved);
     return summary(saved);
   }
 
@@ -497,6 +509,10 @@ public class UploadedDocumentService {
   }
 
   private boolean readable(UploadedDocument document, EmhareCurrentUser user) {
+    if (document.getOwnerType() == UploadedDocument.OwnerType.FINANCE_RECORD
+        && "PAYMENT_METHOD_LOGO".equals(document.getDocumentTypeCode())
+        && java.util.Set.of("image/png", "image/jpeg").contains(document.getMimeType()))
+      return true;
     if (document.getOwnerType() == UploadedDocument.OwnerType.REFEREE_INVITATION)
       return mayReadReferences();
     return document.getUploadedByUserId().equals(requireActorUserId(user))

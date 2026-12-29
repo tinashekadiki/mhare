@@ -36,12 +36,13 @@ public class EcoCashOnlinePayments {
       String responseCode,
       PaymentAmount paymentAmount) {}
 
-  private final EcoCashSettings settings;
-  private final RestClient client;
+  private final java.util.function.Supplier<EcoCashSettings> configuration;
+  private final java.util.function.Supplier<RestClient.Builder> clientBuilder;
 
   @Autowired
-  public EcoCashOnlinePayments(EcoCashSettings settings) {
-    this(settings, timedClient());
+  public EcoCashOnlinePayments(ApplicationPaymentDefaultsService defaults) {
+    configuration = defaults::mobileSettings;
+    clientBuilder = EcoCashOnlinePayments::timedClient;
   }
 
   private static RestClient.Builder timedClient() {
@@ -56,19 +57,24 @@ public class EcoCashOnlinePayments {
   }
 
   EcoCashOnlinePayments(EcoCashSettings settings, RestClient.Builder builder) {
-    this.settings = settings;
-    this.client =
-        builder
-            .baseUrl(settings.baseUrl() == null ? "" : settings.baseUrl().toString())
-            .defaultHeaders(
-                headers -> {
-                  if (settings.configured())
-                    headers.setBasicAuth(settings.username(), settings.password());
-                })
-            .build();
+    configuration = () -> settings;
+    clientBuilder = () -> builder.clone();
+  }
+
+  private RestClient client(EcoCashSettings settings) {
+    return clientBuilder
+        .get()
+        .baseUrl(settings.baseUrl() == null ? "" : settings.baseUrl().toString())
+        .defaultHeaders(
+            headers -> {
+              if (settings.configured())
+                headers.setBasicAuth(settings.username(), settings.password());
+            })
+        .build();
   }
 
   Result initiate(EcoCashAttempt attempt) {
+    var settings = configuration.get();
     if (!settings.supports(attempt.currency()))
       throw new IllegalStateException("EcoCash is unavailable for this currency.");
     var charges =
@@ -107,7 +113,7 @@ public class EcoCashOnlinePayments {
     try {
       return evidence(
           attempt,
-          client
+          client(settings)
               .post()
               .uri("/transactions/amount/")
               .contentType(MediaType.APPLICATION_JSON)
@@ -122,11 +128,12 @@ public class EcoCashOnlinePayments {
   }
 
   Result lookup(EcoCashAttempt attempt) {
+    var settings = configuration.get();
     if (!settings.configured()) return Result.pending();
     try {
       return evidence(
           attempt,
-          client
+          client(settings)
               .get()
               .uri(
                   "/{subscriber}/transactions/amount/{correlator}",

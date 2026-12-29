@@ -34,16 +34,19 @@ import zw.ac.uz.emhare.finance.payment.provider.api.model.StartHostedCheckoutReq
 @RequestMapping
 public class FinanceApplicationPaymentController {
 
+  private final zw.ac.uz.emhare.finance.payment.provider.ApplicationPaymentDefaultsService defaults;
   private final FinanceApplicationPaymentService financeApplicationPaymentService;
   private final zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments ecoCashPayments;
   private final CbzIveriLiteCheckoutService cbzIveriLiteCheckoutService;
   private final CbzIveriLiteReturnService cbzIveriLiteReturnService;
 
   public FinanceApplicationPaymentController(
+      zw.ac.uz.emhare.finance.payment.provider.ApplicationPaymentDefaultsService defaults,
       FinanceApplicationPaymentService financeApplicationPaymentService,
       CbzIveriLiteCheckoutService cbzIveriLiteCheckoutService,
       CbzIveriLiteReturnService cbzIveriLiteReturnService,
       zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments ecoCashPayments) {
+    this.defaults = defaults;
     this.ecoCashPayments = ecoCashPayments;
     this.financeApplicationPaymentService = financeApplicationPaymentService;
     this.cbzIveriLiteCheckoutService = cbzIveriLiteCheckoutService;
@@ -86,7 +89,10 @@ public class FinanceApplicationPaymentController {
             applicationId, authenticatedKeycloakUserId(authentication));
     var options = cbzIveriLiteCheckoutService.paymentOptions(fee.currencyCode());
     return new PaymentOptions(
-        options.proofOfPaymentUploadAvailable(), options.onlinePayment(), mobile);
+        options.proofOfPaymentUploadAvailable(),
+        options.onlinePayment(),
+        mobile,
+        defaults.logos(options.onlinePayment().available(), mobile.available()));
   }
 
   @SelfServiceEndpoint

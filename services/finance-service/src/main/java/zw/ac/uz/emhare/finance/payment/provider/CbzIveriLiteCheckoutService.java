@@ -36,20 +36,17 @@ public class CbzIveriLiteCheckoutService {
 
   private final ApplicationPaymentReferenceRepository paymentReferenceRepository;
   private final ApplicationPaymentProviderAttemptRepository attemptRepository;
-  private final CbzIveriLiteProperties properties;
   private final Clock clock;
   private final ApplicationPaymentDefaultsService defaults;
 
   public CbzIveriLiteCheckoutService(
       ApplicationPaymentReferenceRepository paymentReferenceRepository,
       ApplicationPaymentProviderAttemptRepository attemptRepository,
-      CbzIveriLiteProperties properties,
       Clock clock,
       ApplicationPaymentDefaultsService defaults) {
     this.defaults = defaults;
     this.paymentReferenceRepository = paymentReferenceRepository;
     this.attemptRepository = attemptRepository;
-    this.properties = properties;
     this.clock = clock;
   }
 
@@ -65,6 +62,7 @@ public class CbzIveriLiteCheckoutService {
   @Transactional
   public HostedCheckout startCheckout(
       UUID applicationId, UUID keycloakUserId, String emailAddress) {
+    var properties = defaults.cardSettings();
     if (!properties.ready()) {
       throw new IllegalStateException("Online card payment is not configured.");
     }
