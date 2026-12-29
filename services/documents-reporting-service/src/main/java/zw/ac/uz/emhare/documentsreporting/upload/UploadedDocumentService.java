@@ -132,7 +132,8 @@ public class UploadedDocumentService {
     boolean paymentLogo = "PAYMENT_METHOD_LOGO".equals(normalizedDocumentType);
     if (paymentLogo
         && (ownerType != UploadedDocument.OwnerType.FINANCE_RECORD
-            || !hasEvidencePermission("FINANCE_PAYMENT_DEFAULTS_MANAGE"))) {
+            || !(user.hasRealmRole("system-admin")
+                || hasEvidencePermission("FINANCE_PAYMENT_DEFAULTS_MANAGE")))) {
       throw new org.springframework.security.access.AccessDeniedException(
           "Only Finance payment managers may upload a payment logo.");
     }

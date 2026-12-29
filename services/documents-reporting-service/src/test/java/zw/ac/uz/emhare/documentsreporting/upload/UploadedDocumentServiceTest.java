@@ -464,8 +464,9 @@ class UploadedDocumentServiceTest {
     verify(repository, never()).saveAndFlush(any(UploadedDocument.class));
   }
 
-  @Test
-  void requiresFinanceSetupPermissionForPublicLogos() {
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void requiresFinanceSetupPermissionForPublicLogos(boolean systemAdministrator) {
     var repository = mock(UploadedDocumentRepository.class);
     var users = mock(EmhareCurrentUserResolver.class);
     var id = UUID.randomUUID();
@@ -485,9 +486,25 @@ class UploadedDocumentServiceTest {
     assertThrows(
         org.springframework.security.access.AccessDeniedException.class,
         () -> service.upload("FINANCE_RECORD", id, "PAYMENT_METHOD_LOGO", null, logo));
+    if (systemAdministrator) {
+      when(users.requireCurrentUser())
+          .thenReturn(
+              new EmhareCurrentUser(
+                  id,
+                  id,
+                  "administrator@example.test",
+                  "administrator",
+                  "Administrator",
+                  Set.of("system-admin")));
+      assertThrows(
+          org.springframework.security.access.AccessDeniedException.class,
+          () -> service.upload("APPLICATION", id, "PAYMENT_METHOD_LOGO", null, logo));
+    }
     context.setAuthentication(
         new org.springframework.security.authentication.TestingAuthenticationToken(
-            "manager", "fixture", "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE"));
+            "manager",
+            "fixture",
+            systemAdministrator ? "ROLE_system-admin" : "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE"));
     try {
       assertThrows(
           IllegalArgumentException.class,
