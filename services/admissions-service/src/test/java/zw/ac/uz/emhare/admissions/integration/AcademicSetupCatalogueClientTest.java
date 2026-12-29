@@ -33,6 +33,53 @@ import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
  * @author Tinashe K
  */
 class AcademicSetupCatalogueClientTest {
+  @Test
+  void applicationNumbersUseCommencementEvenWhenTheApplicationWindowWasLastYear() {
+    var closing = java.time.LocalDate.of(2026, 12, 15);
+    var intake =
+        new AcademicSetupCatalogueClient.AcademicAdmissionsIntake(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "2026/2027",
+            "AUG",
+            "August intake",
+            closing.minusMonths(2),
+            closing,
+            null,
+            null,
+            null,
+            java.time.LocalDate.of(2027, 8, 1),
+            "OPEN",
+            3,
+            java.util.List.of());
+    assertEquals(2027, intake.applicationNumberYear());
+    var legacy =
+        new AcademicSetupCatalogueClient.AcademicAdmissionsIntake(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "2026/2027",
+            "AUG2027",
+            "August intake",
+            closing.minusMonths(2),
+            closing,
+            "OPEN",
+            3,
+            java.util.List.of());
+    assertEquals(2027, legacy.applicationNumberYear());
+    var undated =
+        new AcademicSetupCatalogueClient.AcademicAdmissionsIntake(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "Autumn",
+            "AUG",
+            "August intake",
+            closing.minusMonths(2),
+            closing,
+            "OPEN",
+            3,
+            java.util.List.of());
+    assertThrows(IllegalStateException.class, undated::applicationNumberYear);
+  }
 
   private static final UUID ACADEMIC_YEAR_ID =
       UUID.fromString("10000000-0000-0000-0000-000000000001");

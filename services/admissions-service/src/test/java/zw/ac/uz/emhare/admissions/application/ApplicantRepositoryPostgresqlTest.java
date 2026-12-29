@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +86,82 @@ class ApplicantRepositoryPostgresqlTest {
   }
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private AdmissionsIdentifierGenerator numbers;
+  @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  @Test
+  void applicationNumbersShareAnIntakeYearSeriesAndExpandOnlyAfterExhaustion() throws Exception {
+    String path = "/api/admissions/defaults/application-number";
+    var manager = jwt().authorities(() -> "PERM_ADMISSIONS_SETUP_MANAGE");
+    String change =
+        """
+        {"prefix":"UZ","sequenceDigits":3,"version":0}
+        """;
+    mockMvc.perform(get(path).with(jwt())).andExpect(status().isForbidden());
+    mockMvc
+        .perform(put(path).with(jwt()).contentType("application/json").content(change))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(get(path).with(manager))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.prefix").value("A"))
+        .andExpect(jsonPath("$.sequenceDigits").value(5))
+        .andExpect(jsonPath("$.version").value(0));
+    assertEquals("A2700001", numbers.nextApplicationNumber(2027));
+    assertEquals("A2700002", numbers.nextApplicationNumber(2027));
+    assertEquals("A0800001", numbers.nextApplicationNumber(2008));
+    jdbc.update("update application_number_counters set last_value=99998 where series='A27'");
+    assertEquals("A2799999", numbers.nextApplicationNumber(2027));
+    assertEquals("A27100000", numbers.nextApplicationNumber(2027));
+    for (String invalid :
+        java.util.List.of(
+            change.replace("UZ", "U1"),
+            change.replace(":3", ":0"),
+            change.replace(":3", ":13"),
+            change.replace(",\"version\":0", ""))) {
+      mockMvc
+          .perform(put(path).with(manager).contentType("application/json").content(invalid))
+          .andExpect(status().isBadRequest());
+    }
+    mockMvc
+        .perform(put(path).with(manager).contentType("application/json").content(change))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(1));
+    mockMvc
+        .perform(put(path).with(manager).contentType("application/json").content(change))
+        .andExpect(status().isConflict());
+    assertEquals("UZ27001", numbers.nextApplicationNumber(2027));
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "select count(*) from application_number_defaults_aud where prefix='UZ'",
+            Integer.class));
+    mockMvc
+        .perform(
+            put(path)
+                .with(manager)
+                .contentType("application/json")
+                .content(change.replace("UZ", "A").replace(":0", ":1")))
+        .andExpect(status().isOk());
+    assertEquals("A27100001", numbers.nextApplicationNumber(2027));
+
+    var transaction =
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    transaction.executeWithoutResult(
+        status -> {
+          assertEquals("A28001", numbers.nextApplicationNumber(2028));
+          status.setRollbackOnly();
+        });
+    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+      var assignments = new java.util.ArrayList<java.util.concurrent.Future<String>>();
+      for (int index = 0; index < 4; index++)
+        assignments.add(pool.submit(() -> numbers.nextApplicationNumber(2028)));
+      var results = new java.util.HashSet<String>();
+      for (var assignment : assignments)
+        results.add(assignment.get(10, java.util.concurrent.TimeUnit.SECONDS));
+      assertEquals(java.util.Set.of("A28001", "A28002", "A28003", "A28004"), results);
+    }
+  }
 
   @Autowired private EntityManager entityManager;
   @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;

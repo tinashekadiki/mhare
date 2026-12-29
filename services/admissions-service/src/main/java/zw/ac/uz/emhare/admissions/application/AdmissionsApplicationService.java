@@ -197,7 +197,7 @@ public class AdmissionsApplicationService {
             intake.maximumProgrammeChoices(),
             applicant,
             applicationType,
-            admissionsIdentifierGenerator.nextApplicationNumber(intake.code()),
+            admissionsIdentifierGenerator.nextApplicationNumber(intake.applicationNumberYear()),
             feePolicySnapshot);
     application.recordIntakeAcademicYear(intake.academicYearId());
     Application savedApplication = applicationRepository.saveAndFlush(application);

@@ -324,6 +324,17 @@ public class AcademicSetupCatalogueClient {
           List.of());
     }
 
+    public int applicationNumberYear() {
+      if (commencementDate != null) return commencementDate.getYear();
+      // Older intakes can predate the mandatory commencement field.
+      var year =
+          java.util.regex.Pattern.compile("(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])")
+              .matcher(code + " " + academicYearName);
+      if (year.find()) return Integer.parseInt(year.group());
+      throw new IllegalStateException(
+          "Set the intake commencement date before creating applications.");
+    }
+
     public zw.ac.uz.emhare.common.admissions.ProgrammeOfferDates.Dates offerDatesFor(
         UUID programmeId) {
       if (programmeOfferDates != null)

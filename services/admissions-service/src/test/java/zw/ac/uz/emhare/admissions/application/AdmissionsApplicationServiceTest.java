@@ -235,8 +235,7 @@ class AdmissionsApplicationServiceTest {
                         "RATED",
                         "APPROVED"))));
     when(admissionsIdentifierGenerator.nextApplicantNumber()).thenReturn("APP-0001");
-    when(admissionsIdentifierGenerator.nextApplicationNumber("AUG"))
-        .thenReturn("EMH-2027-AUG-00000001");
+    when(admissionsIdentifierGenerator.nextApplicationNumber(2027)).thenReturn("A2700001");
     UUID savedApplicationId = UUID.randomUUID();
     when(applicationRepository.saveAndFlush(any(Application.class)))
         .thenAnswer(
@@ -255,7 +254,7 @@ class AdmissionsApplicationServiceTest {
 
     assertEquals("DRAFT", summary.status());
     assertEquals("APP-0001", summary.applicantNumber());
-    assertEquals("EMH-2027-AUG-00000001", summary.applicationNumber());
+    assertEquals("A2700001", summary.applicationNumber());
     assertTrue(summary.paymentRequired());
     assertFalse(summary.canSubmit());
     verify(applicantRepository).save(any(Applicant.class));
@@ -334,8 +333,7 @@ class AdmissionsApplicationServiceTest {
         .thenReturn(Optional.of(applicationType));
     allowProgrammeForRoute(applicationTypeId, applicationType, availableProgrammeId);
     when(admissionsIdentifierGenerator.nextApplicantNumber()).thenReturn("APP-0002");
-    when(admissionsIdentifierGenerator.nextApplicationNumber("AUG"))
-        .thenReturn("EMH-2027-AUG-00000002");
+    when(admissionsIdentifierGenerator.nextApplicationNumber(2027)).thenReturn("A2700002");
     when(applicationRepository.saveAndFlush(any(Application.class)))
         .thenAnswer(
             invocation -> {
