@@ -48,6 +48,18 @@ function mountShellAt(path: string) {
   });
 }
 
+it("keeps the register tabs on a direct load with a trailing slash", async () => {
+  const wrapper = mountShellAt("/operations/admissions/");
+  const items = [
+    { label: "Applications", workspace: "Applications", to: "/operations/admissions" },
+    { label: "Applicant register", workspace: "Applications", to: "/operations/applicants" },
+  ];
+  await wrapper.setProps({ navigationGroups: [{ label: "Admissions", items }] });
+  expect((wrapper.vm as any).workspaceLinks).toEqual(items);
+  wrapper.unmount();
+  vi.unstubAllGlobals();
+});
+
 it("groups permitted register links once and keeps direct navigation and search", async () => {
   const wrapper = mountShellAt("/operations/applicants");
   const items = [

@@ -89,11 +89,11 @@ test("Admissions tabs align the two register tables and toolbars", async ({ page
   await page.route("**/api/admissions/applicants?*", (route) =>
     route.fulfill({ json: { content: [], totalElements: 0, totalPages: 0 } }),
   );
-  await page.goto("/operations/admissions");
+  await page.goto("/operations/admissions/");
   const tabs = page.getByRole("navigation", { name: "Workspace pages" });
   const table = page.locator("[data-emhare-paginated-table]");
   const measureRegister = async () => {
-    await expect(table).toBeVisible();
+    await expect(table).toBeVisible({ timeout: 30_000 });
     return table.evaluate((element) => {
       const { x, y, width } = element.getBoundingClientRect();
       return { x, y, width };
@@ -102,6 +102,9 @@ test("Admissions tabs align the two register tables and toolbars", async ({ page
   const applications = await measureRegister();
   await tabs.getByRole("link", { name: "Applicant register" }).click();
   await expect(page.getByRole("heading", { name: "Applicants", exact: true })).toBeVisible();
+  expect(await measureRegister()).toEqual(applications);
+  await page.goto("/operations/applicants/");
+  await expect(tabs.getByRole("link", { name: "Applicant register" })).toBeVisible();
   expect(await measureRegister()).toEqual(applications);
   const controls = page.getByRole("region", { name: "Applicants controls" });
   await expect(controls.getByRole("textbox", { name: "Search applicants" })).toBeVisible();

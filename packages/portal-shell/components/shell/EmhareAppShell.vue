@@ -126,9 +126,10 @@ const navigationItems = computed(() =>
   }),
 );
 
+const workspacePath = computed(() => route.path.replace(/\/$/, ""));
 const workspaceLinks = computed(() => {
   for (const { items } of props.navigationGroups) {
-    const workspace = items.find((item) => item.to === route.path)?.workspace;
+    const workspace = items.find((item) => item.to === workspacePath.value)?.workspace;
     if (!workspace) continue;
     const links = items.filter((item) => item.workspace === workspace);
     return links.length > 1 ? links : [];
@@ -488,7 +489,7 @@ function handleQuickAction(action: EmhareQuickAction) {
           :to="link.to"
           class="whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium"
           :class="
-            link.to === route.path
+            link.to === workspacePath
               ? 'border-primary text-primary'
               : 'border-transparent text-muted hover:text-highlighted'
           "
