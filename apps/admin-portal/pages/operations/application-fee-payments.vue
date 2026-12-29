@@ -1,49 +1,84 @@
 <script setup lang="ts">
-import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 // Author: Tinashe K
-import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareBankPaymentForm from "@emhare/portal-shell/components/domain/finance/EmhareBankPaymentForm.vue";
+import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
 import {
-  applicationPaymentPath as path,
+  applicationPaymentPath,
   checkEcoCashPayment,
   type FeeReference,
-  type MobileAttempt,
+  type ApplicationPaymentRow,
 } from "@emhare/portal-shell/utils/application-payment";
+import type { EmhareStatusTone } from "@emhare/portal-shell/types/emhare-ui";
+
 definePageMeta({ layout: "dashboard" });
 const api = useEmhareApi();
 const route = useRoute();
 const auth = useEmhareAuth();
 const { showError } = useEmhareConfirm();
 const canConfirm = computed(() => auth.hasPermission("FINANCE_APPLICATION_PAYMENT_CONFIRM"));
-const referenceCode = ref("");
-const selected = ref<FeeReference | null>(null);
-const queue = ref<MobileAttempt[]>([]);
-const total = ref(0);
+const selected = ref<FeeReference>();
 const busy = ref(false);
 const message = ref("");
-const columns = computed(() => [
+const search = ref("");
+const provider = ref("ALL");
+const activity = ref("ALL");
+const providers = [
+  { label: "All providers", value: "ALL" },
+  { label: "Bank transfer", value: "BANK_TRANSFER" },
+  { label: "CBZ iVeri", value: "CBZ_IVERI_LITE" },
+  { label: "EcoCash", value: "ECOCASH" },
+  { label: "ZimSwitch", value: "ZIMSWITCH" },
+  { label: "Unassigned", value: "UNASSIGNED" },
+];
+const activities = [
+  { label: "All activity", value: "ALL" },
+  { label: "Payments only", value: "PAYMENTS" },
+  { label: "Unsettled attempts", value: "ATTEMPTS" },
+  { label: "EcoCash to reconcile", value: "RECONCILIATION" },
+];
+const payments = useServerRegister(
+  "applicationPayments",
+  () => ({
+    "filter.providerCode": provider.value === "ALL" ? undefined : provider.value,
+    queue: activity.value === "ALL" ? undefined : activity.value,
+  }),
+  search,
+);
+const columns = [
   { accessorKey: "reference", header: "Reference" },
+  { accessorKey: "kind", header: "Type" },
+  { accessorKey: "provider", header: "Provider" },
   { accessorKey: "amount", header: "Amount" },
-  { accessorKey: "phoneEnding", header: "Mobile" },
-  { accessorKey: "state", header: "State" },
-  { accessorKey: "correlator", header: "Correlator" },
+  { accessorKey: "status", header: "Status" },
   { accessorKey: "providerReference", header: "Provider reference" },
-  ...(canConfirm.value
-    ? [{ id: "actions", header: "Actions", enableSorting: false, enableColumnFilter: false }]
-    : []),
-]);
-function loadPage(page: number, size: number, params: Record<string, string>) {
-  return requestRegisterPage<MobileAttempt>(api, path + "/ecocash-reconciliation", {
-    page,
-    size,
-    ...params,
-  });
-}
-async function refresh() {
-  const result = await loadPage(0, 25, {});
-  queue.value = result.items;
-  total.value = result.totalElements;
-}
+  { accessorKey: "receiptNumber", header: "Receipt" },
+  { accessorKey: "createdAt", header: "Recorded" },
+  { accessorKey: "paidAt", header: "Paid at", hidden: true },
+  { accessorKey: "feeStatus", header: "Fee status", hidden: true },
+  { accessorKey: "currency", header: "Currency", hidden: true },
+  { accessorKey: "baseAmount", header: "USD amount", hidden: true },
+  { accessorKey: "ratingStatus", header: "Rating status", hidden: true },
+  { accessorKey: "attemptReference", header: "Attempt reference", hidden: true },
+  { accessorKey: "correlator", header: "Correlator", hidden: true },
+  { accessorKey: "phoneEnding", header: "Mobile ending", hidden: true },
+  { id: "actions", header: "Actions", enableSorting: false, enableColumnFilter: false },
+];
+const statusTones: Record<string, EmhareStatusTone> = {
+  CONFIRMED: "success",
+  PAID: "success",
+  FAILED: "error",
+  REVERSED: "error",
+  PENDING: "warning",
+  PENDING_CONFIRMATION: "warning",
+  RECONCILIATION_REQUIRED: "warning",
+};
+const dateTime = new Intl.DateTimeFormat("en-ZW", { dateStyle: "medium", timeStyle: "short" });
+const amountFormat = new Intl.NumberFormat("en-ZW", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 async function run(action: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
@@ -57,101 +92,193 @@ async function run(action: () => Promise<void>) {
   }
 }
 onMounted(async () => {
-  await run(refresh);
+  await payments.refresh();
   const reference = route.query.reference;
-  if (typeof reference === "string" && reference.trim()) {
-    referenceCode.value = reference;
-    await lookup();
-  }
+  if (typeof reference === "string" && reference.trim()) await lookup(reference.trim());
 });
-function lookup() {
+function lookup(reference: string) {
   return run(async () => {
-    selected.value = null;
     selected.value = await api.request<FeeReference>(
-      path + "/lookup?reference=" + encodeURIComponent(referenceCode.value.trim()),
+      applicationPaymentPath + "/lookup?reference=" + encodeURIComponent(reference),
     );
   });
 }
 function bankPaymentConfirmed(payment: FeeReference) {
   selected.value = payment;
   message.value = "Bank payment confirmed.";
+  void payments.refresh();
 }
-function checkAttempt(attempt: MobileAttempt) {
+function checkAttempt(row: ApplicationPaymentRow) {
+  const attemptId = row.ecoCashAttemptId;
+  if (!canConfirm.value || !attemptId) return;
   return run(async () => {
-    if (!canConfirm.value) return;
-    const state = await checkEcoCashPayment(api.request, attempt.id);
-    await refresh();
-    message.value = attempt.reference + " · " + state;
+    const state = await checkEcoCashPayment(api.request, attemptId);
+    message.value = row.reference + " · " + state;
+    await payments.refresh();
   });
 }
 </script>
 <template>
   <UDashboardPanel>
-    <template #header><UDashboardNavbar title="Application fee payments" /></template>
-    <template #body>
-      <section class="emhare-panel space-y-3 p-4">
-        <form class="flex flex-wrap items-end gap-3" @submit.prevent="lookup">
-          <EmhareFormField
-            v-model="referenceCode"
-            label="Application fee reference"
-            placeholder="EMH-PAY-…"
-            required
+    <template #header>
+      <EmhareRegisterToolbar title="Application fee payments">
+        <template #summary>
+          <span class="text-sm text-muted"
+            >{{ payments.total }} {{ payments.total === 1 ? "record" : "records" }}</span
+          >
+        </template>
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          aria-label="Search payments"
+          placeholder="Search reference, receipt or provider"
+          class="min-w-0 grow basis-full sm:basis-48"
+        />
+        <USelect
+          v-model="provider"
+          aria-label="Payment provider"
+          :items="providers"
+          class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+        />
+        <USelect
+          v-model="activity"
+          aria-label="Payment activity"
+          :items="activities"
+          class="min-w-0 flex-1 sm:w-52 sm:flex-none"
+        />
+        <template #actions>
+          <UButton
+            label="Refresh"
+            icon="i-lucide-refresh-cw"
+            variant="outline"
+            color="neutral"
+            :loading="payments.loading"
+            :disabled="busy"
+            @click="payments.refresh"
           />
-          <UButton type="submit" label="Find reference" :disabled="!referenceCode.trim() || busy" />
-        </form>
-        <div v-if="selected" class="space-y-2">
-          <p class="font-medium">
-            <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
-              {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
-              {{ selected.status }}
-            </EmhareCompactRecordLink>
-          </p>
+        </template>
+      </EmhareRegisterToolbar>
+    </template>
+    <template #body>
+      <div class="min-w-0 space-y-3">
+        <UAlert
+          v-if="payments.error"
+          color="error"
+          variant="soft"
+          title="Payments could not be loaded"
+          :description="payments.error"
+        />
+        <p v-if="message && !selected" role="status" class="text-sm">{{ message }}</p>
+        <UCard :ui="{ body: 'p-0' }">
+          <EmharePaginatedTable
+            v-bind="payments.table"
+            :data="payments.items"
+            :columns="columns"
+            :loading="payments.loading"
+            :ui="{ th: 'px-3 py-2', td: 'px-3 py-2' }"
+            sticky
+          >
+            <template #empty>
+              <span v-if="!payments.error && !payments.loading"
+                >No matching payments, attempts or fee references.</span
+              >
+            </template>
+            <template #reference-cell="{ row: { original } }">
+              <button
+                type="button"
+                class="font-medium text-primary underline underline-offset-4"
+                :disabled="busy"
+                @click="lookup(original.reference)"
+              >
+                {{ original.reference }}
+              </button>
+            </template>
+            <template #kind-cell="{ row: { original } }">
+              <EmhareCompactRecordLink
+                v-if="original.ecoCashAttemptId"
+                kind="ecocash-attempts"
+                :record-id="original.ecoCashAttemptId"
+                >{{ original.kind }}</EmhareCompactRecordLink
+              >
+              <span v-else>{{ original.kind }}</span>
+            </template>
+            <template #amount-cell="{ row: { original } }"
+              ><span class="whitespace-nowrap tabular-nums"
+                >{{ original.currency }} {{ amountFormat.format(original.amount) }}</span
+              ></template
+            >
+            <template #baseAmount-cell="{ row: { original } }">{{
+              original.baseAmount == null ? "Unrated" : amountFormat.format(original.baseAmount)
+            }}</template>
+            <template #status-cell="{ row: { original } }">
+              <EmhareStatusPill
+                :label="original.status.replaceAll('_', ' ').toLowerCase()"
+                :tone="statusTones[original.status] ?? 'neutral'"
+                class="capitalize"
+              />
+            </template>
+            <template #createdAt-cell="{ row: { original } }">{{
+              dateTime.format(new Date(original.createdAt))
+            }}</template>
+            <template #paidAt-cell="{ row: { original } }">{{
+              original.paidAt ? dateTime.format(new Date(original.paidAt)) : "—"
+            }}</template>
+            <template #receiptNumber-cell="{ row: { original } }">{{
+              original.receiptNumber ?? "—"
+            }}</template>
+            <template #providerReference-cell="{ row: { original } }">{{
+              original.providerReference ?? "—"
+            }}</template>
+            <template #actions-cell="{ row: { original } }">
+              <div class="flex items-center">
+                <EmhareRowAction
+                  label="View reference"
+                  icon="i-lucide-eye"
+                  :disabled="busy"
+                  @click="lookup(original.reference)"
+                />
+                <EmhareRowAction
+                  v-if="canConfirm && original.ecoCashAttemptId"
+                  label="Check with EcoCash"
+                  icon="i-lucide-refresh-cw"
+                  :disabled="busy"
+                  @click="checkAttempt(original)"
+                />
+              </div>
+            </template>
+          </EmharePaginatedTable>
+        </UCard>
+      </div>
+      <EmhareRecordDrawer
+        v-if="selected"
+        :open="true"
+        :busy="busy"
+        title="Application fee reference"
+        @update:open="selected = undefined"
+      >
+        <template #body>
+          <EmhareCompactRecordLink kind="application-payment-references" :record-id="selected.id">
+            {{ selected.reference }} · {{ selected.currencyCode }} {{ selected.amountDue }} ·
+            {{ selected.status }}
+          </EmhareCompactRecordLink>
           <p v-if="selected.ratingStatus === 'UNRATED'">Awaiting an effective exchange rate.</p>
+          <p v-if="message" role="status">{{ message }}</p>
           <EmhareBankPaymentForm
             v-model:busy="busy"
             :fee="selected"
             @confirmed="bankPaymentConfirmed"
           />
-        </div>
-      </section>
-      <section class="emhare-panel space-y-3 p-4">
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold">EcoCash payments awaiting reconciliation</h2>
-          <UButton label="Refresh" variant="ghost" :disabled="busy" @click="run(refresh)" />
-        </div>
-        <EmharePaginatedTable
-          :columns="columns"
-          :loading="busy"
-          :data="queue"
-          :load-page="loadPage"
-          :total-records="total"
-        >
-          <template #empty>No pending attempts on this page.</template>
-          <template #reference-cell="{ row: { original: attempt } }"
-            ><EmhareCompactRecordLink kind="ecocash-attempts" :record-id="attempt.id">{{
-              attempt.reference
-            }}</EmhareCompactRecordLink></template
-          >
-          <template #amount-cell="{ row: { original: attempt } }"
-            >{{ attempt.currency }} {{ attempt.amount }}</template
-          >
-          <template #phoneEnding-cell="{ row: { original: attempt } }"
-            >mobile ending {{ attempt.phoneEnding }}</template
-          >
-          <template #state-cell="{ row: { original: attempt } }">{{
-            attempt.state.replaceAll("_", " ").toLowerCase()
-          }}</template>
-          <template #actions-cell="{ row: { original: attempt } }">
-            <EmhareRowAction
-              icon="i-lucide-refresh-cw"
-              label="Check with EcoCash"
-              :disabled="busy"
-              @click="checkAttempt(attempt)"
-            />
-          </template>
-        </EmharePaginatedTable>
-      </section>
-      <p role="status">{{ message }}</p>
+        </template>
+        <template #footer>
+          <UButton
+            label="Close"
+            color="neutral"
+            variant="outline"
+            :disabled="busy"
+            @click="selected = undefined"
+          />
+        </template>
+      </EmhareRecordDrawer>
     </template>
   </UDashboardPanel>
 </template>

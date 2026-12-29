@@ -1,6 +1,7 @@
 // Author: Tinashe K
 import { mount, flushPromises } from "@vue/test-utils";
 import { expect, vi, it, afterEach } from "vitest";
+import EmhareCompactRecordLink from "@emhare/portal-shell/components/domain/EmhareCompactRecordLink.vue";
 import Page from "../../pages/operations/application-fee-payments.vue";
 import {
   operationalContext,
@@ -10,12 +11,17 @@ const endpoint = "/api/finance/application-payment-references";
 const attempt = {
   id: "attempt",
   reference: "PAY-1",
+  attemptReference: "PAY-1/2",
   phoneEnding: "4432",
   correlator: "ABC",
   providerReference: "A",
   currency: "USD",
   amount: 20,
-  state: "IN_PROGRESS",
+  status: "RECONCILIATION_REQUIRED",
+  provider: "EcoCash",
+  kind: "Attempt",
+  createdAt: "2026-12-11T11:12:13Z",
+  ecoCashAttemptId: "attempt",
 };
 const reference = {
   reference: "PAY-1",
@@ -26,7 +32,33 @@ const reference = {
   applicationId: "app",
   ratingStatus: "UNRATED",
 };
-const queue = { items: [attempt], totalElements: 31 };
+const queue = {
+  items: [
+    attempt,
+    {
+      ...attempt,
+      id: "bank",
+      reference: "PAY #1",
+      kind: "Payment",
+      provider: "Bank transfer",
+      status: "CONFIRMED",
+      ecoCashAttemptId: null,
+      phoneEnding: null,
+      paidAt: attempt.createdAt,
+      receiptNumber: "RCT-01",
+    },
+    { ...attempt, id: "card", provider: "CBZ iVeri", status: "FAILED", ecoCashAttemptId: null },
+    {
+      ...attempt,
+      id: "unpaid",
+      provider: "Unassigned",
+      status: "PENDING",
+      ecoCashAttemptId: null,
+      kind: "Reference",
+    },
+  ],
+  totalElements: 31,
+};
 afterEach(() => vi.unstubAllGlobals());
 async function render(permission = true, query: unknown = "PAY-1") {
   const { request, showError } = operationalContext();
@@ -42,7 +74,9 @@ async function render(permission = true, query: unknown = "PAY-1") {
       stubs: {
         ...operationalStubs,
         EmhareFormField: operationalStubs.UInput,
-        EmhareCompactRecordLink: { template: "<span><slot/></span>" },
+        EmhareCompactRecordLink,
+        UTooltip: { template: "<slot/>" },
+        NuxtLink: { props: ["to"], template: '<a :href="to"><slot/></a>' },
       },
     },
   });
@@ -56,22 +90,32 @@ async function render(permission = true, query: unknown = "PAY-1") {
   };
   return { view, request, showError, confirmAction, click };
 }
-it("asks the server to search across all pending mobile attempts and refreshes a checked payment", async () => {
-  const { view, request, click, showError } = await render();
-  expect(view.text()).toContain("mobile ending 4432");
-  expect(view.text()).toContain("in progress");
+it("shows all providers and exposes server-side filters and optional columns", async () => {
+  const { view, request, click, showError } = await render(true, []);
+  expect(view.text()).toContain("EcoCash");
+  expect(view.get('a[href="/operations/register-records/ecocash-attempts/attempt"]').text()).toBe(
+    "Attempt",
+  );
+  expect(view.text()).toContain("Bank transfer");
+  expect(view.text()).toContain("CBZ iVeri");
+  expect(view.text()).toContain("RCT-01");
+  expect(
+    view.findAll("button").filter((button) => button.text() === "Check with EcoCash"),
+  ).toHaveLength(1);
   const table = view.getComponent(operationalStubs.EmharePaginatedTable);
   expect(table.props("totalRecords")).toBe(31);
-  await table.props("loadPage")(1, 25, {
-    search: "ABC",
-    sort: "amount",
-    direction: "desc",
-    "filter.state": "progress",
-  });
-  expect(request).toHaveBeenLastCalledWith(
-    endpoint +
-      "/ecocash-reconciliation?page=1&size=25&search=ABC&sort=amount&direction=desc&filter.state=progress",
+  expect(table.props("columns")).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ accessorKey: "phoneEnding", hidden: true }),
+      expect.objectContaining({ accessorKey: "provider" }),
+      expect.objectContaining({ accessorKey: "baseAmount", hidden: true }),
+    ]),
   );
+  await view.get('[aria-label="Payment provider"]').setValue("ECOCASH");
+  await view.get('[aria-label="Payment activity"]').setValue("RECONCILIATION");
+  await flushPromises();
+  expect(request.mock.calls.at(-1)![0]).toContain("filter.providerCode=ECOCASH");
+  expect(request.mock.calls.at(-1)![0]).toContain("queue=RECONCILIATION");
   request
     .mockResolvedValueOnce({ state: "CONFIRMED" })
     .mockResolvedValueOnce({ items: [], totalElements: 0 });
@@ -80,15 +124,19 @@ it("asks the server to search across all pending mobile attempts and refreshes a
     method: "POST",
   });
   expect(view.text()).toContain("PAY-1 · confirmed");
-  expect(view.text()).toContain("No pending attempts");
+  expect(view.text()).toContain("No matching payments");
   request.mockRejectedValueOnce(Error("offline"));
   await click("Refresh");
-  expect(showError).toHaveBeenCalledWith("Application fee payments", "offline");
+  expect(view.text()).toContain("offline");
+  await click("Refresh");
+  request.mockRejectedValueOnce(Error("lookup unavailable"));
+  await click("View reference");
+  expect(showError).toHaveBeenCalledWith("Application fee payments", "lookup unavailable");
 });
 it("only confirms matching reconciled payments after operator confirmation", async () => {
   const { view, request, confirmAction } = await render();
   expect(view.text()).toContain("Awaiting an effective exchange rate.");
-  const bank = view.findAll("form")[1]!;
+  const bank = view.get("form");
   await bank.trigger("submit");
   expect(confirmAction).not.toHaveBeenCalled();
   for (const [index, value] of ["BK-001", "20", "usd", "2026-12-16T13:00"].entries())
@@ -116,8 +164,10 @@ it("only confirms matching reconciled payments after operator confirmation", asy
 it("allows read-only reference search without confirmation actions", async () => {
   const { view, request } = await render(false, ["invalid"]);
   expect(request).toHaveBeenCalledTimes(1);
-  await view.get("input").setValue("PAY #1");
-  await view.get("form").trigger("submit");
+  await view
+    .findAll("button")
+    .find((b) => b.text() === "PAY #1")!
+    .trigger("click");
   await flushPromises();
   expect(request).toHaveBeenCalledWith(endpoint + "/lookup?reference=PAY%20%231");
   expect(view.text()).not.toContain("Check with EcoCash");

@@ -39,6 +39,7 @@ for (const canConfirm of [false, true]) {
       );
       const path = "**/api/finance/application-payment-references/";
       const fee = {
+        id,
         applicationId: id,
         reference: "EMH-PAY-001",
         amountDue: 20,
@@ -54,14 +55,61 @@ for (const canConfirm of [false, true]) {
         currency: "USD",
         correlator: "original-attempt",
         providerReference: null,
-        state: "PENDING",
+        kind: "Attempt",
+        provider: "EcoCash",
+        status: "PENDING",
+        createdAt: "2026-12-15T10:22:00Z",
+        ecoCashAttemptId: id,
         phoneEnding: "4432",
       };
       let queries = 0,
         posts = 0;
-      await page.route(path + "ecocash-reconciliation?*", (r) =>
-        r.fulfill({ json: { items: [attempt], totalElements: 1 } }),
-      );
+      const registerRequests: URLSearchParams[] = [];
+      await page.route("**/api/finance/registers/applicationPayments?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        registerRequests.push(params);
+        const rows = [
+          attempt,
+          {
+            id: "fee",
+            reference: fee.reference,
+            amount: 20,
+            currency: "USD",
+            kind: posts ? "Payment" : "Reference",
+            provider: posts ? "Bank transfer" : "Unassigned",
+            status: posts ? "CONFIRMED" : "PENDING",
+            createdAt: "2026-12-14T10:22:00Z",
+          },
+          {
+            id: "card",
+            reference: "EMH-PAY-003",
+            amount: 35,
+            currency: "USD",
+            kind: "Payment",
+            provider: "CBZ iVeri",
+            status: "CONFIRMED",
+            providerReference: "CBZ-901",
+            receiptNumber: "RCT-700",
+            createdAt: "2026-12-13T10:22:00Z",
+          },
+          {
+            id: "switch",
+            reference: "EMH-PAY-004",
+            amount: 20,
+            currency: "USD",
+            kind: "Attempt",
+            provider: "ZimSwitch",
+            status: "FAILED",
+            createdAt: "2026-12-12T10:22:00Z",
+          },
+        ];
+        const items = rows.filter(
+          (row) =>
+            row.provider.includes(params.get("filter.provider") ?? "") &&
+            row.reference.includes(params.get("search") ?? ""),
+        );
+        return route.fulfill({ json: { items, totalElements: items.length } });
+      });
       await page.route(path + "lookup?*", (r) => r.fulfill({ json: fee }));
       await page.route(path + "ecocash-reconciliation/*/check", (r) => {
         queries++;
@@ -80,13 +128,31 @@ for (const canConfirm of [false, true]) {
         return r.fulfill({ json: { ...fee, status: "PAID", workflowCleared: true } });
       });
       await page.goto("/operations/application-fee-payments");
-      await expect(page.getByText(/mobile ending 4432/)).toBeVisible({ timeout: 30000 });
-      await page.getByPlaceholder("EMH-PAY-…").fill(fee.reference);
-      await page.getByRole("button", { name: "Find reference" }).click();
-      await expect(page.getByText(/EMH-PAY-001 · USD 20 · PENDING/)).toBeVisible();
+      await expect(page.getByText("RCT-700")).toBeVisible({ timeout: 30000 });
+      await expect(page.getByRole("cell", { name: "ZimSwitch" })).toBeVisible();
+      await page.getByRole("button", { name: "Columns", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Mobile ending" }).check();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("cell", { name: "4432" })).toBeVisible();
+      await page.getByRole("button", { name: "Sort by Amount", exact: true }).click();
+      await expect.poll(() => registerRequests.at(-1)?.get("sort")).toBe("amount");
+      await page.getByRole("button", { name: "Filter Provider", exact: true }).click();
+      await page.getByRole("searchbox", { name: "Filter Provider", exact: true }).fill("EcoCash");
+      await expect(page.getByText("RCT-700")).toHaveCount(0);
+      await expect(page.getByRole("cell", { name: "4432" })).toBeVisible();
+      await page.getByRole("button", { name: "Clear filter for Provider", exact: true }).click();
       if (canConfirm) {
         await page.getByRole("button", { name: "Check with EcoCash" }).click();
         await expect(page.getByRole("status").filter({ hasText: "EMH-PAY-002" })).toBeVisible();
+      } else {
+        await expect(page.getByRole("button", { name: "Check with EcoCash" })).toHaveCount(0);
+      }
+      await page.getByLabel("Search payments").fill(fee.reference);
+      await expect(page.getByText("RCT-700")).toHaveCount(0);
+      await expect.poll(() => registerRequests.at(-1)?.get("search")).toBe(fee.reference);
+      await page.getByRole("button", { name: fee.reference, exact: true }).click();
+      await expect(page.getByText(/EMH-PAY-001 · USD 20 · PENDING/)).toBeVisible();
+      if (canConfirm) {
         await page.getByLabel("Bank transaction reference").fill("ST-890");
         await page.getByLabel("Statement currency").fill("USD");
         await page.getByLabel("Bank payment date and time (local)").fill("2026-01-11T12:30");

@@ -1,5 +1,6 @@
 // Author: Tinashe K
 import { onScopeDispose, computed, ref, shallowRef, watch, type Ref } from "vue";
+import type { ApplicationPaymentRow } from "../utils/application-payment";
 import type { NotificationRegister } from "../types/notifications";
 import type { AdmissionsApplicationTypeSummary } from "../types/admissions";
 import type {
@@ -14,6 +15,7 @@ import { columnParameters, type ColumnQuery } from "../utils/table-records";
 
 type RegisterResources = NotificationRegister &
   AcademicSetupOverview & {
+    applicationPayments: ApplicationPaymentRow[];
     applicationTypes: AdmissionsApplicationTypeSummary[];
     curriculumModules: CurriculumModuleSummary[];
     programmeVersions: ProgrammeVersionSummary[];

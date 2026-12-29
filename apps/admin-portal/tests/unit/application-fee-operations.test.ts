@@ -25,6 +25,7 @@ const global = {
   stubs: {
     ...operationalStubs,
     ...interactiveTableStubs,
+    UTooltip: { template: "<slot/>" },
     UButton: {
       props: ["label", "type", "disabled"],
       template: '<button :disabled="disabled" :type="type">{{label}}</button>',
@@ -51,7 +52,11 @@ const attempt = {
   phoneEnding: "4321",
   providerReference: "EC-1",
   correlator: "original",
-  state: "PENDING",
+  status: "PENDING",
+  provider: "EcoCash",
+  kind: "Attempt",
+  ecoCashAttemptId: "attempt",
+  createdAt: "2026-12-01T11:02:00Z",
 };
 beforeEach(() => {
   vi.stubGlobal("useRoute", () => ({ query: {} }));
@@ -69,39 +74,40 @@ it("allows a read-only operator to inspect a reference, change pages and refresh
   expect(view.text()).not.toContain("Check with EcoCash");
   const button = (label: string) => view.findAll("button").find((b) => b.text() === label)!;
   request.mockResolvedValueOnce({
-    items: [{ ...attempt, correlator: "last pending attempt" }],
+    items: [{ ...attempt, reference: "PF-2" }],
     totalElements: 26,
   });
   await button("Next").trigger("click");
   await flushPromises();
-  expect(view.text()).toContain("last pending attempt");
+  expect(view.text()).toContain("PF-2");
   expect(request).toHaveBeenLastCalledWith(
-    "/api/finance/application-payment-references/ecocash-reconciliation?page=1&size=25",
+    "/api/finance/registers/applicationPayments?page=1&size=25",
+    expect.objectContaining({ signal: expect.anything() }),
   );
+  request.mockResolvedValueOnce({ items: [attempt], totalElements: 26 });
   await button("Previous").trigger("click");
   await flushPromises();
-  expect(view.text()).toContain("original");
-  await view.get("input").setValue("PF-1");
+  expect(view.text()).toContain("EcoCash");
   request.mockResolvedValueOnce({ ...fee, ratingStatus: "UNRATED" });
-  await view.get("form").trigger("submit");
+  await view.get("tbody button").trigger("click");
   await flushPromises();
   expect(view.text()).toContain("effective exchange rate");
-  expect(view.findAll("form")).toHaveLength(1);
+  expect(view.findAll("form")).toHaveLength(0);
+  await button("Close").trigger("click");
   request.mockRejectedValueOnce(Error("unavailable"));
   await button("Refresh").trigger("click");
   await flushPromises();
-  expect(showError).toHaveBeenCalledOnce();
+  expect(view.text()).toContain("unavailable");
 });
 it("requires matching statement evidence, respects cancellation and posts the original reference once", async () => {
   checker = true;
   request.mockResolvedValueOnce({ items: [attempt], totalElements: 1 });
   const view = mount(FeeOperations, { global });
   await flushPromises();
-  await view.get("input").setValue("PF-1");
   request.mockResolvedValueOnce(fee);
-  await view.get("form").trigger("submit");
+  await view.get("tbody button").trigger("click");
   await flushPromises();
-  const form = view.findAll("form")[1]!;
+  const form = view.get("form");
   const confirm = () => form.trigger("submit");
   await confirm();
   expect(confirmAction).not.toHaveBeenCalled();
@@ -117,7 +123,9 @@ it("requires matching statement evidence, respects cancellation and posts the or
   await flushPromises();
   expect(request).toHaveBeenCalledTimes(2);
   confirmAction.mockResolvedValueOnce(true);
-  request.mockResolvedValueOnce({ ...fee, status: "PAID", workflowCleared: true });
+  request
+    .mockResolvedValueOnce({ ...fee, status: "PAID", workflowCleared: true })
+    .mockResolvedValueOnce({ items: [attempt], totalElements: 1 });
   await confirm();
   await flushPromises();
   expect(request).toHaveBeenCalledWith(
@@ -133,6 +141,10 @@ it("requires matching statement evidence, respects cancellation and posts the or
     },
   );
   expect(view.text()).toContain("Bank payment confirmed");
+  await view
+    .findAll("button")
+    .find((b) => b.text() === "Close")!
+    .trigger("click");
   request
     .mockResolvedValueOnce({ state: "RECONCILIATION_REQUIRED" })
     .mockResolvedValueOnce({ items: [], totalElements: 0 });

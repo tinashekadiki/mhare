@@ -12,6 +12,7 @@ const registerServicePaths = new Map([
   ["deliveryAttempts", "/api/notifications"],
   ["inAppNotifications", "/api/notifications"],
 
+  ["applicationPayments", "/api/finance"],
   ["applicationTypes", "/api/admissions"],
   ["approvedExamSessions", "/api/timetabling"],
   ["auditEvents", "/api/core"],

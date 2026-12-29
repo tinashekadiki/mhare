@@ -31,3 +31,25 @@ export async function checkEcoCashPayment(
   );
   return state.replaceAll("_", " ").toLowerCase();
 }
+
+export type ApplicationPaymentRow = {
+  id: string;
+  reference: string;
+  kind: "Payment" | "Attempt" | "Reference";
+  provider: string;
+  providerCode: string;
+  amount: number;
+  currency: string;
+  status: string;
+  feeStatus: string;
+  providerReference: string | null;
+  attemptReference: string | null;
+  receiptNumber: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  ratingStatus: string;
+  baseAmount: number | null;
+  correlator: string | null;
+  phoneEnding: string | null;
+  ecoCashAttemptId: string | null;
+};
