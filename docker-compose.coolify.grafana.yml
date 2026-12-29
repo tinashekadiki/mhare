@@ -48,13 +48,8 @@ services:
       - ./infrastructure/monitoring/dashboards:/etc/emhare/dashboards:ro
     secrets: [grafana_admin]
     labels:
-      traefik.enable: "true"
-      traefik.docker.network: emhare-college-runtime
-      traefik.http.routers.emhare-grafana.rule: "Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))"
-      traefik.http.routers.emhare-grafana.entrypoints: https
-      traefik.http.routers.emhare-grafana.priority: "200"
-      traefik.http.routers.emhare-grafana.tls: "true"
-      traefik.http.services.emhare-grafana.loadbalancer.server.port: "3000"
+      # The Coolify file provider owns this subpath.
+      traefik.enable: "false"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/emhare-grafana/api/health"]
       interval: 15s

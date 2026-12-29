@@ -1,0 +1,20 @@
+{
+  "http": {
+    "routers": {
+      "emhare-grafana": {
+        "rule": "Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))",
+        "entryPoints": ["https"],
+        "priority": 201,
+        "tls": {},
+        "service": "emhare-grafana"
+      }
+    },
+    "services": {
+      "emhare-grafana": {
+        "loadBalancer": {
+          "servers": [{"url": "http://emhare-grafana:3000"}]
+        }
+      }
+    }
+  }
+}

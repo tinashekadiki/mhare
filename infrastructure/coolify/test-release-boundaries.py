@@ -42,7 +42,15 @@ class ReleaseBoundaries(unittest.TestCase):
         self.assertEqual("service:emhare-metrics", services["readiness-probe"]["network_mode"])
         self.assertIn("--web.listen-address=127.0.0.1:9115", services["readiness-probe"]["command"])
         self.assertIn("--web.enable-otlp-receiver", services["emhare-metrics"]["command"])
-        self.assertEqual("https", grafana["labels"]["traefik.http.routers.emhare-grafana.entrypoints"])
+        self.assertEqual("false", grafana["labels"]["traefik.enable"])
+        route = json.loads((ROOT / "infrastructure/monitoring/emhare-grafana.yml").read_text())["http"]
+        router = route["routers"]["emhare-grafana"]
+        self.assertEqual(["https"], router["entryPoints"])
+        self.assertEqual({}, router["tls"])
+        self.assertEqual("Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))",
+                         router["rule"])
+        servers = route["services"][router["service"]]["loadBalancer"]["servers"]
+        self.assertEqual([{"url": "http://emhare-grafana:3000"}], servers)
         settings = grafana["environment"]
         self.assertEqual("false", settings["GF_AUTH_ANONYMOUS_ENABLED"])
         self.assertEqual("false", settings["GF_USERS_ALLOW_SIGN_UP"])

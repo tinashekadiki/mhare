@@ -259,6 +259,7 @@ cd /var/lib/emhare-college
 (umask 027; test -e settings/grafana-admin-password || openssl rand -hex 20 > settings/grafana-admin-password)
 docker compose -p emhare-telemetry -f docker-compose.coolify.metrics.yml \
   -f docker-compose.coolify.grafana.yml up -d --wait
+install -m 644 infrastructure/monitoring/emhare-grafana.yml /data/coolify/proxy/dynamic/emhare-grafana.yml
 ```
 
 Sign in as `emhare-admin` at [Grafana](https://cool.dots.co.zw/emhare-grafana/).
