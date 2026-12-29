@@ -1,13 +1,30 @@
 // Author: Tinashe K
-import { flushPromises } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { it, expect, vi, afterEach } from "vitest";
 import {
   operationalContext,
-  renderOperationalPage,
+  operationalStubs,
+  interactiveTableStubs,
   clickButton,
 } from "../../../../tests/unit/support/operational-page";
 import Defaults from "../../pages/operations/finance-defaults.vue";
 afterEach(() => vi.unstubAllGlobals());
+async function renderDefaults() {
+  const page = mount(Defaults, {
+    global: {
+      stubs: {
+        ...operationalStubs,
+        ...interactiveTableStubs,
+        UTooltip: { template: "<slot/>" },
+        EmhareCompactRecordLink: { inheritAttrs: false, template: "<slot/>" },
+        UPopover: { inheritAttrs: false, template: "<slot/><slot name='content'/>" },
+        EmharePaymentMethodLogo: true,
+      },
+    },
+  });
+  await flushPromises();
+  return page;
+}
 const blank = {
   currencies: [],
   supportedCurrencies: [],
@@ -38,10 +55,10 @@ it("blocks missing providers, selects configured methods and saves a versioned s
   ctx.request
     .mockResolvedValueOnce(settings)
     .mockResolvedValueOnce({ ...settings, active: ["ECOCASH"], version: 2 });
-  const page = await renderOperationalPage(Defaults);
-  expect(page.findAll("input:disabled")).toHaveLength(2);
+  const page = await renderDefaults();
+  expect(page.findAll("tbody input:disabled")).toHaveLength(2);
   await clickButton(page, "Show all configured payment methods");
-  await page.get("form").trigger("submit");
+  await clickButton(page, "Save defaults");
   await flushPromises();
   expect(ctx.request).toHaveBeenLastCalledWith("/api/finance/defaults/payment-methods", {
     method: "PUT",
@@ -55,11 +72,11 @@ it("retains edits after a concurrent change", async () => {
     .mockRejectedValueOnce(new Error("Unavailable"))
     .mockResolvedValueOnce(settings)
     .mockRejectedValueOnce(new Error("Stale"));
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   expect(page.text()).toContain("Unavailable");
   await clickButton(page, "Refresh");
   await page.get('input[aria-label="EcoCash"]').setValue(true);
-  await page.get("form").trigger("submit");
+  await clickButton(page, "Save defaults");
   await flushPromises();
   expect(ctx.showError).toHaveBeenCalledOnce();
 });
@@ -69,7 +86,7 @@ it("retains untouched keys and saves a currency selection and logo with the meth
     .mockResolvedValueOnce(settings)
     .mockResolvedValueOnce({ id: "new-logo" })
     .mockResolvedValueOnce(settings);
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   await clickButton(page, "Configure", 1);
   expect(page.text()).toContain("EcoCash uses ZiG for ZWG payments.");
   const secret = page.get('input[name="password"]');
@@ -83,7 +100,8 @@ it("retains untouched keys and saves a currency selection and logo with the meth
     value: [new File(["png"], "image.png", { type: "image/png" })],
   });
   await upload.trigger("change");
-  await clickButton(page, "Save method");
+  await page.get("#payment-method-form").trigger("submit");
+  await flushPromises();
   expect(ctx.request).toHaveBeenCalledWith("/api/documents/uploads", {
     method: "POST",
     body: expect.any(FormData),
@@ -102,7 +120,7 @@ it("retains untouched keys and saves a currency selection and logo with the meth
 it("protects ZimSwitch activation and protects credentials without a key store", async () => {
   const ctx = operationalContext();
   ctx.request.mockResolvedValueOnce({ ...settings, credentialsWritable: false });
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   await clickButton(page, "Configure", 2);
   expect(page.get('input[name="accessToken"]').attributes("disabled")).toBeDefined();
   await clickButton(page, "Cancel");
@@ -113,7 +131,7 @@ it("protects ZimSwitch activation and protects credentials without a key store",
 it("rejects unsupported logo files and keeps the editor open on failure", async () => {
   const ctx = operationalContext();
   ctx.request.mockResolvedValueOnce(settings).mockRejectedValueOnce(new Error("Conflict"));
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   await clickButton(page, "Configure", 1);
   vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() });
   const upload = page.get('input[type="file"]');
@@ -123,7 +141,8 @@ it("rejects unsupported logo files and keeps the editor open on failure", async 
   await upload.trigger("change");
   expect(ctx.showError).toHaveBeenCalledOnce();
   await page.get('input[value="USD"]').setValue(false);
-  await clickButton(page, "Save method");
+  await page.get("#payment-method-form").trigger("submit");
+  await flushPromises();
   expect(ctx.showError).toHaveBeenCalledTimes(2);
   expect(page.text()).toContain("Cancel");
 });
@@ -146,7 +165,7 @@ it("edits a secure connection, masks stored fields and submits only replacements
     },
   };
   ctx.request.mockResolvedValue({ ...settings, methods });
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   await clickButton(page, "Configure", 2);
   expect(page.get('input[name="accessToken"]').attributes("placeholder")).toContain("••••");
   expect(page.get('input[name="entityId"]').attributes("type")).toBe("password");
@@ -155,7 +174,8 @@ it("edits a secure connection, masks stored fields and submits only replacements
   await page.get('input[value="USD"]').setValue(true);
   await page.get('select[name="testMode"]').setValue("EXTERNAL");
   await page.get('input[name="enabled"]').setValue(false);
-  await clickButton(page, "Save method");
+  await page.get("#payment-method-form").trigger("submit");
+  await flushPromises();
   expect(ctx.request).toHaveBeenLastCalledWith("/api/finance/defaults/payment-methods/ZIMSWITCH", {
     method: "PUT",
     body: {
@@ -186,7 +206,7 @@ it("identifies a denied logo upload separately and keeps credentials out of the 
   ctx.request
     .mockResolvedValueOnce({ ...settings, methods })
     .mockRejectedValueOnce(new Error("Denied"));
-  const page = await renderOperationalPage(Defaults);
+  const page = await renderDefaults();
   await clickButton(page, "Configure", 0);
   await page
     .get('select[name="gatewayUrl"]')
@@ -200,6 +220,77 @@ it("identifies a denied logo upload separately and keeps credentials out of the 
     value: [new File(["png"], "badge.png", { type: "image/png" })],
   });
   await file.trigger("change");
-  await clickButton(page, "Save method");
+  await page.get("#payment-method-form").trigger("submit");
+  await flushPromises();
   expect(ctx.showError).toHaveBeenCalledWith("Logo could not be uploaded", expect.any(String));
+});
+
+it("keeps actions and applicant selection with their method through column changes, sorting and filtering", async () => {
+  const ctx = operationalContext();
+  ctx.request.mockResolvedValue(settings);
+  const page = await renderDefaults();
+  expect(page.get("thead").text()).toContain("Actions");
+  expect(page.get("thead").text()).not.toContain("Supported currencies");
+  await page.get('input[aria-label="Supported currencies"]').setValue(true);
+  await page.get('input[aria-label="Payment type"]').setValue(false);
+  expect(page.get("thead").text()).not.toContain("Payment type");
+  expect(page.get("thead").text()).toContain("Supported currencies");
+  await page.get('[aria-label="Sort by Payment method"]').trigger("click");
+  expect(page.get("tbody tr").text()).toContain("EcoCash");
+  expect(page.get("tbody tr").text()).toContain("USD · ZWG");
+  await page.get('[aria-label="Filter Payment method"]').trigger("click");
+  await page.get('input[aria-label="Filter Payment method"]').setValue("cash");
+  expect(page.findAll("tbody tr")).toHaveLength(1);
+  await page.get('input[aria-label="EcoCash"]').setValue(true);
+  expect(page.get('[aria-label="Configure EcoCash"]').attributes("disabled")).toBeDefined();
+  await page.get('[aria-label="View EcoCash"]').trigger("click");
+  const view = page.get('[role="dialog"]');
+  expect(view.text()).toContain("EcoCash");
+  expect(view.text()).toContain("API password");
+  expect(view.text()).toContain("Stored");
+  expect(view.find("input, select, form").exists()).toBe(false);
+  await clickButton(page, "Close");
+  expect(page.find('[role="dialog"]').exists()).toBe(false);
+  expect((page.get('input[aria-label="EcoCash"]').element as HTMLInputElement).checked).toBe(true);
+  expect(ctx.request).toHaveBeenCalledTimes(1);
+});
+
+it("shows saved visibility, logo and approved connection details without revealing credentials", async () => {
+  const ctx = operationalContext();
+  ctx.request.mockResolvedValue({
+    ...settings,
+    active: ["ECOCASH"],
+    methods: {
+      ...settings.methods,
+      ECOCASH: {
+        ...settings.methods.ECOCASH,
+        logoDocumentId: "logo",
+        connection: {
+          enabled: "true",
+          baseUrl: "https://example.test/payment",
+          password: "must-never-render",
+        },
+      },
+      IVERI: { ...blank, supportedCurrencies: ["USD"], connection: { enabled: "false" } },
+    },
+  });
+  const page = await renderDefaults();
+  expect(page.get("tbody").text()).toContain("Setup incomplete");
+  expect(page.get("tbody").text()).toContain("Unavailable");
+  await page.get('input[aria-label="Connector"]').setValue(true);
+  expect(page.get("tbody").text()).toContain("Disabled");
+  await page.get('[aria-label="View EcoCash"]').trigger("click");
+  const view = page.get('[role="dialog"]');
+  expect(view.text()).toContain("Enabled");
+  expect(view.text()).toContain("https://example.test/payment");
+  expect(view.text()).toContain("Yes");
+  expect(page.html()).not.toContain("must-never-render");
+  await clickButton(page, "Close");
+  await page.get('[aria-label="Configure EcoCash"]').trigger("click");
+  expect(page.text()).toContain("Replace logo");
+  await page
+    .get('select[name="baseUrl"]')
+    .setValue("https://developers.ecocash.co.zw/sandbox/payment/v1");
+  await clickButton(page, "Cancel");
+  expect(ctx.request).toHaveBeenCalledOnce();
 });

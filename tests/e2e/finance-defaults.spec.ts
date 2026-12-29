@@ -90,10 +90,34 @@ test("Finance defaults only offer configured methods and persist the selection",
     (process.env.ADMIN_PORTAL_URL ?? "http://localhost:3100") + "/operations/finance-defaults",
   );
   await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).toBeDisabled();
+  const table = page.getByRole("table");
+  const columns = page.getByRole("button", { name: "Columns", exact: true });
+  await columns.click();
+  await page.getByRole("checkbox", { name: "Payment type" }).uncheck();
+  await page.getByRole("checkbox", { name: "Supported currencies" }).check();
+  await page.keyboard.press("Escape");
+  await expect(table.getByRole("columnheader", { name: /Payment type/ })).toHaveCount(0);
+  await expect(table.getByRole("columnheader", { name: /Supported currencies/ })).toBeVisible();
+  await table.getByRole("button", { name: "Sort by Payment method" }).click();
+  const firstMethod = table.locator("tbody tr").first();
+  await expect(firstMethod).toContainText("EcoCash");
+  await firstMethod.getByRole("button", { name: "View EcoCash" }).click();
+  const view = page.getByRole("dialog", { name: "EcoCash" });
+  await expect(view.getByText("Stored", { exact: true })).toBeVisible();
+  await expect(view.getByText(stored.methods.ECOCASH.connection.baseUrl)).toBeVisible();
+  await expect(view.locator("input, select, form")).toHaveCount(0);
+  await view.getByText("Close", { exact: true }).click();
   await page.getByRole("button", { name: /Show all configured/ }).click();
+  await expect(firstMethod.getByRole("button", { name: "Configure EcoCash" })).toBeDisabled();
   await page.getByRole("button", { name: "Save defaults" }).click();
   await expect(page.getByText("Payment methods saved", { exact: true })).toBeVisible();
   await page.reload();
+  await expect(table.getByRole("columnheader", { name: /Supported currencies/ })).toBeVisible();
+  await columns.click();
+  await page.getByRole("button", { name: "Reset to defaults" }).click();
+  await page.keyboard.press("Escape");
+  await expect(table.getByRole("columnheader", { name: /Payment type/ })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: /Supported currencies/ })).toHaveCount(0);
   for (const name of ["iVeri", "EcoCash"])
     await expect(page.getByRole("checkbox", { name })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).not.toBeChecked();

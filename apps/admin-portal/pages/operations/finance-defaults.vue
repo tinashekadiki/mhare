@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Author: Tinashe K
 import { shallowRef, onBeforeUnmount } from "vue";
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 definePageMeta({ layout: "dashboard" });
 const methods = [
   { code: "IVERI", name: "iVeri", detail: "Online card payments" },
@@ -24,6 +25,9 @@ type PaymentDefaults = {
   credentialsWritable: boolean;
   methods: Record<MethodCode, MethodSettings>;
 };
+function methodName(code: MethodCode) {
+  return methods.find((method) => method.code === code)!.name;
+}
 const credentialFields: Record<MethodCode, Record<string, string>> = {
   IVERI: { applicationId: "Application ID", sharedSecret: "Shared secret (optional)" },
   ECOCASH: {
@@ -135,7 +139,7 @@ async function saveMethod() {
     applySettings(result);
     closeEditor();
     toast.add({
-      title: methods.find((item) => item.code === code)!.name + " settings saved",
+      title: methodName(code) + " settings saved",
       color: "success",
     });
   } catch (error) {
@@ -156,6 +160,48 @@ const selected = ref<string[]>([]);
 const saving = ref(false);
 const loading = ref(false);
 const loadError = ref("");
+const methodColumns = [
+  { accessorKey: "methodName", header: "Payment method", enableHiding: false },
+  { accessorKey: "detail", header: "Payment type" },
+  { accessorKey: "currencies", header: "Accepted currencies" },
+  { accessorKey: "status", header: "Setup status" },
+  { accessorKey: "supportedCurrencies", header: "Supported currencies", hidden: true },
+  { accessorKey: "connector", header: "Connector", hidden: true },
+  { accessorKey: "environment", header: "Environment", hidden: true },
+  { accessorKey: "code", header: "Method code", hidden: true },
+  { id: "selection", header: "Show to applicants" },
+  { id: "actions", header: "Actions" },
+];
+const methodRows = computed(() => {
+  const defaults = settings.value;
+  if (!defaults) return [];
+  return methods.map(({ code, name, detail }) => {
+    const config = defaults.methods[code];
+    const available = defaults.available.includes(code);
+    const status = available
+      ? "Ready"
+      : config.supportedCurrencies.length
+        ? "Setup incomplete"
+        : "Unavailable";
+    return {
+      code,
+      methodName: name,
+      detail,
+      available,
+      status,
+      currencies: config.currencies.join(" · ") || "—",
+      supportedCurrencies: config.supportedCurrencies.join(" · ") || "—",
+      connector: config.connection
+        ? config.connection.enabled === "true"
+          ? "Enabled"
+          : "Disabled"
+        : "—",
+      environment: config.environmentReady ? "Ready" : "Not ready",
+      logoDocumentId: config.logoDocumentId,
+    };
+  });
+});
+const viewing = shallowRef<(typeof methodRows.value)[number] | null>(null);
 const changed = computed(() =>
   settings.value?.available.some(
     (code) => settings.value!.active.includes(code) !== selected.value.includes(code),
@@ -210,7 +256,7 @@ onMounted(refresh);
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :disabled="saving || !!editing"
+            :disabled="saving || !!editing || !!viewing"
             :loading="loading"
             @click="refresh"
         /></template>
@@ -223,262 +269,353 @@ onMounted(refresh);
         color="error"
         :description="loadError"
       />
-      <USkeleton v-else-if="loading" class="h-56 max-w-3xl" />
-      <form
+
+      <USkeleton v-else-if="loading" class="h-56 w-full" />
+      <section
         v-else-if="settings"
-        class="max-w-3xl"
-        @submit.prevent="editing ? saveMethod() : save()"
+        aria-labelledby="payment-heading"
+        class="emhare-panel min-w-0 overflow-hidden"
       >
-        <UCard>
-          <div class="space-y-2 pb-4">
-            <h2 class="font-semibold text-highlighted">Online application payments</h2>
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-emhare-border px-4 py-3"
+        >
+          <div class="space-y-1">
+            <h2 id="payment-heading" class="font-semibold text-highlighted">
+              Online application payments
+            </h2>
             <p class="text-sm text-muted">
-              Applicants see selected methods that support their fee currency. A method must be
-              fully configured before you can select it.
+              Applicants see selected methods that support their fee currency.
             </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
             <UButton
-              type="button"
               :label="selectLabel"
-              color="primary"
+              color="neutral"
               variant="outline"
-              :disabled="saving || !!editing || !settings.available.length"
+              class="whitespace-normal"
+              :disabled="saving || !settings.available.length"
               @click="selected = [...settings.available]"
             />
+            <UButton
+              icon="i-lucide-save"
+              label="Save defaults"
+              :loading="saving"
+              :disabled="!changed"
+              @click="save"
+            />
           </div>
-          <fieldset :disabled="saving" class="divide-y divide-default border-y border-default">
-            <legend class="sr-only">Payment methods</legend>
-            <div v-for="method in methods" :key="method.code" class="py-4">
-              <div class="flex flex-wrap items-center gap-3">
-                <label class="flex grow items-center gap-3">
+        </div>
+        <EmharePaginatedTable
+          :columns="methodColumns"
+          :data="methodRows"
+          aria-label="Online application payment methods"
+        >
+          <template #methodName-cell="{ row: { original: method } }">
+            <div class="flex items-center gap-2 font-semibold text-highlighted">
+              <EmharePaymentMethodLogo
+                v-if="method.logoDocumentId"
+                :document-id="method.logoDocumentId"
+                :name="method.methodName"
+              />
+              {{ method.methodName }}
+            </div>
+          </template>
+          <template #status-cell="{ row: { original: method } }">
+            <EmhareStatusPill
+              :label="method.status"
+              :tone="
+                method.available
+                  ? 'success'
+                  : method.status === 'Unavailable'
+                    ? 'neutral'
+                    : 'warning'
+              "
+            />
+          </template>
+          <template #selection-cell="{ row: { original: method } }">
+            <input
+              type="checkbox"
+              v-model="selected"
+              :aria-label="method.methodName"
+              :value="method.code"
+              :disabled="saving || !method.available"
+              class="size-4 align-middle accent-primary"
+            />
+          </template>
+          <template #actions-cell="{ row: { original: method } }">
+            <div class="flex items-center gap-1">
+              <EmhareRowAction
+                label="View"
+                icon="i-lucide-eye"
+                :aria-label="'View ' + method.methodName"
+                :disabled="saving"
+                @click="viewing = method"
+              />
+              <EmhareRowAction
+                label="Configure"
+                icon="i-lucide-sliders-horizontal"
+                :aria-label="'Configure ' + method.methodName"
+                :disabled="saving || changed"
+                @click="configure(method.code)"
+              />
+            </div>
+          </template>
+        </EmharePaginatedTable>
+        <p
+          v-if="changed"
+          class="border-t border-emhare-border px-4 py-2 text-sm text-muted"
+          role="status"
+        >
+          Save defaults or undo your selection before configuring a method.
+        </p>
+      </section>
+
+      <EmhareRecordDrawer
+        v-if="viewing && settings"
+        :open="!!viewing"
+        :title="viewing.methodName"
+        :description="viewing.detail"
+        @update:open="viewing = null"
+      >
+        <dl class="grid grid-cols-2 gap-3 text-sm">
+          <dt class="text-muted">Setup status</dt>
+          <dd>{{ viewing.status }}</dd>
+          <dt class="text-muted">Shown to applicants</dt>
+          <dd>{{ settings.active.includes(viewing.code) ? "Yes" : "No" }}</dd>
+          <dt class="text-muted">Accepted currencies</dt>
+          <dd>{{ viewing.currencies }}</dd>
+          <dt class="text-muted">Supported currencies</dt>
+          <dd>{{ viewing.supportedCurrencies }}</dd>
+          <dt class="text-muted">Connector</dt>
+          <dd>{{ viewing.connector }}</dd>
+          <dt class="text-muted">Environment</dt>
+          <dd>{{ viewing.environment }}</dd>
+        </dl>
+        <div v-if="settings.methods[viewing.code].connection" class="space-y-2 text-sm">
+          <h3 class="font-semibold">Connection</h3>
+          <dl class="space-y-2">
+            <template v-for="(label, key) in connectionLabels" :key="key">
+              <div v-if="settings.methods[viewing.code].connection?.[key]">
+                <dt class="text-muted">{{ label }}</dt>
+                <dd class="break-all">{{ settings.methods[viewing.code].connection?.[key] }}</dd>
+              </div>
+            </template>
+          </dl>
+        </div>
+        <div class="space-y-2 text-sm">
+          <h3 class="font-semibold">Merchant credentials</h3>
+          <dl class="space-y-2">
+            <div
+              v-for="(label, key) in credentialFields[viewing.code]"
+              :key="key"
+              class="flex justify-between gap-2"
+            >
+              <dt>{{ label }}</dt>
+              <dd>
+                {{
+                  settings.methods[viewing.code].configuredKeys.includes(key)
+                    ? "Stored"
+                    : "Not stored"
+                }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <template #footer>
+          <UButton
+            label="Close"
+            class="ml-auto"
+            color="neutral"
+            variant="outline"
+            @click="viewing = null"
+          />
+        </template>
+      </EmhareRecordDrawer>
+
+      <EmhareRecordDrawer
+        v-if="editing && settings"
+        :open="!!editing"
+        :title="'Configure ' + methodName(editing)"
+        width="xl"
+        form-id="payment-method-form"
+        submit-label="Save method"
+        :busy="saving"
+        @update:open="closeEditor"
+      >
+        <form id="payment-method-form" class="space-y-5" @submit.prevent="saveMethod">
+          <fieldset :disabled="saving" class="min-w-0 space-y-5">
+            <div class="flex flex-wrap items-center gap-4">
+              <img
+                v-if="preview"
+                :src="preview"
+                class="h-12 w-24 object-contain"
+                alt="New logo preview"
+              />
+              <label class="text-sm font-medium">
+                <span>{{
+                  settings.methods[editing].logoDocumentId ? "Replace logo" : "Upload logo"
+                }}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  class="mt-2 block max-w-full file:mr-3 file:rounded-md file:border file:border-default file:bg-default file:px-3 file:py-1.5 file:text-primary"
+                  @change="chooseLogo"
+                />
+                <span class="mt-1 block text-xs text-muted">PNG or JPEG up to 2 MB</span>
+              </label>
+            </div>
+            <div class="space-y-4">
+              <fieldset
+                v-if="settings.methods[editing].connection"
+                :disabled="!settings.credentialsWritable"
+                class="mb-5 min-w-0 space-y-3"
+              >
+                <legend class="text-sm font-semibold">Connection</legend>
+                <label class="flex gap-2 text-sm items-center">
                   <input
                     type="checkbox"
-                    v-model="selected"
-                    :aria-label="method.name"
-                    :value="method.code"
-                    :disabled="!!editing || !settings.available.includes(method.code)"
+                    name="enabled"
+                    v-model="connection.enabled"
+                    true-value="true"
+                    false-value="false"
                     class="size-4 accent-primary"
                   />
-                  <EmharePaymentMethodLogo
-                    v-if="settings.methods[method.code].logoDocumentId"
-                    :document-id="settings.methods[method.code].logoDocumentId!"
-                    :name="method.name"
-                  />
-                  <span
-                    ><span class="block font-semibold text-highlighted">{{ method.name }}</span>
-                    <span class="text-sm text-muted">{{ method.detail }}</span></span
-                  >
+                  Enable connector
                 </label>
-                <span class="text-xs text-muted">{{
-                  settings.available.includes(method.code)
-                    ? settings.methods[method.code].currencies.join(" · ")
-                    : "Setup incomplete"
-                }}</span>
-                <UButton
-                  type="button"
-                  variant="outline"
-                  color="neutral"
-                  :aria-label="'Configure ' + method.name"
-                  label="Configure"
-                  :disabled="changed || !!editing"
-                  @click="configure(method.code)"
-                />
-              </div>
-              <div
-                v-if="editing === method.code"
-                class="mt-4 space-y-5 rounded-lg bg-elevated/50 p-4"
-              >
-                <div class="flex flex-wrap items-center gap-4">
-                  <img
-                    v-if="preview"
-                    :src="preview"
-                    class="h-12 w-24 object-contain"
-                    alt="New logo preview"
-                  />
-                  <label class="text-sm font-medium">
-                    <span>{{
-                      settings.methods[method.code].logoDocumentId ? "Replace logo" : "Upload logo"
-                    }}</span>
+                <p class="text-xs text-muted">
+                  Use the gateway assigned by your bank and TEST merchant details. Keep the return
+                  addresses registered for this portal. After setup, select the method and save
+                  defaults to show it to applicants.
+                </p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <template v-for="(label, key) in connectionLabels" :key="key">
+                    <label
+                      v-if="key in connection"
+                      class="min-w-0 text-sm font-medium"
+                      :class="key.endsWith('Url') ? 'sm:col-span-2' : ''"
+                    >
+                      {{ label }}
+                      <select
+                        v-if="key === 'testMode'"
+                        name="testMode"
+                        v-model="connection[key]"
+                        class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
+                      >
+                        <option value="INTERNAL">Internal</option>
+                        <option value="EXTERNAL">External</option>
+                      </select>
+                      <select
+                        v-else-if="
+                          key === 'baseUrl' || (key === 'gatewayUrl' && editing === 'IVERI')
+                        "
+                        v-model="connection[key]"
+                        :name="key"
+                        class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
+                      >
+                        <option
+                          v-for="endpointUrl in new Set([
+                            connection[key],
+                            ...(key === 'baseUrl' ? walletUrls : cardUrls),
+                          ])"
+                          :key="endpointUrl"
+                          :value="endpointUrl"
+                        >
+                          {{ endpointUrl }}
+                        </option>
+                      </select>
+                      <input
+                        v-else
+                        v-model.trim="connection[key]"
+                        :name="key"
+                        :type="key === 'brands' ? 'text' : 'url'"
+                        autocomplete="off"
+                        class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
+                      />
+                    </label>
+                  </template>
+                </div>
+                <p v-if="editing === 'ZIMSWITCH'" class="text-xs text-muted">
+                  Separate brand codes with spaces. Applicants return to the payment step of their
+                  own application.
+                </p>
+              </fieldset>
+              <fieldset class="space-y-2">
+                <legend class="font-medium text-sm">Accepted currencies</legend>
+                <div class="flex flex-wrap gap-5">
+                  <label
+                    v-for="currency in settings.methods[editing].supportedCurrencies"
+                    :key="currency"
+                    class="flex items-center gap-2 text-sm"
+                  >
                     <input
-                      type="file"
-                      accept="image/png,image/jpeg"
-                      class="mt-2 block max-w-full file:mr-3 file:rounded-md file:border file:border-default file:bg-default file:px-3 file:py-1.5 file:text-primary"
-                      @change="chooseLogo"
-                    />
-                    <span class="mt-1 block text-xs text-muted">PNG or JPEG up to 2 MB</span>
+                      type="checkbox"
+                      class="size-4 accent-primary"
+                      v-model="currencies"
+                      :disabled="
+                        editing === 'IVERI' &&
+                        currencies.length > 0 &&
+                        !currencies.includes(currency)
+                      "
+                      :value="currency"
+                    />{{ currency }}
                   </label>
                 </div>
-                <div class="space-y-4">
-                  <fieldset
-                    v-if="settings.methods[method.code].connection"
-                    :disabled="!settings.credentialsWritable"
-                    class="space-y-3 mb-5"
+                <p v-if="editing === 'IVERI'" class="text-sm text-muted">
+                  Select the single currency assigned to your iVeri application ID.
+                </p>
+                <p v-if="editing === 'ECOCASH'" class="text-sm text-muted">
+                  EcoCash uses ZiG for ZWG payments.
+                </p>
+                <p v-if="!currencies.length" class="text-sm text-warning">
+                  Select at least one currency to enable this method.
+                </p>
+              </fieldset>
+              <div class="space-y-2">
+                <h3 class="text-sm font-semibold">Merchant credentials</h3>
+                <p class="text-sm text-muted">
+                  {{
+                    settings.credentialsWritable
+                      ? "All fields are required unless marked optional. Leave a stored field blank to keep its current value."
+                      : "Credential editing is unavailable until the Finance encryption key is mounted."
+                  }}
+                </p>
+                <div class="grid gap-4 sm:grid-cols-2">
+                  <label
+                    v-for="(label, key) in credentialFields[editing]"
+                    :key="key"
+                    class="text-sm font-medium"
                   >
-                    <legend class="text-sm font-semibold">Connection</legend>
-                    <label class="flex gap-2 text-sm items-center">
-                      <input
-                        type="checkbox"
-                        name="enabled"
-                        v-model="connection.enabled"
-                        true-value="true"
-                        false-value="false"
-                        class="size-4 accent-primary"
-                      />
-                      Enable connector
-                    </label>
-                    <p class="text-xs text-muted">
-                      Use the gateway assigned by your bank and TEST merchant details. Keep the
-                      return addresses registered for this portal. After setup, select the method
-                      and save defaults to show it to applicants.
-                    </p>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                      <template v-for="(label, key) in connectionLabels" :key="key">
-                        <label
-                          v-if="key in connection"
-                          class="text-sm font-medium"
-                          :class="key.endsWith('Url') ? 'sm:col-span-2' : ''"
-                        >
-                          {{ label }}
-                          <select
-                            v-if="key === 'testMode'"
-                            name="testMode"
-                            v-model="connection[key]"
-                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
-                          >
-                            <option value="INTERNAL">Internal</option>
-                            <option value="EXTERNAL">External</option>
-                          </select>
-                          <select
-                            v-else-if="
-                              key === 'baseUrl' || (key === 'gatewayUrl' && method.code === 'IVERI')
-                            "
-                            v-model="connection[key]"
-                            :name="key"
-                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
-                          >
-                            <option
-                              v-for="endpointUrl in new Set([
-                                connection[key],
-                                ...(key === 'baseUrl' ? walletUrls : cardUrls),
-                              ])"
-                              :key="endpointUrl"
-                              :value="endpointUrl"
-                            >
-                              {{ endpointUrl }}
-                            </option>
-                          </select>
-                          <input
-                            v-else
-                            v-model.trim="connection[key]"
-                            :name="key"
-                            :type="key === 'brands' ? 'text' : 'url'"
-                            autocomplete="off"
-                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
-                          />
-                        </label>
-                      </template>
-                    </div>
-                    <p v-if="method.code === 'ZIMSWITCH'" class="text-xs text-muted">
-                      Separate brand codes with spaces. Applicants return to the payment step of
-                      their own application.
-                    </p>
-                  </fieldset>
-                  <fieldset class="space-y-2">
-                    <legend class="font-medium text-sm">Accepted currencies</legend>
-                    <div class="flex flex-wrap gap-5">
-                      <label
-                        v-for="currency in settings.methods[method.code].supportedCurrencies"
-                        :key="currency"
-                        class="flex items-center gap-2 text-sm"
-                      >
-                        <input
-                          type="checkbox"
-                          class="size-4 accent-primary"
-                          v-model="currencies"
-                          :disabled="
-                            method.code === 'IVERI' &&
-                            currencies.length > 0 &&
-                            !currencies.includes(currency)
-                          "
-                          :value="currency"
-                        />{{ currency }}
-                      </label>
-                    </div>
-                    <p v-if="method.code === 'IVERI'" class="text-sm text-muted">
-                      Select the single currency assigned to your iVeri application ID.
-                    </p>
-                    <p v-if="method.code === 'ECOCASH'" class="text-sm text-muted">
-                      EcoCash uses ZiG for ZWG payments.
-                    </p>
-                    <p v-if="!currencies.length" class="text-sm text-warning">
-                      Select at least one currency to enable this method.
-                    </p>
-                  </fieldset>
-                  <div class="space-y-2">
-                    <h3 class="text-sm font-semibold">Merchant credentials</h3>
-                    <p class="text-sm text-muted">
-                      {{
-                        settings.credentialsWritable
-                          ? "All fields are required unless marked optional. Leave a stored field blank to keep its current value."
-                          : "Credential editing is unavailable until the Finance encryption key is mounted."
-                      }}
-                    </p>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                      <label
-                        v-for="(label, key) in credentialFields[method.code]"
-                        :key="key"
-                        class="text-sm font-medium"
-                      >
-                        <span class="flex items-center justify-between gap-2"
-                          >{{ label
-                          }}<span
-                            v-if="settings.methods[method.code].configuredKeys.includes(key)"
-                            class="text-xs text-success"
-                            >Stored</span
-                          ></span
-                        >
-                        <input
-                          :name="key"
-                          :aria-label="label"
-                          type="password"
-                          autocomplete="new-password"
-                          data-clarity-mask="true"
-                          :disabled="!settings.credentialsWritable"
-                          v-model="replacements[key]"
-                          maxlength="1024"
-                          class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
-                          :placeholder="
-                            settings.methods[method.code].configuredKeys.includes(key)
-                              ? '••••••••'
-                              : 'Enter value'
-                          "
-                        />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-                <div class="mt-4 flex justify-end gap-3">
-                  <UButton
-                    type="button"
-                    label="Cancel"
-                    color="neutral"
-                    variant="outline"
-                    @click="closeEditor"
-                  />
-                  <UButton
-                    type="button"
-                    label="Save method"
-                    :loading="saving"
-                    @click="saveMethod"
-                  />
+                    <span class="flex items-center justify-between gap-2"
+                      >{{ label
+                      }}<span
+                        v-if="settings.methods[editing].configuredKeys.includes(key)"
+                        class="text-xs text-success"
+                        >Stored</span
+                      ></span
+                    >
+                    <input
+                      :name="key"
+                      :aria-label="label"
+                      type="password"
+                      autocomplete="new-password"
+                      data-clarity-mask="true"
+                      :disabled="!settings.credentialsWritable"
+                      v-model="replacements[key]"
+                      maxlength="1024"
+                      class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
+                      :placeholder="
+                        settings.methods[editing].configuredKeys.includes(key)
+                          ? '••••••••'
+                          : 'Enter value'
+                      "
+                    />
+                  </label>
                 </div>
               </div>
             </div>
           </fieldset>
-          <div v-if="!editing" class="mt-5 flex justify-end">
-            <UButton type="submit" label="Save defaults" :loading="saving" :disabled="!changed" />
-          </div>
-        </UCard>
-      </form>
+        </form>
+      </EmhareRecordDrawer>
     </template>
   </UDashboardPanel>
 </template>
