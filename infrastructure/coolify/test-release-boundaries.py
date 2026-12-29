@@ -349,6 +349,25 @@ else:raise ValueError(command)
         self.assertIn('exec java -jar /app/service.jar "$@"',
                       (ROOT / "infrastructure/coolify/start-college-service.sh").read_text())
 
+    def test_college_revision_survives_coolify_runtime_override(self):
+        revision = "a" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = root / "service.env"
+            settings.write_text("SERVER_PORT=8080\n")
+            java = root / "java"
+            java.write_text('#!/bin/sh\nprintf "%s" "$EMHARE_SOURCE_REVISION"\n')
+            java.chmod(0o755)
+            script = (ROOT / "infrastructure/coolify/start-college-service.sh").read_text()
+            script = script.replace("/run/emhare/service.env", str(settings))
+            for value in ("missing-coolify-commit", "stale"):
+                environment = dict(PATH=f"{root}:/usr/bin:/bin", HOSTNAME="fixture",
+                                   EMHARE_SOURCE_REVISION=value, EMHARE_IMAGE_REVISION=revision)
+                self.assertEqual(revision, subprocess.check_output(["sh", "-c", script],
+                                                                  env=environment, text=True))
+        recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
+        self.assertIn("ENV EMHARE_IMAGE_REVISION=${EMHARE_SOURCE_REVISION}", recipe)
+
     def test_native_start_uses_coolify_images_without_a_runtime_commit_variable(self):
         revision = "b" * 40
         for name in ("portals", "college"):
