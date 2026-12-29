@@ -131,6 +131,11 @@ const navigationGroups = [
         to: "/operations/dashboard/finance",
       },
       {
+        label: "Defaults",
+        icon: "i-lucide-sliders-horizontal",
+        to: "/operations/finance-defaults",
+      },
+      {
         label: "Fee catalogue",
         icon: "i-lucide-badge-dollar-sign",
         to: "/operations/finance-fees",

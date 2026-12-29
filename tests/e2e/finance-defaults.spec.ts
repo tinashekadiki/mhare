@@ -1,0 +1,109 @@
+// Author: Tinashe K
+import { expect, test } from "@playwright/test";
+import { installStaffSession } from "./support/staff-session-fixture";
+
+test("Finance defaults only offer configured methods and persist the selection", async ({
+  page,
+}) => {
+  await installStaffSession(page, "manager", "manager@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: "manager", displayName: "Finance Manager", status: "ACTIVE" },
+        roleAssignments: [],
+        realmRoles: ["finance-officer"],
+        operationalAccess: true,
+        effectivePermissionCodes: ["FINANCE_PAYMENT_DEFAULTS_MANAGE"],
+      },
+    }),
+  );
+  const method = {
+    currencies: ["USD"],
+    supportedCurrencies: ["USD"],
+    logoDocumentId: null as string | null,
+    configuredKeys: ["applicationId"],
+    environmentReady: true,
+  };
+  let stored = {
+    id: "defaults",
+    methods: {
+      IVERI: method,
+      ECOCASH: {
+        ...method,
+        currencies: ["USD", "ZWG"],
+        supportedCurrencies: ["USD", "ZWG"],
+        configuredKeys: ["password"],
+      },
+      ZIMSWITCH: {
+        ...method,
+        supportedCurrencies: [],
+        currencies: [],
+        configuredKeys: [],
+        environmentReady: false,
+      },
+    },
+    credentialsWritable: true,
+    available: ["IVERI", "ECOCASH"],
+    active: [] as string[],
+    version: 0,
+  };
+  await page.route("**/api/documents/uploads", (route) => route.fulfill({ json: { id: "logo" } }));
+  await page.route("**/api/documents/uploads/logo/download?disposition=inline", (route) =>
+    route.fulfill({ json: { downloadUrl: "/test-logo.png", mimeType: "image/png" } }),
+  );
+  await page.route("**/test-logo.png", (route) =>
+    route.fulfill({
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+        "base64",
+      ),
+      contentType: "image/png",
+    }),
+  );
+  await page.route("**/api/finance/defaults/payment-methods/ECOCASH", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      version: 1,
+      currencies: ["USD"],
+      credentials: { password: "fixture" },
+      logoDocumentId: "logo",
+    });
+    stored.methods.ECOCASH.currencies = ["USD"];
+    stored.methods.ECOCASH.logoDocumentId = "logo";
+    stored.version = 2;
+    await route.fulfill({ json: stored });
+  });
+  await page.route("**/api/finance/defaults/payment-methods", async (route) => {
+    if (route.request().method() === "PUT") {
+      expect(route.request().postDataJSON()).toEqual({ active: ["IVERI", "ECOCASH"], version: 0 });
+      stored = { ...stored, active: ["IVERI", "ECOCASH"], version: 1 };
+    }
+    await route.fulfill({ json: stored });
+  });
+  await page.goto(
+    (process.env.ADMIN_PORTAL_URL ?? "http://localhost:3100") + "/operations/finance-defaults",
+  );
+  await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).toBeDisabled();
+  await page.getByRole("button", { name: /Show all configured/ }).click();
+  await page.getByRole("button", { name: "Save defaults" }).click();
+  await expect(page.getByText("Payment methods saved", { exact: true })).toBeVisible();
+  await page.reload();
+  for (const name of ["iVeri", "EcoCash"])
+    await expect(page.getByRole("checkbox", { name })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Save defaults" })).toBeDisabled();
+  const configure = page.getByRole("button", { name: "Configure EcoCash" });
+  await configure.click();
+  await page.getByLabel("ZWG", { exact: true }).uncheck();
+  await page.locator('input[name="password"]').fill("fixture");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await page.screenshot() });
+  await page.getByRole("button", { name: "Save method" }).click();
+  await expect(page.getByText("EcoCash settings saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await configure.click();
+  await expect(page.locator('input[name="password"]')).toHaveValue("");
+  await expect(page.getByLabel("ZWG", { exact: true })).not.toBeChecked();
+  await expect(page.getByText("Replace logo", { exact: true })).toBeVisible();
+  await expect(page.getByAltText("EcoCash logo")).toBeVisible();
+});

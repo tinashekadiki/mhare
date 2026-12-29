@@ -404,6 +404,13 @@
   {
     "audience": "staff",
     "topic": "finance",
+    "process": "payment-methods",
+    "path": "/operations/finance-defaults",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "finance",
     "process": "fees",
     "path": "/operations/finance-fees",
     "detailRoutes": [

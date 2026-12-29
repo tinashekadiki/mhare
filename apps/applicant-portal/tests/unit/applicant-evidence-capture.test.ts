@@ -48,7 +48,7 @@ describe("applicant evidence-first qualification capture", () => {
     expect(identityMismatchPanelSource).toContain("Identity name mismatch");
     expect(identityMismatchPanelSource).toContain("Replace document");
     expect(identityMismatchPanelSource).toContain("Correct OCR reading");
-    expect(identityMismatchPanelSource).toContain("Use document details");
+    expect(identityMismatchPanelSource).not.toContain("Use document details");
     expect(identityMismatchPanelSource).toContain("You can continue completing this draft");
     expect(source).toContain("hydrateExistingIdentityNameMismatch");
     expect(source).toContain("hydratedIdentityDocumentIds");

@@ -458,11 +458,11 @@ describe("applicant identity extraction and governed corrections", () => {
     workspace.documents.requirements = [];
     await render();
     expect(field("Passport number").props("modelValue")).toBe("QA0001");
-    expect(field("National ID number")).toBeDefined();
+    expect(field("National ID number")).toBeUndefined();
     await section("Next of kin");
     expect(wrapper.get("h1").text()).toBe("Next of kin");
   });
-  it("does not assume a passport for Mature Entry and uses the route evidence", async () => {
+  it("uses the category even when an older route asks for different evidence", async () => {
     workspace.profile.applicantCategoryCode = "MATURE_ENTRY";
     workspace.documents.requirements = [
       documentRequirement({
@@ -472,13 +472,12 @@ describe("applicant identity extraction and governed corrections", () => {
       }),
     ];
     await render();
-    expect(field("National ID number")).toBeDefined();
-    expect(field("Passport number")).toBeUndefined();
+    expect(field("National ID number")).toBeUndefined();
+    expect(field("Passport number")).toBeDefined();
   });
   it("loads managed profile and next-of-kin fields by dataset rather than embedded lists", async () => {
     await render();
     for (const [label, dataset] of [
-      ["Applicant category", "APPLICANT_CATEGORIES"],
       ["Title", "TITLES"],
       ["Gender", "GENDERS"],
       ["Marital status", "MARITAL_STATUSES"],
@@ -487,7 +486,7 @@ describe("applicant identity extraction and governed corrections", () => {
       expect(field(label).props("resource")).toBe(`/api/core/lookups/applicantProfile/${dataset}`);
       expect(field(label).props("items")).toBeUndefined();
     }
-    expect(field("Applicant category").props("disabled")).toBeDefined();
+    expect(field("Applicant category")).toBeUndefined();
     await section("Next of kin");
     expect(field("Relationship").props("resource")).toBe(
       "/api/core/lookups/applicantProfile/NEXT_OF_KIN_RELATIONSHIPS",
@@ -555,7 +554,7 @@ describe("applicant identity extraction and governed corrections", () => {
         middleNames: "  Jane  ",
         genderCode: gender,
         dateOfBirth: birthDate,
-        nationalIdNumber: " ab123 ",
+        nationalIdNumber: " 63123456a01 ",
         passportNumber: " p123 ",
         placeOfBirth: "  Harare  ",
       };
@@ -568,7 +567,7 @@ describe("applicant identity extraction and governed corrections", () => {
       expect(field("Middle names").props("modelValue")).toBe("Jane");
       expect(field("Gender").props("modelValue")).toBe(normalizedGender);
       expect(field("Date of birth").props("modelValue")).toBe(normalizedDate);
-      expect(field("National ID number").props("modelValue")).toBe("AB123");
+      expect(field("National ID number").props("modelValue")).toBe("63-123456-A-01");
       expect(context.notify).toHaveBeenCalledWith(
         expect.objectContaining({
           title: "Check the extracted details",
@@ -577,7 +576,7 @@ describe("applicant identity extraction and governed corrections", () => {
       );
       await clickButton(wrapper, "Save");
       expect(writes().at(-1)![1].body).toMatchObject({
-        passportNumber: "P123",
+        passportNumber: null,
         placeOfBirth: "Harare",
       });
     },
@@ -656,33 +655,23 @@ describe("applicant identity extraction and governed corrections", () => {
       "Correction conflict",
     );
   });
-  it("uses document names, allows amendments, and saves them without a correction request", async () => {
-    workspace.identityNameCorrection = identityCorrection();
-    workspace.documents.requirements = [
-      documentRequirement({ documentId: "identity-document", state: "PENDING" }),
-    ];
+  it("keeps the registered identity locked and formats a local number while typing", async () => {
     await render();
-    const documentName = { firstName: "Document", middleNames: "Middle", lastName: "Person" };
-    wrapper.findComponent(Identity).vm.$emit("use-document", documentName);
-    await flushPromises();
-    expect(field("First name").props("modelValue")).toBe("Document");
-    expect(field("Middle names").props("modelValue")).toBe("Middle");
-    expect(field("Last name").props("modelValue")).toBe("Person");
-    expect(field("First name").props("readonly")).toBeFalsy();
-    expect(field("Last name").props("readonly")).toBeFalsy();
-    await setField(wrapper, "First name", "Amended");
+    for (const label of ["First name", "Last name"])
+      expect(field(label).props("readonly")).toBe(true);
+    expect(field("Applicant category")).toBeUndefined();
+    expect(field("Passport number")).toBeUndefined();
+    await emitField("National ID number", "63123456a");
+    expect(field("National ID number").props("modelValue")).toBe("63-123456-A");
     await clickButton(wrapper, "Save");
-    expect(writes().find(([path]) => path.endsWith("/profile"))?.[1].body).toMatchObject({
-      firstName: "Amended",
-      middleNames: "Middle",
-      lastName: "Person",
+    expect(writes()).toHaveLength(0);
+    await emitField("National ID number", "631234567a01");
+    await clickButton(wrapper, "Save");
+    expect(writes()[0]![1].body).toMatchObject({
+      nationalIdNumber: "63-1234567-A-01",
+      passportNumber: null,
     });
-    expect(writes().some(([path]) => path.endsWith("/identity-name-correction/request"))).toBe(
-      false,
-    );
-    expect(Swal.fire).not.toHaveBeenCalled();
   });
-
   it("replaces identity evidence from the correction panel's public action", async () => {
     workspace.identityNameCorrection = identityCorrection();
     workspace.documents.requirements = [
@@ -699,7 +688,7 @@ describe("applicant identity extraction and governed corrections", () => {
     expect(clicked).toHaveBeenCalledOnce();
   });
   it.each(["DRAFT", "SUBMITTED"])(
-    "only applies document names to an editable %s application",
+    "protects names against OCR replacement on a %s application",
     async (status) => {
       workspace.application.status = status;
       workspace.identityNameCorrection = identityCorrection();
@@ -708,9 +697,9 @@ describe("applicant identity extraction and governed corrections", () => {
         .findComponent(Identity)
         .vm.$emit("use-document", { firstName: "Document", middleNames: null, lastName: "Person" });
       await flushPromises();
-      expect(field("First name").props("modelValue")).toBe(status === "DRAFT" ? "Document" : "Ada");
+      expect(field("First name").props("modelValue")).toBe("Ada");
       expect(field("Middle names").props("modelValue")).toBe("");
-      expect(field("First name").props("disabled")).toBe(status !== "DRAFT");
+      expect(field("First name").props("readonly")).toBe(true);
     },
   );
 });
@@ -1307,12 +1296,22 @@ describe("applicant final review evidence visibility", () => {
       "No subject results supplied.",
       "Principal",
       "Unreadable reference",
-      "USD 25",
       "Scholarship fee approval",
       "VERIFIED.pdf",
       "Declaration accepted",
     ])
       expect(wrapper.text()).toContain(text);
+    for (const hidden of [
+      "Application status",
+      "Rating status",
+      "Payment status",
+      "Payment reference",
+      "PAY-001",
+      "USD 25",
+      "Amount due",
+      "USD base amount",
+    ])
+      expect(wrapper.text()).not.toContain(hidden);
     expect(wrapper.text()).not.toContain("Submit application");
     expect(wrapper.text()).not.toContain("Save");
     expect(wrapper.text()).not.toContain("Accept declaration");

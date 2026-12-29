@@ -5,6 +5,7 @@ const props = defineProps<{
   applicationId: string;
   initialStatus: EcoCashPaymentStatus;
   amountLabel: string;
+  logoDocumentId?: string;
 }>();
 const emit = defineEmits<{ confirmed: [] }>();
 const api = useEmhareApi();
@@ -52,7 +53,10 @@ async function submit(check: boolean) {
     class="space-y-3 rounded-lg border border-default bg-default p-5"
     aria-label="EcoCash payment"
   >
-    <h2 class="text-lg font-semibold">Pay with EcoCash</h2>
+    <div class="flex items-center gap-3">
+      <EmharePaymentMethodLogo v-if="logoDocumentId" :document-id="logoDocumentId" name="EcoCash" />
+      <h2 class="text-lg font-semibold">Pay with EcoCash</h2>
+    </div>
     <p v-if="status.state === 'PENDING'">
       Awaiting confirmation for the number ending in {{ status.phoneEnding }}. Approve the payment
       on your phone.

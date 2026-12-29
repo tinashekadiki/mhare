@@ -14,7 +14,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   replace: [];
   corrected: [name: IdentityName];
-  "use-document": [name: IdentityName];
   approve: [];
   reject: [];
 }>();
@@ -82,7 +81,7 @@ function saveCorrectedReading() {
           <p class="mt-1 text-sm text-slate-600">
             {{
               mode === "applicant"
-                ? "Check the name on your document. You can use it in this application and amend it below."
+                ? "Check the document and correct any reading errors. Contact Admissions if your registered name needs correction."
                 : "Compare the account name with the identity document."
             }}
           </p>
@@ -159,14 +158,6 @@ function saveCorrectedReading() {
           variant="outline"
           :disabled="!editable || decisionPending || decided"
           @click="editing = true"
-        />
-        <UButton
-          label="Use document details"
-          icon="i-lucide-file-signature"
-          color="primary"
-          :loading="loading"
-          :disabled="!editable || loading"
-          @click="emit('use-document', correction.documentName)"
         />
         <p v-if="decisionPending" class="w-full text-sm text-slate-600">
           Your request is awaiting staff approval. You can continue completing this draft.

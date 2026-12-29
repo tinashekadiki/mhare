@@ -42,6 +42,7 @@ const coreItems = [
 const financeItems = [
   { to: "/operations/dashboard/finance" },
   { to: "/operations/finance-fees" },
+  { to: "/operations/finance-defaults" },
   { to: "/operations/finance-billing" },
   { to: "/operations/finance-collections" },
   { to: "/operations/finance-corrections" },
@@ -116,6 +117,7 @@ describe("useOperationsAccess", () => {
       "FINANCE_COLLECTIONS_READ",
       "FINANCE_STUDENT_ACCOUNT_READ",
       "FINANCE_CLEARANCE_POLICY_READ",
+      "FINANCE_PAYMENT_DEFAULTS_MANAGE",
     ];
     const access = useOperationsAccess();
 

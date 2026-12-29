@@ -292,12 +292,10 @@ it("keeps the steps above the application actions and refreshes after each actio
   await render();
   const sidebar = wrapper.get("aside");
   expect(sidebar.text().indexOf("Progress")).toBeLessThan(sidebar.text().indexOf("Change choice"));
-  expect(sidebar.text().indexOf("Next of kin")).toBeLessThan(sidebar.text().indexOf("Withdraw"));
-  for (const action of ["Change choice", "Withdraw"]) {
-    context.request.mockClear();
-    await clickButton(wrapper, action);
-    expect(context.request.mock.calls.some(([path]) => path.endsWith("/workspace"))).toBe(true);
-  }
+  expect(sidebar.text()).not.toContain("Withdraw");
+  context.request.mockClear();
+  await clickButton(wrapper, "Change choice");
+  expect(context.request.mock.calls.some(([path]) => path.endsWith("/workspace"))).toBe(true);
 });
 
 const recordCases = [
@@ -1343,7 +1341,7 @@ describe("Applicant payment and profile readiness", () => {
           expect(wrapper.text()).toContain("Application fee confirmed");
         } else
           expect(context.showError).toHaveBeenCalledWith(
-            "Payment confirmation pending",
+            "Check payment status before retrying",
             expect.any(String),
           );
       }
@@ -1410,7 +1408,7 @@ describe("Applicant payment and profile readiness", () => {
     );
     expect(showSuccess).toHaveBeenCalledWith(
       "Application submitted",
-      "Admissions will review your application once Finance clears the fee.",
+      "You can track your application from the dashboard.",
     );
     expect(push).toHaveBeenCalledWith("/");
   });
@@ -1434,12 +1432,23 @@ describe("Applicant payment and profile readiness", () => {
         ).toBe(false);
     },
   );
+  it("opens payment directly from the dashboard for an outstanding submitted fee", async () => {
+    configurePayment();
+    workspace.application.status = "SUBMITTED";
+    vi.stubGlobal("useRoute", () => ({
+      params: { applicationId: "application" },
+      query: { section: "PAYMENT" },
+    }));
+    await render();
+    expect(wrapper.text()).toContain("Pay by card with iVeri");
+    expect(wrapper.text()).not.toContain("PAY-001");
+  });
   it("does not advertise checkout when the configured provider is unavailable", async () => {
     configurePayment(false);
     await render();
     await section("Application fee");
-    expect(wrapper.text()).toContain("Online payment unavailable");
-    expect(wrapper.text()).toContain("Payments temporarily unavailable");
+    expect(wrapper.text()).not.toContain("Pay online");
+    expect(wrapper.text()).not.toContain("Payments temporarily unavailable");
     expect(wrapper.findAll("button").some((button) => button.text().startsWith("Pay USD"))).toBe(
       false,
     );

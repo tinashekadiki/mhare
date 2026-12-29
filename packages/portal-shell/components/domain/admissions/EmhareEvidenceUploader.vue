@@ -79,7 +79,7 @@ const statusLabel = computed(() => {
     return "Uploaded — attachment failed";
   if (uploadState.value === "failed") return "Uploaded — enter details manually";
   if (props.existingState === "VERIFIED") return "Verified";
-  if (props.existingState === "PENDING") return "Uploaded — verification pending";
+  if (props.existingState === "PENDING") return "Uploaded";
   if (props.existingState === "REJECTED") return "Rejected — replace this file";
   return props.required ? "Required before continuing" : "Optional evidence";
 });

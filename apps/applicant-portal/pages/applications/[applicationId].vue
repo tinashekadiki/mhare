@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  applicantDisplayNumber,
+  formatNationalId,
+  validNationalId,
+} from "@emhare/portal-shell/utils/applicant-identity";
 import type { StaffSponsorship } from "@emhare/portal-shell/types/admissions";
 import { schoolCountryName } from "@emhare/portal-shell/utils/school-country";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
@@ -292,25 +297,16 @@ const nextWorkspaceSection = computed(() => {
     ? workspaceSections.value[nextIndex]
     : null;
 });
-const nationalIdRequired = computed(() =>
-  personalEvidenceRequirements.value.some(
-    (item) => item.required && item.requirementCode === "NATIONAL_ID",
-  ),
+const nationalIdRequired = computed(() => profileForm.applicantCategoryCode === "LOCAL");
+const identityFields = computed(() =>
+  nationalIdRequired.value
+    ? { "National ID number": profileForm.nationalIdNumber }
+    : { "Passport number": profileForm.passportNumber },
 );
-const passportRequired = computed(() =>
-  personalEvidenceRequirements.value.some(
-    (item) => item.required && item.requirementCode === "PASSPORT",
-  ),
-);
-const identityFields = computed(() => {
-  const identity: Record<string, string> = {};
-  if (nationalIdRequired.value) identity["National ID number"] = profileForm.nationalIdNumber;
-  if (passportRequired.value) identity["Passport number"] = profileForm.passportNumber;
-  if (!nationalIdRequired.value && !passportRequired.value)
-    identity["National ID or passport number"] =
-      profileForm.nationalIdNumber.trim() || profileForm.passportNumber;
-  return identity;
-});
+function updateNationalId(value: unknown) {
+  profileForm.nationalIdNumber = formatNationalId(String(value ?? ""));
+  delete fieldErrors.value["National ID number"];
+}
 const profileReadyForAutosave = computed(() =>
   Boolean(
     nullableString(profileForm.applicantCategoryCode) &&
@@ -319,6 +315,7 @@ const profileReadyForAutosave = computed(() =>
     nullableString(profileForm.lastName) &&
     localDate(profileForm.dateOfBirth) &&
     nullableString(profileForm.genderCode) &&
+    (!nationalIdRequired.value || validNationalId(profileForm.nationalIdNumber)) &&
     Object.values(identityFields.value).every((value) => nullableString(value)) &&
     nullableString(profileForm.countryId) &&
     nullableString(profileForm.nationalityCountryId) &&
@@ -544,6 +541,12 @@ async function loadWorkspace(loadReferences = false) {
       }
     }
     applyWorkspace(currentWorkspace);
+    if (
+      loadReferences &&
+      route.query?.section === "PAYMENT" &&
+      workspaceSections.value.some((section) => section.code === "PAYMENT")
+    )
+      activeSectionCode.value = "PAYMENT";
     await hydrateExistingIdentityNameMismatch(currentWorkspace);
     await loadPaymentDetails();
     prepareInlineEditorForSection(activeSectionCode.value);
@@ -753,7 +756,7 @@ async function handlePaymentCheckoutMessage(event: MessageEvent) {
     paymentCheckoutOpen.value = false;
     if (!reconciliation.workflowCleared) {
       await showError(
-        "Payment confirmation pending",
+        "Check payment status before retrying",
         "The bank response has not been verified yet. Use Check payment status to try again.",
       );
       return;
@@ -765,7 +768,7 @@ async function handlePaymentCheckoutMessage(event: MessageEvent) {
   } catch (error) {
     paymentCheckoutOpen.value = false;
     await showError(
-      "Payment confirmation pending",
+      "Check payment status before retrying",
       api.errorMessage(
         error,
         "The bank response could not be verified yet. Use Check payment status to try again.",
@@ -797,7 +800,7 @@ function applyWorkspace(value: ApplicantApplicationWorkspace) {
     dateOfBirth: profile.dateOfBirth ?? "",
     genderCode: profile.genderCode ?? "",
     maritalStatusCode: profile.maritalStatusCode ?? "",
-    nationalIdNumber: profile.nationalIdNumber ?? "",
+    nationalIdNumber: formatNationalId(profile.nationalIdNumber ?? ""),
     passportNumber: profile.passportNumber ?? "",
     countryId: profile.countryId ?? "",
     nationalityCountryId: profile.nationalityCountryId ?? "",
@@ -1185,7 +1188,6 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
       }
       if (!profileReadyForAutosave.value) {
         validateRequiredFields({
-          "Applicant category": profileForm.applicantCategoryCode,
           Title: profileForm.titleCode,
           "First name": profileForm.firstName,
           "Last name": profileForm.lastName,
@@ -1198,6 +1200,15 @@ async function saveActiveSectionBeforeLeaving(force = false): Promise<boolean> {
           "Phone number": profileForm.primaryPhone,
           "Residential address": profileForm.residentialAddress,
         });
+        if (
+          nationalIdRequired.value &&
+          profileForm.nationalIdNumber &&
+          !validNationalId(profileForm.nationalIdNumber)
+        ) {
+          fieldErrors.value["National ID number"] =
+            "Enter a national ID such as 63-123456-A-01 or 63-1234567-A-01.";
+          sectionError.value = "Complete the highlighted fields.";
+        }
         profileSaveState.value = "dirty";
         return false;
       }
@@ -1348,8 +1359,10 @@ function profileRequestBody() {
     dateOfBirth: localDate(profileForm.dateOfBirth),
     genderCode: nullableString(profileForm.genderCode),
     maritalStatusCode: nullableString(profileForm.maritalStatusCode),
-    nationalIdNumber: nullableString(profileForm.nationalIdNumber),
-    passportNumber: nullableString(profileForm.passportNumber),
+    nationalIdNumber: nationalIdRequired.value
+      ? nullableString(profileForm.nationalIdNumber)
+      : null,
+    passportNumber: nationalIdRequired.value ? null : nullableString(profileForm.passportNumber),
     countryId: nullableString(profileForm.countryId),
     nationalityCountryId: nullableString(profileForm.nationalityCountryId),
     placeOfBirth: nullableString(profileForm.placeOfBirth),
@@ -1636,7 +1649,8 @@ function normalizeExtractedPersonalValue(field: string, value: string) {
       return `${dateParts[3]}-${dateParts[2]!.padStart(2, "0")}-${dateParts[1]!.padStart(2, "0")}`;
     }
   }
-  if (field === "nationalIdNumber" || field === "passportNumber") {
+  if (field === "nationalIdNumber") return formatNationalId(normalized);
+  if (field === "passportNumber") {
     return normalized.toUpperCase();
   }
   return normalized;
@@ -1828,14 +1842,6 @@ async function correctIdentityOcrReading(name: IdentityName) {
   } finally {
     identityNameCorrectionWorking.value = false;
   }
-}
-
-function useDocumentName(name: IdentityName) {
-  if (!isDraft.value) return;
-  profileForm.firstName = name.firstName;
-  profileForm.middleNames = name.middleNames ?? "";
-  profileForm.lastName = name.lastName;
-  toast.add({ title: "Document details applied", color: "success" });
 }
 
 async function handlePersonalExtractionReady(extraction: { documentId: string }) {
@@ -2220,7 +2226,7 @@ async function submitApplication() {
       "Application submitted",
       submitted.canEnterReview
         ? "Admissions can now review your application."
-        : "Admissions will review your application once Finance clears the fee.",
+        : "You can track your application from the dashboard.",
     );
     await router.push("/");
   } catch (error) {
@@ -2356,7 +2362,7 @@ function formatStatus(value: string) {
     <EmhareTopNav
       :breadcrumbs="[
         { label: 'Applications', to: '/' },
-        { label: workspace?.application.applicationNumber ?? 'Application' },
+        { label: workspace ? applicantDisplayNumber(workspace.application) : 'Application' },
       ]"
     >
       <template #meta>
@@ -2457,11 +2463,6 @@ function formatStatus(value: string) {
               :application-id="workspace.application.id"
               @saved="loadWorkspace()"
             />
-            <EmhareApplicationWithdrawal
-              :application="workspace.application"
-              applicant
-              @saved="loadWorkspace()"
-            />
           </div>
         </aside>
 
@@ -2549,7 +2550,6 @@ function formatStatus(value: string) {
                 :editable="isDraft"
                 @replace="replaceIdentityDocument"
                 @corrected="correctIdentityOcrReading"
-                @use-document="useDocumentName"
               />
 
               <UAlert
@@ -2569,15 +2569,6 @@ function formatStatus(value: string) {
               >
                 <EmhareFormSection title="Identity">
                   <EmhareFormField
-                    v-model="profileForm.applicantCategoryCode"
-                    type="select"
-                    label="Applicant category"
-                    resource="/api/core/lookups/applicantProfile/APPLICANT_CATEGORIES"
-                    required
-                    disabled
-                    :error="fieldErrors['Applicant category']"
-                  />
-                  <EmhareFormField
                     v-model="profileForm.titleCode"
                     type="select"
                     label="Title"
@@ -2587,14 +2578,16 @@ function formatStatus(value: string) {
                     :error="fieldErrors['Title']"
                   />
                   <EmhareFormField
-                    v-model="profileForm.firstName"
+                    :model-value="profileForm.firstName"
+                    :readonly="true"
                     label="First name"
                     required
                     :disabled="!isDraft"
                     :error="fieldErrors['First name']"
                   />
                   <EmhareFormField
-                    v-model="profileForm.lastName"
+                    :model-value="profileForm.lastName"
+                    :readonly="true"
                     label="Last name"
                     required
                     :disabled="!isDraft"
@@ -2631,25 +2624,21 @@ function formatStatus(value: string) {
                     :disabled="!isDraft"
                     :error="fieldErrors['Marital status']"
                   />
-                  <p
-                    v-if="!nationalIdRequired && !passportRequired"
-                    class="md:col-span-2 text-sm text-muted"
-                  >
-                    Enter a national ID number or a passport number.
-                  </p>
                   <EmhareFormField
-                    v-if="nationalIdRequired || !passportRequired"
-                    v-model="profileForm.nationalIdNumber"
+                    v-if="nationalIdRequired"
+                    :model-value="profileForm.nationalIdNumber"
+                    @update:model-value="updateNationalId"
+                    placeholder="63-123456-A-01"
                     label="National ID number"
-                    :required="nationalIdRequired"
+                    required
                     :disabled="!isDraft"
                     :error="fieldErrors['National ID number']"
                   />
                   <EmhareFormField
-                    v-if="passportRequired || !nationalIdRequired"
+                    v-else
                     v-model="profileForm.passportNumber"
                     label="Passport number"
-                    :required="passportRequired"
+                    required
                     :disabled="!isDraft"
                     :error="fieldErrors['Passport number']"
                   />
@@ -3765,12 +3754,6 @@ function formatStatus(value: string) {
                       </div>
                     </div>
                     <div class="grid gap-1 sm:text-right">
-                      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
-                        Payment reference
-                      </p>
-                      <p class="font-mono text-sm font-semibold text-slate-800">
-                        {{ workspace.application.payment?.reference ?? "Pending" }}
-                      </p>
                       <EmhareStatusPill
                         class="mt-1 sm:ml-auto"
                         :label="formatStatus(workspace.application.paymentClearanceStatus)"
@@ -3810,7 +3793,12 @@ function formatStatus(value: string) {
                   <EmhareApplicationReceipt :application-id="applicationId" />
                 </template>
 
-                <template v-else>
+                <template
+                  v-else-if="
+                    workspace.application.paymentClearanceStatus === 'PENDING' &&
+                    workspace.application.payment
+                  "
+                >
                   <section
                     v-if="paymentCheckoutOpen && paymentCheckout"
                     ref="paymentCheckoutPanel"
@@ -3867,7 +3855,7 @@ function formatStatus(value: string) {
                   </section>
 
                   <section
-                    v-else
+                    v-else-if="paymentOptions?.onlinePayment.available"
                     class="overflow-hidden rounded-lg border border-default bg-default"
                   >
                     <div
@@ -3875,7 +3863,13 @@ function formatStatus(value: string) {
                     >
                       <div>
                         <div class="flex items-start gap-4">
+                          <EmharePaymentMethodLogo
+                            v-if="paymentOptions.logos?.IVERI"
+                            :document-id="paymentOptions.logos.IVERI"
+                            name="iVeri"
+                          />
                           <span
+                            v-else
                             class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-sm"
                           >
                             <UIcon name="i-lucide-credit-card" class="size-5" />
@@ -3883,7 +3877,7 @@ function formatStatus(value: string) {
                           <div>
                             <h2 class="mt-1 text-lg font-semibold text-slate-950">Pay online</h2>
                             <p class="mt-1 max-w-xl text-sm leading-6 text-slate-600">
-                              Pay by card. Confirmation appears here after payment.
+                              Pay by card with iVeri. Confirmation appears here after payment.
                             </p>
                           </div>
                         </div>
@@ -3892,7 +3886,6 @@ function formatStatus(value: string) {
                         <USkeleton v-if="paymentDetailsLoading" class="h-11 w-full" />
                         <template v-else-if="paymentOptions?.onlinePayment">
                           <UButton
-                            v-if="paymentOptions.onlinePayment.available"
                             block
                             size="lg"
                             icon="i-lucide-lock-keyhole"
@@ -3905,7 +3898,6 @@ function formatStatus(value: string) {
                             @click="startOnlinePayment"
                           />
                           <UButton
-                            v-if="paymentOptions.onlinePayment.available"
                             class="mt-2"
                             block
                             color="neutral"
@@ -3914,14 +3906,6 @@ function formatStatus(value: string) {
                             label="Check payment status"
                             :loading="paymentReconciliationLoading"
                             @click="checkPaymentStatus"
-                          />
-                          <UAlert
-                            v-else
-                            color="neutral"
-                            variant="soft"
-                            icon="i-lucide-clock-3"
-                            title="Online payment unavailable"
-                            :description="paymentOptions.onlinePayment.availabilityMessage"
                           />
                         </template>
                       </div>
@@ -3937,6 +3921,7 @@ function formatStatus(value: string) {
                     :key="applicationId"
                     :application-id="applicationId"
                     :initial-status="paymentOptions.ecoCash"
+                    :logo-document-id="paymentOptions.logos?.ECOCASH"
                     :amount-label="
                       workspace.application.payment?.currencyCode +
                       ' ' +
@@ -3946,7 +3931,11 @@ function formatStatus(value: string) {
                   />
 
                   <div
-                    v-if="!paymentCheckoutOpen"
+                    v-if="
+                      !paymentCheckoutOpen &&
+                      (paymentOptions?.onlinePayment.available ||
+                        paymentOptions?.ecoCash?.available)
+                    "
                     class="flex items-center gap-4 py-1"
                     aria-hidden="true"
                   >
@@ -3967,7 +3956,7 @@ function formatStatus(value: string) {
                       <div>
                         <div class="flex items-center gap-3">
                           <span
-                            class="flex size-10 items-center justify-center rounded-xl bg-white text-slate-600 shadow-sm ring-1 ring-slate-200"
+                            class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-600 shadow-sm ring-1 ring-slate-200"
                           >
                             <UIcon name="i-lucide-landmark" class="size-5" />
                           </span>
@@ -4103,22 +4092,11 @@ function formatStatus(value: string) {
                 </header>
                 <dl class="grid gap-x-6 gap-y-5 p-5 md:grid-cols-2">
                   <EmhareReviewField
-                    label="Application number"
-                    :value="workspace.application.applicationNumber"
-                  />
-                  <EmhareReviewField
-                    label="Application status"
-                    :value="formatStatus(workspace.application.status)"
-                  />
-                  <EmhareReviewField
                     label="Application type"
                     :value="workspace.application.applicationTypeName"
                   />
                   <EmhareReviewField label="Intake" :value="workspace.application.intakeCode" />
-                  <EmhareReviewField
-                    label="Applicant number"
-                    :value="workspace.application.applicantNumber"
-                  />
+
                   <EmhareReviewField
                     label="Calculated total points"
                     :value="workspace.application.calculatedTotalPoints"
@@ -4136,12 +4114,6 @@ function formatStatus(value: string) {
                   </div>
                 </header>
                 <dl class="grid gap-x-6 gap-y-5 p-5 md:grid-cols-2">
-                  <EmhareReviewField
-                    label="Applicant category"
-                    :value="
-                      profileLabel('APPLICANT_CATEGORIES', workspace.profile.applicantCategoryCode)
-                    "
-                  />
                   <EmhareReviewField
                     label="Title"
                     :value="profileLabel('TITLES', workspace.profile.titleCode)"
@@ -4167,10 +4139,12 @@ function formatStatus(value: string) {
                     :value="profileLabel('MARITAL_STATUSES', workspace.profile.maritalStatusCode)"
                   />
                   <EmhareReviewField
+                    v-if="nationalIdRequired"
                     label="National ID number"
-                    :value="workspace.profile.nationalIdNumber"
+                    :value="profileForm.nationalIdNumber"
                   />
                   <EmhareReviewField
+                    v-else
                     label="Passport number"
                     :value="workspace.profile.passportNumber"
                   />
@@ -4725,42 +4699,6 @@ function formatStatus(value: string) {
                   <EmhareReviewField
                     label="Clearance status"
                     :value="formatStatus(workspace.application.paymentClearanceStatus)"
-                  />
-                  <EmhareReviewField
-                    label="Payment reference"
-                    :value="workspace.application.payment?.reference"
-                  />
-                  <EmhareReviewField
-                    label="Amount due"
-                    :value="
-                      workspace.application.payment
-                        ? `${workspace.application.payment.currencyCode} ${workspace.application.payment.amountDue}`
-                        : null
-                    "
-                  />
-                  <EmhareReviewField
-                    label="USD base amount"
-                    :value="
-                      workspace.application.payment?.baseAmountDue == null
-                        ? null
-                        : `USD ${workspace.application.payment.baseAmountDue}`
-                    "
-                  />
-                  <EmhareReviewField
-                    label="Rating status"
-                    :value="
-                      workspace.application.payment?.ratingStatus
-                        ? formatStatus(workspace.application.payment.ratingStatus)
-                        : null
-                    "
-                  />
-                  <EmhareReviewField
-                    label="Payment status"
-                    :value="
-                      workspace.application.payment?.status
-                        ? formatStatus(workspace.application.payment.status)
-                        : null
-                    "
                   />
                   <EmhareReviewField
                     label="Paid at"

@@ -1,0 +1,128 @@
+// Author: Tinashe K
+import { flushPromises } from "@vue/test-utils";
+import { it, expect, vi, afterEach } from "vitest";
+import {
+  operationalContext,
+  renderOperationalPage,
+  clickButton,
+} from "../../../../tests/unit/support/operational-page";
+import Defaults from "../../pages/operations/finance-defaults.vue";
+afterEach(() => vi.unstubAllGlobals());
+const blank = {
+  currencies: [],
+  supportedCurrencies: [],
+  logoDocumentId: null,
+  configuredKeys: [],
+  environmentReady: false,
+};
+const settings = {
+  id: "defaults",
+  active: [],
+  available: ["ECOCASH"],
+  version: 1,
+  credentialsWritable: true,
+  methods: {
+    IVERI: blank,
+    ZIMSWITCH: blank,
+    ECOCASH: {
+      ...blank,
+      supportedCurrencies: ["USD", "ZWG"],
+      currencies: ["USD"],
+      configuredKeys: ["password"],
+      environmentReady: true,
+    },
+  },
+};
+it("blocks missing providers, selects configured methods and saves a versioned selection", async () => {
+  const ctx = operationalContext();
+  ctx.request
+    .mockResolvedValueOnce(settings)
+    .mockResolvedValueOnce({ ...settings, active: ["ECOCASH"], version: 2 });
+  const page = await renderOperationalPage(Defaults);
+  expect(page.findAll("input:disabled")).toHaveLength(2);
+  await clickButton(page, "Show all configured payment methods");
+  await page.get("form").trigger("submit");
+  await flushPromises();
+  expect(ctx.request).toHaveBeenLastCalledWith("/api/finance/defaults/payment-methods", {
+    method: "PUT",
+    body: { active: ["ECOCASH"], version: 1 },
+  });
+  expect(ctx.notify).toHaveBeenCalledOnce();
+});
+it("retains edits after a concurrent change", async () => {
+  const ctx = operationalContext();
+  ctx.request
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce(settings)
+    .mockRejectedValueOnce(new Error("Stale"));
+  const page = await renderOperationalPage(Defaults);
+  expect(page.text()).toContain("Unavailable");
+  await clickButton(page, "Refresh");
+  await page.get('input[aria-label="EcoCash"]').setValue(true);
+  await page.get("form").trigger("submit");
+  await flushPromises();
+  expect(ctx.showError).toHaveBeenCalledOnce();
+});
+it("retains untouched keys and saves a currency selection and logo with the method", async () => {
+  const ctx = operationalContext();
+  ctx.request
+    .mockResolvedValueOnce(settings)
+    .mockResolvedValueOnce({ id: "new-logo" })
+    .mockResolvedValueOnce(settings);
+  const page = await renderOperationalPage(Defaults);
+  await clickButton(page, "Configure", 1);
+  const secret = page.get('input[name="password"]');
+  expect(secret.attributes("type")).toBe("password");
+  expect((secret.element as HTMLInputElement).value).toBe("");
+  await page.get('input[name="merchantPin"]').setValue("fixture-pin");
+  await page.get('input[value="ZWG"]').setValue(true);
+  vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() });
+  const upload = page.get('input[type="file"]');
+  Object.defineProperty(upload.element, "files", {
+    value: [new File(["png"], "image.png", { type: "image/png" })],
+  });
+  await upload.trigger("change");
+  await clickButton(page, "Save method");
+  expect(ctx.request).toHaveBeenCalledWith("/api/documents/uploads", {
+    method: "POST",
+    body: expect.any(FormData),
+  });
+  expect(ctx.request).toHaveBeenCalledWith("/api/finance/defaults/payment-methods/ECOCASH", {
+    method: "PUT",
+    body: {
+      currencies: ["USD", "ZWG"],
+      version: 1,
+      logoDocumentId: "new-logo",
+      credentials: { merchantPin: "fixture-pin" },
+    },
+  });
+  expect(page.text()).not.toContain("fixture-pin");
+});
+it("prevents ZimSwitch activation and protects credentials without a key store", async () => {
+  const ctx = operationalContext();
+  ctx.request.mockResolvedValueOnce({ ...settings, credentialsWritable: false });
+  const page = await renderOperationalPage(Defaults);
+  await clickButton(page, "Configure", 2);
+  expect(page.find('input[type="password"]').exists()).toBe(false);
+  await clickButton(page, "Cancel");
+  await clickButton(page, "Configure", 0);
+  expect(page.get('input[name="applicationId"]').attributes("disabled")).toBeDefined();
+  await clickButton(page, "Cancel");
+});
+it("rejects unsupported logo files and keeps the editor open on failure", async () => {
+  const ctx = operationalContext();
+  ctx.request.mockResolvedValueOnce(settings).mockRejectedValueOnce(new Error("Conflict"));
+  const page = await renderOperationalPage(Defaults);
+  await clickButton(page, "Configure", 1);
+  vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() });
+  const upload = page.get('input[type="file"]');
+  Object.defineProperty(upload.element, "files", {
+    value: [new File(["x"], "image.pdf", { type: "application/pdf" })],
+  });
+  await upload.trigger("change");
+  expect(ctx.showError).toHaveBeenCalledOnce();
+  await page.get('input[value="USD"]').setValue(false);
+  await clickButton(page, "Save method");
+  expect(ctx.showError).toHaveBeenCalledTimes(2);
+  expect(page.text()).toContain("Cancel");
+});

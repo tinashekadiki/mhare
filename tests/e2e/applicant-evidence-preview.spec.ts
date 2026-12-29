@@ -6,14 +6,6 @@ test("applicants can preview stored PDFs and newly uploaded images in a draft", 
   context,
 }) => {
   const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
-  const issuer =
-    process.env.NUXT_PUBLIC_OIDC_ISSUER ??
-    process.env.VITE_EMHARE_OIDC_ISSUER ??
-    "http://localhost:8099/realms/emhare";
-  const clientId =
-    process.env.NUXT_PUBLIC_OIDC_CLIENT_ID ??
-    process.env.VITE_EMHARE_OIDC_CLIENT_ID ??
-    "emhare-web";
   const pdfPage = await context.newPage();
   await pdfPage.setContent(
     '<main style="font:48px sans-serif;color:navy;border:4px double navy;text-align:center;padding:42px;">Document preview test<br/>Sample PDF · Page one</main>',
@@ -22,21 +14,7 @@ test("applicants can preview stored PDFs and newly uploaded images in a draft", 
   const pdf = await pdfPage.pdf({ width: "690px", height: "310px", printBackground: true });
   const png = await pdfPage.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 240 } });
   await pdfPage.close();
-  await page.addInitScript(
-    (key) =>
-      window.top === window &&
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          id_token: "fixture",
-          access_token: "fixture",
-          token_type: "Bearer",
-          profile: { sub: "preview", name: "Applicant Example" },
-          expires_at: Math.floor(Date.now() / 1000) + 3600,
-        }),
-      ),
-    "oidc.user:" + issuer + ":" + clientId,
-  );
+  await installApplicantSession(page);
   const sections = [
     ["PERSONAL_DETAILS", "Applicant details"],
     ["NEXT_OF_KIN", "Next of kin"],
@@ -207,10 +185,137 @@ test("applicants can preview stored PDFs and newly uploaded images in a draft", 
     "src",
     /sample.pdf#view=FitH/,
   );
+  await expect(header.getByText("A000023", { exact: true })).toBeVisible();
+  await expect(page.getByText(/EMH-AUG|Request withdrawal|verification pending/i)).toHaveCount(0);
+  await expect(page.getByLabel("First name")).not.toBeEditable();
+  await expect(page.getByLabel("Last name")).not.toBeEditable();
+  await expect(page.getByLabel("Applicant category")).toHaveCount(0);
+  await expect(page.getByLabel("Passport number")).toHaveCount(0);
+  const identity = page.getByLabel("National ID number");
+  await identity.pressSequentially("631234567a01");
+  await expect(identity).toHaveValue("63-1234567-A-01");
   await page.setViewportSize({ width: 320, height: 800 });
   const card = page.locator("[data-evidence-document-id='pdf']");
   expect(
     await card.evaluate((element) => element.getBoundingClientRect().right),
   ).toBeLessThanOrEqual(320);
   expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+async function installApplicantSession(page: import("@playwright/test").Page) {
+  const issuer =
+    process.env.NUXT_PUBLIC_OIDC_ISSUER ??
+    process.env.VITE_EMHARE_OIDC_ISSUER ??
+    "http://localhost:8099/realms/emhare";
+  const clientId =
+    process.env.NUXT_PUBLIC_OIDC_CLIENT_ID ??
+    process.env.VITE_EMHARE_OIDC_CLIENT_ID ??
+    "emhare-web";
+  await page.addInitScript(
+    (key) =>
+      window.top === window &&
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          id_token: "fixture",
+          access_token: "fixture",
+          token_type: "Bearer",
+          profile: { sub: "preview", name: "Applicant Example" },
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        }),
+      ),
+    "oidc.user:" + issuer + ":" + clientId,
+  );
+}
+
+test("opens the fee step from a submitted application with only the configured online methods", async ({
+  page,
+}) => {
+  const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+  await installApplicantSession(page);
+  const application = {
+    id: "submitted",
+    status: "SUBMITTED",
+    applicationTypeName: "Undergraduate",
+    applicationNumber: "A2700001",
+    applicantNumber: "A000023",
+    paymentClearanceStatus: "PENDING",
+    paymentRequired: true,
+    programmeChoices: [],
+    payment: {
+      financePaymentReferenceId: "fee",
+      reference: "A2700001",
+      currencyCode: "USD",
+      amountDue: 25,
+      status: "PENDING",
+    },
+  };
+  const documents = {
+    requirements: [],
+    pendingRequirementCodes: ["NATIONAL_ID"],
+    missingRequirementCodes: [],
+    rejectedRequirementCodes: [],
+  };
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+    }),
+  );
+  await page.route("**/registers/myApplications?**", (route) =>
+    route.fulfill({ json: { items: [application], totalElements: 1 } }),
+  );
+  await page.route("**/applications/submitted/documents/mine", (route) =>
+    route.fulfill({ json: documents }),
+  );
+  await page.route("**/applications/submitted/workspace", (route) =>
+    route.fulfill({
+      json: {
+        application,
+        documents,
+        profile: {
+          applicantCategoryCode: "INTERNATIONAL",
+          firstName: "Applicant",
+          lastName: "Example",
+        },
+        sections: [
+          { code: "PERSONAL_DETAILS", name: "Applicant details", status: "COMPLETE", sortOrder: 1 },
+          { code: "PAYMENT", name: "Application fee", status: "IN_PROGRESS", sortOrder: 2 },
+        ],
+        workflowProgress: { stages: [] },
+        nextOfKin: [],
+        qualifications: [],
+        referees: [],
+        professionalAchievements: [],
+        employmentHistory: [],
+        programmeEntryPreferences: [],
+      },
+    }),
+  );
+  let card = false;
+  await page.route("**/submitted/payment-options", (route) =>
+    route.fulfill({ json: { onlinePayment: { available: card }, ecoCash: { available: true } } }),
+  );
+  await page.goto(portal + "/");
+  await expect(page.getByText("Submitted", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("A2700001", { exact: true })).toHaveCount(1);
+  await expect(
+    page.getByText(
+      /A000023|Payment reference|Amount due|pending verification|Payment confirmation pending/,
+    ),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Make payment" }).click();
+  await expect(page.getByRole("heading", { name: "Pay with EcoCash" })).toBeVisible();
+  await expect(page.getByText(/Pay by card/)).toHaveCount(0);
+  card = true;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Pay USD 25 now" })).toBeVisible();
+  await expect(page.getByText(/Pay by card with iVeri/)).toBeVisible();
+  await expect(page.getByText("A2700001", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Pay with EcoCash" })).toBeVisible();
+  for (const icon of ["credit-card", "landmark", "lock-keyhole"]) {
+    await expect(page.locator(`[class*="lucide"][class*="${icon}"]`).first()).toBeVisible();
+  }
 });

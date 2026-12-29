@@ -272,42 +272,26 @@ describe("applicant home authenticated workspace", () => {
     },
   );
   it.each([
-    ["DRAFT", "Draft", "neutral", false, false],
-    ["SUBMITTED", "Submitted", "info", true, false],
-    ["UNDER_REVIEW", "Under Review", "info", true, false],
-    ["OFFERED", "Offered", "success", true, true],
-    ["ACCEPTED", "Accepted", "success", true, true],
-    ["DECLINED", "Declined", "error", true, true],
-    ["WITHDRAWN", "Withdrawn", "error", true, true],
-  ] as const)(
-    "renders %s journey and navigates to its application",
-    async (status, label, tone, submitted, decided) => {
-      applications = [applicationFixture({ status })];
-      await render();
-      expect(wrapper.findAll(`[data-tone="${tone}"]`).some((pill) => pill.text() === label)).toBe(
-        true,
-      );
-      const steps = wrapper
-        .findAll("span")
-        .filter((step) => step.attributes("data-tone") === undefined);
-      expect(
-        steps
-          .find((step) => step.text() === "Submitted")!
-          .classes()
-          .includes("font-medium"),
-      ).toBe(submitted);
-      expect(
-        steps
-          .find((step) => step.text() === "Decision")!
-          .classes()
-          .includes("font-medium"),
-      ).toBe(decided);
-      expect(wrapper.text()).toContain("Science Faculty · Curriculum 2026");
-      expect(wrapper.text()).toContain("1 application");
-      await clickButton(wrapper, status === "DRAFT" ? "Continue application" : "View application");
-      expect(context.navigateTo).toHaveBeenCalledWith("/applications/application");
-    },
-  );
+    ["DRAFT", "Draft", "neutral"],
+    ["SUBMITTED", "Submitted", "info"],
+    ["UNDER_REVIEW", "Under Review", "info"],
+    ["OFFERED", "Offered", "success"],
+    ["ACCEPTED", "Accepted", "success"],
+    ["DECLINED", "Declined", "error"],
+    ["WITHDRAWN", "Withdrawn", "error"],
+  ] as const)("renders %s once and navigates to its application", async (status, label, tone) => {
+    applications = [applicationFixture({ status })];
+    await render();
+    expect(wrapper.findAll(`[data-tone="${tone}"]`).some((pill) => pill.text() === label)).toBe(
+      true,
+    );
+    expect(wrapper.findAll("[data-tone]")).toHaveLength(2);
+    expect(wrapper.text().split(label)).toHaveLength(2);
+    expect(wrapper.text()).toContain("Science Faculty · Curriculum 2026");
+    expect(wrapper.text()).toContain("1 application");
+    await clickButton(wrapper, status === "DRAFT" ? "Continue application" : "View application");
+    expect(context.navigateTo).toHaveBeenCalledWith("/applications/application");
+  });
   it("shows the owning unit without a curriculum label before approval", async () => {
     applications = [
       applicationFixture({
@@ -343,11 +327,7 @@ describe("applicant home authenticated workspace", () => {
     );
     expect(wrapper.text()).toContain("Upload the missing required documents: ID.");
     expect(wrapper.text()).toContain("Replace the rejected documents: TRANSCRIPT.");
-    expect(wrapper.text()).toContain("1 replacement required");
-    const documentsStep = wrapper
-      .findAll("span")
-      .find((step) => step.text() === "Documents & fee")!;
-    expect(documentsStep.classes()).toContain("text-muted");
+    expect(wrapper.text()).not.toContain("pending verification");
   });
   it("explains unrated payments without fabricating a USD amount", async () => {
     applications = [
@@ -366,10 +346,8 @@ describe("applicant home authenticated workspace", () => {
     ];
     await render();
     expect(wrapper.text()).toContain("Finance needs an effective exchange rate to clear the fee.");
-    expect(wrapper.text()).toContain("Awaiting effective rate");
-    expect(wrapper.text()).toContain("Exchange rate pending");
     expect(wrapper.text()).toContain("Rate pending");
-    expect(wrapper.text()).toContain("ZWG-001");
+    expect(wrapper.text()).not.toContain("ZWG-001");
   });
   it("explains pending clearance after submission without asking to submit again", async () => {
     applications = [
@@ -388,12 +366,28 @@ describe("applicant home authenticated workspace", () => {
       }),
     ];
     await render();
-    expect(wrapper.text()).toContain(
-      "Admissions will review your application once Finance clears the fee.",
-    );
-    expect(wrapper.text()).not.toContain("Before submission");
-    expect(wrapper.text()).not.toContain("unlock submission");
-    expect(wrapper.text()).toContain("25.00");
+    expect(wrapper.text()).toContain("Payment pending");
+    for (const hidden of [
+      "Before submission",
+      "PAY-001",
+      "Amount due",
+      "Base amount",
+      "25.00",
+      "Payment confirmation pending",
+      "Current stage",
+      "pending verification",
+    ])
+      expect(wrapper.text()).not.toContain(hidden);
+    await clickButton(wrapper, "Make payment");
+    expect(context.navigateTo).toHaveBeenCalledWith("/applications/application?section=PAYMENT");
+  });
+  it("shows only the shorter applicant number for legacy references", async () => {
+    applications = [
+      applicationFixture({ applicationNumber: "EMH-AUG2027-00000121", applicantNumber: "A000123" }),
+    ];
+    await render();
+    expect(wrapper.text().split("A000123")).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("EMH-");
   });
   it.each([null, "Waived for approved scholarship"])(
     "renders authorised waiver reason %s and clears fee guidance",
@@ -414,57 +408,21 @@ describe("applicant home authenticated workspace", () => {
       );
     },
   );
-  it.each([
-    [null, "USD"],
-    [0, null],
-  ] as const)(
-    "renders absent fee amount %s or currency %s safely",
-    async (amountDue, currencyCode) => {
-      applications = [
-        applicationFixture({
-          paymentClearanceStatus: "PAID",
-          paymentRequired: true,
-          payment: {
-            reference: "PAID-001",
-            amountDue,
-            currencyCode,
-            baseAmountDue: 0,
-            baseCurrencyCode: "USD",
-          },
-        }),
-      ];
-      await render();
-      expect(wrapper.text()).toContain("No fee");
-      expect(wrapper.text()).toContain("Paid");
-      expect(wrapper.text()).not.toContain("Before submission");
-    },
-  );
-  it.each([
-    ["missingRequirementCodes", "1 document missing", "error"],
-    ["pendingRequirementCodes", "1 pending verification", "warning"],
-    ["rejectedRequirementCodes", "1 replacement required", "error"],
-  ] as const)(
-    "projects document state %s independently from workflow status",
-    async (field, label, tone) => {
-      registers.application = registerFixture({
-        [field]: ["ID"],
-        requiredDocumentsUploaded: field === "pendingRequirementCodes",
-      });
-      await render();
-      expect(wrapper.findAll(`[data-tone="${tone}"]`).some((pill) => pill.text() === label)).toBe(
-        true,
-      );
-    },
-  );
+  it("displays only application and fee statuses even for pending documents", async () => {
+    registers.application = registerFixture({ pendingRequirementCodes: ["ID"] });
+    await render();
+    expect(wrapper.findAll("[data-tone]")).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("pending verification");
+  });
   it("isolates document failures to their application and retries on refresh", async () => {
     applications.push(applicationFixture({ id: "second", applicationNumber: "APP-002" }));
     registers.application = new Error("Documents offline");
     await render();
     expect(wrapper.text()).toContain("2 applications");
     expect(wrapper.text()).toContain("Document requirements unavailable");
-    expect(wrapper.text()).toContain("Requirements unavailable");
+
     expect(wrapper.text()).toContain("Wait for the document requirements to finish loading.");
-    expect(wrapper.text()).toContain("Documents verified");
+
     registers.application = registerFixture();
     await refresh();
     expect(wrapper.text()).not.toContain("Documents offline");

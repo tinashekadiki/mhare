@@ -10,6 +10,7 @@ export interface EcoCashPaymentStatus {
   phoneEnding: string | null;
 }
 export interface ApplicationPaymentOptions {
+  logos?: Partial<Record<"IVERI" | "ECOCASH", string>>;
   ecoCash?: EcoCashPaymentStatus;
   proofOfPaymentUploadAvailable: boolean;
   onlinePayment: {

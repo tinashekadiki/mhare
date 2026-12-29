@@ -102,6 +102,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   "/operations/dashboard/finance": {
     permissions: ["FINANCE_FEE_CATALOGUE_READ", "FINANCE_BILLING_READ", "FINANCE_COLLECTIONS_READ"],
   },
+  "/operations/finance-defaults": { permissions: ["FINANCE_PAYMENT_DEFAULTS_MANAGE"] },
   "/operations/finance-fees": {
     permissions: [
       "FINANCE_FEE_STRUCTURE_READ",

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { applicantDisplayNumber } from "@emhare/portal-shell/utils/applicant-identity";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import Swal from "sweetalert2";
 import EmharePublicGatewayHeader from "../../../packages/portal-shell/components/public/EmharePublicGatewayHeader.vue";
@@ -216,7 +217,7 @@ async function refreshPortal() {
 async function submitApplication(application: AdmissionsApplicationSummary) {
   const confirmed = await confirmAction({
     title: "Submit application?",
-    text: `${application.applicationNumber} will enter the admissions review queue. Submitted details cannot be treated as a draft.`,
+    text: `${applicantDisplayNumber(application)} will enter the admissions review queue. Submitted details cannot be treated as a draft.`,
     confirmButtonText: "Submit application",
     icon: "question",
   });
@@ -237,7 +238,7 @@ async function submitApplication(application: AdmissionsApplicationSummary) {
     );
     toast.add({
       title: "Application submitted",
-      description: `${submittedApplication.applicationNumber} is now ready for admissions review.`,
+      description: `${applicantDisplayNumber(submittedApplication)} is now ready for admissions review.`,
       color: "success",
       icon: "i-lucide-circle-check",
     });
@@ -359,20 +360,6 @@ function applicationCanSubmit(application: AdmissionsApplicationSummary) {
   );
 }
 
-function applicationHasClearedSubmissionRequirements(application: AdmissionsApplicationSummary) {
-  return application.status !== "DRAFT" || applicationCanSubmit(application);
-}
-
-function applicationJourneySteps(application: AdmissionsApplicationSummary) {
-  const decided = ["OFFERED", "ACCEPTED", "DECLINED", "WITHDRAWN"].includes(application.status);
-  return [
-    { label: "Application", done: true },
-    { label: "Documents & fee", done: applicationHasClearedSubmissionRequirements(application) },
-    { label: "Submitted", done: application.status !== "DRAFT" },
-    { label: "Decision", done: decided },
-  ];
-}
-
 function applicationSubmissionGuidance(application: AdmissionsApplicationSummary) {
   if (application.status !== "DRAFT") return [];
 
@@ -404,49 +391,6 @@ function applicationSubmissionGuidance(application: AdmissionsApplicationSummary
   if (!application.canSubmit && !instructions.length)
     instructions.push("Complete all required application sections before submission.");
   return applicationCanSubmit(application) ? [] : instructions;
-}
-
-function applicationDocumentStatus(application: AdmissionsApplicationSummary) {
-  const register = documentRegisters[application.id];
-  if (!register)
-    return {
-      label: "Requirements unavailable",
-      tone: "neutral" as const,
-      icon: "i-lucide-file-question",
-    };
-  if (register.rejectedRequirementCodes.length)
-    return {
-      label: `${register.rejectedRequirementCodes.length} replacement required`,
-      tone: "error" as const,
-      icon: "i-lucide-file-x-2",
-    };
-  if (register.missingRequirementCodes.length)
-    return {
-      label: `${register.missingRequirementCodes.length} document missing`,
-      tone: "error" as const,
-      icon: "i-lucide-file-question",
-    };
-  if (register.pendingRequirementCodes.length)
-    return {
-      label: `${register.pendingRequirementCodes.length} pending verification`,
-      tone: "warning" as const,
-      icon: "i-lucide-clock-3",
-    };
-  return {
-    label: "Documents verified",
-    tone: "success" as const,
-    icon: "i-lucide-shield-check",
-  };
-}
-
-function formatMoney(amount: number | null, currencyCode: string | null) {
-  if (amount === null || !currencyCode) {
-    return "No fee";
-  }
-  return new Intl.NumberFormat("en-ZW", {
-    style: "currency",
-    currency: currencyCode,
-  }).format(amount);
 }
 
 function formatDate(value: string | null) {
@@ -748,11 +692,8 @@ function formatDate(value: string | null) {
             <template #header>
               <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
-                  <p class="font-mono text-xs text-muted">
-                    {{ application.applicantNumber }} · {{ formatStatus(application.status) }}
-                  </p>
                   <h3 class="mt-1 text-lg font-semibold text-highlighted">
-                    {{ application.applicationNumber }}
+                    {{ applicantDisplayNumber(application) }}
                   </h3>
                   <p class="mt-1 text-sm text-muted">
                     {{ application.applicationTypeName }}
@@ -767,11 +708,6 @@ function formatDate(value: string | null) {
                     :label="paymentStatusLabel(application.paymentClearanceStatus)"
                     :tone="paymentStatusTone(application.paymentClearanceStatus)"
                     icon="i-lucide-receipt-text"
-                  />
-                  <EmhareStatusPill
-                    :label="applicationDocumentStatus(application).label"
-                    :tone="applicationDocumentStatus(application).tone"
-                    :icon="applicationDocumentStatus(application).icon"
                   />
                 </div>
               </div>
@@ -819,62 +755,8 @@ function formatDate(value: string | null) {
                   description="Add at least one Programme choice before submission."
                 />
 
-                <div class="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                  <div
-                    v-for="step in applicationJourneySteps(application)"
-                    :key="step.label"
-                    class="flex items-center gap-2"
-                  >
-                    <UIcon
-                      :name="step.done ? 'i-lucide-circle-check' : 'i-lucide-circle'"
-                      :class="step.done ? 'text-primary' : 'text-muted'"
-                    />
-                    <span :class="step.done ? 'font-medium text-highlighted' : 'text-muted'">
-                      {{ step.label }}
-                    </span>
-                  </div>
-                </div>
-
-                <div v-if="application.payment" class="grid gap-3 text-sm sm:grid-cols-3">
-                  <div>
-                    <p class="text-xs text-muted">Payment reference</p>
-                    <p class="mt-1 font-mono font-medium text-highlighted">
-                      {{ application.payment.reference }}
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-xs text-muted">Amount due</p>
-                    <p class="mt-1 font-medium text-highlighted">
-                      {{
-                        formatMoney(application.payment.amountDue, application.payment.currencyCode)
-                      }}
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-xs text-muted">Base amount</p>
-                    <p class="mt-1 font-medium text-highlighted">
-                      {{
-                        application.payment.baseAmountDue === null
-                          ? "Awaiting effective rate"
-                          : formatMoney(
-                              application.payment.baseAmountDue,
-                              application.payment.baseCurrencyCode,
-                            )
-                      }}
-                    </p>
-                  </div>
-                </div>
-
                 <UAlert
-                  v-if="application.paymentClearanceStatus === 'PENDING'"
-                  color="warning"
-                  variant="soft"
-                  icon="i-lucide-clock-3"
-                  title="Payment confirmation pending"
-                  description="Admissions will review your application once Finance clears the fee."
-                />
-                <UAlert
-                  v-else-if="application.paymentClearanceStatus === 'UNRATED'"
+                  v-if="application.paymentClearanceStatus === 'UNRATED'"
                   color="warning"
                   variant="soft"
                   icon="i-lucide-scale"
@@ -920,26 +802,6 @@ function formatDate(value: string | null) {
               </div>
 
               <aside class="space-y-3">
-                <div class="rounded-md bg-elevated/50 p-3 text-sm">
-                  <p class="text-xs font-medium uppercase tracking-wide text-muted">
-                    Current stage
-                  </p>
-                  <p class="mt-1 font-semibold text-highlighted">
-                    {{ formatStatus(application.status) }}
-                  </p>
-                  <p class="mt-2 text-muted">
-                    Documents:
-                    <span class="font-medium text-highlighted">
-                      {{ applicationDocumentStatus(application).label }}
-                    </span>
-                  </p>
-                  <p class="mt-1 text-muted">
-                    Fee:
-                    <span class="font-medium text-highlighted">
-                      {{ paymentStatusLabel(application.paymentClearanceStatus) }}
-                    </span>
-                  </p>
-                </div>
                 <UButton
                   block
                   :label="
@@ -948,6 +810,18 @@ function formatDate(value: string | null) {
                   icon="i-lucide-arrow-right"
                   color="primary"
                   @click="navigateTo(`/applications/${application.id}`)"
+                />
+                <UButton
+                  block
+                  v-if="
+                    application.paymentRequired &&
+                    application.paymentClearanceStatus === 'PENDING' &&
+                    application.payment
+                  "
+                  label="Make payment"
+                  variant="outline"
+                  icon="i-lucide-credit-card"
+                  @click="navigateTo(`/applications/${application.id}?section=PAYMENT`)"
                 />
               </aside>
             </div>
@@ -969,7 +843,7 @@ function formatDate(value: string | null) {
       v-model:open="documentDrawerOpen"
       :title="
         selectedDocumentApplication
-          ? `Application documents · ${selectedDocumentApplication.applicationNumber}`
+          ? `Application documents · ${applicantDisplayNumber(selectedDocumentApplication)}`
           : 'Application documents'
       "
       description="Upload your required documents here."

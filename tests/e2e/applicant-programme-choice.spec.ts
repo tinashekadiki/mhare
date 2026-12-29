@@ -1707,9 +1707,9 @@ test.describe("Applicant programme choices", () => {
         await expect(page.getByLabel("Date of birth")).toHaveValue(
           evidenceScenario.extractionStatus === "COMPLETED" ? "1999-01-15" : "",
         );
-        await expect(page.getByLabel("First name")).toBeEditable();
-        await expect(page.getByLabel("Last name")).toBeEditable();
-        await expect(page.getByLabel("Applicant category")).toBeDisabled();
+        await expect(page.getByLabel("First name")).not.toBeEditable();
+        await expect(page.getByLabel("Last name")).not.toBeEditable();
+        await expect(page.getByLabel("Applicant category")).toHaveCount(0);
         if (evidenceScenario.extractionStatus === "COMPLETED") {
           const titleLookup = page.waitForResponse(
             (response) =>
@@ -2616,7 +2616,7 @@ test.describe("Applicant programme choices", () => {
       await expect(
         page.getByRole("heading", { name: "Application fee", exact: true }),
       ).toBeVisible();
-      await expect(page.getByText("EMH-PAY-0000000442", { exact: true })).toBeVisible();
+      await expect(page.getByText("EMH-PAY-0000000442", { exact: true })).toHaveCount(0);
       await expect(
         page.getByRole("heading", {
           name: "Already paid by bank?",
@@ -2626,7 +2626,7 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByLabel("Proof of payment")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Pay online", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Pay USD 25 now", exact: true })).toBeVisible();
-      await expect(page.getByText(/iVeri/i)).toHaveCount(0);
+      await expect(page.getByText(/Pay by card with iVeri/i)).toBeVisible();
 
       await page.getByLabel("Proof of payment").setInputFiles({
         name: "bank-proof.pdf",
@@ -3069,12 +3069,10 @@ test.describe("Applicant programme choices", () => {
       );
       await uploadAutomaticEvidence(page, "National ID", replacementIdentityPath);
       await page.reload();
-      await page.getByRole("button", { name: "Use document details", exact: true }).click();
-      await expect(page.getByLabel("First name")).toHaveValue("Jordan");
-      await expect(page.getByLabel("Last name")).toHaveValue("Document");
-      await expect(page.getByLabel("Middle names")).toHaveValue("Alex");
-      await page.getByLabel("First name").fill("Reviewed");
-      await page.getByLabel("Last name").fill("Applicantname");
+      await expect(page.getByRole("button", { name: "Use document details" })).toHaveCount(0);
+      await expect(page.getByLabel("First name")).not.toBeEditable();
+      await expect(page.getByLabel("Last name")).not.toBeEditable();
+      await page.getByLabel("Middle names").fill("Alex");
 
       const profileSave = page.waitForResponse(
         (response) =>
@@ -3087,7 +3085,9 @@ test.describe("Applicant programme choices", () => {
       await page.getByLabel("Date of birth").fill("1999-01-15");
       await selectOption(page, "Gender", "Male");
       await selectOption(page, "Marital status", "Single");
-      await page.getByLabel("National ID number").fill(`99-${fixture.codeSuffix}`);
+      await page
+        .getByLabel("National ID number")
+        .fill(`99-${String(parseInt(fixture.codeSuffix, 16) % 10000000).padStart(7, "0")}-A-01`);
       await selectOption(page, "Country of residence", "Zimbabwe");
       await selectOption(page, "Nationality", "Zimbabwe");
       const activeSection = page.locator("#application-section-editor");
@@ -3097,8 +3097,8 @@ test.describe("Applicant programme choices", () => {
       await expect(page.getByText(/^Draft saved/)).toBeVisible();
       await page.reload();
       await workspaceNavigator.getByRole("button", { name: /Applicant details/ }).click();
-      await expect(page.getByLabel("First name")).toHaveValue("Reviewed");
-      await expect(page.getByLabel("Last name")).toHaveValue("Applicantname");
+      await expect(page.getByLabel("First name")).toHaveValue("Browser");
+      await expect(page.getByLabel("Last name")).toHaveValue("Applicant");
       const accountContext = await keycloakAdminContext();
       try {
         const account = await accountContext.get(
@@ -3196,8 +3196,8 @@ test.describe("Applicant programme choices", () => {
           exact: true,
         }),
       ).toBeVisible();
-      await expect(activeSection.getByText("Reviewed", { exact: true })).toBeVisible();
-      await expect(activeSection.getByText("Applicantname", { exact: true })).toBeVisible();
+      await expect(activeSection.getByText("Browser", { exact: true })).toBeVisible();
+      await expect(activeSection.getByText("Applicant", { exact: true })).toBeVisible();
       await expect(
         activeSection.getByRole("heading", {
           name: "Next of kin",
@@ -3370,7 +3370,9 @@ test.describe("Applicant programme choices", () => {
         await page.getByLabel("Date of birth").fill("1994-04-12");
         await selectOption(page, "Gender", "Male");
         await selectOption(page, "Marital status", "Single");
-        await page.getByLabel("National ID number").fill(`94-${fixture.codeSuffix}`);
+        await page
+          .getByLabel("National ID number")
+          .fill(`94-${String(parseInt(fixture.codeSuffix, 16) % 10000000).padStart(7, "0")}-A-01`);
         await selectOption(page, "Country of residence", "Zimbabwe");
         await selectOption(page, "Nationality", "Zimbabwe");
         const activeSection = page.locator("#application-section-editor");
