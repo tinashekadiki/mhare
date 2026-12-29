@@ -13,7 +13,7 @@ definePageMeta({ layout: "dashboard" });
 const route = useRoute();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
-const academicPeriodContext = useAcademicPeriodContext();
+const academicYearId = ref("ALL");
 const rows = ref<AdmissionsWorkItemRow[]>([]);
 const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
@@ -47,23 +47,17 @@ const stageOptions = [
   { label: "Offer", value: "OFFER" },
   { label: "Response", value: "RESPONSE" },
 ];
-onMounted(async () => {
-  await academicPeriodContext.ensureAcademicPeriods();
-  await load();
-});
+onMounted(load);
 watch(
-  [stage, outcome, size, columnsQuery],
+  [stage, outcome, academicYearId, size, columnsQuery],
   () => {
     page.value = 0;
   },
   { flush: "sync" },
 );
-watch([stage, outcome, size, columnsQuery, page], load);
-watch(academicPeriodContext.selectedAcademicPeriodId, () => {
-  if (page.value) page.value = 0;
-  else void load();
-});
+watch([stage, outcome, academicYearId, size, columnsQuery, page], load);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(searchTimer));
 watch(search, () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
@@ -77,13 +71,6 @@ async function load() {
   loading.value = true;
   errorMessage.value = "";
   try {
-    if (
-      academicPeriodContext.selectedAcademicPeriodId.value &&
-      !academicPeriodContext.selectedAcademicYearId.value
-    ) {
-      await academicPeriodContext.ensureAcademicPeriods();
-      if (requestId !== requestSequence) return;
-    }
     const query = new URLSearchParams({
       page: String(page.value),
       size: String(size.value),
@@ -92,9 +79,7 @@ async function load() {
     if (search.value.trim()) query.set("search", search.value.trim());
     if (stage.value !== "ALL") query.set("stage", stage.value);
     if (outcome.value) query.set("outcome", outcome.value);
-    if (academicPeriodContext.selectedAcademicYearId.value) {
-      query.set("academicYearId", academicPeriodContext.selectedAcademicYearId.value);
-    }
+    if (academicYearId.value !== "ALL") query.set("academicYearId", academicYearId.value);
     const response = await api.request<AdmissionsWorkItemPage>(
       `/api/admissions/work-items?${query}`,
     );
@@ -192,6 +177,13 @@ function tone(value: string) {
           placeholder="Applicant, application number, email…"
           class="min-w-0 grow basis-full sm:min-w-48 sm:basis-auto"
         />
+        <EmhareRemoteSelect
+          v-model="academicYearId"
+          aria-label="Academic year"
+          resource="academicYears"
+          :items="[{ label: 'All academic years', value: 'ALL' }]"
+          class="w-full sm:w-44"
+        />
         <USelect
           v-model="stage"
           :items="stageOptions"
@@ -225,7 +217,7 @@ function tone(value: string) {
       </EmhareRegisterToolbar>
     </template>
     <template #body>
-      <div class="space-y-3 px-3 py-2 sm:px-6">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="errorMessage"
           color="error"
@@ -234,7 +226,7 @@ function tone(value: string) {
           :description="errorMessage"
         />
         <EmhareIntakeMove
-          v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE')"
+          v-if="auth.hasPermission('ADMISSIONS_INTAKE_MOVE') && selectedCases.length"
           :cases="selectedCases"
           @saved="load"
         />
@@ -279,9 +271,12 @@ function tone(value: string) {
             </template>
             <template #applicationNumber-cell="{ row: { original: row } }">
               <p class="font-mono text-highlighted">
-                <EmhareCompactRecordLink kind="applications" :record-id="row.applicationId">
+                <NuxtLink
+                  :to="`/operations/admissions/${row.applicationId}`"
+                  class="font-medium text-primary underline underline-offset-4"
+                >
                   {{ row.applicationNumber }}
-                </EmhareCompactRecordLink>
+                </NuxtLink>
               </p>
               <EmhareStatusPill :label="format(row.outcome)" :tone="tone(row.outcome)" />
             </template>
@@ -313,13 +308,20 @@ function tone(value: string) {
               </div></template
             >
             <template #actions-cell="{ row: { original: row } }">
-              <EmhareRowAction
-                label="Open"
-                icon="i-lucide-arrow-right"
-                trailing
-                color="neutral"
-                :to="`/operations/admissions/${row.applicationId}`"
-              />
+              <div class="flex items-center">
+                <EmhareRowAction
+                  label="Open"
+                  icon="i-lucide-arrow-right"
+                  trailing
+                  color="neutral"
+                  :to="`/operations/admissions/${row.applicationId}`"
+                />
+                <EmhareRowAction
+                  label="Audit history"
+                  icon="i-lucide-history"
+                  :to="`/operations/register-records/applications/${row.applicationId}?tab=audit`"
+                />
+              </div>
             </template>
             <template #empty>
               No applicant cases match these filters.

@@ -133,3 +133,95 @@ test("Operations groups service figures into rows and links to their workspaces"
     /operations\/dashboard\/finance$/,
   );
 });
+
+test("Admissions uses page filters and configurable programme requirement columns", async ({
+  page,
+}) => {
+  await openStaffSession(page);
+  await page.addInitScript(() => {
+    document.cookie = "emhare-academic-period-id=previous; path=/";
+  });
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, {
+      json: {
+        academicYears: [{ id: "year", name: "2027" }],
+        programmes: [
+          { id: "programme", code: "BACC", name: "Bachelor of Accountancy", status: "ACTIVE" },
+        ],
+        intakes: [],
+      },
+    }),
+  );
+  await page.route("**/api/admissions/lookups/applicationTypes?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ id: "route", code: "UG", name: "Undergraduate", active: true }],
+        totalElements: 1,
+      },
+    }),
+  );
+  const requests: URLSearchParams[] = [];
+  await page.route("**/api/admissions/registers/requirementSets?*", (route) => {
+    requests.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: "version",
+            programmeId: "programme",
+            applicationTypeId: "route",
+            intakeId: null,
+            effectiveFrom: "2027-01-01",
+            effectiveTo: null,
+            versionCode: "BACC-27",
+            status: "DRAFT",
+            requiresEnglish: true,
+            minimumTotalPoints: 0,
+            subjectRequirements: [{}],
+          },
+        ],
+        totalElements: 1,
+      },
+    });
+  });
+  await page.goto("/operations/programme-requirements");
+  const register = page.getByTestId("programme-requirements-workspace");
+  await expect(register.getByRole("row", { name: /BACC-27/ })).toContainText(
+    "Bachelor of Accountancy",
+    { timeout: 30000 },
+  );
+  await expect(register.getByRole("link", { name: /Bachelor of Accountancy/ })).toHaveAttribute(
+    "href",
+    "/operations/programme-requirements/version",
+  );
+  await expect(register.getByRole("link", { name: "Audit history" })).toHaveAttribute(
+    "href",
+    "/operations/register-records/admission-requirement-sets/version?tab=audit",
+  );
+  expect(requests[0]?.has("academicYearId")).toBe(false);
+  await expect(page.getByTestId("academic-period-switcher")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Workspace pages" }).getByRole("link"),
+  ).toHaveCount(3);
+  await expect(register.getByRole("button", { name: "Add programme requirement" })).toHaveCount(1);
+  await expect(register.getByRole("button", { name: "Approve requirements" })).toBeVisible();
+  await expect(register.getByRole("link", { name: "View full details" })).toHaveAttribute(
+    "href",
+    /programme-requirements\/version$/,
+  );
+  await register.getByRole("button", { name: "Columns", exact: true }).click();
+  await page.getByRole("checkbox", { name: "English required", exact: true }).check();
+  await page.keyboard.press("Escape");
+  await expect(register.getByRole("columnheader", { name: /English required/ })).toBeVisible();
+  await expect(register.getByRole("cell", { name: "Yes", exact: true })).toBeVisible();
+  await register.getByRole("button", { name: "Sort by Version", exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.get("sort")).toBe("versionCode");
+  await register.getByLabel("Academic year", { exact: true }).click();
+  await page.getByRole("option", { name: "2027", exact: true }).click();
+  await expect.poll(() => requests.at(-1)?.get("academicYearId")).toBe("year");
+  await page.reload();
+  await expect(register.getByRole("columnheader", { name: /English required/ })).toBeVisible();
+  await expect(register.getByLabel("Academic year", { exact: true })).toContainText(
+    "All academic years",
+  );
+});

@@ -347,6 +347,7 @@ bindWorkflow(
 
     <template #body>
       <div class="min-w-0 space-y-3">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <UAlert
           v-if="loadError"
           color="error"

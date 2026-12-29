@@ -377,6 +377,7 @@ function componentWindow(component: AssessmentComponentSummary) {
     ></template>
     <template #body
       ><div class="min-w-0 space-y-3">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <UCard :ui="{ body: 'p-4' }"
           ><div class="grid gap-4 lg:grid-cols-2">
             <UFormField label="Module offering"

@@ -246,6 +246,7 @@ function statusColour(status: ProgressionDecisionSummary["status"]) {
 
     <template #body>
       <div class="min-w-0 space-y-3">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <dl class="emhare-register-counts">
           <div>
             <dt>Review</dt>

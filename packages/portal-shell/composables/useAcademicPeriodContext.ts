@@ -1,14 +1,10 @@
+import { ref } from "vue";
 import type { AcademicPeriodSummary } from "../types/academic";
 import { requestRegisterPage } from "../utils/register-page";
 export function useAcademicPeriodContext() {
   const api = useEmhareApi();
-  const period = useState<AcademicPeriodSummary | null>("selected-period", () => null);
-  const selectedAcademicPeriodId = useCookie<string | null>("emhare-academic-period-id", {
-    default: () => null,
-    maxAge: 60 * 60 * 24 * 365,
-    sameSite: "lax",
-  });
-
+  const period = ref<AcademicPeriodSummary | null>(null);
+  const selectedAcademicPeriodId = ref<string | null>(null);
   const selectedAcademicPeriod = computed(() =>
     period.value?.id === selectedAcademicPeriodId.value ? period.value : null,
   );
@@ -17,8 +13,10 @@ export function useAcademicPeriodContext() {
   );
   const selectedAcademicPeriodCode = computed(() => selectedAcademicPeriod.value?.code ?? null);
 
+  let allPeriodsSelected = false;
   function selectAcademicPeriod(academicPeriodId: string | null) {
-    selectedAcademicPeriodId.value = academicPeriodId;
+    allPeriodsSelected = !academicPeriodId;
+    selectedAcademicPeriodId.value = academicPeriodId || null;
     void ensureAcademicPeriods().catch(() => undefined);
   }
 
@@ -48,7 +46,7 @@ export function useAcademicPeriodContext() {
   }
 
   async function ensureAcademicPeriods() {
-    if (selectedAcademicPeriod.value) return;
+    if (allPeriodsSelected || selectedAcademicPeriod.value) return;
     const id = selectedAcademicPeriodId.value;
     const find = async (params: { id: string } | { recommended: true }) =>
       (
@@ -58,7 +56,7 @@ export function useAcademicPeriodContext() {
         })
       ).items[0];
     const selected = (id && (await find({ id }))) || (await find({ recommended: true }));
-    if (id !== selectedAcademicPeriodId.value) return;
+    if (allPeriodsSelected || id !== selectedAcademicPeriodId.value) return;
     period.value = selected ?? null;
     selectedAcademicPeriodId.value = period.value?.id ?? null;
   }

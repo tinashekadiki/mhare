@@ -1,11 +1,7 @@
 <script setup lang="ts">
-import EmhareCollectionControls from "@emhare/portal-shell/components/tables/EmhareCollectionControls.vue";
-import {
-  collectionQuery,
-  collectionParams,
-  registerRecordsById,
-  requestRegisterPage,
-} from "@emhare/portal-shell/utils/register-page";
+import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
+import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
+import { registerRecordsById, requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 import type {
@@ -51,11 +47,40 @@ const route = useRoute();
 const toast = useToast();
 const { confirmAction, showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
-const academicPeriodContext = useAcademicPeriodContext();
+const academicYearId = ref("ALL");
 
 const applicationTypes = ref<AdmissionsApplicationTypeSummary[]>([]);
 const requirementSets = ref<ProgrammeRequirementSet[]>([]);
-const criteriaQuery = ref(collectionQuery("effectiveFrom"));
+const page = ref(1);
+const pageSize = ref(25);
+const search = ref("");
+const status = ref("ALL");
+const columnsQuery = ref<ColumnQuery>({});
+const displayOnly = { enableSorting: false, enableColumnFilter: false };
+const optionalColumn = { ...displayOnly, hidden: true };
+const columns = [
+  { accessorKey: "programme", header: "Programme" },
+  { accessorKey: "applicationType", header: "Application type" },
+  { accessorKey: "intake", header: "Intake", ...displayOnly },
+  { accessorKey: "versionCode", header: "Version" },
+  { accessorKey: "effectiveFrom", header: "Effective from" },
+  { accessorKey: "effectiveTo", header: "Effective to", hidden: true },
+  { accessorKey: "minimumTotalPoints", header: "Min. points" },
+  { accessorKey: "maleCutoffPoints", header: "Male cutoff", ...optionalColumn },
+  { accessorKey: "femaleCutoffPoints", header: "Female cutoff", ...optionalColumn },
+  { accessorKey: "requiresEnglish", header: "English required", ...optionalColumn },
+  { accessorKey: "requiresMathematics", header: "Mathematics required", ...optionalColumn },
+  { accessorKey: "requiresScience", header: "Science required", ...optionalColumn },
+  {
+    accessorKey: "requiresMathematicsOrScience",
+    header: "Mathematics or Science",
+    ...optionalColumn,
+  },
+  { accessorKey: "subjectRequirements", header: "Subject rules", ...optionalColumn },
+  { accessorKey: "qualificationGroups", header: "Alternative groups", ...optionalColumn },
+  { accessorKey: "status", header: "Status", enableColumnFilter: false },
+  { id: "actions", header: "Actions" },
+];
 const total = ref(0);
 const sourceProgramme = ref("");
 const selectedSource = ref<ProgrammeRequirementSet>();
@@ -166,10 +191,26 @@ onMounted(async () => {
   await loadRequirements();
   openRequestedCreation();
 });
-watch(academicPeriodContext.selectedAcademicYearId, () => {
-  criteriaQuery.value.page = 0;
-  void loadRequirements();
+const scope = [academicYearId, status, pageSize, columnsQuery];
+watch(
+  scope,
+  () => {
+    page.value = 1;
+  },
+  { flush: "sync" },
+);
+watch([...scope, page], () => void loadRequirements());
+let searchTimer: ReturnType<typeof setTimeout>;
+watch(search, () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(reloadFromFirstPage, 300);
 });
+onBeforeUnmount(() => clearTimeout(searchTimer));
+
+async function reloadFromFirstPage() {
+  if (page.value === 1) await loadRequirements();
+  else page.value = 1;
+}
 
 function openRequestedCreation() {
   if (queryValue(route.query.create) === "1") startCreation();
@@ -184,8 +225,12 @@ async function loadRequirements() {
       api,
       "/api/admissions/registers/requirementSets",
       {
-        ...collectionParams(criteriaQuery.value),
-        academicYearId: academicPeriodContext.selectedAcademicYearId.value,
+        page: page.value - 1,
+        size: pageSize.value,
+        search: search.value.trim(),
+        status: status.value === "ALL" ? undefined : status.value,
+        academicYearId: academicYearId.value === "ALL" ? undefined : academicYearId.value,
+        ...columnParameters(columnsQuery.value),
       },
     );
     if (ticket !== revision) return;
@@ -205,8 +250,10 @@ async function loadRequirements() {
     requirementSets.value = rows;
     total.value = response.totalElements;
   } catch (error) {
-    if (ticket === revision)
-      loadError.value = api.errorMessage(error, "Programme requirements could not be loaded.");
+    if (ticket !== revision) return;
+    requirementSets.value = [];
+    total.value = 0;
+    loadError.value = api.errorMessage(error, "Programme requirements could not be loaded.");
   } finally {
     if (ticket === revision) loading.value = false;
   }
@@ -388,8 +435,7 @@ async function saveRequirementSet() {
         })),
       },
     });
-    criteriaQuery.value.page = 0;
-    await loadRequirements();
+    await reloadFromFirstPage();
     creating.value = false;
     toast.add({
       title: "Programme requirements saved as draft",
@@ -464,7 +510,6 @@ function formatDate(value: string | null) {
   <UDashboardPanel data-testid="programme-requirements-workspace">
     <template #header>
       <UDashboardNavbar :title="creating ? 'New programme requirements' : 'Programme requirements'">
-        <template #leading><UDashboardSidebarCollapse /></template>
         <template #right>
           <UButton
             v-if="creating"
@@ -560,7 +605,6 @@ function formatDate(value: string | null) {
                     v-if="!requirementForm.allIntakes"
                     v-model="requirementForm.intakeId"
                     resource="intakes"
-                    :params="{ academicYearId: academicPeriodContext.selectedAcademicYearId.value }"
                     placeholder="Select intake"
                     class="w-full"
                   />
@@ -911,7 +955,7 @@ function formatDate(value: string | null) {
           </form>
         </template>
 
-        <template v-else>
+        <div v-show="!creating" class="min-w-0 space-y-3">
           <UAlert
             v-if="loadError"
             color="error"
@@ -919,157 +963,140 @@ function formatDate(value: string | null) {
             title="Programme requirements unavailable"
             :description="loadError"
           />
-
-          <div class="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 class="text-lg font-semibold text-highlighted">Requirement-set versions</h2>
-              <p class="mt-1 text-sm text-muted">
-                Eligibility uses the approved version for the programme, application type and
-                intake.
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-3">
-              <UButton
-                label="Open Admissions queue"
-                to="/operations/admissions"
-                color="neutral"
-                variant="outline"
-              />
-              <UButton
-                v-if="canManageRequirements"
-                label="Add programme requirement"
-                icon="i-lucide-plus"
-                color="primary"
-                variant="soft"
-                @click="startCreation"
-              />
-            </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UInput
+              v-model="search"
+              type="search"
+              icon="i-lucide-search"
+              aria-label="Search programme requirements"
+              placeholder="Programme, application type or version…"
+              class="min-w-0 grow basis-full sm:basis-64"
+            />
+            <EmhareRemoteSelect
+              v-model="academicYearId"
+              aria-label="Academic year"
+              resource="academicYears"
+              :items="[{ label: 'All academic years', value: 'ALL' }]"
+              class="w-full sm:w-44"
+            />
+            <USelect
+              v-model="status"
+              aria-label="Requirement status"
+              class="w-full sm:w-40"
+              :items="[
+                { label: 'All statuses', value: 'ALL' },
+                { label: 'Draft', value: 'DRAFT' },
+                { label: 'Approved', value: 'APPROVED' },
+                { label: 'Retired', value: 'RETIRED' },
+              ]"
+            />
           </div>
-
-          <EmhareCollectionControls
-            label="requirements"
-            :total="total"
-            :query="criteriaQuery"
-            :fields="{
-              effectiveFrom: 'effective date',
-              versionCode: 'version',
-              programme: 'programme',
-              applicationType: 'application type',
-              status: 'status',
-              minimumTotalPoints: 'points',
-            }"
-            :statuses="['DRAFT', 'APPROVED', 'RETIRED']"
-            @change="
-              criteriaQuery = $event;
-              loadRequirements();
-            "
-          />
-          <div v-if="requirementSets.length" class="grid gap-3 lg:grid-cols-2">
-            <UCard
-              v-for="requirementSet in requirementSets"
-              :key="requirementSet.id"
-              variant="outline"
-              ><div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="font-mono text-xs text-muted">{{ requirementSet.versionCode }}</p>
-                  <h3 class="mt-1 font-semibold text-highlighted">
-                    <EmhareCompactRecordLink
-                      kind="admission-requirement-sets"
-                      :record-id="requirementSet.id"
-                    >
-                      {{ programmeLabel(requirementSet.programmeId) }}
-                    </EmhareCompactRecordLink>
-                  </h3>
-                  <p class="mt-1 text-sm text-muted">
-                    {{ applicationTypeLabel(requirementSet.applicationTypeId) }} ·
-                    {{ intakeLabel(requirementSet.intakeId) }}
-                  </p>
-                </div>
+          <div class="overflow-auto rounded-lg border border-muted bg-default">
+            <EmharePaginatedTable
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :columns="columns"
+              :data="requirementSets"
+              :total-records="total"
+              :loading="loading"
+              manual-pagination
+              server-columns
+              sticky
+              record-kind="admission-requirement-sets"
+              @update:columns-query="columnsQuery = $event"
+            >
+              <template #programme-cell="{ row: { original: row } }">
+                <NuxtLink
+                  :to="`/operations/programme-requirements/${row.id}`"
+                  class="block max-w-64 whitespace-normal font-medium text-primary underline underline-offset-4"
+                  >{{ programmeLabel(row.programmeId) }}</NuxtLink
+                >
+              </template>
+              <template #applicationType-cell="{ row: { original: row } }">
+                <span class="block max-w-48 whitespace-normal">{{
+                  applicationTypeLabel(row.applicationTypeId)
+                }}</span>
+              </template>
+              <template #intake-cell="{ row: { original: row } }">
+                <span class="block max-w-48 whitespace-normal">{{
+                  intakeLabel(row.intakeId)
+                }}</span>
+              </template>
+              <template #effectiveFrom-cell="{ row: { original: row } }">{{
+                formatDate(row.effectiveFrom)
+              }}</template>
+              <template #effectiveTo-cell="{ row: { original: row } }">{{
+                formatDate(row.effectiveTo)
+              }}</template>
+              <template #minimumTotalPoints-cell="{ row: { original: row } }">{{
+                row.minimumTotalPoints ?? "Not set"
+              }}</template>
+              <template #maleCutoffPoints-cell="{ row: { original: row } }">{{
+                row.maleCutoffPoints ?? "Not set"
+              }}</template>
+              <template #femaleCutoffPoints-cell="{ row: { original: row } }">{{
+                row.femaleCutoffPoints ?? "Not set"
+              }}</template>
+              <template #requiresEnglish-cell="{ row: { original: row } }">{{
+                row.requiresEnglish ? "Yes" : "No"
+              }}</template>
+              <template #requiresMathematics-cell="{ row: { original: row } }">{{
+                row.requiresMathematics ? "Yes" : "No"
+              }}</template>
+              <template #requiresScience-cell="{ row: { original: row } }">{{
+                row.requiresScience ? "Yes" : "No"
+              }}</template>
+              <template #requiresMathematicsOrScience-cell="{ row: { original: row } }">{{
+                row.requiresMathematicsOrScience ? "Yes" : "No"
+              }}</template>
+              <template #subjectRequirements-cell="{ row: { original: row } }">{{
+                row.subjectRequirements?.length ?? 0
+              }}</template>
+              <template #qualificationGroups-cell="{ row: { original: row } }">{{
+                row.qualificationGroups?.length ?? 0
+              }}</template>
+              <template #status-cell="{ row: { original: row } }">
                 <EmhareStatusPill
-                  :label="formatStatus(requirementSet.status)"
+                  :label="formatStatus(row.status)"
                   :tone="
-                    requirementSet.status === 'APPROVED'
+                    row.status === 'APPROVED'
                       ? 'success'
-                      : requirementSet.status === 'RETIRED'
+                      : row.status === 'RETIRED'
                         ? 'neutral'
                         : 'warning'
                   "
                 />
-              </div>
-              <div class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-                <p>
-                  <span class="text-muted">Effective:</span>
-                  {{ formatDate(requirementSet.effectiveFrom) }} to
-                  {{ formatDate(requirementSet.effectiveTo) }}
-                </p>
-                <p>
-                  <span class="text-muted">Minimum points:</span>
-                  {{ requirementSet.minimumTotalPoints ?? "Not set" }}
-                </p>
-                <p>
-                  <span class="text-muted">English:</span>
-                  {{ requirementSet.requiresEnglish ? "Required" : "Not required" }}
-                </p>
-                <p>
-                  <span class="text-muted">Mathematics:</span>
-                  {{ requirementSet.requiresMathematics ? "Required" : "Not required" }}
-                </p>
-                <p>
-                  <span class="text-muted">Science:</span>
-                  {{ requirementSet.requiresScience ? "Required" : "Not required" }}
-                </p>
-                <p v-if="requirementSet.requiresMathematicsOrScience">
-                  <span class="text-muted">Historical Mathematics or Science rule:</span>
-                  Required
-                </p>
-                <p>
-                  <span class="text-muted">Subject rules:</span>
-                  {{ requirementSet.subjectRequirements?.length ?? 0 }}
-                </p>
-                <p>
-                  <span class="text-muted">Alternative groups:</span>
-                  {{ requirementSet.qualificationGroups?.length ?? 0 }}
-                </p>
-              </div>
-              <div class="mt-4 flex flex-wrap justify-end gap-2 border-t border-muted pt-4">
-                <UButton
-                  label="View full details"
-                  icon="i-lucide-arrow-up-right"
-                  color="neutral"
-                  variant="outline"
-                  :to="`/operations/programme-requirements/${requirementSet.id}`"
-                />
-                <UButton
-                  v-if="requirementSet.status === 'DRAFT' && canManageRequirements"
-                  label="Approve requirements"
-                  icon="i-lucide-badge-check"
-                  color="primary"
-                  :loading="activeRequirementSetId === requirementSet.id"
-                  @click="approveRequirementSet(requirementSet)"
-                />
-              </div>
-            </UCard>
+              </template>
+              <template #actions-cell="{ row: { original: requirementSet } }">
+                <div class="flex items-center gap-1">
+                  <EmhareRowAction
+                    label="View full details"
+                    icon="i-lucide-arrow-up-right"
+                    :to="`/operations/programme-requirements/${requirementSet.id}`"
+                  />
+                  <EmhareRowAction
+                    label="Audit history"
+                    icon="i-lucide-history"
+                    :to="`/operations/register-records/admission-requirement-sets/${requirementSet.id}?tab=audit`"
+                  />
+                  <EmhareRowAction
+                    v-if="requirementSet.status === 'DRAFT' && canManageRequirements"
+                    label="Approve requirements"
+                    icon="i-lucide-badge-check"
+                    color="primary"
+                    :loading="activeRequirementSetId === requirementSet.id"
+                    @click="approveRequirementSet(requirementSet)"
+                  />
+                </div>
+              </template>
+              <template #empty>
+                <span v-if="!loadError && !loading"
+                  >No programme requirements match these filters.</span
+                >
+              </template>
+            </EmharePaginatedTable>
           </div>
-          <UEmpty
-            v-else-if="!loading"
-            title="No programme requirements configured"
-            description="Create and approve a requirement set before verified applications can complete automatic eligibility."
-            :actions="
-              canManageRequirements
-                ? [
-                    {
-                      label: 'Add programme requirement',
-                      icon: 'i-lucide-plus',
-                      onClick: startCreation,
-                    },
-                  ]
-                : []
-            "
-          />
-          <div v-else class="grid gap-3 lg:grid-cols-2">
-            <USkeleton v-for="index in 4" :key="index" class="h-48 rounded-xl" />
-          </div>
-        </template>
+        </div>
       </div>
     </template>
   </UDashboardPanel>

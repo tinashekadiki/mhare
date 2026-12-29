@@ -122,11 +122,14 @@ async function record(approve?: boolean) {
 }
 </script>
 <template>
-  <section
+  <details
+    :open="Boolean(pending)"
     v-if="loaded && (mayRequest || total || pending)"
-    class="space-y-3 rounded-lg border border-default p-4"
+    class="space-y-3 rounded-lg border border-muted bg-default p-3"
   >
-    <h3 class="font-semibold">Decision corrections</h3>
+    <summary class="cursor-pointer text-sm font-semibold text-highlighted">
+      Decision corrections<span v-if="total" class="ml-2 text-xs text-muted">{{ total }}</span>
+    </summary>
     <EmharePaginatedTable
       v-if="total"
       :columns="columns"
@@ -193,5 +196,5 @@ async function record(approve?: boolean) {
         @click="record(false)"
       />
     </div>
-  </section>
+  </details>
 </template>

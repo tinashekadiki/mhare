@@ -120,7 +120,14 @@ beforeEach(() => {
   confirm.mockResolvedValue({ isConfirmed: true, value: "  Approved evidence  " });
   context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (path.startsWith("/api/academic/registers/academicPeriods?"))
-      return { items: [{ id: "other", code: "NEXT-PERIOD" }], totalElements: 1 };
+      return {
+        items: [
+          path.includes("id=period-current")
+            ? { id: "period-current", code: "2026-S1" }
+            : { id: "other", code: "NEXT-PERIOD" },
+        ],
+        totalElements: 1,
+      };
     if (path === failPath) throw new Error("Unavailable");
     if (options?.method) return {};
     if (path.endsWith("/rosters")) return structuredClone(rosters);

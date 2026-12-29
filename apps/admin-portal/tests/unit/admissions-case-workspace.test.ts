@@ -16,7 +16,19 @@ const IdentityPanel = defineComponent({
   template:
     '<section data-testid="identity-correction"><p>{{ correction.status }}</p><button @click="$emit(\'approve\')">Approve identity correction</button><button @click="$emit(\'reject\')">Reject identity correction</button></section>',
 });
+const caseAction = (name: string) =>
+  defineComponent({
+    name,
+    props: ["canRecord"],
+    emits: ["saved"],
+    template: `<button @click="$emit('saved')">Save</button>`,
+  });
 const stubs = {
+  EmhareIntakeMove: caseAction("EmhareIntakeMove"),
+  EmhareApplicationWithdrawal: caseAction("EmhareApplicationWithdrawal"),
+  EmhareDecisionCorrections: caseAction("EmhareDecisionCorrections"),
+  EmhareChoiceChangeRequest: caseAction("EmhareChoiceChangeRequest"),
+  EmhareAssistedApplicationEntry: caseAction("EmhareAssistedApplicationEntry"),
   ...campusStubs,
   EmhareIdentityNameMismatchPanel: IdentityPanel,
   UDashboardToolbar: defineComponent({
@@ -297,6 +309,54 @@ function previewTab() {
 }
 
 describe("admissions case evidence and boundaries", () => {
+  it.each([
+    ["ADMISSIONS_CASE_READ", false, true],
+    ["ADMISSIONS_APPLICATION_REVIEW", false, true],
+    ["ADMISSIONS_RESEARCH_CASE_READ", true, true],
+    ["ADMISSIONS_RESEARCH_CASE_READ", false, false],
+  ] as const)(
+    "limits case controls to readers with %s on research case %s",
+    async (permission, researchCase, allowed) => {
+      permissions = new Set([
+        permission,
+        "ADMISSIONS_INTAKE_MOVE",
+        "ADMISSIONS_APPLICATION_WITHDRAW",
+        "ADMISSIONS_DECISION_CORRECTION_APPROVE",
+        "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+        "ADMISSIONS_DRAFT_ASSIST",
+      ]);
+      Object.assign(workItem.workspace.application, { researchCase, status: "DRAFT" });
+      await render();
+      expect(wrapper.getComponent(stubs.EmhareApplicationWithdrawal).props("canRecord")).toBe(
+        allowed,
+      );
+      for (const action of [
+        stubs.EmhareIntakeMove,
+        stubs.EmhareChoiceChangeRequest,
+        stubs.EmhareDecisionCorrections,
+      ]) {
+        expect(wrapper.findComponent(action).exists()).toBe(allowed);
+      }
+      if (permission !== "ADMISSIONS_CASE_READ") return;
+      for (const action of [
+        stubs.EmhareIntakeMove,
+        stubs.EmhareApplicationWithdrawal,
+        stubs.EmhareDecisionCorrections,
+        stubs.EmhareChoiceChangeRequest,
+        stubs.EmhareAssistedApplicationEntry,
+      ]) {
+        context.request.mockClear();
+        await wrapper.getComponent(action).trigger("click");
+        await flushPromises();
+        expect(
+          context.request.mock.calls.filter(([path]) =>
+            path.startsWith("/api/admissions/work-items/"),
+          ),
+        ).toHaveLength(1);
+      }
+    },
+  );
+
   it("labels system-added choices and presents the audited reassignment outcome", async () => {
     workItem.workspace.application.programmeChoices.push({
       ...workItem.workspace.application.programmeChoices[0],
@@ -343,7 +403,16 @@ describe("admissions case evidence and boundaries", () => {
 
   it("renders consolidated readiness, workflow stages, programme evidence and secure PDF", async () => {
     await render();
-    expect(wrapper.text()).toContain("Ada Example");
+    const identity = wrapper.get('[aria-labelledby="applicant-name"]');
+    expect(identity.text()).toContain("Ada Example");
+    expect(identity.text()).toContain("PAY-001");
+    expect(wrapper.text().split("AUG-2026")).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("All Admissions cases");
+    expect(wrapper.get("main").find('[data-testid="next-admissions-action"]').exists()).toBe(true);
+    expect(wrapper.find("aside [data-testid=application-workflow-progress]").exists()).toBe(true);
+    expect(wrapper.get("[data-testid=personal-details] summary").text()).toContain(
+      "Personal and contact details",
+    );
     expect(wrapper.text()).toContain("Sections: 2/2");
     expect(wrapper.text()).toContain("Documents: 1/1");
     expect(wrapper.text()).toContain("Step 2 of 4");

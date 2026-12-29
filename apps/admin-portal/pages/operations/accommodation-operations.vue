@@ -713,6 +713,7 @@ function tone(status: string) {
     ></template>
     <template #body>
       <div class="min-w-0 space-y-3">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <dl class="emhare-register-counts">
           <div>
             <dt>Awaiting evaluation</dt>

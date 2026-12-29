@@ -3,7 +3,6 @@ import { inject } from "vue";
 import { permittedTaskSources } from "../../utils/background-tasks";
 import EmhareTaskActivity from "./EmhareTaskActivity.vue";
 import type {
-  EmhareAcademicPeriod,
   EmhareEnvironment,
   EmhareNavigationGroup,
   EmhareNavigationItem,
@@ -18,11 +17,6 @@ const props = withDefaults(
     appDescription?: string;
     navigationGroups?: EmhareNavigationGroup[];
     quickActions?: EmhareQuickAction[];
-    academicPeriods?: EmhareAcademicPeriod[];
-    selectedAcademicPeriodId?: string | null;
-    academicPeriodsLoading?: boolean;
-    academicPeriodsError?: string;
-    showAcademicPeriodSwitcher?: boolean;
     environment?: EmhareEnvironment;
     notifications?: EmhareNotification[];
     userName?: string;
@@ -37,11 +31,6 @@ const props = withDefaults(
     appDescription: "University operations",
     navigationGroups: () => [],
     quickActions: () => [],
-    academicPeriods: () => [],
-    selectedAcademicPeriodId: null,
-    academicPeriodsLoading: false,
-    academicPeriodsError: "",
-    showAcademicPeriodSwitcher: false,
     environment: undefined,
     notifications: () => [],
     userName: "Operator",
@@ -54,7 +43,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   "quick-action": [action: EmhareQuickAction];
-  "period-change": [period: EmhareAcademicPeriod];
   "notification-select": [notification: EmhareNotification];
   logout: [];
 }>();
@@ -83,7 +71,6 @@ let rememberedNavigationGroups: string[] = [];
 
 const searchOpen = ref(false);
 const search = ref("");
-const selectedPeriodId = ref<string | undefined>();
 
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 const resolvedEnvironment = computed<EmhareEnvironment>(
@@ -92,10 +79,6 @@ const resolvedEnvironment = computed<EmhareEnvironment>(
       name: env?.NUXT_PUBLIC_ENVIRONMENT_NAME ?? "Local",
       tone: (env?.NUXT_PUBLIC_ENVIRONMENT_TONE as EmhareEnvironment["tone"]) ?? "neutral",
     },
-);
-
-const selectedPeriod = computed(() =>
-  props.academicPeriods.find((period) => period.id === selectedPeriodId.value),
 );
 
 function mapNavigationItem(item: EmhareNavigationItem): EmhareNavigationItem {
@@ -110,7 +93,23 @@ function mapNavigationItem(item: EmhareNavigationItem): EmhareNavigationItem {
 
 const navigationItems = computed(() =>
   props.navigationGroups.flatMap((group) => {
-    const items = group.items.map(mapNavigationItem);
+    const workspaces = new Set<string>();
+    const items = group.items.flatMap((item) => {
+      if (!item.workspace) return [mapNavigationItem(item)];
+      if (workspaces.has(item.workspace)) return [];
+      workspaces.add(item.workspace);
+      return [
+        {
+          ...mapNavigationItem({ ...item, label: item.workspace }),
+          active: group.items.some(
+            (link) =>
+              link.workspace === item.workspace &&
+              link.to &&
+              (route.path === link.to || route.path.startsWith(link.to + "/")),
+          ),
+        },
+      ];
+    });
     if (!group.label) {
       return items;
     }
@@ -126,6 +125,16 @@ const navigationItems = computed(() =>
     ];
   }),
 );
+
+const workspaceLinks = computed(() => {
+  for (const { items } of props.navigationGroups) {
+    const workspace = items.find((item) => item.to === route.path)?.workspace;
+    if (!workspace) continue;
+    const links = items.filter((item) => item.workspace === workspace);
+    return links.length > 1 ? links : [];
+  }
+  return [];
+});
 
 const activeNavigationGroup = computed(() => {
   const section = route.meta?.navigationSection;
@@ -305,30 +314,6 @@ function applyInstitutionBranding(brandingJson?: string) {
   applyColorPalette("--color-uzorange", secondaryColor, secondaryPaletteMixes);
 }
 
-const periodItems = computed(() => {
-  if (props.academicPeriodsLoading) {
-    return [{ label: "Loading academic periods", icon: "i-lucide-refresh-cw", disabled: true }];
-  }
-  if (props.academicPeriodsError) {
-    return [
-      {
-        label: "Academic periods unavailable",
-        description: props.academicPeriodsError,
-        icon: "i-lucide-circle-alert",
-        disabled: true,
-      },
-    ];
-  }
-  return props.academicPeriods.length
-    ? props.academicPeriods.map((period) => ({
-        label: period.label,
-        description: period.description,
-        icon: period.id === selectedPeriodId.value ? "i-lucide-check" : undefined,
-        onSelect: () => selectPeriod(period),
-      }))
-    : [{ label: "No academic periods configured", disabled: true }];
-});
-
 const openAnalyticsSettings = inject<(() => void) | null>("openAnalyticsSettings", null);
 const userMenuItems = computed(() => [
   [{ label: props.userName, description: props.userEmail || "Signed in", disabled: true }],
@@ -372,24 +357,6 @@ onMounted(async () => {
 });
 
 watch(
-  [() => props.selectedAcademicPeriodId, () => props.academicPeriods],
-  ([requestedAcademicPeriodId, academicPeriods]) => {
-    const requestedPeriodExists = academicPeriods.some(
-      (period) => period.id === requestedAcademicPeriodId,
-    );
-    const existingSelectionExists = academicPeriods.some(
-      (period) => period.id === selectedPeriodId.value,
-    );
-    selectedPeriodId.value = requestedPeriodExists
-      ? (requestedAcademicPeriodId ?? undefined)
-      : existingSelectionExists
-        ? selectedPeriodId.value
-        : (academicPeriods.find((period) => period.current)?.id ?? academicPeriods[0]?.id);
-  },
-  { immediate: true },
-);
-
-watch(
   () => route.fullPath,
   async (fullPath) => {
     if (!props.requireAuthentication) {
@@ -408,11 +375,6 @@ function handleQuickAction(action: EmhareQuickAction) {
   if (action.to) {
     navigateTo(action.to);
   }
-}
-
-function selectPeriod(period: EmhareAcademicPeriod) {
-  selectedPeriodId.value = period.id;
-  emit("period-change", period);
 }
 </script>
 
@@ -480,24 +442,6 @@ function selectPeriod(period: EmhareAcademicPeriod) {
             :label="resolvedEnvironment.name"
           />
 
-          <slot v-if="showAcademicPeriodSwitcher" name="period-switcher"
-            ><UDropdownMenu :items="periodItems">
-              <UButton
-                data-testid="academic-period-switcher"
-                icon="i-lucide-calendar-clock"
-                :label="
-                  academicPeriodsLoading
-                    ? 'Loading periods'
-                    : (selectedPeriod?.label ?? 'Academic period')
-                "
-                :loading="academicPeriodsLoading"
-                color="neutral"
-                variant="ghost"
-                aria-label="Academic period switcher"
-                :ui="{ label: 'hidden sm:inline' }"
-              /> </UDropdownMenu
-          ></slot>
-
           <UButton
             icon="i-lucide-search"
             label="Search"
@@ -532,6 +476,26 @@ function selectPeriod(period: EmhareAcademicPeriod) {
           </slot>
         </div>
       </header>
+
+      <nav
+        v-if="workspaceLinks.length"
+        aria-label="Workspace pages"
+        class="flex shrink-0 gap-4 overflow-x-auto border-b border-muted bg-default px-4 sm:px-6"
+      >
+        <NuxtLink
+          v-for="link in workspaceLinks"
+          :key="link.to"
+          :to="link.to"
+          class="whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium"
+          :class="
+            link.to === route.path
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted hover:text-highlighted'
+          "
+        >
+          {{ link.label }}
+        </NuxtLink>
+      </nav>
 
       <div data-emhare-workspace class="relative flex min-h-0 flex-1 bg-emhare-canvas">
         <div id="emhare-route-content" class="contents">

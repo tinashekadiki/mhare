@@ -61,6 +61,7 @@ it("retains the correction identifier across an ambiguous request and refreshes 
   request.mockResolvedValueOnce({ items: [], totalElements: 0, pending: null });
   const view = correction(true, false);
   await flushPromises();
+  expect(view.get("details").attributes("open")).toBeUndefined();
   await view.get("form").trigger("submit");
   expect(request).toHaveBeenCalledTimes(1);
   await view.get("textarea").setValue(evidence);
@@ -76,6 +77,7 @@ it("retains the correction identifier across an ambiguous request and refreshes 
   await flushPromises();
   expect(request.mock.calls[2]).toEqual(attempt);
   expect(view.emitted("saved")).toHaveLength(1);
+  expect(view.get("details").attributes("open")).toBeDefined();
   expect(view.text()).toContain("PENDING");
   expect(view.find("form").exists()).toBe(false);
 });

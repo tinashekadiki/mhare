@@ -80,6 +80,7 @@ function oversizedSidepanelForms(): string[] {
 
 describe("Release 1 Core and Admissions operator usability", () => {
   beforeEach(() => {
+    vi.stubGlobal("useRoute", () => ({ query: {} }));
     vi.stubGlobal("useCompactRegisterAction", () => ({ bind: vi.fn(), bindWorkflow: vi.fn() }));
     vi.clearAllMocks();
     vi.stubGlobal("useEmhareAuth", () => ({
@@ -211,7 +212,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
       ],
       intakes: [{ id: "intake-1", code: "AUG-2026", name: "August 2026", status: "OPEN" }],
     });
-    vi.stubGlobal("useRoute", () => ({ params: routeParams }));
+    vi.stubGlobal("useRoute", () => ({ params: routeParams, query: {} }));
     vi.stubGlobal("useEmhareApi", () => ({
       request,
       errorMessage: (_error: unknown, fallback: string) => fallback,
@@ -829,7 +830,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Current Admissions action");
     expect(wrapper.text()).toContain("Step 1 of 6");
-    expect(wrapper.text()).toContain("current position from verification through response");
+    expect(
+      wrapper.get('[aria-label="Applicant Admissions workflow progress"]').findAll("li"),
+    ).toHaveLength(6);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "Verify qualification")!
@@ -1046,7 +1049,12 @@ describe("Release 1 Core and Admissions operator usability", () => {
         },
       ],
     };
-    const retiredRequirementSet = { ...requirementSet, id: "requirement-3", status: "RETIRED" };
+    const retiredRequirementSet = {
+      ...requirementSet,
+      id: "requirement-3",
+      intakeId: null,
+      status: "RETIRED",
+    };
     const request = vi.fn(async (path: string, options?: { method?: string }) => {
       if (failRequirementLoad && options?.method !== "POST")
         throw new Error("catalogue unavailable");
@@ -1168,6 +1176,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
     const wrapper = mount(ProgrammeRequirementsPage, {
       global: {
         stubs: {
+          ...interactiveTableStubs,
+          UPopover: SlotStub,
+          UIcon: true,
           UDashboardPanel: SlotStub,
           UDashboardNavbar: SlotStub,
           UCard: SlotStub,
@@ -1261,6 +1272,20 @@ describe("Release 1 Core and Admissions operator usability", () => {
     viewModel.startCreation();
     (viewModel as unknown as { creating: boolean }).creating = false;
     await nextTick();
+    expect(wrapper.get("table").text()).toContain("HCS · Computer Science");
+    expect(
+      wrapper.findAll("button").filter((button) => button.text() === "Add programme requirement"),
+    ).toHaveLength(1);
+    expect(wrapper.get("table").text()).toContain("All intakes");
+    expect(wrapper.find('[aria-label="Sort by Intake"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Columns");
+    await wrapper.get('[aria-label="Sort by Programme"]').trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenCalledWith(
+      expect.stringMatching(/requirementSets.*sort=programme&direction=asc/),
+    );
+    expect(request).not.toHaveBeenCalledWith(expect.stringContaining("academicYearId="));
+    ensureOverview.mockClear();
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "Add programme requirement")!
@@ -1281,7 +1306,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
     await nextTick();
     expect(wrapper.text()).toContain("HCS-AUG-2026.1");
 
-    expect(ensureOverview).toHaveBeenCalledTimes(2);
+    expect(ensureOverview).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith(
       "/api/admissions/requirement-sets",
       expect.objectContaining({

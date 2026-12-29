@@ -95,7 +95,7 @@ test("a summary reader opens the assigned admissions report without export or ca
   await expect(page.getByRole("button", { name: /Export Excel workbook|Export PDF/ })).toHaveCount(
     0,
   );
-  await expect(page.getByRole("link", { name: "Admissions workflow", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Applications", exact: true })).toHaveCount(0);
   await page.goto("/operations/admissions-reports/application-demand?job=" + reportId);
   await expect(page.getByText("Bachelor of Science", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Export Excel workbook|Export PDF/ })).toHaveCount(

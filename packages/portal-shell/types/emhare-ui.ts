@@ -4,6 +4,8 @@ export type EmhareEnvironment = {
 };
 
 export type EmhareNavigationItem = {
+  /** Pages with the same workspace share one sidebar entry and a local navigation bar. */
+  workspace?: string;
   label: string;
   icon?: string;
   to?: string;

@@ -11,6 +11,9 @@ for (const [screen, endpoint, key] of [
   test(screen + " requests sorted and filtered server pages", async ({ page }) => {
     const id = "00000000-0000-4000-8000-000000000095";
     await installStaffSession(page, id, "registers@example.test");
+    await page.route("**/api/admissions/applications/applicant-categories", (route) =>
+      route.fulfill({ json: [{ code: "LOCAL", label: "Local applicant" }] }),
+    );
     await page.route("**/api/core/me", (route) =>
       route.fulfill({
         json: {
@@ -67,6 +70,20 @@ for (const [screen, endpoint, key] of [
     await page.goto("/operations/" + screen);
     const table = page.locator("table").filter({ hasText: "Candidate" }).first();
     await expect(table.getByText("Candidate 25", { exact: true })).toBeVisible({ timeout: 25000 });
+    if (screen !== "core") {
+      const first = table.getByRole("row", { name: /Candidate 01/ });
+      const kind = screen === "admissions" ? "applications" : "applicants";
+      await expect(first.getByRole("link", { name: "Audit history" })).toHaveAttribute(
+        "href",
+        `/operations/register-records/${kind}/0?tab=audit`,
+      );
+      if (screen === "admissions")
+        await expect(first.getByRole("link", { name: "A0", exact: true })).toHaveAttribute(
+          "href",
+          "/operations/admissions/0",
+        );
+      else await expect(first.getByRole("button", { name: /Candidate 01/ })).toBeVisible();
+    }
     const sort = page.getByRole("button", { name: "Sort by Applicant", exact: true });
     await sort.click();
     await expect.poll(() => requests.at(-1)?.get("direction")).toBe("asc");

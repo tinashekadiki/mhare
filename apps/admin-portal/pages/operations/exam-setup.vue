@@ -372,6 +372,7 @@ bindWorkflow(
     ></template>
     <template #body
       ><div class="space-y-3">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <EmhareWorkspaceSummary
           title="Exam setup overview"
           :metrics="[

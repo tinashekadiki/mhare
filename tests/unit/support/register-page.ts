@@ -1,14 +1,22 @@
 // Author: Tinashe K
-import { defineComponent, ref } from "vue";
+import { defineComponent, watch } from "vue";
 import type { Ref } from "vue";
 import { vi } from "vitest";
 import { useAcademicPeriodContext } from "../../../packages/portal-shell/composables/useAcademicPeriodContext";
 import { operationalStubs } from "./operational-page";
 
 export function installRegisterPeriodContext(selectedAcademicPeriodId: Ref<string | null>) {
-  vi.stubGlobal("useCookie", () => selectedAcademicPeriodId);
-  vi.stubGlobal("useState", () => ref({ id: "period-current", code: "2026-S1" }));
-  vi.stubGlobal("useAcademicPeriodContext", useAcademicPeriodContext);
+  vi.stubGlobal("useAcademicPeriodContext", () => {
+    const context = useAcademicPeriodContext();
+    watch(
+      selectedAcademicPeriodId,
+      (id) => {
+        context.selectedAcademicPeriodId.value = id;
+      },
+      { immediate: true, flush: "sync" },
+    );
+    return context;
+  });
 }
 
 export const RegisterTable = defineComponent({

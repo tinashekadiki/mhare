@@ -781,6 +781,7 @@ function statusTone(status: string): "success" | "warning" | "error" | "neutral"
     ></template>
     <template #body>
       <div class="space-y-5">
+        <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
         <dl class="emhare-register-counts">
           <div>
             <dt>Active assignments</dt>

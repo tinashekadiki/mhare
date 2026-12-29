@@ -666,6 +666,7 @@ bindWorkflow(
         </section>
 
         <section v-else class="space-y-4">
+          <EmhareAcademicPeriodFilter :context="academicPeriodContext" />
           <dl class="emhare-register-counts">
             <div>
               <dt>Official records</dt>

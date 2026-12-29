@@ -456,7 +456,6 @@ onMounted(async () => {
         <div class="overflow-hidden rounded-lg border border-muted bg-default">
           <EmharePaginatedTable
             record-kind="applicants"
-            record-column="applicantNumber"
             :data="registerPage?.content ?? []"
             :columns="columns"
             :loading="loading"
@@ -471,12 +470,18 @@ onMounted(async () => {
             @update:page-size="pageSize = $event"
           >
             <template #applicantNumber-cell="{ row }">
-              <span class="text-left">
-                <p class="font-medium text-highlighted underline-offset-2 hover:underline">
+              <button
+                type="button"
+                class="text-left text-primary"
+                @click="openApplicant(row.original)"
+              >
+                <span class="block font-medium underline underline-offset-4">
                   {{ row.original.displayName }}
-                </p>
-                <p class="mt-1 font-mono text-xs text-muted">{{ row.original.applicantNumber }}</p>
-              </span>
+                </span>
+                <span class="mt-1 block font-mono text-xs text-muted">{{
+                  row.original.applicantNumber
+                }}</span>
+              </button>
             </template>
 
             <template #applicantCategoryCode-cell="{ row }">
@@ -524,6 +529,11 @@ onMounted(async () => {
                   icon="i-lucide-eye"
                   color="neutral"
                   @click="openApplicant(row.original)"
+                />
+                <EmhareRowAction
+                  label="Audit history"
+                  icon="i-lucide-history"
+                  :to="`/operations/register-records/applicants/${row.original.id}?tab=audit`"
                 />
               </div>
             </template>

@@ -865,9 +865,7 @@ test.describe("Academic Setup operational UI", () => {
     }
   });
 
-  test("shows the academic period switcher only on scoped pages and filters admissions by the selected period", async ({
-    page,
-  }) => {
+  test("keeps the Admissions year and assessment period filters independent", async ({ page }) => {
     let fixture: AcademicUiFixture | null = null;
     try {
       fixture = await createFixture();
@@ -1053,19 +1051,23 @@ test.describe("Academic Setup operational UI", () => {
       await expect(page.getByTestId("academic-period-switcher")).toHaveCount(0);
 
       await page.goto("/operations/admissions");
-      const switcher = page.getByTestId("academic-period-switcher");
-      await expect(switcher).toBeVisible();
-      await switcher.click();
-      await page.getByRole("option", { name: /2026-S1 · Semester 1/ }).click();
+      await expect(page.getByTestId("academic-period-switcher")).toHaveCount(0);
+      const year = page.getByLabel("Academic year", { exact: true });
+      await expect(page.getByText("EMH-PERIOD-2027", { exact: true })).toBeVisible();
+      await year.click();
+      await page.getByRole("option", { name: "2026", exact: true }).click();
       await expect(page.getByText("EMH-PERIOD-2026", { exact: true })).toBeVisible();
       await expect(page.getByText("EMH-PERIOD-2027", { exact: true })).toHaveCount(0);
 
-      await switcher.click();
-      await page.getByRole("option", { name: /2027-S1 · Semester 1/ }).click();
+      await year.click();
+      await page.getByRole("option", { name: "2027", exact: true }).click();
       await expect(page.getByText("EMH-PERIOD-2027", { exact: true })).toBeVisible();
       await expect(page.getByText("EMH-PERIOD-2026", { exact: true })).toHaveCount(0);
 
       await page.goto("/operations/assessment-schemes");
+      const switcher = page.getByLabel("Filter by academic period");
+      await switcher.click();
+      await page.getByRole("option", { name: /2027-S1 · Semester 1/ }).click();
       await expect(page.getByText("CSC-2027 · Period Two Module", { exact: true })).toBeVisible();
       await expect(page.getByText("CSC-2026 · Period One Module", { exact: true })).toHaveCount(0);
       await switcher.click();
@@ -1128,7 +1130,6 @@ test.describe("Academic Setup operational UI", () => {
         page.getByText("Department of Computing", { exact: true }).first(),
       ).toBeVisible();
       const academicPeriodSwitcher = page.getByTestId("academic-period-switcher");
-      const fixtureAcademicPeriodLabel = `${fixture.calendarYear}S1_${fixture.codeSuffix} · Semester 1`;
       await expect(academicPeriodSwitcher).toHaveCount(0);
       await page.screenshot({
         path: testInfo.outputPath("academic-structure.png"),
@@ -1137,12 +1138,10 @@ test.describe("Academic Setup operational UI", () => {
 
       await page.goto("/operations/admissions");
       await expect(page.getByRole("heading", { name: "Admissions", exact: true })).toBeVisible();
-      await academicPeriodSwitcher.click();
-      await page.getByRole("option", { name: fixtureAcademicPeriodLabel, exact: true }).click();
-      await expect(academicPeriodSwitcher).toContainText(fixtureAcademicPeriodLabel);
-      await page.reload();
-      await expect(academicPeriodSwitcher).toContainText(fixtureAcademicPeriodLabel);
-
+      await expect(academicPeriodSwitcher).toHaveCount(0);
+      await expect(page.getByLabel("Academic year", { exact: true })).toContainText(
+        "All academic years",
+      );
       await page.goto("/operations/academic-calendar");
       await expect(page.getByRole("heading", { name: "Academic calendar" })).toBeVisible();
       await expect(academicPeriodSwitcher).toHaveCount(0);

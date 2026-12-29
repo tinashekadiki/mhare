@@ -644,7 +644,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.locator("#emhare-route-content")).toHaveAttribute("aria-hidden", "true");
     await expect(page.getByRole("button", { name: "Search" })).toBeVisible();
     if ((page.viewportSize()?.width ?? 0) >= 1024) {
-      await expect(page.getByRole("link", { name: "Applicant register" })).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Applications", exact: true }).first(),
+      ).toBeVisible();
     } else {
       await expect(page.getByRole("button", { name: "Open sidebar" })).toBeVisible();
     }
@@ -939,7 +941,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       await page.getByRole("banner").getByRole("button", { name: "Open sidebar" }).click();
     }
     await expect(
-      page.getByRole("link", { name: "Application types", exact: true }).first(),
+      page.getByRole("link", { name: "Admissions setup", exact: true }).first(),
     ).toBeVisible();
     if (testInfo.project.name === "chromium-mobile") {
       await page.keyboard.press("Escape");
@@ -1197,7 +1199,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await loginWithKeycloak(page, username);
 
     await expect(page).toHaveURL(/\/operations\/programme-requirements$/);
-    await expect(page.getByRole("heading", { name: "Requirement-set versions" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Programme requirements", exact: true }),
+    ).toBeVisible();
     await expect(page.getByText("BACC-2027.1")).toBeVisible();
     await expect(page.getByText("BACC · Bachelor of Accountancy")).toBeVisible();
     await expect(page.getByRole("link", { name: "View full details" })).toBeVisible();
@@ -1206,7 +1210,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Add programme requirement" }).first().click();
     await expect(page.getByLabel("Programme", { exact: true })).toBeVisible();
-    await expect(page.getByLabel(/Application type/)).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Application type", exact: true }),
+    ).toBeVisible();
     await expect(page.getByLabel("Apply requirement to all intakes")).toBeChecked();
     await expect(
       page.getByText("All intakes — no intake restriction will be saved."),
@@ -3087,7 +3093,14 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page).toHaveURL(new RegExp(`/operations/admissions/${applicationId}$`));
     await expect(page.getByRole("heading", { name: "Ruvimbo Moyo" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Personal and contact details" })).toBeVisible();
+    await expect(page.locator("main").getByTestId("next-admissions-action")).toBeVisible();
+    await expect(page.locator("aside").getByTestId("application-workflow-progress")).toBeVisible();
+    const personalDetails = page
+      .locator("details")
+      .filter({ hasText: "Personal and contact details" });
+    await expect(personalDetails).not.toHaveAttribute("open");
+    await personalDetails.locator("summary").click();
+    await expect(personalDetails).toHaveAttribute("open", "");
     await expect(page.getByRole("heading", { name: "Programme choices" })).toBeVisible();
     await expect(page.getByText("Admissions reassignment", { exact: true })).toBeVisible();
     const reassignmentHistoryPanel = page.getByRole("region", {

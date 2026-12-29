@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
-
 import EmhareNotificationInbox from "@emhare/portal-shell/components/shell/EmhareNotificationInbox.vue";
 const auth = useEmhareAuth();
-const academicPeriodContext = useAcademicPeriodContext();
 const route = useRoute();
 const { canAccessNavigationGroup, canAccessNavigationItem, visibleItems } = useOperationsAccess();
 
@@ -90,29 +87,34 @@ const navigationGroups = [
         to: "/operations/admissions-dashboard",
       },
       {
-        label: "Admissions workflow",
+        workspace: "Applications",
+        label: "Applications",
         icon: "i-lucide-workflow",
         to: "/operations/admissions",
       },
       {
-        label: "Defaults",
-        icon: "i-lucide-settings-2",
-        to: "/operations/admissions-defaults",
+        workspace: "Applications",
+        label: "Applicant register",
+        icon: "i-lucide-users",
+        to: "/operations/applicants",
       },
       {
+        workspace: "Admissions setup",
         label: "Application types",
         icon: "i-lucide-files",
         to: "/operations/application-types",
       },
       {
+        workspace: "Admissions setup",
         label: "Programme requirements",
         icon: "i-lucide-list-checks",
         to: "/operations/programme-requirements",
       },
       {
-        label: "Applicant register",
-        icon: "i-lucide-users",
-        to: "/operations/applicants",
+        workspace: "Admissions setup",
+        label: "Defaults",
+        icon: "i-lucide-settings-2",
+        to: "/operations/admissions-defaults",
       },
       {
         label: "Admissions reports",
@@ -532,33 +534,6 @@ const visibleQuickActions = computed(() =>
   }),
 );
 
-const academicPeriodScopedRoutes = new Set([
-  "/operations/admissions-dashboard",
-  "/operations/admissions",
-  "/operations/admissions-reports",
-  "/operations/admissions-verification",
-  "/operations/admissions-evaluation",
-  "/operations/programme-requirements",
-  "/operations/admissions-selection",
-  "/operations/admissions-offers",
-  "/operations/admissions-documents",
-  "/operations/student-registrations",
-  "/operations/assessment-schemes",
-  "/operations/assessment-capture",
-  "/operations/result-batches",
-  "/operations/result-corrections",
-  "/operations/progression-decisions",
-  "/operations/exam-setup",
-  "/operations/exam-timetables",
-  "/operations/accommodation-operations",
-  "/operations/dining-operations",
-  "/operations/documents",
-]);
-const showAcademicPeriodSwitcher = computed(() => academicPeriodScopedRoutes.has(route.path));
-
-watch(showAcademicPeriodSwitcher, (visible) => {
-  if (visible) void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
-});
 // The sidebar follows the user's current roles: refresh the Core profile when the tab regains focus
 // and periodically, so a role granted or revoked in "Roles and access" shows without signing in.
 const profileRefreshIntervalMs = 120_000;
@@ -587,8 +562,6 @@ function refreshAccessProfileWhenVisible() {
 }
 
 onMounted(() => {
-  if (showAcademicPeriodSwitcher.value)
-    void academicPeriodContext.ensureAcademicPeriods().catch(() => undefined);
   document.addEventListener("visibilitychange", refreshAccessProfileWhenVisible);
   profileRefreshTimer = setInterval(refreshAccessProfileWhenVisible, profileRefreshIntervalMs);
 });
@@ -603,25 +576,12 @@ onBeforeUnmount(() => {
     compact-navigation
     :navigation-groups="visibleNavigationGroups"
     :quick-actions="visibleQuickActions"
-    :selected-academic-period-id="academicPeriodContext.selectedAcademicPeriodId.value"
-    :show-academic-period-switcher="showAcademicPeriodSwitcher"
     :user-name="auth.displayName.value"
     :user-email="auth.currentUserProfile.value?.user.email"
     profile-to="/operations/profile"
     @logout="auth.logout"
   >
     <template #notifications><EmhareNotificationInbox /></template>
-    <template #period-switcher>
-      <EmhareRemoteSelect
-        data-testid="academic-period-switcher"
-        aria-label="Academic period switcher"
-        class="max-w-60"
-        placeholder="Academic period"
-        resource="academicPeriods"
-        :model-value="academicPeriodContext.selectedAcademicPeriodId.value"
-        @update:model-value="academicPeriodContext.selectAcademicPeriod"
-      />
-    </template>
     <slot />
   </EmhareAppShell>
 </template>

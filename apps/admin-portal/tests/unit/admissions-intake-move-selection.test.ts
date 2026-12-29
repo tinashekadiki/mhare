@@ -68,7 +68,7 @@ it.each([true, false])(
   },
 );
 
-it("combines headers with academic context, pages and ignores superseded responses", async () => {
+it("combines headers with the page year filter, pages and ignores superseded responses", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
@@ -85,6 +85,7 @@ it("combines headers with academic context, pages and ignores superseded respons
   try {
     await flushPromises();
     const vm = wrapper.vm as unknown as { page: number; load: () => Promise<void>; total: number };
+    (wrapper.vm as any).academicYearId = "year";
     vm.page = 1;
     await vm.load();
     await wrapper.get('[aria-label="Filter Programme"]').trigger("click");
@@ -177,33 +178,35 @@ it("queues offer bundles only once and makes errors recoverable", async () => {
   }
 });
 
-it("waits for the selected period's year before requesting the Admissions list", async () => {
+it("starts across years, resets paging on a local year change and allows clearing it", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
-  const selectedAcademicPeriodId = ref("period-one");
-  const selectedAcademicYearId = ref<string | null>("year-one");
-  const pending = Promise.withResolvers<void>();
-  vi.stubGlobal("useAcademicPeriodContext", () => ({
-    selectedAcademicPeriodId,
-    selectedAcademicYearId,
-    ensureAcademicPeriods: () =>
-      selectedAcademicYearId.value ? Promise.resolve() : pending.promise,
+  const period = vi.fn(() => ({
+    selectedAcademicPeriodId: ref("stored"),
+    selectedAcademicYearId: ref("old"),
+    ensureAcademicPeriods: vi.fn(),
   }));
+  vi.stubGlobal("useAcademicPeriodContext", period);
   api.request.mockResolvedValue({ content: [], totalElements: 0 });
-  const wrapper = mount(WorkList, { global: { stubs: operationalStubs } });
+  const wrapper = mount(WorkList, {
+    global: { stubs: { ...operationalStubs, EmhareRemoteSelect: operationalStubs.UInput } },
+  });
   try {
     await flushPromises();
-    api.request.mockClear();
-    selectedAcademicPeriodId.value = "period-two";
-    selectedAcademicYearId.value = null;
+    expect(period).not.toHaveBeenCalled();
+    const lastQuery = () =>
+      new URL(api.request.mock.calls.at(-1)![0], "https://example.test").searchParams;
+    expect(lastQuery().has("academicYearId")).toBe(false);
+    (wrapper.vm as any).page = 3;
+    await wrapper.get('[aria-label="Academic year"]').setValue("year-two");
     await flushPromises();
-    expect(api.request).not.toHaveBeenCalled();
-    selectedAcademicYearId.value = "year-two";
-    pending.resolve();
-    await flushPromises();
-    expect(api.request).toHaveBeenCalledWith(expect.stringContaining("academicYearId=year-two"));
+    expect(lastQuery().get("academicYearId")).toBe("year-two");
+    expect(lastQuery().get("page")).toBe("0");
+    await wrapper.get('[aria-label="Academic year"]').setValue("ALL");
+    expect(lastQuery().has("academicYearId")).toBe(false);
   } finally {
     wrapper.unmount();
+    vi.unstubAllGlobals();
   }
 });
