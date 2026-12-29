@@ -35,6 +35,7 @@ const blank = {
 const settings = {
   id: "defaults",
   active: [],
+  configured: ["ECOCASH"],
   available: ["ECOCASH"],
   version: 1,
   credentialsWritable: true,
@@ -293,4 +294,43 @@ it("shows saved visibility, logo and approved connection details without reveali
     .setValue("https://developers.ecocash.co.zw/sandbox/payment/v1");
   await clickButton(page, "Cancel");
   expect(ctx.request).toHaveBeenCalledOnce();
+});
+
+it("only permits activation after a successful test of the saved version and revokes on failure", async () => {
+  const ctx = operationalContext();
+  const untested = { ...settings, available: [] };
+  ctx.request
+    .mockResolvedValueOnce(untested)
+    .mockResolvedValueOnce({ ...settings, version: 2 })
+    .mockResolvedValueOnce({ ...untested, version: 3 })
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce(untested);
+  const page = await renderDefaults();
+  const checkbox = () => page.get('input[aria-label="EcoCash"]');
+  const probe = () => page.get('[aria-label="Test connection for EcoCash"]');
+  expect(page.findAll('[aria-label^="Test connection for "]')).toHaveLength(3);
+  expect(
+    page.get('[aria-label="Test connection for ZimSwitch"]').attributes("disabled"),
+  ).toBeDefined();
+  expect(page.text()).toContain("Test required");
+  expect(checkbox().attributes("disabled")).toBeDefined();
+  await probe().trigger("click");
+  await flushPromises();
+  expect(ctx.request).toHaveBeenLastCalledWith(
+    "/api/finance/defaults/payment-methods/ECOCASH/test-connection",
+    { method: "POST", body: { version: 1 } },
+  );
+  expect(checkbox().attributes("disabled")).toBeUndefined();
+  expect((checkbox().element as HTMLInputElement).checked).toBe(false);
+  await checkbox().setValue(true);
+  expect(probe().attributes("disabled")).toBeDefined();
+  await checkbox().setValue(false);
+  await probe().trigger("click");
+  await flushPromises();
+  expect(checkbox().attributes("disabled")).toBeDefined();
+  expect(ctx.showError).toHaveBeenCalledOnce();
+  await probe().trigger("click");
+  await flushPromises();
+  expect(ctx.showError).toHaveBeenCalledTimes(2);
+  expect(checkbox().attributes("disabled")).toBeDefined();
 });

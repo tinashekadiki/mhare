@@ -49,7 +49,8 @@ test("Finance defaults only offer configured methods and persist the selection",
       },
     },
     credentialsWritable: true,
-    available: ["IVERI", "ECOCASH"],
+    configured: ["IVERI", "ECOCASH"],
+    available: ["IVERI"],
     active: [] as string[],
     version: 0,
   };
@@ -68,7 +69,7 @@ test("Finance defaults only offer configured methods and persist the selection",
   );
   await page.route("**/api/finance/defaults/payment-methods/ECOCASH", async (route) => {
     expect(route.request().postDataJSON()).toEqual({
-      version: 1,
+      version: 2,
       currencies: ["USD"],
       credentials: { password: "fixture" },
       connection: stored.methods.ECOCASH.connection,
@@ -76,13 +77,25 @@ test("Finance defaults only offer configured methods and persist the selection",
     });
     stored.methods.ECOCASH.currencies = ["USD"];
     stored.methods.ECOCASH.logoDocumentId = "logo";
-    stored.version = 2;
+    stored.available = ["IVERI"];
+    stored.active = ["IVERI"];
+    stored.version = 3;
     await route.fulfill({ json: stored });
   });
+  await page.route(
+    "**/api/finance/defaults/payment-methods/ECOCASH/test-connection",
+    async (route) => {
+      expect(route.request().method()).toEqual("POST");
+      expect(route.request().postDataJSON()).toEqual({ version: 0 });
+      stored.available.push("ECOCASH");
+      stored.version = 1;
+      await route.fulfill({ json: stored });
+    },
+  );
   await page.route("**/api/finance/defaults/payment-methods", async (route) => {
     if (route.request().method() === "PUT") {
-      expect(route.request().postDataJSON()).toEqual({ active: ["IVERI", "ECOCASH"], version: 0 });
-      stored = { ...stored, active: ["IVERI", "ECOCASH"], version: 1 };
+      expect(route.request().postDataJSON()).toEqual({ active: ["IVERI", "ECOCASH"], version: 1 });
+      stored = { ...stored, active: ["IVERI", "ECOCASH"], version: 2 };
     }
     await route.fulfill({ json: stored });
   });
@@ -90,6 +103,13 @@ test("Finance defaults only offer configured methods and persist the selection",
     (process.env.ADMIN_PORTAL_URL ?? "http://localhost:3100") + "/operations/finance-defaults",
   );
   await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).toBeDisabled();
+  const wallet = page.getByRole("checkbox", { name: "EcoCash" });
+  await expect(wallet).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Test connection for ZimSwitch" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Test connection for iVeri" })).toBeEnabled();
+  await page.getByRole("button", { name: "Test connection for EcoCash" }).click();
+  await expect(wallet).toBeEnabled();
+  await expect(wallet).not.toBeChecked();
   const table = page.getByRole("table");
   const columns = page.getByRole("button", { name: "Columns", exact: true });
   await columns.click();
@@ -137,6 +157,8 @@ test("Finance defaults only offer configured methods and persist the selection",
   await page.getByRole("button", { name: "Save method" }).click();
   await expect(page.getByText("EcoCash settings saved", { exact: true })).toBeVisible();
   await page.reload();
+  await expect(wallet).toBeDisabled();
+  await expect(wallet).not.toBeChecked();
   await configure.click();
   await expect(page.locator('input[name="password"]')).toHaveValue("");
   await expect(page.getByLabel("ZWG", { exact: true })).not.toBeChecked();

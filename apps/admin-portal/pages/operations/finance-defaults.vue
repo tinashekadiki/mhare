@@ -20,6 +20,7 @@ type MethodSettings = {
 type PaymentDefaults = {
   id: string;
   version: number;
+  configured: string[];
   available: string[];
   active: string[];
   credentialsWritable: boolean;
@@ -158,6 +159,8 @@ const { showError } = useEmhareConfirm();
 const settings = ref<PaymentDefaults | null>(null);
 const selected = ref<string[]>([]);
 const saving = ref(false);
+const testing = ref<MethodCode | null>(null);
+const busy = computed(() => saving.value || testing.value !== null);
 const loading = ref(false);
 const loadError = ref("");
 const methodColumns = [
@@ -178,16 +181,20 @@ const methodRows = computed(() => {
   return methods.map(({ code, name, detail }) => {
     const config = defaults.methods[code];
     const available = defaults.available.includes(code);
+    const configured = defaults.configured.includes(code);
     const status = available
       ? "Ready"
-      : config.supportedCurrencies.length
-        ? "Setup incomplete"
-        : "Unavailable";
+      : configured
+        ? "Test required"
+        : config.supportedCurrencies.length
+          ? "Setup incomplete"
+          : "Unavailable";
     return {
       code,
       methodName: name,
       detail,
       available,
+      configured,
       status,
       currencies: config.currencies.join(" · ") || "—",
       supportedCurrencies: config.supportedCurrencies.join(" · ") || "—",
@@ -226,8 +233,40 @@ async function refresh() {
     loading.value = false;
   }
 }
+async function testConnection(code: MethodCode) {
+  const current = settings.value;
+  if (
+    !current ||
+    busy.value ||
+    changed.value ||
+    !current.credentialsWritable ||
+    !current.configured.includes(code)
+  )
+    return;
+  testing.value = code;
+  try {
+    const result = await api.request<PaymentDefaults>(endpoint + "/" + code + "/test-connection", {
+      method: "POST",
+      body: { version: current.version },
+    });
+    applySettings(result);
+    if (result.available.includes(code)) {
+      toast.add({ title: methodName(code) + " connection successful", color: "success" });
+    } else {
+      await showError(
+        methodName(code) + " connection failed",
+        "This method is unavailable to applicants. Check the saved gateway and credentials, then test again.",
+      );
+    }
+  } catch (error) {
+    await refresh();
+    await showError("Connection test could not finish", api.errorMessage(error));
+  } finally {
+    testing.value = null;
+  }
+}
 async function save() {
-  if (!settings.value || saving.value || !changed.value) return;
+  if (!settings.value || busy.value || !changed.value) return;
   saving.value = true;
   try {
     applySettings(
@@ -256,7 +295,7 @@ onMounted(refresh);
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
-            :disabled="saving || !!editing || !!viewing"
+            :disabled="busy || !!editing || !!viewing"
             :loading="loading"
             @click="refresh"
         /></template>
@@ -284,7 +323,8 @@ onMounted(refresh);
               Online application payments
             </h2>
             <p class="text-sm text-muted">
-              Applicants see selected methods that support their fee currency.
+              Save the settings and test the connection before selecting a method. Tests do not
+              charge applicants.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -293,14 +333,14 @@ onMounted(refresh);
               color="neutral"
               variant="outline"
               class="whitespace-normal"
-              :disabled="saving || !settings.available.length"
+              :disabled="busy || !settings.available.length"
               @click="selected = [...settings.available]"
             />
             <UButton
               icon="i-lucide-save"
               label="Save defaults"
               :loading="saving"
-              :disabled="!changed"
+              :disabled="busy || !changed"
               @click="save"
             />
           </div>
@@ -338,24 +378,34 @@ onMounted(refresh);
               v-model="selected"
               :aria-label="method.methodName"
               :value="method.code"
-              :disabled="saving || !method.available"
+              :disabled="busy || !method.available"
               class="size-4 align-middle accent-primary"
             />
           </template>
           <template #actions-cell="{ row: { original: method } }">
             <div class="flex items-center gap-1">
+              <UButton
+                label="Test connection"
+                size="xs"
+                variant="outline"
+                class="whitespace-nowrap"
+                :aria-label="'Test connection for ' + method.methodName"
+                :loading="testing === method.code"
+                :disabled="busy || changed || !method.configured || !settings.credentialsWritable"
+                @click="testConnection(method.code)"
+              />
               <EmhareRowAction
                 label="View"
                 icon="i-lucide-eye"
                 :aria-label="'View ' + method.methodName"
-                :disabled="saving"
+                :disabled="busy"
                 @click="viewing = method"
               />
               <EmhareRowAction
                 label="Configure"
                 icon="i-lucide-sliders-horizontal"
                 :aria-label="'Configure ' + method.methodName"
-                :disabled="saving || changed"
+                :disabled="busy || changed"
                 @click="configure(method.code)"
               />
             </div>
@@ -366,7 +416,7 @@ onMounted(refresh);
           class="border-t border-emhare-border px-4 py-2 text-sm text-muted"
           role="status"
         >
-          Save defaults or undo your selection before configuring a method.
+          Save defaults or undo your selection before configuring or testing a method.
         </p>
       </section>
 
@@ -484,8 +534,8 @@ onMounted(refresh);
                 </label>
                 <p class="text-xs text-muted">
                   Use the gateway assigned by your bank and TEST merchant details. Keep the return
-                  addresses registered for this portal. After setup, select the method and save
-                  defaults to show it to applicants.
+                  addresses registered for this portal. Changes to credentials, connection settings
+                  or currencies disable the method until you test it and select it again.
                 </p>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <template v-for="(label, key) in connectionLabels" :key="key">
