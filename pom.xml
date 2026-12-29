@@ -183,6 +183,10 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.5</version>
                     <configuration>
+                        <!-- Test application contexts must never push synthetic samples to the operational receiver. -->
+                        <systemPropertyVariables>
+                            <management.otlp.metrics.export.enabled>false</management.otlp.metrics.export.enabled>
+                        </systemPropertyVariables>
                         <argLine>@{jacocoArgLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
                     </configuration>
                 </plugin>

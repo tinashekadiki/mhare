@@ -4,7 +4,7 @@ SHELL := /bin/bash
 ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 PROCESS_MANAGER := $(ROOT_DIR)/infrastructure/dev/manage-local-process.sh
 COMPOSE_DOCKER_RUNTIME := docker compose -f docker-compose.yml -f docker-compose.services.yml --profile service-runtime
-INFRASTRUCTURE_CONTAINERS := postgres rabbitmq valkey rustfs keycloak mailpit clamav docling-serve
+INFRASTRUCTURE_CONTAINERS := emhare-metrics postgres rabbitmq valkey rustfs keycloak mailpit clamav docling-serve
 # Containers use SMTP_HOST from .env, except that localhost (the host's Mailpit)
 # becomes the mailpit service name inside the Docker network.
 DOTENV_SMTP_HOST := $(strip $(shell sed -n 's/^SMTP_HOST=//p' $(ROOT_DIR)/.env 2>/dev/null | tail -n 1 | tr -d '"'))
@@ -90,6 +90,7 @@ doctor: ## Check required tools and show local runtime versions
 
 ports: ## Show canonical local ports
 	@printf '%-32s %s\n' 'COMPONENT' 'PORT'
+	@printf '%-32s %s\n' 'Prometheus / OTLP HTTP' '19090'
 	@printf '%-32s %s\n' 'PostgreSQL' '5433'
 	@printf '%-32s %s\n' 'RabbitMQ / management' '5672 / 15672'
 	@printf '%-32s %s\n' 'Valkey' '6379'
@@ -117,7 +118,7 @@ ports: ## Show canonical local ports
 # Infrastructure
 
 infra-up: doctor ## Start PostgreSQL, RabbitMQ, Valkey, RustFS, Keycloak, Mailpit, malware scanning, and OCR
-	docker compose up -d postgres rabbitmq valkey rustfs keycloak mailpit clamav docling-serve
+	docker compose up -d $(INFRASTRUCTURE_CONTAINERS)
 	@$(MAKE) infra-wait
 	@$(MAKE) keycloak-provisioner-config
 	@$(MAKE) keycloak-admissions-config
@@ -125,6 +126,9 @@ infra-up: doctor ## Start PostgreSQL, RabbitMQ, Valkey, RustFS, Keycloak, Mailpi
 infra-wait: ## Wait until every infrastructure dependency is ready
 	@set -euo pipefail; \
 	deadline=$$((SECONDS + $(EMHARE_STARTUP_TIMEOUT_SECONDS))); \
+	until curl -fsS --max-time 3 http://127.0.0.1:19090/-/ready >/dev/null 2>&1; do \
+		(( SECONDS < deadline )) || { echo 'Prometheus OTLP receiver did not become ready.' >&2; exit 1; }; sleep 2; \
+	done; \
 	until docker compose exec -T postgres pg_isready -U "$${POSTGRES_ADMIN_USER:-postgres}" -d emhare_admin >/dev/null 2>&1; do \
 		(( SECONDS < deadline )) || { echo 'PostgreSQL did not become ready.' >&2; exit 1; }; sleep 2; \
 	done; \

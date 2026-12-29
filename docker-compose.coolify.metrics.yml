@@ -1,0 +1,28 @@
+# Author: Tinashe K
+# Independent of the application handoff. No public ingress or host ports.
+services:
+  emhare-metrics:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=1GB
+      - --web.enable-otlp-receiver
+    volumes:
+      - metrics-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
+
+networks:
+  default:
+    external: true
+    name: ${EMHARE_METRICS_NETWORK:-emhare-college-runtime}
+
+volumes:
+  metrics-data: {}

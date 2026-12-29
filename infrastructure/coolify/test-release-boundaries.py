@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 from unittest.mock import Mock, patch
 
 from gated_rollout import Release, health_options, previous_container, replace_one, selected_services
@@ -15,9 +16,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+METRICS_URL = "http://emhare-metrics:9090/api/v1/otlp/v1/metrics"
+
+
 def render(name):
-    manifest = ROOT / f"docker-compose.coolify.{name}.yml"
-    required = re.findall(r"\$\{(\w+):\?", manifest.read_text())
+    manifest = ROOT / (f"docker-compose.coolify.{name}.yml" if name else "docker-compose.coolify.yml")
+    required = ["CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET", "ADMISSIONS_ACADEMIC_CLIENT_SECRET"] + re.findall(r"\$\{(\w+):\?", manifest.read_text())
     environment = {**os.environ, **dict.fromkeys(required, "fixture")}
     return json.loads(subprocess.check_output([
         "docker", "compose", "--env-file", "/dev/null", "-f", str(manifest),
@@ -26,6 +30,71 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_private_receiver_accepts_otlp_and_keeps_metrics_across_restarts(self):
+        manifest = render("metrics")
+        self.assertEqual("emhare-college-runtime", manifest["networks"]["default"]["name"])
+        receiver = manifest["services"]["emhare-metrics"]
+        self.assertFalse(receiver.get("ports"))
+        self.assertIn("--web.enable-otlp-receiver", receiver["command"])
+        self.assertIn("--storage.tsdb.retention.size=1GB", receiver["command"])
+        self.assertIn("/-/ready", " ".join(receiver["healthcheck"]["test"]))
+        self.assertEqual("/prometheus", receiver["volumes"][0]["target"])
+
+    def test_college_workers_export_metrics_with_distinct_handoff_instances(self):
+        script = (ROOT / "infrastructure/coolify/start-college-service.sh").read_text()
+        services = render("college")["services"] | render("college-foundation")["services"]
+        self.assertEqual(14, len(services))
+        for definition in services.values():
+            self.assertEqual(["/usr/local/bin/start-college-service"], definition["entrypoint"])
+        self.assertIn("--entrypoint /usr/local/bin/start-college-service",
+                      (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "service.env"
+            fake_java = Path(directory) / "java"
+            fake_java.write_text('#!/bin/sh\necho "$MANAGEMENT_OTLP_METRICS_EXPORT_URL $OTEL_RESOURCE_ATTRIBUTES"\n')
+            fake_java.chmod(0o755)
+            for hostname, override in [("managed", ""), ("handoff", ""), ("custom", "http://custom/v1/metrics")]:
+                settings.write_text("OTEL_SDK_DISABLED=true\n" + (
+                    "MANAGEMENT_OTLP_METRICS_EXPORT_URL=" + override + "\n" if override else ""))
+                result = subprocess.check_output(["sh", "-c", script.replace("/run/emhare/service.env", str(settings))],
+                    env={"PATH": directory + os.pathsep + os.defpath, "HOSTNAME": hostname}, text=True)
+                self.assertEqual((override or METRICS_URL) + " service.instance.id=" + hostname, result.strip())
+
+    def test_all_local_and_events_services_publish_to_the_receiver(self):
+        local = json.loads(subprocess.check_output([
+            "docker", "compose", "--env-file", "/dev/null", "-f", str(ROOT / "docker-compose.yml"),
+            "-f", str(ROOT / "docker-compose.services.yml"), "--profile", "service-runtime",
+            "config", "--format", "json", "--no-env-resolution",
+        ], env={**os.environ, "CORE_IDENTITY_KEYCLOAK_CLIENT_SECRET": "fixture",
+                "ADMISSIONS_ACADEMIC_CLIENT_SECRET": "fixture"}))
+        combined = render("")
+        for manifest in [local, combined]:
+            receiver = manifest["services"]["emhare-metrics"]
+            self.assertIn("--web.enable-otlp-receiver", receiver["command"])
+        self.assertEqual("127.0.0.1", local["services"]["emhare-metrics"]["ports"][0]["host_ip"])
+        self.assertFalse(combined["services"]["emhare-metrics"].get("ports"))
+        split = render("backend")["services"] | render("foundation")["services"]
+        for services in [local["services"], combined["services"], split]:
+            for service in (ROOT / "services").glob("*/pom.xml"):
+                environment = services[service.parent.name]["environment"]
+                self.assertEqual(METRICS_URL, environment.get("MANAGEMENT_OTLP_METRICS_EXPORT_URL"))
+                self.assertNotEqual("false", environment.get("MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"))
+
+    def test_standalone_services_default_to_local_prometheus(self):
+        shared = ROOT / "libraries/service-foundation/src/main/resources/emhare-service-foundation.yml"
+        for service in (ROOT / "services").glob("*/pom.xml"):
+            config = (service.parent / "src/main/resources/application.yml").read_text()
+            if "classpath:emhare-service-foundation.yml" in config:
+                config = shared.read_text()
+            with self.subTest(service=service.parent.name):
+                self.assertIn("url: http://127.0.0.1:19090/api/v1/otlp/v1/metrics", config)
+
+    def test_maven_test_contexts_do_not_publish_operational_metrics(self):
+        pom = ElementTree.parse(ROOT / "pom.xml")
+        surefire = pom.find(".//{*}plugin[{*}artifactId='maven-surefire-plugin']")
+        enabled = surefire.findtext("{*}configuration/{*}systemPropertyVariables/{*}management.otlp.metrics.export.enabled")
+        self.assertEqual("false", enabled)
+
     def test_college_deploy_requires_start_first_handoff_and_safe_drain(self):
         script = ROOT / "infrastructure/coolify/college-handoff.sh"
         services = render("college")["services"]

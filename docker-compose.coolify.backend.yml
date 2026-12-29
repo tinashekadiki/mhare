@@ -17,6 +17,7 @@ x-service-environment: &service-environment
   RABBITMQ_USERNAME: ${EMHARE_RABBITMQ_USER:?}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
   OTEL_SDK_DISABLED: "true"
+  MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
 
 x-backend: &backend
   restart: unless-stopped

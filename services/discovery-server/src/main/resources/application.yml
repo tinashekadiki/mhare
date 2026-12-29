@@ -22,6 +22,10 @@ eureka:
     enable-self-preservation: ${EUREKA_SELF_PRESERVATION_ENABLED:false}
 
 management:
+  otlp:
+    metrics:
+      export:
+        url: http://127.0.0.1:19090/api/v1/otlp/v1/metrics
   endpoints:
     web:
       exposure:

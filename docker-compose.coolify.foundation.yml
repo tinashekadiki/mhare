@@ -27,6 +27,7 @@ services:
       EUREKA_USERNAME: emhare-discovery
       EUREKA_PASSWORD: ${EUREKA_PASSWORD:?}
       EUREKA_INSTANCE_HOSTNAME: discovery-server
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
       JAVA_TOOL_OPTIONS: ${EMHARE_JAVA_OPTIONS:--Xms32m -Xmx256m -XX:+UseSerialGC}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]

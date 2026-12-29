@@ -1,4 +1,10 @@
 services:
+  emhare-metrics:
+    extends:
+      file: docker-compose.coolify.metrics.yml
+      service: emhare-metrics
+    ports: ["127.0.0.1:19090:9090"]
+
   discovery-server:
     profiles: ["service-runtime"]
     build:
@@ -9,6 +15,7 @@ services:
       EUREKA_USERNAME: ${EUREKA_USERNAME:-emhare-discovery}
       EUREKA_PASSWORD: ${EUREKA_PASSWORD:-emhare-discovery-dev}
       EUREKA_INSTANCE_HOSTNAME: discovery-server
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
       EUREKA_REGISTER_WITH_SERVER: "false"
       EUREKA_FETCH_REGISTRY: "false"
       OTEL_SDK_DISABLED: "true"
@@ -143,6 +150,7 @@ services:
       - "8025:8025"
 
 volumes:
+  metrics-data: {}
   postgres-data:
   rabbitmq-data:
   valkey-data:

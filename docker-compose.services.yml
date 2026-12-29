@@ -63,7 +63,7 @@ x-backend-environment: &backend-environment
   DOCUMENT_STORAGE_ENDPOINT: http://rustfs.localhost:9000
   DOCUMENTS_STORAGE_ENDPOINT: http://rustfs.localhost:9000
   OTEL_SDK_DISABLED: "true"
-  MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+  MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
   JAVA_TOOL_OPTIONS: ${EMHARE_DOCKER_JAVA_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k}
 
 x-portal: &portal
@@ -85,7 +85,6 @@ services:
     restart: on-failure
     environment:
       SERVER_PORT: "8761"
-      MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
       JAVA_TOOL_OPTIONS: ${EMHARE_DOCKER_JAVA_OPTIONS:--Xms64m -Xmx256m -XX:MaxMetaspaceSize=256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k}
     healthcheck:
       <<: *backend-healthcheck

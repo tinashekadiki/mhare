@@ -105,11 +105,12 @@ set +a
 make infra-up
 ```
 
-This is equivalent to:
-
-```bash
-docker compose up -d postgres rabbitmq valkey rustfs keycloak
-```
+This also starts Prometheus on [127.0.0.1:19090](http://127.0.0.1:19090).
+The host launcher and Docker services send Micrometer metrics over OTLP/HTTP.
+Standalone JVMs default to the local receiver. To use a different metrics endpoint,
+set `MANAGEMENT_OTLP_METRICS_EXPORT_URL` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`.
+Spring Boot gives the OpenTelemetry endpoint precedence if both are set.
+Maven test contexts do not push metrics.
 
 Verify the containers:
 
@@ -245,6 +246,31 @@ top-level tests alone trigger neither. Keep foundation and retained infrastructu
 on manual deployment. Verify the GitHub delivery response for each application.
 The unmatched resource reports “Changed files do not match watch paths”.
 Manual redeploys and pushes without a commit list bypass this protection.
+
+### Private TEST metrics
+
+On College, keep `docker-compose.coolify.metrics.yml` in `/var/lib/emhare-college`
+and start it independently of the backend and foundation releases.
+
+```sh
+docker compose -p emhare-telemetry -f docker-compose.coolify.metrics.yml up -d --wait
+```
+
+The receiver publishes no host port. It retains up to seven days of metrics with
+a 1 GiB retention target plus space for active data and the write-ahead log.
+For the former Events split deployment, set `EMHARE_METRICS_NETWORK=emhare-test-runtime`
+on that host. The combined deployment includes the receiver.
+
+College workers use `http://emhare-metrics:9090/api/v1/otlp/v1/metrics` by default.
+Older foundation images using Java directly need that URL in
+`MANAGEMENT_OTLP_METRICS_EXPORT_URL` in their service environment files.
+After two publication intervals, check for 14 jobs with fresh JVM samples.
+During handoff, the same job can have multiple instances.
+
+```sh
+docker exec emhare-college-api-gateway-1 curl -fsSG http://emhare-metrics:9090/api/v1/query \
+  --data-urlencode 'query=count by (job) (last_over_time(jvm_memory_used_bytes[2m]))'
+```
 
 ### Events portal standby
 

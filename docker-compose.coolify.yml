@@ -16,6 +16,7 @@ x-service-environment: &service-environment
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
   SPRING_DATA_REDIS_HOST: valkey
   OTEL_SDK_DISABLED: "true"
+  MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
 
 x-backend: &backend
   restart: unless-stopped
@@ -32,6 +33,11 @@ x-backend: &backend
     discovery-server: {condition: service_healthy}
 
 services:
+  emhare-metrics:
+    extends:
+      file: docker-compose.coolify.metrics.yml
+      service: emhare-metrics
+
   edge:
     build:
       context: .
@@ -121,6 +127,7 @@ services:
       EUREKA_USERNAME: emhare-discovery
       EUREKA_PASSWORD: ${EUREKA_PASSWORD:?}
       EUREKA_INSTANCE_HOSTNAME: discovery-server
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://emhare-metrics:9090/api/v1/otlp/v1/metrics
       JAVA_TOOL_OPTIONS: ${EMHARE_JAVA_OPTIONS:--Xms32m -Xmx256m -XX:+UseSerialGC}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
@@ -307,6 +314,7 @@ services:
       STUDENT_RECORDS_DATABASE_URL: jdbc:postgresql://postgres:5432/emhare_student_records
 
 volumes:
+  metrics-data: {}
   postgres-data: {}
   rabbitmq-data: {}
   valkey-data: {}
