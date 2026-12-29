@@ -14,6 +14,7 @@ const props = withDefaults(
     required?: boolean;
     existingDocumentId?: string | null;
     existingState?: "MISSING" | "PENDING" | "VERIFIED" | "REJECTED" | null;
+    linkedDocumentIds?: (string | null | undefined)[];
     linkToRequirement?: boolean;
     disabled?: boolean;
   }>(),
@@ -34,7 +35,6 @@ const emit = defineEmits<{
 
 const api = useEmhareApi();
 const { showError } = useEmhareConfirm();
-const selectedFile = ref<File | null>(null);
 const uploadState = ref<
   | "idle"
   | "uploading"
@@ -47,10 +47,24 @@ const uploadState = ref<
   | "deferred"
 >("idle");
 const uploadedDocument = ref<UploadedDocumentSummary | null>(null);
+const previewDocumentId = computed(() => uploadedDocument.value?.id ?? props.existingDocumentId);
+const savedUploads = ref<UploadedDocumentSummary[]>([]);
 const uploadError = ref("");
 const failureStage = ref<"upload" | "attachment" | "ocr" | null>(null);
 let pollingGeneration = 0;
 const acceptedContentTypes = new Set(["application/pdf", "image/jpeg", "image/png"]);
+
+watch(
+  () => props.existingDocumentId,
+  (documentId) => {
+    if (documentId === uploadedDocument.value?.id) return;
+    pollingGeneration++;
+    uploadedDocument.value = null;
+    uploadState.value = "idle";
+    failureStage.value = null;
+    uploadError.value = "";
+  },
+);
 
 const statusLabel = computed(() => {
   if (uploadState.value === "uploading") return "Uploading securely";
@@ -72,19 +86,16 @@ const statusLabel = computed(() => {
 
 function handleSelectedFile(value: File | File[] | null | undefined) {
   const file = Array.isArray(value) ? value[0] : value;
-  selectedFile.value = file ?? null;
   if (file) void startUpload(file);
 }
 
 async function startUpload(file: File) {
   if (props.disabled || ["uploading", "scanning", "attaching"].includes(uploadState.value)) return;
   if (!acceptedContentTypes.has(file.type)) {
-    selectedFile.value = null;
     await showError("Unsupported file type", "Choose a PDF, JPEG, or PNG document.");
     return;
   }
   if (file.size > 10 * 1024 * 1024) {
-    selectedFile.value = null;
     await showError("File is too large", "Choose a PDF, JPEG, or PNG no larger than 10 MB.");
     return;
   }
@@ -119,6 +130,8 @@ async function startUpload(file: File) {
 }
 
 async function attachUploadedDocument(uploaded: UploadedDocumentSummary) {
+  savedUploads.value = [];
+  uploadedDocument.value = uploaded;
   uploadState.value = "attaching";
   uploadError.value = "";
   failureStage.value = null;
@@ -148,13 +161,29 @@ async function retryAttachment() {
 }
 
 onMounted(async () => {
-  if (!props.linkToRequirement || !props.existingDocumentId || props.disabled) return;
+  if (props.disabled || (!props.linkToRequirement && !props.linkedDocumentIds)) return;
   try {
+    const previousDocumentId = props.existingDocumentId;
+    const query = new URLSearchParams({
+      ownerType: "APPLICATION",
+      ownerId: props.applicationId,
+      documentTypeCode: props.documentTypeCode,
+    });
+    if (previousDocumentId) query.set("replacesDocumentId", previousDocumentId);
     const stored = await api.request<{ items: UploadedDocumentSummary[] }>(
-      `/api/documents/uploads?ownerType=APPLICATION&ownerId=${encodeURIComponent(props.applicationId)}&documentTypeCode=${encodeURIComponent(props.documentTypeCode)}&replacesDocumentId=${encodeURIComponent(props.existingDocumentId)}&status=PENDING&page=0&size=1`,
+      `/api/documents/uploads?${query}&status=PENDING&page=0&size=${props.linkToRequirement ? 1 : 25}`,
     );
+    if (previousDocumentId !== props.existingDocumentId || uploadState.value !== "idle") return;
+    if (props.linkedDocumentIds) {
+      savedUploads.value = stored.items.filter(
+        (file) =>
+          !props.linkedDocumentIds!.includes(file.id) &&
+          (file.replacesDocumentId ?? null) === previousDocumentId,
+      );
+      return;
+    }
     const replacement = stored.items[0];
-    if (!replacement || uploadState.value !== "idle") return;
+    if (!replacement) return;
     uploadedDocument.value = replacement;
     failureStage.value = "attachment";
     uploadState.value = "failed";
@@ -198,11 +227,6 @@ async function pollExtraction(documentId: string) {
   if (generation === pollingGeneration) uploadState.value = "deferred";
 }
 
-function checkExtraction() {
-  const documentId = uploadedDocument.value?.id ?? props.existingDocumentId;
-  if (documentId) void pollExtraction(documentId);
-}
-
 onBeforeUnmount(() => {
   pollingGeneration++;
 });
@@ -244,6 +268,7 @@ async function retryOcr() {
             "
             variant="subtle"
             :label="statusLabel"
+            class="max-w-full whitespace-normal"
           />
         </div>
         <p v-if="description" class="mt-1 text-sm text-muted">{{ description }}</p>
@@ -251,35 +276,43 @@ async function retryOcr() {
     </div>
 
     <div class="space-y-3 p-4">
+      <EmhareEvidencePreview
+        v-if="previewDocumentId"
+        :document-id="previewDocumentId"
+        :label="label"
+      />
+      <button
+        v-for="file in savedUploads"
+        :key="file.id"
+        type="button"
+        :disabled="disabled || uploadState !== 'idle'"
+        class="block max-w-full truncate text-sm font-medium text-primary underline"
+        @click="attachUploadedDocument(file)"
+      >
+        Use {{ file.originalFileName }}
+      </button>
       <UFileUpload
-        :model-value="selectedFile"
+        v-if="!disabled || !previewDocumentId"
+        :model-value="null"
+        :preview="false"
         @update:model-value="handleSelectedFile"
         accept="application/pdf,image/jpeg,image/png"
         variant="area"
         :disabled="disabled || ['uploading', 'scanning', 'attaching'].includes(uploadState)"
         :label="
-          existingDocumentId
+          previewDocumentId
             ? 'Drop a replacement or click to choose'
             : 'Drop the document here or click to choose'
         "
-        description="PDF, JPEG or PNG · maximum 10 MB · upload starts immediately"
+        :description="previewDocumentId ? undefined : 'PDF, JPEG or PNG · maximum 10 MB'"
+        :icon="previewDocumentId ? false : undefined"
+        :ui="previewDocumentId ? { base: 'p-2' } : undefined"
         class="w-full"
       />
       <UProgress
         v-if="['uploading', 'scanning', 'attaching', 'queued', 'processing'].includes(uploadState)"
         animation="carousel"
         color="primary"
-      />
-      <UAlert
-        v-if="uploadState === 'deferred'"
-        color="info"
-        variant="subtle"
-        icon="i-lucide-info"
-        title="Document reading is taking longer than expected"
-        description="You can continue entering your details. Your document is saved."
-        :actions="[
-          { label: 'Check again', color: 'neutral', variant: 'outline', onClick: checkExtraction },
-        ]"
       />
       <UAlert
         v-if="uploadState === 'failed'"

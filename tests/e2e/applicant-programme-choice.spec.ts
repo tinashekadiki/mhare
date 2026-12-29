@@ -1143,16 +1143,18 @@ test.describe("Applicant programme choices", () => {
         route.fulfill({ json: { items: [], totalElements: 0 } }),
       );
       for (const evidence of evidenceDocuments) {
-        await page.route(`**/api/documents/uploads/${evidence.documentId}/download`, (route) =>
-          route.fulfill({
-            json: {
-              documentId: evidence.documentId,
-              originalFileName: evidence.fileName,
-              mimeType: "image/png",
-              downloadUrl:
-                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGAAAAABJRU5ErkJggg==",
-            },
-          }),
+        await page.route(
+          `**/api/documents/uploads/${evidence.documentId}/download?disposition=inline`,
+          (route) =>
+            route.fulfill({
+              json: {
+                documentId: evidence.documentId,
+                originalFileName: evidence.fileName,
+                mimeType: "image/png",
+                downloadUrl:
+                  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGAAAAABJRU5ErkJggg==",
+              },
+            }),
         );
       }
       await page.goto(`${applicantPortalUrl}/applications/${applicationId}`);
@@ -1728,11 +1730,14 @@ test.describe("Applicant programme choices", () => {
             const evidenceCard = page
               .getByRole("heading", { name: new RegExp(`^${requirementName}`) })
               .locator("xpath=ancestor::section[1]");
+            await expect(evidenceCard.getByText("Uploaded — enter details below")).toBeVisible({
+              timeout: 20_000,
+            });
             await expect(
               evidenceCard.getByText("Document reading is taking longer than expected"),
-            ).toBeVisible({ timeout: 20_000 });
+            ).toHaveCount(0);
             await expect(evidenceCard.getByRole("progressbar")).toHaveCount(0);
-            await expect(evidenceCard.getByRole("button", { name: "Check again" })).toBeVisible();
+            await expect(evidenceCard.getByRole("button", { name: "Check again" })).toHaveCount(0);
           }
           await expect(page.getByLabel("Date of birth")).toBeEditable();
           await expect(page.getByLabel("Date of birth")).toHaveValue("1999-01-15");
@@ -3246,7 +3251,7 @@ test.describe("Applicant programme choices", () => {
       const documentDownloadResponse = page.waitForResponse(
         (response) =>
           response.url().includes("/api/documents/uploads/") &&
-          response.url().endsWith("/download") &&
+          response.url().endsWith("/download?disposition=inline") &&
           response.request().method() === "GET" &&
           response.ok(),
       );

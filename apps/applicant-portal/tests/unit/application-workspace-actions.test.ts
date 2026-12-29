@@ -159,7 +159,9 @@ function fixture() {
     declarationVersion: null,
   };
 }
+const logout = vi.fn();
 beforeEach(() => {
+  logout.mockClear();
   vi.resetAllMocks();
   context = operationalContext();
   workspace = fixture();
@@ -168,6 +170,8 @@ beforeEach(() => {
   vi.stubGlobal("useRouter", () => ({ push }));
   vi.stubGlobal("useEmhareAuth", () => ({
     authenticated: ref(true),
+    displayName: ref("Applicant Example"),
+    logout,
     loadUser: vi.fn(),
     syncCoreUser: vi.fn(),
   }));
@@ -250,11 +254,23 @@ async function render() {
           template: '<nav><slot name="meta"/><slot name="actions"/></nav>',
         }),
         EmhareVerticalStepper: Stepper,
+        EmhareChoiceChangeRequest: {
+          emits: ["saved"],
+          template: `<button @click="$emit('saved')">Change choice</button>`,
+        },
+        EmhareApplicationWithdrawal: {
+          emits: ["saved"],
+          template: `<button @click="$emit('saved')">Withdraw</button>`,
+        },
         EmhareFeedbackState: Feedback,
         EmhareInlineRecordForm: InlineForm,
         EmhareFormField: FormField,
         EmhareFormSection: operationalStubs.UCard,
         EmhareEvidenceUploader: EvidenceUploader,
+        EmhareEvidencePreview: {
+          props: ["documentId"],
+          template: "<output class='file-preview'>{{documentId}}</output>",
+        },
         EmhareDraftSaveIndicator: true,
         EmhareIdentityNameMismatchPanel: true,
         EmhareReviewField: defineComponent({
@@ -271,6 +287,19 @@ async function render() {
 async function section(name: string) {
   await clickButton(wrapper, name);
 }
+it("keeps the steps above the application actions and refreshes after each action", async () => {
+  workspace.application.status = "UNDER_REVIEW";
+  await render();
+  const sidebar = wrapper.get("aside");
+  expect(sidebar.text().indexOf("Progress")).toBeLessThan(sidebar.text().indexOf("Change choice"));
+  expect(sidebar.text().indexOf("Next of kin")).toBeLessThan(sidebar.text().indexOf("Withdraw"));
+  for (const action of ["Change choice", "Withdraw"]) {
+    context.request.mockClear();
+    await clickButton(wrapper, action);
+    expect(context.request.mock.calls.some(([path]) => path.endsWith("/workspace"))).toBe(true);
+  }
+});
+
 const recordCases = [
   {
     section: "Next of kin",
@@ -550,17 +579,32 @@ describe("Applicant workspace public actions", () => {
     await section("Qualifications");
     expect(wrapper.get("h1").text()).toBe("Qualifications");
   });
-  it("saves contact edits before returning to the application list", async () => {
+  it("lets the applicant stay or sign out when an incomplete step cannot be saved", async () => {
+    await render();
+    await section("Next of kin");
+    await setField(wrapper, "Full name", "Unsaved person");
+    confirmAction.mockResolvedValueOnce(false);
+    await clickButton(wrapper, "Sign out");
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Sign out without saving?" }),
+    );
+    expect(logout).not.toHaveBeenCalled();
+    await clickButton(wrapper, "Sign out");
+    expect(logout).toHaveBeenCalledOnce();
+  });
+  it("saves contact edits before signing out", async () => {
     await render();
     await section("Next of kin");
     for (const [label, value] of Object.entries(recordCases[0]!.fields))
       await setField(wrapper, label, value);
-    await clickButton(wrapper, "Return to applications");
+    expect(wrapper.get("nav").text()).toContain("Applicant Example");
+    expect(wrapper.text()).not.toContain("Return to applications");
+    await clickButton(wrapper, "Sign out");
     expect(context.request).toHaveBeenCalledWith(
       "/api/admissions/applications/application/next-of-kin",
       expect.objectContaining({ method: "POST" }),
     );
-    expect(push).toHaveBeenCalledWith("/");
+    expect(logout).toHaveBeenCalledOnce();
   });
 
   it.each(recordCases)("saves $section before moving to the next step", async (scenario) => {
@@ -1140,8 +1184,10 @@ describe("Applicant workspace public actions", () => {
       expect(wrapper.findAll("button").some((button) => button.text() === "Edit")).toBe(false);
     }
     expect(wrapper.findAll("button").some((button) => button.text() === "Save")).toBe(false);
-    await clickButton(wrapper, "Return to applications");
-    expect(push).toHaveBeenCalledWith("/");
+    expect(wrapper.get("nav").text()).toContain("Applicant Example");
+    expect(wrapper.text()).not.toContain("Return to applications");
+    await clickButton(wrapper, "Sign out");
+    expect(logout).toHaveBeenCalledOnce();
   });
   it("lets a submitted applicant replace only rejected evidence", async () => {
     workspace.application.status = "SUBMITTED";
@@ -1475,6 +1521,13 @@ describe("Applicant payment and profile readiness", () => {
       );
       await render();
       await section("Application fee");
+      if (replacing) {
+        expect(wrapper.find(".file-preview").exists()).toBe(false);
+        await clickButton(wrapper, "Preview payment evidence");
+        expect(wrapper.get(".file-preview").text()).toBe("old-proof");
+        await clickButton(wrapper, "Close payment preview");
+        expect(wrapper.find(".file-preview").exists()).toBe(false);
+      }
       const field = wrapper
         .findAllComponents(FormField)
         .find((field) => field.props("label") === "Proof of payment")!;

@@ -86,17 +86,17 @@ function select(step: Step) {
     </ol>
 
     <ol class="hidden lg:block">
-      <li v-for="(step, index) in steps" :key="step.id" class="relative pb-6 last:pb-0">
+      <li v-for="(step, index) in steps" :key="step.id" class="relative pb-3 last:pb-0">
         <span
           v-if="index < steps.length - 1"
-          class="absolute top-9 left-[1.15rem] h-[calc(100%-1.5rem)] w-px"
+          class="pointer-events-none absolute top-11 -bottom-2 left-[calc(1rem+18px)] z-10 w-px -translate-x-1/2"
           :class="step.status === 'complete' ? 'bg-uzazure-300' : 'bg-slate-200'"
           aria-hidden="true"
         />
         <button
           type="button"
           :disabled="step.disabled"
-          class="group flex w-full items-start gap-3 rounded-lg border-l-4 py-2 pr-2 pl-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uzazure-700"
+          class="group flex w-full items-center gap-3 rounded-lg border-l-4 py-2 pr-2 pl-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-uzazure-700"
           :class="
             step.disabled
               ? 'cursor-default border-transparent'
@@ -129,7 +129,7 @@ function select(step: Step) {
             />
             <span v-else>{{ index + 1 }}</span>
           </span>
-          <span class="min-w-0 pt-1">
+          <span class="min-w-0">
             <span
               class="block text-sm font-semibold"
               :class="

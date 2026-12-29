@@ -85,6 +85,7 @@ describe("Applicant offer-letter access", () => {
     vi.stubGlobal("useToast", () => ({ add: vi.fn() }));
     vi.stubGlobal("useEmhareAuth", () => ({
       authenticated: ref(false),
+      displayName: ref("Applicant Example"),
       loadUser: vi.fn(async () => undefined),
       syncCoreUser: vi.fn(async () => undefined),
     }));

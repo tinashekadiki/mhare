@@ -136,6 +136,7 @@ describe("useOperationsAccess", () => {
         .visibleItems("Admissions", [
           { to: "/operations/admissions-dashboard" },
           { to: "/operations/admissions" },
+          { to: "/operations/admissions-defaults" },
           { to: "/operations/application-types" },
           { to: "/operations/programme-requirements" },
           { to: "/operations/applicants" },

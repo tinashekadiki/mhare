@@ -78,6 +78,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
       "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
     ],
   },
+  "/operations/admissions-defaults": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/application-types": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/programme-requirements": { permissions: ["ADMISSIONS_SETUP_MANAGE"] },
   "/operations/applicants": {

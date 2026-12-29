@@ -150,6 +150,13 @@
   {
     "audience": "staff",
     "topic": "intakes",
+    "process": "application-numbers",
+    "path": "/operations/admissions-defaults",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "intakes",
     "process": "routes",
     "path": "/operations/application-types",
     "detailRoutes": [

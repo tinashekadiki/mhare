@@ -1,6 +1,6 @@
 // Author: Tinashe K
 
-import { flushPromises, mount } from "@vue/test-utils";
+import { config, flushPromises, mount } from "@vue/test-utils";
 import { File as NodeFile } from "node:buffer";
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,10 +31,14 @@ const fileUploadStub = defineComponent({
 
 describe("EmhareEvidenceUploader", () => {
   beforeEach(() => {
+    config.global.stubs.EmhareEvidencePreview = true;
     vi.clearAllMocks();
     request.mockReset();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    delete config.global.stubs.EmhareEvidencePreview;
+    vi.useRealTimers();
+  });
 
   it.each(["replacement", "unmount", "late failure"])(
     "ignores old reading responses after %s",
@@ -67,9 +71,7 @@ describe("EmhareEvidenceUploader", () => {
       });
       const vm = wrapper.vm as unknown as {
         pollExtraction: (id: string) => Promise<void>;
-        checkExtraction: () => void;
       };
-      vm.checkExtraction();
       expect(request).not.toHaveBeenCalled();
       const original = vm.pollExtraction("old");
       if (scenario === "replacement") await vm.pollExtraction("new");
@@ -84,7 +86,7 @@ describe("EmhareEvidenceUploader", () => {
     },
   );
 
-  it("stops the spinner after a short wait and can check the stored document again", async () => {
+  it("ends slow document reading quietly and allows manual entry", async () => {
     vi.useFakeTimers();
     request.mockResolvedValue({ status: "QUEUED" });
     const wrapper = mount(EmhareEvidenceUploader, {
@@ -113,23 +115,44 @@ describe("EmhareEvidenceUploader", () => {
     await vi.advanceTimersByTimeAsync(16000);
     await flushPromises();
     expect(wrapper.findComponent({ name: "UProgress" }).exists()).toBe(false);
-    expect(wrapper.text()).toContain("You can continue entering your details");
+    expect(wrapper.text()).not.toContain("Document reading is taking longer");
+    expect(wrapper.text()).not.toContain("Check again");
     const calls = request.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60000);
     expect(request).toHaveBeenCalledTimes(calls);
-    request.mockResolvedValue({ status: "COMPLETED", documentId: "stored" });
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "Check again")!
-      .trigger("click");
-    await flushPromises();
-    expect(wrapper.emitted("extractionReady")?.[0]?.[0]).toMatchObject({ status: "COMPLETED" });
     expect(request.mock.calls.every(([, options]) => options?.method !== "POST")).toBe(true);
     wrapper.unmount();
   });
 
+  it("previews an existing document even when editing is disabled", async () => {
+    const wrapper = mount(EmhareEvidenceUploader, {
+      props: {
+        applicationId: "one",
+        documentTypeCode: "PASSPORT",
+        label: "Passport",
+        existingDocumentId: "stored",
+        disabled: true,
+      },
+      global: {
+        stubs: {
+          EmhareEvidencePreview: {
+            props: ["documentId"],
+            template: "<output>{{documentId}}</output>",
+          },
+          UFileUpload: fileUploadStub,
+          UIcon: true,
+          UBadge: true,
+          UProgress: true,
+          UAlert: true,
+        },
+      },
+    });
+    expect(wrapper.get("output").text()).toBe("stored");
+  });
+
   it("starts upload and requirement linking immediately after file selection", async () => {
     request
+      .mockResolvedValueOnce({ items: [] })
       .mockResolvedValueOnce({
         id: "document-1",
         extractionStatus: "QUEUED",
@@ -163,12 +186,12 @@ describe("EmhareEvidenceUploader", () => {
     await flushPromises();
 
     expect(request).toHaveBeenNthCalledWith(
-      1,
+      2,
       "/api/documents/uploads",
       expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
     );
     expect(request).toHaveBeenNthCalledWith(
-      2,
+      3,
       "/api/admissions/applications/application-1/documents",
       expect.objectContaining({
         method: "POST",
@@ -177,6 +200,13 @@ describe("EmhareEvidenceUploader", () => {
     );
     expect(wrapper.emitted("uploaded")?.[0]?.[0]).toMatchObject({ id: "document-1" });
     expect(wrapper.emitted("extractionReady")?.[0]?.[0]).toMatchObject({ status: "COMPLETED" });
+    const state = wrapper.vm as unknown as { previewDocumentId: string };
+    await wrapper.setProps({ existingDocumentId: "document-1" });
+    expect(state.previewDocumentId).toBe("document-1");
+    await wrapper.setProps({ existingDocumentId: "another-document" });
+    expect(state.previewDocumentId).toBe("another-document");
+    await wrapper.setProps({ existingDocumentId: null });
+    expect(state.previewDocumentId).toBeNull();
   });
 
   it("rejects files larger than ten megabytes before calling the API", async () => {
@@ -390,6 +420,7 @@ describe("EmhareEvidenceUploader", () => {
 
   it("retries a stored attachment without uploading the file again", async () => {
     request
+      .mockResolvedValueOnce({ items: [] })
       .mockResolvedValueOnce({ id: "stored", extractionStatus: "QUEUED" })
       .mockRejectedValueOnce(new Error("temporary conflict"))
       .mockResolvedValueOnce({})
@@ -428,14 +459,14 @@ describe("EmhareEvidenceUploader", () => {
       1,
     );
     expect(request).toHaveBeenNthCalledWith(
-      3,
+      4,
       "/api/admissions/applications/application-1/documents",
       { method: "POST", body: { documentId: "stored", requirementCode: "IDENTITY_DOCUMENT" } },
     );
     expect(wrapper.emitted("uploaded")?.[0]?.[0]).toMatchObject({ id: "stored" });
     expect(wrapper.emitted("extractionReady")?.[0]?.[0]).toMatchObject({ status: "COMPLETED" });
   });
-  function mountRecoverableUploader(disabled = false) {
+  function mountRecoverableUploader(disabled = false, options = {}) {
     return mount(EmhareEvidenceUploader, {
       props: {
         applicationId: "application-1",
@@ -444,6 +475,7 @@ describe("EmhareEvidenceUploader", () => {
         existingDocumentId: "previous",
         linkToRequirement: true,
         disabled,
+        ...options,
       },
       global: {
         stubs: {
@@ -469,6 +501,47 @@ describe("EmhareEvidenceUploader", () => {
     originalFileName: "replacement.pdf",
     uploadedAt: "2026-08-30T10:00:00Z",
   };
+
+  it("recovers a first file stored before a reload interrupted attachment", async () => {
+    request.mockResolvedValueOnce({ items: [{ ...storedReplacement, replacesDocumentId: null }] });
+    const wrapper = mountRecoverableUploader(false, { existingDocumentId: null });
+    await flushPromises();
+    expect(request.mock.calls[0]?.[0]).toContain(
+      "documentTypeCode=IDENTITY_DOCUMENT&status=PENDING&page=0&size=1",
+    );
+    expect(wrapper.text()).toContain("Retry attachment");
+  });
+
+  it("offers an unattached qualification file without assigning another sitting's evidence", async () => {
+    request
+      .mockResolvedValueOnce({
+        items: [
+          {
+            ...storedReplacement,
+            id: "attached",
+            originalFileName: "other.pdf",
+            replacesDocumentId: null,
+          },
+          { ...storedReplacement, replacesDocumentId: null },
+        ],
+      })
+      .mockResolvedValueOnce({ status: "COMPLETED" });
+    const wrapper = mountRecoverableUploader(false, {
+      existingDocumentId: null,
+      linkToRequirement: false,
+      linkedDocumentIds: ["attached"],
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("other.pdf");
+    expect(wrapper.emitted("uploaded")).toBeUndefined();
+    const useSaved = wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Use replacement.pdf"));
+    expect(useSaved).toBeDefined();
+    await useSaved!.trigger("click");
+    expect(wrapper.emitted("uploaded")?.[0]?.[0]).toMatchObject({ id: "recovered" });
+    expect(wrapper.text()).not.toContain("Use replacement.pdf");
+  });
 
   it("recovers only the latest pending replacement for this requirement after refresh", async () => {
     request

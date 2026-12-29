@@ -95,6 +95,11 @@ const navigationGroups = [
         to: "/operations/admissions",
       },
       {
+        label: "Defaults",
+        icon: "i-lucide-settings-2",
+        to: "/operations/admissions-defaults",
+      },
+      {
         label: "Application types",
         icon: "i-lucide-files",
         to: "/operations/application-types",

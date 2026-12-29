@@ -268,6 +268,17 @@
         ]
       },
       {
+        "id": "application-numbers",
+        "title": "Set the application number format",
+        "path": "/operations/admissions-defaults",
+        "steps": [
+          "Open Admissions, then Defaults. Enter the letter prefix and the minimum number of sequence digits.",
+          "Check the example for a 2027 intake and select Save defaults. The two year digits come from the intake commencement date.",
+          "Use Refresh to check the saved settings. Each prefix and intake year has its own sequence, which expands automatically after the last available number."
+        ],
+        "outcome": "New applications use the saved format. Existing application numbers, including those on drafts, stay unchanged."
+      },
+      {
         "id": "routes",
         "title": "Configure an application route and its fee",
         "path": "/operations/application-types",

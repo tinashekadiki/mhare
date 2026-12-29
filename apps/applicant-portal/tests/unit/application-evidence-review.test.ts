@@ -254,7 +254,9 @@ function qualification(overrides = {}) {
     ...overrides,
   };
 }
+const logout = vi.fn();
 beforeEach(() => {
+  logout.mockClear();
   vi.useFakeTimers();
   context = operationalContext();
   authenticated.value = true;
@@ -269,7 +271,13 @@ beforeEach(() => {
     } as any);
   vi.stubGlobal("useRoute", () => ({ params: { applicationId: "application" } }));
   vi.stubGlobal("useRouter", () => ({ push }));
-  vi.stubGlobal("useEmhareAuth", () => ({ authenticated, loadUser, syncCoreUser }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    authenticated,
+    loadUser,
+    syncCoreUser,
+    displayName: ref("Applicant Example"),
+    logout,
+  }));
   vi.stubGlobal("useApplicantOfferLetter", () => ({ openingOfferId: ref(null), openOfferLetter }));
   vi.stubGlobal("useEmhareConfirm", () => ({
     confirmAction,
@@ -925,8 +933,10 @@ describe("applicant profile and programme preference contracts", () => {
     expect(context.notify).toHaveBeenCalledWith(expect.objectContaining({ title: "Saved" }));
     await clickButton(wrapper, "Back");
     expect(wrapper.get("h1").text()).toBe("Applicant details");
-    await clickButton(wrapper, "Return to applications");
-    expect(push).toHaveBeenCalledWith("/");
+    expect(wrapper.get("nav").text()).toContain("Applicant Example");
+    expect(wrapper.text()).not.toContain("Return to applications");
+    await clickButton(wrapper, "Sign out");
+    expect(logout).toHaveBeenCalledOnce();
   });
   it("stores ordered programme preferences with and without entry specializations", async () => {
     await render();
@@ -1117,7 +1127,7 @@ describe("applicant final review evidence visibility", () => {
     ];
     const original = context.request.getMockImplementation()!;
     context.request.mockImplementation(async (path: string, options?: any) =>
-      path.endsWith("/download")
+      path.endsWith("/download?disposition=inline")
         ? {
             downloadUrl: "https://documents.example.test/certificate",
             originalFileName: "certificate.png",
@@ -1138,7 +1148,7 @@ describe("applicant final review evidence visibility", () => {
       await preview.trigger("click");
       await flushPromises();
       expect(context.request).toHaveBeenCalledWith(
-        `/api/documents/uploads/certificate-${index}/download`,
+        `/api/documents/uploads/certificate-${index}/download?disposition=inline`,
       );
     }
   });
@@ -1342,7 +1352,7 @@ describe("applicant final review evidence visibility", () => {
       ];
       const original = context.request.getMockImplementation()!;
       context.request.mockImplementation(async (path: string, options?: any) =>
-        path.endsWith("/download")
+        path.endsWith("/download?disposition=inline")
           ? {
               downloadUrl: "https://documents.example.test/evidence",
               originalFileName: "evidence.file",

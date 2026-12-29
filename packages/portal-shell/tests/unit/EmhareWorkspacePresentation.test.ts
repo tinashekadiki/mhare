@@ -73,6 +73,9 @@ describe("Shared workspace presentation", () => {
     });
 
     expect(navigation.get('a[aria-label="eMhare home"]').attributes("href")).toBe("/");
+    expect(navigation.get("a img").attributes("src")).toBe(
+      "/images/brand/emhare-wordmark-blue-gold.png",
+    );
     expect(navigation.get("nav a").text()).toBe("Applications");
     expect(navigation.get("nav").text()).toContain("APP-2026-001");
     expect(navigation.get("button").text()).toBe("Return to applications");

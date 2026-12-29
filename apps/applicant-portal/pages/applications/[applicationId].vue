@@ -97,6 +97,7 @@ const reviewDocumentDownload = ref<UploadedDocumentDownload | null>(null);
 const loadingReviewDocumentId = ref<string | null>(null);
 const reviewDocumentError = ref("");
 const paymentOptions = ref<ApplicationPaymentOptions | null>(null);
+const previewPaymentProofId = ref<string | null>(null);
 const paymentProofDocuments = ref<UploadedDocumentSummary[]>([]);
 const paymentProofTotal = ref(0);
 const paymentProofPage = ref(1);
@@ -1298,9 +1299,17 @@ function cancelSectionChanges() {
   prepareInlineEditorForSection(activeSectionCode.value);
 }
 
-async function returnToApplications() {
-  if (sectionHasChanges.value && !(await saveActiveSectionBeforeLeaving())) return;
-  await router.push("/");
+async function signOut() {
+  if (sectionHasChanges.value && !(await saveActiveSectionBeforeLeaving())) {
+    const discard = await confirmAction({
+      title: "Sign out without saving?",
+      text: "Your latest changes could not be saved. You can stay and finish this step.",
+      confirmButtonText: "Sign out",
+      cancelButtonText: "Stay on this page",
+    });
+    if (!discard) return;
+  }
+  await auth.logout();
 }
 
 function nullableBody<T extends Record<string, unknown>>(value: T) {
@@ -2229,7 +2238,7 @@ async function previewApplicationDocument(requirement: ApplicationDocumentRequir
   loadingReviewDocumentId.value = requirement.documentId;
   try {
     reviewDocumentDownload.value = await api.request<UploadedDocumentDownload>(
-      `/api/documents/uploads/${requirement.documentId}/download`,
+      `/api/documents/uploads/${requirement.documentId}/download?disposition=inline`,
     );
     nextTick(() =>
       document
@@ -2357,9 +2366,9 @@ function formatStatus(value: string) {
           :saved-at="lastSavedAt"
         />
         <EmhareStatusPill
-          v-if="workspace"
+          v-if="workspace && !isDraft"
           :label="formatStatus(workspace.application.status)"
-          :tone="workspace.application.status === 'DRAFT' ? 'warning' : 'info'"
+          tone="info"
         />
       </template>
       <template #actions>
@@ -2381,15 +2390,17 @@ function formatStatus(value: string) {
           :loading="openingOfferId === applicationOffer.id"
           @click="openOfferLetter(applicationOffer, 'attachment')"
         />
+        <span
+          class="min-w-0 max-w-52 flex-1 truncate text-sm font-medium text-emhare-ink sm:flex-auto"
+          >{{ auth.displayName.value }}</span
+        >
         <UButton
-          label="Return to applications"
-          aria-label="Return to applications"
-          :ui="{ label: 'hidden sm:inline' }"
-          class="min-h-11"
-          icon="i-lucide-arrow-left"
-          color="neutral"
-          variant="ghost"
-          @click="returnToApplications"
+          label="Sign out"
+          icon="i-lucide-log-out"
+          color="primary"
+          variant="outline"
+          :disabled="sectionBusy"
+          @click="signOut"
         />
       </template>
     </EmhareTopNav>
@@ -2410,29 +2421,6 @@ function formatStatus(value: string) {
         class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start lg:gap-8"
       >
         <aside class="min-w-0 lg:sticky lg:top-20 lg:self-start">
-          <EmhareChoiceChangeRequest
-            v-if="
-              [
-                'UNDER_REVIEW',
-                'ELIGIBLE',
-                'NOT_ELIGIBLE',
-                'UNDER_ACADEMIC_REVIEW',
-                'ADMITTED',
-                'REJECTED',
-                'OFFERED',
-                'ACCEPTED',
-                'CONVERTED',
-              ].includes(workspace.application.status)
-            "
-            :key="workspace.application.id"
-            :application-id="workspace.application.id"
-            @saved="loadWorkspace()"
-          />
-          <EmhareApplicationWithdrawal
-            :application="workspace.application"
-            applicant
-            @saved="loadWorkspace()"
-          />
           <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex items-center justify-between text-sm">
               <span class="font-semibold text-slate-700">Progress</span>
@@ -2450,6 +2438,31 @@ function formatStatus(value: string) {
             label="Application process"
             @update:current-step="activateSection"
           />
+          <div class="mt-5">
+            <EmhareChoiceChangeRequest
+              v-if="
+                [
+                  'UNDER_REVIEW',
+                  'ELIGIBLE',
+                  'NOT_ELIGIBLE',
+                  'UNDER_ACADEMIC_REVIEW',
+                  'ADMITTED',
+                  'REJECTED',
+                  'OFFERED',
+                  'ACCEPTED',
+                  'CONVERTED',
+                ].includes(workspace.application.status)
+              "
+              :key="workspace.application.id"
+              :application-id="workspace.application.id"
+              @saved="loadWorkspace()"
+            />
+            <EmhareApplicationWithdrawal
+              :application="workspace.application"
+              applicant
+              @saved="loadWorkspace()"
+            />
+          </div>
         </aside>
 
         <section
@@ -2506,6 +2519,7 @@ function formatStatus(value: string) {
                 <div class="grid gap-4">
                   <div
                     v-for="requirement in personalEvidenceRequirements"
+                    class="min-w-0"
                     :key="requirement.requirementCode"
                     :data-evidence-document-id="requirement.documentId"
                   >
@@ -3430,6 +3444,7 @@ function formatStatus(value: string) {
                   </div>
                   <EmhareFormField
                     v-model="qualificationForm.kind"
+                    @update:model-value="qualificationForm.documentId = ''"
                     type="select"
                     label="Qualification type"
                     :items="workspace.qualificationTypes"
@@ -3438,7 +3453,10 @@ function formatStatus(value: string) {
                     :error="fieldErrors['Qualification type']"
                   />
                   <EmhareEvidenceUploader
-                    :key="qualificationEditorVersion"
+                    :key="`${qualificationEditorVersion}:${qualificationForm.kind}`"
+                    :linked-document-ids="
+                      workspace.qualifications.map((record) => record.documentId)
+                    "
                     :application-id="applicationId"
                     :document-type-code="qualificationEvidenceTypeCode()"
                     label="Qualification evidence"
@@ -3967,7 +3985,7 @@ function formatStatus(value: string) {
                           v-model="paymentProofForm.file"
                           type="drop-file"
                           label="Proof of payment"
-                          description="PDF, PNG, or JPEG · upload starts immediately"
+                          description="PDF, PNG, or JPEG"
                           accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
                           required
                           :error="fieldErrors['Proof of payment']"
@@ -4018,6 +4036,25 @@ function formatStatus(value: string) {
                               ? 'error'
                               : 'warning'
                         "
+                      />
+                      <UButton
+                        :label="
+                          previewPaymentProofId === document.id
+                            ? 'Close payment preview'
+                            : 'Preview payment evidence'
+                        "
+                        color="primary"
+                        variant="link"
+                        @click="
+                          previewPaymentProofId =
+                            previewPaymentProofId === document.id ? null : document.id
+                        "
+                      />
+                      <EmhareEvidencePreview
+                        v-if="previewPaymentProofId === document.id"
+                        class="w-full min-w-0"
+                        :document-id="document.id"
+                        label="Payment evidence"
                       />
                     </div>
                   </div>
