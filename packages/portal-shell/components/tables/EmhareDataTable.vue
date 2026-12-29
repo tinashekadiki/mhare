@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareListingColumns from "./EmhareListingColumns.vue";
+import { usePortalListing } from "../../utils/listing-columns";
 import EmhareRowAction from "../actions/EmhareRowAction.vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
 import { columnSize } from "../../utils/table-records";
@@ -55,14 +57,22 @@ const emit = defineEmits<{
 const expandedKeys = ref<Array<string | number>>([]);
 const draftEdits = reactive<Record<string, Record<string, unknown>>>({});
 
-const visibleColumnKeys = computed(() =>
-  props.state.visibleColumns?.length
-    ? props.state.visibleColumns
-    : props.columns.filter((column) => !column.hidden).map((column) => column.key),
+const listing = usePortalListing(
+  () => props.columns,
+  () => props.rows,
+  () => props.state.visibleColumns,
+  () => props.recordKind ?? "",
+  (keys) => {
+    nextState({
+      visibleColumns: keys,
+      filters: props.state.filters?.filter((item) => keys.includes(item.key)),
+      sort: props.state.sort?.filter((item) => keys.includes(item.key)),
+      page: 1,
+    });
+  },
 );
-
-const visibleColumns = computed(() =>
-  props.columns.filter((column) => visibleColumnKeys.value.includes(column.key)),
+const visibleColumns = computed<EmhareDataTableColumn[]>(() =>
+  listing.fields.value.filter((field) => listing.visible.value.includes(field.key)),
 );
 const selectedKeys = computed(() => props.state.selectedKeys ?? []);
 const showSelection = computed(() => props.selectable || props.bulkActions.length > 0);
@@ -145,20 +155,6 @@ function setFilter(key: string, value: string) {
   nextState({ filters, page: 1 });
 }
 
-function toggleColumn(column: EmhareDataTableColumn) {
-  const keys = new Set(visibleColumnKeys.value);
-  if (keys.has(column.key)) {
-    keys.delete(column.key);
-  } else {
-    keys.add(column.key);
-  }
-  nextState({
-    visibleColumns: [...keys],
-    filters: props.state.filters?.filter((item) => keys.has(item.key)),
-    page: 1,
-  });
-}
-
 function toggleRow(row: TableRow, selected: boolean | "indeterminate") {
   const keys = new Set(selectedKeys.value);
   const id = rowId(row);
@@ -208,6 +204,7 @@ function editCell(row: TableRow, column: EmhareDataTableColumn, value: unknown) 
 }
 
 function cellValue(row: TableRow, column: EmhareDataTableColumn) {
+  if (!props.columns.some((item) => item.key === column.key)) return listing.read(row, column.key);
   return draftEdits[String(rowId(row))]?.[column.key] ?? row[column.key];
 }
 
@@ -257,17 +254,14 @@ function rowActionItems(row: TableRow) {
         />
       </UDropdownMenu>
 
-      <UDropdownMenu
-        :items="
-          columns.map((column) => ({
-            label: column.label,
-            icon: visibleColumnKeys.includes(column.key) ? 'i-lucide-check' : 'i-lucide-eye-off',
-            onSelect: () => toggleColumn(column),
-          }))
-        "
-      >
-        <UButton icon="i-lucide-columns-3" label="Columns" color="neutral" variant="outline" />
-      </UDropdownMenu>
+      <EmhareListingColumns
+        :fields="listing.fields.value"
+        :visible="listing.visible.value"
+        :loading="listing.loading.value"
+        :failed="listing.failed.value"
+        @select="listing.select"
+        @retry="listing.retry"
+      />
 
       <UDropdownMenu v-if="savedViews" :items="savedViewItems">
         <UButton icon="i-lucide-bookmark" label="Views" color="neutral" variant="outline" />

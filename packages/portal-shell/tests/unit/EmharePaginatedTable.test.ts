@@ -46,6 +46,7 @@ function render(props = {}, customCell = false) {
         UPagination: true,
         USelect: true,
         UIcon: true,
+        UPopover: { template: '<div><slot/><slot name="content"/></div>' },
         EmhareCompactRecordLink,
         NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
       },
@@ -116,7 +117,7 @@ it("filters and sorts before paging, restores source order and supports resizing
   await table.get('input[aria-label="Filter Unit"]').setValue("UNIT 29");
   expect(table.text()).toContain("1–1 of 1");
   expect(table.get("[data-first]").text()).toBe("Unit 29");
-  await table.get("input").trigger("keydown.esc");
+  await table.get('input[aria-label="Filter Unit"]').trigger("keydown.esc");
   expect(table.text()).toContain("1–25 of 30");
   const handle = table.get('[aria-label="Resize Unit"]');
   await handle.trigger("keydown.right");
@@ -138,7 +139,7 @@ it("emits column queries without filtering just the server page", async () => {
   });
   await table.get('[aria-label="Sort by Name"]').trigger("click");
   await table.get('[aria-label="Filter Name"]').trigger("click");
-  await table.get("input").setValue("other page");
+  await table.get('input[aria-label="Filter Name"]').setValue("other page");
   expect(table.emitted("update:columnsQuery")?.at(-1)).toEqual([
     { filters: [{ key: "name", value: "other page" }], sort: [{ key: "name", direction: "asc" }] },
   ]);
@@ -237,4 +238,41 @@ it("keeps header words intact while allowing long record values to wrap", () => 
   const [column] = table.getComponent(Table).props("columns");
   expect(column.meta.style.th.overflowWrap).toBe("normal");
   expect(column.meta.style.td.overflowWrap).toBe("break-word");
+});
+
+it("adds related fields and keeps action columns when hiding a regular column", async () => {
+  const table = render({
+    columns: [
+      { accessorKey: "name", header: "Name" },
+      { accessorKey: "code", header: "Code" },
+      { id: "actions", header: "Actions" },
+    ],
+    data: [{ name: "One", code: "1", intake: { name: "August" } }],
+  });
+  await table.get('input[aria-label="Intake name"]').setValue(true);
+  await table.get('input[aria-label="Code"]').setValue(false);
+  const cols = table.getComponent(Table).props("columns");
+  expect(cols.map((column: any) => column.header)).toEqual(["Name", "Intake name", "Actions"]);
+  expect(cols[1].cell({ row: { original: { intake: { name: "August" } } } })).toBe("August");
+});
+
+it("clears sorting and filters only when their fields are removed", async () => {
+  const table = render({
+    columns: [
+      { accessorKey: "name", header: "Name" },
+      { accessorKey: "code", header: "Code" },
+    ],
+    manualPagination: true,
+    serverColumns: true,
+  });
+  await table.get('[aria-label="Sort by Name"]').trigger("click");
+  await table.get('[aria-label="Filter Code"]').trigger("click");
+  await table.get('input[aria-label="Filter Code"]').setValue("B");
+  await table.get('input[aria-label="Name"]').setValue(false);
+  expect(table.emitted("update:columnsQuery")?.at(-1)).toEqual([
+    { sort: [], filters: [{ key: "code", value: "B" }] },
+  ]);
+  await table.get('input[aria-label="Name"]').setValue(true);
+  await table.get('input[aria-label="Code"]').setValue(false);
+  expect(table.emitted("update:columnsQuery")?.at(-1)).toEqual([{ sort: [], filters: [] }]);
 });

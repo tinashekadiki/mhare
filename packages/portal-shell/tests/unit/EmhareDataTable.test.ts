@@ -67,6 +67,7 @@ function render(props: Record<string, unknown> = {}) {
         USelect: Select,
         UPagination: true,
         UIcon: true,
+        UPopover: { template: '<div><slot/><slot name="content"/></div>' },
         USkeleton: true,
         UAlert: defineComponent({
           props: ["title", "description"],
@@ -87,6 +88,10 @@ function menu(label: string) {
 }
 
 async function choose(menuLabel: string, itemLabel: string) {
+  if (menuLabel === "Columns") {
+    await wrapper.get('input[aria-label="' + itemLabel + '"]').trigger("change");
+    return;
+  }
   await menu(menuLabel)
     .findAll("button")
     .find((item) => item.text() === itemLabel)!
@@ -161,11 +166,15 @@ describe("shared operational data table", () => {
     await headers[0]!.trigger("click");
     expect(latestState().sort).toEqual([{ key: "name", direction: "asc" }]);
     await wrapper.setProps({ state: latestState() });
-    expect(wrapper.findComponent({ name: "UIcon" }).attributes("name")).toBe("i-lucide-arrow-up");
+    expect(wrapper.get("thead").findComponent({ name: "UIcon" }).attributes("name")).toBe(
+      "i-lucide-arrow-up",
+    );
     await headers[0]!.trigger("click");
     expect(latestState().sort).toEqual([{ key: "name", direction: "desc" }]);
     await wrapper.setProps({ state: latestState() });
-    expect(wrapper.findComponent({ name: "UIcon" }).attributes("name")).toBe("i-lucide-arrow-down");
+    expect(wrapper.get("thead").findComponent({ name: "UIcon" }).attributes("name")).toBe(
+      "i-lucide-arrow-down",
+    );
     await headers[0]!.trigger("click");
     expect(latestState().sort).toEqual([{ key: "name", direction: "asc" }]);
   });
@@ -296,6 +305,10 @@ it("clears column filters on removal, keeps other filters, and resizes only the 
   expect(latestState().filters).toEqual([{ key: "credits", value: 18 }]);
   await choose("Columns", "Student");
   expect(latestState().filters).toEqual([{ key: "credits", value: 18 }]);
+  await table.setProps({ state: latestState() });
+  expect(table.find('[aria-label="Resize Student"]').exists()).toBe(false);
+  await choose("Columns", "Student");
+  await table.setProps({ state: latestState() });
   const handle = table.get('[aria-label="Resize Student"]');
   const element = handle.element as HTMLElement;
   element.setPointerCapture = vi.fn();
@@ -319,7 +332,7 @@ it("only offers configured actions and useful paging controls on a short list", 
   render({ selectable: false, total: 2, state: { page: 1, pageSize: 25 } });
   expect(wrapper.text()).toContain("Columns");
   expect(wrapper.text()).not.toMatch(/Bulk actions|Views|Export|0 selected|Page 1 of 1/);
-  expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+  expect(wrapper.find('table input[type="checkbox"]').exists()).toBe(false);
   expect(wrapper.find('select[aria-label="Rows per page"]').exists()).toBe(false);
   expect(wrapper.find("u-pagination-stub").exists()).toBe(false);
   expect(wrapper.get("tfoot").text()).toContain("30");
@@ -345,4 +358,12 @@ it("leaves three actions inline and moves extras into a labelled menu", async ()
   ).toEqual(["Archive", "Delete"]);
   await more.findAll("button")[2]!.trigger("click");
   expect(table.emitted("row-action")).toEqual([[{ action: actions[3], row: rows[0] }]]);
+});
+
+it("can show a field from a linked programme without a second register or extra rows", async () => {
+  const table = render({ rows: [{ id: "x", name: "Student", programme: { code: "BSc" } }] });
+  await choose("Columns", "Programme code");
+  await table.setProps({ state: latestState() });
+  expect(table.get("tbody").text()).toContain("BSc");
+  expect(table.findAll("tbody tr")).toHaveLength(1);
 });

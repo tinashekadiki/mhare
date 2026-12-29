@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmhareListingColumns from "./EmhareListingColumns.vue";
+import { usePortalListing } from "../../utils/listing-columns";
 import { computed, ref, useSlots, watch } from "vue";
 import EmhareColumnHeader from "./EmhareColumnHeader.vue";
 import {
@@ -84,8 +86,23 @@ const currentPageSize = computed({
 const filters = ref<EmhareDataTableFilter[]>([]);
 const sort = ref<EmhareDataTableSort[]>([]);
 const widths = ref<Record<string, number | undefined>>({});
+function selectable(column: any) {
+  return (
+    typeof column.accessorKey === "string" &&
+    typeof column.header === "string" &&
+    column.enableHiding !== false &&
+    !["action", "actions", "select", "selection"].includes(column.accessorKey)
+  );
+}
+const choices = computed(() =>
+  props.columns.filter(selectable).map((column) => ({
+    key: column.accessorKey,
+    label: column.header,
+    hidden: column.hidden === true,
+  })),
+);
 const headers = computed(() =>
-  props.columns.filter(
+  displayColumns.value.filter(
     (column) =>
       column.accessorKey &&
       typeof column.header === "string" &&
@@ -93,7 +110,7 @@ const headers = computed(() =>
   ),
 );
 const displayColumns = computed(() =>
-  props.columns.map((column) => {
+  selectedColumns.value.map((column) => {
     const size = columnSize(widths.value[column.accessorKey]);
     if (!column.accessorKey || (!widths.value[column.accessorKey] && column.meta?.style))
       return column;
@@ -206,6 +223,46 @@ const paginatedData = computed(() => {
   const start = (currentPage.value - 1) * currentPageSize.value;
   return filtered.value.slice(start, start + currentPageSize.value);
 });
+const listing = usePortalListing(
+  () => choices.value,
+  () => paginatedData.value,
+  () => undefined,
+  () => props.recordKind ?? "",
+  (keys) => {
+    const removed = (key: string) =>
+      choices.value.some((column) => column.key === key) && !keys.includes(key);
+    if (
+      filters.value.some((item) => removed(item.key)) ||
+      sort.value.some((item) => removed(item.key))
+    ) {
+      filters.value = filters.value.filter((item) => !removed(item.key));
+      sort.value = sort.value.filter((item) => !removed(item.key));
+      columnsChanged();
+    }
+  },
+);
+const selectedColumns = computed<any[]>(() => {
+  const active = listing.visible.value;
+  const selected = props.columns.filter(
+    (column) => !selectable(column) || active.includes(column.accessorKey),
+  );
+  const extra = listing.fields.value
+    .filter((field) => field.source && active.includes(field.key))
+    .map((field) => ({
+      header: field.label,
+      id: field.key,
+      accessorKey: field.key,
+      enableSorting: false,
+      enableColumnFilter: false,
+      cell: ({ row }: { row: { original: Record<string, unknown> } }) =>
+        listing.read(row.original, field.key),
+    }));
+  const actions = selected.findIndex((column) =>
+    ["actions", "action"].includes(column.id ?? column.accessorKey),
+  );
+  selected.splice(actions === -1 ? selected.length : actions, 0, ...extra);
+  return selected;
+});
 const pageSizeItems = computed(() =>
   props.pageSizeOptions.map((value) => ({
     label: `${value} per page`,
@@ -216,13 +273,25 @@ const pageSizeItems = computed(() =>
 
 <template>
   <div class="min-w-0 overflow-hidden bg-default" data-emhare-paginated-table>
-    <div v-if="loadPage" class="p-2">
+    <div
+      v-if="loadPage || choices.length"
+      class="flex flex-wrap items-center justify-end gap-2 p-2"
+    >
       <input
+        v-if="loadPage"
         type="search"
         v-model="search"
         aria-label="Search register"
         placeholder="Search register…"
-        class="w-full max-w-sm rounded border border-muted bg-default px-3 py-1.5 text-sm focus:border-primary"
+        class="mr-auto w-full max-w-sm rounded border border-muted bg-default px-3 py-1.5 text-sm focus:border-primary"
+      />
+      <EmhareListingColumns
+        :fields="listing.fields.value"
+        :visible="listing.visible.value"
+        :loading="listing.loading.value"
+        :failed="listing.failed.value"
+        @select="listing.select"
+        @retry="listing.retry"
       />
     </div>
     <p v-if="pageError" role="alert" class="p-3 text-error">
