@@ -30,6 +30,52 @@ def render(name):
 
 
 class ReleaseBoundaries(unittest.TestCase):
+    def test_test_grafana_is_private_behind_authenticated_https(self):
+        config = json.loads(subprocess.check_output([
+            "docker", "compose", "--env-file", "/dev/null", "-f", str(ROOT / "docker-compose.coolify.metrics.yml"),
+            "-f", str(ROOT / "docker-compose.coolify.grafana.yml"), "config", "--format", "json",
+        ]))
+        services = config["services"]
+        grafana = services["emhare-grafana"]
+        for service in services.values():
+            self.assertFalse(service.get("ports"))
+        self.assertEqual("service:emhare-metrics", services["readiness-probe"]["network_mode"])
+        self.assertIn("--web.listen-address=127.0.0.1:9115", services["readiness-probe"]["command"])
+        self.assertIn("--web.enable-otlp-receiver", services["emhare-metrics"]["command"])
+        self.assertEqual("https", grafana["labels"]["traefik.http.routers.emhare-grafana.entrypoints"])
+        settings = grafana["environment"]
+        self.assertEqual("false", settings["GF_AUTH_ANONYMOUS_ENABLED"])
+        self.assertEqual("false", settings["GF_USERS_ALLOW_SIGN_UP"])
+        self.assertIn("GF_SECURITY_ADMIN_PASSWORD__FILE", settings)
+        self.assertNotIn("GF_SECURITY_ADMIN_PASSWORD", settings)
+        self.assertEqual("true", settings["GF_SECURITY_COOKIE_SECURE"])
+
+    def test_monitoring_covers_every_college_service_and_handoff(self):
+        monitoring = ROOT / "infrastructure/monitoring"
+        targets = (monitoring / "prometheus.yml").read_text()
+        workers = render("college")["services"]
+        services = workers | render("college-foundation")["services"]
+        self.assertEqual(14, len(services))
+        for name, definition in services.items():
+            port = definition["environment"]["SERVER_PORT"]
+            hosts = ["emhare-managed-" + name, "emhare-handoff-" + name] if name in workers else [name]
+            for host in hosts:
+                endpoint = "/actuator/health" if name == "discovery-server" else "/actuator/health/readiness"
+                self.assertIn(f"http://{host}:{port}{endpoint}", targets)
+            self.assertIn("job: " + name + "}", targets)
+        dashboards = [json.loads(path.read_text()) for path in sorted((monitoring / "dashboards").glob("*.json"))]
+        self.assertEqual({"emhare-fleet", "emhare-service"}, {dashboard["uid"] for dashboard in dashboards})
+        for dashboard in dashboards:
+            queries = " ".join(target["expr"] for panel in dashboard["panels"] for target in panel["targets"])
+            for metric in ["emhare:ready", "process_cpu_usage", "jvm_memory_used_bytes",
+                           "http_server_requests_milliseconds_sum", "http_server_requests_milliseconds_count",
+                           "http_server_requests_max_milliseconds", "5.."]:
+                self.assertIn(metric, queries)
+            self.assertNotIn("histogram_quantile", queries)
+            if dashboard["uid"] == "emhare-service":
+                variable = dashboard["templating"]["list"][0]
+                self.assertEqual(set(services), set(variable["query"].split(",")))
+
     def test_private_receiver_accepts_otlp_and_keeps_metrics_across_restarts(self):
         manifest = render("metrics")
         self.assertEqual("emhare-college-runtime", manifest["networks"]["default"]["name"])

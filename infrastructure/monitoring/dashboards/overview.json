@@ -1,0 +1,1064 @@
+{
+  "uid": "emhare-fleet",
+  "title": "eMhare TEST · Service overview",
+  "description": "Author: Tinashe K. College TEST service health and JVM metrics.",
+  "tags": [
+    "eMhare",
+    "TEST"
+  ],
+  "timezone": "Africa/Harare",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Service detail",
+      "type": "link",
+      "url": "/emhare-grafana/d/emhare-service",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Ready  /  14",
+      "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum(emhare:ready) and (count(emhare:ready) == 14)",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "orange"
+              },
+              {
+                "value": 14,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Reporting  /  14",
+      "description": "A process CPU sample arrived in the last 105 seconds. Each JVM exports every minute.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum(emhare:reporting) and (count(emhare:reporting) == 14)",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "orange"
+              },
+              {
+                "value": 14,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Requests / second",
+      "description": "",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum(sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m])))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "HTTP 5xx / second",
+      "description": "",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum((sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\",status=~\"5..\"}[5m])) or on (job) (0 * sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m])))))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1e-06,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Readiness  ·  select a service for details",
+      "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "emhare:ready",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "value_and_name",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "links": [
+            {
+              "title": "Open service detail",
+              "url": "/emhare-grafana/d/emhare-service?var-service=${__field.labels.job}&${__url_time_range}"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Process CPU",
+      "description": "Highest recent JVM process CPU fraction for each service.",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "max by (job) (last_over_time(process_cpu_usage{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[105s]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "JVM memory used",
+      "description": "Heap and non-heap usage summed across reporting instances. Excludes other container memory.",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum by (job) (last_over_time(jvm_memory_used_bytes{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[105s]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Mean HTTP response  ·  5m",
+      "description": "Weighted by request count over five minutes. Includes internal traffic and health checks. No value when idle.",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum by (job) (rate(http_server_requests_milliseconds_sum{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m])) / (sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m])) > 0)",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Peak HTTP response  ·  5m",
+      "description": "Highest reported HTTP timer maximum observed in the last five minutes.",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "max by (job) (max_over_time(http_server_requests_max_milliseconds{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "HTTP 5xx  ·  errors / second",
+      "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "(sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\",status=~\"5..\"}[5m])) or on (job) (0 * sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m]))))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "HTTP 4xx  ·  errors / second",
+      "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "(sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\",status=~\"4..\"}[5m])) or on (job) (0 * sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m]))))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "HTTP requests / second",
+      "description": "Five-minute rate including internal calls and health probes.",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum by (job) (rate(http_server_requests_milliseconds_count{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Application errors / second",
+      "description": "Logback ERROR events per second over five minutes. These can occur independently of HTTP errors.",
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "sum by (job) (rate(logback_events_total{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\",level=\"error\"}[5m]))",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Readiness history",
+      "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "emhare:ready",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "30s",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Telemetry history",
+      "description": "A process CPU sample arrived in the last 105 seconds. Each JVM exports every minute.",
+      "gridPos": {
+        "x": 12,
+        "y": 47,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "emhare:reporting",
+          "legendFormat": "{{job}}",
+          "instant": false,
+          "range": true,
+          "interval": "30s",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Late",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Reporting",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

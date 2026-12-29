@@ -1,0 +1,70 @@
+# Author: Tinashe K
+# Apply over docker-compose.coolify.metrics.yml on College TEST only.
+services:
+  emhare-metrics:
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/rules.yml:/etc/prometheus/emhare-rules.yml:ro
+
+  readiness-probe:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    network_mode: service:emhare-metrics
+    depends_on:
+      emhare-metrics:
+        condition: service_healthy
+        restart: true
+    command:
+      - --config.file=/etc/blackbox.yml
+      - --web.listen-address=127.0.0.1:9115
+    volumes:
+      - ./infrastructure/monitoring/blackbox.yml:/etc/blackbox.yml:ro
+    read_only: true
+    cap_drop: [ALL]
+
+  emhare-grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: https://cool.dots.co.zw/emhare-grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: emhare-admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_AUTH_LOGIN_COOKIE_NAME: emhare_grafana_session
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/emhare/dashboards/overview.json
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infrastructure/monitoring/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infrastructure/monitoring/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infrastructure/monitoring/dashboards:/etc/emhare/dashboards:ro
+    secrets: [grafana_admin]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: emhare-college-runtime
+      traefik.http.routers.emhare-grafana.rule: "Host(`cool.dots.co.zw`) && (Path(`/emhare-grafana`) || PathPrefix(`/emhare-grafana/`))"
+      traefik.http.routers.emhare-grafana.entrypoints: https
+      traefik.http.routers.emhare-grafana.priority: "200"
+      traefik.http.routers.emhare-grafana.tls: "true"
+      traefik.http.services.emhare-grafana.loadbalancer.server.port: "3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/emhare-grafana/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+volumes:
+  grafana-data: {}
+
+secrets:
+  grafana_admin:
+    file: ${EMHARE_GRAFANA_SECRET_FILE:-/var/lib/emhare-college/settings/grafana-admin-password}

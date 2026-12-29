@@ -1,0 +1,83 @@
+# Author: Tinashe K
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files:
+  - /etc/prometheus/emhare-rules.yml
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+        labels: {app: prometheus}
+  - job_name: emhare-readiness
+    scrape_interval: 30s
+    scrape_timeout: 8s
+    metrics_path: /probe
+    params:
+      module: [readiness]
+    static_configs:
+      - targets:
+          - http://emhare-managed-academic-setup-service:8082/actuator/health/readiness
+          - http://emhare-handoff-academic-setup-service:8082/actuator/health/readiness
+        labels: {monitor: readiness, job: academic-setup-service}
+      - targets:
+          - http://emhare-managed-accommodation-service:8088/actuator/health/readiness
+          - http://emhare-handoff-accommodation-service:8088/actuator/health/readiness
+        labels: {monitor: readiness, job: accommodation-service}
+      - targets:
+          - http://emhare-managed-admissions-service:8083/actuator/health/readiness
+          - http://emhare-handoff-admissions-service:8083/actuator/health/readiness
+        labels: {monitor: readiness, job: admissions-service}
+      - targets:
+          - http://api-gateway:8080/actuator/health/readiness
+        labels: {monitor: readiness, job: api-gateway}
+      - targets:
+          - http://emhare-managed-assessment-results-service:8086/actuator/health/readiness
+          - http://emhare-handoff-assessment-results-service:8086/actuator/health/readiness
+        labels: {monitor: readiness, job: assessment-results-service}
+      - targets:
+          - http://emhare-managed-communications-service:8092/actuator/health/readiness
+          - http://emhare-handoff-communications-service:8092/actuator/health/readiness
+        labels: {monitor: readiness, job: communications-service}
+      - targets:
+          - http://emhare-managed-core-identity-service:8081/actuator/health/readiness
+          - http://emhare-handoff-core-identity-service:8081/actuator/health/readiness
+        labels: {monitor: readiness, job: core-identity-service}
+      - targets:
+          - http://emhare-managed-dining-service:8089/actuator/health/readiness
+          - http://emhare-handoff-dining-service:8089/actuator/health/readiness
+        labels: {monitor: readiness, job: dining-service}
+      - targets:
+          - http://discovery-server:8761/actuator/health
+        labels: {monitor: readiness, job: discovery-server}
+      - targets:
+          - http://emhare-managed-documents-reporting-service:8090/actuator/health/readiness
+          - http://emhare-handoff-documents-reporting-service:8090/actuator/health/readiness
+        labels: {monitor: readiness, job: documents-reporting-service}
+      - targets:
+          - http://emhare-managed-exams-timetabling-service:8087/actuator/health/readiness
+          - http://emhare-handoff-exams-timetabling-service:8087/actuator/health/readiness
+        labels: {monitor: readiness, job: exams-timetabling-service}
+      - targets:
+          - http://emhare-managed-finance-service:8084/actuator/health/readiness
+          - http://emhare-handoff-finance-service:8084/actuator/health/readiness
+        labels: {monitor: readiness, job: finance-service}
+      - targets:
+          - http://emhare-managed-notifications-service:8091/actuator/health/readiness
+          - http://emhare-handoff-notifications-service:8091/actuator/health/readiness
+        labels: {monitor: readiness, job: notifications-service}
+      - targets:
+          - http://emhare-managed-student-records-service:8085/actuator/health/readiness
+          - http://emhare-handoff-student-records-service:8085/actuator/health/readiness
+        labels: {monitor: readiness, job: student-records-service}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: probe_success|probe_duration_seconds|probe_http_status_code
+        action: keep

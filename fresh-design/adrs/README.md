@@ -37,6 +37,7 @@ This folder records the architecture decisions for the new eMhare before impleme
 | [ADR-0027](0027-bounded-registers-and-lookups.md) | Server-side registers, search and lookups | Accepted |
 | [ADR-0028](0028-background-work-and-continuity.md) | Background processing and TEST service continuity | Accepted |
 | [ADR-0029](0029-finance-payment-method-settings.md) | Finance payment settings and registered applicant names | Accepted |
+| [ADR-0030](0030-test-service-monitoring.md) | TEST service monitoring | Accepted |
 
 ## Rules
 

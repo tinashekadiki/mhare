@@ -1,0 +1,10 @@
+# Author: Tinashe K
+apiVersion: 1
+providers:
+  - name: eMhare TEST
+    folder: eMhare TEST
+    type: file
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/emhare/dashboards

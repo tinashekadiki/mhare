@@ -1,0 +1,13 @@
+# Author: Tinashe K
+groups:
+  - name: emhare
+    interval: 30s
+    rules:
+      # Either fleet can serve a request during the start-first handoff.
+      # Missing probe data stays unknown, distinct from a failed HTTP probe.
+      - record: emhare:ready
+        expr: max by (job) (probe_success{monitor="readiness"})
+      - record: emhare:reporting
+        expr: |
+          (count by (job) (last_over_time(process_cpu_usage{job!="prometheus"}[105s])) > bool 0)
+          or on (job) (0 * max by (job) (up{monitor="readiness"}))

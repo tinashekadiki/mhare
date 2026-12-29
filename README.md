@@ -247,14 +247,26 @@ on manual deployment. Verify the GitHub delivery response for each application.
 The unmatched resource reports “Changed files do not match watch paths”.
 Manual redeploys and pushes without a commit list bypass this protection.
 
-### Private TEST metrics
+### TEST monitoring
 
-On College, keep `docker-compose.coolify.metrics.yml` in `/var/lib/emhare-college`
-and start it independently of the backend and foundation releases.
+On College, place both monitoring Compose files and `infrastructure/monitoring`
+in `/var/lib/emhare-college`. Keep the same project and both files on updates.
+Run separately from application deployments. The Grafana password file must be
+readable by container UID 472, group 0. It seeds the initial account only.
 
 ```sh
-docker compose -p emhare-telemetry -f docker-compose.coolify.metrics.yml up -d --wait
+cd /var/lib/emhare-college
+(umask 027; test -e settings/grafana-admin-password || openssl rand -hex 20 > settings/grafana-admin-password)
+docker compose -p emhare-telemetry -f docker-compose.coolify.metrics.yml \
+  -f docker-compose.coolify.grafana.yml up -d --wait
 ```
+
+Sign in as `emhare-admin` at [Grafana](https://cool.dots.co.zw/emhare-grafana/).
+Use the overview to open a service or select one on the detail dashboard.
+Readiness is probed every 30 seconds independently of minute-by-minute OTLP
+exports. Availability covers observed probe samples, including handoffs.
+HTTP timing includes internal traffic and health checks. Route breakdowns
+exclude Actuator. Provisioned panels are maintained in Git.
 
 The receiver publishes no host port. It retains up to seven days of metrics with
 a 1 GiB retention target plus space for active data and the write-ahead log.

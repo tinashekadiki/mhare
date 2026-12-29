@@ -1,0 +1,13 @@
+# Author: Tinashe K
+apiVersion: 1
+datasources:
+  - name: eMhare TEST
+    uid: emhare-prometheus
+    type: prometheus
+    access: proxy
+    url: http://emhare-metrics:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 1m
