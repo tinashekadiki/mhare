@@ -16,6 +16,24 @@ import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 public class ApplicationPaymentDefaults extends AuditableEntity {
   private boolean iveri;
   private boolean ecocash;
+  private boolean zimswitch;
+  private String zimswitchCredentials, zimswitchCurrencies;
+
+  public boolean allowsSwitch() {
+    return zimswitch;
+  }
+
+  public String switchCredentials() {
+    return zimswitchCredentials;
+  }
+
+  public String switchCurrencies() {
+    return zimswitchCurrencies;
+  }
+
+  public void enableSwitch(boolean enabled) {
+    zimswitch = enabled;
+  }
 
   public boolean allowsCard() {
     return iveri;
@@ -79,7 +97,11 @@ public class ApplicationPaymentDefaults extends AuditableEntity {
     ecocash = active;
   }
 
-  public void configureSwitchLogo(java.util.UUID logo) {
+  public void configureSwitch(
+      String credentials, String currencies, java.util.UUID logo, boolean active) {
+    zimswitchCredentials = credentials;
+    zimswitchCurrencies = currencies;
+    zimswitch = active;
     zimswitchLogoDocumentId = logo;
   }
 }

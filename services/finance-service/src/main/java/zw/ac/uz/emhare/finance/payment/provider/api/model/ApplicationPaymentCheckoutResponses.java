@@ -15,9 +15,10 @@ public final class ApplicationPaymentCheckoutResponses {
       boolean proofOfPaymentUploadAvailable,
       OnlinePayment onlinePayment,
       EcoCashPayments.Status ecoCash,
+      boolean zimSwitch,
       Map<String, UUID> logos) {
     public PaymentOptions(boolean proofOfPaymentUploadAvailable, OnlinePayment onlinePayment) {
-      this(proofOfPaymentUploadAvailable, onlinePayment, null, Map.of());
+      this(proofOfPaymentUploadAvailable, onlinePayment, null, false, Map.of());
     }
   }
 

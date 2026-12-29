@@ -47,6 +47,7 @@ public class FinanceDefaultsController {
       @NotNull Set<@NotNull String> currencies,
       java.util.UUID logoDocumentId,
       @NotNull java.util.Map<String, String> credentials,
+      java.util.Map<String, String> connection,
       @NotNull Long version) {
     @Override
     public String toString() {
@@ -66,6 +67,7 @@ public class FinanceDefaultsController {
         request.currencies(),
         request.logoDocumentId(),
         request.credentials(),
+        request.connection() == null ? java.util.Map.of() : request.connection(),
         request.version());
   }
 }

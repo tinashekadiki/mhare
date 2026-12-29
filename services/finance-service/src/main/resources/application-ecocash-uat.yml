@@ -3,6 +3,12 @@
 # the merchant and activate the method in Finance Defaults.
 emhare:
   payments:
+    test-checkout: true
+    cbz-iveri-lite:
+      successful-url: https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/successful
+      fail-url: https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/failed
+      try-later-url: https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/try-later
+      error-url: https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/error
     ecocash:
       enabled: true
       base-url: https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1

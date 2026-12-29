@@ -17,6 +17,9 @@ public class ApplicationPaymentDefaultsService {
 
   private final PaymentCredentialStore credentials;
 
+  @org.springframework.beans.factory.annotation.Value("${emhare.payments.test-checkout:false}")
+  private boolean testCheckout;
+
   public ApplicationPaymentDefaultsService(
       ApplicationPaymentDefaultsRepository repository,
       CbzIveriLiteProperties card,
@@ -41,7 +44,8 @@ public class ApplicationPaymentDefaultsService {
       Set<String> currencies,
       UUID logoDocumentId,
       Set<String> configuredKeys,
-      boolean environmentReady) {}
+      boolean environmentReady,
+      Map<String, String> connection) {}
 
   private static final Set<String> CARD_KEYS = Set.of("applicationId", "sharedSecret");
   private static final Set<String> MOBILE_KEYS =
@@ -96,15 +100,19 @@ public class ApplicationPaymentDefaultsService {
   private Settings settings(ApplicationPaymentDefaults row) {
     var c = cardSettings(row);
     var m = mobileSettings(row);
-    var cards = supportedCard();
+    var z = switchSettings(row);
+    var cards = testCheckout ? PaymentConnections.CURRENCIES : supportedCard();
     var wallets = supportedMobile();
     var cardConfig =
         new MethodSettings(
             cards,
-            currencies(row.cardCurrencies(), cards),
+            row.cardCurrencies() == null
+                ? supportedCard()
+                : currencies(row.cardCurrencies(), cards),
             row.cardLogo(),
             present("applicationId", c.applicationId(), "sharedSecret", c.sharedSecret()),
-            c.endpointsReady());
+            c.endpointsReady(),
+            PaymentConnections.card(c));
     var mobileConfig =
         new MethodSettings(
             wallets,
@@ -129,11 +137,22 @@ public class ApplicationPaymentDefaultsService {
                 m.superMerchantName(),
                 "merchantName",
                 m.merchantName()),
-            m.endpointReady());
+            m.endpointReady(),
+            PaymentConnections.wallet(m));
+    var switchConfig =
+        new MethodSettings(
+            testCheckout ? PaymentConnections.CURRENCIES : Set.of(),
+            currencies(Objects.toString(row.switchCurrencies(), ""), PaymentConnections.CURRENCIES),
+            row.switchLogo(),
+            present("entityId", z.entityId(), "accessToken", z.token()),
+            z.enabled(),
+            z.connection());
     var available = new HashSet<String>();
     if (c.ready() && !cardConfig.currencies().isEmpty()) available.add("IVERI");
     if (m.configured() && !mobileConfig.currencies().isEmpty()) available.add("ECOCASH");
+    if (z.ready() && !switchConfig.currencies().isEmpty()) available.add("ZIMSWITCH");
     var active = new HashSet<>(available);
+    if (!row.allowsSwitch()) active.remove("ZIMSWITCH");
     if (!row.allowsCard()) active.remove("IVERI");
     if (!row.allowsEcoCash()) active.remove("ECOCASH");
     return new Settings(
@@ -142,13 +161,7 @@ public class ApplicationPaymentDefaultsService {
         row.getVersion(),
         row.getId(),
         credentials.available(),
-        Map.of(
-            "IVERI",
-            cardConfig,
-            "ECOCASH",
-            mobileConfig,
-            "ZIMSWITCH",
-            new MethodSettings(Set.of(), Set.of(), row.switchLogo(), Set.of(), false)));
+        Map.of("IVERI", cardConfig, "ECOCASH", mobileConfig, "ZIMSWITCH", switchConfig));
   }
 
   @Transactional
@@ -156,6 +169,7 @@ public class ApplicationPaymentDefaultsService {
     var row = row();
     if (!settings(row).available().containsAll(active))
       throw new IllegalArgumentException("Only fully configured payment methods can be activated.");
+    row.enableSwitch(active.contains("ZIMSWITCH"));
     row.configure(active.contains("IVERI"), active.contains("ECOCASH"), version);
     return settings(repository.saveAndFlush(row));
   }
@@ -167,6 +181,17 @@ public class ApplicationPaymentDefaultsService {
       UUID logo,
       Map<String, String> replacements,
       long version) {
+    return updateMethod(code, currencies, logo, replacements, Map.of(), version);
+  }
+
+  @Transactional
+  public Settings updateMethod(
+      String code,
+      Set<String> currencies,
+      UUID logo,
+      Map<String, String> replacements,
+      Map<String, String> connection,
+      long version) {
     var row = row();
     var previous = settings(row);
     var method = previous.methods().get(code);
@@ -174,35 +199,51 @@ public class ApplicationPaymentDefaultsService {
       throw new IllegalStateException("Payment settings changed. Refresh before saving.");
     if (method == null || !method.supportedCurrencies().containsAll(currencies))
       throw new IllegalArgumentException("Unsupported method or currency.");
+    if ("IVERI".equals(code) && currencies.size() > 1)
+      throw new IllegalArgumentException("Choose one currency for this iVeri application ID.");
+    PaymentConnections.validate(code, connection, method.connection(), testCheckout);
     String selected = String.join(",", new TreeSet<>(currencies));
-    boolean active = previous.active().contains(code) && !currencies.isEmpty();
+    boolean active =
+        previous.active().contains(code)
+            && !currencies.isEmpty()
+            && !"false".equals(connection.get("enabled"));
     switch (code) {
       case "IVERI" -> {
-        var encrypted = merge(code, row.cardCredentials(), CARD_KEYS, replacements);
+        var encrypted = merge(code, row.cardCredentials(), CARD_KEYS, replacements, connection);
         row.configureCard(encrypted, selected, logo, active);
       }
       case "ECOCASH" ->
           row.configureMobile(
-              merge(code, row.mobileCredentials(), MOBILE_KEYS, replacements),
+              merge(code, row.mobileCredentials(), MOBILE_KEYS, replacements, connection),
               selected,
               logo,
               active);
       default -> {
-        if (!replacements.isEmpty()) throw new IllegalArgumentException("Connector unavailable.");
-        row.configureSwitchLogo(logo);
+        row.configureSwitch(
+            merge(
+                code,
+                row.switchCredentials(),
+                Set.of("entityId", "accessToken"),
+                replacements,
+                connection),
+            selected,
+            logo,
+            active);
       }
     }
     var updated = settings(row);
-    if (previous.active().contains(code)
-        && !currencies.isEmpty()
-        && !updated.available().contains(code))
+    if (active && !updated.available().contains(code))
       throw new IllegalArgumentException("Complete the required settings before saving.");
     return settings(repository.saveAndFlush(row));
   }
 
   private String merge(
-      String code, String old, Set<String> allowed, Map<String, String> replacements) {
-    if (replacements.isEmpty()) return old;
+      String code,
+      String old,
+      Set<String> allowed,
+      Map<String, String> replacements,
+      Map<String, String> connection) {
+    if (replacements.isEmpty() && connection.isEmpty()) return old;
     if (!allowed.containsAll(replacements.keySet())
         || replacements.values().stream()
             .anyMatch(
@@ -217,6 +258,7 @@ public class ApplicationPaymentDefaultsService {
       throw new IllegalArgumentException("Enter a valid iVeri application ID.");
     var values = new HashMap<>(credentials.read(code, old));
     values.putAll(replacements);
+    values.putAll(connection);
     return credentials.protect(code, values);
   }
 
@@ -228,15 +270,17 @@ public class ApplicationPaymentDefaultsService {
     if (row.cardCredentials() == null) return card;
     var values = credentials.read("IVERI", row.cardCredentials());
     return new CbzIveriLiteProperties(
-        card.enabled(),
-        card.gatewayUrl(),
+        Boolean.parseBoolean(values.getOrDefault("enabled", Boolean.toString(card.enabled()))),
+        values.getOrDefault("gatewayUrl", card.gatewayUrl()),
         values.getOrDefault("applicationId", card.applicationId()),
         values.getOrDefault("sharedSecret", card.sharedSecret()),
-        card.transactionCurrencyCode(),
-        card.successfulUrl(),
-        card.failUrl(),
-        card.tryLaterUrl(),
-        card.errorUrl());
+        row.cardCurrencies() == null || row.cardCurrencies().isBlank()
+            ? card.transactionCurrencyCode()
+            : row.cardCurrencies(),
+        values.getOrDefault("successfulUrl", card.successfulUrl()),
+        values.getOrDefault("failUrl", card.failUrl()),
+        values.getOrDefault("tryLaterUrl", card.tryLaterUrl()),
+        values.getOrDefault("errorUrl", card.errorUrl()));
   }
 
   EcoCashSettings mobileSettings() {
@@ -247,9 +291,9 @@ public class ApplicationPaymentDefaultsService {
     if (row.mobileCredentials() == null) return mobile;
     var v = credentials.read("ECOCASH", row.mobileCredentials());
     return new EcoCashSettings(
-        mobile.enabled(),
-        mobile.baseUrl(),
-        mobile.notifyUrl(),
+        Boolean.parseBoolean(v.getOrDefault("enabled", Boolean.toString(mobile.enabled()))),
+        v.containsKey("baseUrl") ? java.net.URI.create(v.get("baseUrl")) : mobile.baseUrl(),
+        v.containsKey("notifyUrl") ? java.net.URI.create(v.get("notifyUrl")) : mobile.notifyUrl(),
         v.getOrDefault("username", mobile.username()),
         v.getOrDefault("password", mobile.password()),
         v.getOrDefault("merchantCode", mobile.merchantCode()),
@@ -266,7 +310,10 @@ public class ApplicationPaymentDefaultsService {
     var row = row();
     return row.allowsCard()
         && cardSettings(row).ready()
-        && currencies(row.cardCurrencies(), supportedCard()).contains(currency);
+        && (row.cardCurrencies() == null
+                ? supportedCard()
+                : currencies(row.cardCurrencies(), PaymentConnections.CURRENCIES))
+            .contains(currency);
   }
 
   boolean mobileAvailable(String currency) {
@@ -276,11 +323,36 @@ public class ApplicationPaymentDefaultsService {
         && currencies(row.mobileCurrencies(), supportedMobile()).contains(currency);
   }
 
+  private ZimSwitchSettings switchSettings(ApplicationPaymentDefaults row) {
+    return new ZimSwitchSettings(
+        row.switchCredentials() == null
+            ? Map.of()
+            : credentials.read("ZIMSWITCH", row.switchCredentials()),
+        testCheckout);
+  }
+
+  ZimSwitchSettings switchSettings() {
+    return switchSettings(row());
+  }
+
+  public boolean switchAvailable(String currency) {
+    var row = row();
+    return row.allowsSwitch()
+        && switchSettings(row).ready()
+        && currencies(row.switchCurrencies(), PaymentConnections.CURRENCIES).contains(currency);
+  }
+
   public Map<String, UUID> logos(boolean cardAvailable, boolean mobileAvailable) {
+    return logos(cardAvailable, mobileAvailable, false);
+  }
+
+  public Map<String, UUID> logos(
+      boolean cardAvailable, boolean mobileAvailable, boolean switchAvailable) {
     var row = row();
     var logos = new HashMap<String, UUID>();
     if (cardAvailable && row.cardLogo() != null) logos.put("IVERI", row.cardLogo());
     if (mobileAvailable && row.mobileLogo() != null) logos.put("ECOCASH", row.mobileLogo());
+    if (switchAvailable && row.switchLogo() != null) logos.put("ZIMSWITCH", row.switchLogo());
     return logos;
   }
 }

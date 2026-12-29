@@ -55,7 +55,7 @@ public class CbzIveriLiteReturnService {
 
         CbzIveriLiteTransactionStatus verifiedStatus = transactionStatusClient.query(attempt.getMerchantTrace());
         validateVerifiedStatus(attempt, verifiedStatus);
-        String normalizedOutcome = verifiedStatus.approved() ? "VERIFIED_SUCCESS" : "VERIFIED_FAILED";
+        String normalizedOutcome = verifiedStatus.approved() ? "CONFIRMED" : "FAILED";
         String providerTransactionReference = verifiedStatus.providerTransactionReference();
         attempt.recordProviderReturn(
                 normalizedOutcome,
@@ -100,13 +100,13 @@ public class CbzIveriLiteReturnService {
 
         ApplicationPaymentProviderAttempt attempt = attemptId == null
                 ? attemptRepository
-                        .findFirstBySourceApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
+                        .findFirstBySourceApplicationIdAndProviderCodeAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId,CbzIveriLiteCheckoutService.PROVIDER_CODE)
                         .orElse(null)
                 : attemptRepository.findByIdAndDeletedAtIsNull(attemptId).orElse(null);
         if (attempt == null) {
             return currentPayment;
         }
-        if (!applicationId.equals(attempt.getSourceApplicationId())) {
+        if (!applicationId.equals(attempt.getSourceApplicationId()) || !CbzIveriLiteCheckoutService.PROVIDER_CODE.equals(attempt.getProviderCode())) {
             throw new IllegalArgumentException("Payment attempt was not found.");
         }
 

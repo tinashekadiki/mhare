@@ -18,8 +18,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** @author Tinashe K */
 public interface ApplicationPaymentProviderAttemptRepository
         extends JpaRepository<ApplicationPaymentProviderAttempt, UUID> {
+    Optional<ApplicationPaymentProviderAttempt> findBySourceApplicationIdAndProviderCodeAndCheckoutIdAndDeletedAtIsNull(UUID applicationId,String provider,String checkoutId);
     Optional<ApplicationPaymentProviderAttempt> findByIdAndDeletedAtIsNull(UUID id);
 
     Optional<ApplicationPaymentProviderAttempt>
-            findFirstBySourceApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID sourceApplicationId);
+            findFirstBySourceApplicationIdAndProviderCodeAndDeletedAtIsNullOrderByCreatedAtDesc(UUID sourceApplicationId,String provider);
 }

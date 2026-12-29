@@ -404,8 +404,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     long version = defaults.current().version();
     String update =
         """
- {"version":%d,"logoDocumentId":"%s","currencies":["USD"],"credentials":{"password":"synthetic-one","merchantPin":"synthetic-pin"}}
- """
+{"version":%d,"logoDocumentId":"%s","currencies":["USD"],"credentials":{"password":"synthetic-one","merchantPin":"synthetic-pin"}}
+"""
             .formatted(version, logo);
     mvc.perform(put(path + "/ECOCASH").with(jwt()).contentType("application/json").content(update))
         .andExpect(status().isForbidden());
@@ -488,8 +488,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     var principal = jwt().jwt(token -> token.subject(user.toString()));
     String body =
         """
- {"applicationId":"%s","applicantUserId":"%s","amountDue":20,"currencyCode":"USD","requiredForSubmission":true,"applicationNumber":"A2712345"}
- """
+{"applicationId":"%s","applicantUserId":"%s","amountDue":20,"currencyCode":"USD","requiredForSubmission":true,"applicationNumber":"A2712345"}
+"""
             .formatted(application, UUID.randomUUID());
     mvc.perform(
             post("/internal/finance/application-payment-references")
@@ -636,5 +636,182 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
                         + "\",\"mobileNumber\":\"0771234567\"}"))
         .andExpect(status().isOk());
     verify(provider).initiate(any(), eq("Applicant"));
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void savesApprovedConnectionsAndNeverReturnsMerchantSecrets() throws Exception {
+    String path = "/api/finance/defaults/payment-methods/";
+    var manager = jwt().authorities(() -> "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE");
+    var portal = "https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/";
+    String card =
+        """
+{"version":%d,"currencies":["ZWG"],"credentials":{"applicationId":"%s","sharedSecret":"masked-value"},
+"connection":{"enabled":"true","gatewayUrl":"https://portal.host.iveri.com/Lite/Authorise.aspx",
+"successfulUrl":"%ssuccessful","failUrl":"%sfailed","tryLaterUrl":"%stry-later","errorUrl":"%serror"}}
+"""
+            .formatted(
+                defaults.current().version(), UUID.randomUUID(), portal, portal, portal, portal);
+    for (String bad :
+        java.util.List.of(
+            card.replace("portal.host.iveri.com", "untrusted.example"),
+            card.replace("events.uz.ac.zw", "other.example"),
+            card.replace("true", "maybe"),
+            card.replace("enabled", "unknown"),
+            card.replace("\"ZWG\"", "\"ZWG\",\"USD\""))) {
+      mvc.perform(put(path + "IVERI").with(manager).contentType("application/json").content(bad))
+          .andExpect(status().isBadRequest());
+    }
+    var result =
+        mvc.perform(put(path + "IVERI").with(manager).contentType("application/json").content(card))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.methods.IVERI.connection.enabled").value("true"))
+            .andReturn();
+    assertThat(result.getResponse().getContentAsString()).doesNotContain("masked-value");
+    assertThat(defaults.cardSettings().transactionCurrencyCode()).isEqualTo("ZWG");
+    assertThat(defaults.cardSettings().ready()).isTrue();
+    assertThat(defaults.current().active()).doesNotContain("IVERI");
+    String wallet =
+        """
+{"version":%d,"currencies":["USD","ZWG"],"credentials":{},
+ "connection":{"enabled":"true","baseUrl":"https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1","notifyUrl":"%secocash/notify"}}
+"""
+            .formatted(defaults.current().version(), portal);
+    mvc.perform(
+            put(path + "ECOCASH")
+                .with(manager)
+                .contentType("application/json")
+                .content(wallet.replace("payonline.econet.co.zw", "example.test")))
+        .andExpect(status().isBadRequest());
+    mvc.perform(put(path + "ECOCASH").with(manager).contentType("application/json").content(wallet))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.methods.ECOCASH.connection.notifyUrl").value(portal + "ecocash/notify"));
+    String checkout =
+        """
+{"version":%d,"currencies":["USD","ZWG"],"credentials":{"accessToken":"opaque-demo","entityId":"merchant-demo"},
+ "connection":{"enabled":"true","gatewayUrl":"https://eu-test.oppwa.com","brands":"TESTBRAND","testMode":"EXTERNAL"}}
+"""
+            .formatted(defaults.current().version());
+    for (String bad :
+        java.util.List.of(
+            checkout.replace("eu-test", "eu-prod"),
+            checkout.replace("TESTBRAND", "<script>"),
+            checkout.replace("EXTERNAL", "unknown"),
+            checkout.replace("accessToken", "invalid"))) {
+      mvc.perform(
+              put(path + "ZIMSWITCH").with(manager).contentType("application/json").content(bad))
+          .andExpect(status().isBadRequest());
+    }
+    var configured =
+        mvc.perform(
+                put(path + "ZIMSWITCH")
+                    .with(manager)
+                    .contentType("application/json")
+                    .content(checkout))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.methods.ZIMSWITCH.connection.brands").value("TESTBRAND"))
+            .andReturn();
+    assertThat(configured.getResponse().getContentAsString())
+        .doesNotContain("opaque-demo", "merchant-demo");
+    assertThat(defaults.current().available()).contains("ZIMSWITCH", "IVERI", "ECOCASH");
+    assertThat(defaults.current().active()).doesNotContain("ZIMSWITCH");
+    defaults.update(java.util.Set.of("ZIMSWITCH", "IVERI"), defaults.current().version());
+    assertThat(defaults.current().active()).containsExactlyInAnyOrder("ZIMSWITCH", "IVERI");
+    assertThat(defaults.cardAvailable("ZWG")).isTrue();
+    assertThat(defaults.cardAvailable("USD")).isFalse();
+  }
+
+  @MockitoBean ZimSwitchClient switchClient;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void bindsBrowserReturnsToTheOwnedCheckoutAndRechecksAmountBeforeCrediting() throws Exception {
+    fee("USD");
+    String path =
+        "/api/finance/application-payment-references/by-application/" + application + "/zimswitch";
+    var owner = jwt().jwt(token -> token.subject(user.toString()));
+    var other = jwt().jwt(token -> token.subject(UUID.randomUUID().toString()));
+    mvc.perform(post(path).with(owner)).andExpect(status().is4xxClientError());
+    mvc.perform(post(path).with(other)).andExpect(status().is4xxClientError());
+    var logo = UUID.randomUUID();
+    defaults.updateMethod(
+        "ZIMSWITCH",
+        java.util.Set.of("USD"),
+        logo,
+        java.util.Map.of("entityId", "fixture", "accessToken", "token"),
+        java.util.Map.of("enabled", "true", "brands", "LOCAL"),
+        defaults.current().version());
+    defaults.update(java.util.Set.of("ZIMSWITCH"), defaults.current().version());
+    assertThat(defaults.switchAvailable("ZWG")).isFalse();
+    assertThat(defaults.logos(false, false, true)).containsEntry("ZIMSWITCH", logo);
+    assertThat(defaults.switchSettings().toString()).doesNotContain("token");
+    mvc.perform(get(path.replace("zimswitch", "payment-options")).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.zimSwitch").value(true));
+    when(switchClient.prepare(any(), any(), any(), any()))
+        .thenReturn(new ZimSwitchClient.Checkout("check-ID", "sha384-" + "A".repeat(64)));
+    mvc.perform(post(path).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.checkoutId").value("check-ID"))
+        .andExpect(jsonPath("$.brands").value("LOCAL"));
+    mvc.perform(post(path + "/check").param("id", "unknown").with(owner))
+        .andExpect(status().is4xxClientError());
+    mvc.perform(post(path + "/check").param("id", "check-ID").with(other))
+        .andExpect(status().is4xxClientError());
+    var reference = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(switchClient).prepare(any(), reference.capture(), any(), eq("USD"));
+    when(switchClient.verify(any(), any(), any(), any(), any())).thenReturn(null, "payment-test");
+    for (boolean paid : new boolean[] {false, true, true})
+      mvc.perform(post(path + "/check").param("id", "check-ID").with(owner))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.confirmed").value(paid));
+    verify(switchClient, times(2))
+        .verify(
+            any(),
+            eq("check-ID"),
+            eq(reference.getValue()),
+            eq(new BigDecimal("20.00")),
+            eq("USD"));
+    assertThat(finance.findApplicantPaymentReference(application, user).workflowCleared()).isTrue();
+    mvc.perform(post(path).with(owner)).andExpect(status().is4xxClientError());
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void disconnectingAMethodStopsNewCheckoutsAndDoesNotLeakASavedToken() {
+    var empty = java.util.Map.<String, String>of();
+    var usd = java.util.Set.of("USD");
+    var c =
+        defaults.updateMethod(
+            "ZIMSWITCH",
+            java.util.Set.of(),
+            null,
+            java.util.Map.of("accessToken", "fake", "entityId", "sample"),
+            java.util.Map.of("enabled", "true", "brands", "TEST"),
+            defaults.current().version());
+    assertThat(c.available()).doesNotContain("ZIMSWITCH");
+    assertThat(defaults.logos(false, false, true)).isEmpty();
+    c = defaults.updateMethod("ZIMSWITCH", usd, null, empty, c.version());
+    c = defaults.update(java.util.Set.of("ZIMSWITCH"), c.version());
+    assertThat(defaults.switchAvailable("USD")).isTrue();
+    c =
+        defaults.updateMethod(
+            "ZIMSWITCH", usd, null, empty, java.util.Map.of("enabled", "false"), c.version());
+    assertThat(c.active()).isEmpty();
+    assertThat(c.methods().get("ZIMSWITCH").configuredKeys())
+        .containsExactlyInAnyOrder("entityId", "accessToken");
+    c =
+        defaults.updateMethod(
+            "IVERI",
+            java.util.Set.of(),
+            null,
+            empty,
+            java.util.Map.of("enabled", "false"),
+            c.version());
+    assertThat(c.available()).doesNotContain("IVERI");
+    c = defaults.update(java.util.Set.of("ECOCASH"), c.version());
+    c = defaults.updateMethod("ECOCASH", java.util.Set.of(), null, empty, c.version());
+    assertThat(c.active()).isEmpty();
   }
 }

@@ -55,7 +55,7 @@ class CbzIveriLiteReturnServiceTest {
 
         var result = service.processReturn(attemptId, nonce, "successful", parameters);
 
-        assertEquals("VERIFIED_SUCCESS", attempt.getStatus());
+        assertEquals("CONFIRMED", attempt.getStatus());
         assertEquals("0", result.get("Lite_Payment_Card_Status"));
         verify(attemptRepository).saveAndFlush(attempt);
         verify(financeApplicationPaymentService).confirmReconciledPayment(
@@ -91,5 +91,24 @@ class CbzIveriLiteReturnServiceTest {
                 Instant.parse("2026-08-10T08:20:00Z"));
         ReflectionTestUtils.setField(attempt, "id", UUID.randomUUID());
         return attempt;
+    }
+
+    @Test
+    void neverReconcilesAnotherGatewayOrApplicationUsingIveri() {
+        var payment=mock(zw.ac.uz.emhare.finance.payment.ApplicationPaymentReferenceSummary.class);
+        var attempt=attempt("nonce");
+        var user=UUID.randomUUID();
+        var application=attempt.getSourceApplicationId();
+        when(financeApplicationPaymentService.findApplicantPaymentReference(application,user)).thenReturn(payment);
+        when(attemptRepository.findByIdAndDeletedAtIsNull(attempt.getId())).thenReturn(Optional.of(attempt));
+        assertEquals(payment,service.reconcileApplicantCheckout(application,user,null));
+        when(transactionStatusClient.query(attempt.getMerchantTrace())).thenReturn(
+          new CbzIveriLiteTransactionStatus(attempt.getMerchantTrace(),"255",null,null,null,null,null,null));
+        assertEquals(payment,service.reconcileApplicantCheckout(application,user,attempt.getId()));
+        ReflectionTestUtils.setField(attempt,"providerCode","ZIMSWITCH");
+        assertThrows(IllegalArgumentException.class,()->service.reconcileApplicantCheckout(application,user,attempt.getId()));
+        ReflectionTestUtils.setField(attempt,"sourceApplicationId",UUID.randomUUID());
+        assertThrows(IllegalArgumentException.class,()->service.reconcileApplicantCheckout(application,user,attempt.getId()));
+        verify(transactionStatusClient).query(attempt.getMerchantTrace());
     }
 }

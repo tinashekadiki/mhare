@@ -88,11 +88,13 @@ public class FinanceApplicationPaymentController {
         financeApplicationPaymentService.findApplicantPaymentReference(
             applicationId, authenticatedKeycloakUserId(authentication));
     var options = cbzIveriLiteCheckoutService.paymentOptions(fee.currencyCode());
+    boolean zimSwitch = defaults.switchAvailable(fee.currencyCode());
     return new PaymentOptions(
         options.proofOfPaymentUploadAvailable(),
         options.onlinePayment(),
         mobile,
-        defaults.logos(options.onlinePayment().available(), mobile.available()));
+        zimSwitch,
+        defaults.logos(options.onlinePayment().available(), mobile.available(), zimSwitch));
   }
 
   @SelfServiceEndpoint
@@ -164,7 +166,8 @@ public class FinanceApplicationPaymentController {
   public zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments.ReconciliationPage
       awaitingEcoCashReconciliation(
           @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0")
-              @jakarta.validation.constraints.Min(0) int page,
+              @jakarta.validation.constraints.Min(0)
+              int page,
           @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
           @org.springframework.web.bind.annotation.RequestParam
               java.util.Map<String, String> parameters) {

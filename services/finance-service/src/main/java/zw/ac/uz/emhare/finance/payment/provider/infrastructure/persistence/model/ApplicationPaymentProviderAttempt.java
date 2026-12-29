@@ -69,6 +69,16 @@ public class ApplicationPaymentProviderAttempt extends AuditableEntity {
   @Column(name = "completed_at")
   private Instant completedAt;
 
+  private String checkoutId;
+
+  public String getCheckoutId() {
+    return checkoutId;
+  }
+
+  public void attachCheckout(String providerCheckoutId) {
+    checkoutId = providerCheckoutId;
+  }
+
   protected ApplicationPaymentProviderAttempt() {}
 
   public ApplicationPaymentProviderAttempt(
