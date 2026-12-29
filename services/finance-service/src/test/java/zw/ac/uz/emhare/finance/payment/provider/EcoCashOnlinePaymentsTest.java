@@ -50,6 +50,74 @@ class EcoCashOnlinePaymentsTest {
         .formatted(attempt.correlator(), state, code);
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"ecocash-uat", "production"})
+  void exposesRejectionHtmlAndSupportIdOnlyForTestEnquiries(String profile) {
+    var logger =
+        (ch.qos.logback.classic.Logger)
+            org.slf4j.LoggerFactory.getLogger(EcoCashOnlinePayments.class);
+    var events =
+        new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    var id = UUID.randomUUID();
+    org.springframework.test.util.ReflectionTestUtils.setField(attempt, "id", id);
+    String html =
+        "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: 01234567890123456789<br><br><a href='javascript:history.back();'>[Go Back]</a></body></html>";
+    String reflected =
+        "<html><body>Access Denied\r\n<script>private-value</script><input value='secret'>263771234567 "
+            + attempt.correlator()
+            + " Support ID: 9876543210123456789</body></html>private-value";
+    events.start();
+    logger.addAppender(events);
+    try (var context =
+        new org.springframework.context.annotation.AnnotationConfigApplicationContext()) {
+      context.getEnvironment().setActiveProfiles(profile);
+      context.registerBean(EcoCashOnlinePayments.class, () -> client);
+      context.refresh();
+      for (String reply :
+          java.util.List.of(
+              html, html, reflected, "<html>Sign in</html>", "<html>Request blocked</html>")) {
+        server.expect(anything()).andRespond(withSuccess(reply, MediaType.TEXT_HTML));
+      }
+      assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
+      for (int i = 0; i < 4; i++) assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+      server.verify();
+      var messages =
+          events.list.stream()
+              .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+              .toList();
+      assertThat(messages)
+          .allSatisfy(
+              message ->
+                  assertThat(message)
+                      .doesNotContain(
+                          "private-value",
+                          "secret",
+                          "771234567",
+                          attempt.correlator(),
+                          "<script>",
+                          "\r",
+                          "\n",
+                          "Sign in"));
+      var pages = messages.stream().filter(message -> message.contains("rejectionHtml=")).toList();
+      if (profile.equals("ecocash-uat")) {
+        assertThat(pages).hasSize(3);
+        assertThat(pages.get(0))
+            .contains("attemptId=" + id, "supportId=01234567890123456789", "rejectionHtml=" + html);
+        assertThat(pages.get(1))
+            .contains("supportId=9876543210123456789", "Access Denied", "[redacted]");
+        assertThat(pages.get(2)).contains("supportId=unknown", "<html>Request blocked</html>");
+      } else {
+        assertThat(pages).isEmpty();
+        assertThat(messages)
+            .allSatisfy(
+                message -> assertThat(message).doesNotContain("<html>", "01234567890123456789"));
+      }
+    } finally {
+      logger.detachAppender(events);
+      events.stop();
+    }
+  }
+
   @Test
   void logsOnlySafeResponseEvidenceForEachChargeAndEnquiry() {
     var logger =

@@ -23,6 +23,26 @@ public class EcoCashOnlinePayments {
   private static final Pattern REJECTION =
       Pattern.compile(
           "(?i)request rejected|requested url was rejected|access denied|request blocked");
+  private static final Pattern SUPPORT_ID =
+      Pattern.compile(
+          "(?i)\\bsupport\\s+id(?:\\s+is)?\\s*[:#]?\\s*(?:<(?:b|strong)>\\s*)?([0-9]{8,32})\\b");
+  // Copy the gateway's own rejection markup and wording. Never log arbitrary reflected text,
+  // links, scripts, form values, or request parameters from a provider page.
+  private static final Pattern REJECTION_FRAGMENT =
+      Pattern.compile(
+          "(?i)</?(?:html|head|title|body|p|strong|b|a)>|<br\\s*/?>|<!doctype html>"
+              + "|<a href=['\"]javascript:history\\.back\\(\\);?['\"]>|\\[Go Back\\]"
+              + "|(?:The )?requested URL was rejected|Request Rejected|Request blocked|Access denied"
+              + "|Please consult with your administrator|(?:Your )?"
+              + SUPPORT_ID.pattern()
+              + "|[ .!]+");
+  private boolean logTestRejections;
+
+  @Autowired
+  void configureDiagnostics(org.springframework.core.env.Environment environment) {
+    logTestRejections = environment.matchesProfiles("ecocash-uat");
+  }
+
   private static final Set<String> PROVIDER_STATUSES =
       Set.of(
           "Charged",
@@ -172,6 +192,9 @@ public class EcoCashOnlinePayments {
               String category = "UNSUPPORTED_CONTENT";
               if (HTML.matcher(body).find())
                 category = REJECTION.matcher(body).find() ? "HTML_REJECTED" : "HTML";
+              if (logTestRejections
+                  && operation.equals("enquiry")
+                  && category.equals("HTML_REJECTED")) logRejectionPage(attempt, httpStatus, body);
               return observed(attempt, operation, httpStatus, category, null, Result.pending());
             } catch (RestClientException unreadable) {
               return observed(attempt, operation, httpStatus, "UNREADABLE", null, Result.pending());
@@ -194,6 +217,26 @@ public class EcoCashOnlinePayments {
           };
       return observed(attempt, operation, null, reason, null, Result.pending());
     }
+  }
+
+  private static void logRejectionPage(EcoCashAttempt attempt, int httpStatus, String body) {
+    String page = body.substring(0, Math.min(body.length(), 8192)).replaceAll("\\p{Cntrl}", " ");
+    var support = SUPPORT_ID.matcher(page);
+    var fragments = REJECTION_FRAGMENT.matcher(page);
+    var html = new StringBuilder();
+    int offset = 0;
+    while (fragments.find()) {
+      if (fragments.start() > offset) html.append("[redacted]");
+      html.append(fragments.group());
+      offset = fragments.end();
+    }
+    if (offset < page.length()) html.append("[redacted]");
+    log.info(
+        "EcoCash TEST operation=enquiry attemptId={} httpStatus={} supportId={} rejectionHtml={}",
+        attempt.getId(),
+        httpStatus,
+        support.find() ? support.group(1) : "unknown",
+        html);
   }
 
   // Log only bounded protocol values. Provider bodies, URLs and exceptions can contain payer data.
