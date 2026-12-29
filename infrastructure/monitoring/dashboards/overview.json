@@ -16,6 +16,13 @@
   },
   "links": [
     {
+      "title": "Return to live",
+      "type": "link",
+      "url": "/emhare-grafana/d/emhare-fleet?from=now-1h&to=now&timezone=Africa%2FHarare&refresh=30s",
+      "keepTime": false,
+      "includeVars": true
+    },
+    {
       "title": "Service detail",
       "type": "link",
       "url": "/emhare-grafana/d/emhare-service",
@@ -283,13 +290,599 @@
       }
     },
     {
+      "id": 16,
+      "type": "stat",
+      "title": "App disk free · /home",
+      "description": "Minimum free disk seen by reporting JVMs at the end of the selected range. Use Return to live for current values.",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "min (last_over_time(disk_free_bytes{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[105s]))",
+          "legendFormat": "Available",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Images free · /home",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_available_bytes{job=\"college-host\",mountpoint=\"/home\"}[90s])",
+          "legendFormat": "/home",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "/home used",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_used_percent{job=\"college-host\",mountpoint=\"/home\"}[90s])",
+          "legendFormat": "/home",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          },
+          "max": 100,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Database free · /var",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 7,
+        "y": 4,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_available_bytes{job=\"college-host\",mountpoint=\"/var\"}[90s])",
+          "legendFormat": "/var",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "/var used",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 11,
+        "y": 4,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_used_percent{job=\"college-host\",mountpoint=\"/var\"}[90s])",
+          "legendFormat": "/var",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          },
+          "max": 100,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "System free · /",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 4,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_available_bytes{job=\"college-host\",mountpoint=\"/\"}[90s])",
+          "legendFormat": "/",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "/ used",
+      "description": "College host at the end of the selected time range. Used percentage excludes reserved blocks. Warning at 75%, critical at 85%.",
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_used_percent{job=\"college-host\",mountpoint=\"/\"}[90s])",
+          "legendFormat": "/",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          },
+          "max": 100,
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "RAM available",
+      "description": "Host MemAvailable includes reclaimable memory. JVM charts below show memory used by each service.",
+      "gridPos": {
+        "x": 21,
+        "y": 4,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_memory_available_bytes{job=\"college-host\"}[90s])",
+          "legendFormat": "Available",
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "textMode": "value",
+        "orientation": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          },
+          "noValue": "No data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1073741824
+              },
+              {
+                "color": "green",
+                "value": 5368709120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 5,
       "type": "stat",
       "title": "Readiness  ·  select a service for details",
       "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 9,
         "w": 24,
         "h": 7
       },
@@ -380,7 +973,7 @@
       "description": "Highest recent JVM process CPU fraction for each service.",
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 16,
         "w": 12,
         "h": 9
       },
@@ -442,7 +1035,7 @@
       "description": "Heap and non-heap usage summed across reporting instances. Excludes other container memory.",
       "gridPos": {
         "x": 12,
-        "y": 11,
+        "y": 16,
         "w": 12,
         "h": 9
       },
@@ -504,7 +1097,7 @@
       "description": "Weighted by request count over five minutes. Includes internal traffic and health checks. No value when idle.",
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 25,
         "w": 12,
         "h": 9
       },
@@ -566,7 +1159,7 @@
       "description": "Highest reported HTTP timer maximum observed in the last five minutes.",
       "gridPos": {
         "x": 12,
-        "y": 20,
+        "y": 25,
         "w": 12,
         "h": 9
       },
@@ -628,7 +1221,7 @@
       "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 34,
         "w": 12,
         "h": 9
       },
@@ -690,7 +1283,7 @@
       "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
       "gridPos": {
         "x": 12,
-        "y": 29,
+        "y": 34,
         "w": 12,
         "h": 9
       },
@@ -752,7 +1345,7 @@
       "description": "Five-minute rate including internal calls and health probes.",
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -814,7 +1407,7 @@
       "description": "Logback ERROR events per second over five minutes. These can occur independently of HTTP errors.",
       "gridPos": {
         "x": 12,
-        "y": 38,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -876,7 +1469,7 @@
       "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 52,
         "w": 12,
         "h": 9
       },
@@ -955,7 +1548,7 @@
       "description": "A process CPU sample arrived in the last 105 seconds. Each JVM exports every minute.",
       "gridPos": {
         "x": 12,
-        "y": 47,
+        "y": 52,
         "w": 12,
         "h": 9
       },
@@ -1022,78 +1615,6 @@
             "showPoints": "never",
             "spanNulls": false,
             "lineInterpolation": "stepAfter"
-          }
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 16,
-      "type": "stat",
-      "title": "Free disk · min",
-      "description": "Lowest available space on the application filesystem across reporting instances. Workers can share a disk. Red below 1 GiB and amber below 5 GiB.",
-      "gridPos": {
-        "x": 20,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "emhare-prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "emhare-prometheus"
-          },
-          "expr": "min (last_over_time(disk_free_bytes{job=~\"academic-setup-service|accommodation-service|admissions-service|api-gateway|assessment-results-service|communications-service|core-identity-service|dining-service|discovery-server|documents-reporting-service|exams-timetabling-service|finance-service|notifications-service|student-records-service\"}[105s]))",
-          "legendFormat": "Available",
-          "instant": true,
-          "range": false,
-          "interval": "1m",
-          "editorMode": "code"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": ["lastNotNull"],
-          "fields": ""
-        },
-        "textMode": "value",
-        "orientation": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "wideLayout": false
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "min": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "noValue": "No data",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1073741824
-              },
-              {
-                "color": "green",
-                "value": 5368709120
-              }
-            ]
           }
         },
         "overrides": []

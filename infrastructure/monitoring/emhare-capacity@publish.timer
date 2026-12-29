@@ -1,0 +1,11 @@
+# Author: Tinashe K
+[Unit]
+Description=College TEST capacity publish schedule
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=20s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

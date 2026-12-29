@@ -1,0 +1,11 @@
+# Author: Tinashe K
+[Unit]
+Description=College TEST capacity maintain schedule
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
