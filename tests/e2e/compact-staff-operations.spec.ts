@@ -83,6 +83,33 @@ test("staff can search a programme register and keep useful sidebar groups open"
   await expect(finance).toHaveAttribute("aria-expanded", "true");
 });
 
+test("Admissions tabs align the two register tables and toolbars", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Desktop register alignment");
+  await openStaffSession(page);
+  await page.route("**/api/admissions/applicants?*", (route) =>
+    route.fulfill({ json: { content: [], totalElements: 0, totalPages: 0 } }),
+  );
+  await page.goto("/operations/admissions");
+  const tabs = page.getByRole("navigation", { name: "Workspace pages" });
+  const table = page.locator("[data-emhare-paginated-table]");
+  const measureRegister = async () => {
+    await expect(table).toBeVisible();
+    return table.evaluate((element) => {
+      const { x, y, width } = element.getBoundingClientRect();
+      return { x, y, width };
+    });
+  };
+  const applications = await measureRegister();
+  await tabs.getByRole("link", { name: "Applicant register" }).click();
+  await expect(page.getByRole("heading", { name: "Applicants", exact: true })).toBeVisible();
+  expect(await measureRegister()).toEqual(applications);
+  const controls = page.getByRole("region", { name: "Applicants controls" });
+  await expect(controls.getByRole("textbox", { name: "Search applicants" })).toBeVisible();
+  await expect(controls.getByRole("combobox", { name: "Applicant category" })).toBeVisible();
+  await expect(controls.getByRole("combobox", { name: "Application status" })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "Refresh" })).toBeVisible();
+});
+
 test("Admissions filters and counts share one toolbar", async ({ page }) => {
   await openStaffSession(page);
   await page.goto("/operations/admissions");

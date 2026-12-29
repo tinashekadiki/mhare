@@ -175,7 +175,7 @@ function tone(value: string) {
           icon="i-lucide-search"
           aria-label="Search applicant cases"
           placeholder="Applicant, application number, email…"
-          class="min-w-0 grow basis-full sm:min-w-48 sm:basis-auto"
+          class="min-w-0 grow basis-full sm:basis-40"
         />
         <EmhareRemoteSelect
           v-model="academicYearId"

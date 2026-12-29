@@ -3,6 +3,7 @@
 import { computed, defineComponent, h, onMounted, reactive, ref, watch } from "vue";
 import { config, flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { operationalStubs } from "../../../../tests/unit/support/operational-page";
 
 Object.assign(globalThis, { computed, onMounted, reactive, ref, watch });
 vi.stubGlobal("definePageMeta", vi.fn());
@@ -38,8 +39,9 @@ function mountApplicantRegisterPage(component: object) {
     global: {
       stubs: {
         UDashboardPanel: SlotStub,
-        UDashboardNavbar: true,
-        UDashboardToolbar: true,
+        EmhareRegisterToolbar: operationalStubs.EmhareRegisterToolbar,
+        UInput: operationalStubs.UInput,
+        USelect: operationalStubs.USelect,
         EmhareRecordDrawer: SlotStub,
         EmharePaginatedTable: true,
         EmhareKpiCard: true,
@@ -135,7 +137,9 @@ describe("Applicant register detail workspace", () => {
     expect(wrapper.get(`a[href="/operations/admissions/${applicationId}"]`).text()).toContain(
       "Open application",
     );
-    expect(wrapper.get("button").text()).toContain("Print offer letter");
+    expect(wrapper.findAll("button").map((button) => button.text())).toContain(
+      "Print offer letter",
+    );
 
     await applicantWorkspace.printOfferLetter(offer);
 
@@ -434,6 +438,12 @@ it("combines applicant header filters and ordering with register criteria", asyn
     loadError: string;
   };
   await flushPromises();
+  const toolbar = wrapper.get('[aria-label="Applicants controls"]');
+  expect(toolbar.get('[role="status"]').text()).toBe("44 records");
+  request.mockResolvedValueOnce({ content: [], totalElements: 1 });
+  await toolbar.get('button[aria-label="Refresh"]').trigger("click");
+  await flushPromises();
+  expect(toolbar.get('[role="status"]').text()).toBe("1 record");
   expect((wrapper.vm as any).categoryLabel("MATURE_ENTRY")).toBe("Managed Mature Entry");
   vm.page = 2;
   await flushPromises();
@@ -453,11 +463,11 @@ it("combines applicant header filters and ordering with register criteria", asyn
       "filter.primaryEmail": "example.org",
     }),
   });
-  vm.categoryFilter = "LOCAL";
-  vm.statusFilter = "SUBMITTED";
+  await toolbar.get('[aria-label="Applicant category"]').setValue("MATURE_ENTRY");
+  await toolbar.get('[aria-label="Application status"]').setValue("SUBMITTED");
   await flushPromises();
   expect(request.mock.calls.at(-1)![1].query).toMatchObject({
-    category: "LOCAL",
+    category: "MATURE_ENTRY",
     applicationStatus: "SUBMITTED",
     "filter.primaryEmail": "example.org",
   });
@@ -471,7 +481,7 @@ it("combines applicant header filters and ordering with register criteria", asyn
   try {
     for (const initialPage of [2, 1]) {
       vm.page = initialPage;
-      vm.search = "search " + initialPage;
+      await toolbar.get('[aria-label="Search applicants"]').setValue("search " + initialPage);
       await vi.advanceTimersByTimeAsync(360);
       expect(request.mock.calls.at(-1)![1].query).toMatchObject({ search: vm.search, page: 0 });
     }

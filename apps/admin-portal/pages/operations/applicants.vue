@@ -411,39 +411,49 @@ onMounted(async () => {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Applicants">
-        <template #leading>
-          <UDashboardSidebarCollapse />
+      <EmhareRegisterToolbar title="Applicants">
+        <template #summary>
+          <span role="status" class="whitespace-nowrap text-sm text-muted">
+            {{ registerPage?.totalElements ?? 0 }}
+            {{ registerPage?.totalElements === 1 ? "record" : "records" }}
+          </span>
         </template>
-        <template #right>
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          aria-label="Search applicants"
+          placeholder="Search name, applicant number, or email"
+          class="min-w-0 grow basis-full sm:basis-40"
+        />
+        <USelect
+          v-model="categoryFilter"
+          aria-label="Applicant category"
+          :items="categoryItems"
+          value-key="value"
+          class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+        />
+        <USelect
+          v-model="statusFilter"
+          aria-label="Application status"
+          :items="statusItems"
+          value-key="value"
+          class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+        />
+        <template #actions>
           <UButton
             icon="i-lucide-refresh-cw"
-            label="Refresh"
+            aria-label="Refresh"
             color="neutral"
             variant="outline"
             :loading="loading"
             @click="loadApplicants"
           />
         </template>
-      </UDashboardNavbar>
-      <UDashboardToolbar>
-        <template #left>
-          <UInput
-            v-model="search"
-            icon="i-lucide-search"
-            placeholder="Search name, applicant number, or email"
-            class="w-full sm:w-96"
-          />
-        </template>
-        <template #right>
-          <USelect v-model="categoryFilter" :items="categoryItems" value-key="value" class="w-56" />
-          <USelect v-model="statusFilter" :items="statusItems" value-key="value" class="w-56" />
-        </template>
-      </UDashboardToolbar>
+      </EmhareRegisterToolbar>
     </template>
 
     <template #body>
-      <div class="space-y-4 p-4 sm:p-6">
+      <div class="min-w-0 space-y-3">
         <UAlert
           v-if="loadError"
           color="error"
@@ -453,7 +463,7 @@ onMounted(async () => {
           :description="loadError"
         />
 
-        <div class="overflow-hidden rounded-lg border border-muted bg-default">
+        <div class="max-h-[65vh] overflow-auto rounded-lg border border-muted bg-default">
           <EmharePaginatedTable
             record-kind="applicants"
             :data="registerPage?.content ?? []"
