@@ -1,0 +1,165 @@
+package zw.ac.uz.emhare.finance.payment.provider;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+
+import java.net.URI;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.*;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+/**
+ * @author Tinashe K
+ */
+class PaymentConnectionTesterTest {
+  private final RestClient.Builder builder = RestClient.builder();
+  private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+  private final PaymentConnectionTester tester =
+      new PaymentConnectionTester(builder.build(), () -> "testtrace");
+  private final ZimSwitchSettings cards =
+      new ZimSwitchSettings(Map.of("entityId", "merchant", "accessToken", "fixture"), true);
+
+  @Test
+  void switchOnlyAcceptsRecognisedLookupReplies() {
+    for (var code : List.of("700.400.580", "800.100.100", "")) {
+      server.reset();
+      server
+          .expect(
+              requestTo(
+                  "https://eu-test.oppwa.com/v1/query?entityId=merchant&merchantTransactionId=testtrace"))
+          .andExpect(method(HttpMethod.GET))
+          .andExpect(header("Authorization", "Bearer fixture"))
+          .andRespond(
+              withStatus(HttpStatus.NOT_FOUND)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .body("{\"result\":{\"code\":\"" + code + "\"}}"));
+      assertThat(tester.check(cards)).isEqualTo(!code.isEmpty() && code.startsWith("700"));
+      server.verify();
+    }
+    for (var status :
+        List.of(
+            HttpStatus.UNAUTHORIZED,
+            HttpStatus.FORBIDDEN,
+            HttpStatus.BAD_GATEWAY,
+            HttpStatus.FOUND,
+            HttpStatus.OK)) {
+      server.reset();
+      server
+          .expect(anything())
+          .andRespond(withStatus(status).contentType(MediaType.TEXT_HTML).body("login"));
+      assertThat(tester.check(cards)).isFalse();
+    }
+  }
+
+  private EcoCashSettings wallet(String number) {
+    return new EcoCashSettings(
+        true,
+        URI.create(PaymentConnections.CASH_TEST),
+        URI.create("https://example.test/notify"),
+        "user",
+        "pass",
+        "code",
+        "pin",
+        number,
+        "id",
+        "location",
+        "super",
+        "merchant",
+        Set.of("USD"));
+  }
+
+  @Test
+  void invalidSubscriberNeverSendsCredentials() {
+    assertThat(new PaymentConnectionTester().check(wallet("invalid"))).isFalse();
+    assertThat(tester.check(wallet("not-a-number"))).isFalse();
+  }
+
+  @Test
+  void walletUsesOnlyAnAuthenticatedStatusEnquiry() {
+    for (String number : List.of("0771234567", "771234567", "+263771234567")) {
+      var wallet = wallet(number);
+      for (String body :
+          List.of(
+              "{\"message\":\"Transaction not found\"}",
+              "{\"message\":\"Invalid credentials\"}",
+              "{}",
+              "{\"error\":\"Access denied\"}",
+              "{\"error\":\"Transaction not found\"}",
+              "{\"clientCorrelator\":\"testtrace\",\"transactionOperationStatus\":\"Rejected\"}",
+              "{\"clientCorrelator\":\"testtrace\",\"transactionOperationStatus\":\"Pending\"}",
+              "{\"clientCorrelator\":\"other\",\"transactionOperationStatus\":\"Pending\"}")) {
+        server.reset();
+        server
+            .expect(
+                requestTo(
+                    PaymentConnections.CASH_TEST + "/263771234567/transactions/amount/testtrace"))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(header("Authorization", "Basic dXNlcjpwYXNz"))
+            .andExpect(content().string(""))
+            .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        assertThat(tester.check(wallet))
+            .isEqualTo(
+                body.contains("Transaction not found")
+                    || (body.contains("testtrace") && body.contains("Pending")));
+        server.verify();
+      }
+    }
+  }
+
+  @Test
+  void cardRequiresARecognisableStatusReplyWithoutPostingAnyOrder() {
+    var card =
+        new CbzIveriLiteProperties(
+            true,
+            "https://portal.host.iveri.com/Lite/Authorise.aspx",
+            "app",
+            "secret",
+            "USD",
+            "",
+            "",
+            "",
+            "");
+    for (String description : List.of("Transaction not found", "Invalid application", "")) {
+      server.reset();
+      server
+          .expect(requestTo("https://portal.host.iveri.com/Lite/AuthoriseInfo.aspx"))
+          .andExpect(method(HttpMethod.POST))
+          .andExpect(
+              content().string("Lite_Merchant_ApplicationId=app&Lite_Merchant_Trace=testtrace"))
+          .andRespond(
+              withSuccess(
+                  "<input name=\"Lite_Result_Description\" value=\"" + description + "\">",
+                  MediaType.TEXT_HTML));
+      assertThat(tester.check(card)).isEqualTo(description.startsWith("Transaction"));
+    }
+    for (String trace : List.of("testtrace", "wrong")) {
+      server.reset();
+      server
+          .expect(anything())
+          .andRespond(
+              withSuccess(
+                  "<input name=\"Lite_Merchant_Trace\" value=\""
+                      + trace
+                      + "\"><input name=\"Lite_Payment_Card_Status\" value=\"0\">",
+                  MediaType.TEXT_HTML));
+      assertThat(tester.check(card)).isEqualTo(trace.equals("testtrace"));
+    }
+    server.reset();
+    server.expect(anything()).andRespond(withStatus(HttpStatus.FOUND));
+    assertThat(tester.check(card)).isFalse();
+    server.reset();
+    server
+        .expect(anything())
+        .andRespond(
+            withSuccess(
+                "<input name=\"Lite_Merchant_Trace\" value=\"testtrace\"><input name=\"Lite_Payment_Card_Status\" value=\"9\">",
+                MediaType.TEXT_HTML));
+    assertThat(tester.check(card)).isFalse();
+    server.reset();
+    server.expect(anything()).andRespond(withServerError());
+    assertThat(tester.check(card)).isFalse();
+  }
+}

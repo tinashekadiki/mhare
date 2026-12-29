@@ -43,6 +43,18 @@ public class FinanceDefaultsController {
     return defaults.update(request.active(), request.version());
   }
 
+  public record ConnectionTest(@NotNull Long version) {}
+
+  @PostMapping("/{method}/test-connection")
+  @RequiresPermission(
+      value = "FINANCE_PAYMENT_DEFAULTS_MANAGE",
+      name = "Manage application payment methods",
+      risk = PermissionRisk.CRITICAL)
+  public Settings testConnection(
+      @PathVariable("method") String method, @Valid @RequestBody ConnectionTest request) {
+    return defaults.testConnection(method, request.version());
+  }
+
   public record MethodUpdate(
       @NotNull Set<@NotNull String> currencies,
       java.util.UUID logoDocumentId,

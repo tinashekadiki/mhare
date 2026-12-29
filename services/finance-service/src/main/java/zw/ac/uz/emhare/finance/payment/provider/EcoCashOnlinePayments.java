@@ -46,7 +46,7 @@ public class EcoCashOnlinePayments {
     clientBuilder = EcoCashOnlinePayments::timedClient;
   }
 
-  private static RestClient.Builder timedClient() {
+  static RestClient.Builder timedClient() {
     var factory =
         new JdkClientHttpRequestFactory(
             HttpClient.newBuilder()

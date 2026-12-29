@@ -67,6 +67,66 @@ class EcoCashPaymentPersistenceTest {
   @Autowired tools.jackson.databind.ObjectMapper mapper;
   @Autowired zw.ac.uz.emhare.finance.integration.ApplicationFeeReceiptStoredListener storedReceipts;
   @MockitoBean EcoCashOnlinePayments provider;
+  @MockitoBean PaymentConnectionTester connectionTester;
+
+  @org.junit.jupiter.api.BeforeEach
+  void establishTestedEcoCashFixture() {
+    when(connectionTester.check(any(EcoCashSettings.class))).thenReturn(true);
+    when(connectionTester.check(any(CbzIveriLiteProperties.class))).thenReturn(true);
+    when(connectionTester.check(any(ZimSwitchSettings.class))).thenReturn(true);
+    if (!defaults.current().active().contains("ECOCASH")) activateTestedWallet();
+  }
+
+  private ApplicationPaymentDefaultsService.Settings activateTestedWallet() {
+    var tested = defaults.testConnection("ECOCASH", defaults.current().version());
+    return defaults.update(java.util.Set.of("ECOCASH"), tested.version());
+  }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void requiresARestrictedSuccessfulTestForExactlyTheSavedConfiguration() throws Exception {
+    String path = "/api/finance/defaults/payment-methods/ECOCASH/test-connection";
+    var manager = jwt().authorities(() -> "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE");
+    var original = defaults.current();
+    var usd = java.util.Set.of("USD");
+    var saved =
+        defaults.updateMethod(
+            "ECOCASH", usd, null, java.util.Map.of("password", "replacement"), original.version());
+    assertThat(saved.active()).isEmpty();
+    assertThat(saved.configured()).contains("ECOCASH");
+    assertThat(saved.available()).isEmpty();
+    assertThatThrownBy(() -> defaults.update(java.util.Set.of("ECOCASH"), saved.version()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> defaults.testConnection("ECOCASH", original.version()))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> defaults.testConnection("ZIMSWITCH", saved.version()))
+        .isInstanceOf(IllegalArgumentException.class);
+    String body = "{\"version\":" + saved.version() + "}";
+    mvc.perform(post(path).with(jwt()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    var response =
+        mvc.perform(post(path).with(manager).contentType("application/json").content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.available[0]").value("ECOCASH"))
+            .andExpect(jsonPath("$.active").isEmpty())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(response).doesNotContain("replacement", "fingerprint");
+    var enabled = defaults.update(java.util.Set.of("ECOCASH"), defaults.current().version());
+    var logo =
+        defaults.updateMethod(
+            "ECOCASH", usd, UUID.randomUUID(), java.util.Map.of(), enabled.version());
+    assertThat(logo.active()).contains("ECOCASH");
+    when(connectionTester.check(any(EcoCashSettings.class))).thenReturn(false);
+    var failed = defaults.testConnection("ECOCASH", logo.version());
+    assertThat(failed.available()).isEmpty();
+    assertThat(failed.active()).isEmpty();
+    assertThat(defaults.mobileAvailable("USD")).isFalse();
+    assertThatThrownBy(() -> defaults.update(java.util.Set.of("ECOCASH"), failed.version()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   final UUID application = UUID.randomUUID(), user = UUID.randomUUID();
 
   @Autowired
@@ -436,6 +496,8 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
         .isNotBlank()
         .doesNotContain("synthetic-");
     assertThat(defaults.mobileSettings().password()).isEqualTo("synthetic-one");
+    assertThat(defaults.mobileAvailable("USD")).isFalse();
+    activateTestedWallet();
     assertThat(defaults.mobileAvailable("ZWG")).isFalse();
     assertThat(defaults.mobileAvailable("USD")).isTrue();
     String replacement =
@@ -481,6 +543,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(defaults.cardSettings().toString()).doesNotContain("example-value");
     var next =
         defaults.updateMethod("ECOCASH", java.util.Set.of("USD"), logo, empty, card.version());
+    next = activateTestedWallet();
     assertThat(defaults.logos(true, true))
         .containsEntry("IVERI", cardLogo)
         .containsEntry("ECOCASH", logo);
@@ -714,6 +777,9 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
             .andReturn();
     assertThat(configured.getResponse().getContentAsString())
         .doesNotContain("opaque-demo", "merchant-demo");
+    assertThat(defaults.current().available()).doesNotContain("ZIMSWITCH", "IVERI");
+    for (String code : java.util.List.of("ZIMSWITCH", "IVERI", "ECOCASH"))
+      defaults.testConnection(code, defaults.current().version());
     assertThat(defaults.current().available()).contains("ZIMSWITCH", "IVERI", "ECOCASH");
     assertThat(defaults.current().active()).doesNotContain("ZIMSWITCH");
     defaults.update(java.util.Set.of("ZIMSWITCH", "IVERI"), defaults.current().version());
@@ -742,6 +808,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
         java.util.Map.of("entityId", "fixture", "accessToken", "token"),
         java.util.Map.of("enabled", "true", "brands", "LOCAL"),
         defaults.current().version());
+    defaults.testConnection("ZIMSWITCH", defaults.current().version());
     defaults.update(java.util.Set.of("ZIMSWITCH"), defaults.current().version());
     assertThat(defaults.switchAvailable("ZWG")).isFalse();
     assertThat(defaults.logos(false, false, true)).containsEntry("ZIMSWITCH", logo);
@@ -793,6 +860,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(c.available()).doesNotContain("ZIMSWITCH");
     assertThat(defaults.logos(false, false, true)).isEmpty();
     c = defaults.updateMethod("ZIMSWITCH", usd, null, empty, c.version());
+    c = defaults.testConnection("ZIMSWITCH", c.version());
     c = defaults.update(java.util.Set.of("ZIMSWITCH"), c.version());
     assertThat(defaults.switchAvailable("USD")).isTrue();
     c =

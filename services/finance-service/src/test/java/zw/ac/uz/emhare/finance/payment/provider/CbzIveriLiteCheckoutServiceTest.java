@@ -160,13 +160,19 @@ class CbzIveriLiteCheckoutServiceTest {
     var mobile = mock(EcoCashSettings.class);
     var settings =
         new ApplicationPaymentDefaultsService(
-            repository, configuredProperties(), mobile, mock(PaymentCredentialStore.class));
-    assertTrue(settings.current().available().contains("IVERI"));
+            repository,
+            configuredProperties(),
+            mobile,
+            mock(PaymentCredentialStore.class),
+            mock(PaymentConnectionTester.class));
+    assertFalse(settings.current().available().contains("IVERI"));
+    assertThrows(
+        IllegalStateException.class, () -> settings.testConnection("IVERI", row.getVersion()));
     assertFalse(settings.cardAvailable("USD"));
     row.configure(true, false, row.getVersion());
-    assertTrue(settings.cardAvailable("USD"));
+    assertFalse(settings.cardAvailable("USD"));
     assertFalse(settings.cardAvailable("ZWG"));
-    assertTrue(settings.current().active().contains("IVERI"));
+    assertFalse(settings.current().active().contains("IVERI"));
     var card = configuredProperties();
     for (String url :
         new String[] {
@@ -190,7 +196,11 @@ class CbzIveriLiteCheckoutServiceTest {
               card.errorUrl());
       assertFalse(
           new ApplicationPaymentDefaultsService(
-                  repository, invalid, mobile, mock(PaymentCredentialStore.class))
+                  repository,
+                  invalid,
+                  mobile,
+                  mock(PaymentCredentialStore.class),
+                  mock(PaymentConnectionTester.class))
               .cardAvailable("USD"));
     }
   }
@@ -254,7 +264,11 @@ class CbzIveriLiteCheckoutServiceTest {
     when(mobile.currencies()).thenReturn(null, java.util.Set.of());
     var defaults =
         new ApplicationPaymentDefaultsService(
-            repository, card, mobile, mock(PaymentCredentialStore.class));
+            repository,
+            card,
+            mobile,
+            mock(PaymentCredentialStore.class),
+            mock(PaymentConnectionTester.class));
     assertFalse(defaults.current().available().contains("ECOCASH"));
     assertFalse(defaults.current().available().contains("ECOCASH"));
     assertFalse(defaults.mobileAvailable("USD"));
