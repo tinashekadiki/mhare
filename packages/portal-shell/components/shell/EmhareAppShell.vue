@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inject } from "vue";
 import { permittedTaskSources } from "../../utils/background-tasks";
 import EmhareTaskActivity from "./EmhareTaskActivity.vue";
 import type {
@@ -328,10 +329,22 @@ const periodItems = computed(() => {
     : [{ label: "No academic periods configured", disabled: true }];
 });
 
+const openAnalyticsSettings = inject<(() => void) | null>("openAnalyticsSettings", null);
 const userMenuItems = computed(() => [
   [{ label: props.userName, description: props.userEmail || "Signed in", disabled: true }],
   ...(props.profileTo
     ? [[{ label: "My profile", icon: "i-lucide-circle-user-round", to: props.profileTo }]]
+    : []),
+  ...(openAnalyticsSettings
+    ? [
+        [
+          {
+            label: "Analytics settings",
+            icon: "i-lucide-shield-check",
+            onSelect: openAnalyticsSettings,
+          },
+        ],
+      ]
     : []),
   [{ label: "Sign out", icon: "i-lucide-log-out", onSelect: () => emit("logout") }],
 ]);

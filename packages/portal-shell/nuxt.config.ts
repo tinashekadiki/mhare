@@ -2,6 +2,7 @@ export default defineNuxtConfig({
   ssr: false,
   app: {
     head: {
+      bodyAttrs: { "data-clarity-mask": "true" },
       link: [
         {
           rel: "icon",

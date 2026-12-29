@@ -1,7 +1,13 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import { provide, ref } from "vue";
 import { slowGatewayRequests } from "./utils/gateway";
 import { contextualHelpDestination } from "./utils/business-help";
+import EmhareAnalyticsConsent from "./components/shell/EmhareAnalyticsConsent.vue";
+
+const clarityProjectId = import.meta.env.VITE_EMHARE_CLARITY_PROJECT_ID ?? "";
+const consent = ref<InstanceType<typeof EmhareAnalyticsConsent>>();
+if (clarityProjectId) provide("openAnalyticsSettings", () => consent.value?.openSettings());
 </script>
 
 <template>
@@ -36,6 +42,7 @@ import { contextualHelpDestination } from "./utils/business-help";
         >Help for this page</NuxtLink
       >
     </footer>
+    <EmhareAnalyticsConsent ref="consent" v-if="clarityProjectId" :project-id="clarityProjectId" />
   </UApp>
 </template>
 
