@@ -21,6 +21,11 @@ class PaymentConnectionTester {
   private static final Pattern NOT_FOUND =
       Pattern.compile(
           "(?i)(?:transaction|merchant trace|transaction reference) (?:not found|does not exist)|no transaction found|cannot find transaction");
+  private static final Pattern WEB_PAGE =
+      Pattern.compile("(?i)<(?:!doctype\\s+html|html|head|body|form)\\b");
+  private static final Pattern ACCESS_REJECTED =
+      Pattern.compile(
+          "(?i)access denied|unauthori[sz]ed|forbidden|authentication (?:failed|required)|invalid (?:application|credentials|user|password|merchant|token)|not authori[sz]ed|permission denied|request blocked");
   private final RestClient client;
   private final Supplier<String> reference;
 
@@ -116,19 +121,50 @@ class PaymentConnectionTester {
                     ? "EcoCash returned an empty response. This checks connectivity only. Use a test payment to verify the merchant setup."
                     : "EcoCash returned an empty response. No transaction status was confirmed.");
           }
-          if (!body.startsWith("{")) {
-            return statusReply(name, status, body, false);
-          }
-          var reply = JsonMapper.shared().readTree(body);
-          String message = reply.path("message").asString("");
-          var error = reply.path("error").asString("");
-          boolean matched =
-              trace.equals(reply.path("clientCorrelator").asString(""))
-                  && "Pending"
-                      .equalsIgnoreCase(reply.path("transactionOperationStatus").asString(""));
-          return statusReply(
-              name, status, missing(error) || message.isBlank() ? error : message, matched);
+          return walletReply(name, status, body, trace, testCheckout);
         });
+  }
+
+  private static PaymentConnectionResult walletReply(
+      String operation, int status, String body, String trace, boolean testCheckout) {
+    if (WEB_PAGE.matcher(body).find())
+      return new PaymentConnectionResult(
+          operation,
+          false,
+          status,
+          "EcoCash returned a web page instead of a status reply. Check the endpoint and network access.");
+    if (ACCESS_REJECTED.matcher(body).find())
+      return new PaymentConnectionResult(
+          operation,
+          false,
+          status,
+          "EcoCash denied access. Check the saved credentials and merchant permissions.");
+
+    String description = body;
+    if (body.startsWith("{")) {
+      var reply = JsonMapper.shared().readTree(body);
+      var message = reply.path("message").asString("");
+      var error = reply.path("error").asString("");
+      description = missing(error) || message.isBlank() ? error : message;
+      if (reply.isEmpty()
+          || reply.has("clientCorrelator")
+          || reply.has("transactionOperationStatus")) {
+        boolean matched =
+            trace.equals(reply.path("clientCorrelator").asString(""))
+                && "Pending"
+                    .equalsIgnoreCase(reply.path("transactionOperationStatus").asString(""));
+        return statusReply(operation, status, description, matched);
+      }
+    }
+    // A successful TEST enquiry can return provider-specific text for an unused reference.
+    // Only the no-charge probe can use HTTP reachability. Payment evidence remains separate.
+    if (testCheckout && status == 200 && !missing(description))
+      return new PaymentConnectionResult(
+          operation,
+          true,
+          status,
+          "EcoCash responded without a transaction status for the unused reference. This checks connectivity only. Use a test payment to verify the merchant setup.");
+    return statusReply(operation, status, description, false);
   }
 
   PaymentConnectionResult check(ZimSwitchSettings settings) {

@@ -141,6 +141,51 @@ class PaymentConnectionTesterTest {
   }
 
   @Test
+  void testWalletChecksReachabilityWhenTheUnusedReferenceHasNoStandardStatus() {
+    var wallet = wallet("0771234567");
+    for (String body :
+        List.of(
+            "No record for testtrace",
+            "Transaction not found for clientCorrelator=testtrace",
+            "{\"responseMessage\":\"No such payment testtrace\"}",
+            "{\"error\":\"Transaction not found for testtrace\"}",
+            "<response>Unknown reference testtrace</response>")) {
+      for (boolean testCheckout : List.of(true, false)) {
+        server.reset();
+        server.expect(anything()).andRespond(withSuccess(body, MediaType.TEXT_PLAIN));
+        var result = tester.check(wallet, testCheckout);
+        assertThat(result.passed()).as(body).isEqualTo(testCheckout);
+        assertThat(result.httpStatus()).isEqualTo(200);
+        assertThat(result.response()).doesNotContain("testtrace", body);
+        if (testCheckout) assertThat(result.response()).contains("connectivity only");
+      }
+      server.reset();
+      server.expect(anything()).andRespond(withStatus(HttpStatus.NOT_FOUND).body(body));
+      assertThat(tester.check(wallet, true).passed()).isFalse();
+    }
+  }
+
+  @Test
+  void testWalletExplainsRejectedRequestsWithoutExposingTheReply() {
+    var wallet = wallet("0771234567");
+    for (String body :
+        List.of(
+            "Unauthorized: testtrace",
+            "{\"error\":\"Access denied\",\"message\":\"Transaction not found\"}",
+            "{\"message\":\"Invalid username or password testtrace\"}",
+            "Authentication failed for testtrace",
+            "<!DOCTYPE html><html>testtrace</html>")) {
+      server.reset();
+      server.expect(anything()).andRespond(withSuccess(body, MediaType.TEXT_PLAIN));
+      var result = tester.check(wallet, true);
+      assertThat(result.passed()).as(body).isFalse();
+      assertThat(result.response())
+          .contains(body.startsWith("<") ? "web page" : "credentials")
+          .doesNotContain(body, "testtrace");
+    }
+  }
+
+  @Test
   void walletAcceptsMissingReferencesAsTextOrJsonEvenWithTheWrongContentType() {
     for (String body :
         List.of("Transaction not found", "{\"message\":\"Transaction not found\"}")) {
@@ -197,6 +242,7 @@ class PaymentConnectionTesterTest {
               "{\"message\":\"Transaction not found\"}",
               "{\"message\":\"Invalid credentials\"}",
               "{}",
+              "{\"transactionOperationStatus\":\"Pending\"}",
               "{\"error\":\"Access denied\"}",
               "{\"error\":\"Transaction not found\"}",
               "{\"clientCorrelator\":\"testtrace\",\"transactionOperationStatus\":\"Rejected\"}",
