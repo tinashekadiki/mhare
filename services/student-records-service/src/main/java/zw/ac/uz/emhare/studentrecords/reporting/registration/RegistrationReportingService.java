@@ -11,6 +11,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.persistence.RegisterReader;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.studentrecords.integration.StudentRecordsIntegrationOutboxService;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.domain.model.RegistrationReportRequest.OutputFormat;
@@ -88,9 +89,11 @@ public class RegistrationReportingService {
   @Transactional
   public ReportRequestSummary requestExport(
       RegistrationReportType type, OutputFormat format, ReportScope scope, UUID actor) {
-    return summary(
+    var request =
         requests.saveAndFlush(
-            new RegistrationReportRequest(type, format, json(scope), actor, clock.instant())));
+            new RegistrationReportRequest(type, format, json(scope), actor, clock.instant()));
+    SupportEvents.job("registration.snapshot", request.getId(), "QUEUED", null);
+    return summary(request);
   }
 
   public record JobPage(List<ReportRequestSummary> items, long totalElements, long activeCount) {}

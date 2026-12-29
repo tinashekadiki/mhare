@@ -16,7 +16,8 @@ import zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient;
 /**
  * Records the intake academic year on applications created before it was captured at draft
  * creation. The year lives in Academic Setup, so a database migration cannot fill it. Runs from
- * staff requests, whose token can read intakes; once old rows are filled it costs one indexed query.
+ * staff requests, whose token can read intakes; once old rows are filled it costs one indexed
+ * query.
  *
  * @author Tinashe K
  */
@@ -51,9 +52,9 @@ public class ApplicationIntakeAcademicYearBackfill {
         application.recordIntakeAcademicYear(academicYearId);
       } catch (RuntimeException exception) {
         LOGGER.warn(
-            "Could not resolve the academic year for intake {}; retrying later.",
+            "Could not resolve the academic year for intake {}; retrying later. ({})",
             intakeId,
-            exception);
+            exception.getClass().getSimpleName());
       }
     }
     applicationRepository.saveAll(applications);

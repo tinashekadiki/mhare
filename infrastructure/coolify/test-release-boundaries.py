@@ -86,6 +86,20 @@ class ReleaseBoundaries(unittest.TestCase):
                 variable = dashboard["templating"]["list"][0]
                 self.assertEqual(set(services), set(variable["query"].split(",")))
 
+    def test_support_logging_across_the_edge_and_all_services(self):
+        edge = (ROOT / "infrastructure/coolify/nginx.conf").read_text()
+        self.assertIn("proxy_set_header X-Correlation-ID $request_id", edge)
+        self.assertIn("add_header X-Correlation-ID $request_id always", edge)
+        log_format = edge.split("log_format emhare_support", 1)[1].split(";", 1)[0]
+        for forbidden in ("$request_uri", "$uri", "$args", "$http_", "$remote_addr", "$request "):
+            self.assertNotIn(forbidden, log_format)
+        for service in (ROOT / "services").glob("*/pom.xml"):
+            self.assertIn("<artifactId>service-foundation</artifactId>", service.read_text())
+            config = (service.parent / "src/main/resources/application.yml").read_text()
+            self.assertTrue("emhare-service-foundation.yml" in config or "revision: ${EMHARE_SOURCE_REVISION:local}" in config)
+        for entity in (ROOT / "services").glob("*/src/main/java/**/*OutboxEvent.java"):
+            self.assertIn("SupportEvents.outbox", entity.read_text(), entity.name)
+
     def test_private_receiver_accepts_otlp_and_keeps_metrics_across_restarts(self):
         manifest = render("metrics")
         self.assertEqual("emhare-college-runtime", manifest["networks"]["default"]["name"])

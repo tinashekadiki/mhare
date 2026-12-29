@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import tools.jackson.databind.ObjectMapper;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.documentsreporting.upload.domain.model.DocumentOcrExtraction;
 import zw.ac.uz.emhare.documentsreporting.upload.domain.model.UploadedDocument;
 import zw.ac.uz.emhare.documentsreporting.upload.infrastructure.persistence.DocumentOcrExtractionRepository;
@@ -108,6 +109,7 @@ public class DocumentOcrProcessor {
           exception.getClass().getSimpleName());
     }
     repository.saveAndFlush(extraction);
+    SupportEvents.job("document.ocr", extraction.getId(), extraction.getStatus().name(), null);
     return true;
   }
 

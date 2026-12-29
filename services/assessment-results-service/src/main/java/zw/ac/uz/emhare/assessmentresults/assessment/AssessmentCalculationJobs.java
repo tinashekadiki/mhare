@@ -11,6 +11,7 @@ import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentEnums.CalculationStatus;
 import zw.ac.uz.emhare.common.persistence.CampusRegister;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 
 /**
  * @author Tinashe K
@@ -76,6 +77,7 @@ public class AssessmentCalculationJobs {
                 .toList());
     var run = AssessmentCalculationRun.pending(offering, scheme, snapshot, actor, clock.instant());
     manager.persist(run);
+    SupportEvents.job("assessment.calculation", run.getId(), "QUEUED", null);
     return summary(run);
   }
 

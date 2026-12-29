@@ -40,7 +40,9 @@ export function useEmhareApi() {
   function errorMessage(error: unknown, fallback = "The request could not be completed.") {
     if (error && typeof error === "object") {
       const fetchError = error as {
+        response?: { headers?: Headers };
         data?: {
+          correlationId?: string;
           detail?: string;
           message?: string;
           title?: string;
@@ -48,6 +50,12 @@ export function useEmhareApi() {
         };
         message?: string;
       };
+      const reference =
+        fetchError.response?.headers?.get?.("X-Correlation-ID") ?? fetchError.data?.correlationId;
+      const suffix =
+        typeof reference === "string" && /^[a-zA-Z0-9._-]{1,100}$/.test(reference)
+          ? " Support reference " + reference
+          : "";
       const validationMessages = fetchError.data?.violations
         ?.filter((violation) => violation.field || violation.message)
         .map((violation) => {
@@ -62,17 +70,19 @@ export function useEmhareApi() {
         });
 
       if (validationMessages?.length) {
-        return validationMessages.length === 1
-          ? (validationMessages[0] ?? fallback)
-          : validationMessages.map((message) => `• ${message}`).join("\n");
+        return (
+          (validationMessages.length === 1
+            ? (validationMessages[0] ?? fallback)
+            : validationMessages.map((message) => `• ${message}`).join("\n")) + suffix
+        );
       }
 
       return (
-        fetchError.data?.detail ??
-        fetchError.data?.message ??
-        fetchError.data?.title ??
-        fetchError.message ??
-        fallback
+        (fetchError.data?.detail ??
+          fetchError.data?.message ??
+          fetchError.data?.title ??
+          (fetchError.response ? undefined : fetchError.message) ??
+          fallback) + suffix
       );
     }
     return fallback;

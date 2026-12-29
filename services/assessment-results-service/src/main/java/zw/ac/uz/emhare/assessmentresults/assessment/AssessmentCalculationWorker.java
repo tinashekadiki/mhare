@@ -13,6 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.*;
 import zw.ac.uz.emhare.assessmentresults.assessment.domain.model.AssessmentEnums.*;
 import zw.ac.uz.emhare.assessmentresults.roster.domain.model.AssessmentRosterEntry;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 
 /**
  * Processes a durable run using one consistent snapshot and a bounded persistence context.
@@ -22,7 +23,7 @@ import zw.ac.uz.emhare.assessmentresults.roster.domain.model.AssessmentRosterEnt
 @Component
 @EnableScheduling
 public class AssessmentCalculationWorker {
-  private static final Logger logger = LoggerFactory.getLogger(AssessmentCalculationWorker.class);
+
   private static final int BATCH = 100;
   private final EntityManager manager;
   private final GovernedAssessmentService service;
@@ -60,11 +61,13 @@ public class AssessmentCalculationWorker {
                         .getSingleResultOrNull();
             if (run == null) return;
             claimed.set(run.getId());
+            SupportEvents.job("assessment.calculation", run.getId(), "RUNNING", null);
             calculate(run);
+            SupportEvents.job("assessment.calculation", run.getId(), "FINISHED", null);
           });
     } catch (RuntimeException failure) {
       if (claimed.get() == null) throw failure;
-      logger.warn("Assessment calculation {} failed", claimed.get(), failure);
+      SupportEvents.job("assessment.calculation", claimed.get(), "FAILED", failure);
       snapshot.executeWithoutResult(
           transaction -> {
             var run =

@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.notifications.api.model.NotificationApiModels.*;
 import zw.ac.uz.emhare.notifications.domain.model.InAppNotification;
 import zw.ac.uz.emhare.notifications.domain.model.NotificationConsent;
@@ -209,6 +210,7 @@ public class NotificationService {
             suppressed);
     try {
       request = requests.saveAndFlush(request);
+      SupportEvents.job("notification.queue", request.getId(), request.getStatus().name(), null);
       java.util.List<zw.ac.uz.emhare.common.messaging.NotificationAttachmentReference> refs =
           command.attachments() == null ? java.util.List.of() : command.attachments();
       for (int index = 0; index < refs.size(); index++)
@@ -332,6 +334,7 @@ public class NotificationService {
     request.startAttempt();
     if (request.getChannel() == NotificationTemplate.Channel.IN_APP) {
       dispatchInApp(request, started);
+      SupportEvents.job("notification.in-app", request.getId(), request.getStatus().name(), null);
       return;
     }
     NotificationDeliveryProvider.DeliveryResult result;
@@ -375,6 +378,14 @@ public class NotificationService {
               Math.min(3600, 60L << (Math.min(request.getAttemptCount() - 1, 5)))));
       deliveryOutbox.enqueue(request, "FAILED", null, result.errorMessage());
     }
+    org.slf4j.LoggerFactory.getLogger(getClass())
+        .atLevel(result.sent() ? org.slf4j.event.Level.INFO : org.slf4j.event.Level.WARN)
+        .addKeyValue("event", "notification.delivery")
+        .addKeyValue("jobId", request.getId())
+        .addKeyValue("eventId", request.getSourceEventId())
+        .addKeyValue("attempt", request.getAttemptCount())
+        .addKeyValue("outcome", request.getStatus())
+        .log("Notification {} delivery {}", request.getChannel(), outcome);
   }
 
   private void dispatchInApp(NotificationRequest request, Instant started) {

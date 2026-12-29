@@ -6,8 +6,6 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -26,16 +24,16 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice
 public class EmhareApiExceptionHandler {
 
-  private static final Logger log = LoggerFactory.getLogger(EmhareApiExceptionHandler.class);
-
   @ExceptionHandler(IllegalArgumentException.class)
   ProblemDetail handleInvalidRequest(
       IllegalArgumentException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request);
   }
 
   @ExceptionHandler({IllegalStateException.class, OptimisticLockingFailureException.class})
   ProblemDetail handleBusinessConflict(RuntimeException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     String detail =
         exception instanceof OptimisticLockingFailureException
             ? "The record was changed by another user. Refresh it and retry the operation."
@@ -45,6 +43,7 @@ public class EmhareApiExceptionHandler {
 
   @ExceptionHandler(AccessDeniedException.class)
   ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.FORBIDDEN,
         "Access denied",
@@ -55,6 +54,7 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ProblemDetail handleInvalidBody(
       MethodArgumentNotValidException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     ProblemDetail problemDetail =
         problem(
             HttpStatus.BAD_REQUEST,
@@ -81,6 +81,7 @@ public class EmhareApiExceptionHandler {
 
   @ExceptionHandler({HandlerMethodValidationException.class, ConstraintViolationException.class})
   ProblemDetail handleConstraintViolation(Exception exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.BAD_REQUEST,
         "Validation failed",
@@ -91,6 +92,7 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   ProblemDetail handleUnreadableBody(
       HttpMessageNotReadableException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.BAD_REQUEST,
         "Malformed request",
@@ -101,7 +103,7 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(DataIntegrityViolationException.class)
   ProblemDetail handleDataConflict(
       DataIntegrityViolationException exception, HttpServletRequest request) {
-    log.warn("Database constraint rejected request correlationId={}", correlationId(), exception);
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.CONFLICT,
         "Data conflict",
@@ -112,8 +114,7 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(ServiceDependencyUnavailableException.class)
   ProblemDetail handleServiceDependencyUnavailable(
       ServiceDependencyUnavailableException exception, HttpServletRequest request) {
-    log.warn(
-        "Required service dependency unavailable correlationId={}", correlationId(), exception);
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.SERVICE_UNAVAILABLE,
         "Service temporarily unavailable",
@@ -124,13 +125,14 @@ public class EmhareApiExceptionHandler {
   @ExceptionHandler(ResponseStatusException.class)
   ProblemDetail handleResponseStatus(
       ResponseStatusException exception, HttpServletRequest request) {
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         exception.getStatusCode(), exception.getBody().getTitle(), exception.getReason(), request);
   }
 
   @ExceptionHandler(Exception.class)
   ProblemDetail handleUnexpectedFailure(Exception exception, HttpServletRequest request) {
-    log.error("Unhandled API failure correlationId={}", correlationId(), exception);
+    CorrelationIdFilter.recordFailure(request, exception);
     return problem(
         HttpStatus.INTERNAL_SERVER_ERROR,
         "Internal server error",

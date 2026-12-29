@@ -34,7 +34,13 @@ public class EmharePermissionConfiguration {
   @Bean
   EffectivePermissionSource coreIdentityPermissionSource(
       @Qualifier("emhareCoreIdentityLocation") Supplier<URI> coreIdentity) {
-    return new CoreIdentityPermissionSource(coreIdentity, RestClient.create());
+    return new CoreIdentityPermissionSource(
+        coreIdentity,
+        RestClient.builder()
+            .requestInterceptor(
+                zw.ac.uz.emhare.common.web.EmhareHttpServiceClientConfiguration.observe(
+                    CORE_SERVICE_ID))
+            .build());
   }
 
   /** Finds Core Identity through service discovery when the service uses it. */

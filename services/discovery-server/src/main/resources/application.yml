@@ -37,6 +37,11 @@ management:
 
 logging:
   structured:
+    json:
+      add:
+        service: ${spring.application.name}
+        revision: ${EMHARE_SOURCE_REVISION:local}
+        instance: ${HOSTNAME:local}
     format:
       console: ${EMHARE_STRUCTURED_LOG_FORMAT:logstash}
   pattern:

@@ -21,10 +21,10 @@ import zw.ac.uz.emhare.coreidentity.rbac.infrastructure.persistence.UserRoleAssi
 
 /**
  * Mirrors each user's active system-scope role assignments into Keycloak realm roles, the
- * authorities most services read from the access token. A local role code maps to the realm role
- * of the same name in lower case with hyphens (STUDENT to student, SYSTEM_ADMIN to system-admin),
- * the inverse of the mapping applied at sign-in. Changes sync after commit; a periodic
- * reconciliation repairs existing users and failed attempts.
+ * authorities most services read from the access token. A local role code maps to the realm role of
+ * the same name in lower case with hyphens (STUDENT to student, SYSTEM_ADMIN to system-admin), the
+ * inverse of the mapping applied at sign-in. Changes sync after commit; a periodic reconciliation
+ * repairs existing users and failed attempts.
  *
  * @author Tinashe K
  */
@@ -53,7 +53,8 @@ public class KeycloakRealmRoleSynchronizer {
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
-  public void onAssignmentsChanged(UserRoleAssignmentChangeListener.UserRoleAssignmentsChanged event) {
+  public void onAssignmentsChanged(
+      UserRoleAssignmentChangeListener.UserRoleAssignmentsChanged event) {
     synchronizeQuietly(event.userId());
   }
 
@@ -61,10 +62,13 @@ public class KeycloakRealmRoleSynchronizer {
       initialDelayString = "${emhare.identity-provisioning.realm-role-sync.initial-delay:PT1M}",
       fixedDelayString = "${emhare.identity-provisioning.realm-role-sync.interval:PT6H}")
   public void reconcileAll() {
-    for (UUID userId : readOnly.execute(status -> userRepository.findAll().stream()
-        .filter(user -> user.getKeycloakUserId() != null)
-        .map(PlatformUser::getId)
-        .toList())) {
+    for (UUID userId :
+        readOnly.execute(
+            status ->
+                userRepository.findAll().stream()
+                    .filter(user -> user.getKeycloakUserId() != null)
+                    .map(PlatformUser::getId)
+                    .toList())) {
       synchronizeQuietly(userId);
     }
   }
@@ -74,25 +78,31 @@ public class KeycloakRealmRoleSynchronizer {
     try {
       RealmRoleState state = readOnly.execute(status -> state(userId));
       if (state == null) return;
-      identityProvisioning.synchronizeRealmRoles(state.keycloakUserId(), state.granted(), state.managed());
+      identityProvisioning.synchronizeRealmRoles(
+          state.keycloakUserId(), state.granted(), state.managed());
     } catch (RuntimeException exception) {
-      LOGGER.warn("Keycloak realm roles for user {} could not be synchronized; will retry.", userId, exception);
+      LOGGER.warn(
+          "Keycloak realm roles for user {} could not be synchronized; will retry. ({})",
+          userId,
+          exception.getClass().getSimpleName());
     }
   }
 
   private RealmRoleState state(UUID userId) {
     PlatformUser user = userRepository.findById(userId).orElse(null);
     if (user == null || user.getKeycloakUserId() == null) return null;
-    Set<String> managed = roleRepository.findAll().stream()
-        .filter(role -> role.getScope() == RoleScope.SYSTEM)
-        .map(role -> realmRoleName(role.getCode()))
-        .collect(Collectors.toSet());
+    Set<String> managed =
+        roleRepository.findAll().stream()
+            .filter(role -> role.getScope() == RoleScope.SYSTEM)
+            .map(role -> realmRoleName(role.getCode()))
+            .collect(Collectors.toSet());
     Instant now = Instant.now();
-    Set<String> granted = assignmentRepository.findByUserIdAndDeletedAtIsNull(userId).stream()
-        .filter(assignment -> assignment.isActiveAt(now))
-        .filter(assignment -> assignment.getRole().getScope() == RoleScope.SYSTEM)
-        .map(assignment -> realmRoleName(assignment.getRole().getCode()))
-        .collect(Collectors.toSet());
+    Set<String> granted =
+        assignmentRepository.findByUserIdAndDeletedAtIsNull(userId).stream()
+            .filter(assignment -> assignment.isActiveAt(now))
+            .filter(assignment -> assignment.getRole().getScope() == RoleScope.SYSTEM)
+            .map(assignment -> realmRoleName(assignment.getRole().getCode()))
+            .collect(Collectors.toSet());
     return new RealmRoleState(user.getKeycloakUserId(), granted, managed);
   }
 

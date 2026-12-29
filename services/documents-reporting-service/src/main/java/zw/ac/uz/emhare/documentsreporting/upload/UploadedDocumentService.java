@@ -252,10 +252,7 @@ public class UploadedDocumentService {
                     "INFECTED"))
             .build(),
         RequestBody.fromBytes(content));
-    LOGGER.warn(
-        "Quarantined malware upload at key {} after scanner response {}",
-        quarantineKey,
-        scanDetails);
+    LOGGER.warn("Malware upload quarantined");
   }
 
   public record EvidenceScope(
@@ -487,9 +484,8 @@ public class UploadedDocumentService {
                         .build());
               } catch (RuntimeException cleanupException) {
                 LOGGER.error(
-                    "Uploaded document object {} could not be removed after transaction rollback.",
-                    storageKey,
-                    cleanupException);
+                    "Uploaded document cleanup failed after rollback ({})",
+                    cleanupException.getClass().getSimpleName());
               }
             }
           }

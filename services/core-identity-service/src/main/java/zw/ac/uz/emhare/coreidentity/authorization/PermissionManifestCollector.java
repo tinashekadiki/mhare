@@ -90,12 +90,20 @@ public class PermissionManifestCollector {
             restClient
                 .get()
                 .uri(instances.getFirst().getUri().resolve(PermissionManifestController.PATH))
+                .headers(
+                    headers -> {
+                      String id = org.slf4j.MDC.get("correlationId");
+                      if (id != null) headers.set("X-Correlation-ID", id);
+                    })
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .retrieve()
                 .body(PermissionManifest.class);
         results.add(register(serviceId, manifest));
       } catch (RuntimeException exception) {
-        log.warn("Permission manifest could not be collected from {}.", serviceId, exception);
+        log.warn(
+            "Permission manifest could not be collected from {}. ({})",
+            serviceId,
+            exception.getClass().getSimpleName());
         results.add(new CollectionResult(serviceId, null, 0, "UNREACHABLE"));
       }
     }
@@ -122,7 +130,10 @@ public class PermissionManifestCollector {
       return new CollectionResult(
           serviceId, manifest.serviceCode(), manifest.capabilities().size(), "REGISTERED");
     } catch (RuntimeException exception) {
-      log.warn("Permission manifest from {} was rejected.", serviceId, exception);
+      log.warn(
+          "Permission manifest from {} was rejected. ({})",
+          serviceId,
+          exception.getClass().getSimpleName());
       return new CollectionResult(serviceId, manifest.serviceCode(), 0, "REJECTED");
     }
   }

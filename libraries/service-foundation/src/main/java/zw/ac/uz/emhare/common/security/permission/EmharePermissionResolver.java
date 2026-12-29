@@ -80,7 +80,9 @@ public class EmharePermissionResolver {
       rolePermissionMap = new Cached<>(loaded, clock.instant());
       return loaded;
     } catch (RuntimeException exception) {
-      log.warn("Role permission map could not be refreshed from Core Identity.", exception);
+      log.warn(
+          "Role permission map could not be refreshed from Core Identity. ({})",
+          exception.getClass().getSimpleName());
       return cached != null && cached.freshAt(clock.instant(), STALE_LIMIT)
           ? cached.value()
           : Map.of();
@@ -102,7 +104,9 @@ public class EmharePermissionResolver {
       userPermissions.put(key, new Cached<>(loaded, clock.instant()));
       return loaded;
     } catch (RuntimeException exception) {
-      log.warn("Effective permissions could not be loaded from Core Identity.", exception);
+      log.warn(
+          "Effective permissions could not be loaded from Core Identity. ({})",
+          exception.getClass().getSimpleName());
       return cached != null && cached.freshAt(clock.instant(), STALE_LIMIT)
           ? cached.value()
           : Set.of();

@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.documentsreporting.document.OfferLetterExportService.ExportFile;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.OfferLetterExportAuditRepository;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.OfferLetterExportAudit;
@@ -100,26 +101,29 @@ public class OfferLetterExportJobs {
       throw new IllegalArgumentException("Choose MERGED_PDF or ZIP.");
     // Serialize admission to the bounded queue across overlapping instances.
     db.sql("select pg_advisory_xact_lock(70881171)").query((row, i) -> 1).single();
-    return db.sql(
-            """
+    var queued =
+        db.sql(
+                """
 insert into offer_letter_export_jobs(id,intake_id,programme_id,format,created_by_user_id,modified_by_user_id)
 select :id,:intake,:programme,:format,:actor,:actor
 where (select count(*) from offer_letter_export_jobs where state in ('RUNNING','QUEUED'))<50
 on conflict do nothing returning *
 """)
-        .param("actor", actor)
-        .param("intake", intake)
-        .param("programme", programme)
-        .param("format", normalized)
-        .param("id", UUID.randomUUID())
-        .query(this::read)
-        .optional()
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "An export is already running or the queue is full. Check Tasks."))
-        .job();
+            .param("actor", actor)
+            .param("intake", intake)
+            .param("programme", programme)
+            .param("format", normalized)
+            .param("id", UUID.randomUUID())
+            .query(this::read)
+            .optional()
+            .orElseThrow(
+                () ->
+                    new ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "An export is already running or the queue is full. Check Tasks."))
+            .job();
+    SupportEvents.job("offer.export", queued.id(), "QUEUED", null);
+    return queued;
   }
 
   public Page list(UUID actor, int page, int size, String search) {
@@ -226,6 +230,7 @@ returning *
 
   private void generate(Entry entry) {
     var job = entry.job();
+    SupportEvents.job("offer.export", job.id(), "RUNNING", null);
     try {
       var file =
           files.render(
@@ -267,13 +272,13 @@ update offer_letter_export_jobs set state='SUCCEEDED',checksum=?,source_digest=?
                 job.createdAt(),
                 file);
           });
+      SupportEvents.job("offer.export", job.id(), "FINISHED", null);
     } catch (RuntimeException problem) {
       String detail =
           problem instanceof OfferLetterExportService.ExportLimit
               ? problem.getMessage()
               : "Could not prepare the offer letters. Check the published letters and try again.";
-      org.slf4j.LoggerFactory.getLogger(getClass())
-          .warn("Offer letter export {} failed", job.id(), problem);
+      SupportEvents.job("offer.export", job.id(), "FAILED", problem);
       db.sql(
               "update offer_letter_export_jobs set"
                   + " state='FAILED',detail=?,updated_at=now(),expires_at=now()+interval '24"
@@ -301,8 +306,7 @@ update offer_letter_export_jobs set state='FAILED',detail='Export interrupted. R
       try {
         files.remove(row.job().id(), row.storageVersion());
       } catch (RuntimeException failure) {
-        org.slf4j.LoggerFactory.getLogger(getClass())
-            .warn("Will retry expired offer bundle cleanup for {}", row.job().id(), failure);
+        SupportEvents.job("offer.cleanup", row.job().id(), "RETRY", failure);
         continue;
       }
       db.sql("delete from offer_letter_export_jobs where id=? and expires_at<=now()")

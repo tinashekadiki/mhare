@@ -113,3 +113,22 @@ describe("operator-facing API errors", () => {
     expect(useEmhareApi().errorMessage(undefined)).toBe("The request could not be completed.");
   });
 });
+
+it("gives support a validated response reference even when the edge returns HTML", () => {
+  const { errorMessage } = useEmhareApi();
+  expect(
+    errorMessage({
+      response: { headers: new Headers({ "X-Correlation-ID": "case-42" }) },
+      message: "GET /secret",
+    }),
+  ).toBe("The request could not be completed. Support reference case-42");
+  expect(errorMessage({ data: { detail: "Denied", correlationId: "case-45" } })).toBe(
+    "Denied Support reference case-45",
+  );
+  expect(errorMessage({ data: { correlationId: "malicious text", detail: "Denied" } })).toBe(
+    "Denied",
+  );
+  expect(
+    errorMessage({ data: { correlationId: "case-46", violations: [{ field: "date" }] } }),
+  ).toContain("Support reference case-46");
+});

@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationKeycloakSyncEvent;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.infrastructure.persistence.AuthorizationKeycloakSyncEventRepository;
@@ -48,8 +49,10 @@ public class AuthorizationKeycloakSyncDispatcher {
       try {
         project(event);
         event.markSynced(clock.instant());
+        SupportEvents.job("keycloak.sync", event.getId(), "SYNCED", null);
       } catch (RuntimeException exception) {
         event.scheduleRetry(exception, clock.instant());
+        SupportEvents.job("keycloak.sync", event.getId(), event.getStatus(), exception);
       }
     }
   }
@@ -76,6 +79,7 @@ public class AuthorizationKeycloakSyncDispatcher {
                   event.markReconciled(now);
                 }
               } catch (RuntimeException exception) {
+                SupportEvents.job("keycloak.reconcile", event.getId(), "FAILED", exception);
                 event.markDrifted("Keycloak drift check failed: " + exception.getMessage(), now);
               }
             });

@@ -224,6 +224,52 @@ Then verify the browser flow:
 3. Confirm that the Operations workspace loads without a 401 or 403 error.
 4. Open **Core Identity** and confirm the synchronized operator appears under **Users**.
 
+## Tracing an eMhare TEST support request
+
+Ask for the **Support reference**, the time with timezone, the portal and the action.
+For a background task, ask for the task ID if available. Never ask for a token,
+a signed download link, a card number, a document or a browser network dump.
+
+1. In Coolify, open **eMhare Test → eMhare TEST backend on College → Logs**.
+   Choose the service handling the action and search for the exact reference.
+   Check **eMhare TEST portals on Events → Logs → edge** for the entry point.
+   A signed-in portal error shown through the shared API formatter uses the
+   response header, falling back to the API problem's correlation ID.
+2. An authorised host operator can run the following from the checkout on
+   each relevant Docker host. The command reads current eMhare containers only,
+   joins related request, job and RabbitMQ event IDs, and prints selected JSON
+   fields in time order. It does not print raw log messages. Do not grant Docker
+   or server access solely for troubleshooting.
+
+   ```sh
+   python3 infrastructure/coolify/support_logs.py REFERENCE --since 2h
+   ```
+
+3. Follow the same `correlationId` from Events through the College gateway into
+   the owning service. Check `service`, `revision`, `instance`, `route`, `status`
+   and `durationMs`. The edge reports seconds. An unmatched route can mean
+   authentication stopped the call before routing. A dependency status of zero
+   means the client did not obtain an HTTP status. Look for `errorType`,
+   `causeType` and `origin` on failures. Search the live Finance logs by
+   `attemptId` for EcoCash provider outcomes.
+4. Follow `background.job` by `jobId` and `messaging.outbox` by `eventId`.
+   A pending event with failed attempts is retrying. DEAD needs intervention by
+   the owning team. PUBLISHED records broker confirmation. A handled delivery
+   can also be an idempotent duplicate. Verify the final business state in the
+   owning screen or audit history before any replay or financial action.
+
+| Symptom | First checks |
+| --- | --- |
+| 401 or 403 | Session expiry, then Core Identity access and scope. Check for permission lookup failures. |
+| 400 or 409 | Validation, eligibility, payment clearance or a concurrent edit. Use the portal detail and the authorised case history. |
+| 502, 503 or 504 | Edge upstream status, gateway target, dependency time and readiness at the incident time. |
+| 500 or failed task | Record the reference, operation, revision and error location. Escalate to the owning service team. |
+
+The lookup is limited to retained container logs. Rotation or replacement can
+remove them. Capture the selected records promptly in the restricted incident
+record. Grafana shows metrics and readiness separately. A green readiness
+probe alone cannot confirm payment, notification delivery or a successful write.
+
 ## Coolify test deployment at /mhare/
 
 ### Independent resources for normal releases

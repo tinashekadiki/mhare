@@ -85,9 +85,10 @@ public class GatewaySecurityConfiguration {
             "Authorization",
             "Content-Type",
             "X-Requested-With",
+            "X-Correlation-ID",
             "X-Emhare-Webhook-Timestamp",
             "X-Emhare-Webhook-Signature"));
-    configuration.setExposedHeaders(List.of("Location"));
+    configuration.setExposedHeaders(List.of("Location", "X-Correlation-ID"));
     configuration.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", configuration);

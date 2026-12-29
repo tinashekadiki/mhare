@@ -37,8 +37,10 @@ spring:
                   - Authorization
                   - Content-Type
                   - X-Requested-With
+                  - X-Correlation-ID
                 exposed-headers:
                   - Location
+                  - X-Correlation-ID
                 allow-credentials: true
           routes:
             - id: core-identity-service
@@ -141,6 +143,11 @@ emhare:
 
 logging:
   structured:
+    json:
+      add:
+        service: ${spring.application.name}
+        revision: ${EMHARE_SOURCE_REVISION:local}
+        instance: ${HOSTNAME:local}
     format:
       console: ${EMHARE_STRUCTURED_LOG_FORMAT:logstash}
   pattern:

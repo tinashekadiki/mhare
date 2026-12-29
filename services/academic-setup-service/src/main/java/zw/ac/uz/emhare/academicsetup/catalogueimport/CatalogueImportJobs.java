@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.Mode;
 import zw.ac.uz.emhare.common.persistence.RegisterQuery;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 
 /** Owner-scoped operations on transient import snapshots. @author Tinashe K */
 @Service
@@ -165,23 +166,26 @@ public class CatalogueImportJobs {
         throw new IllegalArgumentException(
             "Select the curriculum version under its own programme.");
     }
-    return db.queryForObject(
-        """
+    var queued =
+        db.queryForObject(
+            """
 insert into catalogue_import_jobs (id,dataset,filename,contents,scope_id,programme_id,
   root_only,skip_existing_codes,mode,created_by_user_id,modified_by_user_id)
 values (:id,:dataset,:filename,:contents,:scope,:programme,:root,:skip,'PREVIEW',:actor,:actor) returning
 """
-            + COLUMNS,
-        params
-            .addValue("id", UUID.randomUUID())
-            .addValue("dataset", dataset)
-            .addValue("filename", filename)
-            .addValue("contents", file)
-            .addValue("scope", scopeId)
-            .addValue("programme", programmeId)
-            .addValue("root", rootOnly)
-            .addValue("skip", skipExistingCodes),
-        this::read);
+                + COLUMNS,
+            params
+                .addValue("id", UUID.randomUUID())
+                .addValue("dataset", dataset)
+                .addValue("filename", filename)
+                .addValue("contents", file)
+                .addValue("scope", scopeId)
+                .addValue("programme", programmeId)
+                .addValue("root", rootOnly)
+                .addValue("skip", skipExistingCodes),
+            this::read);
+    SupportEvents.job("catalogue.import", queued.id(), "QUEUED", null);
+    return queued;
   }
 
   public Job status(Authentication auth, UUID id) {
@@ -248,6 +252,7 @@ from catalogue_import_jobs where id=:id returning
           "update catalogue_import_jobs set applied_job_id=:next, contents=null,"
               + " version=version+1,updated_at=now() where id=:id",
           params);
+    SupportEvents.job("catalogue.import", queued.id(), "QUEUED", null);
     return queued;
   }
 

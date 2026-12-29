@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import zw.ac.uz.emhare.academicsetup.catalogueimport.CatalogueImportService.*;
 import zw.ac.uz.emhare.common.persistence.EmhareRevisionContext;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 
 /**
  * A lease guards each execution, including the transaction that publishes its results. @author
@@ -97,6 +98,7 @@ where id=? and claim_id=? and state='RUNNING'
   }
 
   private void execute(Work work) {
+    SupportEvents.job("catalogue.import", work.id(), "RUNNING", null);
     try {
       var progress =
           new CatalogueProgress((completed, total) -> publishProgress(work, completed, total));
@@ -107,13 +109,12 @@ where id=? and claim_id=? and state='RUNNING'
       } else {
         transaction.executeWithoutResult(tx -> complete(work, process(work, progress)));
       }
+      SupportEvents.job("catalogue.import", work.id(), "FINISHED", null);
     } catch (RuntimeException failure) {
+      SupportEvents.job("catalogue.import", work.id(), "FAILED", failure);
       var message = "Processing failed. No records were saved. Preview the file again.";
       if (failure instanceof IllegalArgumentException || failure instanceof IllegalStateException)
         message = Objects.toString(failure.getMessage(), message);
-      else
-        org.slf4j.LoggerFactory.getLogger(getClass())
-            .warn("Import job {} failed ({})", work.id(), failure.getClass().getSimpleName());
       db.update(
           """
 update catalogue_import_jobs set state='FAILED',detail=?,contents=null,claim_id=null,

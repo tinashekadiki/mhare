@@ -26,7 +26,7 @@ class OfferLetterExportWorker {
             jobs.process();
           } catch (RuntimeException failure) {
             org.slf4j.LoggerFactory.getLogger(getClass())
-                .error("Offer letter queue unavailable", failure);
+                .error("Offer letter queue unavailable ({})", failure.getClass().getSimpleName());
           }
         },
         0,

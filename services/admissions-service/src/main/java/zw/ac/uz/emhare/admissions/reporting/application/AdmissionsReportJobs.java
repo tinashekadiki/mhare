@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots.Job;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 
 /**
  * One heavy renderer per instance. Security credentials live only in the bounded work queue.
@@ -69,25 +70,33 @@ public class AdmissionsReportJobs {
 
   private Job schedule(Job job, Runnable action) {
     submitted.add(job.id());
+    SupportEvents.job("admissions.report", job.id(), "QUEUED", null);
     try {
       workers.execute(
           new DelegatingSecurityContextRunnable(
-              () -> {
-                try {
-                  if (snapshots.running(job.id())) action.run();
-                } catch (RuntimeException problem) {
-                  snapshots.fail(
-                      job.id(),
-                      problem instanceof ExportCapacityExceeded
-                          ? problem.getMessage()
-                          : "Processing failed. Refresh the report or narrow the filters and try"
-                              + " again.");
-                } finally {
-                  submitted.remove(job.id());
-                }
-              }));
+              SupportEvents.correlated(
+                  () -> {
+                    try {
+                      if (snapshots.running(job.id())) {
+                        SupportEvents.job("admissions.report", job.id(), "RUNNING", null);
+                        action.run();
+                        SupportEvents.job("admissions.report", job.id(), "FINISHED", null);
+                      }
+                    } catch (RuntimeException problem) {
+                      SupportEvents.job("admissions.report", job.id(), "FAILED", problem);
+                      snapshots.fail(
+                          job.id(),
+                          problem instanceof ExportCapacityExceeded
+                              ? problem.getMessage()
+                              : "Processing failed. Refresh the report or narrow the filters and try"
+                                  + " again.");
+                    } finally {
+                      submitted.remove(job.id());
+                    }
+                  })));
     } catch (RejectedExecutionException problem) {
       submitted.remove(job.id());
+      SupportEvents.job("admissions.report", job.id(), "REJECTED", problem);
       snapshots.fail(job.id(), "The report queue is busy. Try again shortly.");
       throw new ResponseStatusException(
           HttpStatus.TOO_MANY_REQUESTS, "The report queue is busy. Try again shortly.");

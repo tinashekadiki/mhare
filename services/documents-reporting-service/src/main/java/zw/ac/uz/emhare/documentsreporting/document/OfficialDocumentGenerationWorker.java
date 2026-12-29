@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.GeneratedDocumentRepository;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
 import zw.ac.uz.emhare.documentsreporting.infrastructure.persistence.projection.ProgressionDecisionResultProjectionRepository;
@@ -25,8 +26,6 @@ import zw.ac.uz.emhare.documentsreporting.integration.DocumentVerificationOutbox
  */
 @Component
 public class OfficialDocumentGenerationWorker {
-  private static final org.slf4j.Logger LOGGER =
-      org.slf4j.LoggerFactory.getLogger(OfficialDocumentGenerationWorker.class);
 
   private final GeneratedDocumentRepository documentRepository;
   private final ProgressionDecisionResultProjectionRepository decisionResultRepository;
@@ -96,6 +95,7 @@ public class OfficialDocumentGenerationWorker {
             renderedDocument.pageCount(),
             clock.instant());
         documentRepository.saveAndFlush(document);
+        SupportEvents.job("document.generation", document.getId(), "STORED", null);
         if (document.getDocumentType() == GeneratedDocument.DocumentType.APPLICATION_FEE_RECEIPT) {
           outboxService.enqueueApplicationFeeReceiptStored(document);
         } else if (document.getDocumentType() == GeneratedDocument.DocumentType.OFFER_LETTER) {
@@ -107,13 +107,14 @@ public class OfficialDocumentGenerationWorker {
           outboxService.enqueueRegistrationReportStored(document, true, null);
         }
       } catch (RuntimeException exception) {
-        // The stored reason holds only the top-level message; keep the cause diagnosable.
-        LOGGER.warn(
-            "Official document {} generation attempt failed",
-            document.getDocumentNumber(),
-            exception);
         document.markFailed(exception, clock.instant());
+        SupportEvents.job(
+            "document.generation",
+            document.getId(),
+            document.canRetry() ? "RETRY" : "FAILED",
+            exception);
         documentRepository.saveAndFlush(document);
+        SupportEvents.job("document.generation", document.getId(), "STORED", null);
         if (document.getDocumentType() == GeneratedDocument.DocumentType.REGISTRATION_REPORT
             && !document.canRetry()) {
           outboxService.enqueueRegistrationReportStored(

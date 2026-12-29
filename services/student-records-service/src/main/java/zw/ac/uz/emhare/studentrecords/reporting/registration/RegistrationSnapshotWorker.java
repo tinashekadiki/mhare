@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.studentrecords.reporting.registration;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import zw.ac.uz.emhare.common.support.SupportEvents;
 import zw.ac.uz.emhare.studentrecords.reporting.registration.infrastructure.persistence.RegistrationReportRequestRepository;
 
 /**
@@ -29,10 +30,11 @@ public class RegistrationSnapshotWorker {
                     () -> {
                       var id = pending.getId();
                       try {
+                        SupportEvents.job("registration.snapshot", id, "RUNNING", null);
                         service.prepare(id);
+                        SupportEvents.job("registration.snapshot", id, "PREPARED", null);
                       } catch (RuntimeException failure) {
-                        org.slf4j.LoggerFactory.getLogger(getClass())
-                            .warn("Registration snapshot {} failed", id, failure);
+                        SupportEvents.job("registration.snapshot", id, "FAILED", failure);
                         service.preparationFailed(id);
                       }
                     }));
