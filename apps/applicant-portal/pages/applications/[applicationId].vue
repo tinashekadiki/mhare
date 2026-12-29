@@ -3912,6 +3912,13 @@ function formatStatus(value: string) {
                     </div>
                   </section>
 
+                  <EmhareZimSwitchPayment
+                    v-if="!paymentCheckoutOpen && paymentOptions?.zimSwitch"
+                    :key="'switch-' + applicationId"
+                    :application-id="applicationId"
+                    :logo-document-id="paymentOptions?.logos?.ZIMSWITCH"
+                    @confirmed="loadWorkspace()"
+                  />
                   <EmhareEcoCashPayment
                     v-if="
                       !paymentCheckoutOpen &&
@@ -3934,7 +3941,8 @@ function formatStatus(value: string) {
                     v-if="
                       !paymentCheckoutOpen &&
                       (paymentOptions?.onlinePayment.available ||
-                        paymentOptions?.ecoCash?.available)
+                        paymentOptions?.ecoCash?.available ||
+                        paymentOptions?.zimSwitch)
                     "
                     class="flex items-center gap-4 py-1"
                     aria-hidden="true"

@@ -99,12 +99,12 @@ it("retains untouched keys and saves a currency selection and logo with the meth
   });
   expect(page.text()).not.toContain("fixture-pin");
 });
-it("prevents ZimSwitch activation and protects credentials without a key store", async () => {
+it("protects ZimSwitch activation and protects credentials without a key store", async () => {
   const ctx = operationalContext();
   ctx.request.mockResolvedValueOnce({ ...settings, credentialsWritable: false });
   const page = await renderOperationalPage(Defaults);
   await clickButton(page, "Configure", 2);
-  expect(page.find('input[type="password"]').exists()).toBe(false);
+  expect(page.get('input[name="accessToken"]').attributes("disabled")).toBeDefined();
   await clickButton(page, "Cancel");
   await clickButton(page, "Configure", 0);
   expect(page.get('input[name="applicationId"]').attributes("disabled")).toBeDefined();
@@ -126,4 +126,80 @@ it("rejects unsupported logo files and keeps the editor open on failure", async 
   await clickButton(page, "Save method");
   expect(ctx.showError).toHaveBeenCalledTimes(2);
   expect(page.text()).toContain("Cancel");
+});
+
+it("edits a secure connection, masks stored fields and submits only replacements", async () => {
+  const ctx = operationalContext();
+  const connection = {
+    enabled: "true",
+    gatewayUrl: "https://eu-test.oppwa.com",
+    brands: "",
+    testMode: "INTERNAL",
+  };
+  const methods = {
+    ...settings.methods,
+    ZIMSWITCH: {
+      ...blank,
+      supportedCurrencies: ["USD", "ZWG"],
+      connection,
+      configuredKeys: ["accessToken"],
+    },
+  };
+  ctx.request.mockResolvedValue({ ...settings, methods });
+  const page = await renderOperationalPage(Defaults);
+  await clickButton(page, "Configure", 2);
+  expect(page.get('input[name="accessToken"]').attributes("placeholder")).toContain("••••");
+  expect(page.get('input[name="entityId"]').attributes("type")).toBe("password");
+  await page.get('input[name="entityId"]').setValue("only-new");
+  await page.get('input[name="brands"]').setValue("BRAND");
+  await page.get('input[value="USD"]').setValue(true);
+  await page.get('select[name="testMode"]').setValue("EXTERNAL");
+  await page.get('input[name="enabled"]').setValue(false);
+  await clickButton(page, "Save method");
+  expect(ctx.request).toHaveBeenLastCalledWith("/api/finance/defaults/payment-methods/ZIMSWITCH", {
+    method: "PUT",
+    body: {
+      version: 1,
+      currencies: ["USD"],
+      logoDocumentId: null,
+      credentials: { entityId: "only-new" },
+      connection: { ...connection, enabled: "false", brands: "BRAND", testMode: "EXTERNAL" },
+    },
+  });
+  expect(page.text()).not.toContain("only-new");
+});
+
+it("identifies a denied logo upload separately and keeps credentials out of the error", async () => {
+  const ctx = operationalContext();
+  const methods = {
+    ...settings.methods,
+    IVERI: {
+      ...blank,
+      supportedCurrencies: ["USD", "ZWG"],
+      currencies: ["USD"],
+      connection: {
+        enabled: "true",
+        gatewayUrl: "https://portal.host.iveri.com/Lite/Authorise.aspx",
+      },
+    },
+  };
+  ctx.request
+    .mockResolvedValueOnce({ ...settings, methods })
+    .mockRejectedValueOnce(new Error("Denied"));
+  const page = await renderOperationalPage(Defaults);
+  await clickButton(page, "Configure", 0);
+  await page
+    .get('select[name="gatewayUrl"]')
+    .setValue("https://portal.nedsecure.co.za/Lite/Authorise.aspx");
+  expect(page.get('input[value="ZWG"]').attributes("disabled")).toBeDefined();
+  await page.get('input[value="USD"]').setValue(false);
+  expect(page.get('input[value="ZWG"]').attributes("disabled")).toBeUndefined();
+  vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() });
+  const file = page.get('input[type="file"]');
+  Object.defineProperty(file.element, "files", {
+    value: [new File(["png"], "badge.png", { type: "image/png" })],
+  });
+  await file.trigger("change");
+  await clickButton(page, "Save method");
+  expect(ctx.showError).toHaveBeenCalledWith("Logo could not be uploaded", expect.any(String));
 });

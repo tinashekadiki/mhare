@@ -5,7 +5,7 @@ definePageMeta({ layout: "dashboard" });
 const methods = [
   { code: "IVERI", name: "iVeri", detail: "Online card payments" },
   { code: "ECOCASH", name: "EcoCash", detail: "Mobile money" },
-  { code: "ZIMSWITCH", name: "ZimSwitch", detail: "Connector unavailable" },
+  { code: "ZIMSWITCH", name: "ZimSwitch", detail: "Online card payments" },
 ] as const;
 type MethodCode = (typeof methods)[number]["code"];
 type MethodSettings = {
@@ -14,6 +14,7 @@ type MethodSettings = {
   logoDocumentId: string | null;
   configuredKeys: string[];
   environmentReady: boolean;
+  connection?: Record<string, string>;
 };
 type PaymentDefaults = {
   id: string;
@@ -36,8 +37,28 @@ const credentialFields: Record<MethodCode, Record<string, string>> = {
     superMerchantName: "Super merchant name",
     merchantName: "Merchant name",
   },
-  ZIMSWITCH: {},
+  ZIMSWITCH: { entityId: "Entity ID", accessToken: "Access token" },
 };
+const cardUrls = [
+  "https://portal.host.iveri.com/Lite/Authorise.aspx",
+  "https://portal.nedsecure.co.za/Lite/Authorise.aspx",
+];
+const walletUrls = [
+  "https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1",
+  "https://developers.ecocash.co.zw/sandbox/payment/v1",
+];
+const connectionLabels: Record<string, string> = {
+  gatewayUrl: "Gateway URL",
+  successfulUrl: "Success return URL",
+  failUrl: "Failure return URL",
+  tryLaterUrl: "Retry return URL",
+  errorUrl: "Error return URL",
+  baseUrl: "Payment API URL",
+  notifyUrl: "Notification URL",
+  brands: "Card brands from your bank",
+  testMode: "Test mode",
+};
+const connection = ref<Record<string, string>>({});
 const editing = ref<MethodCode | null>(null);
 const currencies = ref<string[]>([]);
 const replacements = ref<Record<string, string>>({});
@@ -53,10 +74,12 @@ function closeEditor() {
   clearPreview();
   editing.value = null;
   replacements.value = {};
+  connection.value = {};
 }
 function configure(code: MethodCode) {
   closeEditor();
   editing.value = code;
+  connection.value = { ...settings.value!.methods[code].connection };
   currencies.value = [...settings.value!.methods[code].currencies];
 }
 async function chooseLogo(event: Event) {
@@ -80,6 +103,7 @@ async function saveMethod() {
   if (!editing.value || !settings.value || saving.value) return;
   const code = editing.value;
   saving.value = true;
+  let uploadingLogo = !!logo.value;
   try {
     let logoDocumentId = settings.value.methods[code].logoDocumentId;
     if (logo.value) {
@@ -93,6 +117,7 @@ async function saveMethod() {
         body: upload,
       });
       logoDocumentId = stored.id;
+      uploadingLogo = false;
     }
     const credentials = Object.fromEntries(
       Object.entries(replacements.value).filter(([, value]) => value.trim()),
@@ -103,6 +128,7 @@ async function saveMethod() {
         version: settings.value.version,
         logoDocumentId,
         credentials,
+        ...(settings.value.methods[code].connection ? { connection: connection.value } : {}),
         currencies: currencies.value,
       },
     });
@@ -113,7 +139,10 @@ async function saveMethod() {
       color: "success",
     });
   } catch (error) {
-    await showError("Method could not be saved", api.errorMessage(error));
+    await showError(
+      uploadingLogo ? "Logo could not be uploaded" : "Method could not be saved",
+      api.errorMessage(error),
+    );
   } finally {
     saving.value = false;
   }
@@ -242,9 +271,7 @@ onMounted(refresh);
                 <span class="text-xs text-muted">{{
                   settings.available.includes(method.code)
                     ? settings.methods[method.code].currencies.join(" · ")
-                    : method.code === "ZIMSWITCH"
-                      ? "Unavailable"
-                      : "Setup incomplete"
+                    : "Setup incomplete"
                 }}</span>
                 <UButton
                   type="button"
@@ -280,10 +307,81 @@ onMounted(refresh);
                     <span class="mt-1 block text-xs text-muted">PNG or JPEG up to 2 MB</span>
                   </label>
                 </div>
-                <p v-if="method.code === 'ZIMSWITCH'" class="text-sm text-muted">
-                  ZimSwitch needs a connector before currencies and merchant keys can be configured.
-                </p>
-                <template v-else>
+                <div class="space-y-4">
+                  <fieldset
+                    v-if="settings.methods[method.code].connection"
+                    :disabled="!settings.credentialsWritable"
+                    class="space-y-3 mb-5"
+                  >
+                    <legend class="text-sm font-semibold">Connection</legend>
+                    <label class="flex gap-2 text-sm items-center">
+                      <input
+                        type="checkbox"
+                        name="enabled"
+                        v-model="connection.enabled"
+                        true-value="true"
+                        false-value="false"
+                        class="size-4 accent-primary"
+                      />
+                      Enable connector
+                    </label>
+                    <p class="text-xs text-muted">
+                      Use the gateway assigned by your bank and TEST merchant details. Keep the
+                      return addresses registered for this portal. After setup, select the method
+                      and save defaults to show it to applicants.
+                    </p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <template v-for="(label, key) in connectionLabels" :key="key">
+                        <label
+                          v-if="key in connection"
+                          class="text-sm font-medium"
+                          :class="key.endsWith('Url') ? 'sm:col-span-2' : ''"
+                        >
+                          {{ label }}
+                          <select
+                            v-if="key === 'testMode'"
+                            name="testMode"
+                            v-model="connection[key]"
+                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
+                          >
+                            <option value="INTERNAL">Internal</option>
+                            <option value="EXTERNAL">External</option>
+                          </select>
+                          <select
+                            v-else-if="
+                              key === 'baseUrl' || (key === 'gatewayUrl' && method.code === 'IVERI')
+                            "
+                            v-model="connection[key]"
+                            :name="key"
+                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2"
+                          >
+                            <option
+                              v-for="endpointUrl in new Set([
+                                connection[key],
+                                ...(key === 'baseUrl' ? walletUrls : cardUrls),
+                              ])"
+                              :key="endpointUrl"
+                              :value="endpointUrl"
+                            >
+                              {{ endpointUrl }}
+                            </option>
+                          </select>
+                          <input
+                            v-else
+                            v-model.trim="connection[key]"
+                            :name="key"
+                            :type="key === 'brands' ? 'text' : 'url'"
+                            autocomplete="off"
+                            class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
+                          />
+                        </label>
+                      </template>
+                    </div>
+                    <p v-if="method.code === 'ZIMSWITCH'" class="text-xs text-muted">
+                      Separate brand codes with spaces. Applicants return to the payment step of
+                      their own application.
+                    </p>
+                  </fieldset>
                   <fieldset class="space-y-2">
                     <legend class="font-medium text-sm">Accepted currencies</legend>
                     <div class="flex flex-wrap gap-5">
@@ -296,10 +394,18 @@ onMounted(refresh);
                           type="checkbox"
                           class="size-4 accent-primary"
                           v-model="currencies"
+                          :disabled="
+                            method.code === 'IVERI' &&
+                            currencies.length > 0 &&
+                            !currencies.includes(currency)
+                          "
                           :value="currency"
                         />{{ currency }}
                       </label>
                     </div>
+                    <p v-if="method.code === 'IVERI'" class="text-sm text-muted">
+                      Select the single currency assigned to your iVeri application ID.
+                    </p>
                     <p v-if="method.code === 'ECOCASH'" class="text-sm text-muted">
                       EcoCash uses ZiG for ZWG payments.
                     </p>
@@ -307,13 +413,6 @@ onMounted(refresh);
                       Select at least one currency to enable this method.
                     </p>
                   </fieldset>
-                  <p
-                    v-if="!settings.methods[method.code].environmentReady"
-                    class="text-sm text-warning"
-                  >
-                    The deployment administrator must enable this connector and configure its
-                    service URLs before activation.
-                  </p>
                   <div class="space-y-2">
                     <h3 class="text-sm font-semibold">Merchant credentials</h3>
                     <p class="text-sm text-muted">
@@ -349,15 +448,15 @@ onMounted(refresh);
                           class="mt-1 block w-full rounded-md border border-default bg-default px-3 py-2 focus:outline-primary"
                           :placeholder="
                             settings.methods[method.code].configuredKeys.includes(key)
-                              ? 'Enter replacement'
+                              ? '••••••••'
                               : 'Enter value'
                           "
                         />
                       </label>
                     </div>
                   </div>
-                </template>
-                <div class="flex justify-end gap-3">
+                </div>
+                <div class="mt-4 flex justify-end gap-3">
                   <UButton
                     type="button"
                     label="Cancel"

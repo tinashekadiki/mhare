@@ -33,6 +33,12 @@ test("Finance defaults only offer configured methods and persist the selection",
         currencies: ["USD", "ZWG"],
         supportedCurrencies: ["USD", "ZWG"],
         configuredKeys: ["password"],
+        connection: {
+          enabled: "true",
+          baseUrl: "https://payonline.econet.co.zw/ecocashGateway-preprod/payment/v1",
+          notifyUrl:
+            "https://events.uz.ac.zw/mhare/api/finance/application-payment-returns/ecocash/notify",
+        },
       },
       ZIMSWITCH: {
         ...method,
@@ -65,6 +71,7 @@ test("Finance defaults only offer configured methods and persist the selection",
       version: 1,
       currencies: ["USD"],
       credentials: { password: "fixture" },
+      connection: stored.methods.ECOCASH.connection,
       logoDocumentId: "logo",
     });
     stored.methods.ECOCASH.currencies = ["USD"];
@@ -93,6 +100,11 @@ test("Finance defaults only offer configured methods and persist the selection",
   await expect(page.getByRole("button", { name: "Save defaults" })).toBeDisabled();
   const configure = page.getByRole("button", { name: "Configure EcoCash" });
   await configure.click();
+  await expect(page.getByLabel("Payment API URL")).toHaveValue(
+    stored.methods.ECOCASH.connection.baseUrl,
+  );
+  await expect(page.getByLabel("Enable connector")).toBeChecked();
+  await expect(page.locator('input[name="password"]')).toHaveAttribute("placeholder", "••••••••");
   await page.getByLabel("ZWG", { exact: true }).uncheck();
   await page.locator('input[name="password"]').fill("fixture");
   await page

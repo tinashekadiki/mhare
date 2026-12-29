@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 test("applicants can preview stored PDFs and newly uploaded images in a draft", async ({
@@ -296,7 +297,9 @@ test("opens the fee step from a submitted application with only the configured o
   );
   let card = false;
   await page.route("**/submitted/payment-options", (route) =>
-    route.fulfill({ json: { onlinePayment: { available: card }, ecoCash: { available: true } } }),
+    route.fulfill({
+      json: { onlinePayment: { available: card }, ecoCash: { available: true }, zimSwitch: card },
+    }),
   );
   await page.goto(portal + "/");
   await expect(page.getByText("Submitted", { exact: true })).toHaveCount(1);
@@ -313,8 +316,28 @@ test("opens the fee step from a submitted application with only the configured o
   await page.reload();
   await expect(page.getByRole("button", { name: "Pay USD 25 now" })).toBeVisible();
   await expect(page.getByText(/Pay by card with iVeri/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay with ZimSwitch" })).toBeVisible();
   await expect(page.getByText("A2700001", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Pay with EcoCash" })).toBeVisible();
+  const widget = "document.querySelector('.paymentWidgets').textContent='Secure test form'";
+  const integrity = "sha384-" + createHash("sha384").update(widget).digest("base64");
+  await page.route("**/submitted/zimswitch", (route) =>
+    route.fulfill({ json: { checkoutId: "local-checkout", brands: "LOCAL", integrity } }),
+  );
+  await page.route("https://eu-test.oppwa.com/**", (route) =>
+    route.fulfill({
+      body: widget,
+      contentType: "application/javascript",
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await page.getByRole("button", { name: "Pay with ZimSwitch" }).click();
+  const paymentForm = page.locator("form.paymentWidgets");
+  await expect(paymentForm).toHaveText("Secure test form");
+  await expect(paymentForm).toHaveAttribute("data-brands", "LOCAL");
+  await expect(paymentForm).toHaveAttribute("action", /section=PAYMENT&gateway=ZIMSWITCH/);
+  await paymentForm.locator("..").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(paymentForm).toHaveCount(0);
   for (const icon of ["credit-card", "landmark", "lock-keyhole"]) {
     await expect(page.locator(`[class*="lucide"][class*="${icon}"]`).first()).toBeVisible();
   }

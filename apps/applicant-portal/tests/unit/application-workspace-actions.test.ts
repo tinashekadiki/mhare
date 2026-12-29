@@ -244,6 +244,10 @@ async function render() {
     global: {
       stubs: {
         ...operationalStubs,
+        EmhareZimSwitchPayment: {
+          emits: ["confirmed"],
+          template: '<button class="zim-test" @click="$emit(\'confirmed\')">ZimSwitch</button>',
+        },
         EmhareSchoolAttendance: defineComponent({
           name: "EmhareSchoolAttendance",
           props: ["schools"],
@@ -1348,7 +1352,11 @@ describe("Applicant payment and profile readiness", () => {
     },
   );
 
-  function configurePayment(available = true, proofs: Record<string, unknown>[] = []) {
+  function configurePayment(
+    available = true,
+    proofs: Record<string, unknown>[] = [],
+    zimSwitch = false,
+  ) {
     Object.assign(workspace.application, {
       paymentRequired: true,
       paymentClearanceStatus: "PENDING",
@@ -1367,6 +1375,7 @@ describe("Applicant payment and profile readiness", () => {
     context.request.mockImplementation(async (path: string, options?: { method?: string }) => {
       if (path.endsWith("/payment-options"))
         return {
+          zimSwitch,
           onlinePayment: { available, availabilityMessage: "Payments temporarily unavailable" },
         };
       if (path.startsWith("/api/documents/uploads?"))
@@ -1442,6 +1451,15 @@ describe("Applicant payment and profile readiness", () => {
     await render();
     expect(wrapper.text()).toContain("Pay by card with iVeri");
     expect(wrapper.text()).not.toContain("PAY-001");
+  });
+  it("reloads the application after a ZimSwitch confirmation", async () => {
+    configurePayment(false, [], true);
+    await render();
+    await section("Application fee");
+    context.request.mockClear();
+    await wrapper.get(".zim-test").trigger("click");
+    await flushPromises();
+    expect(context.request.mock.calls.some(([url]) => url.endsWith("/workspace"))).toBe(true);
   });
   it("does not advertise checkout when the configured provider is unavailable", async () => {
     configurePayment(false);
