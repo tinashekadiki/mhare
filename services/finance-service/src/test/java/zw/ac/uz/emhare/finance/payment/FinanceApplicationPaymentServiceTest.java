@@ -70,17 +70,23 @@ class FinanceApplicationPaymentServiceTest {
   void ensurePaymentReference_shouldRateUsdAtFaceValueWithoutExchangeRate() {
     UUID applicationId = UUID.randomUUID();
     CreateApplicationPaymentReferenceCommand command =
-        command(applicationId, "USD", new BigDecimal("25.00"));
+        new CreateApplicationPaymentReferenceCommand(
+            applicationId,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            new BigDecimal("25.00"),
+            "USD",
+            true,
+            "A2700001");
     when(paymentReferenceRepository.findBySourceApplicationIdAndDeletedAtIsNull(applicationId))
         .thenReturn(Optional.empty());
-    when(financeReferenceGenerator.nextPaymentReference()).thenReturn("EMH-PAY-0000000001");
     when(paymentReferenceRepository.saveAndFlush(any(ApplicationPaymentReference.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
     ApplicationPaymentReferenceSummary summary =
         financeApplicationPaymentService.ensurePaymentReference(command);
 
-    assertEquals("EMH-PAY-0000000001", summary.reference());
+    assertEquals("A2700001", summary.reference());
     assertEquals(new BigDecimal("25.00"), summary.baseAmountDue());
     assertEquals("RATED", summary.ratingStatus());
     assertEquals("PENDING", summary.status());
@@ -275,7 +281,7 @@ class FinanceApplicationPaymentServiceTest {
   private CreateApplicationPaymentReferenceCommand command(
       UUID applicationId, String currencyCode, BigDecimal amountDue) {
     return new CreateApplicationPaymentReferenceCommand(
-        applicationId, UUID.randomUUID(), UUID.randomUUID(), amountDue, currencyCode, true);
+        applicationId, UUID.randomUUID(), UUID.randomUUID(), amountDue, currencyCode, true, null);
   }
 
   private ApplicationPaymentReference reference(
@@ -292,5 +298,26 @@ class FinanceApplicationPaymentServiceTest {
         MoneyRatingStatus.RATED,
         true,
         NOW.plusSeconds(86400));
+  }
+
+  @Test
+  void allocatesNewReferencesOnlyForDistinctPaymentAttempts() {
+    var payment =
+        new ApplicationPaymentReference(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "A2700001",
+            new BigDecimal("25"),
+            "USD",
+            null,
+            new BigDecimal("25"),
+            zw.ac.uz.emhare.finance.payment.domain.model.MoneyRatingStatus.RATED,
+            true,
+            java.time.Instant.now());
+    assertEquals("A2700001", payment.reserveAttemptReference());
+    assertEquals("A2700001/1", payment.reserveAttemptReference());
+    assertEquals("A2700001/2", payment.reserveAttemptReference());
+    assertEquals("A2700001", payment.getReference());
   }
 }

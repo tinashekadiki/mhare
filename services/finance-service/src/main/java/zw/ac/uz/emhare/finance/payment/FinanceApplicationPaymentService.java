@@ -79,8 +79,10 @@ public class FinanceApplicationPaymentService {
   }
 
   public ApplicationPaymentReferenceSummary findByReferenceCode(String reference) {
+    String code = reference.strip().toUpperCase(Locale.ROOT);
     return paymentReferenceRepository
-        .findByReferenceAndDeletedAtIsNull(reference.strip().toUpperCase(Locale.ROOT))
+        .findByReferenceAndDeletedAtIsNull(code)
+        .or(() -> paymentReferenceRepository.findByAttemptReference(code))
         .map(ApplicationPaymentReferenceSummary::from)
         .orElseThrow(() -> new IllegalArgumentException("Payment reference not found."));
   }
@@ -129,7 +131,8 @@ public class FinanceApplicationPaymentService {
     if (paymentReference.getStatus()
         != zw.ac.uz.emhare.finance.payment.domain.model.PaymentReferenceStatus.PENDING) {
       throw new IllegalStateException(
-          "Payment reference has already been settled or closed. Finance reconciliation is required.");
+          "Payment reference has already been settled or closed. Finance reconciliation is"
+              + " required.");
     }
     if (paymentReference.getAmountDue().compareTo(command.amount()) != 0
         || !paymentReference.getCurrencyCode().equals(currencyCode)) {
@@ -203,7 +206,10 @@ public class FinanceApplicationPaymentService {
                 command.sourceApplicationId(),
                 command.applicantUserId(),
                 command.applicantKeycloakUserId(),
-                financeReferenceGenerator.nextPaymentReference(),
+                // Queued events issued before application numbers were carried in the contract.
+                command.applicationNumber() == null
+                    ? financeReferenceGenerator.nextPaymentReference()
+                    : command.applicationNumber(),
                 command.amountDue(),
                 currencyCode,
                 ratedAmount.exchangeRate(),

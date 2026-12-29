@@ -10,15 +10,16 @@ import java.util.UUID;
  * @author Tinashe K
  */
 public record ApplicationFeeRequiredEvent(
-        UUID eventId,
-        int schemaVersion,
-        Instant occurredAt,
-        UUID applicationId,
-        UUID applicantUserId,
-        UUID applicantKeycloakUserId,
-        BigDecimal amountDue,
-        String currencyCode,
-        boolean requiredForSubmission) {
+    UUID eventId,
+    int schemaVersion,
+    Instant occurredAt,
+    UUID applicationId,
+    UUID applicantUserId,
+    UUID applicantKeycloakUserId,
+    BigDecimal amountDue,
+    String currencyCode,
+    boolean requiredForSubmission,
+    String applicationNumber) {
 
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+  public static final int CURRENT_SCHEMA_VERSION = 1;
 }

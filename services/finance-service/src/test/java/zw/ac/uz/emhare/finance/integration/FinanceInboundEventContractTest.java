@@ -72,7 +72,7 @@ class FinanceInboundEventContractTest {
         .verify(payments)
         .ensurePaymentReference(
             new CreateApplicationPaymentReferenceCommand(
-                APPLICATION, USER, KEYCLOAK, new BigDecimal("25.00"), "USD", true));
+                APPLICATION, USER, KEYCLOAK, new BigDecimal("25.00"), "USD", true, "A2700001"));
     order.verify(inbox).markProcessed(EVENT, NOW);
   }
 
@@ -192,7 +192,8 @@ class FinanceInboundEventContractTest {
         "keycloak".equals(invalidField) ? null : KEYCLOAK,
         new BigDecimal("25.00"),
         "USD",
-        !"not-required".equals(invalidField));
+        !"not-required".equals(invalidField),
+        "A2700001");
   }
 
   private StudentFinanceAccountProvisioningRequestedEvent provisioningEvent(String invalidField) {

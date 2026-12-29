@@ -1369,30 +1369,23 @@ class ApplicantApplicationWorkspaceServiceTest {
         () ->
             service.saveOwnProfile(
                 APPLICATION, USER, profile("INTERNATIONAL", "63-100001A01", null)));
-    Applicant another =
-        identify(
-            new Applicant(OTHER, "A000002", "LOCAL", "Other", "Applicant", "other@example.test"),
-            OTHER);
-    when(applicantRepository.findByNationalIdNumberIgnoreCaseAndDeletedAtIsNull("63-100001A01"))
-        .thenReturn(Optional.of(another));
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            service.saveOwnProfile(
+                APPLICATION, USER, profile("LOCAL", "63-100001A01", null, "Changed")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", null, "P1234")));
+    when(applicantRepository.identityInUse(APPLICANT, "63-100001-A-01")).thenReturn(true, false);
     assertThrows(
         IllegalStateException.class,
         () -> service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", "63-100001A01", null)));
-    when(applicantRepository.findByNationalIdNumberIgnoreCaseAndDeletedAtIsNull(any()))
-        .thenReturn(Optional.of(applicant));
-    when(applicantRepository.findByPassportNumberIgnoreCaseAndDeletedAtIsNull("P1234"))
-        .thenReturn(Optional.of(another));
-    assertThrows(
-        IllegalStateException.class,
-        () -> service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", "63-100001A01", "P1234")));
-    when(applicantRepository.findByPassportNumberIgnoreCaseAndDeletedAtIsNull(any()))
-        .thenReturn(Optional.of(applicant));
     var corrected =
-        service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", "63-100001A01", "P1234"));
-    assertEquals("Updated", corrected.profile().firstName());
-    assertEquals("Updated", application.getOfficialFirstName());
-    applicant.synchronizeRegisteredName("Account", "Name");
-    assertEquals("Updated", service.applicantWorkspace(APPLICATION, USER).profile().firstName());
+        service.saveOwnProfile(APPLICATION, USER, profile("LOCAL", "63-100001A01", null));
+    assertEquals("Test", corrected.profile().firstName());
+    assertEquals("63-100001-A-01", corrected.profile().nationalIdNumber());
+    assertNull(corrected.profile().passportNumber());
     verify(applicantRepository).saveAndFlush(applicant);
   }
 
@@ -1423,10 +1416,15 @@ class ApplicantApplicationWorkspaceServiceTest {
 
   private static UpdateApplicantProfileCommand profile(
       String category, String nationalId, String passport) {
+    return profile(category, nationalId, passport, "Test");
+  }
+
+  private static UpdateApplicantProfileCommand profile(
+      String category, String nationalId, String passport, String firstName) {
     return new UpdateApplicantProfileCommand(
         category,
         "MR",
-        "Updated",
+        firstName,
         null,
         "Applicant",
         LocalDate.of(2000, 1, 1),
@@ -1452,5 +1450,16 @@ class ApplicantApplicationWorkspaceServiceTest {
   private static <T extends AuditableEntity> T identify(T entity, UUID id) {
     ReflectionTestUtils.setField(entity, "id", id);
     return entity;
+  }
+
+  @Test
+  void nonLocalCategoryRequiresPassport() {
+    applicant.recordApplicationCategory("SADC");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.saveOwnProfile(APPLICATION, USER, profile("SADC", "63-100001A01", null)));
+    var saved = service.saveOwnProfile(APPLICATION, USER, profile("SADC", null, " pa123 "));
+    assertEquals("PA123", saved.profile().passportNumber());
+    assertNull(saved.profile().nationalIdNumber());
   }
 }

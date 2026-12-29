@@ -16,7 +16,7 @@ import zw.ac.uz.emhare.admissions.domain.model.Application;
  */
 class ApplicantIdentityRequirementsTest {
   @Test
-  void usesOnlyRequiredDocumentScopesForMatureEntry() {
+  void usesOnlyTheCategoryForIdentityNumbersEvenWithDifferentDocumentScopes() {
     var applicant = mock(Applicant.class);
     when(applicant.getApplicantCategoryCode()).thenReturn("MATURE_ENTRY");
     var application = mock(Application.class);
@@ -28,20 +28,23 @@ class ApplicantIdentityRequirementsTest {
     when(nationalId.requirementCode()).thenReturn("NATIONAL_ID");
     when(documents.requirements()).thenReturn(List.of(passport, nationalId));
     assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
-        .contains("National ID or passport number");
+        .contains("Passport number")
+        .doesNotContain("National ID number");
     when(applicant.getPassportNumber()).thenReturn("P000001");
     assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
-        .doesNotContain("National ID or passport number", "National ID number");
+        .doesNotContain("Passport number", "National ID number");
     when(nationalId.required()).thenReturn(true);
     assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
-        .contains("National ID number");
+        .doesNotContain("National ID number", "Passport number");
     when(passport.required()).thenReturn(true);
     when(applicant.getPassportNumber()).thenReturn(null);
     assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
-        .contains("National ID number", "Passport number");
-    when(nationalId.required()).thenReturn(false);
-    assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
         .contains("Passport number")
         .doesNotContain("National ID number");
+    when(nationalId.required()).thenReturn(false);
+    when(applicant.getApplicantCategoryCode()).thenReturn("LOCAL");
+    assertThat(ApplicantProfileAssembler.profile(application, documents).missingRequiredFields())
+        .contains("National ID number")
+        .doesNotContain("Passport number");
   }
 }

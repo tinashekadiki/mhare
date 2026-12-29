@@ -175,7 +175,9 @@ public class AdmissionsApplicationService {
     applicant.recordApplicationCategory(applicantCategoryCode);
     applicant.synchronizeRegisteredName(command.firstName(), command.lastName());
     applicantRepository.saveAndFlush(applicant);
-    if (command.nationalIdNumber() != null && !command.nationalIdNumber().isBlank()) {
+    if ("LOCAL".equals(applicantCategoryCode)
+        && command.nationalIdNumber() != null
+        && !command.nationalIdNumber().isBlank()) {
       applicant.recordNationalIdNumber(command.nationalIdNumber());
     }
     if (applicant.getNationalIdNumber() != null
@@ -224,7 +226,8 @@ public class AdmissionsApplicationService {
           applicant.getUserId(),
           command.applicantKeycloakUserId(),
           feePolicySnapshot.getAmount(),
-          feePolicySnapshot.getCurrencyCode());
+          feePolicySnapshot.getCurrencyCode(),
+          savedApplication.getApplicationNumber());
     }
     statusEventRepository.save(
         new ApplicationStatusEvent(

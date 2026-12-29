@@ -17,6 +17,13 @@ public interface ApplicantRepository
     extends JpaRepository<Applicant, UUID>, JpaSpecificationExecutor<Applicant> {
   Optional<Applicant> findByUserId(UUID userId);
 
+  @Query(
+      value =
+          "select exists(select 1 from applicants where id <> :applicantId and"
+              + " identification_number = upper(regexp_replace(:number, '[-[:space:]]', '', 'g')))",
+      nativeQuery = true)
+  boolean identityInUse(@Param("applicantId") UUID applicantId, @Param("number") String number);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select applicant from Applicant applicant where applicant.userId = :userId")
   Optional<Applicant> findByUserIdForApplicationCreation(@Param("userId") UUID userId);

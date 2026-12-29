@@ -19,7 +19,7 @@ public class EcoCashPayments {
 
   private record Reservation(EcoCashAttempt attempt, boolean newCharge) {}
 
-  private final EcoCashSettings settings;
+  private final ApplicationPaymentDefaultsService defaults;
   private final EcoCashAttemptRepository attempts;
   private final ApplicationPaymentReferenceRepository references;
   private final ApplicationPaymentRepository payments;
@@ -30,7 +30,7 @@ public class EcoCashPayments {
   private final Clock clock;
 
   public EcoCashPayments(
-      EcoCashSettings settings,
+      ApplicationPaymentDefaultsService defaults,
       EcoCashAttemptRepository attempts,
       ApplicationPaymentReferenceRepository references,
       ApplicationPaymentRepository payments,
@@ -40,7 +40,7 @@ public class EcoCashPayments {
       Clock clock,
       RegisterReader reader) {
     this.reader = reader;
-    this.settings = settings;
+    this.defaults = defaults;
     this.attempts = attempts;
     this.references = references;
     this.payments = payments;
@@ -82,7 +82,7 @@ public class EcoCashPayments {
                   new EcoCashAttempt(
                       reference.getId(),
                       requestId,
-                      reference.getReference(),
+                      reference.reserveAttemptReference(),
                       reference.getAmountDue(),
                       reference.getCurrencyCode(),
                       phone);
@@ -216,7 +216,7 @@ public class EcoCashPayments {
   }
 
   private boolean canStart(ApplicationPaymentReference reference) {
-    return settings.supports(reference.getCurrencyCode())
+    return defaults.mobileAvailable(reference.getCurrencyCode())
         && reference.getStatus() == PaymentReferenceStatus.PENDING
         && (reference.getExpiresAt() == null || reference.getExpiresAt().isAfter(clock.instant()));
   }

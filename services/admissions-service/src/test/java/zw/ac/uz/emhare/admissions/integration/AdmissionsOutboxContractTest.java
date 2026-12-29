@@ -118,11 +118,13 @@ class AdmissionsOutboxContractTest {
         application.getApplicant().getUserId(),
         keycloak,
         new BigDecimal("20.50"),
-        "USD");
+        "USD",
+        "A2700001");
     ApplicationFeeRequiredEvent event = single(ApplicationFeeRequiredEvent.class);
     assertThat(event.applicationId()).isEqualTo(application.getId());
     assertThat(event.applicantUserId()).isEqualTo(application.getApplicant().getUserId());
     assertThat(event.applicantKeycloakUserId()).isEqualTo(keycloak);
+    assertThat(event.applicationNumber()).isEqualTo("A2700001");
     assertThat(event.amountDue()).isEqualByComparingTo("20.50");
     assertThat(event.currencyCode()).isEqualTo("USD");
     assertThat(event.schemaVersion()).isEqualTo(ApplicationFeeRequiredEvent.CURRENT_SCHEMA_VERSION);
@@ -414,8 +416,10 @@ class AdmissionsOutboxContractTest {
         profile(
             " ",
             "{\"postalAddress\":\" \",\"address\":\"Harare\",\"telephone\":\"242\"}",
-            "{\"offerLetterSignatoryName\":\" Dr Dube \",\"offerLetterSignatoryTitle\":\" Registrar \",\"registrarSignatureDocumentId\":\"signature-id\"}",
-            "{\"bankName\":\" CBZ \",\"accountNumber\":\" 001 \",\"accountName\":\" University \",\"branchName\":\" \"}"));
+            "{\"offerLetterSignatoryName\":\" Dr Dube \",\"offerLetterSignatoryTitle\":\" Registrar"
+                + " \",\"registrarSignatureDocumentId\":\"signature-id\"}",
+            "{\"bankName\":\" CBZ \",\"accountNumber\":\" 001 \",\"accountName\":\" University"
+                + " \",\"branchName\":\" \"}"));
     OfferLetterContentSnapshot content = single(OfferLetterRequestedEvent.class).contentSnapshot();
     assertThat(content.bankDetails().bankName()).isEqualTo("CBZ");
     assertThat(content.bankDetails().accountNumber()).isEqualTo("001");

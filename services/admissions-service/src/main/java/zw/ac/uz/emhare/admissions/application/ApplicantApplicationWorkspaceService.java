@@ -234,7 +234,13 @@ public class ApplicantApplicationWorkspaceService {
   @Transactional
   public ApplicationWorkspace saveOwnProfile(
       UUID applicationId, UUID applicantUserId, UpdateApplicantProfileCommand command) {
-    return saveDraftProfile(requireOwnedDraft(applicationId, applicantUserId), command);
+    var draft = requireOwnedDraft(applicationId, applicantUserId);
+    if (!draft.getOfficialFirstName().equals(command.firstName())
+        || !draft.getOfficialLastName().equals(command.lastName())) {
+      throw new IllegalStateException(
+          "First and last names must match the registered application name.");
+    }
+    return saveDraftProfile(draft, command);
   }
 
   @Transactional
@@ -253,7 +259,15 @@ public class ApplicantApplicationWorkspaceService {
           "Applicant category cannot change after an application draft has been created because fee"
               + " and evidence rules are already snapshotted.");
     }
-    assertIdentityAvailable(applicant, command.nationalIdNumber(), command.passportNumber());
+    boolean local = requestedCategory.equals("LOCAL");
+    String number = local ? command.nationalIdNumber() : command.passportNumber();
+    if (number == null || number.replaceAll("[-\\s]", "").isEmpty())
+      throw new IllegalArgumentException(
+          local ? "National ID number is required." : "Passport number is required.");
+    String formatted = local ? Applicant.formatNationalId(number) : number.trim();
+    if (applicantRepository.identityInUse(applicant.getId(), formatted))
+      throw new IllegalStateException(
+          "This identity number is already linked to another applicant account.");
     applicant.correctProfile(command.toProfileCorrection());
     application.synchronizeOfficialName(
         applicant.getFirstName(), applicant.getMiddleNames(), applicant.getLastName());
@@ -1870,29 +1884,6 @@ public class ApplicantApplicationWorkspaceService {
 
   private record ValidatedProgrammeChoice(
       ProgrammeSelectionSnapshot programme, List<EntryOptionSnapshot> entryOptions) {}
-
-  private void assertIdentityAvailable(Applicant applicant, String nationalId, String passport) {
-    if (nationalId != null && !nationalId.isBlank()) {
-      applicantRepository
-          .findByNationalIdNumberIgnoreCaseAndDeletedAtIsNull(nationalId.trim())
-          .filter(existing -> !existing.getId().equals(applicant.getId()))
-          .ifPresent(
-              existing -> {
-                throw new IllegalStateException(
-                    "This national ID is already linked to another applicant account.");
-              });
-    }
-    if (passport != null && !passport.isBlank()) {
-      applicantRepository
-          .findByPassportNumberIgnoreCaseAndDeletedAtIsNull(passport.trim())
-          .filter(existing -> !existing.getId().equals(applicant.getId()))
-          .ifPresent(
-              existing -> {
-                throw new IllegalStateException(
-                    "This passport is already linked to another applicant account.");
-              });
-    }
-  }
 
   private void assertUniqueNominationContacts(
       UUID applicationId, UUID refereeId, SaveRefereeRequest request) {

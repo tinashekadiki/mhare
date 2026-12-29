@@ -20,9 +20,24 @@ public interface ApplicationPaymentReferenceRepository
 
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @org.springframework.data.jpa.repository.Query(
-      "select r from ApplicationPaymentReference r where r.sourceApplicationId = :applicationId and r.deletedAt is null")
+      "select r from ApplicationPaymentReference r where r.sourceApplicationId = :applicationId and"
+          + " r.deletedAt is null")
   Optional<ApplicationPaymentReference> lockByApplicationId(
       @org.springframework.data.repository.query.Param("applicationId") UUID applicationId);
+
+  @org.springframework.data.jpa.repository.Query(
+      value =
+          """
+SELECT r.* FROM application_payment_references r
+WHERE r.deleted_at IS NULL AND r.id IN (
+  SELECT payment_reference_id FROM ecocash_payment_attempts WHERE reference_code=:reference AND deleted_at IS NULL
+  UNION ALL
+  SELECT payment_reference_id FROM application_payment_provider_attempts WHERE merchant_reference=:reference AND deleted_at IS NULL
+)
+""",
+      nativeQuery = true)
+  Optional<ApplicationPaymentReference> findByAttemptReference(
+      @org.springframework.data.repository.query.Param("reference") String reference);
 
   Optional<ApplicationPaymentReference> findByReferenceAndDeletedAtIsNull(String reference);
 

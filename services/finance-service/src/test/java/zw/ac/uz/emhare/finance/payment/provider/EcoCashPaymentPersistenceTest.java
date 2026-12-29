@@ -2,6 +2,9 @@ package zw.ac.uz.emhare.finance.payment.provider;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -19,6 +22,7 @@ import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.finance.payment.FinanceApplicationPaymentService;
 import zw.ac.uz.emhare.finance.payment.application.command.CreateApplicationPaymentReferenceCommand;
 
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Testcontainers
 @SpringBootTest(
     properties = {
@@ -143,7 +147,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   void fee(String currency) {
     finance.ensurePaymentReference(
         new CreateApplicationPaymentReferenceCommand(
-            application, UUID.randomUUID(), user, new BigDecimal("20.00"), currency, true));
+            application, UUID.randomUUID(), user, new BigDecimal("20.00"), currency, true, null));
   }
 
   @Test
@@ -241,6 +245,10 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(paid.baseAmountDue()).isNull();
     assertThat(paid.ratingStatus()).isEqualTo("UNRATED");
     verify(provider, times(2)).initiate(any());
+    assertThat(finance.findByReferenceCode(paid.reference() + "/1").applicationId())
+        .isEqualTo(application);
+    assertThatThrownBy(() -> finance.findByReferenceCode(paid.reference() + "/2"))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -308,5 +316,57 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
                 Integer.class,
                 application))
         .isEqualTo(1);
+  }
+
+  @Autowired ApplicationPaymentDefaultsService defaults;
+
+  @Test
+  void defaultsEnforceConfigurationAndCanDisableEvenConfiguredProviders() {
+    var original = defaults.current();
+    assertThat(original.available()).containsExactly("ECOCASH");
+    assertThat(original.active()).containsExactly("ECOCASH");
+    for (String method : java.util.List.of("IVERI", "ZIMSWITCH", "OTHER")) {
+      assertThatThrownBy(() -> defaults.update(java.util.Set.of(method), original.version()))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+    fee("USD");
+    var disabled = defaults.update(java.util.Set.of(), original.version());
+    try {
+      assertThat(disabled.active()).isEmpty();
+      assertThat(mobile.status(application, user).available()).isFalse();
+      assertThatThrownBy(() -> defaults.update(java.util.Set.of("ECOCASH"), original.version()))
+          .isInstanceOf(IllegalStateException.class);
+    } finally {
+      defaults.update(java.util.Set.of("ECOCASH"), disabled.version());
+    }
+    assertThat(mobile.status(application, user).available()).isTrue();
+    assertThat(
+            db.queryForObject(
+                "select count(*) from application_payment_defaults_aud", Integer.class))
+        .isGreaterThanOrEqualTo(2);
+  }
+
+  @Autowired org.springframework.test.web.servlet.MockMvc mvc;
+
+  @Test
+  void onlyFinanceManagersCanChooseReadyMethods() throws Exception {
+    String path = "/api/finance/defaults/payment-methods";
+    var manager = jwt().authorities(() -> "PERM_FINANCE_PAYMENT_DEFAULTS_MANAGE");
+    mvc.perform(get(path).with(jwt())).andExpect(status().isForbidden());
+    mvc.perform(get(path).with(manager))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.available[0]").value("ECOCASH"));
+    String body = "{\"active\":[\"ECOCASH\"],\"version\":" + defaults.current().version() + "}";
+    mvc.perform(put(path).with(jwt()).contentType("application/json").content(body))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            put(path)
+                .with(manager)
+                .contentType("application/json")
+                .content(body.replace("ECOCASH", "ZIMSWITCH")))
+        .andExpect(status().isBadRequest());
+    mvc.perform(put(path).with(manager).contentType("application/json").content(body))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active[0]").value("ECOCASH"));
   }
 }

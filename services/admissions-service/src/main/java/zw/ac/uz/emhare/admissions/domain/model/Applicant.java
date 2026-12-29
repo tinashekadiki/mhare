@@ -225,7 +225,23 @@ public class Applicant extends AuditableEntity {
     if (value == null || value.isBlank()) {
       return;
     }
-    this.nationalIdNumber = value.trim();
+    this.nationalIdNumber = formatNationalId(value);
+  }
+
+  public static String formatNationalId(String value) {
+    var match =
+        java.util.regex.Pattern.compile("([0-9]{2})-?([0-9]{6,7})-?([A-Za-z])-?([0-9]{2})")
+            .matcher(value.replaceAll("[\\s]", ""));
+    if (!match.matches())
+      throw new IllegalArgumentException(
+          "Enter a national ID such as 63-123456-A-01 or 63-1234567-A-01.");
+    return match.group(1)
+        + "-"
+        + match.group(2)
+        + "-"
+        + match.group(3).toUpperCase(Locale.ROOT)
+        + "-"
+        + match.group(4);
   }
 
   public void synchronizeRegisteredName(String registeredFirstName, String registeredLastName) {
@@ -253,8 +269,10 @@ public class Applicant extends AuditableEntity {
     dateOfBirth = correction.dateOfBirth();
     genderCode = optionalCode(correction.genderCode());
     maritalStatusCode = optionalCode(correction.maritalStatusCode());
-    nationalIdNumber = optionalText(correction.nationalIdNumber());
-    passportNumber = optionalText(correction.passportNumber());
+    boolean local = "LOCAL".equals(applicantCategoryCode);
+    String nationalId = optionalText(correction.nationalIdNumber());
+    nationalIdNumber = local && nationalId != null ? formatNationalId(nationalId) : null;
+    passportNumber = local ? null : optionalCode(correction.passportNumber());
     countryId = correction.countryId();
     nationalityCountryId = correction.nationalityCountryId();
     placeOfBirth = optionalText(correction.placeOfBirth());

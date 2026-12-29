@@ -119,7 +119,8 @@ public class AdmissionsIntegrationOutboxService {
       UUID applicantUserId,
       UUID applicantKeycloakUserId,
       BigDecimal amountDue,
-      String currencyCode) {
+      String currencyCode,
+      String applicationNumber) {
     UUID eventId = UUID.randomUUID();
     Instant occurredAt = clock.instant();
     ApplicationFeeRequiredEvent event =
@@ -132,7 +133,8 @@ public class AdmissionsIntegrationOutboxService {
             applicantKeycloakUserId,
             amountDue,
             currencyCode,
-            true);
+            true,
+            applicationNumber);
     outboxEventRepository.save(
         new AdmissionsOutboxEvent(
             eventId,
@@ -403,7 +405,8 @@ public class AdmissionsIntegrationOutboxService {
               String accountNumber = stringValue(account, "accountNumber");
               if (currencyCode == null || bankName == null || accountNumber == null) {
                 throw new IllegalStateException(
-                    "Each institution bank account requires a currency, bank name and account number.");
+                    "Each institution bank account requires a currency, bank name and account"
+                        + " number.");
               }
               return new BankAccountSnapshot(
                   currencyCode,

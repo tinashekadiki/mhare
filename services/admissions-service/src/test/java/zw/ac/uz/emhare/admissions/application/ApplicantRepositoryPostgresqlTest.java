@@ -330,4 +330,42 @@ class ApplicantRepositoryPostgresqlTest {
         .andExpect(jsonPath("$.info.title").value("admissions-service API"))
         .andExpect(jsonPath("$.paths['/api/admissions/applications']").exists());
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void normalizedIdentityIsUniqueEvenAcrossDocumentTypes() {
+    var person =
+        new Applicant(
+            UUID.randomUUID(), "A999992", "LOCAL", "Test", "Person", "local@example.test");
+    person.recordNationalIdNumber("63 1234567a01");
+    assertEquals("63-1234567-A-01", person.getNationalIdNumber());
+    applicantRepository.saveAndFlush(person);
+    org.junit.jupiter.api.Assertions.assertTrue(
+        applicantRepository.identityInUse(UUID.randomUUID(), "63-1234567-a-01"));
+    assertFalse(applicantRepository.identityInUse(person.getId(), "631234567A01"));
+    var other =
+        new Applicant(
+            UUID.randomUUID(), "A999993", "SADC", "Another", "Person", "other@example.test");
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        other, "passportNumber", "631234567A01");
+    org.junit.jupiter.api.Assertions.assertThrows(
+        org.springframework.dao.DataIntegrityViolationException.class,
+        () -> applicantRepository.saveAndFlush(other));
+  }
+
+  @Test
+  void rejectsMalformedNationalIds() {
+    var person =
+        new Applicant(UUID.randomUUID(), "A999991", "LOCAL", "Test", "Person", "test@example.test");
+    for (var invalid :
+        java.util.List.of(
+            "6-123456-A-01",
+            "63-12345-A-01",
+            "63-12345678-A-01",
+            "63-123456-0-01",
+            "63-123456-A-1")) {
+      org.junit.jupiter.api.Assertions.assertThrows(
+          IllegalArgumentException.class, () -> person.recordNationalIdNumber(invalid));
+    }
+  }
 }

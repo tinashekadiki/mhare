@@ -80,6 +80,15 @@ public class ApplicationPaymentReference extends AuditableEntity {
   @Column(name = "state_sequence", nullable = false)
   private long stateSequence;
 
+  @Column(name = "attempt_count", nullable = false)
+  private long attemptCount;
+
+  // Both payment channels hold the same row lock. A rolled-back attempt consumes no revision.
+  public String reserveAttemptReference() {
+    long revision = attemptCount++;
+    return revision == 0 ? reference : reference + "/" + revision;
+  }
+
   protected ApplicationPaymentReference() {}
 
   public ApplicationPaymentReference(

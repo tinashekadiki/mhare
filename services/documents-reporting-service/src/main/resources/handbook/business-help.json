@@ -735,6 +735,17 @@
     "troubleshooting": "For an uncertain payment, check its existing reference and provider or statement evidence before taking another payment.",
     "processes": [
       {
+        "id": "payment-methods",
+        "title": "Choose online payment methods",
+        "path": "/operations/finance-defaults",
+        "steps": [
+          "Open Finance and choose Defaults.",
+          "Select the configured methods applicants may use. Ask the integration administrator to complete any missing provider setup.",
+          "Save defaults and check the selection for the application fee currency."
+        ],
+        "outcome": "Applicants can pay using enabled methods that support their fee currency."
+      },
+      {
         "id": "fees",
         "title": "Set fees, discounts and fee structures",
         "path": "/operations/finance-fees",

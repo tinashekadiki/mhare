@@ -194,7 +194,7 @@ class AdmissionsApplicationServiceTest {
             category,
             "Nyasha",
             "Moyo",
-            null,
+            "63123456A01",
             "nyasha@example.test",
             intakeId,
             applicationTypeId,
@@ -266,6 +266,9 @@ class AdmissionsApplicationServiceTest {
     assertEquals(4L, feeSnapshot.getFeeStructureVersion());
     assertEquals(PROGRAMME_LEVEL_ID, feeSnapshot.getProgrammeLevelId());
     assertEquals(category, applicationCaptor.getValue().getApplicant().getApplicantCategoryCode());
+    assertEquals(
+        "LOCAL".equals(category) ? "63-123456-A-01" : null,
+        applicationCaptor.getValue().getApplicant().getNationalIdNumber());
     assertEquals(category, feeSnapshot.getApplicantCategoryCode());
     assertEquals(new BigDecimal("25.00"), feeSnapshot.getAmount());
     assertEquals(currentInstant, feeSnapshot.getEffectiveAt());
@@ -279,7 +282,8 @@ class AdmissionsApplicationServiceTest {
             userId,
             command.applicantKeycloakUserId(),
             new BigDecimal("25.00"),
-            "USD");
+            "USD",
+            summary.applicationNumber());
     ArgumentCaptor<ApplicationStatusEvent> eventCaptor =
         ArgumentCaptor.forClass(ApplicationStatusEvent.class);
     verify(statusEventRepository).save(eventCaptor.capture());
@@ -429,7 +433,8 @@ class AdmissionsApplicationServiceTest {
     allowProgrammeForRoute(applicationTypeId, applicationType, programmeId);
     when(applicantRepository.findByUserIdForApplicationCreation(userId))
         .thenReturn(Optional.of(existingApplicant));
-    when(applicationRepository.findByIntakeIdAndApplicantNationalIdNumber(intakeId, "63-123456A78"))
+    when(applicationRepository.findByIntakeIdAndApplicantNationalIdNumber(
+            intakeId, "63-123456-A-78"))
         .thenReturn(
             List.of(
                 new Application(

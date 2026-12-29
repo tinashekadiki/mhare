@@ -63,7 +63,8 @@ public class FinanceApplicationPaymentController {
             authenticatedKeycloakUserId(authentication),
             request.amountDue(),
             request.currencyCode(),
-            request.requiredForSubmission()));
+            request.requiredForSubmission(),
+            request.applicationNumber()));
   }
 
   @SelfServiceEndpoint
@@ -80,7 +81,10 @@ public class FinanceApplicationPaymentController {
   public PaymentOptions findApplicantPaymentOptions(
       JwtAuthenticationToken authentication, @PathVariable("applicationId") UUID applicationId) {
     var mobile = ecoCashPayments.status(applicationId, authenticatedKeycloakUserId(authentication));
-    var options = cbzIveriLiteCheckoutService.paymentOptions();
+    var fee =
+        financeApplicationPaymentService.findApplicantPaymentReference(
+            applicationId, authenticatedKeycloakUserId(authentication));
+    var options = cbzIveriLiteCheckoutService.paymentOptions(fee.currencyCode());
     return new PaymentOptions(
         options.proofOfPaymentUploadAvailable(), options.onlinePayment(), mobile);
   }

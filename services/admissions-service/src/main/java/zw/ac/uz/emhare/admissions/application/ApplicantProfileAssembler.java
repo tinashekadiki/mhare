@@ -42,25 +42,14 @@ final class ApplicantProfileAssembler {
     requireValue(missingFields, lastName, "Last name");
     if (applicant.getDateOfBirth() == null) missingFields.add("Date of birth");
     requireValue(missingFields, applicant.getGenderCode(), "Gender");
-    var requiredIdentity =
-        documents == null
-            ? List.<String>of()
-            : documents.requirements().stream()
-                .filter(rule -> rule.required())
-                .map(rule -> rule.requirementCode())
-                .toList();
-    boolean nationalId = requiredIdentity.contains("NATIONAL_ID");
-    boolean passport = requiredIdentity.contains("PASSPORT");
-    if (nationalId)
+    if ("LOCAL".equals(applicant.getApplicantCategoryCode()))
       requireValue(missingFields, applicant.getNationalIdNumber(), "National ID number");
-    if (passport) requireValue(missingFields, applicant.getPassportNumber(), "Passport number");
-    if (!nationalId && !passport && applicant.getNationalIdNumber() == null)
-      requireValue(missingFields, applicant.getPassportNumber(), "National ID or passport number");
+    else requireValue(missingFields, applicant.getPassportNumber(), "Passport number");
     if (applicant.getNationalityCountryId() == null) missingFields.add("Nationality");
     requireValue(missingFields, applicant.getPrimaryEmail(), "Primary email");
     requireValue(missingFields, applicant.getPrimaryPhone(), "Primary phone");
     requireValue(missingFields, applicant.getResidentialAddress(), "Residential address");
-    int requiredFieldCount = nationalId && passport ? 11 : 10;
+    int requiredFieldCount = 10;
     int percentage =
         Math.max(
             0,
