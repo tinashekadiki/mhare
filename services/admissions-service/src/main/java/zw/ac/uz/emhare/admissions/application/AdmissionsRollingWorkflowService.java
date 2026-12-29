@@ -543,12 +543,7 @@ public class AdmissionsRollingWorkflowService {
   }
 
   private void requireAcademicUnitScope(CoreCurrentUserProfile profile, UUID academicUnitId) {
-    if (profile == null
-        || profile.user() == null
-        || !"ACTIVE".equals(profile.user().status())
-        || !profile
-            .academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")
-            .contains(academicUnitId)) {
+    if (profile == null || !profile.canReviewAcademicUnit(academicUnitId)) {
       throw new AccessDeniedException(
           "An active assignment at the exact academic unit is required.");
     }

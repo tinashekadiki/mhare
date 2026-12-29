@@ -123,6 +123,71 @@ class ApplicationChoiceChangeServiceTest {
   }
 
   @Test
+  void administratorCanReviewWithoutAssignmentsButOwnershipReasonsAndActorStillApply() {
+    var administrator =
+        new CoreCurrentUserProfile(
+            officer.user(), List.of(), List.of("system-admin"), List.of(), true);
+    var pending = change();
+    history(List.of(pending));
+    assertThat(service.inspect(caseId, administrator, true, Map.of()).history()).hasSize(1);
+    assertThatThrownBy(() -> service.inspect(caseId, administrator, false, Map.of()))
+        .isInstanceOf(AccessDeniedException.class);
+    when(changes.findByApplicationIdAndId(caseId, requestId)).thenReturn(Optional.of(pending));
+    assertThatThrownBy(() -> service.decide(caseId, requestId, administrator, false, ""))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(pending.outcome()).isEqualTo("PENDING");
+    service.decide(caseId, requestId, administrator, false, reason);
+    verify(changes).saveAndFlush(pending);
+    assertThat(pending.outcome()).isEqualTo("REJECTED");
+    assertThat(pending.decidedAt()).isEqualTo(now);
+    assertThat(org.springframework.test.util.ReflectionTestUtils.getField(pending, "decidedBy"))
+        .isEqualTo(administrator.user().id());
+  }
+
+  @Test
+  void onlyAnActiveIdentifiedOperationalRealmAdministratorInheritsAdmissionsDuties() {
+    var roles = List.of("system-admin");
+    var disabled = new CoreUserSummary(owner, null, "admin", null, "Administrator", "DISABLED");
+    var active = officer.user();
+    for (var invalid :
+        List.of(
+            new CoreCurrentUserProfile(null, List.of(), roles, List.of(), true),
+            new CoreCurrentUserProfile(profile(null).user(), List.of(), roles, List.of(), true),
+            new CoreCurrentUserProfile(disabled, List.of(), roles, List.of(), true),
+            new CoreCurrentUserProfile(active, List.of(), roles, List.of(), false),
+            new CoreCurrentUserProfile(active, List.of(), null, List.of(), true),
+            new CoreCurrentUserProfile(
+                active, List.of(), List.of("System Administrator"), List.of(), true))) {
+      assertThatThrownBy(() -> service.inspect(caseId, invalid, true, Map.of()))
+          .isInstanceOf(AccessDeniedException.class);
+    }
+    var administrator = new CoreCurrentUserProfile(active, List.of(), roles, List.of(), true);
+    assertThat(administrator.hasCapability("FINANCE_PAYMENT_CONFIRM")).isFalse();
+  }
+
+  @Test
+  void ordinaryStaffCanStillCombineGovernedGrantsWithAnExplicitCasePermission() {
+    var actor = officer.user();
+    var grant =
+        new AuthorizationGrantSummary(
+            UUID.randomUUID(),
+            "CHOICE_REVIEWER",
+            "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+            "SYSTEM",
+            null);
+    var authorized =
+        new CoreCurrentUserProfile(
+            actor,
+            List.of(),
+            List.of(),
+            List.of("ADMISSIONS_CASE_READ"),
+            true,
+            new AuthorizationAccessSummary(actor.id(), List.of(grant), List.of(), 1));
+    assertThat(service.inspect(caseId, authorized, true, Map.of()).canRequest()).isFalse();
+    assertThat(authorized.hasCapability("ADMISSIONS_APPLICATION_WITHDRAW")).isFalse();
+  }
+
+  @Test
   void ownerSeesChoiceRequestAvailabilityAndDecisionHistory() {
     assertThat(service.inspect(caseId, applicant, false, Map.of()).canRequest()).isFalse();
     openWindow();

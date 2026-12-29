@@ -152,6 +152,39 @@ class AdmissionsWorkItemCaseTest {
   }
 
   @Test
+  void administratorCannotDecideAnApplicationBeforeAcademicReview() {
+    var administrator =
+        new CoreCurrentUserProfile(
+            profile(List.of(), List.of()).user(),
+            List.of(),
+            List.of("system-admin"),
+            List.of(),
+            true);
+    assertThat(service.get(application.getId(), administrator).availableActions())
+        .doesNotContain("RECORD_ADMISSION_DECISION", "RETURN_ACADEMIC_RECOMMENDATION");
+  }
+
+  @Test
+  void administratorSeesStaffAndAcademicActionsAcrossUnitsButCannotTakeAnotherReviewersClaim() {
+    AcademicReview review = review(choice(EvaluationStatus.ELIGIBLE));
+    startAcademicReview(review.getProgrammeChoice());
+    givenReview(review);
+    var administrator =
+        new CoreCurrentUserProfile(
+            profile(List.of(), List.of()).user(),
+            List.of(),
+            List.of("system-admin"),
+            List.of(),
+            true);
+    assertThat(service.get(application.getId(), administrator).availableActions())
+        .contains("RECALCULATE_ELIGIBILITY", "RECORD_ACADEMIC_RECOMMENDATION");
+    verify(workspace).staffWorkspace(application.getId());
+    review.claim(UUID.randomUUID(), NOW, 0);
+    assertThat(service.get(application.getId(), administrator).availableActions())
+        .doesNotContain("RECORD_ACADEMIC_RECOMMENDATION");
+  }
+
+  @Test
   void exactAcademicUnitCanReadCaseWithoutSystemReviewPermission() {
     AcademicReview review = review(choice(EvaluationStatus.ELIGIBLE));
     startAcademicReview(review.getProgrammeChoice());

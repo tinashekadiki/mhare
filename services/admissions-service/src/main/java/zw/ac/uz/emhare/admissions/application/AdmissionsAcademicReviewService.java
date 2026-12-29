@@ -51,6 +51,13 @@ public class AdmissionsAcademicReviewService {
 
   @Transactional
   public List<AcademicReviewSummary> listMyAssignments(CoreCurrentUserProfile profile) {
+    if (profile != null && profile.hasSystemWideAdmissionsAccess()) {
+      return assignmentRepository
+          .findAllByStatusInAndDeletedAtIsNullOrderByDueAtAscReleasedAtAsc(ACTIVE_STATUSES)
+          .stream()
+          .map(this::summary)
+          .toList();
+    }
     List<UUID> rootUnitIds = qualifyingRootUnitIds(profile);
     return rootUnitIds.stream()
         .flatMap(
@@ -80,7 +87,7 @@ public class AdmissionsAcademicReviewService {
   }
 
   private void requireExactRootAssignment(CoreCurrentUserProfile profile, UUID rootUnitId) {
-    if (!qualifyingRootUnitIds(profile).contains(rootUnitId)) {
+    if (profile == null || !profile.canReviewAcademicUnit(rootUnitId)) {
       throw new org.springframework.security.access.AccessDeniedException(
           "An active Academic Unit Staff assignment at the exact highest academic unit is required.");
     }

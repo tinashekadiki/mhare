@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,9 +30,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -983,17 +987,20 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                     .isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW));
   }
 
-  @Test
-  void aWithdrawalClosesTheReviewReleasesThePlaceAndNotifiesOnce() {
+  @ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+  void aWithdrawalClosesTheReviewReleasesThePlaceAndNotifiesOnce(boolean asAdministrator) {
     var review = academicReview(unit);
     var application = review.getApplication();
     var operator =
-        new CoreCurrentUserProfile(
-            admissionsProfile().user(),
-            List.of(),
-            List.of(),
-            List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_WITHDRAW"),
-            true);
+        asAdministrator
+            ? administratorProfile()
+            : new CoreCurrentUserProfile(
+                admissionsProfile().user(),
+                List.of(),
+                List.of(),
+                List.of("ADMISSIONS_CASE_READ", "ADMISSIONS_APPLICATION_WITHDRAW"),
+                true);
     var reason = "Applicant provided a signed withdrawal instruction.";
     withdrawals.request(
         application.getId(),
@@ -1225,14 +1232,9 @@ class AdmissionsWorkflowTasksPostgresqlTest {
 
   @Test
   void researchSearchAndEvidenceUseTheCaseAndItsCurrentSitting() {
-    Application research = application(true);
+    Application research = application(true, 3, true);
     Application general = application(true);
     entityManager.flush();
-    entityManager
-        .createNativeQuery("UPDATE applications SET research_case = true WHERE id = :id")
-        .setParameter("id", research.getId())
-        .executeUpdate();
-    entityManager.refresh(research);
     UUID documentId = UUID.randomUUID();
     var sitting =
         new ApplicantQualificationSitting(
@@ -1264,6 +1266,114 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     sitting.markDeleted(actor);
     entityManager.flush();
     assertThat(documentService.isCurrentResearchEvidence(research.getId(), documentId)).isFalse();
+  }
+
+  @Test
+  void withdrawalTaskRequiresCaseScopeAndKeepsResearchOnlyStaffWithinTheirRoute() {
+    var research = application(false, 3, true);
+    var general = application(false);
+    for (var application : List.of(research, general)) {
+      withdrawals.request(application.getId(), application.getApplicant().getUserId(), REASON);
+    }
+    var staff = admissionsProfile().user();
+    var duty = "ADMISSIONS_APPLICATION_WITHDRAW";
+    assertThat(queue(new CoreCurrentUserProfile(staff, List.of(), List.of(), List.of(duty), true)))
+        .isEmpty();
+    assertThat(
+            queue(
+                new CoreCurrentUserProfile(
+                    staff,
+                    List.of(),
+                    List.of(),
+                    List.of(duty, "ADMISSIONS_RESEARCH_CASE_READ"),
+                    true)))
+        .containsExactly(research);
+    assertThat(
+            queue(
+                new CoreCurrentUserProfile(
+                    staff,
+                    List.of(),
+                    List.of(),
+                    List.of(duty, "ADMISSIONS_APPLICATION_REVIEW"),
+                    true)))
+        .containsExactlyInAnyOrder(research, general);
+    assertThat(queue(administratorProfile())).containsExactlyInAnyOrder(research, general);
+  }
+
+  @Autowired Converter<Jwt, JwtAuthenticationToken> jwtAuthenticationConverter;
+
+  @Test
+  void administratorWithNoAssignmentsCanOpenChoiceReviewThroughThePermissionManifest()
+      throws Exception {
+    var submitted = application(true);
+    var administrator = administratorProfile();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(administrator);
+    var token =
+        Jwt.withTokenValue("test")
+            .header("alg", "RS256")
+            .subject(actor.toString())
+            .claim("preferred_username", administrator.user().username())
+            .claim("realm_access", Map.of("roles", administrator.realmRoles()))
+            .build();
+    var authenticated = jwtAuthenticationConverter.convert(token);
+    assertThat(
+            authenticated.getAuthorities().stream()
+                .map(authority -> authority.getAuthority())
+                .filter(code -> code.startsWith("PERM_ADMISSIONS_"))
+                .map(code -> code.substring("PERM_".length())))
+        .contains(
+            "ADMISSIONS_CHOICE_CHANGE_DECIDE",
+            "ADMISSIONS_CASE_READ",
+            "ADMISSIONS_INTAKE_MOVE",
+            "ADMISSIONS_DECISION_CORRECTION_APPROVE",
+            "ADMISSIONS_APPLICATION_WITHDRAW",
+            "ADMISSIONS_REPORT_EXPORT")
+        .allMatch(administrator::hasCapability);
+    http.perform(
+            get("/api/admissions/applications/{id}/choice-changes/review", submitted.getId())
+                .with(authentication(authenticated)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.canRequest").value(false))
+        .andExpect(jsonPath("$.history").isEmpty());
+  }
+
+  @Test
+  void administratorQueueIncludesAllUnitsAndRetainsClaimAndRecommendationRules() {
+    var administrator = administratorProfile();
+    var submitted = application(true);
+    var review = academicReview(unit);
+    var second = academicReview(UUID.randomUUID());
+    academicReview(unit).claim(UUID.randomUUID(), Instant.now(), 0);
+    assertThat(queue(administrator))
+        .containsExactlyInAnyOrder(submitted, review.getApplication(), second.getApplication());
+    workflow.recommend(
+        review.getApplication().getId(),
+        review.getProgrammeChoice().getId(),
+        "RECOMMEND_ADMIT",
+        REASON,
+        administrator);
+    assertThat(review.getStatus()).isEqualTo(AcademicReviewStatus.RECOMMENDED);
+    var recommendation =
+        entityManager
+            .createQuery(
+                "select r from AcademicRecommendation r where r.academicReview.id = :reviewId",
+                AcademicRecommendation.class)
+            .setParameter("reviewId", review.getId())
+            .getSingleResult();
+    assertThat(recommendation.getRecommendedByUserId()).isEqualTo(actor);
+    assertThat(recommendation.getReason()).isEqualTo(REASON);
+    assertThat(recommendation.getRecommendedAt()).isNotNull();
+    assertThat(queue(administrator))
+        .containsExactlyInAnyOrder(submitted, review.getApplication(), second.getApplication());
+    assertThatThrownBy(
+            () ->
+                workflow.recommend(
+                    review.getApplication().getId(),
+                    review.getProgrammeChoice().getId(),
+                    "RECOMMEND_ADMIT",
+                    REASON,
+                    administrator))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
@@ -1791,6 +1901,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         true);
   }
 
+  private CoreCurrentUserProfile administratorProfile() {
+    return new CoreCurrentUserProfile(
+        admissionsProfile().user(), List.of(), List.of("system-admin"), List.of(), true);
+  }
+
   private CoreCurrentUserProfile admissionsProfile() {
     return new CoreCurrentUserProfile(
         academicProfile(actor, unit).user(),
@@ -1805,6 +1920,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   private Application application(boolean submitted, int maximumProgrammeChoices) {
+    return application(submitted, maximumProgrammeChoices, false);
+  }
+
+  private Application application(
+      boolean submitted, int maximumProgrammeChoices, boolean researchOnly) {
     String reference = "TASK" + UUID.randomUUID().toString().replace("-", "");
     Applicant applicant =
         new Applicant(
@@ -1816,6 +1936,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             reference + "@example.test");
     entityManager.persist(applicant);
     ApplicationType type = new ApplicationType(reference, "Task application", false, false);
+    type.setResearchOnly(researchOnly);
     entityManager.persist(type);
     Application application =
         new Application(

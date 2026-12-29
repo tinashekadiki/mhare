@@ -100,8 +100,32 @@ public class CoreIdentityClient {
       this(user, roleAssignments, List.of(), List.of(), false, null);
     }
 
+    /** Core confirms the authenticated realm role and the active audit identity (FR-ROLE-018). */
+    public boolean hasSystemWideAdmissionsAccess() {
+      return operationalAccess
+          && user != null
+          && user.id() != null
+          && "ACTIVE".equals(user.status())
+          && realmRoles != null
+          && realmRoles.contains("system-admin");
+    }
+
+    public boolean canReviewAcademicUnit(UUID academicUnitId) {
+      return academicUnitId != null
+          && user != null
+          && "ACTIVE".equals(user.status())
+          && (hasSystemWideAdmissionsAccess()
+              || academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND").contains(academicUnitId));
+    }
+
+    public boolean hasEffectivePermission(String capabilityCode) {
+      return (capabilityCode.startsWith("ADMISSIONS_") && hasSystemWideAdmissionsAccess())
+          || (effectivePermissionCodes != null
+              && effectivePermissionCodes.contains(capabilityCode));
+    }
+
     public boolean hasCapability(String capabilityCode) {
-      return (effectivePermissionCodes != null && effectivePermissionCodes.contains(capabilityCode))
+      return hasEffectivePermission(capabilityCode)
           || (authorizationAccess != null
               && authorizationAccess.grants() != null
               && authorizationAccess.grants().stream()

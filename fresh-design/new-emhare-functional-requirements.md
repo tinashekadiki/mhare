@@ -77,7 +77,7 @@ The institution shall be able to assign the following duties through the governe
 
 | Role or duty | Work the role must be able to complete | Access boundary |
 | --- | --- | --- |
-| System Administrator | Configure the institution, catalogues, users, role assignments and workflow settings. Oversee database maintenance, backup and restore through the authorised operations process. | Business decisions require the relevant decision permission. A self-decision follows FR-ROLE-011. |
+| System Administrator | Configure the institution, catalogues, users, role assignments and workflow settings. Oversee database maintenance, backup and restore through the authorised operations process. | Perform all Admissions staff operations across academic units under FR-ROLE-018. A self-decision follows FR-ROLE-011. Other business decisions require the relevant decision permission. |
 | Internal Auditor | Inspect privileged-action and login logs, financial transactions and reconciliation, admission decisions, accommodation allocations and compliance evidence across the authorised audit mandate. | Read-only inspection. Export requires a distinct grant and records who exported what. |
 | Admissions Officer | Assist an authenticated applicant with capture, verify documents, references and qualifications, review eligibility exceptions, record authorised decisions, issue offers and track delivery and responses. | Assign capture, verification, final decision, publication and correction separately. A confirmation clerk can verify without acquiring decision powers. |
 | Admissions Manager | Manage application types, reviewer coverage and queues, monitor special admissions and postgraduate research cases, authorise corrections and review admissions reports. | Committee coordination uses staff assignments at the responsible academic unit. Each choice follows the recommendation and Admissions decision in section 14. |
@@ -125,7 +125,7 @@ The institution shall be able to assign the following duties through the governe
 
 **FR-ROLE-013:** An authorised administrator shall be able to simulate a proposed user assignment before submitting it and inspect the resulting roles, capabilities, scopes, conflicts, and permission epoch without activating access.
 
-**FR-ROLE-014:** Core Identity's audited authorization records shall be the runtime policy authority. Keycloak roles alone shall not authorize a governed business action.
+**FR-ROLE-014:** Core Identity's audited authorization records shall be the runtime policy authority. Keycloak roles alone shall not authorize a governed business action. The Admissions exception in FR-ROLE-018 requires an active operational profile from Core Identity.
 
 **FR-ROLE-015:** Published roles and approved user or group assignments shall synchronize to a dedicated Keycloak client through an idempotent durable outbox with retry and drift detection. A Keycloak outage or stale projection shall not widen application access.
 
@@ -133,7 +133,7 @@ The institution shall be able to assign the following duties through the governe
 
 **FR-ROLE-017:** The system-administration UI shall provide paginated role, assignment, approval, effective-access, capability-catalogue, and Keycloak synchronization views, including clear recovery actions for failed or drifted projections.
 
-**FR-ROLE-018:** Normal governed access shall use approved application-owned assignments. Use of the Keycloak `system-admin` realm role shall be limited to audited bootstrap, recovery and identifying the authorised self-decision exception in FR-ROLE-011 (ADR-0026).
+**FR-ROLE-018:** Normal governed access shall use approved application-owned assignments. The Keycloak `system-admin` realm role permits audited bootstrap, recovery and the authorised self-decision exception in FR-ROLE-011 (ADR-0026). In Admissions, an active, identified user with operational access and this realm role confirmed by Core Identity shall have all staff permissions across academic units without separate duty or unit assignments. Applicant ownership, review claims, business validations and audit requirements still apply.
 
 **FR-ROLE-019:** Administrators shall be able to grant applicant-register and case viewing independently of profile correction, verification, academic recommendation, final decision, offer publication, exception approval and export. Services shall enforce the same distinctions for portal and API access. A read-only auditor shall be able to inspect the authorised case history with every mutation denied. Grant creation, amendment and retirement separately wherever the business record permits those actions.
 
@@ -597,7 +597,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-SEL-028:** The academic review shall snapshot the owning leaf, resolved highest academic unit, and full ancestor path so later hierarchy changes do not silently move active work.
 
-**FR-SEL-029:** Recommendation authority shall belong to every active staff member assigned directly to the snapshotted highest academic unit. A recommendation shall remain advisory and shall neither admit the application nor create an offer.
+**FR-SEL-029:** Recommendation authority shall belong to every active staff member assigned directly to the snapshotted highest academic unit and to System Administrators under FR-ROLE-018. A recommendation shall remain advisory and shall neither admit the application nor create an offer.
 
 **FR-SEL-030:** Admissions shall approve admission or reject each programme choice directly against its academic recommendation, recording a mandatory reason for a rejection or for any override of the recommendation. Only this admission decision creates the record that can generate an offer.
 

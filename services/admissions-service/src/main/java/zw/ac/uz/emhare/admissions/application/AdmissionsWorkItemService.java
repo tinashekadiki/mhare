@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -426,12 +425,8 @@ public class AdmissionsWorkItemService {
       AcademicRecommendation recommendation,
       AdmissionOffer offer,
       CoreCurrentUserProfile profile) {
-    Set<String> permissions =
-        profile.effectivePermissionCodes() == null
-            ? Set.of()
-            : Set.copyOf(profile.effectivePermissionCodes());
     List<String> actions = new ArrayList<>();
-    if (permissions.contains("ADMISSIONS_ELIGIBILITY_REVIEW")) {
+    if (profile.hasEffectivePermission("ADMISSIONS_ELIGIBILITY_REVIEW")) {
       actions.add("RECALCULATE_ELIGIBILITY");
       if (choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
           .anyMatch(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)) {
@@ -445,7 +440,7 @@ public class AdmissionsWorkItemService {
             || recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.RETURNED)) {
       actions.add("RECORD_ACADEMIC_RECOMMENDATION");
     }
-    if (permissions.contains("ADMISSIONS_DECISION_MAKE")
+    if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")
         && review != null
         && recommendation != null
         && recommendation.getReviewStatus() == AcademicRecommendationReviewStatus.PENDING
@@ -454,7 +449,7 @@ public class AdmissionsWorkItemService {
       actions.add("RECORD_ADMISSION_DECISION");
       actions.add("RETURN_ACADEMIC_RECOMMENDATION");
     }
-    if (permissions.contains("ADMISSIONS_OFFER_MANAGE")
+    if (profile.hasEffectivePermission("ADMISSIONS_OFFER_MANAGE")
         && offer != null
         && (offer.getStatus() == OfferStatus.DRAFT || offer.getStatus() == OfferStatus.SENT)) {
       actions.add("UPDATE_OFFER");
@@ -499,13 +494,7 @@ public class AdmissionsWorkItemService {
   }
 
   private boolean isAcademicReviewer(CoreCurrentUserProfile profile, AcademicReview review) {
-    UUID recommendationAcademicUnitId = review.getRecommendationAcademicUnitId();
-    return recommendationAcademicUnitId != null
-        && profile.user() != null
-        && "ACTIVE".equals(profile.user().status())
-        && profile
-            .academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")
-            .contains(recommendationAcademicUnitId);
+    return profile.canReviewAcademicUnit(review.getRecommendationAcademicUnitId());
   }
 
   private AcademicReviewView reviewView(AcademicReview review) {

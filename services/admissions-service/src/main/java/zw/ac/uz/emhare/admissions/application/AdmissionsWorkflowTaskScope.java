@@ -17,23 +17,20 @@ final class AdmissionsWorkflowTaskScope {
           || profile.user() == null
           || profile.user().id() == null
           || !"ACTIVE".equals(profile.user().status())) return builder.disjunction();
-      var permissions =
-          profile.effectivePermissionCodes() == null
-              ? List.<String>of()
-              : profile.effectivePermissionCodes();
+      boolean allUnits = profile.hasSystemWideAdmissionsAccess();
       var assignedUnits = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
       var tasks = new ArrayList<jakarta.persistence.criteria.Predicate>();
-      if (permissions.contains("ADMISSIONS_APPLICATION_WITHDRAW")
-          || permissions.contains("ADMISSIONS_DECISION_CORRECTION_APPROVE")
-          || permissions.contains("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
+      if (profile.hasEffectivePermission("ADMISSIONS_APPLICATION_WITHDRAW")
+          || profile.hasEffectivePermission("ADMISSIONS_DECISION_CORRECTION_APPROVE")
+          || profile.hasEffectivePermission("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
         var scope =
-            permissions.contains("ADMISSIONS_CASE_READ")
-                    || permissions.contains("ADMISSIONS_APPLICATION_REVIEW")
+            profile.hasEffectivePermission("ADMISSIONS_CASE_READ")
+                    || profile.hasEffectivePermission("ADMISSIONS_APPLICATION_REVIEW")
                 ? builder.conjunction()
-                : permissions.contains("ADMISSIONS_RESEARCH_CASE_READ")
+                : profile.hasEffectivePermission("ADMISSIONS_RESEARCH_CASE_READ")
                     ? builder.isTrue(application.get("researchCase"))
                     : builder.disjunction();
-        if (permissions.contains("ADMISSIONS_DECISION_CORRECTION_APPROVE")) {
+        if (profile.hasEffectivePermission("ADMISSIONS_DECISION_CORRECTION_APPROVE")) {
           var pendingCorrections = query.subquery(UUID.class);
           var correction = pendingCorrections.from(AdmissionDecisionCorrection.class);
           pendingCorrections
@@ -43,7 +40,7 @@ final class AdmissionsWorkflowTaskScope {
                   builder.isNull(correction.get("deletedAt")));
           tasks.add(builder.and(scope, application.get("id").in(pendingCorrections)));
         }
-        if (permissions.contains("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
+        if (profile.hasEffectivePermission("ADMISSIONS_CHOICE_CHANGE_DECIDE")) {
           var pending = query.subquery(UUID.class);
           var change = pending.from(ApplicationChoiceChange.class);
           pending
@@ -53,7 +50,7 @@ final class AdmissionsWorkflowTaskScope {
                   builder.isNull(change.get("deletedAt")));
           tasks.add(builder.and(scope, application.get("id").in(pending)));
         }
-        if (permissions.contains("ADMISSIONS_APPLICATION_WITHDRAW"))
+        if (profile.hasEffectivePermission("ADMISSIONS_APPLICATION_WITHDRAW"))
           tasks.add(
               builder.and(
                   scope,
@@ -63,7 +60,7 @@ final class AdmissionsWorkflowTaskScope {
                           .get("status")
                           .in(ApplicationStatus.CONVERTED, ApplicationStatus.WITHDRAWN))));
       }
-      if (permissions.contains("ADMISSIONS_APPLICATION_REVIEW")) {
+      if (profile.hasEffectivePermission("ADMISSIONS_APPLICATION_REVIEW")) {
         tasks.add(
             builder.and(
                 builder.isNotNull(application.get("submittedAt")),
@@ -78,14 +75,18 @@ final class AdmissionsWorkflowTaskScope {
                             ApplicationStatus.ELIGIBLE,
                             ApplicationStatus.NOT_ELIGIBLE))));
       }
-      if (permissions.contains("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND") && !assignedUnits.isEmpty()) {
+      if (allUnits
+          || (profile.hasEffectivePermission("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND")
+              && !assignedUnits.isEmpty())) {
         var reviews = query.subquery(UUID.class);
         var review = reviews.from(AcademicReview.class);
         reviews
             .select(review.get("application").get("id"))
             .where(
                 builder.isNull(review.get("deletedAt")),
-                review.get("recommendationAcademicUnitId").in(assignedUnits),
+                allUnits
+                    ? builder.isNotNull(review.get("recommendationAcademicUnitId"))
+                    : review.get("recommendationAcademicUnitId").in(assignedUnits),
                 builder.equal(
                     review.get("programmeChoice").get("choiceStatus"),
                     ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW),
@@ -101,7 +102,7 @@ final class AdmissionsWorkflowTaskScope {
                 builder.equal(application.get("status"), ApplicationStatus.UNDER_ACADEMIC_REVIEW),
                 application.get("id").in(reviews)));
       }
-      if (permissions.contains("ADMISSIONS_DECISION_MAKE")) {
+      if (profile.hasEffectivePermission("ADMISSIONS_DECISION_MAKE")) {
         var recommendations = query.subquery(UUID.class);
         var recommendation = recommendations.from(AcademicRecommendation.class);
         var review = recommendation.get("academicReview");
