@@ -105,6 +105,7 @@ public class CbzIveriLiteCheckoutService {
     Map<String, String> formParameters = new LinkedHashMap<>();
     formParameters.put("Lite_Merchant_ApplicationId", applicationIdValue);
     formParameters.put("Lite_Order_Amount", amountInMinorUnits);
+    formParameters.put("Lite_Currency_AlphaCode", paymentReference.getCurrencyCode());
     formParameters.put(
         "Lite_Website_Successful_Url",
         returnUrl(properties.successfulUrl(), attempt.getId(), returnNonce));

@@ -132,6 +132,12 @@ class CbzIveriLiteCheckoutServiceTest {
     assertEquals("EMH", checkout.formParameters().get("Lite_ConsumerOrderID_PreFix"));
     assertEquals("A2700001/1", checkout.formParameters().get("Ecom_ConsumerOrderID"));
     assertEquals("2500", checkout.formParameters().get("Lite_Order_Amount"));
+    assertEquals("USD", checkout.formParameters().get("Lite_Currency_AlphaCode"));
+    when(paymentReference.getCurrencyCode()).thenReturn("ZWG");
+    when(defaults.cardAvailable("ZWG")).thenReturn(true);
+    var local = service.startCheckout(applicationId, keycloakUserId, "applicant@example.com");
+    assertEquals("ZWG", local.formParameters().get("Lite_Currency_AlphaCode"));
+    assertEquals("2500", local.formParameters().get("Lite_Order_Amount"));
     assertEquals(
         "applicant@example.com", checkout.formParameters().get("Ecom_BillTo_Online_Email"));
   }

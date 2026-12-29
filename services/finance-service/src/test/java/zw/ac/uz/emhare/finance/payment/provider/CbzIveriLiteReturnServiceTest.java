@@ -58,6 +58,7 @@ class CbzIveriLiteReturnServiceTest {
                 null,
                 attempt.getMerchantReference(),
                 new BigDecimal("25.00"),
+                "USD",
                 Instant.parse("2026-08-10T07:59:00Z")));
 
     var result = service.processReturn(attemptId, nonce, "successful", parameters);
@@ -67,6 +68,35 @@ class CbzIveriLiteReturnServiceTest {
     verify(attemptRepository).saveAndFlush(attempt);
     verify(financeApplicationPaymentService)
         .confirmReconciledPayment(org.mockito.ArgumentMatchers.any());
+  }
+
+  @Test
+  void neverCreditsADifferentCurrencyEvenWhenTheAmountMatches() {
+    var attempt = attempt("nonce");
+    when(attemptRepository.findByIdAndDeletedAtIsNull(attempt.getId()))
+        .thenReturn(Optional.of(attempt));
+    var parameters = new LinkedMultiValueMap<String, String>();
+    parameters.add("Lite_Merchant_Trace", attempt.getMerchantTrace());
+    when(transactionStatusClient.query(attempt.getMerchantTrace()))
+        .thenReturn(
+            new CbzIveriLiteTransactionStatus(
+                attempt.getMerchantTrace(),
+                "0",
+                "Approved",
+                "index",
+                null,
+                attempt.getMerchantReference(),
+                new BigDecimal("25.00"),
+                "ZWG",
+                clock.instant()));
+    var failure =
+        assertThrows(
+            IllegalStateException.class,
+            () -> service.processReturn(attempt.getId(), "nonce", "successful", parameters));
+    assertEquals(
+        "The provider-confirmed currency does not match the application fee.",
+        failure.getMessage());
+    org.mockito.Mockito.verifyNoInteractions(financeApplicationPaymentService);
   }
 
   @Test
@@ -116,7 +146,7 @@ class CbzIveriLiteReturnServiceTest {
     when(transactionStatusClient.query(attempt.getMerchantTrace()))
         .thenReturn(
             new CbzIveriLiteTransactionStatus(
-                attempt.getMerchantTrace(), "255", null, null, null, null, null, null));
+                attempt.getMerchantTrace(), "255", null, null, null, null, null, null, null));
     assertEquals(payment, service.reconcileApplicantCheckout(application, user, attempt.getId()));
     ReflectionTestUtils.setField(attempt, "providerCode", "ZIMSWITCH");
     assertThrows(

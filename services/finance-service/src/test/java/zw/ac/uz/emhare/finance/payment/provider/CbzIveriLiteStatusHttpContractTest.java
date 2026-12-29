@@ -73,6 +73,7 @@ class CbzIveriLiteStatusHttpContractTest {
     response.set(
         requiredFields("trace-1", "0")
             + field("Lite_Order_Amount", " 2500 ")
+            + field("Lite_Currency_AlphaCode", "ZWG")
             + field("Lite_TransactionDate", date)
             + field("Lite_Result_Description", "Approved &amp; settled")
             + field("Lite_TransactionIndex", "TX-1"));
@@ -80,6 +81,7 @@ class CbzIveriLiteStatusHttpContractTest {
     assertTrue(status.approved());
     assertEquals("trace-1", status.merchantTrace());
     assertEquals(new BigDecimal("25.00"), status.amount());
+    assertEquals("ZWG", status.currencyCode());
     assertEquals(Instant.parse("2026-08-30T10:00:00Z"), status.paidAt());
     assertEquals("Approved & settled", status.resultDescription());
     assertEquals("TX-1", status.providerTransactionReference());

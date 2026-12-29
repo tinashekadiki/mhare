@@ -740,7 +740,7 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
             card.replace("events.uz.ac.zw", "other.example"),
             card.replace("true", "maybe"),
             card.replace("enabled", "unknown"),
-            card.replace("\"ZWG\"", "\"ZWG\",\"USD\""))) {
+            card.replace("\"ZWG\"", "\"ZWG\",\"EUR\""))) {
       mvc.perform(put(path + "IVERI").with(manager).contentType("application/json").content(bad))
           .andExpect(status().isBadRequest());
     }
@@ -805,6 +805,19 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(defaults.current().active()).containsExactlyInAnyOrder("ZIMSWITCH", "IVERI");
     assertThat(defaults.cardAvailable("ZWG")).isTrue();
     assertThat(defaults.cardAvailable("USD")).isFalse();
+    var both = java.util.Set.of("USD", "ZWG");
+    var updated =
+        defaults.updateMethod(
+            "IVERI", both, null, java.util.Map.of(), defaults.current().version());
+    assertThat(updated.methods().get("IVERI").currencies()).isEqualTo(both);
+    assertThat(updated.configured()).contains("IVERI");
+    assertThat(updated.available()).doesNotContain("IVERI");
+    var retested = defaults.testConnection("IVERI", updated.version());
+    defaults.update(java.util.Set.of("IVERI"), retested.version());
+    assertThat(defaults.cardAvailable("USD")).isTrue();
+    assertThat(defaults.cardAvailable("ZWG")).isTrue();
+    assertThat(defaults.cardAvailable("EUR")).isFalse();
+    assertThat(defaults.activeMethods().getFirst().currencies()).isEqualTo(both);
   }
 
   @MockitoBean ZimSwitchClient switchClient;

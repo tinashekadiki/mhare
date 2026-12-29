@@ -217,8 +217,6 @@ public class ApplicationPaymentDefaultsService {
       throw new IllegalStateException("Payment settings changed. Refresh before saving.");
     if (method == null || !method.supportedCurrencies().containsAll(currencies))
       throw new IllegalArgumentException("Unsupported method or currency.");
-    if ("IVERI".equals(code) && currencies.size() > 1)
-      throw new IllegalArgumentException("Choose one currency for this iVeri application ID.");
     PaymentConnections.validate(code, connection, method.connection(), testCheckout);
     String selected = String.join(",", new TreeSet<>(currencies));
     boolean changed =
@@ -387,9 +385,10 @@ public class ApplicationPaymentDefaultsService {
         values.getOrDefault("gatewayUrl", card.gatewayUrl()),
         values.getOrDefault("applicationId", card.applicationId()),
         values.getOrDefault("sharedSecret", card.sharedSecret()),
-        row.cardCurrencies() == null || row.cardCurrencies().isBlank()
-            ? card.transactionCurrencyCode()
-            : row.cardCurrencies(),
+        // The connector's default is a single code. Checkout sends the fee's own currency.
+        row.cardCurrencies() != null && row.cardCurrencies().matches("[A-Z]{3}")
+            ? row.cardCurrencies()
+            : card.transactionCurrencyCode(),
         values.getOrDefault("successfulUrl", card.successfulUrl()),
         values.getOrDefault("failUrl", card.failUrl()),
         values.getOrDefault("tryLaterUrl", card.tryLaterUrl()),

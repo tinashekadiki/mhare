@@ -212,8 +212,8 @@ it("identifies a denied logo upload separately and keeps credentials out of the 
   await page
     .get('select[name="gatewayUrl"]')
     .setValue("https://portal.nedsecure.co.za/Lite/Authorise.aspx");
-  expect(page.get('input[value="ZWG"]').attributes("disabled")).toBeDefined();
-  await page.get('input[value="USD"]').setValue(false);
+  await page.get('input[value="ZWG"]').setValue(true);
+  expect((page.get('input[value="USD"]').element as HTMLInputElement).checked).toBe(true);
   expect(page.get('input[value="ZWG"]').attributes("disabled")).toBeUndefined();
   vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() });
   const file = page.get('input[type="file"]');
@@ -374,4 +374,27 @@ it("shows the shared audience and the sanitised result of each status enquiry", 
   );
   expect(page.text()).toContain("No transaction found, as expected.");
   expect(page.text()).not.toContain("Gateway denied access.");
+});
+
+it("saves USD and ZWG together for a supported iVeri connector", async () => {
+  const ctx = operationalContext();
+  const methods = {
+    ...settings.methods,
+    IVERI: { ...blank, supportedCurrencies: ["USD", "ZWG"], currencies: ["USD"] },
+  };
+  ctx.request.mockResolvedValue({ ...settings, methods });
+  const page = await renderDefaults();
+  await page.get('[aria-label="Configure iVeri"]').trigger("click");
+  const zwg = page.get('input[value="ZWG"]');
+  expect(zwg.attributes("disabled")).toBeUndefined();
+  await zwg.setValue(true);
+  await page.get("#payment-method-form").trigger("submit");
+  await flushPromises();
+  expect(ctx.request).toHaveBeenLastCalledWith(
+    "/api/finance/defaults/payment-methods/IVERI",
+    expect.objectContaining({
+      method: "PUT",
+      body: expect.objectContaining({ currencies: ["USD", "ZWG"] }),
+    }),
+  );
 });

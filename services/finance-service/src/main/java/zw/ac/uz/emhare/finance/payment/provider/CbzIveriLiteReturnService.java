@@ -147,6 +147,12 @@ public class CbzIveriLiteReturnService {
 
   private void validateVerifiedStatus(
       ApplicationPaymentProviderAttempt attempt, CbzIveriLiteTransactionStatus verifiedStatus) {
+    if (verifiedStatus.currencyCode() != null
+        && !attempt
+            .getTransactionCurrencyCode()
+            .equalsIgnoreCase(verifiedStatus.currencyCode().trim()))
+      throw new IllegalStateException(
+          "The provider-confirmed currency does not match the application fee.");
     if (verifiedStatus.amount() != null
         && verifiedStatus.amount().compareTo(attempt.getTransactionAmount()) != 0) {
       throw new IllegalStateException(

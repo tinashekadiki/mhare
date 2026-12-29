@@ -642,17 +642,12 @@ onMounted(refresh);
                       type="checkbox"
                       class="size-4 accent-primary"
                       v-model="currencies"
-                      :disabled="
-                        editing === 'IVERI' &&
-                        currencies.length > 0 &&
-                        !currencies.includes(currency)
-                      "
                       :value="currency"
                     />{{ currency }}
                   </label>
                 </div>
                 <p v-if="editing === 'IVERI'" class="text-sm text-muted">
-                  Select the single currency assigned to your iVeri application ID.
+                  Select the currencies enabled by your bank for this iVeri application ID.
                 </p>
                 <p v-if="editing === 'ECOCASH'" class="text-sm text-muted">
                   EcoCash uses ZiG for ZWG payments.

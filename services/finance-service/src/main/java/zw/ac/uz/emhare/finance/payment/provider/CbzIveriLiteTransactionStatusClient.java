@@ -75,6 +75,7 @@ public class CbzIveriLiteTransactionStatusClient {
         fields.get("Lite_BankReference"),
         fields.get("MerchantReference"),
         minorUnits(fields.get("Lite_Order_Amount")),
+        fields.get("Lite_Currency_AlphaCode"),
         transactionDate(fields.get("Lite_TransactionDate")));
   }
 

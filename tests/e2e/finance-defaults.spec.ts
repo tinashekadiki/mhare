@@ -27,7 +27,7 @@ test("Finance defaults only offer configured methods and persist the selection",
   let stored = {
     id: "defaults",
     methods: {
-      IVERI: method,
+      IVERI: { ...method, supportedCurrencies: ["USD", "ZWG"] },
       ECOCASH: {
         ...method,
         currencies: ["USD", "ZWG"],
@@ -155,6 +155,12 @@ test("Finance defaults only offer configured methods and persist the selection",
     await expect(page.getByRole("checkbox", { name })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "ZimSwitch" })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Save defaults" })).toBeDisabled();
+  await page.getByRole("button", { name: "Configure iVeri" }).click();
+  await expect(page.getByLabel("USD", { exact: true })).toBeChecked();
+  await page.getByLabel("ZWG", { exact: true }).check();
+  await expect(page.getByLabel("USD", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("ZWG", { exact: true })).toBeChecked();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   const configure = page.getByRole("button", { name: "Configure EcoCash" });
   await configure.click();
   await expect(page.getByLabel("Payment API URL")).toHaveValue(
