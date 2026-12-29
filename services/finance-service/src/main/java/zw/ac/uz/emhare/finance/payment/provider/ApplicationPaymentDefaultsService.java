@@ -332,6 +332,15 @@ public class ApplicationPaymentDefaultsService {
           case "ECOCASH" -> tester.check(m, testCheckout);
           default -> tester.check(z);
         };
+    // A status enquiry tests connectivity. Settlement still requires provider verification.
+    if (!result.passed() && Integer.valueOf(200).equals(result.httpStatus())) {
+      result =
+          new PaymentConnectionResult(
+              result.operation(),
+              true,
+              result.httpStatus(),
+              "Gateway reachable. This checks connectivity only. " + result.response());
+    }
     var values = new HashMap<>(credentials.read(code, encryptedSettings(row, code)));
     if (result.passed()) values.put(VERIFIED, fingerprint(code, method, c, m, z));
     else values.remove(VERIFIED);

@@ -107,11 +107,16 @@ class EcoCashPaymentPersistenceTest {
     String body = "{\"version\":" + saved.version() + "}";
     mvc.perform(post(path).with(jwt()).contentType("application/json").content(body))
         .andExpect(status().isForbidden());
+    when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", false, 200, "Unexpected reply."));
     var response =
         mvc.perform(post(path).with(manager).contentType("application/json").content(body))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.testResult.httpStatus").value(200))
             .andExpect(jsonPath("$.testResult.passed").value(true))
+            .andExpect(
+                jsonPath("$.testResult.response")
+                    .value(org.hamcrest.Matchers.containsString("connectivity only")))
             .andExpect(jsonPath("$.available[0]").value("ECOCASH"))
             .andExpect(jsonPath("$.active").isEmpty())
             .andReturn()
@@ -135,7 +140,12 @@ class EcoCashPaymentPersistenceTest {
         .andExpect(jsonPath("$[0].configuredKeys").doesNotExist());
     when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
         .thenReturn(new PaymentConnectionResult("Enquiry", false, 200, "Status reply"));
-    var failed = defaults.testConnection("ECOCASH", logo.version());
+    var reachable = defaults.testConnection("ECOCASH", logo.version());
+    assertThat(reachable.available()).contains("ECOCASH");
+    assertThat(reachable.active()).contains("ECOCASH");
+    when(connectionTester.check(any(EcoCashSettings.class), eq(true)))
+        .thenReturn(new PaymentConnectionResult("Enquiry", false, 403, "Access denied."));
+    var failed = defaults.testConnection("ECOCASH", reachable.version());
     assertThat(failed.available()).isEmpty();
     assertThat(failed.active()).isEmpty();
     mvc.perform(get(catalogue).with(jwt()))
