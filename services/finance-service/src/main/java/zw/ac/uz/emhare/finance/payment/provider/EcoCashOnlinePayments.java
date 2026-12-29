@@ -4,6 +4,10 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -13,6 +17,23 @@ import zw.ac.uz.emhare.finance.payment.domain.model.EcoCashAttempt;
 
 @Component
 public class EcoCashOnlinePayments {
+  private static final Logger log = LoggerFactory.getLogger(EcoCashOnlinePayments.class);
+  private static final Pattern HTML =
+      Pattern.compile("(?i)<(?:!doctype\\s+html|html|head|body)\\b");
+  private static final Pattern REJECTION =
+      Pattern.compile(
+          "(?i)request rejected|requested url was rejected|access denied|request blocked");
+  private static final Set<String> PROVIDER_STATUSES =
+      Set.of(
+          "Charged",
+          "Pending",
+          "Failed",
+          "Cancelled",
+          "Rejected",
+          "Expired",
+          "Reversed",
+          "Refunded");
+
   record Result(String state, String providerReference) {
     static Result pending() {
       return new Result("PENDING", null);
@@ -104,40 +125,97 @@ public class EcoCashOnlinePayments {
             Map.entry("location", settings.location()),
             Map.entry("superMerchantName", settings.superMerchantName()),
             Map.entry("merchantName", settings.merchantName()));
-    try {
-      return evidence(
-          attempt,
-          client(settings)
-              .post()
-              .uri("/transactions/amount")
-              .contentType(MediaType.APPLICATION_JSON)
-              .body(body)
-              .retrieve()
-              .body(ProviderReply.class));
-    } catch (RestClientResponseException failure) {
-      return failure.getStatusCode().value() == 422 ? new Result("FAILED", null) : Result.pending();
-    } catch (RestClientException failure) {
-      return Result.pending();
-    }
+    return send(
+        attempt,
+        "charge",
+        client(settings)
+            .post()
+            .uri("/transactions/amount")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(body));
   }
 
   Result lookup(EcoCashAttempt attempt) {
     var settings = configuration.get();
-    if (!settings.configured()) return Result.pending();
+    if (!settings.configured())
+      return observed(attempt, "enquiry", null, "NOT_CONFIGURED", null, Result.pending());
+    return send(
+        attempt,
+        "enquiry",
+        client(settings)
+            .post()
+            .uri(
+                "/{subscriber}/transactions/amount/{correlator}",
+                "263" + attempt.subscriber(),
+                attempt.correlator()));
+  }
+
+  private Result send(
+      EcoCashAttempt attempt, String operation, RestClient.RequestHeadersSpec<?> request) {
     try {
-      return evidence(
-          attempt,
-          client(settings)
-              .post()
-              .uri(
-                  "/{subscriber}/transactions/amount/{correlator}",
-                  "263" + attempt.subscriber(),
-                  attempt.correlator())
-              .retrieve()
-              .body(ProviderReply.class));
+      return request.exchange(
+          (unused, response) -> {
+            var status = response.getStatusCode();
+            int httpStatus = status.value();
+            if (!status.is2xxSuccessful()) {
+              var result =
+                  httpStatus == 422 && operation.equals("charge")
+                      ? new Result("FAILED", null)
+                      : Result.pending();
+              return observed(attempt, operation, httpStatus, "HTTP_ERROR", null, result);
+            }
+            ProviderReply reply;
+            try {
+              reply = response.bodyTo(ProviderReply.class);
+            } catch (UnknownContentTypeException unsupported) {
+              String body = unsupported.getResponseBodyAsString();
+              String category = "UNSUPPORTED_CONTENT";
+              if (HTML.matcher(body).find())
+                category = REJECTION.matcher(body).find() ? "HTML_REJECTED" : "HTML";
+              return observed(attempt, operation, httpStatus, category, null, Result.pending());
+            } catch (RestClientException unreadable) {
+              return observed(attempt, operation, httpStatus, "UNREADABLE", null, Result.pending());
+            }
+            return observed(
+                attempt,
+                operation,
+                httpStatus,
+                reply == null ? "EMPTY" : "PROVIDER_REPLY",
+                reply,
+                evidence(attempt, reply));
+          });
     } catch (RestClientException failure) {
-      return Result.pending();
+      String reason =
+          switch (failure.getCause()) {
+            case null -> "REQUEST_FAILED";
+            case java.net.SocketTimeoutException timeout -> "TIMEOUT";
+            case java.net.http.HttpTimeoutException timeout -> "TIMEOUT";
+            default -> "REQUEST_FAILED";
+          };
+      return observed(attempt, operation, null, reason, null, Result.pending());
     }
+  }
+
+  // Log only bounded protocol values. Provider bodies, URLs and exceptions can contain payer data.
+  private static Result observed(
+      EcoCashAttempt attempt,
+      String operation,
+      Integer httpStatus,
+      String category,
+      ProviderReply reply,
+      Result result) {
+    String status = reply == null ? null : reply.transactionOperationStatus();
+    String code = reply == null ? null : reply.responseCode();
+    log.info(
+        "EcoCash operation={} attemptId={} httpStatus={} category={} providerStatus={} responseCode={} result={}",
+        operation,
+        attempt.getId(),
+        httpStatus,
+        category,
+        status != null && PROVIDER_STATUSES.contains(status) ? status : "unknown",
+        code != null && code.matches("[0-9]{2,3}") ? code : "unknown",
+        result.state());
+    return result;
   }
 
   private static boolean matchesCurrency(String currency, String actual) {

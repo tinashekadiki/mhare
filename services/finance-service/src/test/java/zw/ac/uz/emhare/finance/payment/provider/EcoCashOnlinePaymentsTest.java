@@ -51,6 +51,92 @@ class EcoCashOnlinePaymentsTest {
   }
 
   @Test
+  void logsOnlySafeResponseEvidenceForEachChargeAndEnquiry() {
+    var logger =
+        (ch.qos.logback.classic.Logger)
+            org.slf4j.LoggerFactory.getLogger(EcoCashOnlinePayments.class);
+    var events =
+        new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    events.start();
+    logger.addAppender(events);
+    var attemptId = UUID.randomUUID();
+    org.springframework.test.util.ReflectionTestUtils.setField(attempt, "id", attemptId);
+    try {
+      server
+          .expect(anything())
+          .andRespond(withSuccess(response("Pending", "01"), MediaType.APPLICATION_JSON));
+      server
+          .expect(anything())
+          .andRespond(
+              withSuccess("<html>Request Rejected. private-value</html>", MediaType.TEXT_HTML));
+      server
+          .expect(anything())
+          .andRespond(withSuccess("<html>private-value</html>", MediaType.TEXT_HTML));
+      server.expect(anything()).andRespond(withSuccess("private-value", MediaType.TEXT_PLAIN));
+      server
+          .expect(anything())
+          .andRespond(withSuccess("{private-value", MediaType.APPLICATION_JSON));
+      server.expect(anything()).andRespond(withSuccess());
+      server
+          .expect(anything())
+          .andRespond(
+              withStatus(org.springframework.http.HttpStatus.UNAUTHORIZED).body("private-value"));
+      server
+          .expect(anything())
+          .andRespond(withException(new java.net.SocketTimeoutException("private-value")));
+      server.expect(anything()).andRespond(withException(new java.io.IOException("private-value")));
+      server
+          .expect(anything())
+          .andRespond(
+              withSuccess(response("private-value", "private-value"), MediaType.APPLICATION_JSON));
+      server
+          .expect(anything())
+          .andRespond(withSuccess(response("Charged", "00"), MediaType.APPLICATION_JSON));
+      assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("PENDING");
+      for (int i = 0; i < 9; i++) assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+      assertThat(client.lookup(attempt).state()).isEqualTo("CONFIRMED");
+      server.verify();
+      var messages =
+          events.list.stream()
+              .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+              .toList();
+      assertThat(messages)
+          .hasSize(11)
+          .allSatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("EcoCash", "attemptId=" + attemptId)
+                      .doesNotContain(
+                          "private-value",
+                          "Example Applicant",
+                          "771234567",
+                          "PROVIDER-123",
+                          "secret",
+                          "merchant-number",
+                          "Authorization",
+                          "FEE-22",
+                          attempt.correlator()));
+      assertThat(messages.get(0))
+          .contains(
+              "operation=charge", "httpStatus=200", "providerStatus=Pending", "responseCode=01");
+      assertThat(messages.get(1)).contains("operation=enquiry", "httpStatus=200", "HTML_REJECTED");
+      assertThat(messages.get(2)).contains("HTML");
+      assertThat(messages.get(3)).contains("UNSUPPORTED_CONTENT");
+      assertThat(messages.get(4)).contains("httpStatus=200", "UNREADABLE");
+      assertThat(messages.get(5)).contains("EMPTY");
+      assertThat(messages.get(6)).contains("httpStatus=401", "HTTP_ERROR");
+      assertThat(messages.get(7)).contains("TIMEOUT");
+      assertThat(messages.get(8)).contains("REQUEST_FAILED");
+      assertThat(messages.get(9)).contains("providerStatus=unknown", "responseCode=unknown");
+      assertThat(messages.get(10))
+          .contains("providerStatus=Charged", "responseCode=00", "result=CONFIRMED");
+    } finally {
+      logger.detachAppender(events);
+      events.stop();
+    }
+  }
+
+  @Test
   void initiationUsesMerchantContractAndLookupUsesTheOriginalAttempt() {
     server
         .expect(requestTo("https://test.invalid/payment/v1/transactions/amount"))
@@ -120,6 +206,30 @@ class EcoCashOnlinePaymentsTest {
     server.expect(anything()).andRespond(withResourceNotFound());
     assertThat(client.initiate(attempt, "Example Applicant").state()).isEqualTo("FAILED");
     assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+  }
+
+  @Test
+  void enquiryFailureCannotReleaseAnAttemptForAnotherCharge() {
+    server
+        .expect(anything())
+        .andRespond(withStatus(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
+    server
+        .expect(anything())
+        .andRespond(withException(new java.net.http.HttpTimeoutException("timeout")));
+    server
+        .expect(anything())
+        .andRespond(
+            request -> {
+              throw new org.springframework.web.client.RestClientException("request failed");
+            });
+    server
+        .expect(anything())
+        .andRespond(
+            withStatus(org.springframework.http.HttpStatus.FOUND)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(response("Charged", "00")));
+    for (int i = 0; i < 4; i++) assertThat(client.lookup(attempt).state()).isEqualTo("PENDING");
+    server.verify();
   }
 
   @Test
