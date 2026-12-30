@@ -3,9 +3,11 @@ import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 // Author: Tinashe K
 withDefaults(
   defineProps<{
+    brandingOnly?: boolean;
     navigationItems?: Array<{ label: string; href: string }>;
   }>(),
   {
+    brandingOnly: false,
     navigationItems: () => [
       { label: "Home", href: "#portal-access" },
       { label: "Notices", href: "#notices" },
@@ -24,7 +26,10 @@ const officialUniversityLogoPath = mountedPublicPath(
 <template>
   <header class="bg-white text-slate-900" @keydown.esc="menuOpen = false">
     <div class="h-1.5 bg-emhare-navy" />
-    <div class="mx-auto flex max-w-7xl items-center gap-4 px-5 py-4 sm:px-8">
+    <div
+      class="mx-auto flex max-w-7xl items-center gap-4 px-5 sm:px-8"
+      :class="brandingOnly ? 'py-2' : 'py-4'"
+    >
       <NuxtLink
         to="/"
         class="flex min-w-0 flex-1 items-center justify-between gap-6 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-600"
@@ -33,7 +38,8 @@ const officialUniversityLogoPath = mountedPublicPath(
           data-emhare-institution-logo
           :src="officialUniversityLogoPath"
           alt="University of Zimbabwe"
-          class="h-16 w-auto object-contain sm:h-20"
+          class="object-contain"
+          :class="brandingOnly ? 'h-[120px] w-[135px]' : 'h-16 w-auto sm:h-20'"
         />
         <EmhareProductBrand
           appearance="wordmark"
@@ -43,6 +49,7 @@ const officialUniversityLogoPath = mountedPublicPath(
         />
       </NuxtLink>
       <button
+        v-if="!brandingOnly"
         type="button"
         class="grid size-11 place-items-center rounded-lg border border-emhare-border text-emhare-navy md:hidden"
         aria-label="Toggle public navigation"
@@ -52,7 +59,7 @@ const officialUniversityLogoPath = mountedPublicPath(
         <UIcon name="i-lucide-menu" class="size-5" />
       </button>
     </div>
-    <div class="bg-emhare-navy text-white shadow-emhare-panel">
+    <div v-if="!brandingOnly" class="bg-emhare-navy text-white shadow-emhare-panel">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between px-5 sm:px-8">
         <nav class="hidden items-center text-sm font-bold md:flex" aria-label="Public gateway">
           <a

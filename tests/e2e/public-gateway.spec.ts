@@ -158,6 +158,17 @@ test.describe("single public eMhare gateway", () => {
     });
   });
 
+  test("shows the UZ crest above the portal cards without a navigation strip", async ({ page }) => {
+    await openPublicGateway(page);
+    const header = page.getByRole("banner");
+    await expect(header.locator("nav, button")).toHaveCount(0);
+    const crest = header.getByRole("img", { name: "University of Zimbabwe" });
+    await expect(crest).toBeVisible();
+    await expect(crest).toHaveCSS("height", "120px");
+    await expect(crest).toHaveCSS("width", "135px");
+    await expect(page.locator("#portal-access a")).toHaveCount(3);
+  });
+
   test("loads anonymously and routes every code-owned portal card", async ({ page }, testInfo) => {
     const consoleErrors: string[] = [];
     const failedRequests: string[] = [];

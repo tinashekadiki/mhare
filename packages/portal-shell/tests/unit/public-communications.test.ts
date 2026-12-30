@@ -183,6 +183,17 @@ describe("public Communications components", () => {
     expect(structured.imageUrl({ type: "IMAGE", mediaAssetId: 42 })).toBe("");
   });
 
+  it("keeps both brands without a navigation bar or menu on the portal chooser", () => {
+    const header = mount(EmharePublicGatewayHeader, {
+      props: { brandingOnly: true },
+      global: globalComponents,
+    });
+    expect(header.find("nav").exists()).toBe(false);
+    expect(header.find("button").exists()).toBe(false);
+    expect(header.find("[data-emhare-product-logo]").exists()).toBe(true);
+    expect(header.get("[data-emhare-institution-logo]").classes()).toContain("h-[120px]");
+  });
+
   it("renders portal access and toggles accessible mobile navigation", async () => {
     const destination = mount(EmharePortalDestinationCard, {
       props: {

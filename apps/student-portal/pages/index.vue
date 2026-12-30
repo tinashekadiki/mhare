@@ -106,12 +106,12 @@ function communicationHref(item: PublicCommunicationItem) {
 
 <template>
   <div class="min-h-screen overflow-x-hidden bg-emhare-canvas text-emhare-ink">
-    <EmharePublicGatewayHeader />
+    <EmharePublicGatewayHeader branding-only />
 
     <main>
       <section
         id="portal-access"
-        class="border-t border-white/15 bg-emhare-navy text-white"
+        class="bg-emhare-navy text-white"
         aria-labelledby="portal-access-heading"
       >
         <div class="mx-auto max-w-7xl px-5 py-7 sm:px-8 sm:py-8">
