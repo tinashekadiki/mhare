@@ -242,6 +242,64 @@ class ChannelDeliveryTest {
       assertTrue(messages.contains("inbox@example.test"));
       assertTrue(messages.contains("eMhare email test"));
     }
+    var templates =
+        mock(
+            zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationTemplateRepository
+                .class);
+    var id = UUID.randomUUID();
+    var draft =
+        new NotificationTemplate(
+            "OFFER_DISPATCHED_EMAIL",
+            5,
+            "Offer",
+            "OFFER_DISPATCHED",
+            NotificationTemplate.Channel.EMAIL,
+            NotificationTemplate.Category.TRANSACTIONAL,
+            "en-ZW",
+            "Offer {{offerNumber}}",
+            "Dear {{firstName}}, your offer is ready.",
+            UUID.randomUUID());
+    when(templates.findById(id)).thenReturn(Optional.of(draft));
+    var previews = new TemplatePreviewService(templates, service);
+    assertTrue(
+        previews
+            .send(
+                id,
+                new zw.ac.uz.emhare.notifications.api.model.TemplatePreview.Send(
+                    "chosen@example.test", 0L))
+            .success());
+    try (var client = HttpClient.newHttpClient()) {
+      var messages =
+          mapper
+              .readTree(
+                  client
+                      .send(
+                          HttpRequest.newBuilder(inbox).GET().build(),
+                          HttpResponse.BodyHandlers.ofString())
+                      .body())
+              .get("messages");
+      var message =
+          java.util.stream.StreamSupport.stream(messages.spliterator(), false)
+              .filter(item -> item.get("Subject").asString().equals("[TEST] Offer OF2700123"))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(1, message.get("To").size());
+      assertEquals("chosen@example.test", message.get("To").get(0).get("Address").asString());
+      var details =
+          mapper.readTree(
+              client
+                  .send(
+                      HttpRequest.newBuilder(
+                              inbox.resolve("message/" + message.get("ID").asString()))
+                          .GET()
+                          .build(),
+                      HttpResponse.BodyHandlers.ofString())
+                  .body());
+      assertTrue(details.get("Text").asString().contains("Dear Tariro"));
+      assertTrue(details.get("HTML").asString().contains("Review your offer"));
+      assertFalse(details.get("HTML").asString().contains("href="));
+      assertEquals(0, details.get("Attachments").size());
+    }
     mail.setPort(1);
     assertFalse(controller.test(EMAIL, new Probe(null, -1L)).success());
     assertFalse(controller.test(EMAIL, new Probe("user@example.test", -1L)).success());

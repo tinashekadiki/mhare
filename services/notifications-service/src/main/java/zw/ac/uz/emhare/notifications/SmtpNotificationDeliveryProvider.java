@@ -16,6 +16,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import zw.ac.uz.emhare.notifications.api.model.TemplatePreview;
 import zw.ac.uz.emhare.notifications.domain.model.NotificationRequest;
 import zw.ac.uz.emhare.notifications.domain.model.NotificationRequestAttachment;
 import zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationRequestAttachmentRepository;
@@ -83,14 +84,31 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
       String code,
       UUID id,
       boolean includeAttachments) {
+    String title = subject == null ? "eMhare notification" : subject;
+    return sendContent(recipient, title, email.render(code, title, body), id, includeAttachments);
+  }
+
+  DeliveryResult sendExample(String recipient, TemplatePreview example) {
+    return sendContent(
+        recipient,
+        "[TEST] " + example.subject(),
+        new NotificationEmail.Message(example.body(), example.html()),
+        null,
+        false);
+  }
+
+  private DeliveryResult sendContent(
+      String recipient,
+      String title,
+      NotificationEmail.Message content,
+      UUID id,
+      boolean includeAttachments) {
     try {
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
       helper.setFrom(fromAddress, fromName);
       helper.setTo(recipient);
-      String title = subject == null ? "eMhare notification" : subject;
       helper.setSubject(title);
-      var content = email.render(code, title, body);
       helper.setText(content.text(), content.html());
       helper.addInline("uz-crest", new ClassPathResource("mail/uz-crest.png"), "image/png");
       helper.addInline(

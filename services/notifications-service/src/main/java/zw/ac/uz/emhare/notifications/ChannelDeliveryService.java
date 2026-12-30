@@ -134,7 +134,7 @@ public class ChannelDeliveryService {
     return summary(repository.saveAndFlush(row));
   }
 
-  private static void validateEmail(String address) {
+  static void validateEmail(String address) {
     if (!address.matches("[A-Za-z0-9_+.%'-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"))
       throw new IllegalArgumentException("Use one valid email address.");
   }

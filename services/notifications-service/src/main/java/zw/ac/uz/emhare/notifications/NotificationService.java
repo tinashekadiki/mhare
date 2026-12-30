@@ -35,7 +35,7 @@ import zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationTemp
 public class NotificationService {
   private static final UUID BASELINE_PREPARER =
       UUID.fromString("00000000-0000-0000-0000-000000000001");
-  private static final Pattern TOKEN = Pattern.compile("\\{\\{([A-Za-z][A-Za-z0-9_.-]{0,79})}}");
+  static final Pattern TOKEN = Pattern.compile("\\{\\{([A-Za-z][A-Za-z0-9_.-]{0,79})}}");
   private final NotificationTemplateRepository templates;
   private final NotificationConsentRepository consents;
   private final NotificationRequestRepository requests;

@@ -1488,6 +1488,8 @@
         "steps": [
           "Choose the intended event, audience and delivery channel.",
           "Prepare the template with its supported fields and review its active status. Record consent preferences against the correct recipient and channel.",
+          "In Templates, choose Preview beside the version you want to check. The preview uses sample data. You can review drafts, active templates and retired versions.",
+          "With Queue notification permission, choose Send test email, enter one email address and confirm the recipient. The test uses SMTP even for SMS and in-app templates. The subject starts with [TEST]. Portal links are disabled and documents are omitted.",
           "Use View record details and audit beside a record, then choose Details or Audit."
         ],
         "outcome": "The active template and current consent determine eligible delivery.",
