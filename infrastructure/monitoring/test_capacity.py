@@ -45,6 +45,18 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(len(remove), 23)
         self.assertTrue(all(key[0] in self.revisions[-2:] and self.images[key] not in referenced for key in remove))
 
+    def test_protect_unfinished_handoff_in_addition_to_successes(self):
+        candidate = self.revisions[1]
+        keep, remove = plan(candidate, self.success, self.revisions, self.images, set(), {candidate})
+        self.assertEqual(keep, [candidate, self.active, *self.revisions[2:5]])
+        self.assertEqual(len(remove), 24)
+        self.assertFalse(any(key[0] in keep for key in remove))
+
+    def test_failed_retry_of_old_tag_is_protected(self):
+        older = self.revisions[-1]
+        keep, remove = plan(self.active, self.success, [older, *self.revisions], self.images, set(), {older})
+        self.assertFalse(any(key[0] == older for key in remove))
+
     def test_fail_closed_on_partial_inventory_or_unconfirmed_release(self):
         with self.assertRaises(ValueError):
             plan(self.active, self.success[:4], self.revisions, self.images, set())

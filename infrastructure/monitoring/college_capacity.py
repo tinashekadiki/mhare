@@ -19,7 +19,7 @@ REVISION = re.compile("[0-9a-f]{40}")
 
 
 def docker(*args):
-    return subprocess.check_output(["docker", *args], text=True, timeout=240).strip()
+    return subprocess.check_output(["docker", *args], text=True, timeout=480).strip()
 
 
 def readings(disk):
@@ -81,23 +81,25 @@ def busy():
     return sql("select count(*) from application_deployment_queues where status in ('queued','in_progress')") != "0"
 
 
-def plan(active, successes, history, images, referenced):
+def plan(active, successes, history, images, referenced, pending=frozenset()):
     protected = list(dict.fromkeys(successes))[:4]
-    if len(protected) != 4 or protected[0] != active:
+    if len(protected) != 4 or (protected[0] != active and active not in pending):
         raise ValueError("Need current successful deployment and three previous distinct successes")
+    if active not in protected:
+        protected.insert(0, active)
     if any((rev, worker) not in images for rev in protected for worker in WORKERS):
         raise ValueError("Incomplete rollback set")
     # A retry may have rebuilt a previous commit. Use the most recent attempt for each tag.
     order = list(dict.fromkeys(history))
     older = set(order[max(order.index(rev) for rev in protected) + 1:])
-    candidates = [key for key, digest in images.items() if key[0] in older and digest not in referenced]
+    candidates = [key for key, digest in images.items() if key[0] in older - pending and digest not in referenced]
     return protected, sorted(candidates)
 
 
 def inventory(app):
     names = {app + "_" + service: service for service in WORKERS}
     tags = {}
-    for row in docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
+    for row in docker("image", "ls", "--filter", f"reference={app}_*:*", "--format", "{{.Repository}}:{{.Tag}}").splitlines():
         repo, _, revision = row.rpartition(":")
         if repo in names and REVISION.fullmatch(revision):
             tags[row] = (revision, names[repo])
@@ -127,29 +129,38 @@ def inventory(app):
     return active, images, referenced
 
 
+def deployment_history():
+    rows = sql("select commit,status from application_deployment_queues where application_id='7' "
+               "and pull_request_id=0 order by id desc").splitlines()
+    attempts = [row.split("|") for row in rows]
+    if any(status in {"queued", "in_progress"} and not REVISION.fullmatch(rev) for rev, status in attempts):
+        raise ValueError("Deployment has not resolved its revision")
+    return [(rev, status) for rev, status in attempts if REVISION.fullmatch(rev)]
+
+
 def maintain(app, apply):
     if not re.fullmatch("[a-z0-9]{24}", app) or sql(
         f"select count(*) from applications where id=7 and uuid='{app}' and git_branch='deploy-test'"
     ) != "1":
         raise ValueError("Unconfirmed TEST worker application")
-    if busy():
-        print("Deployment active, deferring maintenance")
-        return
-    if apply:
+    # BuildKit maintenance waits for an idle builder. Long queues must not prevent
+    # collecting old, unreferenced tags from completed worker releases.
+    if apply and not busy():
         print(docker("buildx", "prune", "--builder", "default", "--force", "--max-used-space", "20GB").splitlines()[-1:])
-    history = sql("select commit,status from application_deployment_queues where application_id='7' "
-                  "and pull_request_id=0 order by id desc").splitlines()
-    attempts = [line.split("|") for line in history if REVISION.fullmatch(line.split("|")[0])]
-    successes = [rev for rev, status in attempts if status == "finished"]
+    elif apply:
+        print("Deferring builder cache while deployment active", flush=True)
     active, images, referenced = inventory(app)
-    protected, candidates = plan(active, successes, [rev for rev, _ in attempts], images, referenced)
+    attempts = deployment_history()
+    successes = [rev for rev, status in attempts if status == "finished"]
+    pending = {rev for rev, status in attempts if status in {"queued", "in_progress"}}
+    protected, candidates = plan(active, successes, [rev for rev, _ in attempts], images, referenced, pending)
     print("Protected 12-worker sets:", *protected, "verified images:", len(images), "eligible:", len(candidates), flush=True)
     if not apply:
         return
     removed = 0
     for revision in dict.fromkeys(rev for rev, _ in candidates):
-        if busy():
-            print("Deployment started, stopping")
+        if deployment_history() != attempts:
+            print("Deployment history changed, replan on next run")
             break
         batch = [app + "_" + worker + ":" + rev for rev, worker in candidates if rev == revision]
         actual = docker("image", "inspect", "-f", "{{.Id}}", *batch).splitlines()
@@ -160,6 +171,7 @@ def maintain(app, apply):
         if set(current).isdisjoint(expected):
             docker("image", "rm", "--no-prune", *batch)
             removed += len(batch)
+            print("Retired", revision[:12], "tags:", len(batch), flush=True)
     print("Removed TEST worker tags:", removed)
 
 
