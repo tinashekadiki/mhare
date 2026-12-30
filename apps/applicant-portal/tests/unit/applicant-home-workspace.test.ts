@@ -172,11 +172,15 @@ function offerCard(id = "offer") {
 describe("applicant home authenticated workspace", () => {
   it("requires account access before requesting any personal application data", async () => {
     auth.authenticated.value = false;
+    vi.stubGlobal("useRuntimeConfig", () => ({ app: { baseURL: "/mhare/applicant/" } }));
     await render();
     expect(auth.loadUser).toHaveBeenCalledOnce();
     expect(auth.syncCoreUser).not.toHaveBeenCalled();
     expect(context.request).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain("University of Zimbabwe admissions");
+    expect(wrapper.get("#how-to-apply a[download]").attributes("href")).toBe(
+      "/mhare/applicant/guides/how-to-apply-to-uz.pdf",
+    );
     await clickButton(wrapper, "Sign in", 0);
     await clickButton(wrapper, "Sign in", 1);
     await clickButton(wrapper, "Create account", 0);
