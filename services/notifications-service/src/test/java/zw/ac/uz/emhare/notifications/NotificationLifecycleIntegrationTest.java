@@ -57,6 +57,50 @@ class NotificationLifecycleIntegrationTest {
     registry.add("spring.datasource.password", postgres::getPassword);
   }
 
+  @Autowired ChannelDeliveryService channels;
+  @Autowired jakarta.persistence.EntityManager entityManager;
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void savedChannelModeImmediatelyChangesDispatchAndCanBeRestored() {
+    var sms = zw.ac.uz.emhare.notifications.domain.model.NotificationChannelDefaults.Channel.SMS;
+    var initial = channels.read(sms);
+    assertEquals(-1L, initial.version());
+    var saved =
+        channels.save(
+            sms,
+            new zw.ac.uz.emhare.notifications.api.model.ChannelSettings.Update(
+                zw.ac.uz.emhare.notifications.domain.model.NotificationChannelDefaults.Mode
+                    .DISABLED,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                -1L));
+    entityManager.clear();
+    assertEquals(saved, channels.read(sms));
+    assertEquals("DISABLED", channels.resolve(NotificationTemplate.Channel.SMS).code());
+    assertEquals("LOCAL_LOG", channels.resolve(NotificationTemplate.Channel.EMAIL).code());
+    var restored =
+        channels.save(
+            sms,
+            new zw.ac.uz.emhare.notifications.api.model.ChannelSettings.Update(
+                zw.ac.uz.emhare.notifications.domain.model.NotificationChannelDefaults.Mode.DEFAULT,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                saved.version()));
+    assertEquals(1L, restored.version());
+    assertEquals("LOCAL_LOG", restored.provider());
+  }
+
   @Autowired NotificationService service;
   @Autowired NotificationRegister inboxRegister;
   @Autowired zw.ac.uz.emhare.notifications.api.controller.NotificationRegisterController registers;

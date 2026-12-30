@@ -51,6 +51,23 @@ managed_ready() {
 owned() {
     docker inspect --format '{{index .Config.Labels "zw.ac.uz.emhare.handoff"}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Running}}' "$1"
 }
+initialise_key() {
+    # Create once on the College host. Never pass key bytes through Compose or logs.
+    docker run --rm --network none --read-only --user 0:0 \
+        --mount type=volume,src="$1",dst=/keys \
+        --entrypoint /bin/sh "${info%% *}" -ec '
+            umask 077
+            if [ ! -e "/keys/$1" ]; then
+                tmp=$(mktemp /keys/.new.XXXXXX)
+                head -c 32 /dev/urandom > "$tmp"
+                chown 10001:10001 "$tmp"
+                chmod 400 "$tmp"
+                ln "$tmp" "/keys/$1"
+                rm "$tmp"
+            fi
+            test "$(wc -c < "/keys/$1")" -eq 32
+        ' init-key "$2"
+}
 warm() {
     service=$1
     name=emhare-handoff-$service
@@ -71,21 +88,7 @@ warm() {
         finance-service)
             port=8084
             set -- --spring.profiles.include=ecocash-uat
-            # Create once on the College host. Never pass key bytes through Compose or logs.
-            docker run --rm --network none --read-only --user 0:0 \
-                --mount type=volume,src=emhare-college-finance-keys,dst=/keys \
-                --entrypoint /bin/sh "${info%% *}" -ec '
-                    umask 077
-                    if [ ! -e /keys/payment.key ]; then
-                        tmp=$(mktemp /keys/.new.XXXXXX)
-                        head -c 32 /dev/urandom > "$tmp"
-                        chown 10001:10001 "$tmp"
-                        chmod 400 "$tmp"
-                        ln "$tmp" /keys/payment.key
-                        rm "$tmp"
-                    fi
-                    test "$(wc -c < /keys/payment.key)" -eq 32
-                '
+            initialise_key emhare-college-finance-keys payment.key
             key_mount=--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly
             ;;
         student-records-service) port=8085 ;;
@@ -94,7 +97,11 @@ warm() {
         accommodation-service) port=8088 ;;
         dining-service) port=8089 ;;
         documents-reporting-service) port=8090 ;;
-        notifications-service) port=8091 ;;
+        notifications-service)
+            port=8091
+            initialise_key emhare-college-notification-keys channel.key
+            key_mount=--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly
+            ;;
         communications-service) port=8092 ;;
     esac
     # Override Compose labels baked into the image. Project-based removal must

@@ -210,10 +210,12 @@ elif command=="run":
     assert "--publish" not in args and "--network" in args
     if "--rm" in args:
         assert args[args.index("--network")+1]=="none" and "--read-only" in args
-        assert "type=volume,src=emhare-college-finance-keys,dst=/keys" in args
+        key = {"payment.key":"finance", "channel.key":"notification"}[args[-1]]
+        assert "type=volume,src=emhare-college-"+key+"-keys,dst=/keys" in args
         sys.exit(0)
     name=args[args.index("--name")+1]
     assert ("--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly" in args)==(name=="emhare-handoff-finance-service")
+    assert ("--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly" in args)==(name=="emhare-handoff-notifications-service")
     # The built image itself includes Compose labels. Override both on the temporary containers.
     assert "com.docker.compose.project="+project+"-handoff" in args
     assert "com.docker.compose.service="+name in args
@@ -490,6 +492,16 @@ esac
                    for mount in service["volumes"] if mount["target"] == "/run/payment-keys" and mount["read_only"]]
         self.assertEqual(["finance-service"], workers)
         self.assertIn("src=" + key["name"] + ",dst=/run/payment-keys,readonly",
+                      (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
+
+    def test_notifications_key_is_private_and_shared_across_releases(self):
+        config = render("college")
+        key = config["volumes"]["notification-keys"]
+        self.assertTrue(key["external"])
+        workers = [name for name, service in config["services"].items()
+                   for mount in service["volumes"] if mount["target"] == "/run/notification-keys" and mount["read_only"]]
+        self.assertEqual(["notifications-service"], workers)
+        self.assertIn("src=" + key["name"] + ",dst=/run/notification-keys,readonly",
                       (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
 
     def test_full_backend_build_shares_one_bounded_reactor(self):

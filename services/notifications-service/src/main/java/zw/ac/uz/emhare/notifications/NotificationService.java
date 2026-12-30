@@ -42,7 +42,7 @@ public class NotificationService {
   private final NotificationProviderCallbackRepository providerCallbacks;
   private final InAppNotificationRepository inAppNotifications;
   private final NotificationRequestAttachmentRepository attachments;
-  private final NotificationDeliveryProvider provider;
+  private final ChannelDeliveryService channels;
   private final NotificationDeliveryOutboxService deliveryOutbox;
   private final Clock clock;
 
@@ -55,7 +55,7 @@ public class NotificationService {
       NotificationProviderCallbackRepository providerCallbacks,
       InAppNotificationRepository inAppNotifications,
       NotificationRequestAttachmentRepository attachments,
-      NotificationDeliveryProvider provider,
+      ChannelDeliveryService channels,
       NotificationDeliveryOutboxService deliveryOutbox,
       Clock clock) {
     this.templates = templates;
@@ -66,7 +66,7 @@ public class NotificationService {
     this.providerCallbacks = providerCallbacks;
     this.inAppNotifications = inAppNotifications;
     this.attachments = attachments;
-    this.provider = provider;
+    this.channels = channels;
     this.deliveryOutbox = deliveryOutbox;
     this.clock = clock;
   }
@@ -338,12 +338,15 @@ public class NotificationService {
       return;
     }
     NotificationDeliveryProvider.DeliveryResult result;
+    String providerCode = "UNAVAILABLE";
     try {
+      var provider = channels.resolve(request.getChannel());
+      providerCode = provider.code();
       result = provider.deliver(request);
     } catch (RuntimeException exception) {
       result =
           NotificationDeliveryProvider.DeliveryResult.failed(
-              true, "PROVIDER_EXCEPTION", safeMessage(exception), Map.of());
+              true, "PROVIDER_EXCEPTION", "Delivery provider unavailable.", Map.of());
     }
     Instant completed = clock.instant();
     NotificationDeliveryAttempt.Outcome outcome =
@@ -356,7 +359,7 @@ public class NotificationService {
         new NotificationDeliveryAttempt(
             request.getId(),
             request.getAttemptCount(),
-            provider.code(),
+            providerCode,
             started,
             completed,
             outcome,
@@ -365,11 +368,11 @@ public class NotificationService {
             result.errorMessage(),
             result.metadata()));
     if (result.sent()) {
-      request.sent(provider.code(), result.providerMessageId(), completed);
+      request.sent(providerCode, result.providerMessageId(), completed);
       deliveryOutbox.enqueue(request, "SENT", result.providerMessageId(), null);
     } else {
       request.deliveryFailed(
-          provider.code(),
+          providerCode,
           result.errorCode(),
           result.errorMessage(),
           result.retryable(),
@@ -434,13 +437,6 @@ public class NotificationService {
     }
     matcher.appendTail(rendered);
     return rendered.toString();
-  }
-
-  private String safeMessage(RuntimeException exception) {
-    String message = exception.getMessage();
-    return message == null || message.isBlank()
-        ? exception.getClass().getSimpleName()
-        : message.substring(0, Math.min(message.length(), 1000));
   }
 
   private NotificationTemplate template(UUID id) {

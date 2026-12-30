@@ -255,6 +255,10 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: volume
+        source: notification-keys
+        target: /run/notification-keys
+        read_only: true
 
   student-records-service:
     <<: *backend
@@ -278,6 +282,9 @@ services:
           create_host_path: false
 
 volumes:
+  notification-keys:
+    name: emhare-college-notification-keys
+    external: true
   payment-keys:
     name: emhare-college-finance-keys
     external: true

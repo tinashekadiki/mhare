@@ -56,6 +56,8 @@ class NotificationGovernanceServiceTest {
     inApp = mock(InAppNotificationRepository.class);
     attachments = mock(NotificationRequestAttachmentRepository.class);
     provider = mock(NotificationDeliveryProvider.class);
+    var channels = mock(ChannelDeliveryService.class);
+    when(channels.resolve(any())).thenReturn(provider);
     outbox = mock(NotificationDeliveryOutboxService.class);
     service =
         new NotificationService(
@@ -67,7 +69,7 @@ class NotificationGovernanceServiceTest {
             callbacks,
             inApp,
             attachments,
-            provider,
+            channels,
             outbox,
             Clock.fixed(NOW, ZoneOffset.UTC));
     template =
@@ -473,9 +475,7 @@ class NotificationGovernanceServiceTest {
     service.dispatch(request, NOW);
     assertEquals(NotificationRequest.Status.RETRY_SCHEDULED, request.getStatus());
     assertEquals("PROVIDER_EXCEPTION", request.getLastErrorCode());
-    assertEquals(
-        message == null || message.isBlank() ? "IllegalStateException" : message,
-        request.getLastErrorMessage());
+    assertEquals("Delivery provider unavailable.", request.getLastErrorMessage());
   }
 
   @Test
