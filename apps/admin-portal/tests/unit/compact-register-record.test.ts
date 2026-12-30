@@ -411,42 +411,47 @@ describe("Compact register details", () => {
   });
 });
 
-it("checks the selected pending EcoCash attempt only on explicit confirmation", async () => {
-  route.params.kind = "ecocash-attempts";
-  permissions = ["FINANCE_APPLICATION_PAYMENT_CONFIRM"];
-  request.mockResolvedValueOnce({
-    details: { ...details, facts: [{ label: "State", value: "PENDING" }] },
-    audit,
-  });
-  const wrapper = await open();
-  const check = wrapper.findAll("button").find((button) => button.text() === "Check with EcoCash");
-  expect(check).toBeDefined();
+it.each(["PENDING", "TIMEOUT"])(
+  "checks the selected %s EcoCash attempt only on explicit confirmation",
+  async (state) => {
+    route.params.kind = "ecocash-attempts";
+    permissions = ["FINANCE_APPLICATION_PAYMENT_CONFIRM"];
+    request.mockResolvedValueOnce({
+      details: { ...details, facts: [{ label: "State", value: state }] },
+      audit,
+    });
+    const wrapper = await open();
+    const check = wrapper
+      .findAll("button")
+      .find((button) => button.text() === "Check with EcoCash");
+    expect(check).toBeDefined();
 
-  confirmAction.mockResolvedValueOnce(false);
-  await check!.trigger("click");
-  await flushPromises();
-  expect(request).toHaveBeenCalledTimes(1);
+    confirmAction.mockResolvedValueOnce(false);
+    await check!.trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(1);
 
-  confirmAction.mockResolvedValueOnce(true);
-  request.mockResolvedValueOnce({ state: "CONFIRMED" });
-  await check!.trigger("click");
-  await flushPromises();
-  expect(request).toHaveBeenLastCalledWith(
-    "/api/finance/application-payment-references/ecocash-reconciliation/id/check",
-    { method: "POST" },
-  );
-  expect(refresh).toHaveBeenCalledOnce();
-  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ description: "confirmed" }));
+    confirmAction.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce({ state: "CONFIRMED" });
+    await check!.trigger("click");
+    await flushPromises();
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/finance/application-payment-references/ecocash-reconciliation/id/check",
+      { method: "POST" },
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ description: "confirmed" }));
 
-  confirmAction.mockResolvedValueOnce(true);
-  request.mockRejectedValueOnce(new Error("Provider unavailable"));
-  await check!.trigger("click");
-  await flushPromises();
-  expect(showError).toHaveBeenCalledWith(
-    "EcoCash attempt could not be checked",
-    expect.stringContaining("Provider unavailable"),
-  );
-});
+    confirmAction.mockResolvedValueOnce(true);
+    request.mockRejectedValueOnce(new Error("Provider unavailable"));
+    await check!.trigger("click");
+    await flushPromises();
+    expect(showError).toHaveBeenCalledWith(
+      "EcoCash attempt could not be checked",
+      expect.stringContaining("Provider unavailable"),
+    );
+  },
+);
 
 it("does not offer provider reconciliation for completed attempts", async () => {
   route.params.kind = "ecocash-attempts";

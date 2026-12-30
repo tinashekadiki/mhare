@@ -6,7 +6,16 @@ export type FinanceFeeRatingStatus = "RATED" | "UNRATED";
 
 export interface EcoCashPaymentStatus {
   available: boolean;
-  state: "PENDING" | "FAILED" | "CONFIRMED" | "PAID_ELSEWHERE" | "RECONCILIATION_REQUIRED" | null;
+  attemptId?: string;
+  remainingMillis?: number;
+  state:
+    | "TIMEOUT"
+    | "PENDING"
+    | "FAILED"
+    | "CONFIRMED"
+    | "PAID_ELSEWHERE"
+    | "RECONCILIATION_REQUIRED"
+    | null;
   phoneEnding: string | null;
 }
 export interface ApplicationPaymentOptions {

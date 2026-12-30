@@ -642,6 +642,178 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
     assertThat(mobile.check(application, user).state()).isEqualTo("FAILED");
   }
 
+  private UUID ageWallet() {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    var fee = finance.findApplicantPaymentReference(application, user);
+    return db.queryForObject(
+        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds' where payment_reference_id=? returning id",
+        UUID.class,
+        fee.id());
+  }
+
+  @Test
+  void timeoutIsNotADeclineAndCannotBeResetByAnotherPausedReply() {
+    var id = ageWallet();
+    assertThat(mobile.status(application, user).state()).isEqualTo("TIMEOUT");
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("PENDING", null, true));
+    assertThat(mobile.checkForAccounts(id).state()).isEqualTo("TIMEOUT");
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+                .state())
+        .isEqualTo("TIMEOUT");
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
+  void timeoutSurvivesLeavingThePageAndRetryRequiresFreshMatchedEvidence() {
+    var id = ageWallet();
+    mobile.expirePrompts();
+    assertThat(
+            db.queryForObject(
+                "select state from ecocash_payment_attempts where id=?", String.class, id))
+        .isEqualTo("TIMEOUT");
+    assertThat(mobile.status(application, user).remainingMillis()).isZero();
+    assertThat(
+            mobile
+                .start(
+                    application,
+                    user,
+                    UUID.randomUUID(),
+                    "0771234567",
+                    "Test Applicant",
+                    UUID.randomUUID())
+                .state())
+        .isEqualTo("TIMEOUT");
+    verify(provider, never()).lookup(any());
+    when(provider.lookup(any()))
+        .thenReturn(
+            EcoCashOnlinePayments.Result.pending(),
+            new EcoCashOnlinePayments.Result("PENDING", null, true));
+    assertThatThrownBy(
+            () ->
+                mobile.start(
+                    application, user, UUID.randomUUID(), "0771234567", "Test Applicant", id))
+        .isInstanceOf(IllegalStateException.class);
+    verify(provider, times(1)).initiate(any(), anyString());
+    UUID retry = UUID.randomUUID();
+    var active = mobile.start(application, user, retry, "0771234567", "Test Applicant", id);
+    assertThat(active.state()).isEqualTo("PENDING");
+    assertThat(active.remainingMillis()).isBetween(1L, 70000L);
+    assertThat(active.attemptId()).isNotEqualTo(id);
+    assertThat(
+            mobile.start(application, user, retry, "0771234567", "Test Applicant", id).attemptId())
+        .isEqualTo(active.attemptId());
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "LATE-" + application));
+    assertThat(mobile.checkForAccounts(id).state()).isEqualTo("CONFIRMED");
+    assertThat(mobile.status(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "SECOND-" + application));
+    assertThat(mobile.checkForAccounts(active.attemptId()).state())
+        .isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(
+            db.queryForObject(
+                "select count(*) from application_payments where source_application_id=?",
+                Integer.class,
+                application))
+        .isOne();
+    verify(provider, times(2)).initiate(any(), anyString());
+  }
+
+  @Test
+  void retriesCannotBypassEarlierProviderEvidenceOrAnActivePrompt() {
+    fee("USD");
+    assertThat(
+            mobile
+                .start(
+                    application,
+                    user,
+                    UUID.randomUUID(),
+                    "0771234567",
+                    "Test Applicant",
+                    UUID.randomUUID())
+                .attemptId())
+        .isNull();
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    var id =
+        mobile
+            .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+            .attemptId();
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant", id)
+                .state())
+        .isEqualTo("PENDING");
+    verify(provider, never()).lookup(any());
+    db.update(
+        "update ecocash_payment_attempts set created_at=now()-interval '71 seconds', provider_reference=? where id=?",
+        "UNCLEAR-" + application,
+        id);
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("PENDING", null, true));
+    assertThatThrownBy(
+            () ->
+                mobile.start(
+                    application, user, UUID.randomUUID(), "0771234567", "Test Applicant", id))
+        .isInstanceOf(IllegalStateException.class);
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
+  void earlierReconciliationHoldBlocksRetryOfNewerTimeout() {
+    var id = ageWallet();
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("PENDING", null, true));
+    var retry =
+        mobile
+            .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant", id)
+            .attemptId();
+    db.update(
+        "update ecocash_payment_attempts set created_at=now()-interval '70 seconds' where id=?",
+        retry);
+    db.update("update ecocash_payment_attempts set state='RECONCILIATION_REQUIRED' where id=?", id);
+    assertThatThrownBy(
+            () ->
+                mobile.start(
+                    application, user, UUID.randomUUID(), "0771234567", "Test Applicant", retry))
+        .isInstanceOf(IllegalStateException.class);
+    verify(provider, times(2)).initiate(any(), anyString());
+  }
+
+  @Test
+  void aLateConfirmationDuringRetryPreventsAnotherCharge() {
+    var id = ageWallet();
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application));
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant", id)
+                .state())
+        .isEqualTo("CONFIRMED");
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
+  void verifiedOtherPaymentClosesTimedOutPrompt() {
+    var id = ageWallet();
+    mobile.expirePrompts();
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK_TRANSFER",
+            "BANK-" + application,
+            new BigDecimal("20"),
+            "USD",
+            java.time.Instant.now(),
+            "bank"));
+    assertThat(mobile.status(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    verify(provider, never()).lookup(any());
+  }
+
   @Test
   void otherPayerAndCrossChannelSettlementStayProtected() {
     fee("USD");

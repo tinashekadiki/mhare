@@ -101,8 +101,21 @@ public class EcoCashAttempt extends AuditableEntity {
     return state;
   }
 
+  public static final java.time.Duration PROMPT_WINDOW = java.time.Duration.ofSeconds(70);
+
+  public long remainingMillis(java.time.Instant now) {
+    return Math.max(
+        0, java.time.Duration.between(now, getCreatedAt().plus(PROMPT_WINDOW)).toMillis());
+  }
+
+  public boolean timedOut(java.time.Instant now) {
+    return "TIMEOUT".equals(state) || ("PENDING".equals(state) && remainingMillis(now) == 0);
+  }
+
   public boolean unresolved() {
-    return "PENDING".equals(state) || "RECONCILIATION_REQUIRED".equals(state);
+    return "TIMEOUT".equals(state)
+        || "PENDING".equals(state)
+        || "RECONCILIATION_REQUIRED".equals(state);
   }
 
   public boolean acceptsProviderEvidence() {

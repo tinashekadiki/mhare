@@ -13,7 +13,8 @@ import zw.ac.uz.emhare.finance.payment.provider.EcoCashPayments;
 @RequestMapping(
     "/api/finance/application-payment-references/by-application/{applicationId}/ecocash")
 public class EcoCashApplicationPaymentController {
-  public record Charge(@NotNull UUID requestId, @NotBlank @Size(max = 32) String mobileNumber) {}
+  public record Charge(
+      @NotNull UUID requestId, @NotBlank @Size(max = 32) String mobileNumber, UUID retryOf) {}
 
   private final EcoCashPayments payments;
 
@@ -40,7 +41,8 @@ public class EcoCashApplicationPaymentController {
         UUID.fromString(authentication.getToken().getSubject()),
         charge.requestId(),
         charge.mobileNumber(),
-        name == null || name.isBlank() ? "Applicant" : name.strip());
+        name == null || name.isBlank() ? "Applicant" : name.strip(),
+        charge.retryOf());
   }
 
   @SelfServiceEndpoint

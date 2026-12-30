@@ -329,9 +329,9 @@ public class EcoCashOnlinePayments {
           || attempt.amount().compareTo(charged.amount()) != 0
           || !matchesCurrency(attempt.currency(), charged.currency())) return Result.hold();
     }
-    if (echoedCorrelator
-        && "PENDING SUBSCRIBER VALIDATION".equals(reply.transactionOperationStatus())
+    if ("PENDING SUBSCRIBER VALIDATION".equals(reply.transactionOperationStatus())
         && "PAUSED".equals(reply.responseCode())
+        && reply.paymentAmount() != null
         && reply.ecocashReference() == null) return new Result("PENDING", null, true);
     boolean charged =
         "Charged".equalsIgnoreCase(reply.transactionOperationStatus())

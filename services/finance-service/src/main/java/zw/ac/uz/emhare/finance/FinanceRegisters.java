@@ -78,7 +78,7 @@ select id,invoice_id,line_number,fee_code,description,transaction_currency_code,
                 select id, payment_reference_id, 'ECOCASH' provider_code, provider_reference,
                        reference_code, amount, currency, state, created_at, correlator,
                        right(subscriber,4) phone_ending,
-                       case when state in ('PENDING','RECONCILIATION_REQUIRED') then id end eco_cash_attempt_id
+                       case when state in ('PENDING','TIMEOUT','RECONCILIATION_REQUIRED') then id end eco_cash_attempt_id
                 from ecocash_payment_attempts where deleted_at is null
                 union all
                 select id, payment_reference_id, provider_code, provider_transaction_reference,

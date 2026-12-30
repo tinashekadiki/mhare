@@ -279,7 +279,7 @@ const workflows: Record<string, CompactWorkflowAction[]> = {
       id: "check-ecocash",
       label: "Check with EcoCash",
       permission: "FINANCE_APPLICATION_PAYMENT_CONFIRM",
-      match: { State: ["PENDING", "RECONCILIATION_REQUIRED"] },
+      match: { State: ["PENDING", "TIMEOUT", "RECONCILIATION_REQUIRED"] },
       mode: "check-ecocash",
     },
   ],

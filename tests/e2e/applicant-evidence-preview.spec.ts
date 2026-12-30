@@ -341,4 +341,35 @@ test("opens the fee step from a submitted application with only the configured o
   for (const icon of ["credit-card", "landmark", "lock-keyhole"]) {
     await expect(page.locator(`[class*="lucide"][class*="${icon}"]`).first()).toBeVisible();
   }
+
+  test.setTimeout(120_000);
+  let charges = 0;
+  let checks = 0;
+  const pending = {
+    state: "PENDING",
+    phoneEnding: "4567",
+    attemptId: "original",
+    available: true,
+    remainingMillis: 70000,
+  };
+  await page.route("**/submitted/ecocash", (route) => {
+    charges++;
+    return route.fulfill({ json: pending });
+  });
+  await page.route("**/submitted/ecocash/check", (route) => {
+    checks++;
+    return route.fulfill({ json: pending });
+  });
+  const wallet = page.getByRole("region", { name: "EcoCash payment" });
+  await wallet.locator("input").first().fill("0771234567");
+  await wallet.getByRole("button", { name: /Pay USD 25 with EcoCash/ }).click();
+  await expect(wallet.getByText(/Checking EcoCash/)).toBeVisible();
+  await expect.poll(() => checks, { timeout: 5000 }).toBeGreaterThan(0);
+  await expect(wallet.getByRole("timer")).toHaveText("60s", { timeout: 6500 });
+  await expect(wallet.getByText(/Final check with EcoCash/)).toBeVisible({ timeout: 65000 });
+  await expect(wallet.getByText("TIMEOUT")).toBeVisible({ timeout: 8000 });
+  await wallet.getByRole("button", { name: /Retry USD 25 with EcoCash/ }).click();
+  await expect(page.getByText(/charged twice/)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(charges).toBe(1);
 });

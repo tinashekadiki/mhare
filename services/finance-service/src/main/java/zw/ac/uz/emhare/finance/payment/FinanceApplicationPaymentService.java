@@ -167,7 +167,9 @@ public class FinanceApplicationPaymentService {
         ratedPayment.exchangeRate(),
         ratedPayment.baseAmount(),
         ratedPayment.ratingStatus());
-    if (!"ECOCASH".equals(providerCode)) closePendingWalletAttempt(paymentReference);
+    closeOtherWalletAttempts(
+        paymentReference,
+        "ECOCASH".equals(providerCode) ? command.providerEventFingerprint() : null);
     paymentReferenceRepository.saveAndFlush(paymentReference);
     var receipt =
         new FinanceReceipt(applicationPayment, financeReferenceGenerator.nextReceiptNumber());
@@ -183,13 +185,16 @@ public class FinanceApplicationPaymentService {
   public void reviewClosedFees() {
     paymentReferenceRepository
         .lockClosedFeesWithPendingWalletAttempts()
-        .forEach(this::closePendingWalletAttempt);
+        .forEach(reference -> closeOtherWalletAttempts(reference, null));
   }
 
-  private void closePendingWalletAttempt(ApplicationPaymentReference reference) {
+  private void closeOtherWalletAttempts(
+      ApplicationPaymentReference reference, String settledFingerprint) {
     walletAttempts
-        .findByPaymentReferenceIdAndState(reference.getId(), "PENDING")
-        .ifPresent(
+        .findByPaymentReferenceIdAndStateIn(reference.getId(), List.of("PENDING", "TIMEOUT"))
+        .stream()
+        .filter(attempt -> !("ECOCASH:" + attempt.correlator()).equals(settledFingerprint))
+        .forEach(
             attempt -> {
               boolean paidElsewhere =
                   reference.getStatus() == PaymentReferenceStatus.PAID

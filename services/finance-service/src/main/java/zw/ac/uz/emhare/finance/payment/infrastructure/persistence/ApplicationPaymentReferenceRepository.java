@@ -49,14 +49,14 @@ WHERE r.deleted_at IS NULL AND r.id IN (
       value =
           """
       select r.* from application_payment_references r
-      join ecocash_payment_attempts a on a.payment_reference_id=r.id
-      where r.deleted_at is null and a.deleted_at is null and a.state='PENDING'
+      where r.deleted_at is null and exists (select 1 from ecocash_payment_attempts a
+          where a.payment_reference_id=r.id and a.deleted_at is null and a.state in ('PENDING','TIMEOUT'))
         and (r.status in ('EXPIRED','CANCELLED')
           or (r.status='PENDING' and r.expires_at <= current_timestamp)
           or (r.status='PAID' and exists (
             select 1 from application_payments p where p.payment_reference_id=r.id
               and p.status='CONFIRMED' and p.provider_code <> 'ECOCASH' and p.deleted_at is null)))
-      order by a.created_at,a.id limit 100 for update of r skip locked
+      order by r.created_at,r.id limit 100 for update of r skip locked
       """,
       nativeQuery = true)
   List<ApplicationPaymentReference> lockClosedFeesWithPendingWalletAttempts();
