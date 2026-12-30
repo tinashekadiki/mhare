@@ -2,6 +2,8 @@ package zw.ac.uz.emhare.coreidentity.authorization;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static zw.ac.uz.emhare.testsupport.security.WorkflowTestAuthentication.asRealmUser;
 
 import jakarta.persistence.EntityManager;
@@ -133,6 +135,61 @@ class AuthorizationEffectiveAccessPostgresqlTest {
   @Autowired AuthorizationPolicyService policyService;
   @Autowired CorePermissionSource permissionSource;
   @Autowired JdbcTemplate jdbcTemplate;
+  @Autowired org.springframework.web.context.WebApplicationContext webContext;
+
+  private String admissionsStaff(UUID caller, String query, int expectedStatus) {
+    var response = new java.util.concurrent.atomic.AtomicReference<String>();
+    var mvc =
+        org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+            .build();
+    asRealmUser(
+        caller,
+        "staff",
+        () -> {
+          try {
+            response.set(
+                mvc.perform(get("/api/core/admissions/action-staff?" + query))
+                    .andExpect(status().is(expectedStatus))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString());
+          } catch (Exception error) {
+            throw new AssertionError(error);
+          }
+        });
+    return response.get();
+  }
+
+  @Test
+  void onlyActiveStaffWithCaseAccessAreListedOnceInNameOrderAndLimitedToFive() {
+    var caller = UUID.randomUUID();
+    for (int i = 0; i < 8; i++) {
+      var user = UUID.randomUUID();
+      jdbcTemplate.update(
+          """
+          insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+          values (?,?,?,?,?, 'ACTIVE',now(),now(),0)
+          """,
+          user,
+          i == 7 ? caller : UUID.randomUUID(),
+          user.toString(),
+          user + "@example.test",
+          "Officer " + i);
+      jdbcTemplate.update(
+          """
+          insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+          select gen_random_uuid(),?,id,now() + cast(? as interval),now(),now(),0
+          from roles where code='ADMISSIONS_OFFICER'
+          """,
+          user,
+          i == 0 ? "1 day" : "-1 day");
+      if (i == 1) jdbcTemplate.update("update users set status='INVITED' where id=?", user);
+    }
+    assertThat(admissionsStaff(caller, "task=OFFER", 200))
+        .isEqualTo("[\"Officer 2\",\"Officer 3\",\"Officer 4\",\"Officer 5\",\"Officer 6\"]");
+    admissionsStaff(caller, "task=UNKNOWN", 400);
+    admissionsStaff(UUID.randomUUID(), "task=OFFER", 403);
+  }
 
   @Test
   void migratesTheApplicantRoleAsSelfServiceAccess() {
@@ -240,6 +297,18 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     assertThat(permissionSource.userPermissionsAcrossScopes(caller))
         .containsExactlyInAnyOrder(
             "ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+
+    var reviewQuery = "task=ACADEMIC_REVIEW&unit=" + facultyId;
+    assertThat(admissionsStaff(subject, reviewQuery, 200)).isEqualTo("[\"Admissions test\"]");
+    assertThat(admissionsStaff(subject, reviewQuery + "&claimant=" + userId, 200))
+        .isEqualTo("[\"Admissions test\"]");
+    assertThat(admissionsStaff(subject, reviewQuery + "&claimant=" + UUID.randomUUID(), 200))
+        .isEqualTo("[]");
+    assertThat(admissionsStaff(subject, "task=ACADEMIC_REVIEW&unit=" + UUID.randomUUID(), 200))
+        .isEqualTo("[]");
+    assertThat(admissionsStaff(subject, "task=ACADEMIC_REVIEW", 200)).isEqualTo("[]");
+    assertThat(admissionsStaff(subject, "task=VERIFICATION", 200))
+        .isEqualTo("[\"Admissions test\"]");
 
     EffectiveAccessSummary access = policyService.effectiveAccess(userId, Set.of(groupPath));
 

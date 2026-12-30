@@ -191,10 +191,20 @@ class AdmissionsWorkflowTimelineTest {
             .findAllByAcademicReviewIdAndDeletedAtIsNullOrderByRecommendationSequenceDesc(
                 review.getId()))
         .thenReturn(List.of(recommendation));
+    lenient()
+        .when(
+            decisions.findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(
+                application.getId()))
+        .thenReturn(List.of(mock(ProgrammeChoiceDecision.class)));
     var recommended = service.progress(application.getId());
     assertThat(recommended.currentStageCode()).isEqualTo("ADMISSION_DECISION");
     assertThat(recommended.stages().get(2).statusLabel()).isEqualTo("Recommend admit");
     assertThat(recommended.stages().get(3).statusLabel()).isEqualTo("Awaiting Admissions decision");
+    recommendation.returnForReconsideration(actor, REASON, NOW);
+    review.returnForReconsideration();
+    var returned = service.progress(application.getId());
+    assertThat(returned.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
+    assertThat(returned.stages().get(3).state()).isEqualTo("PENDING");
   }
 
   @ParameterizedTest
@@ -245,6 +255,8 @@ class AdmissionsWorkflowTimelineTest {
     offer.updateTerms(
         OfferType.FIRM, null, NOW.plusSeconds(7200), null, null, LocalDate.of(2026, 9, 1), NOW);
     var amended = service.progress(application.getId());
+    assertThat(amended.currentStageCode()).isEqualTo("OFFER");
+    assertThat(amended.stages().get(5).state()).isEqualTo("PENDING");
     assertThat(amended.stages().get(4).statusLabel()).isEqualTo("Amendment pending");
     assertThat(amended.stages().get(5).statusLabel()).isEqualTo("Blocked by pending amendment");
     offer.publish(publication, actor, NOW);

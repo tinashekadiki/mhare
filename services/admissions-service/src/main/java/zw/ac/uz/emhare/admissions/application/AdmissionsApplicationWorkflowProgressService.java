@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.admissions.application.AdmissionsApplicationWorkflowProgress.WorkflowStage;
 import zw.ac.uz.emhare.admissions.domain.model.AcademicRecommendation;
+import zw.ac.uz.emhare.admissions.domain.model.AcademicRecommendationReviewStatus;
 import zw.ac.uz.emhare.admissions.domain.model.AcademicReview;
 import zw.ac.uz.emhare.admissions.domain.model.AcademicReviewStatus;
 import zw.ac.uz.emhare.admissions.domain.model.AdmissionOffer;
@@ -90,13 +91,19 @@ public class AdmissionsApplicationWorkflowProgressService {
                     review.getId())
                 .stream()
                 .findFirst()
+                .filter(
+                    latest ->
+                        latest.getReviewStatus() != AcademicRecommendationReviewStatus.RETURNED)
                 .orElse(null);
+    // An earlier rejection belongs to the previous choice, never the new academic review.
     ProgrammeChoiceDecision decision =
-        decisionRepository
-            .findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(applicationId)
-            .stream()
-            .findFirst()
-            .orElse(null);
+        application.getStatus() == ApplicationStatus.UNDER_ACADEMIC_REVIEW
+            ? null
+            : decisionRepository
+                .findAllByApplicationIdAndDeletedAtIsNullOrderByDecidedAtDesc(applicationId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     AdmissionOffer offer =
         offerRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
@@ -277,7 +284,7 @@ public class AdmissionsApplicationWorkflowProgressService {
   private WorkflowStage offerStage(
       ProgrammeChoiceDecision decision, AdmissionOffer offer, Application application) {
     if (offer != null) {
-      boolean published = offer.getCurrentPublication() != null;
+      boolean published = offer.getCurrentPublication() != null && !offer.isAmendmentPending();
       return stage(
           5,
           "OFFER",
@@ -321,7 +328,7 @@ public class AdmissionsApplicationWorkflowProgressService {
           6,
           "RESPONSE",
           "Response",
-          "CURRENT",
+          offer.isAmendmentPending() ? "PENDING" : "CURRENT",
           offer.isAmendmentPending()
               ? "Blocked by pending amendment"
               : "Awaiting applicant response",
