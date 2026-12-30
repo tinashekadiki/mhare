@@ -2,6 +2,7 @@
   "realm": "emhare",
   "enabled": true,
   "displayName": "eMhare",
+  "loginTheme": "emhare",
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
   "resetPasswordAllowed": true,

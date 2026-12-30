@@ -1,0 +1,124 @@
+/* Author: Tinashe K */
+.login-pf #keycloak-bg {
+  --emhare-navy: #082f66;
+  --emhare-gold: #d5a83e;
+  --pf-v5-global--primary-color--100: var(--emhare-navy);
+  --pf-v5-global--primary-color--200: #001f6e;
+  --pf-v5-global--link--Color: var(--emhare-navy);
+  background: radial-gradient(ellipse at 50% 8%, #194c85, #082f66 55%, #041d43);
+  background-color: #041d43;
+  background-repeat: no-repeat;
+  height: auto;
+  min-height: 100%;
+  color: #10213d;
+}
+
+.pf-v5-c-login {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(1rem, 5vh, 3rem) 1rem;
+  background: url("../img/weave.svg") center bottom / 100% auto no-repeat;
+}
+
+.pf-v5-c-login__container {
+  display: block;
+  width: min(100%, 29rem);
+  margin: auto;
+  padding: 0;
+}
+
+#kc-header {
+  display: none;
+}
+
+.pf-v5-c-login__main {
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-top: 5px solid var(--emhare-gold);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px #00102c55;
+  padding: 1rem clamp(1.1rem, 6vw, 2.5rem);
+}
+
+/* Position the crest above every form without replacing Keycloak's template. */
+.pf-v5-c-login__main > .pf-v5-c-login__main-footer,
+.emhare-brand {
+  display: contents;
+}
+
+.emhare-crest {
+  order: -1;
+  align-self: center;
+}
+
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body {
+  padding: 0;
+  border: none;
+}
+
+#kc-page-title {
+  color: var(--emhare-navy);
+  text-align: center;
+  font-size: clamp(1.4rem, 5vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.5rem 0 1.5rem;
+}
+
+.pf-v5-c-form__label-text,
+.pf-v5-c-login a {
+  font-weight: 600;
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-button.pf-m-control {
+  --pf-v5-c-form-control--before--BorderTopColor: #a8b7cb;
+  --pf-v5-c-form-control--before--BorderRightColor: #a8b7cb;
+  --pf-v5-c-form-control--before--BorderLeftColor: #a8b7cb;
+  --pf-v5-c-form-control--after--BorderBottomColor: #8593b9;
+  min-height: 2.75rem;
+}
+
+.pf-v5-c-form-control > input {
+  min-height: 2.75rem;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--emhare-navy);
+  min-height: 2.875rem;
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+.pf-v5-c-button.pf-m-primary:enabled:hover {
+  background-color: #164b88;
+}
+
+#kc-info {
+  background: none;
+  border: 0;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  text-align: center;
+}
+
+#kc-info::before {
+  display: none;
+}
+
+.emhare-credit {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid #dce4ef;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  color: #475e78;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}

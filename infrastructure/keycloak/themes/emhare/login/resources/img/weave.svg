@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 620" fill="none">
+  <defs>
+    <pattern id="chevrons" width="72" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 0 36 18 72 0M0 9 36 27 72 9" stroke="#fff" opacity=".08"/>
+    </pattern>
+    <g id="edge">
+      <path d="M0 50 720 410V620H0Z" fill="url(#chevrons)"/>
+      <path d="M0 32 720 392" stroke="#d5a83e" opacity=".55"/>
+      <path d="M0 0 720 360" stroke="#fff" opacity=".14"/>
+    </g>
+  </defs>
+  <use href="#edge"/>
+  <use href="#edge" transform="translate(1440 0) scale(-1 1)"/>
+</svg>
