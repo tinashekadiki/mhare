@@ -170,7 +170,9 @@ test.describe("single public eMhare gateway", () => {
   });
 
   for (const portal of ["student", "staff"]) {
-    test(`opens ${portal} sign-in directly after an explicit sign-out`, async ({ page }) => {
+    test(`opens ${portal} sign-in directly after sign-out and returns home on Back`, async ({
+      page,
+    }) => {
       await page.addInitScript(() => localStorage.setItem("emhare:explicitSignOut", "signed-out"));
       await page.route("**/protocol/openid-connect/auth?**", (route) =>
         route.fulfill({ contentType: "text/html", body: "<h1>Keycloak sign-in</h1>" }),
@@ -184,6 +186,9 @@ test.describe("single public eMhare gateway", () => {
       expect(request.searchParams.get("redirect_uri")).toBe(
         new URL("auth/callback", portalUrl + "/").href,
       );
+      await page.goBack();
+      await expect(page).toHaveURL(new URL(studentPortalUrl + "/").href);
+      await expect(page.getByRole("heading", { name: "Choose your portal" })).toBeVisible();
     });
   }
 

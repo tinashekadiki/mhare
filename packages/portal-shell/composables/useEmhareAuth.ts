@@ -304,7 +304,11 @@ export function useEmhareAuth() {
     return user;
   }
 
-  async function beginSignIn(returnTo?: string, intent?: "login" | "create") {
+  async function beginSignIn(
+    returnTo?: string,
+    intent?: "login" | "create",
+    redirectMethod?: SigninRedirectArgs["redirectMethod"],
+  ) {
     if (import.meta.server) return;
     const signOutMarker = localStorage.getItem(SIGN_OUT_KEY);
     if (signOutMarker && !intent) {
@@ -334,6 +338,7 @@ export function useEmhareAuth() {
         if (signOutMarker !== localStorage.getItem(SIGN_OUT_KEY) || signOutPending) return;
 
         const args: SigninRedirectArgs = { state: targetPath };
+        if (redirectMethod) args.redirectMethod = redirectMethod;
         if (intent === "create") args.prompt = "create";
         if (signOutMarker) {
           sessionStorage.setItem(REAUTHENTICATION_KEY, signOutMarker);
@@ -482,7 +487,8 @@ export function useEmhareAuth() {
     const user = await loadUser();
     if (!user) {
       if (returnTo?.endsWith(portalSignInFragment)) {
-        await login(returnTo.slice(0, -portalSignInFragment.length));
+        // Back from Keycloak should skip this protected entry and return to the portal chooser.
+        await beginSignIn(returnTo.slice(0, -portalSignInFragment.length), "login", "replace");
       } else {
         await beginSignIn(returnTo);
       }

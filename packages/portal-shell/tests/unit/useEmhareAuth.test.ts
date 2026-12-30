@@ -211,6 +211,16 @@ describe("useEmhareAuth path-scoped sessions", () => {
     }
   });
 
+  it("replaces the gateway sign-in hop without changing the student return path", async () => {
+    oidc.currentUser = null;
+    const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+    await expect(useEmhareAuth().requireUser("/student#sign-in")).resolves.toBe(false);
+    expect(oidc.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+      redirectMethod: "replace",
+      state: "/student",
+    });
+  });
+
   it.each(["student", "staff"])(
     "starts a fresh login from the %s gateway card after logout",
     async (portal) => {
@@ -226,6 +236,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
         await expect(useEmhareAuth().requireUser(destination + "#sign-in")).resolves.toBe(false);
         expect(replace).not.toHaveBeenCalled();
         expect(oidc.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+          redirectMethod: "replace",
           prompt: "login",
           state: { returnTo: destination, signOutMarker: "previous-sign-out" },
         });
