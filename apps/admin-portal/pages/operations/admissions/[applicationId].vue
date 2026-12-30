@@ -251,6 +251,43 @@ watch([activeDetailTab, auditEvents], async ([tab, events], previous, onCleanup)
   if (current) actorNames.value = names;
 });
 
+const inspectedStage = ref("");
+const actionPanel = ref<HTMLElement>();
+const currentStage = computed(() =>
+  workspace.value?.workflowProgress.stages.find(
+    (stage) =>
+      stage.state === "CURRENT" &&
+      stage.code === workspace.value?.workflowProgress.currentStageCode,
+  ),
+);
+function stageTab(code: string) {
+  switch (code) {
+    case "VERIFICATION":
+      return !pendingVerificationDocuments.value.length &&
+        qualificationsAwaitingDecision.value.length
+        ? "academics"
+        : "documents";
+    case "ELIGIBILITY":
+    case "ADMISSION_DECISION":
+      return "programmes";
+    case "ACADEMIC_REVIEW":
+      return "academics";
+    case "OFFER":
+      return workItem.value?.offer ? "offer" : "programmes";
+    case "RESPONSE":
+      return workItem.value?.offer ? "offer" : "audit";
+    default:
+      return "audit";
+  }
+}
+async function inspectStage(code: string) {
+  inspectedStage.value = code;
+  activeDetailTab.value = stageTab(code);
+  await nextTick();
+  const target = actionPanel.value ?? detailsPanel.value;
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest" });
+}
 const detailsPanel = ref<HTMLElement>();
 async function reviewEvidence(tab: "documents" | "academics") {
   activeDetailTab.value = tab;
@@ -267,6 +304,7 @@ onMounted(loadApplication);
 watch(applicationId, (currentId, previousId) => {
   if (previousId && currentId !== previousId) {
     caseRequest++;
+    inspectedStage.value = "";
     activeDetailTab.value = "personal";
     resetOfferProgress();
     workItem.value = null;
@@ -1572,6 +1610,17 @@ function formatDateTime(value: string | null | undefined) {
                   "
                   class="relative scroll-mt-24 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 pb-2 last:pb-0"
                 >
+                  <button
+                    type="button"
+                    :aria-label="'View ' + stage.label"
+                    :aria-pressed="inspectedStage === stage.code"
+                    aria-controls="application-details"
+                    class="absolute inset-0 z-20 cursor-pointer rounded-md hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary"
+                    :class="{
+                      'bg-primary/5 ring-1 ring-primary/50': inspectedStage === stage.code,
+                    }"
+                    @click="inspectStage(stage.code)"
+                  />
                   <div class="relative flex justify-center">
                     <span
                       v-if="stageIndex < workspace.workflowProgress.stages.length - 1"
@@ -1588,8 +1637,9 @@ function formatDateTime(value: string | null | undefined) {
                   <div class="min-w-0 pt-0.5">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                       <div class="min-w-0">
-                        <p class="text-sm font-semibold text-highlighted">
+                        <p class="text-sm font-semibold text-primary">
                           {{ stage.sequence }} · {{ stage.label }}
+                          <UIcon name="i-lucide-chevron-right" class="inline size-4" />
                         </p>
                         <p v-if="stage.statusLabel !== stage.label" class="text-xs font-medium">
                           {{ stage.statusLabel }}
@@ -1608,31 +1658,6 @@ function formatDateTime(value: string | null | undefined) {
                     <p v-if="stage.occurredAt" class="mt-1 text-xs text-muted">
                       {{ formatDateTime(stage.occurredAt) }}
                     </p>
-                    <EmhareAdmissionsNextAction
-                      v-if="
-                        workItem &&
-                        stage.state === 'CURRENT' &&
-                        stage.code === workspace.workflowProgress.currentStageCode
-                      "
-                      :item="workItem"
-                      :busy="
-                        workflowActionLoading ||
-                        verifyingAllDetails ||
-                        savingDocumentDecision ||
-                        Boolean(savingQualificationId) ||
-                        refreshing
-                      "
-                      :checks="{
-                        all: canVerifyAllDetails,
-                        payment: Boolean(paymentToVerify),
-                        qualifications: canVerifyQualifications && !isAcademicRecommendationProfile,
-                        documents: canVerifyDocuments && !isAcademicRecommendationProfile,
-                        pendingDocuments: pendingVerificationDocuments.length > 0,
-                        pendingQualifications: qualificationsAwaitingDecision.length > 0,
-                        preparingLetter: generationBusy || Boolean(pendingDocument),
-                      }"
-                      @perform="workflowHandlers[$event]()"
-                    />
                   </div>
                 </li>
               </ol>
@@ -1663,19 +1688,43 @@ function formatDateTime(value: string | null | undefined) {
                   <h2 class="text-base font-semibold text-highlighted">
                     Current Admissions action
                   </h2>
-                  <a
-                    v-if="
-                      workspace.workflowProgress.stages.some((stage) => stage.state === 'CURRENT')
-                    "
-                    href="#current-admissions-step"
-                    class="text-sm font-semibold text-primary underline underline-offset-2"
-                    >Go to next step</a
-                  >
                 </div>
                 <EmhareStatusPill
                   :label="formatStatus(workspace.workflowProgress.currentStageCode)"
                   tone="info"
                 />
+              </div>
+              <div
+                id="workflow-action"
+                ref="actionPanel"
+                tabindex="-1"
+                aria-label="Next required action"
+                role="region"
+                class="scroll-mt-24 rounded-md focus:outline-none"
+                :class="{ 'ring-2 ring-primary ring-offset-2 mt-3': inspectedStage }"
+              >
+                <EmhareAdmissionsNextAction
+                  v-if="currentStage"
+                  :item="workItem"
+                  :busy="
+                    workflowActionLoading ||
+                    verifyingAllDetails ||
+                    savingDocumentDecision ||
+                    Boolean(savingQualificationId) ||
+                    refreshing
+                  "
+                  :checks="{
+                    all: canVerifyAllDetails,
+                    payment: Boolean(paymentToVerify),
+                    qualifications: canVerifyQualifications && !isAcademicRecommendationProfile,
+                    documents: canVerifyDocuments && !isAcademicRecommendationProfile,
+                    pendingDocuments: pendingVerificationDocuments.length > 0,
+                    pendingQualifications: qualificationsAwaitingDecision.length > 0,
+                    preparingLetter: generationBusy || Boolean(pendingDocument),
+                  }"
+                  @perform="workflowHandlers[$event]()"
+                />
+                <p v-else class="mt-2 p-2 text-sm">No further Admissions action is required.</p>
               </div>
               <div class="mt-2 flex flex-wrap gap-2 empty:hidden">
                 <UButton
@@ -1872,11 +1921,14 @@ function formatDateTime(value: string | null | undefined) {
 
             <section
               ref="detailsPanel"
+              id="application-details"
+              tabindex="-1"
               aria-label="Application details"
               class="min-w-0 scroll-mt-4"
             >
               <UTabs
                 v-model="activeDetailTab"
+                @update:model-value="inspectedStage = ''"
                 :items="detailTabs"
                 value-key="slot"
                 :unmount-on-hide="false"

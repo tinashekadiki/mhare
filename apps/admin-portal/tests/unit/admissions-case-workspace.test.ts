@@ -424,6 +424,34 @@ describe("admissions case evidence and boundaries", () => {
     expect(wrapper.text()).toContain("Payment cleared");
   });
 
+  it.each([
+    ["VERIFICATION", "Documents"],
+    ["ELIGIBILITY", "Programmes"],
+    ["ACADEMIC_REVIEW", "Academics"],
+    ["ADMISSION_DECISION", "Programmes"],
+    ["OFFER", "Programmes"],
+    ["RESPONSE", "Audit"],
+    ["OTHER", "Audit"],
+  ])("navigates %s without changing eligibility or the current stage", async (code, label) => {
+    const progress = workItem.workspace.workflowProgress;
+    progress.stages[0].code = code;
+    await render();
+    const button = wrapper.findAll("aside button")[0]!;
+    await button.trigger("click");
+    await flushPromises();
+    expect(button.attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe(label);
+    expect(wrapper.get("main #workflow-action").classes()).toContain("ring-2");
+    expect(progress.currentStageCode).toBe("ELIGIBILITY");
+    expect(wrapper.find("[aria-current=step]").exists()).toBe(true);
+  });
+  it.each(["OFFER", "RESPONSE"])("opens the existing offer for %s", async (code) => {
+    workItem.workspace.workflowProgress.stages[0].code = code;
+    offerFixture();
+    await render();
+    await wrapper.findAll("aside button")[0]!.trigger("click");
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Offer");
+  });
   it("places the workflow first and keeps the current action above every detail tab", async () => {
     workItem.workspace.documents.requirements = [];
     wrapper = mount(AdmissionsCase, { attachTo: document.body, global: { stubs } });

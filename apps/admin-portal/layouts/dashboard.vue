@@ -399,6 +399,11 @@ const navigationGroups = [
         icon: "i-lucide-send",
         to: "/operations/notifications",
       },
+      {
+        label: "Email and SMS defaults",
+        icon: "i-lucide-settings",
+        to: "/operations/notification-defaults",
+      },
     ],
   },
 ];

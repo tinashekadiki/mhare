@@ -154,19 +154,23 @@ test("resolving the first choice moves the case to academic review while alterna
   const current = page
     .getByTestId("application-workflow-progress")
     .locator('[aria-current="step"]');
-  await current.getByRole("button", { name: "Review HFM eligibility" }).click({ timeout: 6000 });
+  await current.getByRole("button", { name: "View Eligibility" }).click();
+  await expect(tab("Programmes")).toHaveAttribute("aria-selected", "true");
+  await expect(action.getByRole("region", { name: "Next required action" })).toBeFocused();
+  await action.getByRole("button", { name: "Review HFM eligibility" }).click({ timeout: 6000 });
   await page.getByRole("dialog").locator("select").selectOption("ELIGIBLE");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("dialog").locator("textarea").fill(reason);
   await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();
+  await tab("Audit").click();
   await expect(page.getByRole("region", { name: "Audit history" })).toContainText(reason);
   await tab("Programmes").click();
   await expect(page.getByTestId("recorded-eligibility")).toContainText(reason);
   await expect(page.getByTestId("application-workflow-progress")).toContainText(
     "HFM advanced to academic review.",
   );
-  await expect(current).toContainText("Science Reviewer");
-  await expect(current.getByRole("button")).toHaveCount(0);
+  await expect(action).toContainText("Science Reviewer");
+  await expect(current.getByRole("button")).toHaveCount(1);
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /Resolve eligibility|Recalculate eligibility/ }),

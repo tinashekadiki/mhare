@@ -22,6 +22,7 @@ type DrawerMode = "template" | "consent" | "request";
 type Recipient = { id: string; name: string; phoneNumber?: string };
 const selectedRecipient = ref<Recipient>();
 const api = useEmhareApi();
+const auth = useEmhareAuth();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const loading = ref(false),
@@ -622,6 +623,11 @@ bindWorkflow(
       ><UDashboardNavbar title="Notifications"
         ><template #right
           ><UButton
+            v-if="auth.hasPermission('NOTIFICATIONS_DEFAULTS_MANAGE')"
+            to="/operations/notification-defaults"
+            label="Email and SMS defaults"
+            icon="i-lucide-settings"
+            variant="outline" /><UButton
             label="Refresh"
             icon="i-lucide-refresh-cw"
             color="neutral"

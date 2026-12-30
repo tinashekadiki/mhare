@@ -217,6 +217,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   // Communications
   "/operations/communications": { permissions: ["COMMUNICATIONS_READ"] },
   // Notifications
+  "/operations/notification-defaults": { permissions: ["NOTIFICATIONS_DEFAULTS_MANAGE"] },
   "/operations/dashboard/notifications": { permissions: ["NOTIFICATIONS_NOTIFICATION_READ"] },
   "/operations/notifications": { permissions: ["NOTIFICATIONS_NOTIFICATION_READ"] },
 };
