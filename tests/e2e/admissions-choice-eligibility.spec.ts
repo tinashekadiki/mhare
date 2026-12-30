@@ -24,6 +24,10 @@ test("resolving the first choice moves the case to academic review while alterna
       },
     }),
   );
+  await page.route("**/api/core/admissions/action-staff?**", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("unit")).toBe(id);
+    return route.fulfill({ json: ["Science Reviewer"] });
+  });
   const reason = "Verified the approved entry requirements.";
   let resolved = false;
   await page.route("**/api/admissions/work-items/" + id, (route) =>
@@ -100,6 +104,14 @@ test("resolving the first choice moves the case to academic review while alterna
             ],
           },
         },
+        academicReview: resolved
+          ? {
+              status: "OPEN",
+              programmeChoiceId: "choice-0",
+              recommendationAcademicUnitId: id,
+              recommendationAcademicUnitName: "Science",
+            }
+          : null,
         availableActions: resolved ? [] : ["RESOLVE_ELIGIBILITY", "RECALCULATE_ELIGIBILITY"],
         blockers: resolved ? [] : ["HFM requires a reasoned eligibility resolution."],
         auditHistory: resolved
@@ -124,7 +136,10 @@ test("resolving the first choice moves the case to academic review while alterna
   await expect(page.getByText("HFM requires a reasoned eligibility resolution.")).toBeVisible({
     timeout: 30000,
   });
-  await page.getByRole("button", { name: "Resolve eligibility" }).click();
+  const current = page
+    .getByTestId("application-workflow-progress")
+    .locator('[aria-current="step"]');
+  await current.getByRole("button", { name: "Review HFM eligibility" }).click({ timeout: 6000 });
   await page.getByRole("dialog").locator("select").selectOption("ELIGIBLE");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("dialog").locator("textarea").fill(reason);
@@ -133,6 +148,8 @@ test("resolving the first choice moves the case to academic review while alterna
   await expect(page.getByTestId("application-workflow-progress")).toContainText(
     "HFM advanced to academic review.",
   );
+  await expect(current).toContainText("Science Reviewer");
+  await expect(current.getByRole("button")).toHaveCount(0);
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /Resolve eligibility|Recalculate eligibility/ }),

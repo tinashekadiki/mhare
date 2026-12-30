@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
+import EmhareAdmissionsNextAction from "@emhare/portal-shell/components/domain/admissions/EmhareAdmissionsNextAction.vue";
 import EmhareApplicationPaymentVerification from "@emhare/portal-shell/components/domain/finance/EmhareApplicationPaymentVerification.vue";
 import EmhareJobProgress from "@emhare/portal-shell/components/feedback/EmhareJobProgress.vue";
 import { expandDocumentEvidence } from "@emhare/portal-shell/utils/admissions-document-evidence";
@@ -277,11 +278,25 @@ async function loadApplication(
   }
 }
 
+const workflowHandlers = {
+  verifyAllDetails,
+  recheckVerification,
+  RESOLVE_ELIGIBILITY: resolveEligibility,
+  RECALCULATE_ELIGIBILITY: recalculateEligibility,
+  RECORD_ACADEMIC_RECOMMENDATION: recordRecommendation,
+  RECORD_ADMISSION_DECISION: recordDecision,
+  UPDATE_OFFER: updateOfferTerms,
+  GENERATE_OFFER_DOCUMENT: generateOfferDocument,
+  PUBLISH_AND_SEND: publishAndSend,
+  RETRY_EMAIL: retryOfferEmail,
+};
+const unresolvedChoice = computed(() =>
+  application.value?.programmeChoices.find((choice) => choice.choiceStatus === "REQUIRES_REVIEW"),
+);
 const currentChoiceId = computed(
   () =>
     workItem.value?.academicReview?.programmeChoiceId ??
-    application.value?.programmeChoices.find((choice) => choice.choiceStatus === "REQUIRES_REVIEW")
-      ?.id ??
+    unresolvedChoice.value?.id ??
     application.value?.programmeChoices[0]?.id ??
     "",
 );
@@ -313,8 +328,11 @@ async function recalculateEligibility() {
 }
 
 async function resolveEligibility() {
+  const choice = unresolvedChoice.value;
+  const choiceId = choice?.id ?? currentChoiceId.value;
   const result = await Swal.fire({
     title: "Resolve eligibility",
+    text: choice?.programmeCode,
     input: "select",
     inputOptions: {
       ELIGIBLE: "Eligible",
@@ -337,7 +355,7 @@ async function resolveEligibility() {
   });
   if (!reason.isConfirmed) return;
   await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${currentChoiceId.value}/eligibility-resolution`,
+    `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/eligibility-resolution`,
     { outcome: result.value, reason: reason.value.trim() },
   );
 }
@@ -1422,14 +1440,15 @@ function formatDateTime(value: string | null | undefined) {
                 :tone="paymentStatusTone(application.paymentClearanceStatus)"
                 icon="i-lucide-receipt-text"
               />
-              <EmhareApplicationPaymentVerification
-                v-if="paymentToVerify"
-                :key="paymentToVerify.financePaymentReferenceId"
-                :application-id="application.id"
-                :payment="paymentToVerify"
-                :applicant-name="application.applicantName"
-                @refresh="loadApplication({ background: true })"
-              />
+              <div v-if="paymentToVerify" id="payment-verification" class="scroll-mt-24">
+                <EmhareApplicationPaymentVerification
+                  :key="paymentToVerify.financePaymentReferenceId"
+                  :application-id="application.id"
+                  :payment="paymentToVerify"
+                  :applicant-name="application.applicantName"
+                  @refresh="loadApplication({ background: true })"
+                />
+              </div>
             </div>
           </div>
           <section
@@ -1495,6 +1514,14 @@ function formatDateTime(value: string | null | undefined) {
                   <h2 class="text-base font-semibold text-highlighted">
                     Current Admissions action
                   </h2>
+                  <a
+                    v-if="
+                      workspace.workflowProgress.stages.some((stage) => stage.state === 'CURRENT')
+                    "
+                    href="#current-admissions-step"
+                    class="text-sm font-semibold text-primary underline underline-offset-2"
+                    >Go to next step</a
+                  >
                 </div>
                 <EmhareStatusPill
                   :label="formatStatus(workspace.workflowProgress.currentStageCode)"
@@ -2444,7 +2471,19 @@ function formatDateTime(value: string | null | undefined) {
                 <li
                   v-for="(stage, stageIndex) in workspace.workflowProgress.stages"
                   :key="stage.code"
-                  class="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 pb-2 last:pb-0"
+                  :id="
+                    stage.state === 'CURRENT' &&
+                    stage.code === workspace.workflowProgress.currentStageCode
+                      ? 'current-admissions-step'
+                      : undefined
+                  "
+                  :aria-current="
+                    stage.state === 'CURRENT' &&
+                    stage.code === workspace.workflowProgress.currentStageCode
+                      ? 'step'
+                      : undefined
+                  "
+                  class="relative scroll-mt-24 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 pb-2 last:pb-0"
                 >
                   <div class="relative flex justify-center">
                     <span
@@ -2482,6 +2521,31 @@ function formatDateTime(value: string | null | undefined) {
                     <p v-if="stage.occurredAt" class="mt-1 text-xs text-muted">
                       {{ formatDateTime(stage.occurredAt) }}
                     </p>
+                    <EmhareAdmissionsNextAction
+                      v-if="
+                        workItem &&
+                        stage.state === 'CURRENT' &&
+                        stage.code === workspace.workflowProgress.currentStageCode
+                      "
+                      :item="workItem"
+                      :busy="
+                        workflowActionLoading ||
+                        verifyingAllDetails ||
+                        savingDocumentDecision ||
+                        Boolean(savingQualificationId) ||
+                        refreshing
+                      "
+                      :checks="{
+                        all: canVerifyAllDetails,
+                        payment: Boolean(paymentToVerify),
+                        qualifications: canVerifyQualifications && !isAcademicRecommendationProfile,
+                        documents: canVerifyDocuments && !isAcademicRecommendationProfile,
+                        pendingDocuments: pendingVerificationDocuments.length > 0,
+                        pendingQualifications: qualificationsAwaitingDecision.length > 0,
+                        preparingLetter: generationBusy || Boolean(pendingDocument),
+                      }"
+                      @perform="workflowHandlers[$event]()"
+                    />
                   </div>
                 </li>
               </ol>

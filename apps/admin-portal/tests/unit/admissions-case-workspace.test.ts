@@ -257,6 +257,7 @@ beforeEach(() => {
     }
     if (path.includes("/offers/offer/documents?"))
       return { items: workItem.documentVersions, totalElements: 26 };
+    if (path.startsWith("/api/core/admissions/action-staff?")) return ["Officer"];
     if (path.startsWith("/api/admissions/work-items/")) return structuredClone(workItem);
     if (path.startsWith("/api/documents/")) return { ...previewDownload };
     throw new Error(`Unexpected request ${path}`);
@@ -708,6 +709,14 @@ describe("admissions case evidence and boundaries", () => {
 });
 
 describe("admissions workflow decisions through staff actions", () => {
+  it("targets the unresolved choice from the active step even after a cancelled review", async () => {
+    enable("RESOLVE_ELIGIBILITY");
+    workItem.academicReview = { status: "CANCELLED", programmeChoiceId: "prior" };
+    await render();
+    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: true, value: "ELIGIBLE" } as any);
+    await clickButton(wrapper, "Review BSC eligibility");
+    expect(writes()[0]![0]).toContain("/choices/choice/eligibility-resolution");
+  });
   it("recalculates eligibility through the server action and reports failures", async () => {
     enable("RECALCULATE_ELIGIBILITY");
     await render();
@@ -1936,6 +1945,9 @@ describe("application payment verification", () => {
   const attempt = { id: "mobile", reference: "PAY/001/2", phoneEnding: "1234", state: "PENDING" };
   beforeEach(() => {
     workItem.workspace.documents.requirements = [];
+    workItem.workspace.workflowProgress.currentStageCode = "VERIFICATION";
+    workItem.workspace.workflowProgress.stages[0].state = "CURRENT";
+    workItem.workspace.workflowProgress.stages[1].state = "PENDING";
     permissions.add("FINANCE_APPLICATION_PAYMENT_READ");
     permissions.add("FINANCE_APPLICATION_PAYMENT_CONFIRM");
     Object.assign(workItem.workspace.application, {
@@ -1965,7 +1977,11 @@ describe("application payment verification", () => {
     else application.paymentClearanceStatus = scenario;
     await render();
     expect(wrapper.text()).not.toContain("Verify payment");
-    expect(context.request).toHaveBeenCalledTimes(1);
+    const handoff = ["reader", "confirm only", "recommendation"].includes(scenario);
+    expect(context.request.mock.calls.map(([path]) => path)).toEqual([
+      "/api/admissions/work-items/application",
+      ...(handoff ? ["/api/core/admissions/action-staff?task=PAYMENT"] : []),
+    ]);
   });
 
   async function openPayment(options: { proofError?: boolean; mobileError?: boolean } = {}) {
