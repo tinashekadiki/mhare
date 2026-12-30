@@ -244,6 +244,7 @@ services:
         EMHARE_SOURCE_REVISION: ${SOURCE_COMMIT:-missing-coolify-commit}
     environment:
       SERVER_PORT: "8091"
+      EMHARE_NOTIFICATIONS_PORTAL_BASE: https://events.uz.ac.zw/mhare
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-notifications-service
     networks:
       default:

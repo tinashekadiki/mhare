@@ -570,4 +570,37 @@ class NotificationLifecycleIntegrationTest {
             .filter(item -> item.idempotencyKey().equals(event.idempotencyKey()))
             .count());
   }
+
+  @Test
+  @org.springframework.transaction.annotation.Transactional
+  void queuedOfferShowsTheLocalDeadlineAndAConcreteNextStep() {
+    var request =
+        service.queue(
+            new QueueNotification(
+                "offer:template-example",
+                "admissions-service",
+                UUID.randomUUID(),
+                "ADMISSION_OFFER_PUBLISHED",
+                "ADMISSION_OFFER_PUBLISHED_EMAIL",
+                NotificationTemplate.Channel.EMAIL,
+                "en-ZW",
+                UUID.randomUUID(),
+                "recipient@example.test",
+                "recipient@example.test",
+                NotificationRequest.Priority.NORMAL,
+                Instant.now(),
+                3,
+                Map.of(
+                    "applicantName",
+                    "Tariro",
+                    "programmeName",
+                    "Financial Mathematics",
+                    "offerNumber",
+                    "O-123",
+                    "acceptanceDeadline",
+                    "2027-01-02T22:05:00Z")));
+    var stored = entityManager.find(NotificationRequest.class, request.id());
+    assertTrue(stored.getBody().contains("3 January 2027 at 00:05 CAT"), stored.getBody());
+    assertTrue(stored.getBody().contains("accept or decline"));
+  }
 }

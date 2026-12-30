@@ -99,6 +99,7 @@ warm() {
         documents-reporting-service) port=8090 ;;
         notifications-service)
             port=8091
+            set -- --emhare.notifications.portal-base=https://events.uz.ac.zw/mhare
             initialise_key emhare-college-notification-keys channel.key
             key_mount=--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly
             ;;

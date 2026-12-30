@@ -69,15 +69,23 @@ class NotificationMigrationTest {
         attempt = UUID.randomUUID(),
         maker = UUID.randomUUID();
     execute(
-        "INSERT INTO notification_templates(id,code,template_version,name,event_type,channel,category,locale,body_template,status,prepared_by_user_id,created_at,updated_at,version) VALUES (?,'TEST',1,'Test','TEST','EMAIL','TRANSACTIONAL','en-ZW','Body','DRAFT',?,now(),now(),0)",
+        "INSERT INTO"
+            + " notification_templates(id,code,template_version,name,event_type,channel,category,locale,body_template,status,prepared_by_user_id,created_at,updated_at,version)"
+            + " VALUES"
+            + " (?,'TEST',1,'Test','TEST','EMAIL','TRANSACTIONAL','en-ZW','Body','DRAFT',?,now(),now(),0)",
         template,
         maker);
     execute(
-        "INSERT INTO notification_requests(id,request_number,idempotency_key,source_service,event_type,template_id,template_code,template_version,channel,category,recipient_key,recipient_address,body,priority,status,consent_decision,scheduled_at,next_attempt_at,max_attempts,created_at,updated_at,version) VALUES (?,'NTF-1','key-1','TEST','TEST',?,'TEST',1,'EMAIL','TRANSACTIONAL','person','person@example.test','Body','NORMAL','QUEUED','NOT_REQUIRED',now(),now(),5,now(),now(),0)",
+        "INSERT INTO"
+            + " notification_requests(id,request_number,idempotency_key,source_service,event_type,template_id,template_code,template_version,channel,category,recipient_key,recipient_address,body,priority,status,consent_decision,scheduled_at,next_attempt_at,max_attempts,created_at,updated_at,version)"
+            + " VALUES"
+            + " (?,'NTF-1','key-1','TEST','TEST',?,'TEST',1,'EMAIL','TRANSACTIONAL','person','person@example.test','Body','NORMAL','QUEUED','NOT_REQUIRED',now(),now(),5,now(),now(),0)",
         request,
         template);
     execute(
-        "INSERT INTO notification_delivery_attempts(id,notification_request_id,attempt_number,provider_code,started_at,completed_at,outcome,provider_message_id,created_at,updated_at,version) VALUES (?,?,1,'TEST',now(),now(),'SENT','provider-1',now(),now(),0)",
+        "INSERT INTO"
+            + " notification_delivery_attempts(id,notification_request_id,attempt_number,provider_code,started_at,completed_at,outcome,provider_message_id,created_at,updated_at,version)"
+            + " VALUES (?,?,1,'TEST',now(),now(),'SENT','provider-1',now(),now(),0)",
         attempt,
         request);
     SQLException error =
@@ -95,12 +103,18 @@ class NotificationMigrationTest {
             SQLException.class,
             () ->
                 execute(
-                    "INSERT INTO notification_provider_callbacks(id,provider_code,provider_event_id,provider_message_id,delivery_status,occurred_at,received_at,callback_payload,created_at,updated_at,version) VALUES (?,'TEST','event-invalid','message-invalid','FAILED',now(),now(),'\"scalar\"'::jsonb,now(),now(),0)",
+                    "INSERT INTO"
+                        + " notification_provider_callbacks(id,provider_code,provider_event_id,provider_message_id,delivery_status,occurred_at,received_at,callback_payload,created_at,updated_at,version)"
+                        + " VALUES"
+                        + " (?,'TEST','event-invalid','message-invalid','FAILED',now(),now(),'\"scalar\"'::jsonb,now(),now(),0)",
                     callback));
     assertEquals("23514", invalidPayload.getSQLState());
     UUID validCallback = UUID.randomUUID();
     execute(
-        "INSERT INTO notification_provider_callbacks(id,provider_code,provider_event_id,provider_message_id,delivery_status,occurred_at,received_at,callback_payload,created_at,updated_at,version) VALUES (?,'TEST','event-valid','message-valid','DELIVERED',now(),now(),'{}'::jsonb,now(),now(),0)",
+        "INSERT INTO"
+            + " notification_provider_callbacks(id,provider_code,provider_event_id,provider_message_id,delivery_status,occurred_at,received_at,callback_payload,created_at,updated_at,version)"
+            + " VALUES"
+            + " (?,'TEST','event-valid','message-valid','DELIVERED',now(),now(),'{}'::jsonb,now(),now(),0)",
         validCallback);
     SQLException immutable =
         assertThrows(
@@ -116,7 +130,8 @@ class NotificationMigrationTest {
   void seedsApprovedEmailAndInAppTemplatesForRequiredWorkflowEvents() throws SQLException {
     try (PreparedStatement statement =
             connection.prepareStatement(
-                "SELECT event_type, count(*) FROM notification_templates WHERE status='ACTIVE' GROUP BY event_type");
+                "SELECT event_type, count(*) FROM notification_templates WHERE status='ACTIVE'"
+                    + " GROUP BY event_type");
         ResultSet result = statement.executeQuery()) {
       Map<String, Integer> templateCounts = new HashMap<>();
       while (result.next()) templateCounts.put(result.getString(1), result.getInt(2));
@@ -138,7 +153,10 @@ class NotificationMigrationTest {
   void seedsActiveRefereeReferenceRequestEmailTemplate() throws SQLException {
     try (PreparedStatement statement =
             connection.prepareStatement(
-                "SELECT count(*) FROM notification_templates WHERE code='REFEREE_REFERENCE_REQUEST_EMAIL' AND event_type='REFEREE_REFERENCE_REQUEST' AND channel='EMAIL' AND status='ACTIVE' AND body_template LIKE '%{{responseUrl}}%'");
+                "SELECT count(*) FROM notification_templates WHERE"
+                    + " code='REFEREE_REFERENCE_REQUEST_EMAIL' AND"
+                    + " event_type='REFEREE_REFERENCE_REQUEST' AND channel='EMAIL' AND"
+                    + " status='ACTIVE' AND body_template LIKE '%{{responseUrl}}%'");
         ResultSet result = statement.executeQuery()) {
       result.next();
       assertEquals(1, result.getInt(1));
@@ -160,7 +178,8 @@ class NotificationMigrationTest {
     Set<String> actual = new HashSet<>();
     try (PreparedStatement statement =
         connection.prepareStatement(
-            "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=?")) {
+            "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND"
+                + " table_name=?")) {
       statement.setString(1, table);
       try (ResultSet result = statement.executeQuery()) {
         while (result.next()) actual.add(result.getString(1));
@@ -184,6 +203,32 @@ class NotificationMigrationTest {
       for (int index = 0; index < values.length; index++)
         statement.setObject(index + 1, values[index]);
       statement.executeUpdate();
+    }
+  }
+
+  @Test
+  void upgradesAllSeedMessagesWithoutDroppingAnyEventVariables() throws SQLException {
+    try (var rows =
+        connection
+            .createStatement()
+            .executeQuery(
+                """
+SELECT original.body_template, current_template.body_template, current_template.subject_template
+FROM notification_templates original JOIN notification_templates current_template USING(code, channel, event_type)
+WHERE original.template_version=1 AND original.status='RETIRED'
+  AND current_template.template_version=2 AND current_template.status='ACTIVE'
+""")) {
+      int count = 0;
+      while (rows.next()) {
+        count++;
+        String body = rows.getString(2);
+        assertTrue(
+            body.contains("\n\nWhat to do next\n") || body.contains("\n\nWhat to expect\n"), body);
+        var tokens = java.util.regex.Pattern.compile("\\{\\{\\w+}}").matcher(rows.getString(1));
+        while (tokens.find()) assertTrue(body.contains(tokens.group()), tokens.group());
+        assertFalse(rows.getString(3).isBlank());
+      }
+      assertEquals(28, count);
     }
   }
 }

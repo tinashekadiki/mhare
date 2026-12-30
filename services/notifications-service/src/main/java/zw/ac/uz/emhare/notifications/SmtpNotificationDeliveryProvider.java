@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -28,13 +29,16 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
   private final S3Client s3Client;
   private final String fromAddress;
   private final String fromName;
+  private final NotificationEmail email;
 
   public SmtpNotificationDeliveryProvider(
       JavaMailSender mailSender,
       NotificationRequestAttachmentRepository attachmentRepository,
       S3Client s3Client,
       @Value("${emhare.notifications.smtp.from-address}") String fromAddress,
-      @Value("${emhare.notifications.smtp.from-name}") String fromName) {
+      @Value("${emhare.notifications.smtp.from-name}") String fromName,
+      NotificationEmail email) {
+    this.email = email;
     this.mailSender = mailSender;
     this.attachmentRepository = attachmentRepository;
     this.s3Client = s3Client;
@@ -53,6 +57,7 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
         request.getRecipientAddress(),
         request.getSubject(),
         request.getBody(),
+        request.getTemplateCode(),
         request.getId(),
         true);
   }
@@ -65,20 +70,33 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
     return send(
         recipient,
         "eMhare email test",
-        "This is a test of your eMhare email settings.",
+        "This message confirms that eMhare can reach this inbox.\n\n"
+            + "What to expect\n"
+            + "No action is required. This test does not change any application or student record.",
+        "TEST",
         null,
         false);
   }
 
   private DeliveryResult send(
-      String recipient, String subject, String body, UUID id, boolean includeAttachments) {
+      String recipient,
+      String subject,
+      String body,
+      String code,
+      UUID id,
+      boolean includeAttachments) {
     try {
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
       helper.setFrom(fromAddress, fromName);
       helper.setTo(recipient);
-      helper.setSubject(subject == null ? "eMhare notification" : subject);
-      helper.setText(body, false);
+      String title = subject == null ? "eMhare notification" : subject;
+      helper.setSubject(title);
+      var content = email.render(code, title, body);
+      helper.setText(content.text(), content.html());
+      helper.addInline("uz-crest", new ClassPathResource("mail/uz-crest.png"), "image/png");
+      helper.addInline(
+          "emhare-wordmark", new ClassPathResource("mail/emhare-wordmark.png"), "image/png");
       var attachments =
           includeAttachments
               ? attachmentRepository.findAllByNotificationRequestIdOrderByAttachmentSequenceAsc(id)

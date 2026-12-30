@@ -33,6 +33,8 @@ import zw.ac.uz.emhare.notifications.infrastructure.persistence.NotificationTemp
  */
 @Service
 public class NotificationService {
+  private static final UUID BASELINE_PREPARER =
+      UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final Pattern TOKEN = Pattern.compile("\\{\\{([A-Za-z][A-Za-z0-9_.-]{0,79})}}");
   private final NotificationTemplateRepository templates;
   private final NotificationConsentRepository consents;
@@ -186,6 +188,14 @@ public class NotificationService {
     boolean suppressed =
         "OPTED_OUT".equals(consentDecision) || "CONSENT_MISSING".equals(consentDecision);
     Map<String, String> variables = command.variables() == null ? Map.of() : command.variables();
+    if (template.getTemplateVersion() == 2
+        && BASELINE_PREPARER.equals(template.getPreparedByUserId())) {
+      variables = new HashMap<>(variables);
+      for (String field :
+          List.of("decision", "response", "dueAt", "acceptanceDeadline", "expiresAt")) {
+        variables.computeIfPresent(field, NotificationWording::display);
+      }
+    }
     String subject = render(template.getSubjectTemplate(), variables);
     String body = render(template.getBodyTemplate(), variables);
     Instant scheduled = command.scheduledAt() == null ? clock.instant() : command.scheduledAt();

@@ -58,7 +58,9 @@ class ChannelDeliveryTest {
   }
 
   void setupProvider(NotificationDeliveryProvider provider) {
-    service = new ChannelDeliveryService(repository, credentials, provider, null, null, mapper);
+    service =
+        new ChannelDeliveryService(
+            repository, credentials, provider, null, null, mapper, new NotificationEmail(""));
     controller = new NotificationDefaultsController(service);
   }
 
@@ -224,7 +226,7 @@ class ChannelDeliveryTest {
     mail.setPort(mailpit.getMappedPort(1025));
     setupProvider(
         new SmtpNotificationDeliveryProvider(
-            mail, null, null, "registry@example.test", "Registry"));
+            mail, null, null, "registry@example.test", "Registry", new NotificationEmail("")));
     assertEquals("DISABLED", controller.read(SMS).provider());
     assertTrue(controller.test(EMAIL, new Probe("", -1L)).success());
     assertTrue(controller.test(EMAIL, new Probe("inbox@example.test", -1L)).success());
@@ -263,6 +265,7 @@ class ChannelDeliveryTest {
     var request = mock(NotificationRequest.class);
     when(request.getRecipientAddress()).thenReturn("offers@example.test");
     when(request.getBody()).thenReturn("Offer letter");
+    when(request.getTemplateCode()).thenReturn("ADMISSION_OFFER_PUBLISHED_EMAIL");
     when(attachments.findAllByNotificationRequestIdOrderByAttachmentSequenceAsc(null))
         .thenReturn(List.of(attachment));
     byte[] content = "test document".getBytes();
@@ -274,7 +277,12 @@ class ChannelDeliveryTest {
                 content));
     var provider =
         new SmtpNotificationDeliveryProvider(
-            sender, attachments, store, "from@example.test", "Admissions");
+            sender,
+            attachments,
+            store,
+            "from@example.test",
+            "Admissions",
+            new NotificationEmail("https://portal.example.test"));
     assertEquals("ATTACHMENT_CHECKSUM_MISMATCH", provider.deliver(request).errorCode());
     when(attachment.getChecksumSha256())
         .thenReturn(

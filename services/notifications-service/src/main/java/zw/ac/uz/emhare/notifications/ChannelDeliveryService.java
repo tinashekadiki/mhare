@@ -23,6 +23,7 @@ public class ChannelDeliveryService {
   private final NotificationRequestAttachmentRepository attachments;
   private final S3Client storage;
   private final ObjectMapper mapper;
+  private final NotificationEmail emailTemplate;
   private final HttpClient client =
       HttpClient.newBuilder()
           .connectTimeout(Duration.ofSeconds(6))
@@ -35,7 +36,9 @@ public class ChannelDeliveryService {
       NotificationDeliveryProvider deployment,
       NotificationRequestAttachmentRepository attachments,
       S3Client storage,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      NotificationEmail emailTemplate) {
+    this.emailTemplate = emailTemplate;
     this.repository = repository;
     this.credentials = credentials;
     this.deployment = deployment;
@@ -186,7 +189,12 @@ public class ChannelDeliveryService {
     if (row.channel() == Channel.SMS)
       return new SmsGateway(client, mapper, URI.create(row.endpoint()), row.sender(), secret);
     return new SmtpNotificationDeliveryProvider(
-        mailSender(row, secret), attachments, storage, row.sender(), row.displayName());
+        mailSender(row, secret),
+        attachments,
+        storage,
+        row.sender(),
+        row.displayName(),
+        emailTemplate);
   }
 
   static JavaMailSenderImpl mailSender(NotificationChannelDefaults row, String secret) {
@@ -225,7 +233,10 @@ public class ChannelDeliveryService {
         delivery = email.sendTest(recipient);
       } else if (provider instanceof SmsGateway sms && recipient != null) {
         delivery =
-            sms.send(recipient, "This is a test of your eMhare SMS settings.", UUID.randomUUID());
+            sms.send(
+                recipient,
+                "University of Zimbabwe | eMhare SMS test received. No action is required.",
+                UUID.randomUUID());
       } else
         return new Result(
             false, "Configure an active delivery provider and supply a test recipient.");
