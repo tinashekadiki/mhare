@@ -36,6 +36,7 @@ test("manages email and SMS defaults without echoing credentials", async ({ page
         expect(credential).toBe("test-only");
         expect(expectedVersion).toBe(-1);
         settings[channel] = {
+          channel,
           ...form,
           provider: channel === "EMAIL" ? "SMTP" : "SMS_HTTPS",
           storageReady: true,
@@ -54,7 +55,15 @@ test("manages email and SMS defaults without echoing credentials", async ({ page
     });
   }
   await page.goto("/operations/notification-defaults");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("row").filter({ hasText: "SMS" })).toBeVisible();
   for (const channel of ["EMAIL", "SMS"]) {
+    await page
+      .getByRole("button", {
+        name: channel === "EMAIL" ? "Configure Email" : "Configure SMS",
+        exact: true,
+      })
+      .click();
     const email = channel === "EMAIL";
     await page
       .getByLabel((email ? "Email" : "SMS") + " mode")
@@ -73,13 +82,17 @@ test("manages email and SMS defaults without echoing credentials", async ({ page
       .click();
     await page.getByRole("dialog").getByRole("button", { name: "Save defaults" }).click();
     await expect(page.locator("#" + channel + "-credential")).toHaveValue("");
+    await page.getByRole("button", { name: "Close", exact: true }).last().click();
   }
   await page.reload();
-  await expect(page.locator("#SMS-endpoint")).toHaveValue("https://gateway.example.org/send");
+  await expect(page.getByText("https://gateway.example.org/send", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Test Email", exact: true }).click();
   await page.getByRole("button", { name: "Check SMTP connection" }).click();
   await expect(page.getByText("EMAIL test passed")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+  await page.getByRole("button", { name: "Test SMS", exact: true }).click();
   await page.getByLabel("Test phone number").fill("+263770000000");
   await page.getByRole("button", { name: "Send test SMS" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Send test" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Send test", exact: true }).click();
   await expect(page.getByText("SMS test passed")).toBeVisible();
 });

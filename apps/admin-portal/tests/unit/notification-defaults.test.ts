@@ -1,10 +1,10 @@
 // Author: Tinashe K
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { flushPromises } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import {
   clickButton,
   operationalContext,
-  renderOperationalPage,
+  operationalStubs,
 } from "../../../../tests/unit/support/operational-page";
 import Defaults from "../../pages/operations/notification-defaults.vue";
 
@@ -32,6 +32,7 @@ afterEach(() => {
 it("keeps the password write-only and tests saved settings", async () => {
   const wrapper = await renderOperationalPage(Defaults);
   expect(api.request).toHaveBeenCalledWith("/api/notifications/defaults/SMS");
+  await clickButton(wrapper, "Configure", 0);
   await wrapper.get('[aria-label="Email mode"]').setValue("CUSTOM");
   for (const [name, value] of Object.entries({
     endpoint: "mail.example.test",
@@ -79,6 +80,7 @@ it("keeps the password write-only and tests saved settings", async () => {
 });
 it("saves an HTTPS gateway, confirms sends and shows errors", async () => {
   const wrapper = await renderOperationalPage(Defaults);
+  await clickButton(wrapper, "Configure", 1);
   await wrapper.get('[aria-label="SMS mode"]').setValue("CUSTOM");
   await wrapper.get("#SMS-endpoint").setValue("https://sms.example.test/send");
   await wrapper.get("#SMS-credential").setValue("token");
@@ -121,14 +123,19 @@ it("handles unavailable configuration and server-only credentials", async () => 
   const wrapper = await renderOperationalPage(Defaults);
   expect(wrapper.text()).toContain("Unavailable");
   expect(wrapper.text()).toContain("Log only");
-  await clickButton(wrapper, "Reload email");
+  api.request
+    .mockResolvedValueOnce(email)
+    .mockResolvedValueOnce({ ...sms, provider: "LOCAL_LOG", storageReady: false });
+  await clickButton(wrapper, "Refresh");
   await flushPromises();
+  await clickButton(wrapper, "Configure", 1);
   await wrapper.get('[aria-label="SMS mode"]').setValue("CUSTOM");
   expect(wrapper.text()).toContain("Credential storage");
 });
 
 it("reads one local credential without posting the file or accepting an environment dump", async () => {
   const wrapper = await renderOperationalPage(Defaults);
+  await clickButton(wrapper, "Configure", 0);
   await wrapper.get('[aria-label="Email mode"]').setValue("CUSTOM");
   const input = wrapper.get("#EMAIL-import");
   const credential = wrapper.get("#EMAIL-credential").element as HTMLInputElement;
@@ -155,4 +162,26 @@ it("reads one local credential without posting the file or accepting an environm
   });
   expect(credential.value).toBe("");
   expect(api.request).toHaveBeenCalledTimes(2);
+});
+
+async function renderOperationalPage(page: typeof Defaults) {
+  const wrapper = mount(page, {
+    global: { stubs: { ...operationalStubs, UTooltip: { template: "<span><slot/></span>" } } },
+  });
+  await flushPromises();
+  return wrapper;
+}
+it("lists both channels, opens read-only details and tests saved settings from row actions", async () => {
+  const wrapper = await renderOperationalPage(Defaults);
+  expect(wrapper.findAll("tbody tr")).toHaveLength(2);
+  expect(wrapper.find("input").exists()).toBe(false);
+  await clickButton(wrapper, "View", 0);
+  expect(wrapper.get("[role=dialog]").text()).toContain("Deployment default");
+  await clickButton(wrapper, "Close");
+  await clickButton(wrapper, "Test", 0);
+  expect(wrapper.get("[role=dialog]").text()).toContain("Check SMTP connection");
+  expect(wrapper.find("select").exists()).toBe(false);
+  await clickButton(wrapper, "Close");
+  await clickButton(wrapper, "Refresh");
+  expect(api.request).toHaveBeenCalledTimes(4);
 });

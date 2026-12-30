@@ -1,52 +1,37 @@
 <script setup lang="ts">
 // Author: Tinashe K
-import { computed, onMounted, ref } from "vue";
-type Mode = "DEFAULT" | "DISABLED" | "CUSTOM";
-type Provider = "LOCAL_LOG" | "DISABLED" | "SMTP" | "SMS_HTTPS";
-interface Settings {
-  mode: Mode;
-  provider: Provider;
-  endpoint: string | null;
-  port: number | null;
-  security: "STARTTLS" | "TLS" | null;
-  sender: string | null;
-  displayName: string | null;
-  username: string | null;
-  credentialStored: boolean;
-  storageReady: boolean;
-  version: number;
-}
+import { computed, ref } from "vue";
+import {
+  providerNames as names,
+  type ChannelSettings as Settings,
+} from "../../../types/notification-defaults";
 type Feedback = { success: boolean; message: string };
-const { channel } = defineProps<{ channel: "EMAIL" | "SMS" }>();
+const props = defineProps<{ settings: Settings; testing: boolean }>();
+const emit = defineEmits<{ saved: [settings: Settings] }>();
+const channel = props.settings.channel;
 const email = channel === "EMAIL";
 const label = email ? "Email" : "SMS";
 const noun = email ? "email" : "SMS";
 const path = "/api/notifications/defaults/" + channel;
-const names: Record<Provider, string> = {
-  DISABLED: "Disabled",
-  LOCAL_LOG: "Log only",
-  SMTP: "SMTP",
-  SMS_HTTPS: "HTTPS gateway",
-};
 const api = useEmhareApi();
 const { confirmAction } = useEmhareConfirm();
-const saved = ref<Settings>();
+const saved = ref(props.settings);
 const busy = ref(false);
 const feedback = ref<Feedback>();
 const recipient = ref("");
-function fields(data?: Settings) {
+function fields(data: Settings) {
   return {
-    mode: data?.mode ?? "DEFAULT",
-    endpoint: data?.endpoint ?? "",
-    port: data?.port ?? 587,
-    security: data?.security ?? "STARTTLS",
-    sender: data?.sender ?? "",
-    displayName: data?.displayName ?? "",
-    username: data?.username ?? "",
+    mode: data.mode ?? "DEFAULT",
+    endpoint: data.endpoint ?? "",
+    port: data.port ?? 587,
+    security: data.security ?? "STARTTLS",
+    sender: data.sender ?? "",
+    displayName: data.displayName ?? "",
+    username: data.username ?? "",
     credential: "",
   };
 }
-const draft = ref(fields());
+const draft = ref(fields(saved.value));
 const custom = computed(() => draft.value.mode === "CUSTOM");
 const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(fields(saved.value)));
 const active = computed(
@@ -66,14 +51,6 @@ async function run(operation: () => Promise<Feedback | undefined>) {
     busy.value = false;
   }
 }
-function load() {
-  return run(async () => {
-    saved.value = await api.request<Settings>(path);
-    draft.value = fields(saved.value);
-    return undefined;
-  });
-}
-onMounted(load);
 async function importCredential(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -100,7 +77,7 @@ async function importCredential(event: Event) {
   }
 }
 async function save() {
-  const current = saved.value!;
+  const current = saved.value;
   if (
     !(await confirmAction({
       title: "Save " + noun + " defaults?",
@@ -130,6 +107,7 @@ async function save() {
           : {}),
       },
     });
+    emit("saved", saved.value);
     draft.value = fields(saved.value);
     return { success: true, message: label + " defaults saved." };
   });
@@ -149,7 +127,7 @@ async function test(send: boolean) {
   await run(() =>
     api.request<Feedback>(path + "/test", {
       method: "POST",
-      body: { recipient: address, expectedVersion: saved.value!.version },
+      body: { recipient: address, expectedVersion: saved.value.version },
     }),
   );
 }
@@ -166,125 +144,129 @@ async function test(send: boolean) {
           class="size-5 text-primary"
         />{{ label }}
       </h2>
-      <span v-if="saved" class="rounded-md bg-muted px-2 py-1 text-xs font-medium"
+      <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium"
         >Current · {{ names[saved.provider] }}</span
       >
     </div>
-    <fieldset v-if="saved" :disabled="busy" class="min-w-0 space-y-3">
-      <label
-        >Delivery mode<select v-model="draft.mode" :aria-label="label + ' mode'">
-          <option value="DEFAULT">Use deployment default</option>
-          <option value="CUSTOM">{{ email ? "Configure SMTP" : "Configure HTTPS gateway" }}</option>
-          <option value="DISABLED">Disable delivery</option>
-        </select></label
-      >
-      <template v-if="custom">
-        <p v-if="!saved.storageReady" class="text-sm text-error">
-          Credential storage is unavailable. Ask the server administrator to mount the notification
-          key.
-        </p>
+    <fieldset :disabled="busy" class="min-w-0 space-y-3">
+      <template v-if="!testing">
         <label
-          >{{ email ? "SMTP host" : "HTTPS gateway URL"
-          }}<input
-            :id="channel + '-endpoint'"
-            v-model.trim="draft.endpoint"
-            :placeholder="email ? 'smtp.example.org' : 'https://sms.example.org/send'"
-            maxlength="500"
-        /></label>
-        <template v-if="email">
-          <div class="grid grid-cols-2 gap-3">
-            <label
-              >Port<select v-model.number="draft.port">
-                <option v-for="port in [587, 465, 2525]" :key="port" :value="port">
-                  {{ port }}
-                </option>
-              </select></label
-            >
-            <label
-              >Encryption<select v-model="draft.security">
-                <option value="STARTTLS">STARTTLS</option>
-                <option value="TLS">Implicit TLS</option>
-              </select></label
-            >
-          </div>
+          >Delivery mode<select v-model="draft.mode" :aria-label="label + ' mode'">
+            <option value="DEFAULT">Use deployment default</option>
+            <option value="CUSTOM">
+              {{ email ? "Configure SMTP" : "Configure HTTPS gateway" }}
+            </option>
+            <option value="DISABLED">Disable delivery</option>
+          </select></label
+        >
+        <template v-if="custom">
+          <p v-if="!saved.storageReady" class="text-sm text-error">
+            Credential storage is unavailable. Ask the server administrator to mount the
+            notification key.
+          </p>
           <label
-            >SMTP username<input
-              id="EMAIL-username"
-              v-model.trim="draft.username"
-              autocomplete="off"
+            >{{ email ? "SMTP host" : "HTTPS gateway URL"
+            }}<input
+              :id="channel + '-endpoint'"
+              v-model.trim="draft.endpoint"
+              :placeholder="email ? 'smtp.example.org' : 'https://sms.example.org/send'"
+              maxlength="500"
+          /></label>
+          <template v-if="email">
+            <div class="grid grid-cols-2 gap-3">
+              <label
+                >Port<select v-model.number="draft.port">
+                  <option v-for="port in [587, 465, 2525]" :key="port" :value="port">
+                    {{ port }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Encryption<select v-model="draft.security">
+                  <option value="STARTTLS">STARTTLS</option>
+                  <option value="TLS">Implicit TLS</option>
+                </select></label
+              >
+            </div>
+            <label
+              >SMTP username<input
+                id="EMAIL-username"
+                v-model.trim="draft.username"
+                autocomplete="off"
+                maxlength="254"
+            /></label>
+            <label
+              >Sender name<input
+                id="EMAIL-displayName"
+                v-model.trim="draft.displayName"
+                maxlength="120"
+            /></label>
+          </template>
+          <p v-else class="text-xs text-muted">
+            POST JSON with to, from and message using a bearer token. Return a 2xx response with a
+            messageId to confirm acceptance.
+          </p>
+          <label
+            >{{ email ? "From address" : "Sender ID or international number"
+            }}<input
+              :id="channel + '-sender'"
+              v-model.trim="draft.sender"
+              :placeholder="email ? 'admissions@example.org' : 'UZ'"
               maxlength="254"
           /></label>
           <label
-            >Sender name<input
-              id="EMAIL-displayName"
-              v-model.trim="draft.displayName"
-              maxlength="120"
+            >{{ email ? "SMTP password" : "Bearer token"
+            }}<input
+              :id="channel + '-credential'"
+              v-model="draft.credential"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="
+                saved.credentialStored ? 'Leave blank to keep saved credential' : 'Required'
+              "
+              maxlength="2048"
           /></label>
-        </template>
-        <p v-else class="text-xs text-muted">
-          POST JSON with to, from and message using a bearer token. Return a 2xx response with a
-          messageId to confirm acceptance.
-        </p>
-        <label
-          >{{ email ? "From address" : "Sender ID or international number"
-          }}<input
-            :id="channel + '-sender'"
-            v-model.trim="draft.sender"
-            :placeholder="email ? 'admissions@example.org' : 'UZ'"
-            maxlength="254"
-        /></label>
-        <label
-          >{{ email ? "SMTP password" : "Bearer token"
-          }}<input
-            :id="channel + '-credential'"
-            v-model="draft.credential"
-            type="password"
-            autocomplete="new-password"
-            :placeholder="
-              saved.credentialStored ? 'Leave blank to keep saved credential' : 'Required'
-            "
-            maxlength="2048"
-        /></label>
-        <details class="text-xs text-muted">
-          <summary class="cursor-pointer font-medium text-primary">
-            Load credential from a file
-          </summary>
-          <p class="mt-2">
-            Select a text file containing only the password or token. The file stays on this device.
-            Save to apply its contents.
+          <details class="text-xs text-muted">
+            <summary class="cursor-pointer font-medium text-primary">
+              Load credential from a file
+            </summary>
+            <p class="mt-2">
+              Select a text file containing only the password or token. The file stays on this
+              device. Save to apply its contents.
+            </p>
+            <input
+              type="file"
+              :id="channel + '-import'"
+              accept=".txt,text/plain"
+              :aria-label="'Load ' + noun + ' credential'"
+              @change="importCredential"
+            />
+          </details>
+          <p v-if="saved.credentialStored" class="text-xs text-muted">
+            Re-enter the credential when changing the server or account.
           </p>
-          <input
-            type="file"
-            :id="channel + '-import'"
-            accept=".txt,text/plain"
-            :aria-label="'Load ' + noun + ' credential'"
-            @change="importCredential"
-          />
-        </details>
-        <p v-if="saved.credentialStored" class="text-xs text-muted">
-          Re-enter the credential when changing the server or account.
+        </template>
+        <p v-else-if="!active" class="text-sm text-muted">
+          No external messages are being sent through this channel.
         </p>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            :label="'Save ' + noun + ' defaults'"
+            :disabled="!dirty || (custom && !saved.storageReady)"
+            @click="save"
+          />
+          <UButton
+            v-if="dirty"
+            label="Discard changes"
+            variant="outline"
+            color="neutral"
+            @click="
+              draft = fields(saved);
+              feedback = undefined;
+            "
+          />
+        </div>
       </template>
-      <p v-else-if="!active" class="text-sm text-muted">
-        No external messages are being sent through this channel.
-      </p>
-      <div class="flex flex-wrap gap-2">
-        <UButton
-          :label="'Save ' + noun + ' defaults'"
-          :disabled="!dirty || (custom && !saved.storageReady)"
-          @click="save"
-        />
-        <UButton
-          v-if="dirty"
-          label="Discard changes"
-          variant="outline"
-          color="neutral"
-          @click="
-            draft = fields(saved);
-            feedback = undefined;
-          "
-        />
-      </div>
       <div v-if="active && !dirty" class="space-y-3 border-t border-default pt-3">
         <UButton
           v-if="email"
@@ -309,7 +291,7 @@ async function test(send: boolean) {
         />
       </div>
     </fieldset>
-    <UButton v-else :label="'Reload ' + noun" :loading="busy" @click="load" />
+
     <p
       v-if="feedback"
       role="status"
