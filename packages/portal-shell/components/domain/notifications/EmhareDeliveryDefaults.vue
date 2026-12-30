@@ -74,6 +74,31 @@ function load() {
   });
 }
 onMounted(load);
+async function importCredential(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  input.value = "";
+  busy.value = true;
+  draft.value.credential = "";
+  feedback.value = undefined;
+  try {
+    const value = file.size > 2050 ? "" : (await file.text()).replace(/\r?\n$/, "");
+    if (!value.trim() || value.length > 2048 || /[\r\n\0]/.test(value)) throw new Error();
+    draft.value.credential = value;
+    feedback.value = {
+      success: true,
+      message: "Credential loaded locally. Save to apply the change.",
+    };
+  } catch {
+    feedback.value = {
+      success: false,
+      message: "Choose a text file containing one credential only.",
+    };
+  } finally {
+    busy.value = false;
+  }
+}
 async function save() {
   const current = saved.value!;
   if (
@@ -220,6 +245,22 @@ async function test(send: boolean) {
             "
             maxlength="2048"
         /></label>
+        <details class="text-xs text-muted">
+          <summary class="cursor-pointer font-medium text-primary">
+            Load credential from a file
+          </summary>
+          <p class="mt-2">
+            Select a text file containing only the password or token. The file stays on this device.
+            Save to apply its contents.
+          </p>
+          <input
+            type="file"
+            :id="channel + '-import'"
+            accept=".txt,text/plain"
+            :aria-label="'Load ' + noun + ' credential'"
+            @change="importCredential"
+          />
+        </details>
         <p v-if="saved.credentialStored" class="text-xs text-muted">
           Re-enter the credential when changing the server or account.
         </p>

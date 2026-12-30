@@ -126,3 +126,33 @@ it("handles unavailable configuration and server-only credentials", async () => 
   await wrapper.get('[aria-label="SMS mode"]').setValue("CUSTOM");
   expect(wrapper.text()).toContain("Credential storage");
 });
+
+it("reads one local credential without posting the file or accepting an environment dump", async () => {
+  const wrapper = await renderOperationalPage(Defaults);
+  await wrapper.get('[aria-label="Email mode"]').setValue("CUSTOM");
+  const input = wrapper.get("#EMAIL-import");
+  const credential = wrapper.get("#EMAIL-credential").element as HTMLInputElement;
+  async function choose(file?: { size: number; text: () => Promise<string> }) {
+    Object.defineProperty(input.element, "files", {
+      configurable: true,
+      value: file ? [file] : [],
+    });
+    await input.trigger("change");
+    await flushPromises();
+  }
+  await choose();
+  await choose({ size: 7, text: async () => "sample\n" });
+  expect(credential.value).toBe("sample");
+  for (const text of ["SMTP_PASSWORD=sample\nSMTP_USERNAME=name", "", "a".repeat(2049)]) {
+    await choose({ size: text.length, text: async () => text });
+    expect(wrapper.text()).toContain("one credential");
+  }
+  await choose({
+    size: 1,
+    text: async () => {
+      throw new Error("Read error");
+    },
+  });
+  expect(credential.value).toBe("");
+  expect(api.request).toHaveBeenCalledTimes(2);
+});
