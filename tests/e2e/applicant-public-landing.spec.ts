@@ -1,10 +1,25 @@
 // Author: Tinashe K
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const applicantPortalUrl = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
 const studentPortalUrl = process.env.STUDENT_PORTAL_URL ?? "http://localhost:3002";
 
 test.describe("applicant public entry", () => {
+  test("downloads the application guide without signing in", async ({ page }) => {
+    await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
+    const applicationGuide = page
+      .getByRole("region", { name: "How to apply" })
+      .getByRole("link", { name: "Download application guide (PDF)" });
+    const downloadStarted = page.waitForEvent("download");
+    await applicationGuide.click();
+    const guide = await downloadStarted;
+    expect(guide.suggestedFilename()).toBe("How to Apply to UZ.pdf");
+    const contents = await readFile(await guide.path());
+    expect(contents.subarray(0, 5).toString()).toBe("%PDF-");
+    await expect(page.getByRole("heading", { name: "How to apply" })).toBeVisible();
+  });
+
   test("shares institutional branding and supports mobile navigation and application guidance", async ({
     page,
   }, testInfo) => {

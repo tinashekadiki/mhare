@@ -4,6 +4,7 @@ defineEmits<{
   "create-account": [];
   "sign-in": [];
 }>();
+const applicationGuideUrl = useRuntimeConfig().app.baseURL + "guides/how-to-apply-to-uz.pdf";
 </script>
 
 <template>
@@ -79,6 +80,14 @@ defineEmits<{
         <h2 id="application-process-heading" class="font-serif text-3xl text-uzazure-800">
           How to apply
         </h2>
+        <a
+          :href="applicationGuideUrl"
+          download="How to Apply to UZ.pdf"
+          class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-md border border-uzazure-200 bg-white px-4 py-2 text-sm font-bold text-uzazure-800 hover:bg-uzazure-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-700"
+        >
+          <UIcon name="i-lucide-download" class="size-5 shrink-0" aria-hidden="true" />
+          Download application guide (PDF)
+        </a>
         <ol class="mt-6 divide-y divide-slate-200 border-t border-slate-200">
           <li class="grid grid-cols-[2rem_1fr] gap-4 py-5">
             <span class="font-serif text-xl text-uzorange-700" aria-hidden="true">01</span>
@@ -104,8 +113,8 @@ defineEmits<{
             <div>
               <h3 class="font-bold">Upload your documents</h3>
               <p class="mt-1 text-sm leading-6 text-slate-600">
-                Add the required documents. If your application has a fee, you need confirmed
-                payment or an authorised waiver before you submit.
+                Upload each required document. If you paid by bank, attach your receipt under
+                Application fee.
               </p>
             </div>
           </li>
@@ -181,8 +190,9 @@ defineEmits<{
               Do I need to pay an application fee?
             </summary>
             <p class="mt-3 leading-6 text-slate-600">
-              Some application types have a fee. If yours does, you can submit once payment is
-              confirmed or an authorised waiver is recorded.
+              Your application shows whether a fee applies. If you paid by bank, you can submit
+              after uploading your receipt. Admissions needs confirmed payment or an authorised
+              waiver before reviewing a fee-paying application.
             </p>
           </details>
           <details class="group py-4">

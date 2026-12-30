@@ -6,6 +6,7 @@ import EmharePublicGatewayHeader from "../../components/public/EmharePublicGatew
 import EmhareApplicantPublicLanding from "../../components/public/EmhareApplicantPublicLanding.vue";
 
 vi.stubGlobal("ref", ref);
+vi.stubGlobal("useRuntimeConfig", () => ({ app: { baseURL: "/" } }));
 const globalComponents = {
   stubs: {
     NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
@@ -45,6 +46,18 @@ describe("shared public admissions entry", () => {
     await applicantHeader.trigger("keydown", { key: "Escape" });
     expect(toggle.attributes("aria-expanded")).toBe("false");
   });
+
+  it.each(["/", "/applicant/", "/mhare/applicant/"])(
+    "links to the downloadable applicant guide under How to apply at %s",
+    (baseURL) => {
+      vi.stubGlobal("useRuntimeConfig", () => ({ app: { baseURL } }));
+      const landing = mount(EmhareApplicantPublicLanding, { global: globalComponents });
+      const guide = landing.get("#how-to-apply a[download]");
+      expect(guide.attributes("href")).toBe(baseURL + "guides/how-to-apply-to-uz.pdf");
+      expect(guide.attributes("download")).toBe("How to Apply to UZ.pdf");
+      expect(guide.text()).toContain("Download application guide (PDF)");
+    },
+  );
 
   it("offers account creation and sign-in with concrete preparation and submission guidance", async () => {
     const landing = mount(EmhareApplicantPublicLanding, { global: globalComponents });
