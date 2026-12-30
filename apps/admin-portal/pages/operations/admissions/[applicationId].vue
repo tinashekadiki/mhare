@@ -415,64 +415,101 @@ async function recalculateEligibility() {
   );
 }
 
-async function resolveEligibility() {
-  const choice = unresolvedChoice.value;
-  const choiceId = choice?.id ?? currentChoiceId.value;
+async function recordWorkflowDecision(
+  title: string,
+  choiceId: string,
+  endpoint: string,
+  field: "outcome" | "recommendation" | "decision",
+  options: { code: string; label: string; reason: string }[],
+) {
   const result = await Swal.fire({
-    title: "Resolve eligibility",
-    text: choice?.programmeCode,
-    input: "select",
-    inputOptions: {
-      ELIGIBLE: "Eligible",
-      CONDITIONALLY_ELIGIBLE: "Conditionally eligible",
-      NOT_ELIGIBLE: "Not eligible",
-    },
-    inputPlaceholder: "Select outcome",
+    title,
+    html: `
+      <div class="text-left text-base">
+        <p class="mb-4 text-sm">${escapeHtml(programmeChoiceLabel(choiceId))}</p>
+        <fieldset>
+          <legend class="mb-1 font-semibold">Decision</legend>
+          ${options
+            .map(
+              ({ code, label, reason }) => `
+            <label class="flex cursor-pointer items-start gap-3 py-2">
+              <input type="radio" name="workflow-decision" class="mt-1 size-4 shrink-0 accent-uzazure-600" value="${code}" />
+              <span><strong class="block font-medium">${escapeHtml(label)}</strong>
+                <span class="block text-sm">${escapeHtml(reason)}</span>
+              </span>
+            </label>`,
+            )
+            .join("")}
+        </fieldset>
+        <label for="workflow-note" class="mt-3 mb-1 block font-medium">Note (optional)</label>
+        <textarea id="workflow-note" rows="3" maxlength="1000" aria-describedby="workflow-note-help" class="block w-full rounded-md border border-current/30 p-2"></textarea>
+        <p id="workflow-note-help" class="mt-1 text-sm">Leave blank to use the reason shown under your decision.</p>
+      </div>`,
     showCancelButton: true,
-    confirmButtonText: "Continue",
+    focusConfirm: false,
+    confirmButtonText: "Save decision",
     confirmButtonColor: "var(--color-uzazure-600)",
+    preConfirm: () => {
+      const form = Swal.getHtmlContainer()!;
+      const code = form.querySelector<HTMLInputElement>(
+        'input[name="workflow-decision"]:checked',
+      )?.value;
+      const selected = options.find((option) => option.code === code);
+      if (!selected) {
+        Swal.showValidationMessage("Select a decision.");
+        return false;
+      }
+      const note = form.querySelector<HTMLTextAreaElement>("#workflow-note")!.value.trim();
+      return {
+        [field]: selected.code,
+        // Preserve the API's minimum reason length without requiring a minimum note length.
+        reason: !note ? selected.reason : note.length < 10 ? `${selected.reason} ${note}` : note,
+      };
+    },
   });
   if (!result.isConfirmed) return;
-  const reason = await Swal.fire({
-    title: "Record the eligibility reason",
-    input: "textarea",
-    showCancelButton: true,
-    inputValidator: (value) =>
-      value.trim().length >= 10 ? undefined : "Record at least 10 characters.",
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!reason.isConfirmed) return;
   await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/eligibility-resolution`,
-    { outcome: result.value, reason: reason.value.trim() },
+    `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/${endpoint}`,
+    result.value,
+  );
+}
+
+async function resolveEligibility() {
+  await recordWorkflowDecision(
+    "Resolve eligibility",
+    unresolvedChoice.value?.id ?? currentChoiceId.value,
+    "eligibility-resolution",
+    "outcome",
+    [
+      { code: "ELIGIBLE", label: "Eligible", reason: "Entry requirements met." },
+      {
+        code: "CONDITIONALLY_ELIGIBLE",
+        label: "Conditionally eligible",
+        reason: "Admission depends on outstanding conditions.",
+      },
+      { code: "NOT_ELIGIBLE", label: "Not eligible", reason: "Entry requirements not met." },
+    ],
   );
 }
 
 async function recordRecommendation() {
-  const result = await Swal.fire({
-    title: "Academic recommendation",
-    input: "select",
-    inputOptions: {
-      RECOMMEND_ADMIT: "Recommend admission",
-      RECOMMEND_REJECT: "Recommend rejection",
-    },
-    inputPlaceholder: "Select recommendation",
-    showCancelButton: true,
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!result.isConfirmed) return;
-  const reason = await Swal.fire({
-    title: "Record the academic reason",
-    input: "textarea",
-    showCancelButton: true,
-    inputValidator: (value) =>
-      value.trim().length >= 10 ? undefined : "Record at least 10 characters.",
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!reason.isConfirmed) return;
-  await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${currentChoiceId.value}/academic-recommendation`,
-    { recommendation: result.value, reason: reason.value.trim() },
+  await recordWorkflowDecision(
+    "Academic recommendation",
+    currentChoiceId.value,
+    "academic-recommendation",
+    "recommendation",
+    [
+      {
+        code: "RECOMMEND_ADMIT",
+        label: "Recommend admission",
+        reason: "Academic qualifications meet programme requirements.",
+      },
+      {
+        code: "RECOMMEND_REJECT",
+        label: "Recommend rejection",
+        reason: "Academic qualifications do not meet programme requirements.",
+      },
+    ],
   );
 }
 
@@ -497,27 +534,30 @@ async function returnRecommendation() {
 }
 
 async function recordDecision() {
-  const result = await Swal.fire({
-    title: "Final admission decision",
-    input: "select",
-    inputOptions: { ADMIT: "Admit", REJECT: "Reject and continue to next eligible choice" },
-    inputPlaceholder: "Select final decision",
-    showCancelButton: true,
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!result.isConfirmed) return;
-  const reason = await Swal.fire({
-    title: "Record the decision reason",
-    input: "textarea",
-    showCancelButton: true,
-    inputValidator: (value) =>
-      value.trim().length >= 10 ? undefined : "Record at least 10 characters.",
-    confirmButtonColor: "var(--color-uzazure-600)",
-  });
-  if (!reason.isConfirmed) return;
-  await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/choices/${currentChoiceId.value}/decision`,
-    { decision: result.value, reason: reason.value.trim() },
+  const recommendation = workItem.value?.academicRecommendation?.recommendation;
+  await recordWorkflowDecision(
+    "Final admission decision",
+    currentChoiceId.value,
+    "decision",
+    "decision",
+    [
+      {
+        code: "ADMIT",
+        label: "Admit",
+        reason:
+          recommendation === "RECOMMEND_ADMIT"
+            ? "Accept the academic recommendation to admit."
+            : "Programme requirements met on review.",
+      },
+      {
+        code: "REJECT",
+        label: "Reject and continue to next eligible choice",
+        reason:
+          recommendation === "RECOMMEND_REJECT"
+            ? "Accept the academic recommendation to reject."
+            : "Programme requirements not met on review.",
+      },
+    ],
   );
 }
 

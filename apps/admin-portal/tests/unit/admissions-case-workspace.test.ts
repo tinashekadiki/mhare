@@ -8,7 +8,13 @@ import { campusStubs } from "../../../../tests/unit/support/campus-page";
 import { clickButton, operationalContext } from "../../../../tests/unit/support/operational-page";
 
 vi.mock("sweetalert2", () => ({
-  default: { fire: vi.fn(), getPopup: vi.fn(), getTitle: vi.fn(), getHtmlContainer: vi.fn() },
+  default: {
+    fire: vi.fn(),
+    getPopup: vi.fn(),
+    getTitle: vi.fn(),
+    showValidationMessage: vi.fn(),
+    getHtmlContainer: vi.fn(),
+  },
 }));
 const IdentityPanel = defineComponent({
   props: ["correction", "loading", "editable", "mode"],
@@ -826,11 +832,27 @@ describe("admissions case evidence and boundaries", () => {
 });
 
 describe("admissions workflow decisions through staff actions", () => {
+  function chooseDecision(code: string, note = "") {
+    vi.mocked(Swal.fire).mockImplementationOnce((async (options: any) => {
+      const form = document.createElement("div");
+      form.innerHTML = options.html;
+      vi.mocked(Swal.getHtmlContainer).mockReturnValue(form);
+      expect(form.querySelector("legend")?.textContent).toBe("Decision");
+      expect(form.textContent).toContain("Note (optional)");
+      expect(options.preConfirm()).toBe(false);
+      expect(Swal.showValidationMessage).toHaveBeenCalledWith("Select a decision.");
+      const choice = form.querySelector<HTMLInputElement>(`input[value="${code}"]`)!;
+      choice.checked = true;
+      form.querySelector("textarea")!.value = note;
+      return { isConfirmed: true, value: options.preConfirm() };
+    }) as any);
+  }
+
   it("targets the unresolved choice from the active step even after a cancelled review", async () => {
     enable("RESOLVE_ELIGIBILITY");
     workItem.academicReview = { status: "CANCELLED", programmeChoiceId: "prior" };
     await render();
-    vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: true, value: "ELIGIBLE" } as any);
+    chooseDecision("ELIGIBLE");
     await clickButton(wrapper, "Review BSC eligibility");
     expect(writes()[0]![0]).toContain("/choices/choice/eligibility-resolution");
   });
@@ -857,44 +879,53 @@ describe("admissions workflow decisions through staff actions", () => {
     ],
     ["RECORD_ADMISSION_DECISION", "Record final decision", "ADMIT", "decision", "decision"],
   ] as const)(
-    "records %s with reason validation and the selected choice",
+    "records %s from a single dialog with a short note or no note",
     async (action, label, outcome, suffix, field) => {
       enable(action);
       workItem.academicReview = null;
       await render();
-      vi.mocked(Swal.fire)
-        .mockResolvedValueOnce({ isConfirmed: true, value: outcome } as any)
-        .mockResolvedValueOnce({
-          isConfirmed: true,
-          value: "  Satisfies verified requirements  ",
-        } as any);
-      await clickButton(wrapper, label);
-      expect(dialog().inputValidator("short")).toContain("10 characters");
-      expect(dialog().inputValidator("Evidence reviewed fully")).toBeUndefined();
-      expect(writes()[0]).toEqual([
-        `/api/admissions/applications/application/choices/choice/${suffix}`,
-        { method: "POST", body: { [field]: outcome, reason: "Satisfies verified requirements" } },
-      ]);
-    },
-  );
-  it.each([0, 1])(
-    "does not submit two-step decisions when dialog %s is cancelled",
-    async (cancelledDialog) => {
-      enable("RESOLVE_ELIGIBILITY", "RECORD_ACADEMIC_RECOMMENDATION", "RECORD_ADMISSION_DECISION");
-      await render();
-      for (const label of [
-        "Resolve eligibility",
-        "Record recommendation",
-        "Record final decision",
-      ]) {
-        if (cancelledDialog)
-          vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: true, value: "ADMIT" } as any);
-        vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
+      for (const note of ["  ", "  OK  ", "  Evidence checked  "]) {
+        vi.mocked(Swal.fire).mockClear();
+        chooseDecision(outcome, note);
         await clickButton(wrapper, label);
+        expect(Swal.fire).toHaveBeenCalledTimes(1);
+        const reason = writes().at(-1)![1].body.reason;
+        expect(reason.length).toBeGreaterThanOrEqual(10);
+        if (note.trim() === "OK") expect(reason).toContain(" OK");
+        if (note.trim() === "Evidence checked") expect(reason).toBe("Evidence checked");
+        expect(writes().at(-1)).toEqual([
+          `/api/admissions/applications/application/choices/choice/${suffix}`,
+          { method: "POST", body: { [field]: outcome, reason } },
+        ]);
       }
-      expect(writes()).toHaveLength(0);
     },
   );
+  it.each([
+    ["RECOMMEND_ADMIT", "ADMIT", "Accept the academic recommendation to admit."],
+    ["RECOMMEND_REJECT", "REJECT", "Accept the academic recommendation to reject."],
+    ["RECOMMEND_REJECT", "ADMIT", "Programme requirements met on review."],
+    ["RECOMMEND_ADMIT", "REJECT", "Programme requirements not met on review."],
+  ])(
+    "uses the visible decision basis for %s and %s when the note is blank",
+    async (recommendation, decision, reason) => {
+      enable("RECORD_ADMISSION_DECISION");
+      workItem.academicRecommendation = { recommendation };
+      await render();
+      chooseDecision(decision);
+      await clickButton(wrapper, "Record final decision");
+      expect(dialog().html).toContain(reason);
+      expect(writes()[0]![1].body).toEqual({ decision, reason });
+    },
+  );
+  it("does not submit a cancelled decision", async () => {
+    enable("RESOLVE_ELIGIBILITY", "RECORD_ACADEMIC_RECOMMENDATION", "RECORD_ADMISSION_DECISION");
+    await render();
+    for (const label of ["Resolve eligibility", "Record recommendation", "Record final decision"]) {
+      vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
+      await clickButton(wrapper, label);
+    }
+    expect(writes()).toHaveLength(0);
+  });
   it("returns an academic recommendation with an actionable audited reason", async () => {
     enable("RETURN_ACADEMIC_RECOMMENDATION");
     workItem.academicReview = null;

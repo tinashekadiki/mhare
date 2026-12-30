@@ -28,7 +28,7 @@ test("resolving the first choice moves the case to academic review while alterna
     expect(new URL(route.request().url()).searchParams.get("unit")).toBe(id);
     return route.fulfill({ json: ["Science Reviewer"] });
   });
-  const reason = "Verified the approved entry requirements.";
+  const reason = "Entry requirements met.";
   let resolved = false;
   await page.route("**/api/admissions/work-items/" + id, (route) =>
     route.fulfill({
@@ -158,10 +158,15 @@ test("resolving the first choice moves the case to academic review while alterna
   await expect(tab("Programmes")).toHaveAttribute("aria-selected", "true");
   await expect(action.getByRole("region", { name: "Next required action" })).toBeFocused();
   await action.getByRole("button", { name: "Review HFM eligibility" }).click({ timeout: 6000 });
-  await page.getByRole("dialog").locator("select").selectOption("ELIGIBLE");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("dialog").locator("textarea").fill(reason);
-  await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();
+  const decision = page.getByRole("dialog", { name: "Resolve eligibility" });
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(decision.getByLabel("Note (optional)")).toHaveValue("");
+  const save = decision.getByRole("button", { name: "Save decision" });
+  await save.click();
+  await expect(decision).toContainText("Select a decision.");
+  await decision.getByRole("radio", { name: /^Eligible / }).check();
+  await save.click();
+  await expect(decision).toBeHidden();
   await tab("Audit").click();
   await expect(page.getByRole("region", { name: "Audit history" })).toContainText(reason);
   await tab("Programmes").click();

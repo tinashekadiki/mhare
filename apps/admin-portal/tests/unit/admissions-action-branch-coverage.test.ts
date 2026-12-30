@@ -155,15 +155,12 @@ describe("Admissions action release-gate branches", () => {
       ["recordRecommendation", "RECOMMEND_ADMIT", "Strong academic evidence recorded."],
       ["recordDecision", "ADMIT", "Admission requirements are satisfied."],
     ] as const) {
-      sweetAlertFire
-        .mockResolvedValueOnce({ isConfirmed: true, value: action[1] })
-        .mockResolvedValueOnce({ isConfirmed: true, value: action[2] });
+      sweetAlertFire.mockResolvedValueOnce({ isConfirmed: true, value: { reason: action[2] } });
       await page[action[0]]();
-      const validator = sweetAlertFire.mock.calls.at(-1)?.[0].inputValidator as (
-        value: string,
-      ) => string | undefined;
-      expect(validator("short")).toContain("10 characters");
-      expect(validator("Enough evidence recorded.")).toBeUndefined();
+      const prompt = sweetAlertFire.mock.calls.at(-1)?.[0];
+      expect(prompt.html).toContain(action[1]);
+      expect(prompt.html).toContain("Note (optional)");
+      expect(prompt.confirmButtonText).toBe("Save decision");
     }
 
     sweetAlertFire.mockResolvedValueOnce({ isConfirmed: true, value: "Email delivery failed." });
