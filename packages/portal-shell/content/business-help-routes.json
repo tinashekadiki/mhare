@@ -829,6 +829,13 @@
   {
     "audience": "staff",
     "topic": "communications",
+    "process": "defaults",
+    "path": "/operations/notification-defaults",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "communications",
     "process": "delivery",
     "path": "/operations/notifications",
     "detailRoutes": []

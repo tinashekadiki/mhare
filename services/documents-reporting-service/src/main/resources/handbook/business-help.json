@@ -562,6 +562,8 @@
         "path": "/operations/admissions",
         "steps": [
           "Find the application in its current stage and open its case record.",
+          "Choose a stage on the left to open its details. The highlighted action on the right follows the current stage, even while you review earlier or later stages. Selecting a stage never changes the application status.",
+          "Check the Audit tab for dated decisions and reasons. If another staff member must act, check the names under the next step.",
           "Review its owner, history and pending action. Use the available assignment or reassignment action with the required reason.",
           "Use View record details and audit beside a record, then choose Details or Audit."
         ],
@@ -1498,6 +1500,19 @@
           "/operations/register-records/notification-provider-callbacks/[recordId]",
           "/operations/register-records/in-app-notifications/[recordId]"
         ]
+      },
+      {
+        "id": "defaults",
+        "title": "Configure and test email and SMS delivery",
+        "path": "/operations/notification-defaults",
+        "steps": [
+          "Open Email and SMS defaults with the Manage email and SMS defaults permission. Choose the delivery mode for each channel separately.",
+          "For email, enter the SMTP hostname, port, encryption, username, sender name, from address and password. Match the encryption to the server. Port 465 normally uses implicit TLS and port 587 uses STARTTLS.",
+          "For SMS, supply the public HTTPS endpoint, sender ID and bearer token. The gateway receives a JSON POST with to, from and message. It must return a successful HTTP status and a JSON messageId. Respect the Idempotency-Key header on retries.",
+          "Confirm the settings. Queued messages and future retries use the saved provider. Leave a stored credential blank to retain it for the same connection. Switching back to deployment defaults or disabling delivery clears custom credentials.",
+          "Check the SMTP connection without sending mail. For a delivery test use an approved inbox or an international phone number starting with +. Confirm receipt before relying on the channel."
+        ],
+        "outcome": "The channel shows its active provider. Provider acceptance alone cannot confirm inbox delivery."
       },
       {
         "id": "delivery",
