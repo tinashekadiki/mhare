@@ -813,6 +813,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
           UDashboardPanel: SlotStub,
           UDashboardNavbar: SlotStub,
           UDashboardToolbar: SlotStub,
+          UTabs: defineComponent({
+            template: '<div><slot name="academics" /></div>',
+          }),
           UCard: SlotStub,
           UAlert: AlertStub,
           UButton: ActionStub,
