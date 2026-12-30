@@ -188,7 +188,7 @@ public class NotificationService {
     boolean suppressed =
         "OPTED_OUT".equals(consentDecision) || "CONSENT_MISSING".equals(consentDecision);
     Map<String, String> variables = command.variables() == null ? Map.of() : command.variables();
-    if (template.getTemplateVersion() == 2
+    if (template.getTemplateVersion() == 3
         && BASELINE_PREPARER.equals(template.getPreparedByUserId())) {
       variables = new HashMap<>(variables);
       for (String field :

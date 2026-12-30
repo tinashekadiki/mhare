@@ -70,9 +70,7 @@ public class SmtpNotificationDeliveryProvider implements NotificationDeliveryPro
     return send(
         recipient,
         "eMhare email test",
-        "This message confirms that eMhare can reach this inbox.\n\n"
-            + "What to expect\n"
-            + "No action is required. This test does not change any application or student record.",
+        "Your eMhare email settings are working.\n\nThis was a delivery test. No reply is needed.",
         "TEST",
         null,
         false);

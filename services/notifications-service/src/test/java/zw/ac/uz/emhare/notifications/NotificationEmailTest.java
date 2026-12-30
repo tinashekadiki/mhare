@@ -13,6 +13,30 @@ class NotificationEmailTest {
   private final NotificationEmail email =
       new NotificationEmail("https://portal.example.test/mhare/");
 
+  @Test
+  void usesSpecificActionsAndOmitsUnnecessaryButtons() {
+    String offer =
+        email
+            .render(
+                "ADMISSION_OFFER_PUBLISHED_EMAIL",
+                "Offer of admission",
+                "Dear Tariro,\n\nYour letter is attached.")
+            .html();
+    assertTrue(offer.contains("Review your offer"));
+    assertTrue(offer.contains("</p>"));
+    assertFalse(offer.contains("border-left"));
+    assertFalse(
+        email
+            .render("APPLICATION_WITHDRAWN_EMAIL", "Withdrawn", "Contact Admissions")
+            .html()
+            .contains("href="));
+    assertFalse(
+        email
+            .render("ADMISSION_CORRECTION_RECONCILED_EMAIL", "Review", "Contact Admissions")
+            .html()
+            .contains("href="));
+  }
+
   @ParameterizedTest
   @CsvSource({
     "WORKFLOW_TASK_EMAIL,staff",
@@ -25,10 +49,8 @@ class NotificationEmailTest {
     "MISSING_DOCUMENTS_EMAIL,applicant",
     "VERIFICATION_DECISION_EMAIL,applicant",
     "OFFER_RESPONSE_EMAIL,applicant",
-    "APPLICATION_WITHDRAWN_EMAIL,applicant",
     "ADMISSION_DECISION_CORRECTED_EMAIL,applicant",
-    "APPLICATION_INTAKE_MOVED_EMAIL,applicant",
-    "ADMISSION_CORRECTION_RECONCILED_EMAIL,applicant"
+    "APPLICATION_INTAKE_MOVED_EMAIL,applicant"
   })
   void directsRecipientsToTheirOwnPortal(String code, String portal) {
     var message =

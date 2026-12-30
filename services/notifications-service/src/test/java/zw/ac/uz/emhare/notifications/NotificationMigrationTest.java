@@ -216,14 +216,15 @@ class NotificationMigrationTest {
 SELECT original.body_template, current_template.body_template, current_template.subject_template
 FROM notification_templates original JOIN notification_templates current_template USING(code, channel, event_type)
 WHERE original.template_version=1 AND original.status='RETIRED'
-  AND current_template.template_version=2 AND current_template.status='ACTIVE'
+  AND current_template.template_version=3 AND current_template.status='ACTIVE'
 """)) {
       int count = 0;
       while (rows.next()) {
         count++;
         String body = rows.getString(2);
-        assertTrue(
-            body.contains("\n\nWhat to do next\n") || body.contains("\n\nWhat to expect\n"), body);
+        assertFalse(body.contains("What to do next") || body.contains("What to expect"), body);
+        assertTrue(body.contains("\n\n"), body);
+        assertFalse(body.contains("—"), body);
         var tokens = java.util.regex.Pattern.compile("\\{\\{\\w+}}").matcher(rows.getString(1));
         while (tokens.find()) assertTrue(body.contains(tokens.group()), tokens.group());
         assertFalse(rows.getString(3).isBlank());
