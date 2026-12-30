@@ -215,16 +215,9 @@ The public header uses the gateway path. Both applicant buttons keep the admissi
 
 Local Compose mounts the tracked theme. Set `EMHARE_PUBLIC_ROOT_URL` in `.env` before the first realm import. For an **existing** realm, update the client explicitly. Do not re-import the realm.
 
-1. From the same Git revision as the portals, package the theme and record its version.
-
-   ```bash
-   theme_version=$(git rev-parse --short=12 HEAD:infrastructure/keycloak/themes/emhare)
-   git archive --format=zip --output=emhare-keycloak.zip HEAD:infrastructure/keycloak/themes emhare
-   echo "emhare-$theme_version"
-   ```
-
-2. Install the extracted `emhare` directory in each Keycloak image or use a read-only volume at `/opt/keycloak/themes/emhare`. For a shared server with cached templates, install alongside the existing theme as `/opt/keycloak/themes/emhare-<theme_version>`. Check for `login/theme.properties` inside that directory. Keep the previous version for rollback. If using a container copy for a live update, retain the extracted directory on the host and repeat the copy after container replacement until it is mounted or included in the image.
-3. In the `emhare` realm open **Clients → emhare-web → Settings**. Record the previous Home URL and Login theme. Set **Home URL** (`baseUrl`) to the exact value of `EMHARE_PUBLIC_ROOT_URL` and **Login theme** to the installed directory name. Save only this client. Existing callback URLs and web origins must already allow this environment. A separate deployment with a different gateway needs its own client or realm. For rollback restore both saved values and the previous portal build.
+1. **Use a persistent theme source.** Local Compose already mounts the Git checkout read-only. For shared Keycloak, [UniAdmin image revision 0a7696a](https://github.com/uzaczw/uniadmin/commit/0a7696a7eb096c72d7bc2a197aec354b0428fb95) packages both `emhare` and `emhare-6c4da46780bb`. Both names contain the same tracked files. Follow the [shared image build and upgrade guide](https://github.com/uzaczw/uniadmin/blob/main/docs/deployment/ip-based-coolify-migration.md#shared-keycloak-image-and-emhare-branding) during approved maintenance. For another Keycloak installation, include the tracked directory in its image at `/opt/keycloak/themes/emhare` or mount it read-only at that path on every replica.
+2. **Check the first replacement.** Build from the revision above or a later revision containing the theme before replacing a container that received a manual copy. Reusing an older image loses the copy. Once the image includes the selected theme, subsequent rebuilds and redeployments require no theme installation. Preserve the Keycloak database containing the client settings. Keep the previous working image and theme version for rollback.
+3. **Configure the client once.** In the `emhare` realm open **Clients → emhare-web → Settings**. Record the previous Home URL and Login theme. Set **Home URL** (`baseUrl`) to the exact value of `EMHARE_PUBLIC_ROOT_URL`. Keep **Login theme** at `emhare-6c4da46780bb` for the current shared client. Fresh installations can use the realm default `emhare`. Save only this client. Existing callback URLs and web origins must allow this environment. A deployment with a different gateway needs its own client or realm. For rollback, ensure the previous theme is present before restoring the saved settings.
 4. Export `EMHARE_PUBLIC_ROOT_URL`, `KEYCLOAK_URL` (Keycloak base address before `/realms`) and `EMHARE_REDIRECT_URI` (registered applicant callback). With dependencies and Playwright Chromium installed, run these checks from the repository root. The second command expects the mounted portals on one origin.
 
    ```bash
