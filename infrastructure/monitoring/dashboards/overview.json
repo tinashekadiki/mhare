@@ -292,8 +292,8 @@
     {
       "id": 16,
       "type": "stat",
-      "title": "App disk free · /home",
-      "description": "Minimum free disk seen by reporting JVMs at the end of the selected range. Use Return to live for current values.",
+      "title": "JVM disk free",
+      "description": "Lowest free space seen by reporting services. On College this is the same /home filesystem shown below. The value is sampled at the end of the selected range.",
       "gridPos": {
         "x": 20,
         "y": 0,
@@ -327,7 +327,7 @@
         },
         "textMode": "value",
         "orientation": "auto",
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "justifyMode": "center",
         "wideLayout": false
@@ -337,7 +337,8 @@
           "unit": "bytes",
           "min": 0,
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "light-blue"
           },
           "noValue": "No data",
           "thresholds": {
@@ -364,8 +365,8 @@
     {
       "id": 20,
       "type": "stat",
-      "title": "Images free · /home",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "Images free",
+      "description": "Images on /home. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 0,
         "y": 4,
@@ -515,8 +516,8 @@
     {
       "id": 22,
       "type": "stat",
-      "title": "Database free · /var",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "Database free",
+      "description": "Database on /var. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 7,
         "y": 4,
@@ -666,8 +667,8 @@
     {
       "id": 24,
       "type": "stat",
-      "title": "System free · /",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "System free",
+      "description": "System on /. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 14,
         "y": 4,
@@ -817,7 +818,7 @@
     {
       "id": 26,
       "type": "stat",
-      "title": "RAM available",
+      "title": "RAM avail.",
       "description": "Host MemAvailable includes reclaimable memory. JVM charts below show memory used by each service.",
       "gridPos": {
         "x": 21,
@@ -1103,13 +1104,162 @@
       }
     },
     {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Disk space available",
+      "description": "College host filesystems over the selected time range. /home stores container images and build layers. /var holds the database volumes. / is the system disk.",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_available_bytes{job=\"college-host\"}[90s])",
+          "legendFormat": "{{mountpoint}}",
+          "instant": false,
+          "range": true,
+          "interval": "20s",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["min", "lastNotNull", "max"],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Disk usage · target below 60%",
+      "description": "College host filesystems over the selected time range. /home stores container images and build layers. /var holds the database volumes. / is the system disk.",
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "emhare-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "emhare-prometheus"
+          },
+          "expr": "last_over_time(college_filesystem_used_percent{job=\"college-host\"}[90s])",
+          "legendFormat": "{{mountpoint}}",
+          "instant": false,
+          "range": true,
+          "interval": "20s",
+          "editorMode": "code"
+        }
+      ],
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["min", "lastNotNull", "max"],
+          "showLegend": true
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "No data",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 85
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
       "id": 8,
       "type": "timeseries",
       "title": "Mean HTTP response  ·  5m",
       "description": "Weighted by request count over five minutes. Includes internal traffic and health checks. No value when idle.",
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 34,
         "w": 12,
         "h": 9
       },
@@ -1171,7 +1321,7 @@
       "description": "Highest reported HTTP timer maximum observed in the last five minutes.",
       "gridPos": {
         "x": 12,
-        "y": 25,
+        "y": 34,
         "w": 12,
         "h": 9
       },
@@ -1233,7 +1383,7 @@
       "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -1295,7 +1445,7 @@
       "description": "Five-minute rate. Zero when the service reports request counts without matching errors.",
       "gridPos": {
         "x": 12,
-        "y": 34,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -1357,7 +1507,7 @@
       "description": "Five-minute rate including internal calls and health probes.",
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 52,
         "w": 12,
         "h": 9
       },
@@ -1419,7 +1569,7 @@
       "description": "Logback ERROR events per second over five minutes. These can occur independently of HTTP errors.",
       "gridPos": {
         "x": 12,
-        "y": 43,
+        "y": 52,
         "w": 12,
         "h": 9
       },
@@ -1481,7 +1631,7 @@
       "description": "HTTP 200 and UP every 30 seconds. Discovery uses overall health. Either active worker can pass during a handoff. Missing probe data is unknown.",
       "gridPos": {
         "x": 0,
-        "y": 52,
+        "y": 61,
         "w": 12,
         "h": 9
       },
@@ -1560,7 +1710,7 @@
       "description": "A process CPU sample arrived in the last 105 seconds. Each JVM exports every minute.",
       "gridPos": {
         "x": 12,
-        "y": 52,
+        "y": 61,
         "w": 12,
         "h": 9
       },

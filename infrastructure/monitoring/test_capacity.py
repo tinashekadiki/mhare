@@ -17,6 +17,17 @@ class CapacityTest(unittest.TestCase):
                 self.assertIn(value, queries)
             self.assertTrue(any("to=now" in link["url"] and not link["keepTime"] for link in board["links"]))
 
+    def test_overview_shows_history_and_thresholds(self):
+        board = json.loads(Path(__file__).with_name("dashboards").joinpath("overview.json").read_text())
+        trends = [p for p in board["panels"] if p["type"] == "timeseries" and "college_filesystem" in p["targets"][0]["expr"]]
+        self.assertEqual(2, len(trends))
+        percent = next(p for p in trends if p["fieldConfig"]["defaults"]["unit"] == "percent")
+        steps = percent["fieldConfig"]["defaults"]["thresholds"]["steps"]
+        self.assertEqual([None, 60, 75, 85], [step["value"] for step in steps])
+        for panel in trends:
+            self.assertTrue(panel["targets"][0]["range"])
+            self.assertFalse(panel["targets"][0]["instant"])
+
     def test_alerts_match_visible_panels(self):
         panels = json.loads(Path(__file__).with_name("dashboards").joinpath("overview.json").read_text())["panels"]
         alerts = list(rules("folder"))

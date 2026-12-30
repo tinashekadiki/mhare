@@ -399,8 +399,8 @@
     {
       "id": 17,
       "type": "stat",
-      "title": "App disk free · /home",
-      "description": "Minimum free disk seen by reporting JVMs at the end of the selected range. Use Return to live for current values.",
+      "title": "JVM disk free",
+      "description": "Lowest free space seen by reporting services. On College this is the same /home filesystem shown below. The value is sampled at the end of the selected range.",
       "gridPos": {
         "x": 20,
         "y": 0,
@@ -434,7 +434,7 @@
         },
         "textMode": "value",
         "orientation": "auto",
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "justifyMode": "center",
         "wideLayout": false
@@ -444,7 +444,8 @@
           "unit": "bytes",
           "min": 0,
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "light-blue"
           },
           "noValue": "No data",
           "thresholds": {
@@ -471,8 +472,8 @@
     {
       "id": 20,
       "type": "stat",
-      "title": "Images free · /home",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "Images free",
+      "description": "Images on /home. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 0,
         "y": 4,
@@ -622,8 +623,8 @@
     {
       "id": 22,
       "type": "stat",
-      "title": "Database free · /var",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "Database free",
+      "description": "Database on /var. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 7,
         "y": 4,
@@ -773,8 +774,8 @@
     {
       "id": 24,
       "type": "stat",
-      "title": "System free · /",
-      "description": "College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
+      "title": "System free",
+      "description": "System on /. College host at the end of the selected time range. Keep usage below 60%. Reserved blocks are excluded. Warning at 75%, critical at 85%.",
       "gridPos": {
         "x": 14,
         "y": 4,
@@ -924,7 +925,7 @@
     {
       "id": 26,
       "type": "stat",
-      "title": "RAM available",
+      "title": "RAM avail.",
       "description": "Host MemAvailable includes reclaimable memory. JVM charts below show memory used by each service.",
       "gridPos": {
         "x": 21,
