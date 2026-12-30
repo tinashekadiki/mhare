@@ -668,3 +668,85 @@ it("reports when the default template lookup fails and allows retry", async () =
   expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   expect(wrapper.text()).not.toContain("Notifications unavailable");
 });
+
+describe("template examples", () => {
+  const base = "/api/notifications/templates/template";
+  const sample = {
+    subject: "Offer for Tariro",
+    body: "Dear Tariro",
+    html: '<img src="cid:uz-crest"><img src="cid:emhare-wordmark"><p>Dear Tariro</p>',
+  };
+  async function open(action = "Preview", options: Partial<NotificationTemplateSummary> = {}) {
+    register.templates = [template(options)];
+    await render();
+    await clickButton(wrapper, "Templates");
+    context.request.mockResolvedValueOnce(sample);
+    await clickButton(wrapper, action);
+    await flushPromises();
+  }
+  it("previews the saved version in a sandbox without sending", async () => {
+    await open();
+    expect(context.request).toHaveBeenCalledWith(base + "/preview?expectedVersion=7");
+    const frame = wrapper.get("iframe");
+    expect(frame.attributes("sandbox")).toBe("");
+    expect(frame.attributes("srcdoc")).toContain("university-of-zimbabwe-logo.png");
+    expect(frame.attributes("srcdoc")).toContain("emhare-wordmark-blue-gold.png");
+    expect(frame.attributes("srcdoc")).toContain("Dear Tariro");
+    expect(writes()).toHaveLength(0);
+    await clickButton(wrapper, "Close");
+    expect(wrapper.find("iframe").exists()).toBe(false);
+  });
+  it.each(["SMS", "IN_APP"] as const)(
+    "previews %s text and lets staff test an email copy",
+    async (channel) => {
+      await open("Preview", { channel, status: "RETIRED" });
+      expect(wrapper.text()).toContain("Dear Tariro");
+      expect(wrapper.find("iframe").exists()).toBe(false);
+      await clickButton(wrapper, "Send test email", 1);
+      expect(wrapper.find("iframe").exists()).toBe(true);
+      expect(wrapper.get("input[type=email]").element).toBeTruthy();
+      expect(writes()).toHaveLength(0);
+    },
+  );
+  it("confirms a single address and sends only that saved draft version", async () => {
+    await open("Send test email", { status: "DRAFT" });
+    const address = wrapper.get("input[type=email]");
+    await address.setValue("a@example.test, b@example.test");
+    await wrapper.get("form[data-email-test]").trigger("submit");
+    expect(confirm).not.toHaveBeenCalled();
+    await address.setValue("reader+test@example.test");
+    confirm.mockResolvedValueOnce({ isConfirmed: false });
+    const submit = async () => {
+      await wrapper.get("form[data-email-test]").trigger("submit");
+      await flushPromises();
+    };
+    await submit();
+    expect(writes()).toHaveLength(0);
+    confirm.mockResolvedValue({ isConfirmed: true });
+    context.request.mockResolvedValueOnce({ success: false, message: "SMTP is disabled." });
+    await submit();
+    expect(wrapper.text()).toContain("SMTP is disabled.");
+    context.request.mockRejectedValueOnce(new Error("Service offline"));
+    await submit();
+    expect(wrapper.text()).toContain("Service offline");
+    context.request.mockResolvedValueOnce({ success: true, message: "Accepted by SMTP" });
+    await submit();
+    expect(context.request).toHaveBeenLastCalledWith(base + "/test-email", {
+      method: "POST",
+      body: { recipient: "reader+test@example.test", expectedVersion: 7 },
+    });
+    expect(wrapper.text()).toContain("Accepted by SMTP");
+    expect((address.element as HTMLInputElement).value).toBe("");
+  });
+  it("never offers delivery to read-only staff and handles an unavailable preview", async () => {
+    vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
+    await render();
+    await clickButton(wrapper, "Templates");
+    failPath = base;
+    await clickButton(wrapper, "Preview");
+    expect(wrapper.text()).toContain("Unavailable");
+    expect(wrapper.text()).not.toContain("Send test email");
+    await clickButton(wrapper, "Cancel");
+    expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+  });
+});

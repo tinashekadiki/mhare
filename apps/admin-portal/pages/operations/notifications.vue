@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareTemplatePreview from "@emhare/portal-shell/components/domain/notifications/EmhareTemplatePreview.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import { useServerRegister } from "@emhare/portal-shell/composables/useServerRegister";
 import { requestRegisterPage } from "@emhare/portal-shell/utils/register-page";
@@ -23,6 +24,8 @@ type Recipient = { id: string; name: string; phoneNumber?: string };
 const selectedRecipient = ref<Recipient>();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
+const canSendTest = computed(() => auth.hasPermission("NOTIFICATIONS_NOTIFICATION_QUEUE"));
+const preview = ref<{ record: NotificationTemplateSummary; testing: boolean }>();
 const toast = useToast();
 const { showError } = useEmhareConfirm();
 const loading = ref(false),
@@ -806,6 +809,17 @@ bindWorkflow(
             ><template #actions-cell="{ row }"
               ><div class="flex justify-end gap-1">
                 <EmhareRowAction
+                  label="Preview"
+                  icon="i-lucide-eye"
+                  @click="preview = { record: row.original, testing: false }"
+                />
+                <EmhareRowAction
+                  v-if="canSendTest"
+                  label="Send test email"
+                  icon="i-lucide-mail-plus"
+                  @click="preview = { record: row.original, testing: true }"
+                />
+                <EmhareRowAction
                   v-if="row.original.status === 'DRAFT'"
                   label="Edit"
                   icon="i-lucide-pencil"
@@ -923,6 +937,13 @@ bindWorkflow(
                 tone="warning" /></template></EmharePaginatedTable
         ></EmhareRegisterPanel></div></template
   ></UDashboardPanel>
+  <EmhareTemplatePreview
+    v-if="preview"
+    :record="preview.record"
+    :testing="preview.testing"
+    :can-send="canSendTest"
+    @close="preview = undefined"
+  />
   <EmhareRecordDrawer
     v-model:open="drawerOpen"
     presentation="page"
