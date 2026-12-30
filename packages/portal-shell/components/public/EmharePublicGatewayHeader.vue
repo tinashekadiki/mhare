@@ -26,28 +26,28 @@ const officialUniversityLogoPath = mountedPublicPath(
 <template>
   <header class="bg-white text-slate-900" @keydown.esc="menuOpen = false">
     <div class="h-1.5 bg-emhare-navy" />
-    <div class="mx-auto flex max-w-7xl items-center gap-4 px-5 py-2 sm:px-8">
+    <div class="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2 sm:gap-4 sm:px-8">
       <NuxtLink
         to="/"
-        class="flex min-w-0 flex-1 items-center justify-between gap-6 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-600"
+        class="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-sm sm:gap-6 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-600"
       >
         <img
           data-emhare-institution-logo
           :src="officialUniversityLogoPath"
           alt="University of Zimbabwe"
-          class="h-[120px] w-[135px] object-contain"
+          class="h-[120px] w-[135px] shrink-0 object-contain"
         />
         <EmhareProductBrand
           appearance="wordmark"
           tone="blue-gold"
           powered-by
-          class="ml-auto hidden min-w-56 justify-end border-l border-slate-200 pl-5 text-uzazure-800 sm:flex [&_[data-emhare-product-logo]]:h-10 [&_[data-emhare-product-logo]]:max-w-40"
+          class="ml-auto text-uzazure-800 max-sm:flex-col max-sm:gap-1 sm:min-w-56 sm:justify-end sm:border-l sm:border-slate-200 sm:pl-5 max-sm:[&_[data-emhare-product-logo]]:max-w-full sm:[&_[data-emhare-product-logo]]:h-10 sm:[&_[data-emhare-product-logo]]:max-w-40"
         />
       </NuxtLink>
       <button
         v-if="!brandingOnly"
         type="button"
-        class="grid size-11 place-items-center rounded-lg border border-emhare-border text-emhare-navy md:hidden"
+        class="grid size-11 shrink-0 place-items-center rounded-lg border border-emhare-border text-emhare-navy md:hidden"
         aria-label="Toggle public navigation"
         :aria-expanded="menuOpen"
         @click="menuOpen = !menuOpen"

@@ -169,6 +169,20 @@ test.describe("single public eMhare gateway", () => {
     await expect(page.locator("#portal-access a")).toHaveCount(3);
   });
 
+  test("keeps the crest and Powered by eMhare visible on narrow screens", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openPublicGateway(page);
+    const header = page.getByRole("banner");
+    for (const width of [375, 320]) {
+      await page.setViewportSize({ width, height: 812 });
+      const crest = header.locator("[data-emhare-institution-logo]");
+      await expect(crest).toHaveCSS("width", "135px");
+      await expect(header.getByText("Powered by", { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(header.locator("[data-emhare-product-logo]")).toBeInViewport({ ratio: 1 });
+      expect(await header.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
+
   for (const portal of ["student", "staff"]) {
     test(`opens ${portal} sign-in directly after sign-out and returns home on Back`, async ({
       page,
