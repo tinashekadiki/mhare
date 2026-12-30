@@ -1886,7 +1886,7 @@ function formatDateTime(value: string | null | undefined) {
                   list: 'flex-wrap gap-1 rounded-lg border border-muted bg-default p-1',
                   indicator: 'hidden',
                   trigger:
-                    'grow shrink-0 rounded-md px-3 py-2 data-[state=active]:bg-primary data-[state=active]:text-inverted',
+                    'grow shrink-0 rounded-md px-1.5 py-2 data-[state=active]:bg-primary data-[state=active]:text-inverted',
                   content: 'space-y-3 min-w-0',
                 }"
               >
