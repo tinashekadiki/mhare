@@ -138,12 +138,13 @@ class UserAccessProvisioningServiceTest {
     UUID keycloakUserId = UUID.randomUUID();
     ProvisionUserAccessCommand command =
         new ProvisionUserAccessCommand(
+            UUID.randomUUID(),
             null,
             "some.other.name",
             "  Finance.Operator@Example.TEST ",
             "Finance Operator",
             null,
-            List.of(new ProvisionedRoleAssignmentCommand(UUID.randomUUID(), null, null)));
+            List.of(new ProvisionedRoleAssignmentCommand(UUID.randomUUID(), null, null, null)));
     CoreUserSummary localUser =
         new CoreUserSummary(
             UUID.randomUUID(),
@@ -172,11 +173,12 @@ class UserAccessProvisioningServiceTest {
 
   private ProvisionUserAccessCommand command() {
     return new ProvisionUserAccessCommand(
+        UUID.randomUUID(),
         null,
         "finance.operator",
         "finance.operator@example.test",
         "Finance Operator",
         "+263 77 000 0000",
-        List.of(new ProvisionedRoleAssignmentCommand(UUID.randomUUID(), null, null)));
+        List.of(new ProvisionedRoleAssignmentCommand(UUID.randomUUID(), null, null, null)));
   }
 }

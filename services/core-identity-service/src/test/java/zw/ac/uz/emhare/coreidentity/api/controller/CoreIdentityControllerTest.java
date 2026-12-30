@@ -211,8 +211,7 @@ class CoreIdentityControllerTest {
     when(coreIdentityService.upsertLookupValue(any(), any())).thenReturn(lookupValue);
     when(provisioningService.provisionUserAccess(any()))
         .thenReturn(
-            new ProvisionedUserAccessSummary(
-                user, List.of(assignment), true, "secret-never-audited"));
+            new ProvisionedUserAccessSummary(user, List.of(), true, "secret-never-audited"));
 
     controller.upsertInstitutionProfile(
         authentication,
@@ -238,7 +237,7 @@ class CoreIdentityControllerTest {
             "staff@uz.ac.zw",
             "Staff",
             null,
-            List.of(new ProvisionedRoleAssignmentRequest(recordId, null, Instant.now()))));
+            List.of(new ProvisionedRoleAssignmentRequest(recordId, null, Instant.now(), null))));
     controller.updateUser(
         authentication, recordId, new UpdateUserRequest("Staff", null, UserStatus.ACTIVE));
     controller.deleteUser(authentication, recordId);

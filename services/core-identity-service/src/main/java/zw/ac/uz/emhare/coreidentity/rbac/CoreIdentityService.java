@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
+import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary;
+import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService;
 import zw.ac.uz.emhare.coreidentity.rbac.application.command.*;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Country;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.InstitutionProfile;
@@ -61,6 +63,7 @@ public class CoreIdentityService {
   private final LookupSetRepository lookupSetRepository;
   private final LookupValueRepository lookupValueRepository;
   private final LoginEventRepository loginEventRepository;
+  private final AuthorizationGovernanceService governance;
 
   public CoreIdentityService(
       InstitutionProfileRepository institutionProfileRepository,
@@ -72,7 +75,9 @@ public class CoreIdentityService {
       CountryRepository countryRepository,
       LookupSetRepository lookupSetRepository,
       LookupValueRepository lookupValueRepository,
-      LoginEventRepository loginEventRepository) {
+      LoginEventRepository loginEventRepository,
+      AuthorizationGovernanceService governance) {
+    this.governance = governance;
     this.institutionProfileRepository = institutionProfileRepository;
     this.platformUserRepository = platformUserRepository;
     this.roleRepository = roleRepository;
@@ -239,41 +244,31 @@ public class CoreIdentityService {
     }
     user.updateProfile(command.displayName(), command.phoneNumber(), UserStatus.INVITED);
 
-    Set<String> assignmentKeys = new HashSet<>();
+    var requested = new java.util.ArrayList<AuthorizationAssignmentSummary>();
     Instant activationTime = Instant.now();
-    for (ProvisionedRoleAssignmentCommand assignmentCommand : command.roleAssignments()) {
-      Role role =
-          roleRepository
-              .findById(assignmentCommand.roleId())
-              .orElseThrow(() -> new IllegalArgumentException("Role not found."));
-      validateScope(role, assignmentCommand.academicUnitId());
-      requireRoleGrantsAccess(role);
-      String assignmentKey = role.getId() + ":" + assignmentCommand.academicUnitId();
-      if (!assignmentKeys.add(assignmentKey)) {
-        throw new IllegalArgumentException(
-            "The same role and scope cannot be assigned more than once.");
-      }
-      Instant startsAt =
-          assignmentCommand.startsAt() == null ? activationTime : assignmentCommand.startsAt();
+    for (var assignment : command.roleAssignments()) {
+      Instant startsAt = assignment.startsAt() == null ? activationTime : assignment.startsAt();
       if (startsAt.isAfter(activationTime)) {
         throw new IllegalArgumentException("Provisioned role assignments must start immediately.");
       }
-      if (!userRoleAssignmentRepository.existsByUserAndRoleAndAcademicUnitIdAndEndsAtIsNull(
-          user, role, assignmentCommand.academicUnitId())) {
-        userRoleAssignmentRepository.save(
-            new UserRoleAssignment(user, role, assignmentCommand.academicUnitId(), startsAt));
+      var result =
+          governance.assignDuringProvisioning(
+              user.getId(),
+              assignment.roleId(),
+              assignment.academicUnitId(),
+              assignment.scopeBindings(),
+              startsAt,
+              command.administratorId());
+      if (requested.contains(result)) {
+        throw new IllegalArgumentException(
+            "The same role and scope cannot be assigned more than once.");
       }
+      requested.add(result);
     }
-
     user.activate();
     platformUserRepository.save(user);
     return new ProvisionedUserAccessSummary(
-        CoreUserSummary.from(user),
-        userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(user.getId()).stream()
-            .map(UserRoleAssignmentSummary::from)
-            .toList(),
-        false,
-        null);
+        CoreUserSummary.from(user), List.copyOf(requested), false, null);
   }
 
   @Transactional(readOnly = true)
@@ -746,9 +741,12 @@ public class CoreIdentityService {
   }
 
   private void assignDefaultRoleIfNeeded(PlatformUser user, EmhareCurrentUser currentUser) {
+    // Keycloak includes its default applicant role even on newly provisioned staff accounts.
+    boolean hasGovernedRole = governance.hasDirectRoleOrRequest(user.getId());
     boolean mappedRealmRole = false;
     for (String realmRole : currentUser.realmRoles()) {
       String localRoleCode = normalizeCode(realmRole.replace('-', '_'));
+      if (hasGovernedRole && "APPLICANT".equals(localRoleCode)) continue;
       Role localRole = roleRepository.findByCode(localRoleCode).orElse(null);
       if (localRole == null || localRole.getScope() != RoleScope.SYSTEM) {
         continue;
@@ -756,7 +754,7 @@ public class CoreIdentityService {
       mappedRealmRole = true;
       assignRoleIfMissing(user, localRole);
     }
-    if (!mappedRealmRole) {
+    if (!mappedRealmRole && !hasGovernedRole) {
       boolean alreadyHasLocalAccess =
           !userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(user.getId()).isEmpty();
       if (!alreadyHasLocalAccess) {
@@ -791,18 +789,11 @@ public class CoreIdentityService {
         .anyMatch(SELF_SERVICE_ROLE_CODES::contains)) {
       return true;
     }
-    return !activeAssignments.isEmpty()
-        && !userRoleAssignmentRepository.findPermissionCodesAcrossScopes(userId, asOf).isEmpty();
-  }
-
-  private void requireRoleGrantsAccess(Role role) {
-    if (!SELF_SERVICE_ROLE_CODES.contains(role.getCode())
-        && rolePermissionRepository.findByRoleIdAndDeletedAtIsNull(role.getId()).isEmpty()) {
-      throw new IllegalStateException(
-          "Role "
-              + role.getName()
-              + " has no permissions and cannot complete a user access profile.");
-    }
+    return (!activeAssignments.isEmpty()
+            && !userRoleAssignmentRepository
+                .findPermissionCodesAcrossScopes(userId, asOf)
+                .isEmpty())
+        || governance.hasDirectAccess(userId, asOf);
   }
 
   private String normalizeCode(String value) {

@@ -39,7 +39,7 @@ public class AuthorizationRegister {
   private Page<AuthorizationRoleBundle> bundles(Map<String, String> params, boolean published) {
     var scope = "from AuthorizationRoleBundle r where r.deletedAt is null";
     var bindings = new HashMap<String, Object>();
-    if (published) scope += " and r.currentPublishedVersionId is not null";
+    if (published) scope += " and r.status=PUBLISHED and r.currentPublishedVersionId is not null";
     if (params.containsKey("ids")) {
       scope += " and r.id in :ids";
       bindings.put("ids", ids(params).stream().map(UUID::fromString).toList());

@@ -146,19 +146,24 @@ async function load(index: number) {
     if (ticket === generation) loading.value = false;
   }
 }
-watch([open, term, scope], ([visible, search], [wasOpen, oldSearch]) => {
-  clearTimeout(timer);
-  generation++;
-  matches.value = [];
-  total.value = 0;
-  loading.value = false;
-  if (!visible) {
-    term.value = "";
-    return;
-  }
-  if (wasOpen && oldSearch !== search) timer = setTimeout(() => load(0), 250);
-  else void load(0);
-});
+watch(
+  [open, term, scope],
+  ([visible, search, currentScope], [wasOpen, oldSearch, previousScope]) => {
+    clearTimeout(timer);
+    generation++;
+    // A menu can close before it emits the chosen ID. Keep that page until the
+    // next search or scope change so the selection still includes its record.
+    if (visible || currentScope !== previousScope) matches.value = [];
+    total.value = 0;
+    loading.value = false;
+    if (!visible) {
+      term.value = "";
+      return;
+    }
+    if (wasOpen && oldSearch !== search) timer = setTimeout(() => load(0), 250);
+    else void load(0);
+  },
+);
 onBeforeUnmount(() => {
   generation++;
   hydration++;

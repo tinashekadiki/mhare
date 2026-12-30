@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPerm
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleBundle;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleScopeSlot;
+import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleStatus;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersion;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersionGrant;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleVersionStatus;
@@ -251,6 +253,8 @@ public class AuthorizationGovernanceService {
   public AuthorizationAssignmentSummary requestAssignment(
       CreateAssignmentCommand command, UUID makerId) {
     AuthorizationRoleBundle bundle = requireBundle(command.roleBundleId());
+    if (bundle.getStatus() == AuthorizationRoleStatus.RETIRED)
+      throw new IllegalArgumentException("Retired roles cannot be assigned.");
     AuthorizationRoleVersion effectiveVersion = resolveAssignmentVersion(bundle, command);
     List<AuthorizationRoleScopeSlot> slots =
         scopeSlotRepository.findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(
@@ -297,34 +301,67 @@ public class AuthorizationGovernanceService {
     return AuthorizationAssignmentSummary.from(assignment);
   }
 
-  /**
-   * ADR-0023: a role given while provisioning a user becomes a governed assignment, so every user
-   * is managed in "Roles and access". With self-approval allowed the provisioning administrator's
-   * request is approved at once; otherwise it waits for a second administrator.
-   */
+  /** A pending request reserves the account but must never grant permissions. */
+  @Transactional(readOnly = true)
+  public boolean hasDirectRoleOrRequest(UUID userId) {
+    return assignmentRepository
+        .existsByPrincipalTypeAndPrincipalReferenceAndStatusInAndDeletedAtIsNull(
+            AuthorizationPrincipalType.USER,
+            userId.toString(),
+            List.of(
+                AuthorizationAssignmentStatus.ACTIVE,
+                AuthorizationAssignmentStatus.PENDING_APPROVAL));
+  }
+
+  @Transactional(readOnly = true)
+  public boolean hasDirectAccess(UUID userId, Instant asOf) {
+    return !assignmentRepository.findEffectiveGrants(userId.toString(), Set.of(), asOf).isEmpty();
+  }
+
+  /** Resolve the same published definition as Roles and access, inside the identity transaction. */
   @Transactional
-  public void assignDuringProvisioning(
-      UUID userId, UUID roleBundleId, UUID academicUnitId, Instant startsAt, UUID administratorId) {
-    if (roleBundleRepository.findById(roleBundleId).isEmpty()) {
-      return;
+  public AuthorizationAssignmentSummary assignDuringProvisioning(
+      UUID userId,
+      UUID roleBundleId,
+      UUID academicUnitId,
+      Map<String, String> supplied,
+      Instant startsAt,
+      UUID administratorId) {
+    var bundle = requireBundle(roleBundleId);
+    var versionId = bundle.getCurrentPublishedVersionId();
+    if (versionId == null
+        || grantRepository.findByRoleVersionIdAndDeletedAtIsNull(versionId).stream()
+            .noneMatch(grant -> grant.getCapability().isAssignable())) {
+      throw new IllegalArgumentException("Choose a published role with assignable permissions.");
     }
-    boolean alreadyAssigned =
+    var slots =
+        scopeSlotRepository.findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(versionId);
+    Map<String, String> scopeBindings = new LinkedHashMap<>();
+    for (var slot : slots) {
+      var key = slot.getSlotKey();
+      String value =
+          switch (slot.getScopeType()) {
+            case INSTITUTION -> "INSTITUTION";
+            case SELF -> "SELF";
+            case ACADEMIC_UNIT ->
+                supplied == null ? Objects.toString(academicUnitId, null) : supplied.get(key);
+          };
+      if (value != null) scopeBindings.put(key, value);
+    }
+    if (supplied != null && !scopeBindings.entrySet().containsAll(supplied.entrySet())) {
+      throw new IllegalArgumentException("The role scopes have changed. Select the role again.");
+    }
+    for (var existing :
         assignmentRepository
             .findByPrincipalTypeAndPrincipalReferenceAndDeletedAtIsNullOrderByStartsAtDesc(
-                AuthorizationPrincipalType.USER, userId.toString())
-            .stream()
-            .anyMatch(
-                existing ->
-                    existing.getRoleBundle().getId().equals(roleBundleId)
-                        && existing.getStatus() != AuthorizationAssignmentStatus.REJECTED
-                        && existing.getStatus() != AuthorizationAssignmentStatus.REVOKED);
-    if (alreadyAssigned) {
-      return;
+                AuthorizationPrincipalType.USER, userId.toString())) {
+      if (existing.getRoleBundle().getId().equals(roleBundleId)
+          && existing.getScopeBindings().equals(scopeBindings)
+          && existing.getStatus() != AuthorizationAssignmentStatus.REJECTED
+          && existing.getStatus() != AuthorizationAssignmentStatus.REVOKED) {
+        return AuthorizationAssignmentSummary.from(existing);
+      }
     }
-    Map<String, String> scopeBindings =
-        academicUnitId == null
-            ? Map.of("institution", "INSTITUTION")
-            : Map.of("academic_unit", academicUnitId.toString());
     AuthorizationAssignmentSummary requested =
         requestAssignment(
             new CreateAssignmentCommand(
@@ -339,7 +376,7 @@ public class AuthorizationGovernanceService {
             administratorId);
     if (!automaticProvisioningApproval
         || !MakerCheckerEntity.canOverrideMakerChecker(administratorId)) {
-      return;
+      return requested;
     }
     approvalRequestRepository
         .findByStatusAndDeletedAtIsNullOrderByRequestedAtAsc(
@@ -354,6 +391,7 @@ public class AuthorizationGovernanceService {
                     administratorId,
                     true,
                     "Approved while provisioning the user."));
+    return AuthorizationAssignmentSummary.from(requireAssignment(requested.id()));
   }
 
   @Transactional

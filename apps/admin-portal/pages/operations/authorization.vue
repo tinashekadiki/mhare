@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  defaultBindings,
+  missingUnit,
+  publishedRoleLabel,
+  sameBindings,
+} from "@emhare/portal-shell/utils/role-assignment";
+import { registerRecordsById } from "@emhare/portal-shell/utils/register-page";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 
 // Author: Tinashe K
@@ -56,6 +63,7 @@ type RoleBundle = {
   versions?: RoleVersion[]; // During a rolling release, older Core workers embed versions.
 };
 type Assignment = {
+  roleBundleId: string;
   id: string;
   principalType: PrincipalType;
   principalReference: string;
@@ -297,11 +305,7 @@ watch([selectedRole, assignmentVersionId], async ([role, versionId], _previous, 
     if (stale) return;
     if (!version) throw new Error("The selected role version is no longer published.");
     selectedAssignmentVersion.value = version;
-    for (const slot of version.scopeSlots) {
-      if (slot.scopeType === "INSTITUTION")
-        assignmentForm.scopeBindings[slot.slotKey] = "INSTITUTION";
-      if (slot.scopeType === "SELF") assignmentForm.scopeBindings[slot.slotKey] = "SELF";
-    }
+    assignmentForm.scopeBindings = defaultBindings(version.scopeSlots);
   } catch (error) {
     if (!stale) await showError("Published role unavailable", api.errorMessage(error));
   }
@@ -467,10 +471,106 @@ const accessPages: Record<string, typeof roleRegister> = {
   capabilities: capabilityRegister,
 };
 const currentRegister = computed(() => accessPages[activeDataset.value]);
+const route = useRoute();
+const initialTab = route.query.tab;
+if (
+  typeof initialTab === "string" &&
+  datasets.value.some((dataset) => dataset.value === initialTab)
+)
+  activeDataset.value = initialTab;
+const assignmentPreview = ref<EffectiveAccess>();
+const assignmentLoadFailed = ref(false);
+let previewRevision = 0;
+watch(
+  assignmentForm,
+  () => {
+    assignmentPreview.value = undefined;
+    previewRevision++;
+  },
+  { flush: "sync" },
+);
+function clearRequestedRole() {
+  Object.assign(assignmentForm, {
+    roleBundleId: "",
+    roleVersionId: "",
+    versionPolicy: "FLOATING",
+    startsAt: "",
+    endsAt: "",
+    scopeBindings: {},
+  });
+}
 watch(
   () => [assignmentForm.principalType, principalReference()],
-  () => assignmentRegister.reset({}),
+  ([type, reference], previous) => {
+    assignmentRegister.reset({});
+    assignmentLoadFailed.value = false;
+    if (
+      previous[1] &&
+      (previous[0] !== type || type === "USER") &&
+      activeDataset.value === "assignments"
+    )
+      clearRequestedRole();
+    if (type === "USER" && reference) void loadAssignments();
+  },
 );
+watch(
+  () => route.query.userId,
+  (id) => {
+    if (!canAssign.value || typeof id !== "string" || !id) return;
+    activeDataset.value = "assignments";
+    assignmentForm.principalType = "USER";
+    assignmentForm.userId = id;
+  },
+  { immediate: true },
+);
+const unitNames = ref<Record<string, string>>({});
+watch(assignments, async (rows, _, onCleanup) => {
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  const ids = rows
+    .flatMap((row) => Object.values(row.scopeBindings))
+    .filter((value) => value !== "SELF" && value !== "INSTITUTION");
+  try {
+    const units = await registerRecordsById<{ id: string; name: string }>(
+      api,
+      "academicUnits",
+      ids,
+    );
+    if (!stale) unitNames.value = Object.fromEntries(units.map((unit) => [unit.id, unit.name]));
+  } catch {
+    if (!stale) unitNames.value = {};
+  }
+});
+function scopeName(value: string) {
+  if (value === "SELF") return "Own records";
+  if (value === "INSTITUTION") return "Institution-wide";
+  return unitNames.value[value] ?? "Academic unit unavailable";
+}
+const assignmentIssue = computed(() => {
+  if (!selectedAssignmentVersion.value) return "";
+  if (assignmentForm.principalType === "GROUP" && !principalReference().startsWith("/"))
+    return "Enter the full group path starting with /.";
+  if (missingUnit(selectedAssignmentVersion.value.scopeSlots, assignmentForm.scopeBindings))
+    return "Choose an academic unit for each required scope.";
+  if (
+    assignmentForm.startsAt &&
+    assignmentForm.endsAt &&
+    assignmentForm.endsAt <= assignmentForm.startsAt
+  )
+    return "The end must be after the start.";
+  if (
+    assignments.value.some(
+      (item) =>
+        item.roleBundleId === assignmentForm.roleBundleId &&
+        ["ACTIVE", "PENDING_APPROVAL"].includes(item.status) &&
+        sameBindings(item.scopeBindings, resolvedScopeBindings()),
+    )
+  )
+    return "This role is already active or pending for the same scope.";
+  return "";
+});
 onMounted(loadWorkspace);
 
 async function loadWorkspace() {
@@ -757,9 +857,11 @@ async function previewAssignment() {
     );
     return;
   }
+  if (assignmentIssue.value) return showError("Check role assignment", assignmentIssue.value);
+  const ticket = previewRevision;
   saving.value = true;
   try {
-    effectiveAccess.value = await api.request<EffectiveAccess>(
+    const result = await api.request<EffectiveAccess>(
       "/api/core/authorization/effective-access/simulations",
       {
         method: "POST",
@@ -773,7 +875,9 @@ async function previewAssignment() {
         },
       },
     );
+    if (ticket === previewRevision) assignmentPreview.value = result;
   } catch (error) {
+    if (ticket !== previewRevision) return;
     await showError("Effective access could not be previewed", api.errorMessage(error));
   } finally {
     saving.value = false;
@@ -788,12 +892,14 @@ async function requestAssignment() {
     );
     return;
   }
+  if (assignmentIssue.value) return showError("Check role assignment", assignmentIssue.value);
+  const ticket = previewRevision;
   const confirmed = await confirmAction({
     title: "Request this role assignment?",
     text: "Approval is required before application access or the Keycloak projection changes.",
     confirmButtonText: "Request assignment",
   });
-  if (!confirmed) return;
+  if (!confirmed || ticket !== previewRevision) return;
   saving.value = true;
   try {
     await api.request("/api/core/authorization/assignments", {
@@ -810,6 +916,7 @@ async function requestAssignment() {
         endsAt: assignmentForm.endsAt ? new Date(assignmentForm.endsAt).toISOString() : null,
       },
     });
+    if (ticket === previewRevision) clearRequestedRole();
     await showSuccess(
       "Role assignment requested",
       "A checker must approve the assignment before it becomes effective.",
@@ -829,12 +936,14 @@ async function loadAssignments() {
     return;
   }
   try {
+    assignmentLoadFailed.value = false;
     assignmentRegister.reset({
       principalType: assignmentForm.principalType,
       principalReference: principalReference(),
     });
     await assignmentRegister.load();
   } catch (error) {
+    assignmentLoadFailed.value = true;
     await showError("Assignments could not be loaded", api.errorMessage(error));
   }
 }
@@ -1039,7 +1148,13 @@ function statusColour(status: string) {
         />
 
         <form
-          v-if="currentRegister"
+          v-if="
+            currentRegister &&
+            (activeDataset !== 'assignments' ||
+              assignmentRegister.total > 25 ||
+              assignmentRegister.query.search ||
+              assignmentRegister.query.filter)
+          "
           class="flex flex-wrap items-center gap-2"
           @submit.prevent="currentRegister.change()"
         >
@@ -1302,16 +1417,16 @@ function statusColour(status: string) {
           <UCard>
             <template #header
               ><div>
-                <p class="text-xs uppercase text-primary">Maker step</p>
-                <h2 class="mt-1 text-lg font-semibold">Request a scoped assignment</h2>
+                <p class="text-xs uppercase text-primary">Published roles</p>
+                <h2 class="mt-1 text-lg font-semibold">Assign a role</h2>
                 <p class="mt-1 text-sm text-muted">
-                  Choose a reusable role, then bind its named scope slots to this user or Keycloak
-                  group.
+                  Select a user or group, then choose a role and where it applies. Access starts
+                  after approval.
                 </p>
               </div></template
             >
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Principal type" required
+              <UFormField label="Assign to" required
                 ><USelect
                   v-model="assignmentForm.principalType"
                   :items="principalTypeItems"
@@ -1322,6 +1437,7 @@ function statusColour(status: string) {
                   aria-label="User"
                   v-model="assignmentForm.userId"
                   resource="userPrincipals"
+                  placeholder="Search by name or email"
                   class="w-full"
               /></UFormField>
               <UFormField
@@ -1334,42 +1450,49 @@ function statusColour(status: string) {
                   class="w-full"
                   placeholder="/faculties/engineering/admissions"
               /></UFormField>
-              <UFormField label="Role bundle" required
+              <UFormField label="Role" class="sm:col-span-2" required
                 ><EmhareRemoteSelect
-                  aria-label="Role bundle"
+                  aria-label="Role"
                   class="w-full"
                   v-model="assignmentForm.roleBundleId"
                   resource="governedRoles"
-              /></UFormField>
-              <UFormField label="Version policy" required
-                ><USelect
-                  v-model="assignmentForm.versionPolicy"
-                  :items="versionPolicyItems"
-                  class="w-full"
-              /></UFormField>
-              <UFormField
-                v-if="assignmentForm.versionPolicy === 'PINNED'"
-                label="Published version"
-                required
-                ><EmhareRemoteSelect
-                  v-if="assignmentForm.roleBundleId"
-                  :key="assignmentForm.roleBundleId"
-                  role="combobox"
-                  aria-label="Published version"
-                  v-model="assignmentForm.roleVersionId"
-                  resource="/api/core/lookups/governedRoleVersions"
-                  :params="{ roleId: assignmentForm.roleBundleId }"
-                  class="w-full"
-              /></UFormField>
-              <UFormField label="Starts at"
-                ><UInput v-model="assignmentForm.startsAt" type="datetime-local" class="w-full"
-              /></UFormField>
-              <UFormField label="Ends at"
-                ><UInput v-model="assignmentForm.endsAt" type="datetime-local" class="w-full"
+                  placeholder="Search published roles"
+                  :format-label="publishedRoleLabel"
               /></UFormField>
             </div>
+            <details class="mt-4 text-sm">
+              <summary class="cursor-pointer text-primary font-medium">Version and dates</summary>
+              <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <UFormField label="Version policy" required
+                  ><USelect
+                    v-model="assignmentForm.versionPolicy"
+                    :items="versionPolicyItems"
+                    class="w-full"
+                /></UFormField>
+                <UFormField
+                  v-if="assignmentForm.versionPolicy === 'PINNED'"
+                  label="Published version"
+                  required
+                  ><EmhareRemoteSelect
+                    v-if="assignmentForm.roleBundleId"
+                    :key="assignmentForm.roleBundleId"
+                    role="combobox"
+                    aria-label="Published version"
+                    v-model="assignmentForm.roleVersionId"
+                    resource="/api/core/lookups/governedRoleVersions"
+                    :params="{ roleId: assignmentForm.roleBundleId }"
+                    class="w-full"
+                /></UFormField>
+                <UFormField label="Starts at"
+                  ><UInput v-model="assignmentForm.startsAt" type="datetime-local" class="w-full"
+                /></UFormField>
+                <UFormField label="Ends at"
+                  ><UInput v-model="assignmentForm.endsAt" type="datetime-local" class="w-full"
+                /></UFormField>
+              </div>
+            </details>
             <div v-if="selectedAssignmentVersion" class="mt-5 rounded-lg border border-muted p-4">
-              <p class="text-sm font-semibold">Required scope bindings</p>
+              <p class="text-sm font-semibold">Where this role applies</p>
               <div class="mt-3 grid gap-4 sm:grid-cols-2">
                 <template v-for="slot in selectedAssignmentVersion.scopeSlots" :key="slot.slotKey">
                   <UFormField
@@ -1379,6 +1502,7 @@ function statusColour(status: string) {
                     ><EmhareRemoteSelect
                       v-model="assignmentForm.scopeBindings[slot.slotKey]"
                       resource="academicUnits"
+                      placeholder="Choose an academic unit"
                       :params="{ status: 'ACTIVE' }"
                       class="w-full"
                   /></UFormField>
@@ -1393,8 +1517,12 @@ function statusColour(status: string) {
                 </template>
               </div>
             </div>
+            <p v-if="assignmentIssue" role="alert" class="mt-3 text-sm text-error">
+              {{ assignmentIssue }}
+            </p>
             <div class="mt-5 flex flex-wrap justify-end gap-2">
               <UButton
+                v-if="assignmentForm.principalType === 'GROUP' || assignmentLoadFailed"
                 label="Review assignments"
                 color="neutral"
                 variant="outline"
@@ -1409,6 +1537,7 @@ function statusColour(status: string) {
                 @click="previewAssignment"
               /><UButton
                 label="Request assignment"
+                color="primary"
                 icon="i-lucide-send"
                 :loading="saving"
                 @click="requestAssignment"
@@ -1416,55 +1545,25 @@ function statusColour(status: string) {
             </div>
           </UCard>
 
-          <UCard>
+          <UCard class="min-w-0">
             <template #header
               ><div>
-                <p class="text-xs uppercase text-primary">Before approval</p>
-                <h2 class="mt-1 text-lg font-semibold">Effective-access preview</h2>
+                <p class="text-xs uppercase text-primary">Selected account</p>
+                <h2 class="mt-1 text-lg font-semibold">Role assignments</h2>
+                <p class="mt-1 text-sm text-muted">
+                  Direct assignments only. Group membership and legacy grants may also provide
+                  access.
+                </p>
               </div></template
             >
-            <UAlert
-              v-if="effectiveAccess?.conflicts.length"
-              color="warning"
-              variant="soft"
-              title="Segregation-of-duties warning"
-              :description="effectiveAccess.conflicts.map((conflict) => conflict.message).join(' ')"
-            />
-            <div v-if="effectiveAccess" class="mt-3 space-y-2">
-              <div
-                v-for="grant in effectiveAccess.grants"
-                :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
-                class="rounded-md border border-muted p-3"
-              >
-                <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
-                <p class="mt-1 text-sm">
-                  {{ grant.roleCode }} · {{ title(grant.scopeType)
-                  }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
-                </p>
-              </div>
-              <p class="text-xs text-muted">
-                Permission epoch {{ effectiveAccess.permissionEpoch }}
-              </p>
-            </div>
-            <p v-else class="text-sm text-muted">
-              Select a Core user, role bundle, and concrete scopes, then preview the result before
-              submitting.
-            </p>
-          </UCard>
-
-          <UCard class="xl:col-span-2" :ui="{ body: 'p-0' }">
-            <div class="border-b border-muted p-4">
-              <p class="text-xs uppercase text-primary">Selected principal</p>
-              <h2 class="mt-1 text-lg font-semibold">Assignment register</h2>
-            </div>
             <div class="divide-y divide-muted">
               <div
                 v-for="assignment in assignments"
                 :key="assignment.id"
-                class="flex flex-wrap items-start justify-between gap-4 p-4"
+                class="flex flex-wrap items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
               >
-                <div>
-                  <div class="flex items-center gap-2">
+                <div class="min-w-0 break-words">
+                  <div class="flex flex-wrap items-center gap-2">
                     <p class="font-medium">
                       <EmhareCompactRecordLink
                         kind="authorization-assignments"
@@ -1485,10 +1584,17 @@ function statusColour(status: string) {
                   <p class="mt-1 text-xs text-muted">
                     {{
                       Object.entries(assignment.scopeBindings)
-                        .map(([key, value]) => `${title(key)}: ${value}`)
+                        .map(([key, value]) =>
+                          value === "INSTITUTION" || value === "SELF"
+                            ? scopeName(value)
+                            : `${title(key)} · ${scopeName(value)}`,
+                        )
                         .join(" · ")
                     }}
-                    · starts {{ formatDate(assignment.startsAt) }}
+                    · starts {{ formatDate(assignment.startsAt)
+                    }}<span v-if="assignment.endsAt">
+                      · ends {{ formatDate(assignment.endsAt) }}</span
+                    >
                   </p>
                 </div>
                 <UButton
@@ -1502,7 +1608,50 @@ function statusColour(status: string) {
                 />
               </div>
               <p v-if="!assignments.length" class="p-6 text-center text-sm text-muted">
-                Choose a principal and load their assignments.
+                {{
+                  assignmentRegister.busy
+                    ? "Loading roles…"
+                    : assignmentLoadFailed
+                      ? "Unable to load roles. Try again."
+                      : !principalReference()
+                        ? "Choose a user or group to see their roles."
+                        : assignmentForm.principalType === "GROUP" && !assignmentRegister.total
+                          ? "Use Review assignments to check this group."
+                          : "No matching role assignments."
+                }}
+              </p>
+            </div>
+          </UCard>
+          <UCard v-if="assignmentPreview" class="xl:col-span-2">
+            <template #header
+              ><div>
+                <p class="text-xs uppercase text-primary">Before approval</p>
+                <h2 class="mt-1 text-lg font-semibold">Effective-access preview</h2>
+              </div></template
+            >
+            <UAlert
+              v-if="assignmentPreview?.conflicts.length"
+              color="warning"
+              variant="soft"
+              title="Segregation-of-duties warning"
+              :description="
+                assignmentPreview.conflicts.map((conflict) => conflict.message).join(' ')
+              "
+            />
+            <div class="mt-3 space-y-2">
+              <div
+                v-for="grant in assignmentPreview.grants"
+                :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
+                class="rounded-md border border-muted p-3"
+              >
+                <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
+                <p class="mt-1 text-sm">
+                  {{ grant.roleCode }} · {{ title(grant.scopeType)
+                  }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
+                </p>
+              </div>
+              <p class="text-xs text-muted">
+                Permission epoch {{ assignmentPreview.permissionEpoch }}
               </p>
             </div>
           </UCard>

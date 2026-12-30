@@ -29,11 +29,8 @@ import zw.ac.uz.emhare.coreidentity.rbac.domain.model.InstitutionProfile;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.LoginEvent;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.LookupSet;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.LookupValue;
-import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Permission;
-import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PermissionCategory;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.PlatformUser;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Role;
-import zw.ac.uz.emhare.coreidentity.rbac.domain.model.RolePermission;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.RoleScope;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.UserRoleAssignment;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.UserStatus;
@@ -71,6 +68,9 @@ class CoreIdentityServiceTest {
 
   @Mock private LoginEventRepository loginEventRepository;
 
+  @Mock
+  private zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService governance;
+
   private CoreIdentityService coreIdentityService;
 
   @BeforeEach
@@ -86,7 +86,8 @@ class CoreIdentityServiceTest {
             countryRepository,
             lookupSetRepository,
             lookupValueRepository,
-            loginEventRepository);
+            loginEventRepository,
+            governance);
   }
 
   @Test
@@ -465,44 +466,30 @@ class CoreIdentityServiceTest {
         new PlatformUser(
             null, "finance.operator", "finance.operator@example.test", "Finance Operator");
     ReflectionTestUtils.setField(user, "id", userId);
-    Role role = new Role("FINANCE_OFFICER", "Finance Officer", RoleScope.SYSTEM, true);
-    ReflectionTestUtils.setField(role, "id", roleId);
-    Permission permission =
-        new Permission(
-            "FINANCE_PAYMENT_VIEW",
-            "View payments",
-            PermissionCategory.FINANCE,
-            "View captured payments.");
-    RolePermission rolePermission = new RolePermission(role, permission);
-    UserRoleAssignment assignment = new UserRoleAssignment(user, role, null, Instant.now());
-    ReflectionTestUtils.setField(assignment, "id", UUID.randomUUID());
-
+    var assignment =
+        org.mockito.Mockito.mock(
+            zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary.class);
+    when(assignment.roleCode()).thenReturn("FINANCE_OFFICER");
     when(platformUserRepository.findByEmail("finance.operator@example.test"))
         .thenReturn(Optional.of(user));
-    when(platformUserRepository.findByKeycloakUserId(keycloakUserId)).thenReturn(Optional.empty());
-    when(roleRepository.findById(roleId)).thenReturn(Optional.of(role));
-    when(rolePermissionRepository.findByRoleIdAndDeletedAtIsNull(roleId))
-        .thenReturn(List.of(rolePermission));
-    when(userRoleAssignmentRepository.existsByUserAndRoleAndAcademicUnitIdAndEndsAtIsNull(
-            user, role, null))
-        .thenReturn(false);
-    when(userRoleAssignmentRepository.findByUserIdAndDeletedAtIsNull(userId))
-        .thenReturn(List.of(assignment));
-
+    when(governance.assignDuringProvisioning(any(), any(), any(), any(), any(), any()))
+        .thenReturn(assignment);
     ProvisionedUserAccessSummary summary =
         coreIdentityService.provisionUserAccess(
             new ProvisionUserAccessCommand(
+                UUID.randomUUID(),
                 keycloakUserId,
                 "finance.operator",
                 "finance.operator@example.test",
                 "Finance Operator",
                 "+263 77 000 0000",
-                List.of(new ProvisionedRoleAssignmentCommand(roleId, null, null))));
+                List.of(new ProvisionedRoleAssignmentCommand(roleId, null, null, null))));
 
     assertEquals("ACTIVE", summary.user().status());
     assertEquals(keycloakUserId, user.getKeycloakUserId());
     assertEquals("FINANCE_OFFICER", summary.roleAssignments().getFirst().roleCode());
-    verify(userRoleAssignmentRepository).save(any(UserRoleAssignment.class));
+    verify(userRoleAssignmentRepository, org.mockito.Mockito.never())
+        .save(any(UserRoleAssignment.class));
     verify(platformUserRepository).save(user);
   }
 
@@ -514,6 +501,7 @@ class CoreIdentityServiceTest {
             () ->
                 coreIdentityService.provisionUserAccess(
                     new ProvisionUserAccessCommand(
+                        UUID.randomUUID(),
                         null,
                         "incomplete.user",
                         "incomplete.user@example.test",

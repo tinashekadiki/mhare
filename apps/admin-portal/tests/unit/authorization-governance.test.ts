@@ -111,6 +111,7 @@ const failedSyncEvent = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
   for (const [name, value] of Object.entries({
     computed,
     nextTick,
@@ -358,11 +359,52 @@ describe("Authorization governance workspace", () => {
     expect(showSuccess).toHaveBeenCalled();
   });
 
+  it("opens the assignment register for the user chosen in Core Identity", async () => {
+    vi.stubGlobal("useRoute", () => ({ query: { tab: "assignments", userId: "user-1" } }));
+    await renderPage();
+    expect(request).toHaveBeenCalledWith(
+      expect.stringMatching(/governedAssignments\?.*principalType=USER&principalReference=user-1/),
+    );
+    expect(wrapper.text()).toContain("Role assignments");
+  });
+
+  it("shows assignments immediately when a user is selected", async () => {
+    await renderPage();
+    await clickButton(wrapper, "Assignments");
+    await setField(wrapper, "User", "user-1");
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("principalType=USER&principalReference=user-1"),
+    );
+    expect(wrapper.text()).toContain("Faculty admissions");
+  });
+
+  it("opens a user's assignments and blocks missing scopes, duplicates and invalid dates", async () => {
+    vi.stubGlobal("useRoute", () => ({ query: { userId: "user-1" } }));
+    await renderPage();
+    const page = wrapper.vm as any;
+    expect(page.activeDataset).toBe("assignments");
+    expect(page.assignmentForm.userId).toBe("user-1");
+    await setField(wrapper, "Role", "role-1");
+    await page.requestAssignment();
+    await page.previewAssignment();
+    expect(wrapper.text()).toContain("Choose an academic unit");
+    await setField(wrapper, "Faculty", "unit-1");
+    page.assignments = [{ ...activeAssignment, roleBundleId: "role-1" }];
+    expect(page.assignmentIssue).toContain("already active");
+    page.assignmentForm.startsAt = "2027-12-01T08:30";
+    page.assignmentForm.endsAt = "2027-11-01T08:30";
+    expect(page.assignmentIssue).toContain("after the start");
+    expect(confirmAction).not.toHaveBeenCalled();
+    await setField(wrapper, "User", "user-2");
+    expect(page.assignmentForm.roleBundleId).toBe("");
+    expect(page.assignmentForm.startsAt).toBe("");
+  });
+
   it("previews the application-owned access result before assignment", async () => {
     await renderPage();
     await clickButton(wrapper, "Assignments");
     await setField(wrapper, "User", "user-1");
-    await setField(wrapper, "Role bundle", "role-1");
+    await setField(wrapper, "Role", "role-1");
     await setField(wrapper, "Faculty", "unit-1");
     await clickButton(wrapper, "Preview effective access");
 
@@ -378,6 +420,8 @@ describe("Authorization governance workspace", () => {
       }),
     );
     expect(wrapper.text()).toContain("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
+    await setField(wrapper, "Faculty", "unit-2");
+    expect(wrapper.text()).not.toContain("Effective-access preview");
   });
 
   it("creates the next immutable version and submits a draft through maker-checker", async () => {
@@ -470,14 +514,14 @@ describe("Authorization governance workspace", () => {
     await renderPage();
     await clickButton(wrapper, "Assignments");
 
-    await clickButton(wrapper, "Review assignments");
+    await (wrapper.vm as any).loadAssignments();
     await clickButton(wrapper, "Request assignment");
     expect(showError).toHaveBeenCalledWith("Choose a principal", expect.any(String));
     expect(showError).toHaveBeenCalledWith("Choose a principal and role", expect.any(String));
 
-    await setField(wrapper, "Principal type", "GROUP");
+    await setField(wrapper, "Assign to", "GROUP");
     await setField(wrapper, "Keycloak group path", "/faculties/engineering/admissions");
-    await setField(wrapper, "Role bundle", "role-1");
+    await setField(wrapper, "Role", "role-1");
     await setField(wrapper, "Version policy", "PINNED");
     await setField(wrapper, "Published version", "version-1");
     expect(
@@ -509,7 +553,7 @@ describe("Authorization governance workspace", () => {
     );
 
     await clickButton(wrapper, "Review assignments");
-    expect(wrapper.text()).toContain("Assignment register");
+    expect(wrapper.text()).toContain("Role assignments");
     expect(wrapper.text()).toContain("Faculty admissions");
     confirmAction.mockResolvedValueOnce(false);
     await clickButton(wrapper, "Request revocation");
@@ -681,6 +725,8 @@ describe("Authorization governance workspace", () => {
 
     page.assignmentForm.principalType = "USER";
     page.assignmentForm.userId = "user-1";
+    await flushPromises();
+    page.assignmentForm.scopeBindings.faculty = "unit-1";
     request.mockRejectedValueOnce(new Error("preview unavailable"));
     await page.previewAssignment();
     expect(showError).toHaveBeenCalledWith(
@@ -1118,4 +1164,42 @@ it("pages version history independently and resets to the first page on search",
     "/api/core/registers/governedRoleVersions?page=0&size=25&roleId=role-1&search=missing",
   );
   expect(wrapper.text()).toContain("No versions match.");
+});
+
+it("rejects partial group paths and shows the actual scope and expiry when reviewing a group", async () => {
+  await renderPage();
+  await clickButton(wrapper, "Assignments");
+  await setField(wrapper, "Assign to", "GROUP");
+  await setField(wrapper, "Keycloak group path", "staff");
+  await setField(wrapper, "Role", "role-1");
+  expect(wrapper.text()).toContain("Enter the full group path");
+  await setField(wrapper, "Keycloak group path", "/staff");
+  const page = wrapper.vm as any;
+  page.assignments = [
+    { ...activeAssignment, scopeBindings: { owner: "SELF" }, endsAt: "2027-08-01T00:00:00Z" },
+  ];
+  await flushPromises();
+  expect(wrapper.text()).toContain("Own records");
+  expect(wrapper.text()).toContain("ends");
+});
+
+it("discards a late access preview when its scope has changed", async () => {
+  await renderPage();
+  const page = wrapper.vm as any;
+  page.assignmentForm.userId = "user-1";
+  page.assignmentForm.roleBundleId = publishedRole.id;
+  await flushPromises();
+  page.assignmentForm.scopeBindings.faculty = "engineering";
+  let finish!: (data: unknown) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const loading = page.previewAssignment();
+  page.assignmentForm.scopeBindings.faculty = "science";
+  finish({ grants: [], conflicts: [], permissionEpoch: 1 });
+  await loading;
+  expect(page.assignmentPreview).toBeUndefined();
+  expect(page.saving).toBe(false);
 });

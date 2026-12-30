@@ -31,6 +31,9 @@ class CoreProfileGovernanceTest {
   private final LookupSetRepository sets = mock(LookupSetRepository.class);
   private final LookupValueRepository values = mock(LookupValueRepository.class);
   private final LoginEventRepository logins = mock(LoginEventRepository.class);
+  private final zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService
+      governance =
+          mock(zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService.class);
   private final CoreIdentityService service =
       new CoreIdentityService(
           institution,
@@ -42,7 +45,8 @@ class CoreProfileGovernanceTest {
           countries,
           sets,
           values,
-          logins);
+          logins,
+          governance);
   private PlatformUser user;
   private Role studentRole;
 
@@ -66,15 +70,23 @@ class CoreProfileGovernanceTest {
         new ProvisionedRoleAssignmentCommand(
             role.getId(),
             null,
-            scenario.equals("FUTURE") ? Instant.now().plusSeconds(86400) : null);
+            scenario.equals("FUTURE") ? Instant.now().plusSeconds(86400) : null,
+            null);
     List<ProvisionedRoleAssignmentCommand> requested =
         scenario.equals("NULL_ROLES")
             ? null
             : scenario.equals("DUPLICATE") ? List.of(assignment, assignment) : List.of(assignment);
     when(users.findByKeycloakUserId(user.getKeycloakUserId())).thenReturn(Optional.of(user));
-    when(roles.findById(role.getId())).thenReturn(Optional.of(role));
+    var assignmentResult =
+        mock(zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary.class);
+    var stubbing =
+        when(governance.assignDuringProvisioning(any(), any(), any(), any(), any(), any()));
+    if (scenario.equals("UNGRANTED_ROLE"))
+      stubbing.thenThrow(new IllegalArgumentException("Role has no permissions"));
+    else stubbing.thenReturn(assignmentResult);
     var command =
         new ProvisionUserAccessCommand(
+            UUID.randomUUID(),
             scenario.equals("NO_IDENTITY") ? null : user.getKeycloakUserId(),
             user.getUsername(),
             user.getEmail(),
@@ -101,13 +113,15 @@ class CoreProfileGovernanceTest {
         new UserRoleAssignment(user, studentRole, null, Instant.now().minusSeconds(60));
     ReflectionTestUtils.setField(assignment, "id", UUID.randomUUID());
     when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
-    when(roles.findById(studentRole.getId())).thenReturn(Optional.of(studentRole));
-    when(assignments.existsByUserAndRoleAndAcademicUnitIdAndEndsAtIsNull(user, studentRole, null))
-        .thenReturn(true);
-    when(assignments.findByUserIdAndDeletedAtIsNull(user.getId())).thenReturn(List.of(assignment));
+    var existing =
+        mock(zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary.class);
+    when(existing.id()).thenReturn(assignment.getId());
+    when(governance.assignDuringProvisioning(any(), any(), any(), any(), any(), any()))
+        .thenReturn(existing);
     var result =
         service.provisionUserAccess(
             new ProvisionUserAccessCommand(
+                UUID.randomUUID(),
                 user.getKeycloakUserId(),
                 "student",
                 user.getEmail(),
@@ -115,7 +129,7 @@ class CoreProfileGovernanceTest {
                 "12345",
                 List.of(
                     new ProvisionedRoleAssignmentCommand(
-                        studentRole.getId(), null, Instant.now().minusSeconds(60)))));
+                        studentRole.getId(), null, Instant.now().minusSeconds(60), null))));
     assertEquals("ACTIVE", result.user().status());
     assertEquals("Official Name", result.user().displayName());
     assertEquals(assignment.getId(), result.roleAssignments().getFirst().id());
@@ -203,6 +217,24 @@ class CoreProfileGovernanceTest {
         result.roleAssignments().size());
     assertEquals(scenario.equals("CURRENT"), result.operationalAccess());
     if (scenario.equals("INVITED")) assertTrue(result.effectivePermissionCodes().isEmpty());
+  }
+
+  @Test
+  void activatingStaffRequiresUsableClassicOrApprovedGovernedAccess() {
+    when(users.findById(user.getId())).thenReturn(Optional.of(user));
+    var update = new UpdateUserCommand("Staff member", "123", UserStatus.ACTIVE);
+    assertThrows(IllegalStateException.class, () -> service.updateUser(user.getId(), update));
+    when(governance.hasDirectAccess(eq(user.getId()), any())).thenReturn(true);
+    assertEquals("ACTIVE", service.updateUser(user.getId(), update).status());
+    var staffRole = new Role("STAFF_MEMBER", "Staff member", RoleScope.SYSTEM, false);
+    when(assignments.findByUserIdAndDeletedAtIsNull(user.getId()))
+        .thenReturn(
+            List.of(new UserRoleAssignment(user, staffRole, null, Instant.now().minusSeconds(2))));
+    when(governance.hasDirectAccess(eq(user.getId()), any())).thenReturn(false);
+    assertThrows(IllegalStateException.class, () -> service.updateUser(user.getId(), update));
+    when(assignments.findPermissionCodesAcrossScopes(eq(user.getId()), any()))
+        .thenReturn(List.of("ADMISSIONS_APPLICATION_REVIEW"));
+    assertEquals("ACTIVE", service.updateUser(user.getId(), update).status());
   }
 
   @Test

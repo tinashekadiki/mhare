@@ -82,3 +82,49 @@ describe("staff profile refresh", () => {
     },
   );
 });
+
+it("lists governed assignments once per role with all scopes alongside older grants", async () => {
+  vi.stubGlobal("definePageMeta", vi.fn());
+  const legacy = { id: "one", roleCode: "REGISTRY", roleName: "Registry officer" };
+  const profile = {
+    user: { displayName: "Tariro Moyo" },
+    roleAssignments: [legacy],
+    authorizationAccess: {
+      grants: [
+        { assignmentId: "one", roleCode: "REGISTRY", scopeType: "INSTITUTION" },
+        { assignmentId: "two", roleCode: "FACULTY_REVIEW", scopeType: "ACADEMIC_UNIT" },
+        { assignmentId: "two", roleCode: "FACULTY_REVIEW", scopeType: "ACADEMIC_UNIT" },
+        { assignmentId: "two", roleCode: "FACULTY_REVIEW", scopeType: "SELF" },
+      ],
+    },
+  };
+  vi.stubGlobal("useEmhareApi", () => ({ request: async () => profile }));
+  const Profile = (await import("../../pages/operations/profile.vue")).default;
+  const wrapper = shallowMount(Profile, {
+    global: {
+      stubs: [
+        "UButton",
+        "UIcon",
+        "UCard",
+        "UDashboardPanel",
+        "UDashboardToolbar",
+        "UAlert",
+        "USkeleton",
+        "UBadge",
+        "EmhareDescriptionList",
+      ],
+    },
+  });
+  await flushPromises();
+  const page = wrapper.vm as any;
+  expect(page.roles.map((row: any) => row.roleName)).toEqual([
+    "Faculty review",
+    "Registry officer",
+  ]);
+  expect(page.roleScope(page.roles[0])).toBe("Academic unit · Own records");
+  expect(page.roleScope(page.roles[1])).toBe("Institution-wide");
+  page.profile = { ...profile, authorizationAccess: undefined };
+  expect(page.roles).toEqual([legacy]);
+  expect(page.roleScope({ academicUnitId: "faculty" })).toBe("Scoped to an academic unit");
+  wrapper.unmount();
+});

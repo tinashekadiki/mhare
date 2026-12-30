@@ -39,6 +39,7 @@ public class UserAccessProvisioningService {
               transactionStatus ->
                   coreIdentityService.provisionUserAccess(
                       new ProvisionUserAccessCommand(
+                          command.administratorId(),
                           provisionedIdentity.keycloakUserId(),
                           emailUsername,
                           emailUsername,

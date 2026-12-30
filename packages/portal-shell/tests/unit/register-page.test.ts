@@ -216,3 +216,23 @@ it("routes scoped register endpoints and labels domain-specific records", async 
   await requestRegisterPage({ request }, "roles");
   expect(request).toHaveBeenLastCalledWith("/api/core/registers/roles?page=0&size=25");
 });
+it("keeps the chosen faculty when the menu closes before the selection event", async () => {
+  const faculty = { id: "science", name: "Faculty of Science" };
+  vi.stubGlobal("useEmhareApi", () => ({
+    request: vi.fn().mockResolvedValue({ items: [faculty], totalElements: 1 }),
+  }));
+  const wrapper = mount(EmhareRemoteSelect, {
+    props: { resource: "academicUnits" },
+    global: { stubs: { USelectMenu: menu } },
+  });
+  const select = wrapper.getComponent(menu);
+  select.vm.$emit("update:open", true);
+  await flushPromises();
+  select.vm.$emit("update:open", false);
+  await flushPromises();
+  select.vm.$emit("update:modelValue", faculty.id);
+  expect(wrapper.emitted("selected")?.[0]).toEqual([faculty]);
+  await wrapper.setProps({ resource: "governedRoles" });
+  select.vm.$emit("update:modelValue", faculty.id);
+  expect(wrapper.emitted("selected")?.[1]).toEqual([undefined]);
+});

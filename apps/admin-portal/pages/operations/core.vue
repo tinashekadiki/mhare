@@ -9,7 +9,13 @@ import {
 import { columnParameters } from "@emhare/portal-shell/utils/table-records";
 import { useDeletedRegisterRecords } from "@emhare/portal-shell/composables/useDeletedRegisterRecords";
 import { admissionsTaskPermissions } from "../../composables/useOperationsAccess";
-import type { AcademicUnitSummary } from "@emhare/portal-shell/types/academic";
+import {
+  defaultBindings,
+  missingUnit,
+  publishedRoleLabel,
+  sameBindings,
+  type PublishedRoleVersion,
+} from "@emhare/portal-shell/utils/role-assignment";
 
 // ADR-0023: roles are composed, approved, and assigned in Roles and access; the classic
 // Roles and permissions tab stays for reference only.
@@ -90,17 +96,20 @@ type UserRoleAssignment = {
 
 type ProvisionedUserAccess = {
   user: CoreUser;
-  roleAssignments: UserRoleAssignment[];
+  roleAssignments: Array<{ status: string }>;
   keycloakIdentityCreated: boolean;
   temporaryPassword?: string;
 };
 
 type UserAccessDraft = {
   key: string;
-  assignmentId?: string;
   roleId: string;
-  academicUnitId: string;
-  startsAt: string;
+  name: string;
+  version?: PublishedRoleVersion;
+  loading: boolean;
+  bindings: Record<string, string>;
+  units: Record<string, string>;
+  revision: number;
 };
 
 type InstitutionProfile = {
@@ -276,7 +285,6 @@ type CoreDrawer =
   | "role"
   | "permission"
   | "grant"
-  | "assignment"
   | "country"
   | "lookup-set"
   | "lookup-value"
@@ -287,6 +295,7 @@ type CoreDrawer =
 
 const api = useEmhareApi();
 const auth = useEmhareAuth();
+const route = useRoute();
 const { confirmAction, showSuccess, showError } = useEmhareConfirm();
 const academicSetup = useAcademicSetup();
 
@@ -305,7 +314,7 @@ const coreWorkspaceTabs = [
   },
   {
     id: "rbac",
-    label: "RBAC",
+    label: "Legacy access",
     icon: "i-lucide-shield-check",
     requiredPermissions: [
       "CORE_USER_MANAGE",
@@ -353,7 +362,12 @@ const workflowTaskEndpoint = computed(() =>
   auth.hasPermission("CORE_WORKFLOW_MANAGE") ? "workflowTasks" : "myWorkflowTasks",
 );
 
-const activeTab = ref(tabs.value[0]?.id ?? "profile");
+const requestedWorkspaceTab = typeof route.query.tab === "string" ? route.query.tab : "";
+const activeTab = ref(
+  tabs.value.some((tab) => tab.id === requestedWorkspaceTab)
+    ? requestedWorkspaceTab
+    : (tabs.value[0]?.id ?? "profile"),
+);
 const activeRbacDataset = ref("roles");
 const activeReferenceDataset = ref("lookup-values");
 const loading = ref(false);
@@ -454,9 +468,13 @@ const userForm = reactive({
 });
 const userProvisioningStep = ref("identity");
 const userAccessDrafts = ref<UserAccessDraft[]>([]);
-const editingUserRoleAssignments = ref<UserRoleAssignment[]>([]);
-const rolePermissionCatalog = ref<Record<string, string[]>>({});
-const rolePermissionLoadingIds = ref<Set<string>>(new Set());
+const canAssignRoles = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ASSIGN"));
+async function manageUserRoles(row: Record<string, unknown>) {
+  await navigateTo({
+    path: "/operations/authorization",
+    query: { tab: "assignments", userId: String(row.id) },
+  });
+}
 let userAccessDraftSequence = 0;
 const roleForm = reactive({
   id: "",
@@ -471,12 +489,6 @@ const permissionForm = reactive({
   name: "",
   category: "CORE",
   description: "",
-});
-const assignmentForm = reactive({
-  userId: "",
-  roleId: "",
-  academicUnitId: "",
-  startsAt: "",
 });
 const grantForm = reactive({ permissionId: "" });
 const countryForm = reactive({
@@ -690,18 +702,6 @@ const paymentCurrencyOptions = [
   { label: "ZWG · Local-currency account", value: "ZWG" },
 ];
 const timezoneOptions = [{ label: "Africa/Harare · Zimbabwe", value: "Africa/Harare" }];
-const academicUnitOptions = computed(() =>
-  (academicSetup.overview.value?.academicUnits ?? [])
-    .filter((unit: AcademicUnitSummary) => unit.status === "ACTIVE")
-    .sort((left: AcademicUnitSummary, right: AcademicUnitSummary) =>
-      left.name.localeCompare(right.name),
-    )
-    .map((unit: AcademicUnitSummary) => ({
-      label: `${unit.code} · ${unit.name} · ${unit.academicUnitTypeCode}`,
-      value: unit.id,
-    })),
-);
-
 const selectedRole = computed(() => roleById(selectedRoleId.value));
 const selectedUser = ref<{ code: string }>();
 const countryLookupSelected = computed(
@@ -780,10 +780,6 @@ const selectedLookupSet = computed(() => {
     ? chosenSet.value
     : lookupSets.value.find((lookupSet) => lookupSet.id === selectedLookupSetId.value);
 });
-const selectedAssignmentRole = computed(() => roleById(assignmentForm.roleId));
-const assignmentRequiresAcademicUnit = computed(
-  () => selectedAssignmentRole.value?.scope === "ACADEMIC_UNIT",
-);
 const userProvisioningSteps = computed(() => [
   {
     id: "identity",
@@ -797,7 +793,7 @@ const userProvisioningSteps = computed(() => [
   {
     id: "access",
     title: "Access roles",
-    description: "Sections and scope",
+    description: "Permissions and scope",
     icon: "i-lucide-shield-check",
     status:
       userProvisioningStep.value === "access"
@@ -810,7 +806,7 @@ const userProvisioningSteps = computed(() => [
   {
     id: "review",
     title: "Review",
-    description: "Activate profile",
+    description: "Confirm access",
     icon: "i-lucide-clipboard-check",
     status: userProvisioningStep.value === "review" ? ("current" as const) : ("pending" as const),
     disabled: !userIdentityStepComplete() || !userAccessStepComplete(),
@@ -819,7 +815,7 @@ const userProvisioningSteps = computed(() => [
 const userProvisioningSubmitLabel = computed(() => {
   if (userProvisioningStep.value === "identity") return "Continue to access";
   if (userProvisioningStep.value === "access") return "Review profile";
-  return "Create and activate user";
+  return "Create user and request access";
 });
 const activeProfileLogoUrl = computed(
   () => profileLogoPreviewUrl.value || storedProfileLogoUrl.value,
@@ -952,8 +948,6 @@ const drawerTitle = computed(() => {
       return permissionForm.id ? "Edit permission" : "Create permission";
     case "grant":
       return "Grant permission to role";
-    case "assignment":
-      return "Assign role to user";
     case "country":
       return countryForm.id ? "Edit country" : "Create country";
     case "lookup-set":
@@ -981,16 +975,14 @@ const drawerDescription = computed(() => {
       return "Maintain the single-institution identity and official document defaults.";
     case "user":
       return userForm.id
-        ? "Maintain the Core identity record and its academic-unit-scoped role assignments. Authentication credentials remain governed by Keycloak."
-        : "Complete the identity and role assignments before the user is activated.";
+        ? "Edit personal details and account status. Manage roles separately under Roles and access."
+        : "Enter the account details and select published roles.";
     case "role":
       return "Define a reusable responsibility boundary for operational access.";
     case "permission":
       return "Maintain a named business capability in the permission catalogue.";
     case "grant":
       return "Attach one permission to the selected role.";
-    case "assignment":
-      return "Grant the selected user a role, optionally scoped to an academic unit.";
     case "country":
       return "Maintain authoritative country and nationality reference data.";
     case "lookup-set":
@@ -1035,21 +1027,13 @@ const drawerSubmitDisabled = computed(() => {
         }
         return !userIdentityStepComplete() || !userAccessStepComplete();
       }
-      return (
-        !userForm.email.trim() || !userForm.displayName.trim() || !userAccessAssignmentsComplete()
-      );
+      return !userIdentityStepComplete();
     case "role":
       return !roleForm.code.trim() || !roleForm.name.trim();
     case "permission":
       return !permissionForm.code.trim() || !permissionForm.name.trim();
     case "grant":
       return !selectedRoleId.value || !grantForm.permissionId;
-    case "assignment":
-      return (
-        !selectedUserId.value ||
-        !assignmentForm.roleId ||
-        (assignmentRequiresAcademicUnit.value && !assignmentForm.academicUnitId)
-      );
     case "country":
       return (
         !countryForm.iso2Code.trim() ||
@@ -1125,18 +1109,8 @@ watch(activeTab, () => {
   void loadCoreData();
 });
 
-watch(
-  () => assignmentForm.roleId,
-  () => {
-    if (selectedAssignmentRole.value?.scope === "SYSTEM") {
-      assignmentForm.academicUnitId = "";
-    }
-  },
-);
-
 watch(selectedRoleId, () => grantTable.reset());
-watch(selectedUserId, (id) => {
-  assignmentForm.userId = id;
+watch(selectedUserId, () => {
   void assignmentTable.reset();
 });
 watch(selectedLookupSetId, () => lookupValueTable.reset());
@@ -1686,19 +1660,11 @@ function createUserAccessDraft(): UserAccessDraft {
   return {
     key: `user-access-${userAccessDraftSequence}`,
     roleId: "",
-    academicUnitId: "",
-    startsAt: "",
-  };
-}
-
-function userRoleAssignmentDraft(assignment: UserRoleAssignment): UserAccessDraft {
-  userAccessDraftSequence += 1;
-  return {
-    key: `user-access-${userAccessDraftSequence}`,
-    assignmentId: assignment.id,
-    roleId: assignment.roleId,
-    academicUnitId: assignment.academicUnitId ?? "",
-    startsAt: assignment.startsAt,
+    name: "",
+    loading: false,
+    bindings: {},
+    units: {},
+    revision: 0,
   };
 }
 
@@ -1714,125 +1680,78 @@ function removeUserAccessDraft(key: string) {
   userAccessDrafts.value = userAccessDrafts.value.filter((assignment) => assignment.key !== key);
 }
 
-function userProvisioningRole(assignment: UserAccessDraft) {
-  return roleById(assignment.roleId);
-}
-
-function userProvisioningRoleNeedsScope(assignment: UserAccessDraft) {
-  return userProvisioningRole(assignment)?.scope === "ACADEMIC_UNIT";
-}
-
 function userIdentityStepComplete() {
   return Boolean(userForm.email.trim() && userForm.displayName.trim());
 }
 
-function roleProvidesUsableAccess(roleId: string) {
-  const role = roleById(roleId);
-  if (!role) return false;
-  if (["APPLICANT", "STUDENT"].includes(role.code)) return true;
-  return Boolean(rolePermissionCatalog.value[roleId]?.length);
+function selectProvisioningUnit(
+  draft: UserAccessDraft,
+  key: string,
+  unit?: { id: string; name: string },
+) {
+  if (unit) {
+    draft.bindings[key] = unit.id;
+    draft.units[key] = unit.name;
+  } else {
+    delete draft.bindings[key];
+    delete draft.units[key];
+  }
+}
+
+function repeatedAssignment(draft: UserAccessDraft) {
+  return userAccessDrafts.value.some(
+    (other) =>
+      other.key !== draft.key &&
+      other.roleId === draft.roleId &&
+      sameBindings(other.bindings, draft.bindings),
+  );
 }
 
 function userAccessStepComplete() {
-  if (!userAccessAssignmentsComplete()) return false;
-  return userAccessDrafts.value.every((assignment) => {
-    const role = userProvisioningRole(assignment);
-    if (!role || rolePermissionLoadingIds.value.has(role.id)) return false;
-    return roleProvidesUsableAccess(role.id);
-  });
-}
-
-function userAccessAssignmentsComplete() {
-  if (!userAccessDrafts.value.length) return false;
-  const assignmentKeys = new Set<string>();
-  return userAccessDrafts.value.every((assignment) => {
-    const role = userProvisioningRole(assignment);
-    if (!role) return false;
-    if (role.scope === "ACADEMIC_UNIT" && !assignment.academicUnitId) {
-      return false;
-    }
-    const assignmentKey = `${role.id}:${assignment.academicUnitId}`;
-    if (assignmentKeys.has(assignmentKey)) return false;
-    assignmentKeys.add(assignmentKey);
-    return true;
-  });
-}
-
-async function updateUserProvisioningRole(assignment: UserAccessDraft, role?: CoreRole) {
-  rememberRole(role);
-  assignment.roleId = role?.id ?? "";
-  if (!userProvisioningRoleNeedsScope(assignment)) {
-    assignment.academicUnitId = "";
-  }
-  if (!assignment.roleId || rolePermissionCatalog.value[assignment.roleId]) {
-    return;
-  }
-  const selectedRoleId = assignment.roleId;
-  rolePermissionLoadingIds.value = new Set([...rolePermissionLoadingIds.value, selectedRoleId]);
-  try {
-    rolePermissionCatalog.value = {
-      ...rolePermissionCatalog.value,
-      [selectedRoleId]: await api.request<string[]>(
-        `/api/core/roles/${selectedRoleId}/access-areas`,
-      ),
-    };
-  } catch (caught) {
-    rolePermissionCatalog.value = {
-      ...rolePermissionCatalog.value,
-      [selectedRoleId]: [],
-    };
-    await showError(
-      "Role permissions could not be loaded",
-      api.errorMessage(caught, "Choose the role again or try later."),
-    );
-  } finally {
-    const loadingRoleIds = new Set(rolePermissionLoadingIds.value);
-    loadingRoleIds.delete(selectedRoleId);
-    rolePermissionLoadingIds.value = loadingRoleIds;
-  }
-}
-
-function roleAccessAreas(roleId: string) {
-  const role = roleById(roleId);
-  if (!role) return [];
-  const primaryAccessAreas: Record<string, string[]> = {
-    SYSTEM_ADMIN: ["All operational sections"],
-    ACADEMIC_ADMIN: ["Academic Setup", "Teaching and Assessment"],
-    ADMISSIONS_OFFICER: ["Admissions"],
-    FINANCE_OFFICER: ["Finance"],
-    REGISTRY_OFFICER: ["Student Records and Registration"],
-    ASSESSMENT_OFFICER: ["Teaching and Assessment"],
-    EXAMS_OFFICER: ["Exams and Timetabling"],
-    EXAM_INVIGILATOR: ["Exams and Timetabling"],
-    ACCOMMODATION_OFFICER: ["Accommodation"],
-    DINING_OFFICER: ["Dining"],
-    DOCUMENTS_OFFICER: ["Documents and Reporting"],
-    REPORTING_OFFICER: ["Documents and Reporting"],
-    NOTIFICATIONS_OFFICER: ["Notifications"],
-    APPLICANT: ["Applicant portal"],
-    STUDENT: ["Student portal"],
-  };
-  return [
-    ...new Set([
-      ...(primaryAccessAreas[role.code] ?? []),
-      ...(rolePermissionCatalog.value[roleId] ?? []).map((grant) => permissionCategoryLabel(grant)),
-    ]),
-  ];
-}
-
-function permissionCategoryLabel(category: string) {
-  return category
-    .toLowerCase()
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function academicUnitLabel(academicUnitId: string) {
-  if (!academicUnitId) return "Institution-wide";
   return (
-    academicUnitOptions.value.find((option) => option.value === academicUnitId)?.label ??
-    academicUnitId
+    userAccessDrafts.value.length > 0 &&
+    userAccessDrafts.value.every(
+      (draft) =>
+        !!draft.version?.grants.length &&
+        !missingUnit(draft.version.scopeSlots, draft.bindings) &&
+        !repeatedAssignment(draft),
+    )
   );
+}
+
+async function updateUserProvisioningRole(
+  draft: UserAccessDraft,
+  role?: { id: string; name: string },
+) {
+  const ticket = ++draft.revision;
+  draft.roleId = role?.id ?? "";
+  draft.name = role?.name ?? "";
+  draft.version = undefined;
+  draft.bindings = {};
+  draft.units = {};
+  draft.loading = !!role;
+  if (!role) return;
+  try {
+    const params = new URLSearchParams({
+      page: "0",
+      size: "1",
+      roleId: role.id,
+      published: "true",
+      detail: "true",
+    });
+    const result = await api.request<{ items: PublishedRoleVersion[] }>(
+      `/api/core/registers/governedRoleVersions?${params}`,
+    );
+    if (ticket !== draft.revision) return;
+    const version = result.items[0];
+    if (version?.status !== "PUBLISHED") throw new Error("Select a published role.");
+    draft.bindings = defaultBindings(version.scopeSlots);
+    draft.version = version;
+  } catch (error) {
+    if (ticket === draft.revision) await showError("Role unavailable", api.errorMessage(error));
+  } finally {
+    if (ticket === draft.revision) draft.loading = false;
+  }
 }
 
 function advanceUserProvisioning() {
@@ -1976,9 +1895,6 @@ async function submitDrawer() {
       case "grant":
         await grantPermission();
         break;
-      case "assignment":
-        await assignRole();
-        break;
       case "country":
         await saveCountry();
         break;
@@ -2111,7 +2027,6 @@ async function saveUser() {
     status: userForm.status,
   };
   if (userForm.id) {
-    await saveEditedUserAccessAssignments(userForm.id);
     await api.request(`/api/core/users/${userForm.id}`, {
       method: "PUT",
       body,
@@ -2128,17 +2043,26 @@ async function saveUser() {
           phoneNumber: userForm.phoneNumber,
           roleAssignments: userAccessDrafts.value.map((assignment) => ({
             roleId: assignment.roleId,
-            academicUnitId: assignment.academicUnitId || undefined,
-            startsAt: assignment.startsAt || undefined,
+            scopeBindings: assignment.bindings,
           })),
         },
       },
     );
+    const pending = provisionedAccess.roleAssignments.some(
+      (assignment) => assignment.status === "PENDING_APPROVAL",
+    );
     await showSuccess(
       provisionedAccess.keycloakIdentityCreated ? "User provisioned" : "User access linked",
-      provisionedAccess.temporaryPassword
-        ? `The Keycloak account and local access are active. Sign in with ${provisionedAccess.user.email}. Temporary password: ${provisionedAccess.temporaryPassword} The user must change it at first sign-in.`
-        : "The existing Keycloak account is linked to the active local access profile.",
+      [
+        pending
+          ? "Role requests are awaiting approval in Roles and access."
+          : "The requested roles are active.",
+        provisionedAccess.temporaryPassword
+          ? `Sign in with ${provisionedAccess.user.email}. Temporary password: ${provisionedAccess.temporaryPassword} The user must change it at first sign-in.`
+          : "",
+      ]
+        .join(" ")
+        .trim(),
     );
   }
   resetUserForm();
@@ -2148,122 +2072,17 @@ async function saveUser() {
   await loadCoreData();
 }
 
-async function saveEditedUserAccessAssignments(userId: string) {
-  const originalAssignments = new Map(
-    editingUserRoleAssignments.value.map((assignment) => [assignment.id, assignment]),
-  );
-  for (const assignment of userAccessDrafts.value) {
-    if (!assignment.assignmentId) {
-      await api.request(`/api/core/users/${userId}/role-assignments`, {
-        method: "POST",
-        body: {
-          roleId: assignment.roleId,
-          academicUnitId: assignment.academicUnitId || undefined,
-          startsAt: assignment.startsAt || undefined,
-        },
-      });
-      continue;
-    }
-    const originalAssignment = originalAssignments.get(assignment.assignmentId);
-    if ((originalAssignment?.academicUnitId ?? "") !== assignment.academicUnitId) {
-      await api.request(
-        `/api/core/users/${userId}/role-assignments/${assignment.assignmentId}/academic-unit`,
-        {
-          method: "PUT",
-          body: { academicUnitId: assignment.academicUnitId },
-        },
-      );
-    }
-  }
-  const retainedAssignmentIds = new Set(
-    userAccessDrafts.value
-      .map((assignment) => assignment.assignmentId)
-      .filter((assignmentId): assignmentId is string => Boolean(assignmentId)),
-  );
-  for (const originalAssignment of editingUserRoleAssignments.value) {
-    if (!retainedAssignmentIds.has(originalAssignment.id)) {
-      await api.request(`/api/core/users/${userId}/role-assignments/${originalAssignment.id}`, {
-        method: "DELETE",
-      });
-    }
-  }
-}
-
-const editAssignmentPage = ref(0);
-const editAssignmentCount = ref(0);
-const editAssignmentLoading = ref(false);
-async function hydrateEditedAssignments(items: UserRoleAssignment[]) {
-  const chosen = await registerRecordsById<CoreRole>(
-    api,
-    "roles",
-    items.map((item) => item.roleId),
-  );
-  chosen.forEach(rememberRole);
-}
-async function changeEditAssignments(index: number) {
-  if (editAssignmentLoading.value) return;
-  editAssignmentLoading.value = true;
-  try {
-    const page = await requestRegisterPage<UserRoleAssignment>(api, "userAssignments", {
-      userId: userForm.id,
-      current: true,
-      size: 25,
-      page: index,
-    });
-    await hydrateEditedAssignments(page.items);
-    editAssignmentPage.value = index;
-    editAssignmentCount.value = page.totalElements;
-    editingUserRoleAssignments.value = page.items;
-    userAccessDrafts.value = page.items.map(userRoleAssignmentDraft);
-  } catch (caught) {
-    await showError("Assignments unavailable", api.errorMessage(caught));
-  } finally {
-    editAssignmentLoading.value = false;
-  }
-}
-const assignmentPageDirty = computed(
-  () =>
-    editingUserRoleAssignments.value.length !== userAccessDrafts.value.length ||
-    userAccessDrafts.value.some((draft, index) => {
-      const saved = editingUserRoleAssignments.value[index];
-      return (
-        !saved ||
-        draft.assignmentId !== saved.id ||
-        draft.academicUnitId !== (saved.academicUnitId ?? "")
-      );
-    }),
-);
-async function editUser(row: Record<string, unknown>) {
-  try {
-    const page = await requestRegisterPage<UserRoleAssignment>(api, "userAssignments", {
-      userId: String(row.id),
-      current: true,
-      size: 25,
-    });
-    await hydrateEditedAssignments(page.items);
-    const roleAssignments = page.items;
-    editAssignmentPage.value = 0;
-    editAssignmentCount.value = page.totalElements;
-    Object.assign(userForm, {
-      id: row.id,
-      username: row.username,
-      email: row.email,
-      phoneNumber: row.phoneNumber ?? "",
-      displayName: row.displayName,
-      status: row.status,
-    });
-    editingUserRoleAssignments.value = roleAssignments;
-    userAccessDrafts.value = roleAssignments.length
-      ? roleAssignments.map(userRoleAssignmentDraft)
-      : [createUserAccessDraft()];
-    activeTab.value = "users";
-    openDrawer("user");
-  } catch (caught) {
-    await showError(
-      "User access could not be loaded",
-      api.errorMessage(caught, "Roles and academic units are unavailable."),
-    );
-  }
+function editUser(row: Record<string, unknown>) {
+  Object.assign(userForm, {
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    phoneNumber: row.phoneNumber ?? "",
+    displayName: row.displayName,
+    status: row.status,
+  });
+  activeTab.value = "users";
+  openDrawer("user");
 }
 
 async function disableUser(row: Record<string, unknown>) {
@@ -2293,9 +2112,6 @@ function resetUserForm() {
   });
   userProvisioningStep.value = "identity";
   userAccessDrafts.value = [createUserAccessDraft()];
-  editingUserRoleAssignments.value = [];
-  rolePermissionCatalog.value = {};
-  rolePermissionLoadingIds.value = new Set();
 }
 
 async function saveRole() {
@@ -2429,49 +2245,6 @@ async function revokePermission(grant: RolePermissionGrant) {
     method: "DELETE",
   });
   await grantTable.refresh();
-}
-
-async function assignRole() {
-  const userId = assignmentForm.userId || selectedUserId.value;
-  if (!userId || !assignmentForm.roleId) {
-    return;
-  }
-  await api.request(`/api/core/users/${userId}/role-assignments`, {
-    method: "POST",
-    body: {
-      roleId: assignmentForm.roleId,
-      academicUnitId: assignmentForm.academicUnitId || undefined,
-      startsAt: assignmentForm.startsAt || undefined,
-    },
-  });
-  Object.assign(assignmentForm, {
-    userId,
-    roleId: "",
-    academicUnitId: "",
-    startsAt: "",
-  });
-  await assignmentTable.refresh();
-  await showSuccess("Role assigned", "The assignment is active.");
-}
-
-async function expireAssignment(assignment: UserRoleAssignment) {
-  const userId = assignmentForm.userId || selectedUserId.value;
-  if (
-    !userId ||
-    assignment.endsAt ||
-    !(await confirmAction({
-      title: "Expire assignment?",
-      text: assignment.roleName,
-      confirmButtonText: "Expire",
-      destructive: true,
-    }))
-  ) {
-    return;
-  }
-  await api.request(`/api/core/users/${userId}/role-assignments/${assignment.id}`, {
-    method: "DELETE",
-  });
-  await assignmentTable.refresh();
 }
 
 async function saveCountry() {
@@ -2824,10 +2597,6 @@ function revokeGrantRow(row: Record<string, unknown>) {
   return revokePermission(row as unknown as RolePermissionGrant);
 }
 
-function expireAssignmentRow(row: Record<string, unknown>) {
-  return expireAssignment(row as unknown as UserRoleAssignment);
-}
-
 function rowAction(
   payload: { action: { id: string }; row: Record<string, unknown> },
   handlers: Record<string, (row: Record<string, unknown>) => void | Promise<void>>,
@@ -2999,7 +2768,7 @@ bindCompactAction(
             />
             <EmhareKpiCard
               data-testid="core-stat-roles"
-              label="Roles"
+              label="Published roles"
               :value="coreStatistics.roleCount"
               icon="i-lucide-shield-check"
             />
@@ -3022,7 +2791,7 @@ bindCompactAction(
           <EmhareRegisterPanel title="Users" :record-count="userTable.total">
             <template #actions>
               <UButton
-                v-if="auth.hasPermission('CORE_ROLE_ASSIGN')"
+                v-if="canAssignRoles"
                 icon="i-lucide-plus"
                 label="Create user"
                 color="primary"
@@ -3038,7 +2807,10 @@ bindCompactAction(
               :state="userTableState"
               :loading="userTable.pending"
               :row-actions="[
-                { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
+                ...(canAssignRoles
+                  ? [{ id: 'access', label: 'Manage roles', icon: 'i-lucide-user-round-cog' }]
+                  : []),
+                { id: 'edit', label: 'Edit profile', icon: 'i-lucide-pencil' },
                 {
                   id: 'disable',
                   label: 'Disable',
@@ -3047,7 +2819,9 @@ bindCompactAction(
                 },
               ]"
               @update:state="userTable.change"
-              @row-action="rowAction($event, { edit: editUser, disable: disableUser })"
+              @row-action="
+                rowAction($event, { edit: editUser, access: manageUserRoles, disable: disableUser })
+              "
             >
               <template #status-cell="{ value }">
                 <EmhareStatusPill
@@ -3075,8 +2849,8 @@ bindCompactAction(
             color="primary"
             variant="soft"
             icon="i-lucide-key-round"
-            title="Roles are managed in Roles and access"
-            description="This view is read-only. Compose roles from permissions, approve them, and assign them under Core and Identity → Roles and access."
+            title="Legacy access records"
+            description="These records are read-only. Older grants can still provide access. Use Roles and access for published roles, assignments and approvals."
           />
           <UTabs
             v-model="activeRbacDataset"
@@ -3193,19 +2967,6 @@ bindCompactAction(
             :title="selectedUser ? `User assignments · ${selectedUser.code}` : 'User assignments'"
             :record-count="assignmentTable.total"
           >
-            <template #actions>
-              <EmhareGuidedActionButton
-                v-if="classicRbacEditable"
-                icon="i-lucide-plus"
-                label="Assign role"
-                color="primary"
-                guidance-title="Select a user first"
-                :guidance-instructions="
-                  selectedUserId ? [] : ['Select the user who should receive the role assignment.']
-                "
-                @click="openDrawer('assignment')"
-              />
-            </template>
             <div class="mb-3 max-w-xl">
               <UFormField label="User" name="selectedUser"
                 ><EmhareRemoteSelect
@@ -3225,7 +2986,6 @@ bindCompactAction(
               :loading="assignmentTable.pending"
               :row-actions="[]"
               @update:state="assignmentTable.change"
-              @row-action="rowAction($event, { expire: expireAssignmentRow })"
             >
               <template #endsAt-cell="{ value }">
                 <EmhareStatusPill
@@ -3801,13 +3561,11 @@ bindCompactAction(
               ? userProvisioningSubmitLabel
               : drawerKind === 'grant'
                 ? 'Grant permission'
-                : drawerKind === 'assignment'
-                  ? 'Assign role'
-                  : drawerKind === 'workflow-task'
-                    ? selectedWorkflowTask?.status === 'OPEN'
-                      ? 'Claim task'
-                      : 'Record decision'
-                    : 'Save record'
+                : drawerKind === 'workflow-task'
+                  ? selectedWorkflowTask?.status === 'OPEN'
+                    ? 'Claim task'
+                    : 'Record decision'
+                  : 'Save record'
           "
           :submit-icon="
             drawerKind === 'user' && !userForm.id
@@ -3818,7 +3576,7 @@ bindCompactAction(
                 ? selectedWorkflowTask?.status === 'OPEN'
                   ? 'i-lucide-hand'
                   : 'i-lucide-gavel'
-                : drawerKind === 'grant' || drawerKind === 'assignment'
+                : drawerKind === 'grant'
                   ? 'i-lucide-plus'
                   : 'i-lucide-save'
           "
@@ -4181,7 +3939,7 @@ bindCompactAction(
                   variant="soft"
                   icon="i-lucide-key-round"
                   title="Keycloak account included"
-                  description="Completing this workflow creates or links the Keycloak identity and activates the local access profile together. New users receive a temporary password for first sign-in."
+                  description="Create or link a sign-in account. New users receive a temporary password. Roles take effect after approval."
                 />
                 <EmhareFormSection
                   title="User identity"
@@ -4211,90 +3969,89 @@ bindCompactAction(
               </div>
 
               <div v-else-if="userProvisioningStep === 'access'" class="space-y-4">
-                <UAlert
-                  color="primary"
-                  variant="soft"
-                  icon="i-lucide-shield-check"
-                  title="Assign the user's working access"
-                  description="At least one role with usable permissions is required. Academic-unit roles must also identify the unit they govern."
-                />
-
+                <p class="text-sm text-muted">
+                  Choose a published role. Each role follows its latest approved version.
+                </p>
                 <div
-                  v-for="(assignment, assignmentIndex) in userAccessDrafts"
+                  v-for="(assignment, index) in userAccessDrafts"
                   :key="assignment.key"
-                  class="rounded-xl border border-muted bg-elevated/40 p-4 sm:p-5"
+                  class="space-y-3 border-b border-default pb-4"
                 >
-                  <div class="mb-4 flex items-start justify-between gap-3">
-                    <div>
-                      <p class="text-sm font-semibold text-highlighted">
-                        Access assignment {{ assignmentIndex + 1 }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        Choose the responsibility and its operating scope.
-                      </p>
-                    </div>
+                  <div class="flex items-center gap-3">
+                    <UFormField
+                      class="min-w-0 flex-1"
+                      :label="index ? 'Role ' + (index + 1) : 'Role'"
+                      required
+                    >
+                      <EmhareRemoteSelect
+                        class="w-full"
+                        :model-value="assignment.roleId"
+                        aria-label="Role"
+                        resource="governedRoles"
+                        :format-label="publishedRoleLabel"
+                        placeholder="Search published roles"
+                        @selected="updateUserProvisioningRole(assignment, $event)"
+                      />
+                    </UFormField>
                     <UButton
+                      v-if="userAccessDrafts.length > 1"
+                      class="self-end"
                       icon="i-lucide-trash-2"
-                      label="Remove"
                       color="neutral"
                       variant="ghost"
-                      size="xs"
+                      :aria-label="'Remove role ' + (index + 1)"
                       @click="removeUserAccessDraft(assignment.key)"
                     />
                   </div>
-
-                  <div class="grid gap-4 sm:grid-cols-2">
-                    <UFormField label="Role" required
-                      ><EmhareRemoteSelect
-                        :model-value="assignment.roleId"
-                        aria-label="Role"
-                        resource="roles"
-                        placeholder="Select role"
-                        @selected="updateUserProvisioningRole(assignment, $event)"
-                    /></UFormField>
-                    <EmhareFormField
-                      v-if="userProvisioningRoleNeedsScope(assignment)"
-                      v-model="assignment.academicUnitId"
-                      type="searchable-select"
-                      :name="`academic-unit-${assignment.key}`"
-                      label="Academic unit"
-                      placeholder="Select academic unit"
-                      academic-unit
-                      @unit-selected="academicSetup.remember('academicUnits', $event)"
-                      required
-                    />
-                    <div v-else class="rounded-lg border border-dashed border-muted px-4 py-3">
-                      <p class="text-xs font-semibold uppercase tracking-wide text-muted">Scope</p>
-                      <p class="mt-1 text-sm text-highlighted">Institution-wide</p>
-                    </div>
-                  </div>
-
-                  <div v-if="assignment.roleId" class="mt-4 border-t border-muted pt-4">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                      Access areas
-                    </p>
-                    <p
-                      v-if="rolePermissionLoadingIds.has(assignment.roleId)"
-                      class="mt-2 text-sm text-muted"
-                    >
-                      Loading role permissions…
-                    </p>
-                    <div
-                      v-else-if="roleAccessAreas(assignment.roleId).length"
-                      class="mt-2 flex flex-wrap gap-2"
-                    >
+                  <p v-if="assignment.loading" class="text-sm text-muted">Loading permissions…</p>
+                  <template v-else-if="assignment.version">
+                    <div v-for="slot in assignment.version.scopeSlots" :key="slot.slotKey">
+                      <UFormField
+                        v-if="slot.scopeType === 'ACADEMIC_UNIT'"
+                        :label="slot.description || slot.slotKey"
+                        :required="slot.required"
+                      >
+                        <EmhareRemoteSelect
+                          :model-value="assignment.bindings[slot.slotKey]"
+                          resource="academicUnits"
+                          :params="{ status: 'ACTIVE' }"
+                          class="w-full"
+                          placeholder="Choose an academic unit"
+                          @selected="selectProvisioningUnit(assignment, slot.slotKey, $event)"
+                        />
+                      </UFormField>
                       <UBadge
-                        v-for="area in roleAccessAreas(assignment.roleId)"
-                        :key="area"
-                        :label="area"
-                        color="primary"
-                        variant="soft"
+                        v-else
+                        color="neutral"
+                        variant="subtle"
+                        :label="slot.scopeType === 'SELF' ? 'Own records' : 'Institution-wide'"
                       />
                     </div>
-                    <p v-else class="mt-2 text-sm text-warning">
-                      This role has no usable access yet. Grant permissions to it before assignment.
+                    <details v-if="assignment.version.grants.length" class="text-sm">
+                      <summary class="cursor-pointer font-medium text-primary">
+                        View permissions ({{ assignment.version.grants.length }})
+                      </summary>
+                      <ul class="mt-2 max-h-48 overflow-auto text-muted">
+                        <li
+                          v-for="grant in assignment.version.grants"
+                          :key="grant.capabilityCode + grant.scopeSlotKey"
+                        >
+                          {{ grant.capabilityName || grant.capabilityCode }} ·
+                          {{ grant.scopeSlotKey }}
+                        </li>
+                      </ul>
+                    </details>
+                    <p v-else class="text-sm text-warning">
+                      This role has no permissions. Choose another role.
                     </p>
-                  </div>
+                    <p
+                      v-if="repeatedAssignment(assignment)"
+                      role="alert"
+                      class="text-sm text-error"
+                    >
+                      This role and scope are already selected.
+                    </p>
+                  </template>
                 </div>
 
                 <UButton
@@ -4311,8 +4068,8 @@ bindCompactAction(
                   color="primary"
                   variant="soft"
                   icon="i-lucide-user-check"
-                  title="Ready to activate"
-                  description="The Keycloak identity and all local role assignments are completed together. A failure leaves neither a new Keycloak account nor a partial local profile."
+                  title="Review account and roles"
+                  description="Access starts when the role assignments are approved. Check each scope before creating the account."
                 />
 
                 <div class="rounded-xl border border-muted bg-elevated/40 p-5">
@@ -4330,7 +4087,7 @@ bindCompactAction(
 
                 <div class="space-y-3">
                   <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                    Authorised access
+                    Requested roles
                   </p>
                   <div
                     v-for="assignment in userAccessDrafts"
@@ -4340,20 +4097,30 @@ bindCompactAction(
                     <div class="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p class="text-sm font-semibold text-highlighted">
-                          {{ userProvisioningRole(assignment)?.name }}
+                          {{ assignment.name }}
                         </p>
-                        <p class="mt-1 text-xs text-muted">
-                          {{ academicUnitLabel(assignment.academicUnitId) }}
+                        <p
+                          v-for="slot in assignment.version?.scopeSlots"
+                          :key="slot.slotKey"
+                          class="mt-1 text-xs text-muted"
+                        >
+                          {{ slot.description || slot.slotKey }} ·
+                          {{
+                            slot.scopeType === "SELF"
+                              ? "Own records"
+                              : slot.scopeType === "INSTITUTION"
+                                ? "Institution-wide"
+                                : assignment.units[slot.slotKey] || "Optional"
+                          }}
                         </p>
                       </div>
-                      <UBadge label="Active on completion" color="primary" variant="soft" />
-                    </div>
-                    <div class="mt-3 flex flex-wrap gap-2">
                       <UBadge
-                        v-for="area in roleAccessAreas(assignment.roleId)"
-                        :key="area"
-                        :label="area"
-                        color="neutral"
+                        :label="
+                          assignment.version?.grants.length === 1
+                            ? '1 permission'
+                            : assignment.version?.grants.length + ' permissions'
+                        "
+                        color="primary"
                         variant="soft"
                       />
                     </div>
@@ -4398,104 +4165,17 @@ bindCompactAction(
                 />
               </EmhareFormSection>
 
-              <EmhareFormSection
-                title="Role and academic-unit assignments"
-                description="Academic-unit roles operate only within the selected unit. System roles remain institution-wide."
-                icon="i-lucide-building-2"
-                class="grid-cols-1"
-              >
-                <UAlert
-                  color="primary"
-                  variant="soft"
-                  icon="i-lucide-shield-check"
-                  title="Keep access scope explicit"
-                  description="Choose an academic unit for every academic-unit role. Existing role identities are locked; remove an assignment and add another when the responsibility itself changes."
-                />
-
-                <div v-if="editAssignmentCount > 25" class="flex items-center gap-2">
-                  <UButton
-                    label="Previous assignments"
-                    :disabled="!editAssignmentPage || assignmentPageDirty || editAssignmentLoading"
-                    @click="changeEditAssignments(editAssignmentPage - 1)"
-                  />
-                  <span
-                    >Page {{ editAssignmentPage + 1 }} of
-                    {{ Math.ceil(editAssignmentCount / 25) }}</span
-                  >
-                  <UButton
-                    label="Next assignments"
-                    :disabled="
-                      (editAssignmentPage + 1) * 25 >= editAssignmentCount ||
-                      assignmentPageDirty ||
-                      editAssignmentLoading
-                    "
-                    @click="changeEditAssignments(editAssignmentPage + 1)"
-                  />
-                  <span v-if="assignmentPageDirty">Save changes before switching pages.</span>
-                </div>
-                <div
-                  v-for="(assignment, assignmentIndex) in userAccessDrafts"
-                  :key="assignment.key"
-                  class="rounded-xl border border-muted bg-elevated/40 p-4 sm:p-5"
-                >
-                  <div class="mb-4 flex items-start justify-between gap-3">
-                    <div>
-                      <p class="text-sm font-semibold text-highlighted">
-                        Role assignment {{ assignmentIndex + 1 }}
-                      </p>
-                      <p class="mt-1 text-xs text-muted">
-                        {{
-                          assignment.assignmentId ? "Existing active assignment" : "New assignment"
-                        }}
-                      </p>
-                    </div>
-                    <UButton
-                      icon="i-lucide-trash-2"
-                      label="Remove"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      @click="removeUserAccessDraft(assignment.key)"
-                    />
-                  </div>
-
-                  <div class="grid gap-4 sm:grid-cols-2">
-                    <UFormField label="Role" required
-                      ><EmhareRemoteSelect
-                        :model-value="assignment.roleId"
-                        aria-label="Role"
-                        resource="roles"
-                        placeholder="Select role"
-                        @selected="updateUserProvisioningRole(assignment, $event)"
-                        :disabled="Boolean(assignment.assignmentId)"
-                    /></UFormField>
-                    <EmhareFormField
-                      v-if="userProvisioningRoleNeedsScope(assignment)"
-                      v-model="assignment.academicUnitId"
-                      type="searchable-select"
-                      :name="`edit-academic-unit-${assignment.key}`"
-                      label="Academic unit"
-                      placeholder="Search by unit code or name"
-                      academic-unit
-                      @unit-selected="academicSetup.remember('academicUnits', $event)"
-                      required
-                    />
-                    <div v-else class="rounded-lg border border-dashed border-muted px-4 py-3">
-                      <p class="text-xs font-semibold uppercase tracking-wide text-muted">Scope</p>
-                      <p class="mt-1 text-sm text-highlighted">Institution-wide</p>
-                    </div>
-                  </div>
-                </div>
-
-                <UButton
-                  icon="i-lucide-plus"
-                  label="Add another role"
-                  color="primary"
-                  variant="outline"
-                  class="w-fit"
-                  @click="addUserAccessDraft"
-                />
-              </EmhareFormSection>
+              <UButton
+                v-if="canAssignRoles"
+                color="primary"
+                variant="outline"
+                icon="i-lucide-user-round-cog"
+                label="Manage roles"
+                :to="{
+                  path: '/operations/authorization',
+                  query: { tab: 'assignments', userId: userForm.id },
+                }"
+              />
             </div>
           </div>
 
@@ -4566,45 +4246,6 @@ bindCompactAction(
                 aria-label="Permission"
                 resource="permissions"
             /></UFormField>
-          </div>
-
-          <div v-else-if="drawerKind === 'assignment'" class="space-y-4">
-            <UFormField label="User" name="drawerUser" required
-              ><EmhareRemoteSelect
-                v-model="selectedUserId"
-                resource="users"
-                aria-label="User"
-                @selected="selectedUser = $event"
-            /></UFormField>
-            <UFormField label="Role" required
-              ><EmhareRemoteSelect
-                v-model="assignmentForm.roleId"
-                aria-label="Role"
-                resource="roles"
-                @selected="rememberRole"
-            /></UFormField>
-            <EmhareFormField
-              v-model="assignmentForm.academicUnitId"
-              type="searchable-select"
-              name="academicUnitId"
-              label="Academic unit"
-              academic-unit
-              @unit-selected="academicSetup.remember('academicUnits', $event)"
-              :required="assignmentRequiresAcademicUnit"
-              :disabled="selectedAssignmentRole?.scope === 'SYSTEM'"
-              :description="
-                selectedAssignmentRole?.scope === 'SYSTEM'
-                  ? 'This system role applies institution-wide.'
-                  : 'Select the governed academic unit this role may operate within.'
-              "
-              placeholder="Search by unit code or name"
-            />
-            <EmhareFormField
-              v-model="assignmentForm.startsAt"
-              type="date"
-              name="startsAt"
-              label="Starts at"
-            />
           </div>
 
           <div v-else-if="drawerKind === 'country'" class="grid gap-4 sm:grid-cols-2">

@@ -86,16 +86,6 @@ public class CoreIdentityController {
     this.authorizationCurrentUserProfileService = authorizationCurrentUserProfileService;
   }
 
-  private zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService
-      governanceService;
-
-  /** ADR-0023: provisioned roles also become governed assignments managed in Roles and access. */
-  @org.springframework.beans.factory.annotation.Autowired(required = false)
-  void setGovernanceService(
-      zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService governanceService) {
-    this.governanceService = governanceService;
-  }
-
   @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/me")
   public CurrentUserProfile me(Authentication authentication) {
@@ -203,8 +193,9 @@ public class CoreIdentityController {
     return result;
   }
 
-  @PreAuthorize("hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_ROLE_ASSIGN')")
-  @DeclaresPermissions({"CORE_USER_MANAGE", "CORE_ROLE_ASSIGN"})
+  @PreAuthorize(
+      "hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_USER_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
   @PostMapping("/users/provisioned-access")
   @ResponseStatus(HttpStatus.CREATED)
   public ProvisionedUserAccessSummary provisionUserAccess(
@@ -212,6 +203,7 @@ public class CoreIdentityController {
     ProvisionedUserAccessSummary result =
         userAccessProvisioningService.provisionUserAccess(
             new ProvisionUserAccessCommand(
+                actorUserId(authentication),
                 request.keycloakUserId(),
                 request.username(),
                 request.email(),
@@ -223,25 +215,9 @@ public class CoreIdentityController {
                             new ProvisionedRoleAssignmentCommand(
                                 assignment.roleId(),
                                 assignment.academicUnitId(),
-                                assignment.startsAt()))
+                                assignment.startsAt(),
+                                assignment.scopeBindings()))
                     .toList()));
-    if (governanceService != null) {
-      UUID administratorId =
-          currentUserResolver
-              .fromAuthentication(authentication)
-              .orElseThrow(() -> new IllegalStateException("Authenticated user is required."))
-              .auditUserId();
-      result
-          .roleAssignments()
-          .forEach(
-              assignment ->
-                  governanceService.assignDuringProvisioning(
-                      result.user().id(),
-                      assignment.roleId(),
-                      assignment.academicUnitId(),
-                      assignment.startsAt(),
-                      administratorId));
-    }
     recordAudit(
         authentication,
         "CORE_USER_ACCESS_PROVISIONED",

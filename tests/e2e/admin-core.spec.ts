@@ -33,6 +33,7 @@ type ProvisionedUserAccess = {
     email: string;
     status: string;
   };
+  roleAssignments: Array<{ roleCode: string; status: string }>;
   keycloakIdentityCreated: boolean;
   temporaryPassword?: string;
 };
@@ -364,7 +365,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect.poll(() => coreUsersRequests.length).toBe(1);
     expect(coreRolesRequests).toHaveLength(0);
 
-    await page.getByRole("button", { name: "RBAC" }).click();
+    await page.getByRole("button", { name: "Legacy access" }).click();
     await expect.poll(() => coreRolesRequests.length).toBe(1);
   });
 
@@ -404,21 +405,28 @@ test.describe("Core Identity authentication and RBAC", () => {
       await userDrawer.getByLabel("Display name").fill("Provisioning Contract Test");
       await userDrawer.getByRole("button", { name: "Continue to access" }).click();
       await userDrawer.getByLabel("Role").click();
-      await page.getByRole("option", { name: "System Admin" }).click();
-      await expect(userDrawer.getByText("CORE").first()).toBeVisible();
+      // FAD exists only in the published role catalogue.
+      await page.getByRole("option", { name: "Faculty Administrator" }).click();
+      await expect(userDrawer.getByText(/View permissions/).first()).toBeVisible();
       await userDrawer.getByRole("button", { name: "Review profile" }).click();
-      await expect(userDrawer.getByText("Ready to activate")).toBeVisible();
+      await expect(userDrawer.getByText("Review account and roles")).toBeVisible();
 
       const provisioningResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&
           response.url().endsWith("/api/core/users/provisioned-access"),
       );
-      await userDrawer.getByRole("button", { name: "Create and activate user" }).click();
+      await userDrawer.getByRole("button", { name: "Create user and request access" }).click();
       const provisioningResponse = await provisioningResponsePromise;
       expect(provisioningResponse.ok()).toBeTruthy();
       provisionedAccess = (await provisioningResponse.json()) as ProvisionedUserAccess;
 
+      expect(provisionedAccess.roleAssignments).toEqual([
+        expect.objectContaining({
+          roleCode: "FAD",
+          status: expect.stringMatching(/^(ACTIVE|PENDING_APPROVAL)$/),
+        }),
+      ]);
       expect(provisionedAccess.keycloakIdentityCreated).toBe(true);
       expect(provisionedAccess.temporaryPassword).toHaveLength(20);
       expect(provisionedAccess.user.status).toBe("ACTIVE");
@@ -797,28 +805,28 @@ test.describe("Core Identity authentication and RBAC", () => {
     await userDrawer.getByLabel("Email").fill("access.workflow.test@example.test");
     await userDrawer.getByLabel("Display name").fill("Access Workflow Test");
     await userDrawer.getByRole("button", { name: "Continue to access" }).click();
-    await expect(userDrawer.getByText("Assign the user's working access")).toBeVisible();
+    await expect(userDrawer.getByText(/Choose a published role/)).toBeVisible();
     await userDrawer.getByLabel("Role").click();
     await page.getByRole("option", { name: "System Admin" }).click();
-    await expect(userDrawer.getByText("CORE").first()).toBeVisible();
+    await expect(userDrawer.getByText(/View permissions/).first()).toBeVisible();
     await userDrawer.getByRole("button", { name: "Review profile" }).click();
-    await expect(userDrawer.getByText("Ready to activate")).toBeVisible();
+    await expect(userDrawer.getByText("Review account and roles")).toBeVisible();
     await expect(userDrawer.getByText("Access Workflow Test")).toBeVisible();
     await expect(userDrawer.getByText("System Admin")).toBeVisible();
     await expect(
-      userDrawer.getByRole("button", { name: "Create and activate user" }),
+      userDrawer.getByRole("button", { name: "Create user and request access" }),
     ).toBeVisible();
     await userDrawer.getByRole("button", { name: "Back" }).last().click();
-    await expect(userDrawer.getByText("Assign the user's working access")).toBeVisible();
+    await expect(userDrawer.getByText(/Choose a published role/)).toBeVisible();
     await userDrawer.getByRole("button", { name: "Cancel" }).click();
     await expect(userDrawer).not.toBeVisible();
 
-    await page.getByRole("button", { name: "RBAC" }).click();
+    await page.getByRole("button", { name: "Legacy access" }).click();
     await expect(page.getByText("System Admin").first()).toBeVisible();
     await page.getByRole("tab", { name: /Permissions/ }).click();
     await expect(page.getByText("Manage users").first()).toBeVisible();
     await page.getByRole("tab", { name: /Roles/ }).click();
-    await expect(page.getByText("Roles are managed in Roles and access")).toBeVisible();
+    await expect(page.getByText("Legacy access records")).toBeVisible();
     await expect(page.getByRole("button", { name: "Create role" })).toHaveCount(0);
     await page.getByRole("tab", { name: /User assignments/ }).click();
     await expect(page.getByRole("button", { name: "Assign role" })).toHaveCount(0);

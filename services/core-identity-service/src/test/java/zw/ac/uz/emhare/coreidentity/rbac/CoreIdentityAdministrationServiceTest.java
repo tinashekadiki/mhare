@@ -80,7 +80,8 @@ class CoreIdentityAdministrationServiceTest {
             countryRepository,
             lookupSetRepository,
             lookupValueRepository,
-            loginEventRepository);
+            loginEventRepository,
+            mock(zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService.class));
   }
 
   @Test

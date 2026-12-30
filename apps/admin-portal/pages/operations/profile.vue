@@ -6,6 +6,7 @@ definePageMeta({ layout: "dashboard" });
 type ProfileRoleAssignment = {
   id: string;
   roleCode: string;
+  scopes?: string[];
   roleName: string;
   academicUnitId?: string | null;
   startsAt?: string | null;
@@ -21,6 +22,9 @@ type MyProfile = {
     lastLoginAt?: string | null;
   };
   roleAssignments: ProfileRoleAssignment[];
+  authorizationAccess?: {
+    grants: Array<{ assignmentId: string; roleCode: string; scopeType: string }>;
+  };
   effectivePermissionCodes?: string[];
 };
 
@@ -66,11 +70,29 @@ const accountDetails = computed(() => {
   ];
 });
 
-const roles = computed(() =>
-  [...(profile.value?.roleAssignments ?? [])].sort((left, right) =>
-    left.roleName.localeCompare(right.roleName),
-  ),
-);
+const roles = computed(() => {
+  // Migrated assignments keep their IDs. Each approved assignment contributes
+  // one grant per permission, sometimes across multiple scopes.
+  const rows = new Map<string, ProfileRoleAssignment>();
+  for (const assignment of profile.value?.roleAssignments ?? [])
+    rows.set(assignment.id, { ...assignment });
+  for (const grant of profile.value?.authorizationAccess?.grants ?? []) {
+    const row: ProfileRoleAssignment = rows.get(grant.assignmentId) ?? {
+      id: grant.assignmentId,
+      roleCode: grant.roleCode,
+      roleName: title(grant.roleCode),
+    };
+    const scope =
+      grant.scopeType === "INSTITUTION"
+        ? "Institution-wide"
+        : grant.scopeType === "SELF"
+          ? "Own records"
+          : title(grant.scopeType);
+    row.scopes = [...new Set([...(row.scopes ?? []), scope])];
+    rows.set(row.id, row);
+  }
+  return [...rows.values()].sort((left, right) => left.roleName.localeCompare(right.roleName));
+});
 
 const permissionAreas = computed(() => {
   const areas = new Map<string, string[]>();
@@ -126,6 +148,7 @@ function formatDateTime(value?: string | null) {
 }
 
 function roleScope(assignment: ProfileRoleAssignment) {
+  if (assignment.scopes?.length) return assignment.scopes.join(" · ");
   return assignment.academicUnitId ? "Scoped to an academic unit" : "Institution-wide";
 }
 

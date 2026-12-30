@@ -133,6 +133,129 @@ class AuthorizationEffectiveAccessPostgresqlTest {
 
   @Autowired AuthorizationGovernanceService governanceService;
   @Autowired AuthorizationPolicyService policyService;
+  @Autowired zw.ac.uz.emhare.coreidentity.rbac.CoreIdentityService identity;
+
+  @Test
+  void selfServiceRolesResolveTheirOwnScopeAndRetiredRolesCannotBeAssigned() {
+    var applicant =
+        register.roles(Map.of("search", "APPLICANT", "summary", "true")).items().stream()
+            .filter(item -> item.code().equals("APPLICANT"))
+            .findFirst()
+            .orElseThrow();
+    var user = UUID.randomUUID();
+    var maker = UUID.randomUUID();
+    var requested =
+        governanceService.assignDuringProvisioning(
+            user, applicant.id(), null, null, Instant.now(), maker);
+    assertThat(requested.scopeBindings()).containsValue("SELF");
+    var other = createMixedRole("RETIRED_FACULTY_ROLE");
+    publishRole(other, maker, UUID.randomUUID());
+    entities
+        .find(
+            zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRoleBundle.class,
+            other.id())
+        .retire();
+    assertThat(register.roleOptions(Map.of("ids", other.id().toString())).items()).isEmpty();
+    assertThatThrownBy(
+            () ->
+                governanceService.assignDuringProvisioning(
+                    user, other.id(), UUID.randomUUID(), null, Instant.now(), maker))
+        .hasMessageContaining("Retired roles");
+  }
+
+  @Test
+  void provisioningRejectsOutdatedScopesAndAllowsSeparateFacultyAssignments() {
+    var role = createMixedRole("FACULTY_OPERATIONS");
+    var user = UUID.randomUUID();
+    var maker = UUID.randomUUID();
+    var faculty = UUID.randomUUID();
+    assertThatThrownBy(
+            () ->
+                governanceService.assignDuringProvisioning(
+                    user, role.id(), faculty, null, Instant.now(), maker))
+        .hasMessageContaining("published role");
+    publishRole(role, maker, UUID.randomUUID());
+    assertThatThrownBy(
+            () ->
+                governanceService.assignDuringProvisioning(
+                    user, role.id(), null, Map.of("oldSlot", "invalid"), Instant.now(), maker))
+        .hasMessageContaining("scopes have changed");
+    assertThatThrownBy(
+            () ->
+                governanceService.assignDuringProvisioning(
+                    user, role.id(), null, null, Instant.now(), maker))
+        .hasMessageContaining("faculty");
+    var first =
+        governanceService.assignDuringProvisioning(
+            user, role.id(), faculty, null, Instant.now(), maker);
+    var second =
+        governanceService.assignDuringProvisioning(
+            user, role.id(), UUID.randomUUID(), null, Instant.now(), maker);
+    assertThat(second.id()).isNotEqualTo(first.id());
+    assertThat(first.scopeBindings()).containsEntry("faculty", faculty.toString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void provisioningUsesThePublishedRoleWithoutGrantingClassicAccess(
+      boolean realmDefaultsToApplicant) {
+    var maker = UUID.randomUUID();
+    var role = createMixedRole("DYNAMIC_ADMISSIONS_CLERK");
+    publishRole(role, maker, UUID.randomUUID());
+    var faculty = UUID.randomUUID();
+    var command =
+        new zw.ac.uz.emhare.coreidentity.rbac.application.command.ProvisionUserAccessCommand(
+            maker,
+            UUID.randomUUID(),
+            "clerk",
+            "clerk@example.test",
+            "Admissions Clerk",
+            null,
+            List.of(
+                new zw.ac.uz.emhare.coreidentity.rbac.application.command
+                    .ProvisionedRoleAssignmentCommand(
+                    role.id(),
+                    null,
+                    null,
+                    Map.of("institution", "INSTITUTION", "faculty", faculty.toString()))));
+    var result = identity.provisionUserAccess(command);
+    assertThat(result.roleAssignments())
+        .singleElement()
+        .extracting(a -> a.roleCode())
+        .isEqualTo(role.code());
+    assertThat(policyService.effectiveAccess(result.user().id(), Set.of()).grants()).isEmpty();
+    var signedIn =
+        identity.syncAuthenticatedUser(
+            new zw.ac.uz.emhare.common.security.EmhareCurrentUser(
+                result.user().keycloakUserId(),
+                result.user().id(),
+                result.user().email(),
+                result.user().username(),
+                result.user().displayName(),
+                realmDefaultsToApplicant ? Set.of("applicant") : Set.of()));
+    assertThat(signedIn.roleAssignments()).isEmpty();
+    var requested = result.roleAssignments().getFirst();
+    assertThat(requested.status()).isEqualTo("PENDING_APPROVAL");
+    assertThat(requested.scopeBindings()).containsEntry("faculty", faculty.toString());
+    assertThat(identity.provisionUserAccess(command).roleAssignments()).containsExactly(requested);
+    assertThat(governanceService.hasDirectAccess(result.user().id(), Instant.now())).isFalse();
+    var approval =
+        governanceService.listPendingApprovals().stream()
+            .filter(item -> item.targetId().equals(requested.id()))
+            .findFirst()
+            .orElseThrow();
+    governanceService.decideApproval(
+        approval.id(), UUID.randomUUID(), true, "Approved by reviewer");
+    entities.flush();
+    assertThat(governanceService.hasDirectAccess(result.user().id(), Instant.now())).isTrue();
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select count(*) from user_role_assignments where user_id=?",
+                Integer.class,
+                result.user().id()))
+        .isZero();
+  }
+
   @Autowired CorePermissionSource permissionSource;
   @Autowired JdbcTemplate jdbcTemplate;
   @Autowired org.springframework.web.context.WebApplicationContext webContext;
@@ -167,9 +290,9 @@ class AuthorizationEffectiveAccessPostgresqlTest {
       var user = UUID.randomUUID();
       jdbcTemplate.update(
           """
-          insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
-          values (?,?,?,?,?, 'ACTIVE',now(),now(),0)
-          """,
+insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+values (?,?,?,?,?, 'ACTIVE',now(),now(),0)
+""",
           user,
           i == 7 ? caller : UUID.randomUUID(),
           user.toString(),
@@ -177,10 +300,10 @@ class AuthorizationEffectiveAccessPostgresqlTest {
           "Officer " + i);
       jdbcTemplate.update(
           """
-          insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
-          select gen_random_uuid(),?,id,now() + cast(? as interval),now(),now(),0
-          from roles where code='ADMISSIONS_OFFICER'
-          """,
+insert into user_role_assignments(id,user_id,role_id,starts_at,created_at,updated_at,version)
+select gen_random_uuid(),?,id,now() + cast(? as interval),now(),now(),0
+from roles where code='ADMISSIONS_OFFICER'
+""",
           user,
           i == 0 ? "1 day" : "-1 day");
       if (i == 1) jdbcTemplate.update("update users set status='INVITED' where id=?", user);
@@ -280,9 +403,9 @@ class AuthorizationEffectiveAccessPostgresqlTest {
     var subject = UUID.randomUUID();
     jdbcTemplate.update(
         """
-        insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
-        values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
-        """,
+insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
+""",
         userId,
         subject,
         subject.toString(),
@@ -623,7 +746,7 @@ class AuthorizationEffectiveAccessPostgresqlTest {
           realmRole,
           () ->
               governanceService.assignDuringProvisioning(
-                  principal, role.id(), null, Instant.now(), administrator));
+                  principal, role.id(), null, null, Instant.now(), administrator));
       assertThat(
               governanceService.listAssignments(
                   AuthorizationPrincipalType.USER, principal.toString()))

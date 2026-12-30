@@ -8,6 +8,7 @@ Editors: Tinashe D
 
 | Version | Date | Changed by | Changes |
 |---|---|---|---|
+| 1.3 | 31 Dec 2026 | Tinashe K | Use published roles when creating accounts and managing existing users. Distinguish direct assignments from legacy grants. |
 | 1.2 | 3 Dec 2026 | Tinashe K | Sysadmin overrides for maker-checker decisions (ADR-0026). |
 | 1.1 | 1 Dec 2026 | Tinashe D | ADR-0023: every endpoint has its own permission; **Sync service manifests** collects all services automatically; one administrator may approve their own change (`allow-self-approval`); changes apply within 30 seconds; provisioning a user creates governed assignments; the classic RBAC tab is read-only. |
 | 1.0 | — | Tinashe K | First edition (ADR-0021). |
@@ -61,25 +62,37 @@ For registration operations, keep preparation and approval capabilities visibly 
 
 For example, a Registry registration role can combine `STUDENT_RECORDS_REGISTRATION_MANAGE`, `STUDENT_RECORDS_TRANSFER_READ`, `STUDENT_RECORDS_TRANSFER_CREDIT_EVALUATE`, and `STUDENT_RECORDS_REPORT_READ` without receiving Finance policy approval or Academic Setup rule-editing authority. Add `STUDENT_RECORDS_TRANSFER_EXECUTE` only to the smaller final-decision role.
 
-## Assign a role to a user
+## Which roles are used
 
-1. Open **Assignments** and choose principal type **User**.
-2. Select the Core user and published role bundle.
-3. Prefer **Follow published versions** for normal operational roles. Use a pinned version only when a controlled exception requires a stable definition.
-4. Supply the concrete value for every academic-unit slot. Institution and self slots resolve automatically.
-5. Add start and end instants when access is temporary.
-6. Select **Preview effective access**.
-7. Review every resulting capability and scope plus any segregation-of-duties warning.
-8. Select **Request assignment**.
-9. A different checker approves the assignment from **Approvals**.
+**Create user** and **Roles and access → Assignments** both list published roles. This includes the roles supplied with eMhare, such as Admissions Officer, Faculty Administrator and Registry Officer, and roles published by the institution. Inspect the permissions of the published version before choosing a role. Draft and retired roles are unavailable for new assignments.
 
-Application access becomes active when Core commits approval; services pick it up within 30 seconds (their permission cache), without the user signing in again. The Keycloak mapping follows asynchronously. The selected user will only see and act on Admissions records allowed by the resolved scopes.
+**Core Identity → Legacy access** shows older records for reference. These grants can still contribute permissions. Revoking a published assignment does not remove a separate legacy grant or group membership. Check both before confirming that access has ended. The Assignments tab lists direct requests for the selected user or group. **My profile** includes roles from effective grants, including group membership.
+
+## Create a user with roles
+
+1. Open **Core Identity → Users → Create user**. The administrator needs both `CORE_USER_MANAGE` and `CORE_AUTHORIZATION_ASSIGN`.
+2. Enter the person's email and display name. Select **Continue to access**.
+3. Search for a role and expand **View permissions**. Select each required academic unit. Institution and own-record scopes are filled in automatically.
+4. Use **Add another role** for a different role or the same role in a different faculty.
+5. Select **Review profile**, check the email, roles and scopes, then select **Create user and request access**.
+6. Check whether access is active or awaiting approval. The account can exist while its requests are pending. Only approved assignments confer the requested permissions.
+
+## Assign a role to an existing user
+
+1. In **Core Identity → Users**, select **Manage roles** on the person's row. Alternatively, open **Roles and access → Assignments** and select a user. **Edit profile** only changes account details and status.
+2. Check the displayed assignments and their status before requesting another role.
+3. Select a published role and complete its required academic units.
+4. Open **Version and dates** for temporary access or to pin an approved version. The default follows future published versions.
+5. Select **Preview effective access**. Review the capabilities, scopes and any segregation-of-duties warnings.
+6. Select **Request assignment**. An authorised checker reviews the request in **Approvals**. A Sysadmin can decide their own request under the audited override.
+
+After approval, the assignment becomes effective within its scheduled dates. Services refresh their permission caches within 30 seconds. The Keycloak mapping follows asynchronously.
 
 ## Assign a role to a Keycloak group
 
 1. Open **Assignments** and choose **Keycloak group**.
 2. Enter the full realm group path, for example `/faculties/computer-engineering/admissions`.
-3. Select the role, version policy, dates, and concrete scopes.
+3. Select **Review assignments** to check existing access. Choose the role, version policy, dates and scopes.
 4. Request the assignment and have an authorised checker approve it. A Sysadmin may approve their own assignment request.
 5. Inspect a group member under **Effective access** after their next login supplies the `groups` claim.
 
