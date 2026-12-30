@@ -138,6 +138,7 @@ services:
       - "8099:8080"
     volumes:
       - ./infrastructure/keycloak/realm-export.json:/opt/keycloak/data/import/emhare-realm.json:ro
+      - ./infrastructure/keycloak/themes/emhare:/opt/keycloak/themes/emhare:ro
     depends_on:
       postgres:
         condition: service_healthy
