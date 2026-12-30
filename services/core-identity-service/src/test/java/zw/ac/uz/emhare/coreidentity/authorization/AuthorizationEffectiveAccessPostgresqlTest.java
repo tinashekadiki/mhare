@@ -131,6 +131,7 @@ class AuthorizationEffectiveAccessPostgresqlTest {
 
   @Autowired AuthorizationGovernanceService governanceService;
   @Autowired AuthorizationPolicyService policyService;
+  @Autowired CorePermissionSource permissionSource;
   @Autowired JdbcTemplate jdbcTemplate;
 
   @Test
@@ -218,6 +219,27 @@ class AuthorizationEffectiveAccessPostgresqlTest {
         .singleElement()
         .extracting(AuthorizationAssignmentSummary::status)
         .isEqualTo("ACTIVE");
+
+    var subject = UUID.randomUUID();
+    jdbcTemplate.update(
+        """
+        insert into users(id,keycloak_user_id,username,email,display_name,status,created_at,updated_at,version)
+        values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
+        """,
+        userId,
+        subject,
+        subject.toString(),
+        subject + "@example.test");
+    var caller =
+        org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+            .header("alg", "none")
+            .subject(subject.toString())
+            .build();
+    assertThat(permissionSource.userPermissions(caller))
+        .containsExactly("ADMISSIONS_APPLICATION_REVIEW");
+    assertThat(permissionSource.userPermissionsAcrossScopes(caller))
+        .containsExactlyInAnyOrder(
+            "ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
 
     EffectiveAccessSummary access = policyService.effectiveAccess(userId, Set.of(groupPath));
 

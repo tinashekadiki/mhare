@@ -378,6 +378,9 @@ describe("application-type governance through public form controls", () => {
     context.request.mockRejectedValueOnce(new Error("Admissions offline"));
     await render();
     expect(wrapper.text()).toContain("Admissions offline");
+    expect(wrapper.text()).not.toMatch(
+      /No application types found|Create the first application type|New application type/,
+    );
     await clickButton(wrapper, "Refresh");
     expect(wrapper.text()).not.toContain("Application types unavailable");
     expect(wrapper.findAll("[data-record]")).toHaveLength(2);

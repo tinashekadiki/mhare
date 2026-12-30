@@ -2,6 +2,8 @@ package zw.ac.uz.emhare.admissions.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,16 +12,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,6 +36,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.admissions.domain.model.Applicant;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicantRepository;
+import zw.ac.uz.emhare.common.security.permission.EffectivePermissionSource;
 
 /**
  * @author Tinashe K
@@ -86,6 +96,46 @@ class ApplicantRepositoryPostgresqlTest {
   }
 
   @Autowired private MockMvc mockMvc;
+  @Autowired private Converter<Jwt, JwtAuthenticationToken> jwtAuthenticationConverter;
+  @MockitoBean private EffectivePermissionSource permissionSource;
+
+  @Test
+  void applicationTypeRegisterAndLookupFollowActiveGrantsEvenWithPartialOrExpiredTokenRoles()
+      throws Exception {
+    var officer = staffToken("emhare-role-academic-unit-staff");
+    var reviewer = staffToken("emhare-role-admissions-officer");
+    var review = Set.of("ADMISSIONS_APPLICATION_REVIEW");
+    var setup = Set.of("ADMISSIONS_APPLICATION_REVIEW", "ADMISSIONS_SETUP_MANAGE");
+    var catalogue = Map.of("ACADEMIC_UNIT_STAFF", review, "ADMISSIONS_OFFICER", setup);
+    when(permissionSource.rolePermissionMap(officer)).thenReturn(catalogue);
+    when(permissionSource.userPermissions(officer)).thenReturn(setup);
+    when(permissionSource.userPermissions(reviewer)).thenReturn(review);
+    for (String path :
+        List.of(
+            "/api/admissions/registers/applicationTypes",
+            "/api/admissions/lookups/applicationTypes")) {
+      mockMvc
+          .perform(get(path).with(authentication(jwtAuthenticationConverter.convert(officer))))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.items").isArray());
+      mockMvc
+          .perform(get(path).with(authentication(jwtAuthenticationConverter.convert(reviewer))))
+          .andExpect(status().isForbidden());
+    }
+  }
+
+  private Jwt staffToken(String projectedRole) {
+    String subject = UUID.randomUUID().toString();
+    return Jwt.withTokenValue(subject)
+        .header("alg", "none")
+        .subject(subject)
+        .claim("preferred_username", subject)
+        .claim(
+            "resource_access",
+            Map.of("emhare-authorization", Map.of("roles", List.of(projectedRole))))
+        .build();
+  }
+
   @Autowired private AdmissionsIdentifierGenerator numbers;
   @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
 

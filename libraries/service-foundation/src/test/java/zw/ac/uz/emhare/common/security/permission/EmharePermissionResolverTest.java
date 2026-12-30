@@ -21,18 +21,57 @@ class EmharePermissionResolverTest {
   private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
 
   @Test
-  void expandsTokenRolesThroughTheCachedRoleMap() {
+  void currentGrantsReplacePartialAndExpiredTokenRoleMappings() {
     CountingSource source = new CountingSource();
     EmharePermissionResolver resolver =
         new EmharePermissionResolver(
             source, Duration.ofSeconds(30), Clock.fixed(NOW, ZoneOffset.UTC));
     Jwt token = token(List.of("emhare-role-admissions-officer", "emhare-role-unknown", "other"));
-
-    assertThat(resolver.permissions(token))
-        .containsExactlyInAnyOrder("FINANCE_FEE_STRUCTURE_READ", "ADMISSIONS_APPLICATION_REVIEW");
+    source.grants = Set.of("ADMISSIONS_SETUP_MANAGE", "ADMISSIONS_APPLICATION_REVIEW");
+    assertThat(resolver.permissions(token)).containsExactlyInAnyOrderElementsOf(source.grants);
     resolver.permissions(token);
-    assertThat(source.roleMapCalls).hasValue(1);
-    assertThat(source.userCalls).hasValue(0);
+    assertThat(source.roleMapCalls).hasValue(0);
+    assertThat(source.userCalls).hasValue(1);
+    source.grants = Set.of();
+    resolver.invalidate();
+    assertThat(resolver.permissions(token)).isEmpty();
+  }
+
+  @Test
+  void checksAgainAfterExpiryAndDoesNotResurrectStaleGrantsOnFailure() {
+    var source = new CountingSource();
+    var resolver =
+        new EmharePermissionResolver(source, Duration.ZERO, Clock.fixed(NOW, ZoneOffset.UTC));
+    var token = token(List.of("emhare-role-admissions-officer"));
+    assertThat(resolver.permissions(token)).containsExactly("CORE_USER_READ");
+    source.offline = true;
+    assertThat(resolver.permissions(token)).isEmpty();
+    assertThat(source.userCalls).hasValue(2);
+  }
+
+  @Test
+  void isolatesTokensIssuedInTheSameSecondAndDeniesMissingSubjects() {
+    var source = new CountingSource();
+    var resolver =
+        new EmharePermissionResolver(
+            source, Duration.ofSeconds(30), Clock.fixed(NOW, ZoneOffset.UTC));
+    var initial = token(List.of());
+    assertThat(resolver.permissions(initial)).containsExactly("CORE_USER_READ");
+    source.grants = Set.of();
+    var renewed =
+        Jwt.withTokenValue("renewed")
+            .header("alg", "none")
+            .subject(initial.getSubject())
+            .issuedAt(initial.getIssuedAt())
+            .claim("jti", "renewal")
+            .build();
+    assertThat(resolver.permissions(renewed)).isEmpty();
+    for (String missing : List.of("", "  ")) {
+      var builder = Jwt.withTokenValue("invalid").header("alg", "none").issuedAt(NOW);
+      if (!missing.isEmpty()) builder.subject(missing);
+      assertThat(resolver.permissions(builder.build())).isEmpty();
+    }
+    assertThat(source.userCalls).hasValue(2);
   }
 
   @Test
@@ -91,6 +130,8 @@ class EmharePermissionResolverTest {
   }
 
   private static final class CountingSource implements EffectivePermissionSource {
+    Set<String> grants = Set.of("CORE_USER_READ");
+    boolean offline;
     final AtomicInteger roleMapCalls = new AtomicInteger();
     final AtomicInteger userCalls = new AtomicInteger();
 
@@ -105,7 +146,8 @@ class EmharePermissionResolverTest {
     @Override
     public Set<String> userPermissions(Jwt caller) {
       userCalls.incrementAndGet();
-      return Set.of("CORE_USER_READ");
+      if (offline) throw new IllegalStateException("Offline");
+      return grants;
     }
   }
 }

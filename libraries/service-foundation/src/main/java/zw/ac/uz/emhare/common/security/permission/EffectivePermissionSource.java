@@ -15,9 +15,6 @@ public interface EffectivePermissionSource {
   /** Each published eMhare role's permission codes, keyed by role code. */
   Map<String, Set<String>> rolePermissionMap(Jwt caller);
 
-  /**
-   * The caller's effective permission codes, for tokens that carry no eMhare roles (for example
-   * while the Keycloak projection is unavailable).
-   */
+  /** Core's current effective grants for the caller, including partially projected users. */
   Set<String> userPermissions(Jwt caller);
 }

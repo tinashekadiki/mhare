@@ -701,7 +701,7 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             @click="loadApplicationTypes"
           />
           <UButton
-            v-if="canManage"
+            v-if="canManage && !loadError"
             label="New application type"
             variant="solid"
             icon="i-lucide-plus"
@@ -739,7 +739,10 @@ bindCompactAction("application-types", () => routes.actionItems, { edit: openEdi
             aria-label="Filter by status"
           />
         </div>
-        <div class="application-types overflow-hidden rounded-lg border border-default bg-default">
+        <div
+          v-if="!loadError"
+          class="application-types overflow-hidden rounded-lg border border-default bg-default"
+        >
           <EmharePaginatedTable
             record-kind="application-types"
             record-column="name"

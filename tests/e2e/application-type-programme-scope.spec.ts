@@ -254,3 +254,32 @@ test("deletes unused types and keeps archived types read-only", async ({ page },
   await expect(mba).toContainText("Archived");
   await expect(mba.getByRole("button", { name: /Edit|Delete|Archive|Configure/ })).toHaveCount(0);
 });
+
+test("an access error on Application types clears on refresh without suggesting an empty register", async ({
+  page,
+}) => {
+  let denied = true;
+  await page.route("**/api/admissions/registers/applicationTypes?*", (route) =>
+    denied
+      ? route.fulfill({ status: 403, json: { detail: "Access denied" } })
+      : route.fulfill({
+          json: {
+            items: [{ id: "ug", code: "UG", name: "Undergraduate", active: true, version: 1 }],
+            totalElements: 1,
+            counts: { total: 1, active: 1, additional: 0 },
+          },
+        }),
+  );
+  await page.goto(
+    (process.env.ADMIN_PORTAL_URL ?? "").replace(/\/$/, "") + "/operations/application-types",
+  );
+  await expect(page.getByText("Application types unavailable")).toBeVisible();
+  await expect(page.getByText("No application types found")).toHaveCount(0);
+  const create = page.getByRole("button", { name: "New application type" });
+  await expect(create).toHaveCount(0);
+  denied = false;
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByText("Application types unavailable")).toHaveCount(0);
+  await expect(page.getByText("Undergraduate", { exact: true })).toBeVisible();
+  await expect(create).toBeVisible();
+});
