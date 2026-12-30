@@ -70,9 +70,9 @@ test("applicant and student entry pages use the same navy and card surfaces", as
     }),
   );
   await page.goto(applicantUrl);
-  const continuation = page.getByRole("complementary", { name: "Continue your application" });
+  const continuation = page.getByRole("region", { name: "University of Zimbabwe admissions" });
   await expect(continuation).toHaveCSS("background-color", dashboardNavy);
-  await expect(continuation.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(continuation.getByRole("button", { name: "Continue Application" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Before you apply" })).toHaveCSS(
     "background-color",
     "rgb(255, 255, 255)",

@@ -26,10 +26,7 @@ const officialUniversityLogoPath = mountedPublicPath(
 <template>
   <header class="bg-white text-slate-900" @keydown.esc="menuOpen = false">
     <div class="h-1.5 bg-emhare-navy" />
-    <div
-      class="mx-auto flex max-w-7xl items-center gap-4 px-5 sm:px-8"
-      :class="brandingOnly ? 'py-2' : 'py-4'"
-    >
+    <div class="mx-auto flex max-w-7xl items-center gap-4 px-5 py-2 sm:px-8">
       <NuxtLink
         to="/"
         class="flex min-w-0 flex-1 items-center justify-between gap-6 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-600"
@@ -38,8 +35,7 @@ const officialUniversityLogoPath = mountedPublicPath(
           data-emhare-institution-logo
           :src="officialUniversityLogoPath"
           alt="University of Zimbabwe"
-          class="object-contain"
-          :class="brandingOnly ? 'h-[120px] w-[135px]' : 'h-16 w-auto sm:h-20'"
+          class="h-[120px] w-[135px] object-contain"
         />
         <EmhareProductBrand
           appearance="wordmark"

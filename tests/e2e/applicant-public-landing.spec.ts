@@ -2,7 +2,10 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-const applicantPortalUrl = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+const applicantPortalUrl = (process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001").replace(
+  /\/$/,
+  "",
+);
 const studentPortalUrl = process.env.STUDENT_PORTAL_URL ?? "http://localhost:3002";
 
 test.describe("applicant public entry", () => {
@@ -20,7 +23,7 @@ test.describe("applicant public entry", () => {
     await expect(page.getByRole("heading", { name: "How to apply" })).toBeVisible();
   });
 
-  test("shares institutional branding and supports mobile navigation and application guidance", async ({
+  test("shares the gateway header and places application actions directly above the guide", async ({
     page,
   }, testInfo) => {
     const pageErrors: string[] = [];
@@ -35,28 +38,20 @@ test.describe("applicant public entry", () => {
       .poll(() => crest.evaluate((image: HTMLImageElement) => image.naturalWidth))
       .toBeGreaterThan(0);
     const applicantCrestPath = await crest.getAttribute("src");
-    await expect(page.getByRole("button", { name: "Create account", exact: true })).toHaveCount(2);
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(2);
+    await expect(crest).toHaveCSS("width", "135px");
+    await expect(crest).toHaveCSS("height", "120px");
+    await expect(page.locator("#admissions button")).toHaveCount(2);
+    await expect(page.getByTestId("applicant-sign-in")).toHaveAccessibleName(
+      "Continue Application",
+    );
+    await expect(page.getByTestId("create-applicant-account")).toHaveAccessibleName(
+      "Start a new Application",
+    );
+    await expect(page.locator("main section").nth(1)).toHaveAttribute("id", "how-to-apply");
 
-    const toggle = page.getByRole("button", { name: "Toggle public navigation" });
-    if (await toggle.isVisible()) {
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-expanded", "true");
-      await page
-        .getByRole("navigation", { name: "Mobile public gateway", exact: true })
-        .getByRole("link", { name: "Before you apply" })
-        .click();
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await toggle.click();
-      await page.keyboard.press("Escape");
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    } else {
-      await page
-        .getByRole("navigation", { name: "Public gateway", exact: true })
-        .getByRole("link", { name: "Before you apply" })
-        .click();
-    }
-    await expect(page).toHaveURL(/#before-you-apply$/);
+    await expect(page.locator("header nav, header button")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("width", "1px");
+    await expect(page.getByRole("heading", { name: "Before you apply" })).toBeVisible();
     const question = page
       .locator("summary")
       .filter({ hasText: "Can I return to an unfinished application?" });
@@ -104,7 +99,9 @@ test.describe("applicant public entry", () => {
     await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
     await page.getByTestId("create-applicant-account").click();
     await expect(page).toHaveURL(/\/protocol\/openid-connect\/auth\?.*prompt=create/);
-    await expect(page.getByRole("heading", { name: "Register", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^(Register|Create your eMhare account)$/ }),
+    ).toBeVisible();
     await expect(page.locator('input[name="email"]')).toBeVisible();
     expect(new URL(page.url()).searchParams.get("redirect_uri")).toBe(
       `${applicantPortalUrl}/auth/callback`,

@@ -169,6 +169,24 @@ test.describe("single public eMhare gateway", () => {
     await expect(page.locator("#portal-access a")).toHaveCount(3);
   });
 
+  for (const portal of ["student", "staff"]) {
+    test(`opens ${portal} sign-in directly after an explicit sign-out`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("emhare:explicitSignOut", "signed-out"));
+      await page.route("**/protocol/openid-connect/auth?**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>Keycloak sign-in</h1>" }),
+      );
+      await openPublicGateway(page);
+      await page.getByRole("link", { name: new RegExp("Open " + portal + " portal", "i") }).click();
+      await expect(page.getByRole("heading", { name: "Keycloak sign-in" })).toBeVisible();
+      const request = new URL(page.url());
+      expect(request.searchParams.get("prompt")).toBe("login");
+      const portalUrl = portal === "staff" ? adminPortalUrl : studentPortalUrl;
+      expect(request.searchParams.get("redirect_uri")).toBe(
+        new URL("auth/callback", portalUrl + "/").href,
+      );
+    });
+  }
+
   test("loads anonymously and routes every code-owned portal card", async ({ page }, testInfo) => {
     const consoleErrors: string[] = [];
     const failedRequests: string[] = [];
@@ -197,19 +215,21 @@ test.describe("single public eMhare gateway", () => {
           .getByRole("link", { name: /Open student portal/i })
           .evaluate((link: HTMLAnchorElement) => link.href),
       )
-      .toBe(new URL(`${studentPortalUrl}/student`).href);
+      .toBe(new URL(`${studentPortalUrl}/student#sign-in`).href);
     await expect
       .poll(() =>
         page
           .getByRole("link", { name: /Open staff portal/i })
           .evaluate((link: HTMLAnchorElement) => link.href),
       )
-      .toBe(new URL(`${adminPortalUrl}/`).href);
+      .toBe(new URL(`${adminPortalUrl}/#sign-in`).href);
     const latestNewsRegion = page.getByRole("region", { name: "Latest news" });
     await expect(latestNewsRegion.getByRole("heading", { name: "Latest news" })).toBeVisible();
     await expect(
       latestNewsRegion.getByRole("heading", { name: "Research week opens" }),
     ).toBeVisible();
+    await expect(page.locator("#notices li > a")).toHaveCount(2);
+    await expect(page.locator("#notices .emhare-panel")).toHaveCount(0);
     await expect(page.getByText("Registration deadline reminder")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Important links" })).toBeVisible();
     await expect(page.locator('img[src="/images/gateway/student-community.webp"]')).toBeVisible();

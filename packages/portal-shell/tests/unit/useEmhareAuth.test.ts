@@ -211,6 +211,32 @@ describe("useEmhareAuth path-scoped sessions", () => {
     }
   });
 
+  it.each(["student", "staff"])(
+    "starts a fresh login from the %s gateway card after logout",
+    async (portal) => {
+      vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+      const destination = "/mhare/" + portal + "/";
+      (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(
+        "https://events.uz.ac.zw" + destination + "#sign-in",
+      );
+      const replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
+      try {
+        localStorage.setItem("emhare:explicitSignOut", "previous-sign-out");
+        const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
+        await expect(useEmhareAuth().requireUser(destination + "#sign-in")).resolves.toBe(false);
+        expect(replace).not.toHaveBeenCalled();
+        expect(oidc.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+          prompt: "login",
+          state: { returnTo: destination, signOutMarker: "previous-sign-out" },
+        });
+        expect(localStorage.getItem("emhare:explicitSignOut")).toBe("previous-sign-out");
+      } finally {
+        replace.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("requires a fresh sign-in after a browser reload following sign-out", async () => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();

@@ -401,32 +401,7 @@ function formatDate(value: string | null) {
 
 <template>
   <div data-emhare-workspace>
-    <EmharePublicGatewayHeader
-      v-if="!auth.authenticated.value"
-      :navigation-items="[
-        { label: 'Admissions', href: '#admissions' },
-        { label: 'Before you apply', href: '#before-you-apply' },
-        { label: 'How to apply', href: '#how-to-apply' },
-        { label: 'Questions', href: '#questions' },
-      ]"
-    >
-      <template #actions>
-        <button
-          type="button"
-          class="min-h-10 rounded-sm px-4 py-2 text-sm font-bold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          @click="auth.login('/')"
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          class="min-h-10 rounded-sm bg-uzorange-500 px-4 py-2 text-sm font-bold text-uzazure-950 hover:bg-uzorange-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          @click="auth.signup('/')"
-        >
-          Create account
-        </button>
-      </template>
-    </EmharePublicGatewayHeader>
+    <EmharePublicGatewayHeader v-if="!auth.authenticated.value" branding-only />
     <header v-else class="border-b border-emhare-border bg-default">
       <UContainer class="flex h-16 items-center justify-between">
         <EmhareProductBrand label="eMhare" description="Admissions" />

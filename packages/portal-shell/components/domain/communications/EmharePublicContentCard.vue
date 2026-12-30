@@ -37,18 +37,23 @@ function formatDate(value: string) {
 <template>
   <a
     :href="route"
-    class="emhare-panel group flex h-full flex-col overflow-hidden transition-colors hover:border-uzazure-300 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-uzazure-600"
-    :class="compact ? 'min-h-40' : 'min-h-52'"
+    class="group flex transition-colors focus-visible:outline-2 focus-visible:outline-uzazure-600"
+    :class="
+      compact
+        ? 'items-center gap-4 px-5 py-4 hover:bg-uzazure-50 focus-visible:-outline-offset-2'
+        : 'emhare-panel h-full min-h-52 flex-col overflow-hidden hover:border-uzazure-300 focus-visible:outline-offset-3'
+    "
   >
     <img
       v-if="imageSource"
       :src="imageSource"
       :alt="imageAlternativeText"
-      class="aspect-[16/8] w-full object-cover"
+      class="object-cover"
+      :class="compact ? 'size-16 shrink-0 rounded' : 'aspect-[16/8] w-full'"
       loading="lazy"
       decoding="async"
     />
-    <div class="flex flex-1 flex-col p-5">
+    <div class="flex min-w-0 flex-1 flex-col" :class="{ 'p-5': !compact }">
       <div
         class="flex items-center justify-between gap-4 text-[0.68rem] font-extrabold uppercase tracking-[0.16em] text-uzazure-700"
       >
@@ -57,13 +62,22 @@ function formatDate(value: string) {
           formatDate(item.publishFrom)
         }}</span>
       </div>
-      <h3 class="mt-4 text-xl font-bold leading-tight text-slate-950">
+      <h3
+        class="font-bold leading-tight text-slate-950"
+        :class="compact ? 'mt-1 text-base group-hover:text-uzazure-700' : 'mt-4 text-xl'"
+      >
         {{ item.title }}
       </h3>
-      <p class="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">
+      <p
+        class="text-sm leading-6 text-slate-600"
+        :class="compact ? 'mt-1 line-clamp-2' : 'mt-3 line-clamp-3'"
+      >
         {{ item.summary }}
       </p>
-      <span class="mt-auto inline-flex items-center gap-2 pt-5 text-sm font-bold text-uzazure-700">
+      <span
+        v-if="!compact"
+        class="mt-auto inline-flex items-center gap-2 pt-5 text-sm font-bold text-uzazure-700"
+      >
         {{ item.kind === "LINK" ? "Open service" : "Read more" }}
         <UIcon
           :name="item.kind === 'LINK' ? 'i-lucide-external-link' : 'i-lucide-arrow-right'"
@@ -71,5 +85,6 @@ function formatDate(value: string) {
         />
       </span>
     </div>
+    <UIcon v-if="compact" name="i-lucide-chevron-right" class="size-5 shrink-0 text-uzazure-700" />
   </a>
 </template>

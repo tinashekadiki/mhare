@@ -2,6 +2,9 @@ import { mountedPublicPath, publicMountPath } from "./public-path";
 
 export type EmharePortalKind = "student" | "applicant" | "staff";
 
+// Explicit gateway links request a fresh login after logout. Ordinary deep links stay signed out.
+export const portalSignInFragment = "#sign-in";
+
 type PortalLocation = Pick<Location, "port"> &
   Partial<Pick<Location, "hostname" | "origin" | "pathname">>;
 type PortalEnvironment = Record<string, string | undefined>;

@@ -62,7 +62,7 @@ describe("public Communications components", () => {
       [communicationItem("EVENT"), "/events/event-item"],
       [communicationItem("CAMPAIGN"), "/campaigns/campaign-item"],
       [communicationItem("NOTICE"), "/notices/notice-item"],
-      [communicationItem("ALERT"), "/notices/alert-item"],
+      [communicationItem("ALERT", { mediaUrl: "/media/alert" }), "/notices/alert-item"],
       [
         communicationItem("LINK", { externalUrl: "https://library.uz.ac.zw" }),
         "https://library.uz.ac.zw",
@@ -75,7 +75,13 @@ describe("public Communications components", () => {
         global: globalComponents,
       });
       expect(wrapper.get("a").attributes("href")).toBe(route);
-      expect(wrapper.text()).toContain(item.kind === "LINK" ? "Open service" : "Read more");
+      expect(wrapper.classes().includes("emhare-panel")).toBe(item.kind !== "ALERT");
+      if (item.kind === "ALERT") {
+        expect(wrapper.get("img").classes()).toContain("size-16");
+        expect(wrapper.text()).not.toContain("Read more");
+      } else {
+        expect(wrapper.text()).toContain(item.kind === "LINK" ? "Open service" : "Read more");
+      }
     }
 
     const itemMedia = mount(EmharePublicContentCard, {
@@ -207,6 +213,9 @@ describe("public Communications components", () => {
     expect(destination.get("a").attributes("href")).toBe("/student");
 
     const header = mount(EmharePublicGatewayHeader, { global: globalComponents });
+    expect(header.get("[data-emhare-institution-logo]").classes()).toEqual(
+      expect.arrayContaining(["w-[135px]", "h-[120px]"]),
+    );
     expect(header.get("[data-emhare-institution-logo]").attributes("src")).toBe(
       "/images/brand/university-of-zimbabwe-logo.png",
     );

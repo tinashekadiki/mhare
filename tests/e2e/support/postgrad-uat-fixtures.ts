@@ -606,7 +606,7 @@ export function submitReferenceViaApi(
 }
 
 export async function loginThroughKeycloak(page: Page, username: string) {
-  await page.getByRole("button", { name: "Sign in" }).first().click();
+  await page.getByRole("button", { name: "Continue Application" }).click();
   await page.locator("#username").fill(username);
   await page.locator("#password").fill(uatPassword);
   await page.locator("#kc-login").click();

@@ -20,7 +20,8 @@ try {
   await page.goto(mount.href);
   assert.equal((await homeRequest).status(), 200);
   for (const portal of ["applicant", "student", "staff"]) {
-    const link = page.locator(`a[href="${mount.pathname}${portal}"]`).first();
+    const fragment = portal === "applicant" ? "" : "#sign-in";
+    const link = page.locator(`a[href="${mount.pathname}${portal}${fragment}"]`).first();
     await link.waitFor();
   }
   const discovery = await page.request.get(issuer + "/.well-known/openid-configuration");
@@ -38,14 +39,14 @@ try {
   for (const [entry, callback] of [
     ["student", "auth/callback"],
     ["staff/operations", "staff/auth/callback"],
-    ["applicant/applications/new", "applicant/auth/callback"],
+    ["applicant/", "applicant/auth/callback"],
   ]) {
     const authorization = page.waitForRequest(
       (req) => req.url().split("?")[0] === metadata.authorization_endpoint,
     );
     await page.goto(new URL(entry, mount).href);
     if (entry.startsWith("applicant/"))
-      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByRole("button", { name: "Continue Application", exact: true }).click();
     const parameters = new URL((await authorization).url()).searchParams;
     assert.equal(parameters.get("client_id"), process.env.EMHARE_WEB_CLIENT_ID ?? "emhare-web");
     assert.equal(parameters.get("redirect_uri"), new URL(callback, mount).href);

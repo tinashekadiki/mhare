@@ -71,6 +71,7 @@ const homePayload = {
     },
   ],
 };
+const loadingPublicHome = ref(false);
 const publicHome = ref<Record<string, any>>(homePayload);
 
 vi.stubGlobal("computed", computed);
@@ -79,13 +80,14 @@ vi.stubGlobal("portalDestinationUrl", (portal: string) => `/${portal}`);
 vi.stubGlobal("usePublicCommunications", () => ({ home: vi.fn() }));
 vi.stubGlobal("useAsyncData", async () => ({
   data: publicHome,
-  pending: ref(false),
+  pending: loadingPublicHome,
   error: ref(null),
   refresh,
 }));
 
 describe("student public gateway", () => {
   beforeEach(() => {
+    loadingPublicHome.value = false;
     publicHome.value = homePayload;
   });
 
@@ -129,11 +131,11 @@ describe("student public gateway", () => {
 
     expect(wrapper.text()).toContain("Choose your portal");
     expect(wrapper.get('a[href="/applicant"]').text()).toContain("Applicants");
-    expect(wrapper.get('a[href="/student"]').text()).toContain("Students");
-    expect(wrapper.get('a[href="/staff"]').text()).toContain("Staff & Faculty");
+    expect(wrapper.get('a[href="/student#sign-in"]').text()).toContain("Students");
+    expect(wrapper.get('a[href="/staff#sign-in"]').text()).toContain("Staff & Faculty");
     expect(wrapper.get("#portal-access").classes()).toContain("bg-emhare-navy");
     expect(wrapper.find(".bg-uzorange-500").exists()).toBe(true);
-    expect(wrapper.get("#notices .grid.gap-4").classes()).not.toContain("md:grid-cols-2");
+    expect(wrapper.findAll("#notices ul > li")).toHaveLength(1);
     expect(wrapper.get('[data-testid="gateway-slider"]').text()).toContain(
       "3 New student orientation",
     );
@@ -190,9 +192,11 @@ describe("student public gateway", () => {
     expect(wrapper.get('[data-testid="gateway-slider"]').text()).toBe("3");
   });
 
-  it("keeps the responsive two-column notice layout when multiple notices are published", async () => {
+  it("replaces loading placeholders with full-width notice rows when there are no links", async () => {
+    loadingPublicHome.value = true;
     publicHome.value = {
       ...homePayload,
+      importantLinks: [],
       urgentNotices: [
         ...homePayload.urgentNotices,
         {
@@ -227,6 +231,11 @@ describe("student public gateway", () => {
     );
     await flushPromises();
 
-    expect(wrapper.get("#notices .grid.gap-4").classes()).toContain("md:grid-cols-2");
+    expect(wrapper.findAll("#notices u-skeleton-stub")).toHaveLength(2);
+    expect(wrapper.find("#notices ul").exists()).toBe(false);
+    loadingPublicHome.value = false;
+    await flushPromises();
+    expect(wrapper.findAll("#notices ul > li")).toHaveLength(2);
+    expect(wrapper.get("#notices").element.parentElement?.className).not.toContain("lg:grid-cols-");
   });
 });

@@ -181,12 +181,16 @@ describe("applicant home authenticated workspace", () => {
     expect(wrapper.get("#how-to-apply a[download]").attributes("href")).toBe(
       "/mhare/applicant/guides/how-to-apply-to-uz.pdf",
     );
-    await clickButton(wrapper, "Sign in", 0);
-    await clickButton(wrapper, "Sign in", 1);
-    await clickButton(wrapper, "Create account", 0);
-    await clickButton(wrapper, "Create account", 1);
-    expect(auth.login).toHaveBeenNthCalledWith(2, "/");
-    expect(auth.signup).toHaveBeenNthCalledWith(2, "/");
+    expect(wrapper.find("header nav, header button").exists()).toBe(false);
+    expect(wrapper.get("#admissions-heading").classes()).toContain("sr-only");
+    const actions = wrapper.findAll("#admissions button");
+    expect(actions).toHaveLength(2);
+    expect(actions[0]!.text()).toContain("Continue Application");
+    expect(actions[1]!.text()).toContain("Start a new Application");
+    await actions[0]!.trigger("click");
+    await actions[1]!.trigger("click");
+    expect(auth.login).toHaveBeenCalledExactlyOnceWith("/");
+    expect(auth.signup).toHaveBeenCalledExactlyOnceWith("/");
     expect(wrapper.find('[aria-label="Refresh"]').exists()).toBe(false);
   });
   it("syncs signed-in identity, offers empty-state routes, refreshes and signs out", async () => {

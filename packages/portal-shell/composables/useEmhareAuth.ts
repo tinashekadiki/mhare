@@ -5,6 +5,7 @@ import {
   inferPortalKind,
   portalCallbackPath,
   portalDestinationUrl,
+  portalSignInFragment,
   sanitizePortalReturnPath,
 } from "@emhare/portal-shell/utils/portal-routing";
 
@@ -480,7 +481,11 @@ export function useEmhareAuth() {
   async function requireUser(returnTo?: string) {
     const user = await loadUser();
     if (!user) {
-      await beginSignIn(returnTo);
+      if (returnTo?.endsWith(portalSignInFragment)) {
+        await login(returnTo.slice(0, -portalSignInFragment.length));
+      } else {
+        await beginSignIn(returnTo);
+      }
       return false;
     }
     if (!currentUserProfile.value) {

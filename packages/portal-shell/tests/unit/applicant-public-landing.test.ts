@@ -62,6 +62,8 @@ describe("shared public admissions entry", () => {
   it("offers account creation and sign-in with concrete preparation and submission guidance", async () => {
     const landing = mount(EmhareApplicantPublicLanding, { global: globalComponents });
     expect(landing.findAll("h1")).toHaveLength(1);
+    expect(landing.text()).toContain("Create an eMhare account");
+    expect(landing.text()).not.toMatch(/\beGate\b/i);
     for (const section of ["admissions", "before-you-apply", "how-to-apply", "questions"]) {
       expect(landing.find(`#${section}`).exists()).toBe(true);
     }

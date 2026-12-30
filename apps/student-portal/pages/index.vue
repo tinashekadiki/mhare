@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { portalSignInFragment } from "@emhare/portal-shell/utils/portal-routing";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import type { PublicCommunicationItem } from "@emhare/portal-shell/types/communications";
 
@@ -23,13 +24,13 @@ const portalCards = computed(() => [
     title: "Students",
     icon: "i-lucide-graduation-cap",
     actionLabel: "Open student portal",
-    href: portalDestinationUrl("student"),
+    href: portalDestinationUrl("student") + portalSignInFragment,
   },
   {
     title: "Staff & Faculty",
     icon: "i-lucide-shield-check",
     actionLabel: "Open staff portal",
-    href: portalDestinationUrl("staff"),
+    href: portalDestinationUrl("staff") + portalSignInFragment,
   },
 ]);
 
@@ -155,7 +156,11 @@ function communicationHref(item: PublicCommunicationItem) {
 
       <section
         v-if="pending || home?.urgentNotices.length || home?.importantLinks.length"
-        class="mx-auto grid max-w-7xl gap-6 px-5 pb-8 sm:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]"
+        class="mx-auto grid max-w-7xl items-start gap-6 px-5 pb-8 sm:px-8"
+        :class="{
+          'lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]':
+            home?.urgentNotices.length && home?.importantLinks.length,
+        }"
       >
         <div
           v-if="pending || home?.urgentNotices.length"
@@ -167,23 +172,14 @@ function communicationHref(item: PublicCommunicationItem) {
             <UIcon name="i-lucide-megaphone" class="size-5" />
             <h2 id="notices-heading" class="text-lg font-black">Notices and alerts</h2>
           </div>
-          <div class="p-5">
-            <div v-if="pending" class="grid gap-4 md:grid-cols-2">
-              <USkeleton v-for="index in 2" :key="index" class="h-40" />
-            </div>
-            <div
-              v-else-if="home?.urgentNotices.length"
-              class="grid gap-4"
-              :class="{ 'md:grid-cols-2': home.urgentNotices.length > 1 }"
-            >
-              <EmharePublicContentCard
-                v-for="item in home.urgentNotices"
-                :key="item.publicationId"
-                :item="item"
-                compact
-              />
-            </div>
+          <div v-if="pending" class="grid gap-4 p-5">
+            <USkeleton v-for="index in 2" :key="index" class="h-20" />
           </div>
+          <ul v-else class="divide-y divide-slate-200">
+            <li v-for="item in home?.urgentNotices" :key="item.publicationId">
+              <EmharePublicContentCard :item="item" compact />
+            </li>
+          </ul>
         </div>
 
         <aside
