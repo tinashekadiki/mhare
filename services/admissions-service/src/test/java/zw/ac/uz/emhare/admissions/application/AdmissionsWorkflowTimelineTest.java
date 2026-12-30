@@ -112,14 +112,21 @@ class AdmissionsWorkflowTimelineTest {
   }
 
   @Test
-  void reasonedEligibilityResolutionRemainsCurrentAndCarriesPointsTimestamp() {
+  void unresolvedEligibilityIdentifiesTheChoiceAndTimeOfTheCheck() {
     application.submit(REASON);
     verified();
-    application.recordCalculatedPoints(new BigDecimal("12"), NOW);
+    application.moveToUnderReview(actor, REASON);
+    application.recordCalculatedPoints(new BigDecimal("12"), NOW.minusSeconds(3600));
+    ReflectionTestUtils.setField(choice, "updatedAt", NOW);
     choice.recordEvaluation(EvaluationStatus.REQUIRES_REVIEW, REASON);
+    AcademicReview cancelled = review();
+    cancelled.cancel(NOW);
+    when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
+        .thenReturn(List.of(cancelled));
     var timeline = service.progress(application.getId());
     assertThat(timeline.currentStageCode()).isEqualTo("ELIGIBILITY");
     assertThat(timeline.stages().get(1).statusLabel()).isEqualTo("Admissions review required");
+    assertThat(timeline.stages().get(1).detail()).contains("BSC", REASON);
     assertThat(timeline.stages().get(1).occurredAt()).isEqualTo(NOW);
   }
 
@@ -130,7 +137,9 @@ class AdmissionsWorkflowTimelineTest {
   void eligibleChoiceWithoutReviewMakesAcademicReviewTheNextAction(EvaluationStatus status) {
     application.submit(REASON);
     verified();
+    application.moveToUnderReview(actor, REASON);
     choice.recordEvaluation(status, REASON);
+    application.applyEvaluationOutcome(true, true, REASON);
     var timeline = service.progress(application.getId());
     assertThat(timeline.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
     assertThat(timeline.stages().get(1).statusLabel()).isEqualTo("Eligible choice found");
@@ -142,12 +151,35 @@ class AdmissionsWorkflowTimelineTest {
     application.submit(REASON);
     verified();
     choice.recordEvaluation(EvaluationStatus.ELIGIBLE, REASON);
+    application.moveToUnderReview(actor, REASON);
+    application.applyEvaluationOutcome(true, false, REASON);
+    application.enterAcademicReview(REASON);
     choice.enterAcademicReview();
+    var lowerChoice =
+        new ApplicationProgrammeChoice(
+            application,
+            new ProgrammeSelectionSnapshot(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "ALT",
+                "Alternative",
+                "BSc",
+                UUID.randomUUID(),
+                "Computing",
+                "2026"),
+            2);
+    lowerChoice.recordEvaluation(EvaluationStatus.REQUIRES_REVIEW, REASON);
+    when(choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
+        .thenReturn(List.of(choice, lowerChoice));
     AcademicReview review = review();
     when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
         .thenReturn(List.of(review));
+    ReflectionTestUtils.setField(review, "createdAt", NOW);
     var opened = service.progress(application.getId());
+    assertThat(opened.stages().get(1).occurredAt()).isEqualTo(NOW);
     assertThat(opened.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
+    assertThat(opened.stages().get(1).state()).isEqualTo("COMPLETED");
+    assertThat(opened.stages().get(1).detail()).contains("BSC");
     assertThat(opened.stages().get(2).detail()).isEqualTo("Science");
     review.claim(actor, NOW, 0);
     assertThat(service.progress(application.getId()).stages().get(2).occurredAt()).isEqualTo(NOW);

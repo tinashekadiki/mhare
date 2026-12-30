@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -398,13 +399,21 @@ public class AdmissionsWorkItemService {
     }
     if (application.getStatus() == ApplicationStatus.INCOMPLETE)
       blockers.add("Applicant correction is required.");
-    if (choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-        .anyMatch(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)) {
-      blockers.add("At least one programme choice requires a reasoned eligibility resolution.");
-    }
+    unresolvedChoice(application)
+        .ifPresent(
+            choice ->
+                blockers.add(
+                    choice.getProgrammeCode() + " requires a reasoned eligibility resolution."));
     if (offer != null && offer.isAmendmentPending())
       blockers.add("The replacement offer letter must be published before response.");
     return List.copyOf(blockers);
+  }
+
+  private Optional<ApplicationProgrammeChoice> unresolvedChoice(Application application) {
+    if (!application.permitsEligibilityEvaluation()) return Optional.empty();
+    return choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
+        .filter(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)
+        .findFirst();
   }
 
   private List<String> caseBlockers(Application application, AdmissionOffer offer) {
@@ -426,10 +435,10 @@ public class AdmissionsWorkItemService {
       AdmissionOffer offer,
       CoreCurrentUserProfile profile) {
     List<String> actions = new ArrayList<>();
-    if (profile.hasEffectivePermission("ADMISSIONS_ELIGIBILITY_REVIEW")) {
+    if (profile.hasEffectivePermission("ADMISSIONS_ELIGIBILITY_REVIEW")
+        && application.permitsEligibilityEvaluation()) {
       actions.add("RECALCULATE_ELIGIBILITY");
-      if (choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-          .anyMatch(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)) {
+      if (unresolvedChoice(application).isPresent()) {
         actions.add("RESOLVE_ELIGIBILITY");
       }
     }

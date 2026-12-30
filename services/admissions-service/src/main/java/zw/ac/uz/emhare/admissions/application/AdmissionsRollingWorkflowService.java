@@ -151,9 +151,7 @@ public class AdmissionsRollingWorkflowService {
         outboxService.enqueueVerificationDecisionNotification(application);
       }
     }
-    if (application.getStatus() == ApplicationStatus.UNDER_REVIEW
-        || application.getStatus() == ApplicationStatus.ELIGIBLE
-        || application.getStatus() == ApplicationStatus.NOT_ELIGIBLE) {
+    if (application.permitsEligibilityEvaluation()) {
       evaluatePendingChoices(application, actorUserId);
       openHighestEligibleReview(application, actorUserId);
     }
@@ -184,9 +182,7 @@ public class AdmissionsRollingWorkflowService {
   @Transactional
   public void recalculateEligibility(UUID applicationId, UUID actorUserId) {
     Application application = application(applicationId);
-    if (application.getStatus() != ApplicationStatus.UNDER_REVIEW
-        && application.getStatus() != ApplicationStatus.ELIGIBLE
-        && application.getStatus() != ApplicationStatus.NOT_ELIGIBLE) {
+    if (!application.permitsEligibilityEvaluation()) {
       throw new IllegalStateException(
           "Eligibility can only be recalculated for an application under review.");
     }
@@ -204,6 +200,9 @@ public class AdmissionsRollingWorkflowService {
     if (choice.getChoiceStatus() != ProgrammeChoiceStatus.REQUIRES_REVIEW) {
       throw new IllegalStateException(
           "Only a programme choice requiring review can be resolved manually.");
+    }
+    if (!application.permitsEligibilityEvaluation()) {
+      throw new IllegalStateException("Eligibility is no longer open. Refresh the application.");
     }
     EvaluationStatus outcome = parseEligibilityOutcome(outcomeCode);
     choice.recordEvaluation(outcome, required(reason));

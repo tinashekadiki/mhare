@@ -152,6 +152,24 @@ class AdmissionsWorkItemCaseTest {
   }
 
   @Test
+  void lowerChoicesAwaitingRulesDoNotBlockTheChoiceUnderAcademicReview() {
+    var first = choice(EvaluationStatus.ELIGIBLE);
+    var second = choice(EvaluationStatus.REQUIRES_REVIEW);
+    var third = choice(EvaluationStatus.REQUIRES_REVIEW);
+    startAcademicReview(first);
+    givenReview(review(first));
+
+    var result = service.get(application.getId(), officer("ADMISSIONS_ELIGIBILITY_REVIEW"));
+
+    assertThat(result.blockers()).isEmpty();
+    assertThat(result.availableActions())
+        .doesNotContain("RESOLVE_ELIGIBILITY", "RECALCULATE_ELIGIBILITY");
+    assertThat(List.of(second, third))
+        .extracting(ApplicationProgrammeChoice::getChoiceStatus)
+        .containsOnly(ProgrammeChoiceStatus.REQUIRES_REVIEW);
+  }
+
+  @Test
   void administratorCannotDecideAnApplicationBeforeAcademicReview() {
     var administrator =
         new CoreCurrentUserProfile(
@@ -177,7 +195,8 @@ class AdmissionsWorkItemCaseTest {
             List.of(),
             true);
     assertThat(service.get(application.getId(), administrator).availableActions())
-        .contains("RECALCULATE_ELIGIBILITY", "RECORD_ACADEMIC_RECOMMENDATION");
+        .contains("RECORD_ACADEMIC_RECOMMENDATION")
+        .doesNotContain("RECALCULATE_ELIGIBILITY", "RESOLVE_ELIGIBILITY");
     verify(workspace).staffWorkspace(application.getId());
     review.claim(UUID.randomUUID(), NOW, 0);
     assertThat(service.get(application.getId(), administrator).availableActions())
@@ -301,6 +320,8 @@ class AdmissionsWorkItemCaseTest {
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void eligibilityActionsDistinguishRecalculationFromReasonedResolution(boolean requiresReview) {
+    application.submit(REASON);
+    application.moveToUnderReview(actor, REASON);
     choice(requiresReview ? EvaluationStatus.REQUIRES_REVIEW : EvaluationStatus.ELIGIBLE);
     var result = service.get(application.getId(), officer("ADMISSIONS_ELIGIBILITY_REVIEW"));
     assertThat(result.availableActions()).contains("RECALCULATE_ELIGIBILITY");

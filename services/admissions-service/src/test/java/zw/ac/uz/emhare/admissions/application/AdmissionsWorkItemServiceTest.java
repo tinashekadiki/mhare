@@ -126,9 +126,6 @@ class AdmissionsWorkItemServiceTest {
   void caseBlockers_shouldSurfaceFailedDuplicateEvidenceForSubmittedApplication() {
     Application application = mock(Application.class);
     when(application.getStatus()).thenReturn(ApplicationStatus.SUBMITTED);
-    when(application.getId()).thenReturn(UUID.randomUUID());
-    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
-        .thenReturn(List.of());
     when(duplicateCheckService.check(application))
         .thenReturn(
             new ApplicationDuplicateCheckService.DuplicateCheckResult(
@@ -141,9 +138,6 @@ class AdmissionsWorkItemServiceTest {
   void caseBlockers_shouldStayClearWhenSubmittedDuplicateChecksPass() {
     Application application = mock(Application.class);
     when(application.getStatus()).thenReturn(ApplicationStatus.SUBMITTED);
-    when(application.getId()).thenReturn(UUID.randomUUID());
-    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
-        .thenReturn(List.of());
     when(duplicateCheckService.check(application))
         .thenReturn(
             new ApplicationDuplicateCheckService.DuplicateCheckResult(true, "Checks passed."));
@@ -155,9 +149,6 @@ class AdmissionsWorkItemServiceTest {
   void caseBlockers_shouldSkipDuplicateChecksOutsideSubmittedStatus() {
     Application application = mock(Application.class);
     when(application.getStatus()).thenReturn(ApplicationStatus.UNDER_REVIEW);
-    when(application.getId()).thenReturn(UUID.randomUUID());
-    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
-        .thenReturn(List.of());
 
     assertThat(caseBlockers(application)).isEmpty();
   }
@@ -170,6 +161,7 @@ class AdmissionsWorkItemServiceTest {
     UUID applicationId = UUID.randomUUID();
     UUID academicUnitId = UUID.randomUUID();
     when(application.getId()).thenReturn(applicationId);
+    when(application.permitsEligibilityEvaluation()).thenReturn(true);
     when(choice.getChoiceStatus()).thenReturn(ProgrammeChoiceStatus.REQUIRES_REVIEW);
     when(review.getRecommendationAcademicUnitId()).thenReturn(academicUnitId);
     when(review.canRecordRecommendation(any())).thenReturn(true);

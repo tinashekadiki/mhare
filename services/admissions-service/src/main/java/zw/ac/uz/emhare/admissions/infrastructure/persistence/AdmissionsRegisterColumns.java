@@ -63,7 +63,8 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
       """
       (select case
         when not cleared and p.status in ('DRAFT','SUBMITTED') then 'Verification'
-        when requires_review or (pending and cleared) then 'Eligibility'
+        when (p.status in ('UNDER_REVIEW','ELIGIBLE','NOT_ELIGIBLE') and requires_review)
+          or (pending and cleared) then 'Eligibility'
         when recommended is not true and (reviewed or eligible) then 'Academic review'
         when recommended and not decided and p.status <> 'REJECTED' then 'Admission decision'
         when offered then case when published then 'Response' else 'Offer' end

@@ -428,10 +428,15 @@ public class Application extends AuditableEntity {
     this.status = ApplicationStatus.UNDER_REVIEW;
   }
 
+  public boolean permitsEligibilityEvaluation() {
+    return switch (status) {
+      case UNDER_REVIEW, ELIGIBLE, NOT_ELIGIBLE -> true;
+      default -> false;
+    };
+  }
+
   public void applyEvaluationOutcome(boolean anyEligible, boolean allEvaluated, String reason) {
-    if (status != ApplicationStatus.UNDER_REVIEW
-        && status != ApplicationStatus.ELIGIBLE
-        && status != ApplicationStatus.NOT_ELIGIBLE) {
+    if (!permitsEligibilityEvaluation()) {
       throw new IllegalStateException(
           "Only an application under review can receive evaluation outcomes.");
     }

@@ -1434,6 +1434,43 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  void lowerPreferencesDoNotMoveAcademicWorkBackToEligibility() throws Exception {
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
+    var application = application(false, 3);
+    var first = programmeChoice(application, 1, "HFM", unit);
+    for (int rank = 2; rank <= 3; rank++) {
+      programmeChoice(application, rank, "OTHER" + rank, unit)
+          .recordEvaluation(EvaluationStatus.REQUIRES_REVIEW, "No applicable requirement set.");
+    }
+    entityManager.flush();
+    application.submit(REASON);
+    application.moveToUnderReview(actor, REASON);
+    application.applyEvaluationOutcome(true, false, REASON);
+    application.enterAcademicReview(REASON);
+    first.enterAcademicReview();
+    review(application, first, unit);
+    entityManager.flush();
+
+    for (String endpoint : List.of("work-items", "workflow-tasks")) {
+      http.perform(
+              get("/api/admissions/" + endpoint)
+                  .with(staffJwt())
+                  .param("filter.stage", "Academic review"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(1))
+          .andExpect(jsonPath("$.content[0].stage").value("ACADEMIC_REVIEW"))
+          .andExpect(jsonPath("$.content[0].programmeCode").value("HFM"))
+          .andExpect(jsonPath("$.content[0].blockers").isEmpty());
+      http.perform(
+              get("/api/admissions/" + endpoint)
+                  .with(staffJwt())
+                  .param("filter.stage", "Eligibility"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalElements").value(0));
+    }
+  }
+
+  @Test
   void registerColumnsFilterAndOrderScopedRowsBeforePaging() throws Exception {
     when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
     var references =

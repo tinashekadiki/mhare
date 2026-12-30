@@ -375,6 +375,34 @@ class AdmissionsRollingGovernanceTest {
   }
 
   @Test
+  void applicationRejectsNewEvaluationOutcomesAfterEnteringAcademicReview() {
+    underReview();
+    application.applyEvaluationOutcome(true, false, REASON);
+    application.enterAcademicReview(REASON);
+
+    assertThatThrownBy(() -> application.applyEvaluationOutcome(false, true, REASON))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+  }
+
+  @Test
+  void staleManualResolutionDoesNotModifyALowerChoiceDuringAcademicReview() {
+    underReview();
+    var first = choice(EvaluationStatus.REQUIRES_REVIEW);
+    var second = choice(EvaluationStatus.REQUIRES_REVIEW);
+    hierarchy(first);
+    service.resolveEligibility(application.getId(), first.getId(), "ELIGIBLE", REASON, actor);
+
+    assertThatThrownBy(
+            () ->
+                service.resolveEligibility(
+                    application.getId(), second.getId(), "NOT_ELIGIBLE", REASON, actor))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW);
+    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+  }
+
+  @Test
   void manualResolutionCannotOverrideAlreadyEligibleChoice() {
     ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
     assertThatThrownBy(
