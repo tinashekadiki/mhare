@@ -721,7 +721,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/, {
       timeout: 15_000,
     });
-    await expect(page.getByRole("heading", { name: /sign in to your account/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^sign in to (your account|eMhare)$/i }),
+    ).toBeVisible();
 
     await loginWithKeycloak(page, username);
 
@@ -1078,7 +1080,9 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/);
     await expect(page).toHaveURL(/[?&]prompt=create(?:&|$)/);
-    await expect(page.getByRole("heading", { name: "Register", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^(Register|Create your eMhare account)$/ }),
+    ).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
   });
 
@@ -1324,7 +1328,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/, {
       timeout: 15_000,
     });
-    await expect(page.getByRole("heading", { name: /sign in to your account/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^sign in to (your account|eMhare)$/i }),
+    ).toBeVisible();
     await loginWithKeycloak(page, username);
 
     await expect(page).toHaveURL(/\/operations\/student-conversions$/);

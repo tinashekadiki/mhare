@@ -42,7 +42,9 @@ test.describe("Authentication session recovery", () => {
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/, {
       timeout: 15_000,
     });
-    await expect(page.getByRole("heading", { name: /sign in to your account/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^sign in to (your account|eMhare)$/i }),
+    ).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 
@@ -102,7 +104,9 @@ test.describe("Authentication session recovery", () => {
     await expect(page).toHaveURL(/\/realms\/emhare\/protocol\/openid-connect\/auth/, {
       timeout: 15_000,
     });
-    await expect(page.getByRole("heading", { name: /sign in to your account/i })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^sign in to (your account|eMhare)$/i }),
+    ).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 });

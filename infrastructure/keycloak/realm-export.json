@@ -21,6 +21,7 @@
     {
       "clientId": "emhare-web",
       "name": "eMhare Web",
+      "baseUrl": "${EMHARE_PUBLIC_ROOT_URL}",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,

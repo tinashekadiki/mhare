@@ -52,6 +52,15 @@
   align-self: center;
 }
 
+.emhare-crest img {
+  display: block;
+}
+
+.emhare-crest:focus-visible {
+  outline: 2px solid var(--emhare-navy);
+  outline-offset: 3px;
+}
+
 .pf-v5-c-login__main-header,
 .pf-v5-c-login__main-body {
   padding: 0;

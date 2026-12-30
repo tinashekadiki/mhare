@@ -207,6 +207,33 @@ Run each required application in a separate terminal:
 
 All browser API traffic must go through the API Gateway at `http://localhost:8080`.
 
+#### Signed-out navigation and Keycloak branding
+
+Set `EMHARE_PUBLIC_ROOT_URL` to the full public gateway address for this environment, including the trailing slash. Use the gateway that serves **Choose your portal**. For a mounted installation the URL path must match the portal build's `VITE_EMHARE_MOUNT_PATH`. At the domain root leave the mount path empty. For separate development servers use the student portal origin from `.env.example` and set `VITE_EMHARE_STUDENT_PORTAL_URL` if its origin changes.
+
+The public header uses the gateway path. Both applicant buttons keep the admissions page in browser history. Student and staff entry replace their sign-in redirect so Back returns to the gateway. Signed-in workspace links are unchanged.
+
+Local Compose mounts the tracked theme. Set `EMHARE_PUBLIC_ROOT_URL` in `.env` before the first realm import. For an **existing** realm, update the client explicitly. Do not re-import the realm.
+
+1. From the same Git revision as the portals, package the theme and record its version.
+
+   ```bash
+   theme_version=$(git rev-parse --short=12 HEAD:infrastructure/keycloak/themes/emhare)
+   git archive --format=zip --output=emhare-keycloak.zip HEAD:infrastructure/keycloak/themes emhare
+   echo "emhare-$theme_version"
+   ```
+
+2. Install the extracted `emhare` directory in each Keycloak image or use a read-only volume at `/opt/keycloak/themes/emhare`. For a shared server with cached templates, install alongside the existing theme as `/opt/keycloak/themes/emhare-<theme_version>`. Check for `login/theme.properties` inside that directory. Keep the previous version for rollback. If using a container copy for a live update, retain the extracted directory on the host and repeat the copy after container replacement until it is mounted or included in the image.
+3. In the `emhare` realm open **Clients → emhare-web → Settings**. Record the previous Home URL and Login theme. Set **Home URL** (`baseUrl`) to the exact value of `EMHARE_PUBLIC_ROOT_URL` and **Login theme** to the installed directory name. Save only this client. Existing callback URLs and web origins must already allow this environment. A separate deployment with a different gateway needs its own client or realm. For rollback restore both saved values and the previous portal build.
+4. Export `EMHARE_PUBLIC_ROOT_URL`, `KEYCLOAK_URL` (Keycloak base address before `/realms`) and `EMHARE_REDIRECT_URI` (registered applicant callback). With dependencies and Playwright Chromium installed, run these checks from the repository root. The second command expects the mounted portals on one origin.
+
+   ```bash
+   npx playwright test --config infrastructure/keycloak --workers=1
+   npx playwright test --config infrastructure/keycloak/navigation.config.ts
+   ```
+
+The checks require no account. They verify the theme, the crest destination, the guide download and browser Back. Password recovery is checked when enabled.
+
 ### 7. Verify the environment
 
 Verify the gateway topology and all services:

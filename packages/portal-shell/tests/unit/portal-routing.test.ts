@@ -7,6 +7,7 @@ import {
   portalCallbackPath,
   portalDestinationUrl,
   portalPrefix,
+  publicGatewayUrl,
   sanitizePortalReturnPath,
 } from "../../utils/portal-routing";
 
@@ -160,6 +161,23 @@ describe("path-scoped portal routing", () => {
 
 describe("deployment under an existing host path", () => {
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["/", "/campus/", "/sites/university/"])(
+    "uses the gateway root for mount %s",
+    (mount) => {
+      vi.stubEnv("VITE_EMHARE_MOUNT_PATH", mount);
+      vi.stubGlobal("window", {
+        location: { hostname: "portal.test", protocol: "https:", origin: "https://portal.test" },
+      });
+      expect(publicGatewayUrl({})).toBe(mount);
+    },
+  );
+
+  it("returns to the configured gateway when portals run on separate origins", () => {
+    expect(
+      publicGatewayUrl({ VITE_EMHARE_STUDENT_PORTAL_URL: "https://public.test/uz/student/" }),
+    ).toBe("https://public.test/uz/");
+  });
 
   it("mounts site-root assets and preserves external and relative media URLs", () => {
     vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare/");

@@ -227,7 +227,7 @@ describe("public Communications components", () => {
     );
     expect(header.find('a[href="https://www.uz.ac.zw"]').exists()).toBe(false);
     expect(header.find('a[href="#contact"]').exists()).toBe(false);
-    expect(header.get('a[href="/"]').classes()).toEqual(
+    expect(header.get('a[href="http://localhost:3002/"]').classes()).toEqual(
       expect.arrayContaining(["flex-1", "justify-between"]),
     );
     expect(header.get("[data-emhare-product-brand]").classes()).toContain("ml-auto");

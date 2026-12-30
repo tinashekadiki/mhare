@@ -164,3 +164,11 @@ export function portalDestinationUrl(
   }
   return portalPrefix(kind);
 }
+
+// The gateway is outside the applicant and staff routers. Development can also use separate origins.
+export function publicGatewayUrl(
+  environment = (import.meta as unknown as { env?: PortalEnvironment }).env,
+) {
+  if (publicMountPath() || import.meta.server) return mountedPublicPath("/");
+  return portalDestinationUrl("student", environment).replace(/\/student\/?$/, "/");
+}

@@ -129,6 +129,7 @@ services:
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak_dev_password}
       KC_HTTP_ENABLED: "true"
+      EMHARE_PUBLIC_ROOT_URL: ${EMHARE_PUBLIC_ROOT_URL:-}
       KC_HOSTNAME_STRICT: "false"
       # Tokens always carry the browser-facing issuer, including service tokens that
       # containers request from http://keycloak:8080 over the back channel.

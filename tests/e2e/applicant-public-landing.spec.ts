@@ -77,7 +77,8 @@ test.describe("applicant public entry", () => {
     await page.screenshot({ path: testInfo.outputPath("applicant-public.png"), fullPage: true });
     expect(pageErrors).toEqual([]);
 
-    await page.goto(studentPortalUrl, { waitUntil: "networkidle" });
+    await crest.click();
+    await expect(page).toHaveURL(new URL(studentPortalUrl.replace(/\/$/, "") + "/").href);
     await expect(page.getByRole("heading", { name: "Choose your portal" })).toBeVisible();
     await expect(page.locator("[data-emhare-institution-logo]")).toHaveAttribute(
       "src",
@@ -94,16 +95,22 @@ test.describe("applicant public entry", () => {
 
   test("sends returning applicants to sign-in", async ({ page }) => {
     await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
+    const applicantHome = page.url();
     await page.getByTestId("applicant-sign-in").click();
     await expect(page).toHaveURL(/\/protocol\/openid-connect\/auth\?/);
     await expect(page.locator('input[name="username"]')).toBeVisible();
     expect(new URL(page.url()).searchParams.get("redirect_uri")).toBe(
       `${applicantPortalUrl}/auth/callback`,
     );
+    await page.goBack();
+    await expect(page).toHaveURL(applicantHome);
+    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start a new Application" })).toBeVisible();
   });
 
   test("sends new applicants to account registration", async ({ page }) => {
     await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
+    const applicantHome = page.url();
     await page.getByTestId("create-applicant-account").click();
     await expect(page).toHaveURL(/\/protocol\/openid-connect\/auth\?.*prompt=create/);
     await expect(
@@ -113,5 +120,9 @@ test.describe("applicant public entry", () => {
     expect(new URL(page.url()).searchParams.get("redirect_uri")).toBe(
       `${applicantPortalUrl}/auth/callback`,
     );
+    await page.goBack();
+    await expect(page).toHaveURL(applicantHome);
+    await expect(page.getByRole("button", { name: "Continue Application" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start a new Application" })).toBeVisible();
   });
 });

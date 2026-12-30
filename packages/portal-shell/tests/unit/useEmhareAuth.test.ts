@@ -120,6 +120,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
 
     await auth.login("/student/records?year=2026");
     expect(oidc.signinRedirect).toHaveBeenCalledWith({
+      redirectMethod: "assign",
       state: "/student/records?year=2026",
     });
     expect(sessionStorage.getItem("emhare:returnTo")).toBe("/student/records?year=2026");
@@ -145,6 +146,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
     await auth.signup("https://attacker.test/student");
     expect(oidc.signinRedirect).toHaveBeenLastCalledWith({
       state: "/student",
+      redirectMethod: "assign",
       prompt: "create",
     });
 
@@ -266,6 +268,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
 
       await auth.login("/student/records?year=2026");
       expect(oidc.signinRedirect).toHaveBeenCalledWith({
+        redirectMethod: "assign",
         prompt: "login",
         state: { returnTo: "/student/records?year=2026", signOutMarker: "previous-sign-out" },
       });
@@ -388,6 +391,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
       expect(replace).toHaveBeenCalledWith("/auth/signed-out?returnTo=%2Fstudent");
       await auth.signup("/student");
       expect(oidc.signinRedirect).toHaveBeenCalledWith({
+        redirectMethod: "assign",
         prompt: "create",
         state: { returnTo: "/student", signOutMarker: "sign-out" },
       });
@@ -424,7 +428,7 @@ describe("useEmhareAuth path-scoped sessions", () => {
     const { useEmhareAuth } = await import("../../composables/useEmhareAuth");
     const auth = useEmhareAuth();
     oidc.signinCallback.mockRejectedValueOnce(new Error("No matching state found in storage"));
-    oidc.currentUser = user({ state: "/student/finance" });
+    oidc.currentUser = user({ redirectMethod: "assign", state: "/student/finance" });
 
     expect(await auth.handleCallback()).toBe("/student/finance");
     expect(oidc.getUser).toHaveBeenCalled();
@@ -511,7 +515,10 @@ describe("useEmhareAuth path-scoped sessions", () => {
     localStorage.setItem("emhare:returnTo", "/student/finance");
 
     await auth.login("/");
-    expect(oidc.signinRedirect).toHaveBeenCalledWith({ state: "/student/finance" });
+    expect(oidc.signinRedirect).toHaveBeenCalledWith({
+      redirectMethod: "assign",
+      state: "/student/finance",
+    });
 
     oidc.callbackUser = user({ state: undefined });
     sessionStorage.setItem("emhare:returnTo", "/student/modules");
@@ -537,11 +544,15 @@ describe("useEmhareAuth path-scoped sessions", () => {
     expect(auth.operationalAccess.value).toBe(false);
 
     await auth.login();
-    expect(oidc.signinRedirect).toHaveBeenCalledWith({ state: "/student" });
+    expect(oidc.signinRedirect).toHaveBeenCalledWith({
+      redirectMethod: "assign",
+      state: "/student",
+    });
     localStorage.setItem("emhare:returnTo", "/student/finance");
     await auth.signup("/");
     expect(oidc.signinRedirect).toHaveBeenLastCalledWith({
       state: "/student/finance",
+      redirectMethod: "assign",
       prompt: "create",
     });
 

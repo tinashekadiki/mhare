@@ -14,7 +14,14 @@ authorizationUrl.search = new URLSearchParams({
 }).toString();
 
 async function expectUniversityBranding(page: Page) {
-  await expect(page.getByRole("img", { name: "University of Zimbabwe" })).toBeVisible();
+  const crest = page.getByRole("img", { name: "University of Zimbabwe" });
+  await expect(crest).toBeVisible();
+  const homeUrl = process.env.EMHARE_PUBLIC_ROOT_URL;
+  if (!homeUrl) throw new Error("Set EMHARE_PUBLIC_ROOT_URL to the public gateway URL");
+  await expect(page.getByRole("link", { name: "University of Zimbabwe" })).toHaveAttribute(
+    "href",
+    homeUrl,
+  );
   await expect(page.getByText("Powered by", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "eMhare" })).toBeVisible();
   await expect
@@ -45,6 +52,9 @@ test("eMhare sign-in and account creation share the University branding", async 
   await page.getByRole("link", { name: "Create account" }).click();
   await expect(page.locator("#kc-register-form")).toBeVisible();
   await expectUniversityBranding(page);
+  await page.getByRole("link", { name: "University of Zimbabwe" }).click();
+  await expect(page).toHaveURL(process.env.EMHARE_PUBLIC_ROOT_URL!);
+  await expect(page.locator("#portal-access")).toBeVisible();
 });
 
 test("password recovery retains eMhare branding when enabled", async ({ page }) => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicGatewayUrl } from "@emhare/portal-shell/utils/portal-routing";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 // Author: Tinashe K
 withDefaults(
@@ -27,8 +28,8 @@ const officialUniversityLogoPath = mountedPublicPath(
   <header class="bg-white text-slate-900" @keydown.esc="menuOpen = false">
     <div class="h-1.5 bg-emhare-navy" />
     <div class="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2 sm:gap-4 sm:px-8">
-      <NuxtLink
-        to="/"
+      <a
+        :href="publicGatewayUrl()"
         class="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-sm sm:gap-6 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-uzazure-600"
       >
         <img
@@ -43,7 +44,7 @@ const officialUniversityLogoPath = mountedPublicPath(
           powered-by
           class="ml-auto text-uzazure-800 max-sm:flex-col max-sm:gap-1 sm:min-w-56 sm:justify-end sm:border-l sm:border-slate-200 sm:pl-5 max-sm:[&_[data-emhare-product-logo]]:max-w-full sm:[&_[data-emhare-product-logo]]:h-10 sm:[&_[data-emhare-product-logo]]:max-w-40"
         />
-      </NuxtLink>
+      </a>
       <button
         v-if="!brandingOnly"
         type="button"

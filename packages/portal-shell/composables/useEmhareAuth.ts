@@ -357,12 +357,13 @@ export function useEmhareAuth() {
     }
   }
 
+  // Keep the public page in history when a user opens sign-in or registration from it.
   function login(returnTo?: string) {
-    return beginSignIn(returnTo, "login");
+    return beginSignIn(returnTo, "login", "assign");
   }
 
   function signup(returnTo?: string) {
-    return beginSignIn(returnTo, "create");
+    return beginSignIn(returnTo, "create", "assign");
   }
 
   async function logout() {
