@@ -47,6 +47,8 @@ export default defineNuxtConfig({
         "lucide:eye-off",
         "lucide:file-down",
         "lucide:file-check-2",
+        "lucide:file-plus-2",
+        "lucide:folder-open",
         "lucide:file-spreadsheet",
         "lucide:file-text",
         "lucide:files",

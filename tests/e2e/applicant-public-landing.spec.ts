@@ -26,6 +26,7 @@ test.describe("applicant public entry", () => {
   test("shares the gateway header and places application actions directly above the guide", async ({
     page,
   }, testInfo) => {
+    await page.route("https://api.iconify.design/**", (route) => route.abort());
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(applicantPortalUrl, { waitUntil: "networkidle" });
@@ -41,6 +42,12 @@ test.describe("applicant public entry", () => {
     await expect(crest).toHaveCSS("width", "135px");
     await expect(crest).toHaveCSS("height", "120px");
     await expect(page.locator("#admissions button")).toHaveCount(2);
+    for (const action of ["applicant-sign-in", "create-applicant-account"]) {
+      await expect(page.getByTestId(action).locator(".emhare-icon-tile .iconify")).toHaveCSS(
+        "mask-image",
+        /url\(/,
+      );
+    }
     await expect(page.getByTestId("applicant-sign-in")).toHaveAccessibleName(
       "Continue Application",
     );
