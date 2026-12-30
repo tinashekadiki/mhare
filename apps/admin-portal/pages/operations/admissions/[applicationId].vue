@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resolveActorNamesById } from "../../../utils/compact-audit-actors";
 import { onBeforeUnmount } from "vue";
 import EmhareAdmissionsNextAction from "@emhare/portal-shell/components/domain/admissions/EmhareAdmissionsNextAction.vue";
 import EmhareApplicationPaymentVerification from "@emhare/portal-shell/components/domain/finance/EmhareApplicationPaymentVerification.vue";
@@ -215,12 +216,58 @@ const recordedEligibility = computed(
     null,
 );
 
+const activeDetailTab = ref("personal");
+const detailTabs = computed(() => [
+  { slot: "personal", label: "Personal Details" },
+  { slot: "programmes", label: "Programmes" },
+  { slot: "academics", label: "Academics" },
+  { slot: "supporting", label: "Supporting Details" },
+  { slot: "documents", label: "Documents" },
+  { slot: "sections", label: "Sections" },
+  ...(workItem.value?.offer ? [{ slot: "offer", label: "Offer" }] : []),
+  { slot: "audit", label: "Audit" },
+]);
+
+const auditEvents = computed(() => workItem.value?.auditHistory ?? []);
+const actorNames = ref<Record<string, string>>({});
+watch([activeDetailTab, auditEvents], async ([tab, events], previous, onCleanup) => {
+  actorNames.value = {};
+  if (tab !== "audit" || !events.length) return;
+  let current = true;
+  onCleanup(() => {
+    current = false;
+  });
+  const names = await resolveActorNamesById(
+    events.map((event) => event.changedByUserId),
+    {
+      currentUser: auth.currentUserProfile?.value?.user,
+      canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+      lookup: (ids) =>
+        api.request<Record<string, string>>(
+          "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+        ),
+    },
+  );
+  if (current) actorNames.value = names;
+});
+
+const detailsPanel = ref<HTMLElement>();
+async function reviewEvidence(tab: "documents" | "academics") {
+  activeDetailTab.value = tab;
+  await nextTick();
+  detailsPanel.value?.scrollIntoView({ block: "start" });
+  detailsPanel.value
+    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    ?.focus({ preventScroll: true });
+}
+
 useHead({ title: "Admissions review" });
 
 onMounted(loadApplication);
 watch(applicationId, (currentId, previousId) => {
   if (previousId && currentId !== previousId) {
     caseRequest++;
+    activeDetailTab.value = "personal";
     resetOfferProgress();
     workItem.value = null;
     workspace.value = null;
@@ -244,6 +291,7 @@ async function loadApplication(
     if (ticket !== caseRequest) return;
     if (workItem.value?.offer && workItem.value.offer.id !== loadedCase.offer?.id)
       resetOfferProgress();
+    if (activeDetailTab.value === "offer" && !loadedCase.offer) activeDetailTab.value = "personal";
     workItem.value = loadedCase;
     workspace.value = loadedCase.workspace;
     const pending = loadedCase.documentVersions?.[0];
@@ -279,6 +327,8 @@ async function loadApplication(
 }
 
 const workflowHandlers = {
+  reviewDocuments: () => reviewEvidence("documents"),
+  reviewQualifications: () => reviewEvidence("academics"),
   verifyAllDetails,
   recheckVerification,
   RESOLVE_ELIGIBILITY: resolveEligibility,
@@ -1369,8 +1419,8 @@ function formatDateTime(value: string | null | undefined) {
       <div v-if="loading" class="space-y-4">
         <USkeleton class="h-40 w-full rounded-xl" />
         <div class="grid gap-4 xl:grid-cols-12">
-          <USkeleton class="h-[42rem] xl:col-span-7" />
-          <USkeleton class="h-[42rem] xl:col-span-5" />
+          <USkeleton class="h-[42rem] xl:col-span-4" />
+          <USkeleton class="h-[42rem] xl:col-span-8" />
         </div>
       </div>
 
@@ -1488,7 +1538,106 @@ function formatDateTime(value: string | null | undefined) {
           title="Outstanding requirements"
           :description="workspace.missingRequirements.map(formatStatus).join(' · ')"
         />
-        <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,36%)]">
+        <div class="grid items-start gap-3 lg:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]">
+          <aside class="min-w-0 space-y-3">
+            <UCard :ui="{ body: 'p-3 sm:p-3' }" data-testid="application-workflow-progress">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <UIcon name="i-lucide-git-branch" class="size-5 text-primary" />
+                    <h2 class="text-base font-semibold text-highlighted">Admissions workflow</h2>
+                  </div>
+                </div>
+                <UBadge color="primary" variant="subtle" size="sm">
+                  Step {{ currentWorkflowStep(workspace.workflowProgress) }} of
+                  {{ workspace.workflowProgress.stages.length }}
+                </UBadge>
+              </div>
+
+              <ol class="mt-3" aria-label="Applicant Admissions workflow progress">
+                <li
+                  v-for="(stage, stageIndex) in workspace.workflowProgress.stages"
+                  :key="stage.code"
+                  :id="
+                    stage.state === 'CURRENT' &&
+                    stage.code === workspace.workflowProgress.currentStageCode
+                      ? 'current-admissions-step'
+                      : undefined
+                  "
+                  :aria-current="
+                    stage.state === 'CURRENT' &&
+                    stage.code === workspace.workflowProgress.currentStageCode
+                      ? 'step'
+                      : undefined
+                  "
+                  class="relative scroll-mt-24 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 pb-2 last:pb-0"
+                >
+                  <div class="relative flex justify-center">
+                    <span
+                      v-if="stageIndex < workspace.workflowProgress.stages.length - 1"
+                      class="absolute left-1/2 top-6 bottom-0 w-px -translate-x-1/2 bg-muted"
+                      aria-hidden="true"
+                    />
+                    <span
+                      class="relative z-10 flex size-6 items-center justify-center rounded-full border-2"
+                      :class="workflowStageMarkerClasses(stage.state)"
+                    >
+                      <UIcon :name="workflowStageIcon(stage.state)" class="size-4" />
+                    </span>
+                  </div>
+                  <div class="min-w-0 pt-0.5">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-highlighted">
+                          {{ stage.sequence }} · {{ stage.label }}
+                        </p>
+                        <p v-if="stage.statusLabel !== stage.label" class="text-xs font-medium">
+                          {{ stage.statusLabel }}
+                        </p>
+                      </div>
+                      <EmhareStatusPill
+                        :label="
+                          stage.state === 'NOT_APPLICABLE'
+                            ? 'Not applicable'
+                            : formatStatus(stage.state)
+                        "
+                        :tone="workflowStageTone(stage.state)"
+                      />
+                    </div>
+                    <p class="text-xs text-muted">{{ stage.detail }}</p>
+                    <p v-if="stage.occurredAt" class="mt-1 text-xs text-muted">
+                      {{ formatDateTime(stage.occurredAt) }}
+                    </p>
+                    <EmhareAdmissionsNextAction
+                      v-if="
+                        workItem &&
+                        stage.state === 'CURRENT' &&
+                        stage.code === workspace.workflowProgress.currentStageCode
+                      "
+                      :item="workItem"
+                      :busy="
+                        workflowActionLoading ||
+                        verifyingAllDetails ||
+                        savingDocumentDecision ||
+                        Boolean(savingQualificationId) ||
+                        refreshing
+                      "
+                      :checks="{
+                        all: canVerifyAllDetails,
+                        payment: Boolean(paymentToVerify),
+                        qualifications: canVerifyQualifications && !isAcademicRecommendationProfile,
+                        documents: canVerifyDocuments && !isAcademicRecommendationProfile,
+                        pendingDocuments: pendingVerificationDocuments.length > 0,
+                        pendingQualifications: qualificationsAwaitingDecision.length > 0,
+                        preparingLetter: generationBusy || Boolean(pendingDocument),
+                      }"
+                      @perform="workflowHandlers[$event]()"
+                    />
+                  </div>
+                </li>
+              </ol>
+            </UCard>
+          </aside>
           <main class="min-w-0 space-y-3">
             <UAlert
               v-if="isAcademicRecommendationProfile"
@@ -1572,7 +1721,7 @@ function formatDateTime(value: string | null | undefined) {
                 variant="soft"
                 icon="i-lucide-graduation-cap"
                 :title="`Verify ${qualificationsAwaitingDecision.length} qualification ${qualificationsAwaitingDecision.length === 1 ? 'sitting' : 'sittings'}`"
-                description="In Academic evidence, verify or reject each sitting before eligibility checks."
+                description="Open Academics to verify or reject each sitting before eligibility checks."
               /><UAlert
                 v-else-if="application.status === 'SUBMITTED' && !workItem.blockers.length"
                 class="mt-3"
@@ -1678,167 +1827,14 @@ function formatDateTime(value: string | null | undefined) {
                   @click="retryOfferEmail"
                 />
               </div>
-              <div
+              <EmhareJobProgress
                 v-if="workItem.offer"
-                class="mt-3 space-y-3 border-t border-muted pt-4"
-                data-testid="staff-offer-letter"
-              >
-                <section v-if="workItem.offer.conditions?.length" class="space-y-2">
-                  <h3 class="font-semibold">Offer conditions</h3>
-                  <div
-                    v-for="condition in workItem.offer.conditions"
-                    :key="condition.id"
-                    class="rounded border border-muted p-3"
-                  >
-                    <p>{{ condition.description }}</p>
-                    <p class="text-sm text-muted">
-                      {{ condition.status }}
-                      <span v-if="condition.dueDate">· Due {{ condition.dueDate }}</span>
-                    </p>
-                    <p v-if="condition.resolutionNotes" class="text-sm">
-                      {{ condition.resolutionNotes }}
-                    </p>
-                    <div
-                      v-if="
-                        condition.status === 'PENDING' &&
-                        ['SENT', 'ACCEPTED'].includes(workItem.offer.status) &&
-                        !workItem.offer.amendmentPending &&
-                        (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
-                          auth.hasPermission('ADMISSIONS_OFFER_MANAGE'))
-                      "
-                      class="mt-2 flex gap-2"
-                    >
-                      <UButton
-                        label="Verify condition"
-                        :loading="workflowActionLoading"
-                        @click="resolveOfferCondition(condition.id, 'SATISFIED')"
-                      />
-                      <UButton
-                        label="Waive condition"
-                        variant="outline"
-                        :loading="workflowActionLoading"
-                        @click="resolveOfferCondition(condition.id, 'WAIVED')"
-                      />
-                    </div>
-                  </div>
-                </section>
-                <EmhareJobProgress
-                  title="Offer letter PDF"
-                  :state="generationState"
-                  :detail="generationDetail"
-                  :on-retry="pendingDocument ? () => monitorOfferDocument(false) : undefined"
-                />
-                <UButton
-                  label="View document history"
-                  v-if="!historyOpen"
-                  variant="outline"
-                  color="neutral"
-                  @click="loadOfferHistory()"
-                />
-                <section v-else aria-label="Document history" class="space-y-2">
-                  <UButton
-                    label="Hide document history"
-                    variant="outline"
-                    color="neutral"
-                    @click="historyOpen = false"
-                  />
-                  <p v-if="historyBusy" role="status">Loading document history…</p>
-                  <p v-else-if="!historyRows.length">No document versions.</p>
-                  <div
-                    v-for="entry in historyRows"
-                    :key="entry.id"
-                    class="flex flex-wrap items-center gap-3 border-b border-muted py-2 text-sm"
-                  >
-                    <strong>Version {{ entry.version }}</strong
-                    ><span>{{ formatStatus(entry.status) }}</span>
-                    <span>{{ entry.documentNumber || entry.failureReason }}</span>
-                    <UButton
-                      v-if="entry.status === 'STORED' && entry.generatedDocumentId"
-                      label="Download"
-                      variant="ghost"
-                      size="xs"
-                      @click="openOfferDocument('attachment', entry.generatedDocumentId)"
-                    />
-                  </div>
-                  <UPagination
-                    v-if="historyTotal > 25"
-                    :page="historyPage"
-                    :items-per-page="25"
-                    :total="historyTotal"
-                    @update:page="loadOfferHistory"
-                  />
-                </section>
-                <div class="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <p class="text-xs uppercase text-muted">Offer</p>
-                    <p class="font-mono text-sm">
-                      <EmhareCompactRecordLink
-                        kind="admission-offers"
-                        :record-id="workItem.offer.id"
-                      >
-                        {{ workItem.offer.offerNumber }}
-                      </EmhareCompactRecordLink>
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-xs uppercase text-muted">Current PDF</p>
-                    <p class="text-sm">
-                      {{ latestStoredOfferDocument?.documentNumber ?? "Not generated" }}
-                    </p>
-                  </div>
-                  <div>
-                    <p class="text-xs uppercase text-muted">Portal / email</p>
-                    <p class="text-sm">
-                      {{
-                        workItem.publications[0]
-                          ? `Published · ${formatStatus(workItem.publications[0].emailStatus)}`
-                          : "Not published"
-                      }}
-                    </p>
-                  </div>
-                </div>
-                <EmhareOfferPostage
-                  v-for="publication in workItem.publications"
-                  :key="publication.id"
-                  :offer-id="workItem.offer.id"
-                  :publication="publication"
-                  :address="profile?.postalAddress"
-                  :can-record="
-                    publication.current &&
-                    workItem.offer.status !== 'WITHDRAWN' &&
-                    auth.hasPermission('ADMISSIONS_OFFER_POSTAL_DISPATCH')
-                  "
-                  @saved="loadApplication({ background: true })"
-                />
-                <div v-if="latestStoredOfferDocument" class="flex flex-wrap justify-end gap-2">
-                  <UButton
-                    label="Preview offer letter"
-                    icon="i-lucide-eye"
-                    color="neutral"
-                    variant="outline"
-                    :loading="openingOfferDocument"
-                    @click="openOfferDocument('inline')"
-                  />
-                  <UButton
-                    label="Download offer letter"
-                    icon="i-lucide-download"
-                    color="neutral"
-                    variant="outline"
-                    :loading="openingOfferDocument"
-                    @click="openOfferDocument('attachment')"
-                  />
-                </div>
-                <UAlert
-                  v-else
-                  color="info"
-                  variant="soft"
-                  icon="i-lucide-file-clock"
-                  title="Offer letter not available"
-                  description="Generate and store the offer-letter PDF before previewing or downloading it."
-                />
-              </div>
+                title="Offer letter PDF"
+                :state="generationState"
+                :detail="generationDetail"
+                :on-retry="pendingDocument ? () => monitorOfferDocument(false) : undefined"
+              />
             </UCard>
-
             <div class="flex flex-wrap items-start gap-2 empty:hidden [&>section]:mb-0">
               <UButton
                 v-if="
@@ -1873,936 +1869,1111 @@ function formatDateTime(value: string | null | undefined) {
                 @saved="loadApplication({ background: true })"
               />
             </div>
-            <EmhareDecisionCorrections
-              v-if="
-                (auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST') ||
-                  auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')) &&
-                canReadApplication
-              "
-              :key="'corrections-' + application.id"
-              :application-id="application.id"
-              :application-status="application.status"
-              :can-request="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST')"
-              :can-decide="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')"
-              @saved="loadApplication({ background: true })"
-            />
-            <EmhareChoiceChangeRequest
-              v-if="auth.hasPermission('ADMISSIONS_CHOICE_CHANGE_DECIDE') && canReadApplication"
-              :key="application.id"
-              :application-id="application.id"
-              staff
-              @saved="loadApplication({ background: true })"
-            />
-            <EmhareAssistedApplicationEntry
-              v-if="
-                application.status === 'DRAFT' &&
-                (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
-                  (auth.hasPermission('ADMISSIONS_CASE_READ') &&
-                    auth.hasPermission('ADMISSIONS_DRAFT_ASSIST')))
-              "
-              :workspace="workspace"
-              @saved="loadApplication({ background: true })"
-            />
-            <details
-              data-testid="personal-details"
-              class="rounded-lg border border-muted bg-default p-3"
-            >
-              <summary class="cursor-pointer text-sm font-semibold text-highlighted">
-                Personal and contact details
-              </summary>
-              <EmhareDescriptionList
-                class="mt-3"
-                :items="[
-                  {
-                    label: 'Full name',
-                    value:
-                      `${profile.titleCode ? `${profile.titleCode} ` : ''}${profile.firstName} ${profile.middleNames ?? ''} ${profile.lastName}`
-                        .replace(/\s+/g, ' ')
-                        .trim(),
-                  },
-                  { label: 'Date of birth', value: formatDate(profile.dateOfBirth) },
-                  {
-                    label: application.applicationDate
-                      ? 'Age on ' + formatDate(application.applicationDate)
-                      : 'Age at application',
-                    value: application.ageAtApplication?.toString(),
-                  },
-                  {
-                    label: 'University staff member',
-                    value:
-                      profile.staffSponsorship?.staffMember == null
-                        ? null
-                        : profile.staffSponsorship.staffMember
-                          ? 'Yes'
-                          : 'No',
-                  },
-                  {
-                    label: 'Staff dependant',
-                    value:
-                      profile.staffSponsorship?.staffDependant == null
-                        ? null
-                        : profile.staffSponsorship.staffDependant
-                          ? 'Yes'
-                          : 'No',
-                  },
-                  {
-                    label: 'Staff employment code number',
-                    value: profile.staffSponsorship?.employeeNumber,
-                  },
-                  {
-                    label: 'Relationship to staff member',
-                    value: profile.staffSponsorship?.relationship,
-                  },
-                  { label: 'Gender', value: formatStatus(profile.genderCode) },
-                  { label: 'Marital status', value: formatStatus(profile.maritalStatusCode) },
-                  { label: 'National ID', value: profile.nationalIdNumber },
-                  { label: 'Passport number', value: profile.passportNumber },
-                  { label: 'Place of birth', value: profile.placeOfBirth },
-                  { label: 'Sponsor type', value: formatStatus(profile.sponsorTypeCode) },
-                  {
-                    label: 'Disability status',
-                    value: formatStatus(profile.disabilityStatusCode),
-                  },
-                  { label: 'Special needs', value: profile.specialNeeds },
-                  { label: 'Postal address', value: profile.postalAddress },
-                  { label: 'Residential address', value: profile.residentialAddress },
-                ]"
-              />
-            </details>
-
-            <section aria-labelledby="programme-choices-heading">
-              <UCard :ui="{ body: 'p-3 sm:p-3' }">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-list-ordered" class="size-5 text-primary" />
-                    <h2
-                      id="programme-choices-heading"
-                      class="text-base font-semibold text-highlighted"
-                    >
-                      Programme choices
-                    </h2>
-                  </div>
-                  <span class="text-sm text-muted"
-                    >{{ application.programmeChoices.length }} recorded</span
-                  >
-                </div>
-
-                <div v-if="application.programmeChoices.length" class="mt-3 space-y-3">
-                  <article
-                    v-for="choice in application.programmeChoices"
-                    :key="choice.id"
-                    class="grid gap-3 rounded-lg border border-muted p-2 sm:grid-cols-[auto_1fr_auto] sm:items-center"
-                  >
-                    <span
-                      class="flex size-9 items-center justify-center rounded-lg bg-primary/10 font-semibold text-primary"
-                      >{{ choice.choiceRank }}</span
-                    >
-                    <div class="min-w-0">
-                      <p class="font-medium text-highlighted">
-                        {{ choice.programmeCode }} · {{ choice.programmeName }}
-                      </p>
-                      <UBadge
-                        v-if="choice.choiceSource === 'ADMISSIONS_REASSIGNMENT'"
-                        label="Admissions reassignment"
-                        color="primary"
-                        variant="soft"
-                        size="sm"
-                        class="mt-1"
-                      />
-                      <p class="mt-1 text-sm text-muted">
-                        {{ choice.awardName }} · {{ choice.owningAcademicUnitName }}
-                      </p>
-                      <p v-if="choice.evaluationSummary" class="mt-2 text-sm text-muted">
-                        {{ choice.evaluationSummary }}
-                      </p>
-                      <p v-if="choice.decisionReason" class="mt-1 text-sm text-error">
-                        {{ choice.decisionReason }}
-                      </p>
-                    </div>
-                    <EmhareStatusPill
-                      :label="formatStatus(choice.choiceStatus)"
-                      :tone="applicationStatusTone(choice.choiceStatus)"
-                    />
-                  </article>
-                </div>
-                <EmhareFeedbackState
-                  v-else
-                  state="empty"
-                  title="No programme choices"
-                  description="The applicant has not recorded a programme choice."
-                />
-              </UCard>
-            </section>
 
             <section
-              v-if="reassignmentHistory.length"
-              aria-labelledby="reassignment-history-heading"
+              ref="detailsPanel"
+              aria-label="Application details"
+              class="min-w-0 scroll-mt-4"
             >
-              <UCard :ui="{ body: 'p-3 sm:p-3' }">
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-route" class="size-5 text-primary" />
-                  <h2
-                    id="reassignment-history-heading"
-                    class="text-base font-semibold text-highlighted"
+              <UTabs
+                v-model="activeDetailTab"
+                :items="detailTabs"
+                value-key="slot"
+                :unmount-on-hide="false"
+                size="sm"
+                variant="link"
+                :ui="{
+                  list: 'flex-wrap gap-1 rounded-lg border border-muted bg-default p-1',
+                  indicator: 'hidden',
+                  trigger:
+                    'grow shrink-0 rounded-md px-3 py-2 data-[state=active]:bg-primary data-[state=active]:text-inverted',
+                  content: 'space-y-3 min-w-0',
+                }"
+              >
+                <template #personal>
+                  <section
+                    data-testid="personal-details"
+                    class="rounded-lg border border-muted bg-default p-3"
                   >
-                    Programme reassignment history
-                  </h2>
-                </div>
-                <p class="mt-1 text-sm text-muted">
-                  Capacity, eligibility and academic-proximity routing recorded after an approved
-                  rejection.
-                </p>
-                <div class="mt-3 space-y-3">
-                  <article
-                    v-for="event in reassignmentHistory"
-                    :key="event.id"
-                    class="rounded-lg border border-muted p-4"
-                  >
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p class="font-medium text-highlighted">
-                          {{ formatStatus(event.outcome) }}
-                        </p>
-                        <p class="mt-1 text-sm text-muted">
-                          {{ programmeChoiceLabel(event.selectedProgrammeChoiceId) }}
-                        </p>
-                      </div>
-                      <EmhareStatusPill
-                        :label="
-                          event.outcome === 'APPLICATION_REJECTED' ? 'No placement' : 'Routed'
-                        "
-                        :tone="event.outcome === 'APPLICATION_REJECTED' ? 'error' : 'success'"
-                      />
-                    </div>
-                    <p class="mt-3 text-xs text-muted">
-                      ADR-0020 · {{ formatDateTime(event.routedAt) }} · actor
-                      {{ event.routedByUserId }}
-                    </p>
-                  </article>
-                </div>
-              </UCard>
-            </section>
-
-            <EmhareSchoolAttendance
-              :application-id="applicationId"
-              :schools="workspace.schoolsAttended ?? []"
-              read-only
-            />
-            <section aria-labelledby="qualifications-heading">
-              <UCard :ui="{ body: 'p-3 sm:p-3' }">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-graduation-cap" class="size-5 text-primary" />
-                    <h2
-                      id="qualifications-heading"
-                      class="text-base font-semibold text-highlighted"
-                    >
-                      Academic evidence
+                    <h2 class="text-base font-semibold text-highlighted">
+                      Personal and contact details
                     </h2>
-                  </div>
-                  <span class="text-sm text-muted"
-                    >{{ workspace.qualifications.length }} sittings</span
-                  >
-                </div>
+                    <EmhareDescriptionList
+                      class="mt-3"
+                      :items="[
+                        {
+                          label: 'Full name',
+                          value:
+                            `${profile.titleCode ? `${profile.titleCode} ` : ''}${profile.firstName} ${profile.middleNames ?? ''} ${profile.lastName}`
+                              .replace(/\s+/g, ' ')
+                              .trim(),
+                        },
+                        { label: 'Date of birth', value: formatDate(profile.dateOfBirth) },
+                        {
+                          label: application.applicationDate
+                            ? 'Age on ' + formatDate(application.applicationDate)
+                            : 'Age at application',
+                          value: application.ageAtApplication?.toString(),
+                        },
+                        {
+                          label: 'University staff member',
+                          value:
+                            profile.staffSponsorship?.staffMember == null
+                              ? null
+                              : profile.staffSponsorship.staffMember
+                                ? 'Yes'
+                                : 'No',
+                        },
+                        {
+                          label: 'Staff dependant',
+                          value:
+                            profile.staffSponsorship?.staffDependant == null
+                              ? null
+                              : profile.staffSponsorship.staffDependant
+                                ? 'Yes'
+                                : 'No',
+                        },
+                        {
+                          label: 'Staff employment code number',
+                          value: profile.staffSponsorship?.employeeNumber,
+                        },
+                        {
+                          label: 'Relationship to staff member',
+                          value: profile.staffSponsorship?.relationship,
+                        },
+                        { label: 'Gender', value: formatStatus(profile.genderCode) },
+                        { label: 'Marital status', value: formatStatus(profile.maritalStatusCode) },
+                        { label: 'National ID', value: profile.nationalIdNumber },
+                        { label: 'Passport number', value: profile.passportNumber },
+                        { label: 'Place of birth', value: profile.placeOfBirth },
+                        { label: 'Sponsor type', value: formatStatus(profile.sponsorTypeCode) },
+                        {
+                          label: 'Disability status',
+                          value: formatStatus(profile.disabilityStatusCode),
+                        },
+                        { label: 'Special needs', value: profile.specialNeeds },
+                        { label: 'Postal address', value: profile.postalAddress },
+                        { label: 'Residential address', value: profile.residentialAddress },
+                      ]"
+                    />
+                  </section>
 
-                <div v-if="workspace.qualifications.length" class="mt-3 space-y-3">
-                  <article
-                    v-for="qualification in workspace.qualifications"
-                    :key="qualification.id"
-                    class="overflow-hidden rounded-lg border border-muted"
-                  >
-                    <div
-                      class="flex flex-wrap items-start justify-between gap-3 bg-elevated/50 px-4 py-3"
-                    >
-                      <div>
-                        <p class="font-medium text-highlighted">
-                          {{ formatStatus(qualification.level) }}
-                        </p>
-                        <p class="mt-1 text-sm text-muted">
-                          {{
-                            qualification.examBody?.name ??
-                            qualification.institutionName ??
-                            "Institution not captured"
-                          }}
-                          <span v-if="qualification.yearWritten">
-                            · {{ qualification.yearWritten }}</span
+                  <EmhareAssistedApplicationEntry
+                    v-if="
+                      application.status === 'DRAFT' &&
+                      (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+                        (auth.hasPermission('ADMISSIONS_CASE_READ') &&
+                          auth.hasPermission('ADMISSIONS_DRAFT_ASSIST')))
+                    "
+                    :workspace="workspace"
+                    @saved="loadApplication({ background: true })"
+                  />
+                </template>
+                <template #programmes>
+                  <section aria-labelledby="programme-choices-heading">
+                    <UCard :ui="{ body: 'p-3 sm:p-3' }">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                          <UIcon name="i-lucide-list-ordered" class="size-5 text-primary" />
+                          <h2
+                            id="programme-choices-heading"
+                            class="text-base font-semibold text-highlighted"
                           >
-                        </p>
-                        <p
-                          v-if="qualification.centreNumber || qualification.candidateNumber"
-                          class="mt-1 font-mono text-xs text-muted"
-                        >
-                          {{ qualification.centreNumber ?? "No centre" }} ·
-                          {{ qualification.candidateNumber ?? "No candidate number" }}
-                        </p>
-                      </div>
-                      <div class="flex flex-wrap items-center justify-end gap-2">
-                        <EmhareStatusPill
-                          :label="formatStatus(qualification.verificationStatus)"
-                          :tone="qualificationStatusTone(qualification.verificationStatus)"
-                        />
-                        <template
-                          v-if="
-                            qualification.verificationStatus === 'CAPTURED' &&
-                            !isAcademicRecommendationProfile &&
-                            canVerifyQualifications
-                          "
-                          ><UButton
-                            label="Verify qualification"
-                            icon="i-lucide-shield-check"
-                            color="primary"
-                            size="xs"
-                            :loading="savingQualificationId === qualification.id"
-                            :disabled="verifyingAllDetails"
-                            @click="
-                              recordQualificationDecision(qualification, 'VERIFIED')
-                            " /><UButton
-                            label="Reject qualification"
-                            icon="i-lucide-circle-x"
-                            color="error"
-                            variant="outline"
-                            size="xs"
-                            :loading="savingQualificationId === qualification.id"
-                            :disabled="verifyingAllDetails"
-                            @click="recordQualificationDecision(qualification, 'REJECTED')"
-                        /></template>
-                      </div>
-                    </div>
-                    <div class="overflow-x-auto">
-                      <EmharePaginatedTable
-                        :data="qualification.results"
-                        :columns="[
-                          { accessorKey: 'subjectNameSnapshot', header: 'Subject' },
-                          { accessorKey: 'grade', header: 'Grade' },
-                          { accessorKey: 'points', header: 'Points' },
-                        ]"
-                        :query-fields="{ points: ['pointsExclusionReason', 'points'] }"
-                        ><template #grade-cell="{ row: { original: result } }"
-                          ><div class="font-semibold text-highlighted">
-                            {{ result.grade }}
-                          </div></template
-                        >
-                        <template #points-cell="{ row: { original: result } }"
-                          ><div class="text-right text-muted">
-                            {{ result.pointsExclusionReason ?? result.points ?? "—" }}
-                          </div></template
-                        >
-                        <template #empty>
-                          No subject results captured.
-                        </template></EmharePaginatedTable
-                      >
-                    </div>
-                  </article>
-                </div>
-                <EmhareFeedbackState
-                  v-else
-                  state="empty"
-                  title="No academic evidence"
-                  description="No qualification sittings have been captured."
-                />
-              </UCard>
-            </section>
-
-            <section aria-labelledby="supporting-details-heading">
-              <UCard :ui="{ body: 'p-3 sm:p-3' }">
-                <div class="flex items-center gap-2">
-                  <UIcon name="i-lucide-users-round" class="size-5 text-primary" />
-                  <h2
-                    id="supporting-details-heading"
-                    class="text-base font-semibold text-highlighted"
-                  >
-                    Supporting details
-                  </h2>
-                </div>
-
-                <div class="mt-3 grid gap-5 lg:grid-cols-2">
-                  <div>
-                    <h3 class="text-sm font-semibold text-highlighted">Next of kin</h3>
-                    <div v-if="workspace.nextOfKin.length" class="mt-2 space-y-2">
-                      <div
-                        v-for="contact in workspace.nextOfKin"
-                        :key="contact.id"
-                        class="rounded-lg border border-muted p-3"
-                      >
-                        <div class="flex items-center justify-between gap-2">
-                          <p class="font-medium text-highlighted">{{ contact.fullName }}</p>
-                          <EmhareStatusPill v-if="contact.primary" label="Primary" tone="primary" />
+                            Programme choices
+                          </h2>
                         </div>
-                        <p class="mt-1 text-sm text-muted">
-                          {{ formatStatus(contact.relationshipCode) }} · {{ contact.phoneNumber }}
-                        </p>
-                        <p v-if="contact.email" class="mt-1 text-sm text-muted">
-                          {{ contact.email }}
-                        </p>
+                        <span class="text-sm text-muted"
+                          >{{ application.programmeChoices.length }} recorded</span
+                        >
                       </div>
-                    </div>
-                    <p v-else class="mt-2 text-sm text-muted">No next-of-kin details captured.</p>
-                  </div>
 
-                  <div>
-                    <h3 class="text-sm font-semibold text-highlighted">Referees</h3>
-                    <div v-if="workspace.referees.length" class="mt-2 space-y-2">
-                      <div
-                        v-for="referee in workspace.referees"
-                        :key="referee.id"
-                        class="rounded-lg border border-muted p-3"
-                      >
-                        <div class="flex items-center justify-between gap-2">
-                          <p class="font-medium text-highlighted">{{ referee.fullName }}</p>
-                          <EmhareStatusPill
-                            :label="refereeInvitationStatusLabel(referee.invitationStatus)"
-                            :tone="refereeInvitationStatusTone(referee.invitationStatus)"
-                          />
-                        </div>
-                        <p class="mt-1 text-sm text-muted">
-                          {{ referee.organisation
-                          }}<span v-if="referee.positionTitle"> · {{ referee.positionTitle }}</span>
-                        </p>
-                        <p class="mt-1 text-sm text-muted">
-                          {{ referee.email }}
-                          <span v-if="referee.phoneNumber">
-                            · Mobile {{ referee.phoneNumber }}</span
-                          >
-                          <span v-if="referee.workPhoneNumber">
-                            · Work {{ referee.workPhoneNumber }}</span
-                          >
-                        </p>
-                        <p
-                          v-if="referee.postalAddress"
-                          class="whitespace-pre-line text-sm text-muted"
+                      <div v-if="application.programmeChoices.length" class="mt-3 space-y-3">
+                        <article
+                          v-for="choice in application.programmeChoices"
+                          :key="choice.id"
+                          class="grid gap-3 rounded-lg border border-muted p-2 sm:grid-cols-[auto_1fr_auto] sm:items-center"
                         >
-                          {{ referee.postalAddress }}
-                        </p>
-                        <EmhareStatusPill
-                          v-if="referee.verificationStatus !== 'PENDING'"
-                          :label="formatStatus(referee.verificationStatus)"
-                          :tone="referee.verificationStatus === 'REJECTED' ? 'error' : 'success'"
-                        />
-                        <p v-if="referee.rejectionReason" class="mt-2 text-sm">
-                          {{ referee.rejectionReason }}
-                        </p>
-                        <div
-                          v-if="
-                            referee.invitationId &&
-                            (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
-                              (auth.hasPermission('ADMISSIONS_CASE_READ') &&
-                                auth.hasPermission('ADMISSIONS_REFERENCE_VERIFY')))
-                          "
-                          class="mt-2 flex flex-wrap gap-2"
-                        >
-                          <template
-                            v-if="
-                              referee.invitationStatus === 'SUBMITTED' &&
-                              referee.verificationStatus === 'PENDING'
-                            "
+                          <span
+                            class="flex size-9 items-center justify-center rounded-lg bg-primary/10 font-semibold text-primary"
+                            >{{ choice.choiceRank }}</span
                           >
-                            <UButton
-                              label="Verify reference"
-                              variant="outline"
-                              :loading="workflowActionLoading"
-                              @click="reviewReference(referee, 'VERIFIED')"
+                          <div class="min-w-0">
+                            <p class="font-medium text-highlighted">
+                              {{ choice.programmeCode }} · {{ choice.programmeName }}
+                            </p>
+                            <UBadge
+                              v-if="choice.choiceSource === 'ADMISSIONS_REASSIGNMENT'"
+                              label="Admissions reassignment"
+                              color="primary"
+                              variant="soft"
+                              size="sm"
+                              class="mt-1"
                             />
-                            <UButton
-                              v-if="application.status === 'DRAFT'"
-                              label="Reject reference"
-                              variant="outline"
-                              color="error"
-                              :loading="workflowActionLoading"
-                              @click="reviewReference(referee, 'REJECTED')"
-                            />
-                          </template>
-                          <UButton
-                            v-if="
-                              application.status === 'DRAFT' &&
-                              (referee.invitationStatus !== 'SUBMITTED' ||
-                                referee.verificationStatus === 'REJECTED')
-                            "
-                            label="Follow up with referee"
-                            variant="outline"
-                            :loading="workflowActionLoading"
-                            @click="reviewReference(referee, 'FOLLOW_UP')"
-                          />
-                        </div>
-                        <div
-                          v-if="referee.referenceComments != null"
-                          class="mt-3 rounded-md bg-elevated p-3"
-                          data-testid="confidential-reference-response"
-                        >
-                          <UButton
-                            v-if="referee.referenceDocumentId"
-                            label="Download reference letter"
-                            variant="outline"
-                            :loading="downloadingDocument"
-                            @click="downloadSelectedDocument(referee.referenceDocumentId)"
-                          />
-                          <div class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <p class="text-xs uppercase text-muted">Relationship stated</p>
-                              <p class="mt-1 text-sm text-highlighted">
-                                {{ referee.referenceRelationshipToApplicant ?? "Not stated" }}
-                              </p>
-                            </div>
-                            <div>
-                              <p class="text-xs uppercase text-muted">Years known</p>
-                              <p class="mt-1 text-sm text-highlighted">
-                                {{ referee.yearsKnown ?? "Not stated" }}
-                              </p>
-                            </div>
-                            <div>
-                              <p class="text-xs uppercase text-muted">Recommendation</p>
-                              <p class="mt-1 text-sm font-medium text-highlighted">
-                                {{ formatStatus(referee.recommendation) }}
-                              </p>
-                            </div>
-                            <div>
-                              <p class="text-xs uppercase text-muted">Submitted</p>
-                              <p class="mt-1 text-sm text-highlighted">
-                                {{ formatDateTime(referee.referenceSubmittedAt) }}
-                              </p>
-                            </div>
-                          </div>
-                          <div class="mt-3 border-t border-muted pt-3">
-                            <p class="text-xs uppercase text-muted">Confidential reference</p>
-                            <p class="mt-1 whitespace-pre-wrap text-sm leading-6 text-highlighted">
-                              {{ referee.referenceComments ?? "No comments provided." }}
+                            <p class="mt-1 text-sm text-muted">
+                              {{ choice.awardName }} · {{ choice.owningAcademicUnitName }}
+                            </p>
+                            <p v-if="choice.evaluationSummary" class="mt-2 text-sm text-muted">
+                              {{ choice.evaluationSummary }}
+                            </p>
+                            <p v-if="choice.decisionReason" class="mt-1 text-sm text-error">
+                              {{ choice.decisionReason }}
                             </p>
                           </div>
+                          <EmhareStatusPill
+                            :label="formatStatus(choice.choiceStatus)"
+                            :tone="applicationStatusTone(choice.choiceStatus)"
+                          />
+                        </article>
+                      </div>
+                      <EmhareFeedbackState
+                        v-else
+                        state="empty"
+                        title="No programme choices"
+                        description="The applicant has not recorded a programme choice."
+                      />
+                    </UCard>
+                  </section>
+
+                  <section
+                    v-if="reassignmentHistory.length"
+                    aria-labelledby="reassignment-history-heading"
+                  >
+                    <UCard :ui="{ body: 'p-3 sm:p-3' }">
+                      <div class="flex items-center gap-2">
+                        <UIcon name="i-lucide-route" class="size-5 text-primary" />
+                        <h2
+                          id="reassignment-history-heading"
+                          class="text-base font-semibold text-highlighted"
+                        >
+                          Programme reassignment history
+                        </h2>
+                      </div>
+                      <p class="mt-1 text-sm text-muted">
+                        Capacity, eligibility and academic-proximity routing recorded after an
+                        approved rejection.
+                      </p>
+                      <div class="mt-3 space-y-3">
+                        <article
+                          v-for="event in reassignmentHistory"
+                          :key="event.id"
+                          class="rounded-lg border border-muted p-4"
+                        >
+                          <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p class="font-medium text-highlighted">
+                                {{ formatStatus(event.outcome) }}
+                              </p>
+                              <p class="mt-1 text-sm text-muted">
+                                {{ programmeChoiceLabel(event.selectedProgrammeChoiceId) }}
+                              </p>
+                            </div>
+                            <EmhareStatusPill
+                              :label="
+                                event.outcome === 'APPLICATION_REJECTED' ? 'No placement' : 'Routed'
+                              "
+                              :tone="event.outcome === 'APPLICATION_REJECTED' ? 'error' : 'success'"
+                            />
+                          </div>
+                          <p class="mt-3 text-xs text-muted">
+                            ADR-0020 · {{ formatDateTime(event.routedAt) }} · actor
+                            {{ event.routedByUserId }}
+                          </p>
+                        </article>
+                      </div>
+                    </UCard>
+                  </section>
+
+                  <EmhareDecisionCorrections
+                    v-if="
+                      (auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST') ||
+                        auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')) &&
+                      canReadApplication
+                    "
+                    :key="'corrections-' + application.id"
+                    :application-id="application.id"
+                    :application-status="application.status"
+                    :can-request="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_REQUEST')"
+                    :can-decide="auth.hasPermission('ADMISSIONS_DECISION_CORRECTION_APPROVE')"
+                    @saved="loadApplication({ background: true })"
+                  />
+                  <EmhareChoiceChangeRequest
+                    v-if="
+                      auth.hasPermission('ADMISSIONS_CHOICE_CHANGE_DECIDE') && canReadApplication
+                    "
+                    :key="application.id"
+                    :application-id="application.id"
+                    staff
+                    @saved="loadApplication({ background: true })"
+                  />
+                </template>
+                <template #academics>
+                  <EmhareSchoolAttendance
+                    :application-id="applicationId"
+                    :schools="workspace.schoolsAttended ?? []"
+                    read-only
+                  />
+                  <section aria-labelledby="qualifications-heading">
+                    <UCard :ui="{ body: 'p-3 sm:p-3' }">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                          <UIcon name="i-lucide-graduation-cap" class="size-5 text-primary" />
+                          <h2
+                            id="qualifications-heading"
+                            class="text-base font-semibold text-highlighted"
+                          >
+                            Academic evidence
+                          </h2>
+                        </div>
+                        <span class="text-sm text-muted"
+                          >{{ workspace.qualifications.length }} sittings</span
+                        >
+                      </div>
+
+                      <div v-if="workspace.qualifications.length" class="mt-3 space-y-3">
+                        <article
+                          v-for="qualification in workspace.qualifications"
+                          :key="qualification.id"
+                          class="overflow-hidden rounded-lg border border-muted"
+                        >
+                          <div
+                            class="flex flex-wrap items-start justify-between gap-3 bg-elevated/50 px-4 py-3"
+                          >
+                            <div>
+                              <p class="font-medium text-highlighted">
+                                {{ formatStatus(qualification.level) }}
+                              </p>
+                              <p class="mt-1 text-sm text-muted">
+                                {{
+                                  qualification.examBody?.name ??
+                                  qualification.institutionName ??
+                                  "Institution not captured"
+                                }}
+                                <span v-if="qualification.yearWritten">
+                                  · {{ qualification.yearWritten }}</span
+                                >
+                              </p>
+                              <p
+                                v-if="qualification.centreNumber || qualification.candidateNumber"
+                                class="mt-1 font-mono text-xs text-muted"
+                              >
+                                {{ qualification.centreNumber ?? "No centre" }} ·
+                                {{ qualification.candidateNumber ?? "No candidate number" }}
+                              </p>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                              <EmhareStatusPill
+                                :label="formatStatus(qualification.verificationStatus)"
+                                :tone="qualificationStatusTone(qualification.verificationStatus)"
+                              />
+                              <template
+                                v-if="
+                                  qualification.verificationStatus === 'CAPTURED' &&
+                                  !isAcademicRecommendationProfile &&
+                                  canVerifyQualifications
+                                "
+                                ><UButton
+                                  label="Verify qualification"
+                                  icon="i-lucide-shield-check"
+                                  color="primary"
+                                  size="xs"
+                                  :loading="savingQualificationId === qualification.id"
+                                  :disabled="verifyingAllDetails"
+                                  @click="
+                                    recordQualificationDecision(qualification, 'VERIFIED')
+                                  " /><UButton
+                                  label="Reject qualification"
+                                  icon="i-lucide-circle-x"
+                                  color="error"
+                                  variant="outline"
+                                  size="xs"
+                                  :loading="savingQualificationId === qualification.id"
+                                  :disabled="verifyingAllDetails"
+                                  @click="recordQualificationDecision(qualification, 'REJECTED')"
+                              /></template>
+                            </div>
+                          </div>
+                          <div class="overflow-x-auto">
+                            <EmharePaginatedTable
+                              :data="qualification.results"
+                              :columns="[
+                                { accessorKey: 'subjectNameSnapshot', header: 'Subject' },
+                                { accessorKey: 'grade', header: 'Grade' },
+                                { accessorKey: 'points', header: 'Points' },
+                              ]"
+                              :query-fields="{ points: ['pointsExclusionReason', 'points'] }"
+                              ><template #grade-cell="{ row: { original: result } }"
+                                ><div class="font-semibold text-highlighted">
+                                  {{ result.grade }}
+                                </div></template
+                              >
+                              <template #points-cell="{ row: { original: result } }"
+                                ><div class="text-right text-muted">
+                                  {{ result.pointsExclusionReason ?? result.points ?? "—" }}
+                                </div></template
+                              >
+                              <template #empty>
+                                No subject results captured.
+                              </template></EmharePaginatedTable
+                            >
+                          </div>
+                        </article>
+                      </div>
+                      <EmhareFeedbackState
+                        v-else
+                        state="empty"
+                        title="No academic evidence"
+                        description="No qualification sittings have been captured."
+                      />
+                    </UCard>
+                  </section>
+                </template>
+                <template #supporting>
+                  <section aria-labelledby="supporting-details-heading">
+                    <UCard :ui="{ body: 'p-3 sm:p-3' }">
+                      <div class="flex items-center gap-2">
+                        <UIcon name="i-lucide-users-round" class="size-5 text-primary" />
+                        <h2
+                          id="supporting-details-heading"
+                          class="text-base font-semibold text-highlighted"
+                        >
+                          Supporting details
+                        </h2>
+                      </div>
+
+                      <div class="mt-3 grid gap-5 lg:grid-cols-2">
+                        <div>
+                          <h3 class="text-sm font-semibold text-highlighted">Next of kin</h3>
+                          <div v-if="workspace.nextOfKin.length" class="mt-2 space-y-2">
+                            <div
+                              v-for="contact in workspace.nextOfKin"
+                              :key="contact.id"
+                              class="rounded-lg border border-muted p-3"
+                            >
+                              <div class="flex items-center justify-between gap-2">
+                                <p class="font-medium text-highlighted">{{ contact.fullName }}</p>
+                                <EmhareStatusPill
+                                  v-if="contact.primary"
+                                  label="Primary"
+                                  tone="primary"
+                                />
+                              </div>
+                              <p class="mt-1 text-sm text-muted">
+                                {{ formatStatus(contact.relationshipCode) }} ·
+                                {{ contact.phoneNumber }}
+                              </p>
+                              <p v-if="contact.email" class="mt-1 text-sm text-muted">
+                                {{ contact.email }}
+                              </p>
+                            </div>
+                          </div>
+                          <p v-else class="mt-2 text-sm text-muted">
+                            No next-of-kin details captured.
+                          </p>
+                        </div>
+
+                        <div>
+                          <h3 class="text-sm font-semibold text-highlighted">Referees</h3>
+                          <div v-if="workspace.referees.length" class="mt-2 space-y-2">
+                            <div
+                              v-for="referee in workspace.referees"
+                              :key="referee.id"
+                              class="rounded-lg border border-muted p-3"
+                            >
+                              <div class="flex items-center justify-between gap-2">
+                                <p class="font-medium text-highlighted">{{ referee.fullName }}</p>
+                                <EmhareStatusPill
+                                  :label="refereeInvitationStatusLabel(referee.invitationStatus)"
+                                  :tone="refereeInvitationStatusTone(referee.invitationStatus)"
+                                />
+                              </div>
+                              <p class="mt-1 text-sm text-muted">
+                                {{ referee.organisation
+                                }}<span v-if="referee.positionTitle">
+                                  · {{ referee.positionTitle }}</span
+                                >
+                              </p>
+                              <p class="mt-1 text-sm text-muted">
+                                {{ referee.email }}
+                                <span v-if="referee.phoneNumber">
+                                  · Mobile {{ referee.phoneNumber }}</span
+                                >
+                                <span v-if="referee.workPhoneNumber">
+                                  · Work {{ referee.workPhoneNumber }}</span
+                                >
+                              </p>
+                              <p
+                                v-if="referee.postalAddress"
+                                class="whitespace-pre-line text-sm text-muted"
+                              >
+                                {{ referee.postalAddress }}
+                              </p>
+                              <EmhareStatusPill
+                                v-if="referee.verificationStatus !== 'PENDING'"
+                                :label="formatStatus(referee.verificationStatus)"
+                                :tone="
+                                  referee.verificationStatus === 'REJECTED' ? 'error' : 'success'
+                                "
+                              />
+                              <p v-if="referee.rejectionReason" class="mt-2 text-sm">
+                                {{ referee.rejectionReason }}
+                              </p>
+                              <div
+                                v-if="
+                                  referee.invitationId &&
+                                  (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+                                    (auth.hasPermission('ADMISSIONS_CASE_READ') &&
+                                      auth.hasPermission('ADMISSIONS_REFERENCE_VERIFY')))
+                                "
+                                class="mt-2 flex flex-wrap gap-2"
+                              >
+                                <template
+                                  v-if="
+                                    referee.invitationStatus === 'SUBMITTED' &&
+                                    referee.verificationStatus === 'PENDING'
+                                  "
+                                >
+                                  <UButton
+                                    label="Verify reference"
+                                    variant="outline"
+                                    :loading="workflowActionLoading"
+                                    @click="reviewReference(referee, 'VERIFIED')"
+                                  />
+                                  <UButton
+                                    v-if="application.status === 'DRAFT'"
+                                    label="Reject reference"
+                                    variant="outline"
+                                    color="error"
+                                    :loading="workflowActionLoading"
+                                    @click="reviewReference(referee, 'REJECTED')"
+                                  />
+                                </template>
+                                <UButton
+                                  v-if="
+                                    application.status === 'DRAFT' &&
+                                    (referee.invitationStatus !== 'SUBMITTED' ||
+                                      referee.verificationStatus === 'REJECTED')
+                                  "
+                                  label="Follow up with referee"
+                                  variant="outline"
+                                  :loading="workflowActionLoading"
+                                  @click="reviewReference(referee, 'FOLLOW_UP')"
+                                />
+                              </div>
+                              <div
+                                v-if="referee.referenceComments != null"
+                                class="mt-3 rounded-md bg-elevated p-3"
+                                data-testid="confidential-reference-response"
+                              >
+                                <UButton
+                                  v-if="referee.referenceDocumentId"
+                                  label="Download reference letter"
+                                  variant="outline"
+                                  :loading="downloadingDocument"
+                                  @click="downloadSelectedDocument(referee.referenceDocumentId)"
+                                />
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                  <div>
+                                    <p class="text-xs uppercase text-muted">Relationship stated</p>
+                                    <p class="mt-1 text-sm text-highlighted">
+                                      {{ referee.referenceRelationshipToApplicant ?? "Not stated" }}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p class="text-xs uppercase text-muted">Years known</p>
+                                    <p class="mt-1 text-sm text-highlighted">
+                                      {{ referee.yearsKnown ?? "Not stated" }}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p class="text-xs uppercase text-muted">Recommendation</p>
+                                    <p class="mt-1 text-sm font-medium text-highlighted">
+                                      {{ formatStatus(referee.recommendation) }}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <p class="text-xs uppercase text-muted">Submitted</p>
+                                    <p class="mt-1 text-sm text-highlighted">
+                                      {{ formatDateTime(referee.referenceSubmittedAt) }}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div class="mt-3 border-t border-muted pt-3">
+                                  <p class="text-xs uppercase text-muted">Confidential reference</p>
+                                  <p
+                                    class="mt-1 whitespace-pre-wrap text-sm leading-6 text-highlighted"
+                                  >
+                                    {{ referee.referenceComments ?? "No comments provided." }}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <p v-else class="mt-2 text-sm text-muted">
+                            No referee details required or captured.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div
+                        v-if="workspace.employmentHistory.length"
+                        class="mt-5 border-t border-muted pt-5"
+                      >
+                        <h3 class="text-sm font-semibold text-highlighted">Employment history</h3>
+                        <div class="mt-2 grid gap-2 lg:grid-cols-2">
+                          <div
+                            v-for="employment in workspace.employmentHistory"
+                            :key="employment.id"
+                            class="rounded-lg border border-muted p-3"
+                          >
+                            <p class="font-medium text-highlighted">
+                              {{ employment.positionTitle }}
+                            </p>
+                            <p class="mt-1 text-sm text-muted">{{ employment.employerName }}</p>
+                            <p class="mt-1 text-xs text-muted">
+                              {{ formatDate(employment.startedOn) }} –
+                              {{ employment.current ? "Present" : formatDate(employment.endedOn) }}
+                            </p>
+                            <template
+                              v-for="entry in workspace.documents.requirements.filter(
+                                (row) =>
+                                  row.requirementCode ===
+                                    'EMPLOYMENT_RECORD_' + employment.id.toUpperCase() &&
+                                  row.documentId,
+                              )"
+                              :key="entry.requirementCode"
+                            >
+                              <UButton
+                                :label="entry.fileName || 'Open work experience document'"
+                                variant="link"
+                                @click="selectDocument(entry)"
+                              />
+                              <span class="text-sm text-muted">{{ entry.state }}</span>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+                    </UCard>
+                  </section>
+                </template>
+                <template #documents>
+                  <UCard :ui="{ body: 'p-0 sm:p-0' }" data-testid="application-documents-panel">
+                    <div class="border-b border-muted p-3">
+                      <div class="flex items-start justify-between gap-3">
+                        <div>
+                          <div class="flex items-center gap-2">
+                            <UIcon name="i-lucide-files" class="size-5 text-primary" />
+                            <h2
+                              id="documents-heading"
+                              class="text-base font-semibold text-highlighted"
+                            >
+                              Documents
+                            </h2>
+                          </div>
+                        </div>
+                        <EmhareStatusPill
+                          :label="
+                            workspace.documents.requiredDocumentsVerified
+                              ? 'Verified'
+                              : `${documentCounts.pending + documentCounts.missing + documentCounts.rejected} outstanding`
+                          "
+                          :tone="
+                            workspace.documents.requiredDocumentsVerified ? 'success' : 'warning'
+                          "
+                        />
+                      </div>
+
+                      <div class="mt-2 flex flex-wrap gap-3 text-xs">
+                        <div class="flex items-baseline gap-1">
+                          <p class="text-base font-semibold text-highlighted">
+                            {{ documentCounts.uploaded }}
+                          </p>
+                          <p class="text-xs text-muted">Uploaded</p>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                          <p class="text-base font-semibold text-warning">
+                            {{ documentCounts.pending }}
+                          </p>
+                          <p class="text-xs text-muted">Pending</p>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                          <p class="text-base font-semibold text-error">
+                            {{ documentCounts.missing + documentCounts.rejected }}
+                          </p>
+                          <p class="text-xs text-muted">Needs action</p>
                         </div>
                       </div>
                     </div>
-                    <p v-else class="mt-2 text-sm text-muted">
-                      No referee details required or captured.
-                    </p>
-                  </div>
-                </div>
 
-                <div
-                  v-if="workspace.employmentHistory.length"
-                  class="mt-5 border-t border-muted pt-5"
-                >
-                  <h3 class="text-sm font-semibold text-highlighted">Employment history</h3>
-                  <div class="mt-2 grid gap-2 lg:grid-cols-2">
                     <div
-                      v-for="employment in workspace.employmentHistory"
-                      :key="employment.id"
-                      class="rounded-lg border border-muted p-3"
+                      v-if="workspace.documents.requirements.length"
+                      class="max-h-60 overflow-y-auto border-b border-muted p-2"
                     >
-                      <p class="font-medium text-highlighted">{{ employment.positionTitle }}</p>
-                      <p class="mt-1 text-sm text-muted">{{ employment.employerName }}</p>
-                      <p class="mt-1 text-xs text-muted">
-                        {{ formatDate(employment.startedOn) }} –
-                        {{ employment.current ? "Present" : formatDate(employment.endedOn) }}
-                      </p>
-                      <template
-                        v-for="entry in workspace.documents.requirements.filter(
-                          (row) =>
-                            row.requirementCode ===
-                              'EMPLOYMENT_RECORD_' + employment.id.toUpperCase() && row.documentId,
-                        )"
-                        :key="entry.requirementCode"
+                      <button
+                        v-for="requirement in reviewDocumentRequirements"
+                        :key="`${requirement.requirementCode}:${requirement.qualificationSittingId ?? requirement.applicationDocumentId}`"
+                        type="button"
+                        class="flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        :class="
+                          selectedDocument?.requirementCode === requirement.requirementCode
+                            ? 'border-primary bg-primary/5'
+                            : 'border-transparent hover:border-muted hover:bg-elevated'
+                        "
+                        @click="selectDocument(requirement)"
                       >
-                        <UButton
-                          :label="entry.fileName || 'Open work experience document'"
-                          variant="link"
-                          @click="selectDocument(entry)"
+                        <span
+                          class="flex size-9 shrink-0 items-center justify-center rounded-md bg-elevated text-primary"
+                        >
+                          <UIcon
+                            :name="
+                              requirement.documentId
+                                ? 'i-lucide-file-text'
+                                : 'i-lucide-file-question'
+                            "
+                            class="size-4"
+                          />
+                        </span>
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate text-sm font-medium text-highlighted">{{
+                            requirement.requirementName
+                          }}</span>
+                          <span class="mt-0.5 block truncate text-xs text-muted">{{
+                            requirement.fileName ??
+                            (requirement.required
+                              ? "Required upload missing"
+                              : "Optional upload missing")
+                          }}</span>
+                        </span>
+                        <EmhareStatusPill
+                          :label="formatStatus(requirement.state)"
+                          :tone="documentStatusTone(requirement.state)"
                         />
-                        <span class="text-sm text-muted">{{ entry.state }}</span>
-                      </template>
+                      </button>
                     </div>
-                  </div>
-                </div>
-              </UCard>
-            </section>
 
-            <section aria-labelledby="sections-heading">
-              <UCard :ui="{ body: 'p-3 sm:p-3' }">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-list-checks" class="size-5 text-primary" />
-                    <h2 id="sections-heading" class="text-base font-semibold text-highlighted">
-                      Application sections
-                    </h2>
-                  </div>
-                  <span class="text-sm text-muted"
-                    >{{ completedSections }}/{{ workspace.sections.length }} complete</span
-                  >
-                </div>
-                <div class="mt-3 grid gap-2 md:grid-cols-2">
-                  <div
-                    v-for="section in workspace.sections"
-                    :key="section.id"
-                    class="rounded-lg border border-muted p-3"
-                  >
-                    <div class="flex items-center justify-between gap-2">
-                      <p class="font-medium text-highlighted">{{ section.name }}</p>
-                      <EmhareStatusPill
-                        :label="formatStatus(section.status)"
-                        :tone="sectionStatusTone(section.status)"
-                      />
+                    <div v-if="selectedDocument" class="border-b border-muted p-3">
+                      <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0">
+                          <p class="truncate font-medium text-highlighted">
+                            {{ selectedDocument.fileName ?? selectedDocument.requirementName }}
+                          </p>
+                          <p class="mt-1 text-xs text-muted">
+                            {{ selectedDocument.mimeType ?? "No uploaded file" }}
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                          <UButton
+                            v-if="
+                              selectedDocument.state === 'PENDING' &&
+                              !isAcademicRecommendationProfile &&
+                              canVerifyDocuments
+                            "
+                            label="Verify"
+                            icon="i-lucide-shield-check"
+                            color="primary"
+                            variant="soft"
+                            size="xs"
+                            :loading="savingDocumentDecision"
+                            :disabled="verifyingAllDetails"
+                            @click="verifySelectedDocument"
+                          />
+                          <UButton
+                            v-if="
+                              selectedDocument.state === 'PENDING' &&
+                              !isAcademicRecommendationProfile &&
+                              canVerifyDocuments
+                            "
+                            label="Reject"
+                            icon="i-lucide-file-x-2"
+                            color="error"
+                            variant="soft"
+                            size="xs"
+                            :disabled="savingDocumentDecision || verifyingAllDetails"
+                            @click="rejectSelectedDocument"
+                          />
+                          <UButton
+                            v-if="documentDownload"
+                            label="Expand preview"
+                            icon="i-lucide-maximize-2"
+                            color="neutral"
+                            variant="soft"
+                            size="xs"
+                            @click="expandDocumentPreview"
+                          />
+                          <UButton
+                            v-if="documentDownload"
+                            label="Download"
+                            aria-label="Download selected document"
+                            icon="i-lucide-download"
+                            color="neutral"
+                            variant="ghost"
+                            size="xs"
+                            :loading="downloadingDocument"
+                            @click="downloadSelectedDocument()"
+                          />
+                        </div>
+                      </div>
+                      <p
+                        v-if="selectedDocument.rejectionReason"
+                        class="mt-2 rounded-md bg-error/10 p-2 text-xs text-error"
+                      >
+                        {{ selectedDocument.rejectionReason }}
+                      </p>
                     </div>
-                    <p class="mt-1 text-sm text-muted">
-                      {{
-                        section.completionSummary ??
-                        (section.required ? "Required section" : "Optional section")
-                      }}
-                    </p>
-                  </div>
-                </div>
-              </UCard>
-            </section>
-          </main>
 
-          <aside class="min-w-0 space-y-3">
-            <UCard :ui="{ body: 'p-3 sm:p-3' }" data-testid="application-workflow-progress">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <div class="flex items-center gap-2">
-                    <UIcon name="i-lucide-git-branch" class="size-5 text-primary" />
-                    <h2 class="text-base font-semibold text-highlighted">Admissions workflow</h2>
-                  </div>
-                </div>
-                <UBadge color="primary" variant="subtle" size="sm">
-                  Step {{ currentWorkflowStep(workspace.workflowProgress) }} of
-                  {{ workspace.workflowProgress.stages.length }}
-                </UBadge>
-              </div>
-
-              <ol class="mt-3" aria-label="Applicant Admissions workflow progress">
-                <li
-                  v-for="(stage, stageIndex) in workspace.workflowProgress.stages"
-                  :key="stage.code"
-                  :id="
-                    stage.state === 'CURRENT' &&
-                    stage.code === workspace.workflowProgress.currentStageCode
-                      ? 'current-admissions-step'
-                      : undefined
-                  "
-                  :aria-current="
-                    stage.state === 'CURRENT' &&
-                    stage.code === workspace.workflowProgress.currentStageCode
-                      ? 'step'
-                      : undefined
-                  "
-                  class="relative scroll-mt-24 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 pb-2 last:pb-0"
-                >
-                  <div class="relative flex justify-center">
-                    <span
-                      v-if="stageIndex < workspace.workflowProgress.stages.length - 1"
-                      class="absolute left-1/2 top-6 bottom-0 w-px -translate-x-1/2 bg-muted"
-                      aria-hidden="true"
-                    />
-                    <span
-                      class="relative z-10 flex size-6 items-center justify-center rounded-full border-2"
-                      :class="workflowStageMarkerClasses(stage.state)"
+                    <div
+                      class="relative min-h-64 border-t border-muted bg-[#edf1f5] p-2"
+                      data-testid="document-preview"
                     >
-                      <UIcon :name="workflowStageIcon(stage.state)" class="size-4" />
-                    </span>
-                  </div>
-                  <div class="min-w-0 pt-0.5">
-                    <div class="flex flex-wrap items-start justify-between gap-2">
-                      <div class="min-w-0">
-                        <p class="text-sm font-semibold text-highlighted">
-                          {{ stage.sequence }} · {{ stage.label }}
+                      <div
+                        v-if="loadingDocumentPreview"
+                        class="absolute inset-0 flex items-center justify-center"
+                      >
+                        <div class="text-center">
+                          <UIcon
+                            name="i-lucide-loader-circle"
+                            class="mx-auto size-7 animate-spin text-primary"
+                          />
+                          <p class="mt-2 text-sm text-muted">Preparing secure preview…</p>
+                        </div>
+                      </div>
+
+                      <UAlert
+                        v-else-if="documentPreviewError"
+                        class="m-4"
+                        color="error"
+                        variant="soft"
+                        title="Preview unavailable"
+                        :description="documentPreviewError"
+                      />
+
+                      <img
+                        v-else-if="documentDownload && previewIsImage"
+                        :src="documentDownload.downloadUrl"
+                        :alt="selectedDocument?.requirementName ?? 'Application document'"
+                        class="h-64 w-full rounded-md object-contain bg-white p-3 shadow-sm"
+                      />
+
+                      <iframe
+                        v-else-if="documentDownload && previewIsPdf"
+                        :src="documentDownload.downloadUrl"
+                        :title="`${selectedDocument?.requirementName ?? 'Application document'} preview`"
+                        class="h-64 w-full rounded-md border-0 bg-white shadow-sm"
+                        data-testid="document-preview-frame"
+                      />
+
+                      <div
+                        v-else-if="documentDownload"
+                        class="flex min-h-64 items-center justify-center p-8 text-center"
+                      >
+                        <div>
+                          <span
+                            class="mx-auto flex size-14 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                          >
+                            <UIcon name="i-lucide-file-down" class="size-7" />
+                          </span>
+                          <p class="mt-3 font-medium text-highlighted">
+                            Inline preview is not available for this file type
+                          </p>
+                          <p class="mt-1 text-sm text-muted">
+                            Download the file to review its contents.
+                          </p>
+                          <UButton
+                            class="mt-3"
+                            label="Download document"
+                            icon="i-lucide-download"
+                            color="primary"
+                            variant="soft"
+                            @click="downloadSelectedDocument()"
+                          />
+                        </div>
+                      </div>
+
+                      <div v-else class="flex min-h-64 items-center justify-center p-8 text-center">
+                        <div>
+                          <span
+                            class="mx-auto flex size-14 items-center justify-center rounded-xl bg-elevated text-muted"
+                          >
+                            <UIcon
+                              :name="selectedDocument ? 'i-lucide-file-question' : 'i-lucide-files'"
+                              class="size-7"
+                            />
+                          </span>
+                          <p class="mt-3 font-medium text-highlighted">
+                            {{ selectedDocument ? "No file uploaded" : "No documents configured" }}
+                          </p>
+                          <p class="mt-1 text-sm text-muted">
+                            {{
+                              selectedDocument
+                                ? "This requirement cannot be previewed until the applicant uploads evidence."
+                                : "Document requirements will appear here when configured."
+                            }}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="documentDownload"
+                      class="border-t border-muted px-4 py-2.5 text-xs text-muted"
+                    >
+                      Secure preview expires {{ formatDateTime(documentDownload.expiresAt) }} ·
+                      SHA-256 {{ documentDownload.checksumSha256.slice(0, 12) }}…
+                    </div>
+                  </UCard>
+                </template>
+                <template #sections>
+                  <section aria-labelledby="sections-heading">
+                    <UCard :ui="{ body: 'p-3 sm:p-3' }">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                          <UIcon name="i-lucide-list-checks" class="size-5 text-primary" />
+                          <h2
+                            id="sections-heading"
+                            class="text-base font-semibold text-highlighted"
+                          >
+                            Application sections
+                          </h2>
+                        </div>
+                        <span class="text-sm text-muted"
+                          >{{ completedSections }}/{{ workspace.sections.length }} complete</span
+                        >
+                      </div>
+                      <div class="mt-3 grid gap-2 md:grid-cols-2">
+                        <div
+                          v-for="section in workspace.sections"
+                          :key="section.id"
+                          class="rounded-lg border border-muted p-3"
+                        >
+                          <div class="flex items-center justify-between gap-2">
+                            <p class="font-medium text-highlighted">{{ section.name }}</p>
+                            <EmhareStatusPill
+                              :label="formatStatus(section.status)"
+                              :tone="sectionStatusTone(section.status)"
+                            />
+                          </div>
+                          <p class="mt-1 text-sm text-muted">
+                            {{
+                              section.completionSummary ??
+                              (section.required ? "Required section" : "Optional section")
+                            }}
+                          </p>
+                        </div>
+                      </div>
+                    </UCard>
+                  </section>
+                </template>
+                <template #offer>
+                  <div
+                    v-if="workItem?.offer"
+                    class="space-y-3 rounded-lg border border-muted bg-default p-3"
+                    data-testid="staff-offer-letter"
+                  >
+                    <section v-if="workItem.offer.conditions?.length" class="space-y-2">
+                      <h3 class="font-semibold">Offer conditions</h3>
+                      <div
+                        v-for="condition in workItem.offer.conditions"
+                        :key="condition.id"
+                        class="rounded border border-muted p-3"
+                      >
+                        <p>{{ condition.description }}</p>
+                        <p class="text-sm text-muted">
+                          {{ condition.status }}
+                          <span v-if="condition.dueDate">· Due {{ condition.dueDate }}</span>
                         </p>
-                        <p v-if="stage.statusLabel !== stage.label" class="text-xs font-medium">
-                          {{ stage.statusLabel }}
+                        <p v-if="condition.resolutionNotes" class="text-sm">
+                          {{ condition.resolutionNotes }}
+                        </p>
+                        <div
+                          v-if="
+                            condition.status === 'PENDING' &&
+                            ['SENT', 'ACCEPTED'].includes(workItem.offer.status) &&
+                            !workItem.offer.amendmentPending &&
+                            (auth.hasPermission('ADMISSIONS_APPLICATION_REVIEW') ||
+                              auth.hasPermission('ADMISSIONS_OFFER_MANAGE'))
+                          "
+                          class="mt-2 flex gap-2"
+                        >
+                          <UButton
+                            label="Verify condition"
+                            :loading="workflowActionLoading"
+                            @click="resolveOfferCondition(condition.id, 'SATISFIED')"
+                          />
+                          <UButton
+                            label="Waive condition"
+                            variant="outline"
+                            :loading="workflowActionLoading"
+                            @click="resolveOfferCondition(condition.id, 'WAIVED')"
+                          />
+                        </div>
+                      </div>
+                    </section>
+                    <UButton
+                      label="View document history"
+                      v-if="!historyOpen"
+                      variant="outline"
+                      color="neutral"
+                      @click="loadOfferHistory()"
+                    />
+                    <section v-else aria-label="Document history" class="space-y-2">
+                      <UButton
+                        label="Hide document history"
+                        variant="outline"
+                        color="neutral"
+                        @click="historyOpen = false"
+                      />
+                      <p v-if="historyBusy" role="status">Loading document history…</p>
+                      <p v-else-if="!historyRows.length">No document versions.</p>
+                      <div
+                        v-for="entry in historyRows"
+                        :key="entry.id"
+                        class="flex flex-wrap items-center gap-3 border-b border-muted py-2 text-sm"
+                      >
+                        <strong>Version {{ entry.version }}</strong
+                        ><span>{{ formatStatus(entry.status) }}</span>
+                        <span>{{ entry.documentNumber || entry.failureReason }}</span>
+                        <UButton
+                          v-if="entry.status === 'STORED' && entry.generatedDocumentId"
+                          label="Download"
+                          variant="ghost"
+                          size="xs"
+                          @click="openOfferDocument('attachment', entry.generatedDocumentId)"
+                        />
+                      </div>
+                      <UPagination
+                        v-if="historyTotal > 25"
+                        :page="historyPage"
+                        :items-per-page="25"
+                        :total="historyTotal"
+                        @update:page="loadOfferHistory"
+                      />
+                    </section>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <p class="text-xs uppercase text-muted">Offer</p>
+                        <p class="font-mono text-sm">
+                          <EmhareCompactRecordLink
+                            kind="admission-offers"
+                            :record-id="workItem.offer.id"
+                          >
+                            {{ workItem.offer.offerNumber }}
+                          </EmhareCompactRecordLink>
                         </p>
                       </div>
-                      <EmhareStatusPill
-                        :label="
-                          stage.state === 'NOT_APPLICABLE'
-                            ? 'Not applicable'
-                            : formatStatus(stage.state)
-                        "
-                        :tone="workflowStageTone(stage.state)"
+                      <div>
+                        <p class="text-xs uppercase text-muted">Current PDF</p>
+                        <p class="text-sm">
+                          {{ latestStoredOfferDocument?.documentNumber ?? "Not generated" }}
+                        </p>
+                      </div>
+                      <div>
+                        <p class="text-xs uppercase text-muted">Portal / email</p>
+                        <p class="text-sm">
+                          {{
+                            workItem.publications[0]
+                              ? `Published · ${formatStatus(workItem.publications[0].emailStatus)}`
+                              : "Not published"
+                          }}
+                        </p>
+                      </div>
+                    </div>
+                    <EmhareOfferPostage
+                      v-for="publication in workItem.publications"
+                      :key="publication.id"
+                      :offer-id="workItem.offer.id"
+                      :publication="publication"
+                      :address="profile?.postalAddress"
+                      :can-record="
+                        publication.current &&
+                        workItem.offer.status !== 'WITHDRAWN' &&
+                        auth.hasPermission('ADMISSIONS_OFFER_POSTAL_DISPATCH')
+                      "
+                      @saved="loadApplication({ background: true })"
+                    />
+                    <div v-if="latestStoredOfferDocument" class="flex flex-wrap justify-end gap-2">
+                      <UButton
+                        label="Preview offer letter"
+                        icon="i-lucide-eye"
+                        color="neutral"
+                        variant="outline"
+                        :loading="openingOfferDocument"
+                        @click="openOfferDocument('inline')"
+                      />
+                      <UButton
+                        label="Download offer letter"
+                        icon="i-lucide-download"
+                        color="neutral"
+                        variant="outline"
+                        :loading="openingOfferDocument"
+                        @click="openOfferDocument('attachment')"
                       />
                     </div>
-                    <p class="text-xs text-muted">{{ stage.detail }}</p>
-                    <p v-if="stage.occurredAt" class="mt-1 text-xs text-muted">
-                      {{ formatDateTime(stage.occurredAt) }}
-                    </p>
-                    <EmhareAdmissionsNextAction
-                      v-if="
-                        workItem &&
-                        stage.state === 'CURRENT' &&
-                        stage.code === workspace.workflowProgress.currentStageCode
-                      "
-                      :item="workItem"
-                      :busy="
-                        workflowActionLoading ||
-                        verifyingAllDetails ||
-                        savingDocumentDecision ||
-                        Boolean(savingQualificationId) ||
-                        refreshing
-                      "
-                      :checks="{
-                        all: canVerifyAllDetails,
-                        payment: Boolean(paymentToVerify),
-                        qualifications: canVerifyQualifications && !isAcademicRecommendationProfile,
-                        documents: canVerifyDocuments && !isAcademicRecommendationProfile,
-                        pendingDocuments: pendingVerificationDocuments.length > 0,
-                        pendingQualifications: qualificationsAwaitingDecision.length > 0,
-                        preparingLetter: generationBusy || Boolean(pendingDocument),
-                      }"
-                      @perform="workflowHandlers[$event]()"
+                    <UAlert
+                      v-else
+                      color="info"
+                      variant="soft"
+                      icon="i-lucide-file-clock"
+                      title="Offer letter not available"
+                      description="Generate and store the offer-letter PDF before previewing or downloading it."
                     />
                   </div>
-                </li>
-              </ol>
-            </UCard>
+                </template>
 
-            <UCard :ui="{ body: 'p-0 sm:p-0' }" data-testid="application-documents-panel">
-              <div class="border-b border-muted p-3">
-                <div class="flex items-start justify-between gap-3">
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <UIcon name="i-lucide-files" class="size-5 text-primary" />
-                      <h2 id="documents-heading" class="text-base font-semibold text-highlighted">
-                        Documents
-                      </h2>
-                    </div>
-                  </div>
-                  <EmhareStatusPill
-                    :label="
-                      workspace.documents.requiredDocumentsVerified
-                        ? 'Verified'
-                        : `${documentCounts.pending + documentCounts.missing + documentCounts.rejected} outstanding`
-                    "
-                    :tone="workspace.documents.requiredDocumentsVerified ? 'success' : 'warning'"
-                  />
-                </div>
-
-                <div class="mt-2 flex flex-wrap gap-3 text-xs">
-                  <div class="flex items-baseline gap-1">
-                    <p class="text-base font-semibold text-highlighted">
-                      {{ documentCounts.uploaded }}
-                    </p>
-                    <p class="text-xs text-muted">Uploaded</p>
-                  </div>
-                  <div class="flex items-baseline gap-1">
-                    <p class="text-base font-semibold text-warning">{{ documentCounts.pending }}</p>
-                    <p class="text-xs text-muted">Pending</p>
-                  </div>
-                  <div class="flex items-baseline gap-1">
-                    <p class="text-base font-semibold text-error">
-                      {{ documentCounts.missing + documentCounts.rejected }}
-                    </p>
-                    <p class="text-xs text-muted">Needs action</p>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="workspace.documents.requirements.length"
-                class="max-h-60 overflow-y-auto border-b border-muted p-2"
-              >
-                <button
-                  v-for="requirement in reviewDocumentRequirements"
-                  :key="`${requirement.requirementCode}:${requirement.qualificationSittingId ?? requirement.applicationDocumentId}`"
-                  type="button"
-                  class="flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  :class="
-                    selectedDocument?.requirementCode === requirement.requirementCode
-                      ? 'border-primary bg-primary/5'
-                      : 'border-transparent hover:border-muted hover:bg-elevated'
-                  "
-                  @click="selectDocument(requirement)"
-                >
-                  <span
-                    class="flex size-9 shrink-0 items-center justify-center rounded-md bg-elevated text-primary"
+                <template #audit>
+                  <section
+                    aria-label="Audit history"
+                    class="rounded-lg border border-muted bg-default"
                   >
-                    <UIcon
-                      :name="
-                        requirement.documentId ? 'i-lucide-file-text' : 'i-lucide-file-question'
-                      "
-                      class="size-4"
-                    />
-                  </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium text-highlighted">{{
-                      requirement.requirementName
-                    }}</span>
-                    <span class="mt-0.5 block truncate text-xs text-muted">{{
-                      requirement.fileName ??
-                      (requirement.required ? "Required upload missing" : "Optional upload missing")
-                    }}</span>
-                  </span>
-                  <EmhareStatusPill
-                    :label="formatStatus(requirement.state)"
-                    :tone="documentStatusTone(requirement.state)"
-                  />
-                </button>
-              </div>
-
-              <div v-if="selectedDocument" class="border-b border-muted p-3">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="truncate font-medium text-highlighted">
-                      {{ selectedDocument.fileName ?? selectedDocument.requirementName }}
-                    </p>
-                    <p class="mt-1 text-xs text-muted">
-                      {{ selectedDocument.mimeType ?? "No uploaded file" }}
-                    </p>
-                  </div>
-                  <div class="flex flex-wrap gap-1">
-                    <UButton
-                      v-if="
-                        selectedDocument.state === 'PENDING' &&
-                        !isAcademicRecommendationProfile &&
-                        canVerifyDocuments
-                      "
-                      label="Verify"
-                      icon="i-lucide-shield-check"
-                      color="primary"
-                      variant="soft"
-                      size="xs"
-                      :loading="savingDocumentDecision"
-                      :disabled="verifyingAllDetails"
-                      @click="verifySelectedDocument"
-                    />
-                    <UButton
-                      v-if="
-                        selectedDocument.state === 'PENDING' &&
-                        !isAcademicRecommendationProfile &&
-                        canVerifyDocuments
-                      "
-                      label="Reject"
-                      icon="i-lucide-file-x-2"
-                      color="error"
-                      variant="soft"
-                      size="xs"
-                      :disabled="savingDocumentDecision || verifyingAllDetails"
-                      @click="rejectSelectedDocument"
-                    />
-                    <UButton
-                      v-if="documentDownload"
-                      label="Expand preview"
-                      icon="i-lucide-maximize-2"
-                      color="neutral"
-                      variant="soft"
-                      size="xs"
-                      @click="expandDocumentPreview"
-                    />
-                    <UButton
-                      v-if="documentDownload"
-                      label="Download"
-                      aria-label="Download selected document"
-                      icon="i-lucide-download"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      :loading="downloadingDocument"
-                      @click="downloadSelectedDocument()"
-                    />
-                  </div>
-                </div>
-                <p
-                  v-if="selectedDocument.rejectionReason"
-                  class="mt-2 rounded-md bg-error/10 p-2 text-xs text-error"
-                >
-                  {{ selectedDocument.rejectionReason }}
-                </p>
-              </div>
-
-              <div
-                class="relative min-h-64 border-t border-muted bg-[#edf1f5] p-2"
-                data-testid="document-preview"
-              >
-                <div
-                  v-if="loadingDocumentPreview"
-                  class="absolute inset-0 flex items-center justify-center"
-                >
-                  <div class="text-center">
-                    <UIcon
-                      name="i-lucide-loader-circle"
-                      class="mx-auto size-7 animate-spin text-primary"
-                    />
-                    <p class="mt-2 text-sm text-muted">Preparing secure preview…</p>
-                  </div>
-                </div>
-
-                <UAlert
-                  v-else-if="documentPreviewError"
-                  class="m-4"
-                  color="error"
-                  variant="soft"
-                  title="Preview unavailable"
-                  :description="documentPreviewError"
-                />
-
-                <img
-                  v-else-if="documentDownload && previewIsImage"
-                  :src="documentDownload.downloadUrl"
-                  :alt="selectedDocument?.requirementName ?? 'Application document'"
-                  class="h-64 w-full rounded-md object-contain bg-white p-3 shadow-sm"
-                />
-
-                <iframe
-                  v-else-if="documentDownload && previewIsPdf"
-                  :src="documentDownload.downloadUrl"
-                  :title="`${selectedDocument?.requirementName ?? 'Application document'} preview`"
-                  class="h-64 w-full rounded-md border-0 bg-white shadow-sm"
-                  data-testid="document-preview-frame"
-                />
-
-                <div
-                  v-else-if="documentDownload"
-                  class="flex min-h-64 items-center justify-center p-8 text-center"
-                >
-                  <div>
-                    <span
-                      class="mx-auto flex size-14 items-center justify-center rounded-xl bg-primary/10 text-primary"
-                    >
-                      <UIcon name="i-lucide-file-down" class="size-7" />
-                    </span>
-                    <p class="mt-3 font-medium text-highlighted">
-                      Inline preview is not available for this file type
-                    </p>
-                    <p class="mt-1 text-sm text-muted">Download the file to review its contents.</p>
-                    <UButton
-                      class="mt-3"
-                      label="Download document"
-                      icon="i-lucide-download"
-                      color="primary"
-                      variant="soft"
-                      @click="downloadSelectedDocument()"
-                    />
-                  </div>
-                </div>
-
-                <div v-else class="flex min-h-64 items-center justify-center p-8 text-center">
-                  <div>
-                    <span
-                      class="mx-auto flex size-14 items-center justify-center rounded-xl bg-elevated text-muted"
-                    >
-                      <UIcon
-                        :name="selectedDocument ? 'i-lucide-file-question' : 'i-lucide-files'"
-                        class="size-7"
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3">
+                      <h2 class="text-base font-semibold text-highlighted">Audit history</h2>
+                      <UButton
+                        v-if="canReadApplication"
+                        :to="`/operations/register-records/applications/${application.id}?tab=audit`"
+                        label="Full record audit"
+                        icon="i-lucide-history"
+                        size="sm"
+                        variant="outline"
                       />
-                    </span>
-                    <p class="mt-3 font-medium text-highlighted">
-                      {{ selectedDocument ? "No file uploaded" : "No documents configured" }}
+                    </div>
+                    <ol
+                      v-if="auditEvents.length"
+                      class="divide-y divide-muted border-t border-muted"
+                      aria-label="Status changes, newest first"
+                    >
+                      <li
+                        v-for="event in auditEvents"
+                        :key="event.id"
+                        class="grid gap-1.5 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]"
+                      >
+                        <time :datetime="event.changedAt" class="text-xs text-muted">{{
+                          formatDateTime(event.changedAt)
+                        }}</time>
+                        <div class="min-w-0 space-y-1 text-sm break-words">
+                          <p class="font-medium text-highlighted">
+                            <span v-if="event.fromStatus" class="text-muted"
+                              >{{ formatStatus(event.fromStatus) }} → </span
+                            >{{ formatStatus(event.toStatus) }}
+                          </p>
+                          <p v-if="event.reason">{{ event.reason }}</p>
+                          <p class="text-xs text-muted">
+                            <template v-if="event.changedByUserId"
+                              >Recorded by
+                              {{
+                                actorNames[event.changedByUserId] || event.changedByUserId
+                              }}</template
+                            >
+                            <template v-else>Actor not recorded</template>
+                          </p>
+                        </div>
+                      </li>
+                    </ol>
+                    <p v-else class="border-t border-muted p-3 text-sm text-muted">
+                      No status changes recorded.
                     </p>
-                    <p class="mt-1 text-sm text-muted">
-                      {{
-                        selectedDocument
-                          ? "This requirement cannot be previewed until the applicant uploads evidence."
-                          : "Document requirements will appear here when configured."
-                      }}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="documentDownload"
-                class="border-t border-muted px-4 py-2.5 text-xs text-muted"
-              >
-                Secure preview expires {{ formatDateTime(documentDownload.expiresAt) }} · SHA-256
-                {{ documentDownload.checksumSha256.slice(0, 12) }}…
-              </div>
-            </UCard>
-          </aside>
+                  </section>
+                </template>
+              </UTabs>
+            </section>
+          </main>
         </div>
       </div>
     </template>

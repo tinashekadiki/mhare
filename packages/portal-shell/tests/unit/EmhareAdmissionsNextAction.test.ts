@@ -129,11 +129,11 @@ it.each([
     "payment-verification",
     "PAYMENT",
   ],
-  [{}, { documents: true, pendingDocuments: true }, "documents-heading", "DOCUMENTS"],
+  [{}, { documents: true, pendingDocuments: true }, "reviewDocuments", "DOCUMENTS"],
   [
     {},
     { qualifications: true, pendingDocuments: true, pendingQualifications: true },
-    "qualifications-heading",
+    "reviewQualifications",
     "DOCUMENTS",
   ],
 ] as const)(
@@ -141,7 +141,12 @@ it.each([
   async (application, checks, target, task) => {
     const record = item("VERIFICATION", "", application);
     const wrapper = render(record, checks);
-    expect(wrapper.get("a").attributes("href")).toBe("#" + target);
+    if (target === "payment-verification")
+      expect(wrapper.get("a").attributes("href")).toBe("#" + target);
+    else {
+      await wrapper.get("button").trigger("click");
+      expect(wrapper.emitted("perform")).toEqual([[target]]);
+    }
     expect(request).not.toHaveBeenCalled();
     await wrapper.setProps({ checks: { pendingDocuments: true } });
     expect(request).toHaveBeenCalledWith("/api/core/admissions/action-staff?task=" + task);

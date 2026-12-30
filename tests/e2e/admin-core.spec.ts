@@ -3095,12 +3095,9 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(page.getByRole("heading", { name: "Ruvimbo Moyo" })).toBeVisible();
     await expect(page.locator("main").getByTestId("next-admissions-action")).toBeVisible();
     await expect(page.locator("aside").getByTestId("application-workflow-progress")).toBeVisible();
-    const personalDetails = page
-      .locator("details")
-      .filter({ hasText: "Personal and contact details" });
-    await expect(personalDetails).not.toHaveAttribute("open");
-    await personalDetails.locator("summary").click();
-    await expect(personalDetails).toHaveAttribute("open", "");
+    const selectDetails = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+    await expect(page.getByTestId("personal-details")).toBeVisible();
+    await selectDetails("Programmes");
     await expect(page.getByRole("heading", { name: "Programme choices" })).toBeVisible();
     await expect(page.getByText("Admissions reassignment", { exact: true })).toBeVisible();
     const reassignmentHistoryPanel = page.getByRole("region", {
@@ -3117,6 +3114,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     ).toBeVisible();
     await expect(page.getByText("Step 5 of 6", { exact: true })).toBeVisible();
     await expect(page.getByText("Verify 1 qualification sitting", { exact: true })).toBeVisible();
+    await selectDetails("Academics");
     await page.getByRole("button", { name: "Verify qualification" }).click();
     const qualificationDialog = page.getByRole("dialog");
     await qualificationDialog
@@ -3134,6 +3132,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       .getByRole("dialog", { name: "Qualification verified" })
       .getByRole("button", { name: "OK" })
       .click();
+    await selectDetails("Supporting Details");
     await expect(page.getByText("Reference received", { exact: true })).toBeVisible();
     await expect(page.getByText("Invitation sent", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Return to academic reviewer" }).click();
@@ -3150,6 +3149,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect(confidentialReference).toContainText(
       "Ruvimbo demonstrates sound judgement and readiness for postgraduate study.",
     );
+    await selectDetails("Offer");
     const offerLetterPanel = page.getByTestId("staff-offer-letter");
     await expect(
       offerLetterPanel.getByText("OFR-AUG2027-00000142-V1", { exact: true }),
@@ -3162,6 +3162,7 @@ test.describe("Core Identity authentication and RBAC", () => {
       .getByRole("button", { name: "Download offer letter", exact: true })
       .click();
     await expect.poll(() => requestedOfferDocumentDispositions).toContain("attachment");
+    await selectDetails("Documents");
     const documentsPanel = page.getByTestId("application-documents-panel");
     await expect(documentsPanel.getByText("national-id.pdf").first()).toBeVisible();
     await expect(documentsPanel.getByRole("button", { name: "Verify" })).toBeVisible();

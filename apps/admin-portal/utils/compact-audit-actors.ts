@@ -8,11 +8,17 @@ interface AuditActorDirectory {
 }
 
 export async function resolveAuditActorNames(history: RecordAudit, directory: AuditActorDirectory) {
-  const ids = new Set([
-    history.createdBy,
-    history.updatedBy,
-    ...history.entries.map(({ actor }) => actor),
-  ]);
+  return resolveActorNamesById(
+    [history.createdBy, history.updatedBy, ...history.entries.map(({ actor }) => actor)],
+    directory,
+  );
+}
+
+export async function resolveActorNamesById(
+  actorIds: (string | null)[],
+  directory: AuditActorDirectory,
+) {
+  const ids = new Set(actorIds);
   const names: Record<string, string> = {};
   const user = directory.currentUser;
   if (user) {

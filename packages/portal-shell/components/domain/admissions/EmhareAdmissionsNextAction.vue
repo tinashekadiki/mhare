@@ -4,6 +4,8 @@ import { computed, ref, watch } from "vue";
 import type { AdmissionsWorkItemCase } from "../../../types/admissions";
 
 type Action =
+  | "reviewDocuments"
+  | "reviewQualifications"
   | "verifyAllDetails"
   | "recheckVerification"
   | "RESOLVE_ELIGIBILITY"
@@ -49,11 +51,11 @@ function verification(): Step {
   }
   if (checks.all) return { label: "Review and verify details", action: "verifyAllDetails" };
   if (checks.pendingQualifications && checks.qualifications)
-    return { label: "Review qualifications", href: "#qualifications-heading" };
+    return { label: "Review qualifications", action: "reviewQualifications" };
   if (checks.pendingDocuments)
     return {
       label: "Review documents",
-      ...(checks.documents ? { href: "#documents-heading" } : { task: "DOCUMENTS" }),
+      ...(checks.documents ? { action: "reviewDocuments" } : { task: "DOCUMENTS" }),
     };
   if (checks.pendingQualifications) return { label: "Review qualifications", task: "VERIFICATION" };
   return {

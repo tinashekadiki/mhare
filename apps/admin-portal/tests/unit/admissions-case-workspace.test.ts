@@ -30,6 +30,12 @@ const stubs = {
   EmhareChoiceChangeRequest: caseAction("EmhareChoiceChangeRequest"),
   EmhareAssistedApplicationEntry: caseAction("EmhareAssistedApplicationEntry"),
   ...campusStubs,
+  UTabs: defineComponent({
+    props: ["modelValue", "items"],
+    emits: ["update:modelValue"],
+    template: `<div><div role="tablist"><button role="tab" v-for="item in items" :key="item.slot" :aria-selected="modelValue===item.slot" @click="$emit('update:modelValue',item.slot)">{{item.label}}</button></div>
+    <div role="tabpanel" v-for="item in items" :key="item.slot" v-show="modelValue===item.slot"><slot :name="item.slot"/></div></div>`,
+  }),
   EmhareFormField: campusStubs.UInput,
   UPagination: defineComponent({
     emits: ["update:page"],
@@ -418,6 +424,89 @@ describe("admissions case evidence and boundaries", () => {
     expect(wrapper.text()).toContain("Payment cleared");
   });
 
+  it("places the workflow first and keeps the current action above every detail tab", async () => {
+    workItem.workspace.documents.requirements = [];
+    wrapper = mount(AdmissionsCase, { attachTo: document.body, global: { stubs } });
+    await flushPromises();
+    const main = wrapper.get("main");
+    expect(wrapper.get("aside").element.nextElementSibling).toBe(main.element);
+    expect(main.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      "Personal Details",
+      "Programmes",
+      "Academics",
+      "Supporting Details",
+      "Documents",
+      "Sections",
+      "Audit",
+    ]);
+    expect(main.get('[data-testid="personal-details"]').isVisible()).toBe(true);
+    expect(main.get('[data-testid="application-documents-panel"]').isVisible()).toBe(false);
+    await clickButton(wrapper, "Documents");
+    await clickButton(wrapper, "Refresh");
+    expect(main.get('[data-testid="application-documents-panel"]').isVisible()).toBe(true);
+    expect(main.get('[data-testid="next-admissions-action"]').isVisible()).toBe(true);
+    expect(main.get('[data-testid="personal-details"]').isVisible()).toBe(false);
+    route.params.applicationId = "other";
+    await flushPromises();
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Personal Details");
+  });
+  it.each([true, false])(
+    "shows the case audit and respects directory access=%s",
+    async (allowed) => {
+      if (allowed) permissions.add("CORE_AUDIT_READ");
+      workItem.auditHistory = [
+        {
+          id: "event",
+          fromStatus: "UNDER_REVIEW",
+          toStatus: "ELIGIBLE",
+          changedAt: "2026-12-29T23:11:20Z",
+          changedByUserId: "officer",
+          reason: "Evidence checked",
+        },
+        { id: "created", toStatus: "DRAFT", changedAt: "2026-12-28T20:11:20Z" },
+      ];
+      await render();
+      expect(context.request).not.toHaveBeenCalledWith("/api/core/audit-actors?ids=officer");
+      context.request.mockResolvedValueOnce({ officer: "Test Reviewer" });
+      await clickButton(wrapper, "Audit");
+      const audit = wrapper.get('[aria-label="Audit history"]');
+      expect(audit.isVisible()).toBe(true);
+      expect(audit.text()).toContain("Under Review");
+      expect(audit.text()).toContain("Evidence checked");
+      expect(audit.text()).toContain(allowed ? "Test Reviewer" : "officer");
+      expect(audit.text()).toContain("Actor not recorded");
+      expect(audit.findAll("time")).toHaveLength(2);
+      expect(
+        context.request.mock.calls.filter(([path]) => path.startsWith("/api/core/audit-actors")),
+      ).toHaveLength(allowed ? 1 : 0);
+    },
+  );
+  it("shows empty audit history and offers a separate tab for an existing letter", async () => {
+    offerFixture();
+    workItem.auditHistory = [];
+    await render();
+    await clickButton(wrapper, "Audit");
+    expect(wrapper.get('[aria-label="Audit history"]').text()).toContain("No status changes");
+    await clickButton(wrapper, "Offer");
+    expect(wrapper.get('[data-testid="staff-offer-letter"]').isVisible()).toBe(true);
+    workItem.offer = null;
+    await clickButton(wrapper, "Refresh");
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe("Personal Details");
+  });
+  it.each([
+    ["DOCUMENTS_APPLICATION_EVIDENCE_VERIFY", "Review documents", "Documents"],
+    ["ADMISSIONS_QUALIFICATION_VERIFY", "Review qualifications", "Academics"],
+  ])("opens the correct evidence tab for %s", async (permission, label, tab) => {
+    permissions = new Set(["ADMISSIONS_CASE_READ", permission]);
+    workItem.workspace.application.status = "SUBMITTED";
+    const progress = workItem.workspace.workflowProgress;
+    progress.currentStageCode = "VERIFICATION";
+    progress.stages[0].state = "CURRENT";
+    progress.stages[1].state = "PENDING";
+    await render();
+    await clickButton(wrapper, label);
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe(tab);
+  });
   it("renders consolidated readiness, workflow stages, programme evidence and secure PDF", async () => {
     await render();
     const identity = wrapper.get('[aria-labelledby="applicant-name"]');
@@ -429,7 +518,7 @@ describe("admissions case evidence and boundaries", () => {
     expect(wrapper.text()).not.toContain("All Admissions cases");
     expect(wrapper.get("main").find('[data-testid="next-admissions-action"]').exists()).toBe(true);
     expect(wrapper.find("aside [data-testid=application-workflow-progress]").exists()).toBe(true);
-    expect(wrapper.get("[data-testid=personal-details] summary").text()).toContain(
+    expect(wrapper.get("[data-testid=personal-details] h2").text()).toContain(
       "Personal and contact details",
     );
     expect(wrapper.text()).toContain("Sections: 2/2");
@@ -1409,7 +1498,9 @@ describe("admissions offer document operations", () => {
     enable("GENERATE_OFFER_DOCUMENT");
     workItem.documentVersions = [{ id: "generated", version: 3, status: "REQUESTED" }];
     await render();
-    expect(wrapper.text()).toContain("Preparing offer letter version 3");
+    expect(wrapper.get('[data-testid="next-admissions-action"]').text()).toContain(
+      "Preparing offer letter version 3",
+    );
     workItem.documentVersions[0].status = "STORED";
     workItem.documentVersions[0].generatedDocumentId = "official";
     await vi.advanceTimersByTimeAsync(1000);

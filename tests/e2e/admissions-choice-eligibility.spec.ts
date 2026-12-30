@@ -136,6 +136,21 @@ test("resolving the first choice moves the case to academic review while alterna
   await expect(page.getByText("HFM requires a reasoned eligibility resolution.")).toBeVisible({
     timeout: 30000,
   });
+  const tracker = page.getByTestId("application-workflow-progress");
+  const action = page.getByTestId("next-admissions-action");
+  expect((await tracker.boundingBox())!.x).toBeLessThan((await action.boundingBox())!.x);
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await expect(tab("Personal Details")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("personal-details")).toBeVisible();
+  await expect(page.getByRole("tab").last()).toHaveText("Audit");
+  await tab("Documents").click();
+  await expect(page.getByTestId("application-documents-panel")).toBeVisible();
+  await expect(page.getByTestId("personal-details")).toBeHidden();
+  await tab("Audit").click();
+  await expect(page.getByRole("region", { name: "Audit history" })).toContainText(
+    "No status changes",
+  );
+  await expect(action).toBeVisible();
   const current = page
     .getByTestId("application-workflow-progress")
     .locator('[aria-current="step"]');
@@ -144,6 +159,8 @@ test("resolving the first choice moves the case to academic review while alterna
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("dialog").locator("textarea").fill(reason);
   await page.getByRole("dialog").getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Audit history" })).toContainText(reason);
+  await tab("Programmes").click();
   await expect(page.getByTestId("recorded-eligibility")).toContainText(reason);
   await expect(page.getByTestId("application-workflow-progress")).toContainText(
     "HFM advanced to academic review.",
