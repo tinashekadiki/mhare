@@ -121,6 +121,9 @@ class ReleaseBoundaries(unittest.TestCase):
                       (ROOT / "infrastructure/coolify/college-handoff.sh").read_text())
         with tempfile.TemporaryDirectory() as directory:
             settings = Path(directory) / "service.env"
+            revision_file = Path(directory) / "image-revision"
+            revision_file.write_text("b" * 40 + "\n")
+            script = script.replace("/app/image-revision", str(revision_file))
             fake_java = Path(directory) / "java"
             fake_java.write_text('#!/bin/sh\necho "$MANAGEMENT_OTLP_METRICS_EXPORT_URL $OTEL_RESOURCE_ATTRIBUTES"\n')
             fake_java.chmod(0o755)
@@ -360,13 +363,17 @@ else:raise ValueError(command)
             java.chmod(0o755)
             script = (ROOT / "infrastructure/coolify/start-college-service.sh").read_text()
             script = script.replace("/run/emhare/service.env", str(settings))
+            baked = root / "image-revision"
+            baked.write_text(revision + "\n")
+            script = script.replace("/app/image-revision", str(baked))
             for value in ("missing-coolify-commit", "stale"):
                 environment = dict(PATH=f"{root}:/usr/bin:/bin", HOSTNAME="fixture",
-                                   EMHARE_SOURCE_REVISION=value, EMHARE_IMAGE_REVISION=revision)
+                                   EMHARE_SOURCE_REVISION=value, EMHARE_IMAGE_REVISION="")
                 self.assertEqual(revision, subprocess.check_output(["sh", "-c", script],
                                                                   env=environment, text=True))
         recipe = (ROOT / "infrastructure/coolify/backend.Dockerfile").read_text()
-        self.assertIn("ENV EMHARE_IMAGE_REVISION=${EMHARE_SOURCE_REVISION}", recipe)
+        self.assertIn('"$EMHARE_SOURCE_REVISION" > /app/image-revision', recipe)
+        self.assertIn("chmod 0444 /app/image-revision", recipe)
 
     def test_native_start_uses_coolify_images_without_a_runtime_commit_variable(self):
         revision = "b" * 40

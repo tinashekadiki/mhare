@@ -39,9 +39,10 @@ ARG SERVICE
 WORKDIR /app
 COPY --chmod=0555 infrastructure/coolify/start-college-service.sh /usr/local/bin/start-college-service
 ARG EMHARE_SOURCE_REVISION
-RUN test "$EMHARE_SOURCE_REVISION" != "missing-coolify-commit"
+RUN test "$EMHARE_SOURCE_REVISION" != "missing-coolify-commit" \
+ && printf '%s\n' "$EMHARE_SOURCE_REVISION" > /app/image-revision \
+ && chmod 0444 /app/image-revision
 ENV EMHARE_SOURCE_REVISION=${EMHARE_SOURCE_REVISION}
-ENV EMHARE_IMAGE_REVISION=${EMHARE_SOURCE_REVISION}
 LABEL org.opencontainers.image.revision="${EMHARE_SOURCE_REVISION}" zw.ac.uz.emhare.service="${SERVICE}"
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/service.jar"]
