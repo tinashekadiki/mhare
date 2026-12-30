@@ -40,7 +40,7 @@ async function submit(check: boolean) {
     );
     status.value = current;
     if (current.state === "FAILED") requestId.value = "";
-    if (current.state === "CONFIRMED") emit("confirmed");
+    if (current.state === "CONFIRMED" || current.state === "PAID_ELSEWHERE") emit("confirmed");
   } catch (error) {
     await showError("EcoCash request could not be completed", api.errorMessage(error));
   } finally {
@@ -64,6 +64,10 @@ async function submit(check: boolean) {
     <p v-else-if="status.state === 'RECONCILIATION_REQUIRED'">
       Finance needs to reconcile this payment. You can check its status again.
     </p>
+    <p v-else-if="status.state === 'PAID_ELSEWHERE'">
+      This fee was paid by another method. Do not approve the EcoCash prompt. If you were debited,
+      contact Finance.
+    </p>
     <p v-else-if="status.state === 'CONFIRMED'">Finance has confirmed your payment.</p>
     <p v-else-if="status.state === 'FAILED'">EcoCash declined the payment. You can try again.</p>
     <UButton
@@ -74,7 +78,9 @@ async function submit(check: boolean) {
       @click="submit(true)"
     />
     <form
-      v-else-if="status.available && status.state !== 'CONFIRMED'"
+      v-else-if="
+        status.available && status.state !== 'CONFIRMED' && status.state !== 'PAID_ELSEWHERE'
+      "
       class="flex flex-wrap items-end gap-3"
       @submit.prevent="submit(false)"
     >

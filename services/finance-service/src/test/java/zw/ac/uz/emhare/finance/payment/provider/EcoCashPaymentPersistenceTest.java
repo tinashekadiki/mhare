@@ -537,6 +537,112 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
   }
 
   @Test
+  void reviewClosesHistoricBankSettlementsAndKeepsTheirAuditTrail() throws Exception {
+    fee("USD");
+    var fee = finance.findApplicantPaymentReference(application, user);
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK_TRANSFER",
+            "BANK-" + application,
+            new BigDecimal("20"),
+            "USD",
+            java.time.Instant.now(),
+            "event"));
+    // Simulate a pending row from the prior release on an already settled fee.
+    db.update(
+        "update ecocash_payment_attempts set state='PENDING' where payment_reference_id=?",
+        fee.id());
+    finance.reviewClosedFees();
+    finance.reviewClosedFees();
+    assertThat(mobile.status(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    var reader = jwt().authorities(() -> "PERM_FINANCE_APPLICATION_PAYMENT_READ");
+    String path = "/api/finance/registers/applicationPayments";
+    mvc.perform(
+            get(path)
+                .with(reader)
+                .param("queue", "RECONCILIATION")
+                .param("search", fee.reference()))
+        .andExpect(jsonPath("$.totalElements").value(0));
+    mvc.perform(get(path).with(reader).param("queue", "ATTEMPTS").param("search", fee.reference()))
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].status").value("PAID_ELSEWHERE"))
+        .andExpect(jsonPath("$.items[0].feeStatus").value("PAID"));
+    assertThat(
+            db.queryForObject(
+                "select count(*) from ecocash_payment_attempts_aud where payment_reference_id=? and state='PAID_ELSEWHERE'",
+                Integer.class,
+                fee.id()))
+        .isGreaterThanOrEqualTo(2);
+    verify(provider, never()).lookup(any());
+  }
+
+  @Test
+  void expiredUnpaidAttemptNeedsReviewEvenWhenTheWalletStillReportsPaused() {
+    fee("USD");
+    var fee = finance.findApplicantPaymentReference(application, user);
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    finance.reviewClosedFees();
+    assertThat(mobile.status(application, user).state()).isEqualTo("PENDING");
+    db.update(
+        "update application_payment_references set expires_at=now()-interval '1 minute' where id=?",
+        fee.id());
+    finance.reviewClosedFees();
+    assertThat(mobile.status(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    when(provider.lookup(any()))
+        .thenReturn(new EcoCashOnlinePayments.Result("PENDING", null, true));
+    assertThat(mobile.check(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    assertThat(
+            mobile
+                .start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant")
+                .state())
+        .isEqualTo("RECONCILIATION_REQUIRED");
+    verify(provider, times(1)).initiate(any(), anyString());
+  }
+
+  @Test
+  void existingWalletEvidenceGoesToReviewWhenBankPaymentArrives() {
+    fee("USD");
+    when(provider.initiate(any(), anyString()))
+        .thenReturn(new EcoCashOnlinePayments.Result("PENDING", "ECO-" + application));
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK_TRANSFER",
+            "BANK-" + application,
+            new BigDecimal("20"),
+            "USD",
+            java.time.Instant.now(),
+            "event"));
+    assertThat(mobile.status(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    finance.reviewClosedFees();
+    assertThat(mobile.status(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
+  }
+
+  @Test
+  void aDelayedPauseCannotOverwriteATerminalResponse() {
+    fee("USD");
+    when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
+    mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
+    when(provider.lookup(any()))
+        .thenAnswer(
+            call -> {
+              var attempt =
+                  call.getArgument(
+                      0, zw.ac.uz.emhare.finance.payment.domain.model.EcoCashAttempt.class);
+              db.update(
+                  "update ecocash_payment_attempts set state='FAILED',version=version+1 where id=?",
+                  attempt.getId());
+              return EcoCashOnlinePayments.Result.pending();
+            });
+    assertThat(mobile.check(application, user).state()).isEqualTo("FAILED");
+  }
+
+  @Test
   void otherPayerAndCrossChannelSettlementStayProtected() {
     fee("USD");
     assertThatThrownBy(
@@ -550,20 +656,6 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
         .isInstanceOf(IllegalArgumentException.class);
     when(provider.initiate(any(), anyString())).thenReturn(EcoCashOnlinePayments.Result.pending());
     mobile.start(application, user, UUID.randomUUID(), "0771234567", "Test Applicant");
-    finance.confirmReconciledPayment(
-        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
-            application,
-            "BANK",
-            "BANK-" + application,
-            new BigDecimal("20"),
-            "USD",
-            java.time.Instant.now(),
-            "bank-event"));
-    when(provider.lookup(any()))
-        .thenReturn(
-            new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application),
-            EcoCashOnlinePayments.Result.pending(),
-            new EcoCashOnlinePayments.Result("FAILED", "other"));
     String reference = finance.findApplicantPaymentReference(application, user).reference();
     assertThat(finance.findByReferenceCode("  " + reference.toLowerCase() + "  ").applicationId())
         .isEqualTo(application);
@@ -587,7 +679,32 @@ values(?,?,?,?,?,?,'finance-test@example.test','USD','ACTIVE',now(),now(),now(),
             .findFirst()
             .orElseThrow();
     assertThat(pending.phoneEnding()).isEqualTo("4567");
-    assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
+    finance.confirmReconciledPayment(
+        new zw.ac.uz.emhare.finance.payment.application.command.ConfirmApplicationPaymentCommand(
+            application,
+            "BANK",
+            "BANK-" + application,
+            new BigDecimal("20"),
+            "USD",
+            java.time.Instant.now(),
+            "bank-event"));
+    assertThat(mobile.status(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    assertThat(mobile.awaitingReconciliation(0, 25, java.util.Map.of("search", reference)).items())
+        .isEmpty();
+    assertThat(mobile.check(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    verify(provider, never()).lookup(any());
+    when(provider.lookup(any()))
+        .thenReturn(
+            EcoCashOnlinePayments.Result.pending(),
+            new EcoCashOnlinePayments.Result("FAILED", "decline"),
+            new EcoCashOnlinePayments.Result("CONFIRMED", "ECO-" + application),
+            EcoCashOnlinePayments.Result.pending(),
+            new EcoCashOnlinePayments.Result("FAILED", "other"));
+    mobile.verifyNotification(pending.correlator());
+    assertThat(mobile.status(application, user).state()).isEqualTo("PAID_ELSEWHERE");
+    assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("PAID_ELSEWHERE");
+    mobile.verifyNotification(pending.correlator());
+    assertThat(mobile.status(application, user).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(mobile.checkForAccounts(pending.id()).state()).isEqualTo("RECONCILIATION_REQUIRED");
     assertThat(

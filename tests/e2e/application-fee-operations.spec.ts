@@ -405,3 +405,62 @@ test("verifies a bank payment from the application and refreshes the Admissions 
   await expect(page).toHaveURL(new RegExp(path + "$"));
   expect(posts).toBe(1);
 });
+
+test("paid elsewhere keeps the wallet history without another payment prompt", async ({ page }) => {
+  const id = "10000000-0000-4000-8000-000000000001";
+  await installStaffSession(page, id, "accounts@example.test");
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, displayName: "Accounts", status: "ACTIVE" },
+        operationalAccess: true,
+        roleAssignments: [],
+        realmRoles: [],
+        effectivePermissionCodes: [
+          "FINANCE_APPLICATION_PAYMENT_READ",
+          "FINANCE_APPLICATION_PAYMENT_CONFIRM",
+        ],
+      },
+    }),
+  );
+  await page.route(academicPageRoute, (route) =>
+    fulfillAcademicPage(route, { json: { academicYears: [], academicPeriods: [], intakes: [] } }),
+  );
+  const fee = {
+    reference: "A2600999",
+    currency: "USD",
+    amount: 100,
+    feeStatus: "PAID",
+    createdAt: "2026-12-29T21:50:00Z",
+  };
+  await page.route("**/api/finance/registers/applicationPayments?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            ...fee,
+            id: "wallet",
+            kind: "Attempt",
+            provider: "EcoCash",
+            status: "PAID_ELSEWHERE",
+            ecoCashAttemptId: null,
+          },
+          {
+            ...fee,
+            id: "bank",
+            kind: "Payment",
+            provider: "Bank transfer",
+            status: "CONFIRMED",
+            receiptNumber: "RCT-901",
+          },
+        ],
+        totalElements: 2,
+      },
+    }),
+  );
+  await page.goto("/operations/application-fee-payments");
+  const wallet = page.getByRole("row").filter({ hasText: "EcoCash" });
+  await expect(wallet).toContainText(/paid elsewhere/i);
+  await expect(wallet.getByRole("button", { name: "Check with EcoCash" })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "Bank transfer" })).toContainText("RCT-901");
+});

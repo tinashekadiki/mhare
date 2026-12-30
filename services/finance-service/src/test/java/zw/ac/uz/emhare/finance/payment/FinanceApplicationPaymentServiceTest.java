@@ -43,6 +43,10 @@ class FinanceApplicationPaymentServiceTest {
 
   @Mock private ApplicationPaymentRepository applicationPaymentRepository;
 
+  @Mock
+  private zw.ac.uz.emhare.finance.payment.infrastructure.persistence.EcoCashAttemptRepository
+      walletAttempts;
+
   @Mock private FinanceReceiptRepository financeReceiptRepository;
 
   @Mock private ExchangeRateRepository exchangeRateRepository;
@@ -63,6 +67,7 @@ class FinanceApplicationPaymentServiceTest {
             exchangeRateRepository,
             financeReferenceGenerator,
             integrationOutboxService,
+            walletAttempts,
             Clock.fixed(NOW, ZoneOffset.UTC));
   }
 

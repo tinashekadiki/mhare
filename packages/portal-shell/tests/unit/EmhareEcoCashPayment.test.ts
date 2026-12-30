@@ -83,3 +83,13 @@ it("hides the debit action when the channel is disabled or payment already confi
   expect(render(null, false).find("form").exists()).toBe(false);
   expect(render("CONFIRMED").find("button").exists()).toBe(false);
 });
+it("closes an obsolete wallet prompt after payment by another method", async () => {
+  const page = render("PENDING");
+  request.mockResolvedValueOnce({ available: false, state: "PAID_ELSEWHERE", phoneEnding: "4567" });
+  await page.get("button").trigger("click");
+  await flushPromises();
+  expect(page.text()).toContain("paid by another method");
+  expect(page.text()).not.toContain("Approve the payment");
+  expect(page.find("button").exists()).toBe(false);
+  expect(page.emitted("confirmed")).toHaveLength(1);
+});

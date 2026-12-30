@@ -105,6 +105,10 @@ public class EcoCashAttempt extends AuditableEntity {
     return "PENDING".equals(state) || "RECONCILIATION_REQUIRED".equals(state);
   }
 
+  public boolean acceptsProviderEvidence() {
+    return unresolved() || "PAID_ELSEWHERE".equals(state);
+  }
+
   public void record(String state, String providerReference) {
     this.state = state;
     if (providerReference != null) this.providerReference = providerReference;

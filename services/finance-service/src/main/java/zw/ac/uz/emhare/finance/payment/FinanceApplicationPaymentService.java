@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import zw.ac.uz.emhare.finance.integration.FinanceIntegrationOutboxService;
 import zw.ac.uz.emhare.finance.payment.application.command.*;
@@ -17,8 +18,10 @@ import zw.ac.uz.emhare.finance.payment.domain.model.ApplicationPaymentReference;
 import zw.ac.uz.emhare.finance.payment.domain.model.ExchangeRate;
 import zw.ac.uz.emhare.finance.payment.domain.model.FinanceReceipt;
 import zw.ac.uz.emhare.finance.payment.domain.model.MoneyRatingStatus;
+import zw.ac.uz.emhare.finance.payment.domain.model.PaymentReferenceStatus;
 import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.ApplicationPaymentReferenceRepository;
 import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.ApplicationPaymentRepository;
+import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.EcoCashAttemptRepository;
 import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.ExchangeRateRepository;
 import zw.ac.uz.emhare.finance.payment.infrastructure.persistence.FinanceReceiptRepository;
 
@@ -34,6 +37,7 @@ public class FinanceApplicationPaymentService {
   private final FinanceReferenceGenerator financeReferenceGenerator;
   private final FinanceIntegrationOutboxService integrationOutboxService;
   private final Clock clock;
+  private final EcoCashAttemptRepository walletAttempts;
 
   public FinanceApplicationPaymentService(
       ApplicationPaymentReferenceRepository paymentReferenceRepository,
@@ -42,7 +46,9 @@ public class FinanceApplicationPaymentService {
       ExchangeRateRepository exchangeRateRepository,
       FinanceReferenceGenerator financeReferenceGenerator,
       FinanceIntegrationOutboxService integrationOutboxService,
+      EcoCashAttemptRepository walletAttempts,
       Clock clock) {
+    this.walletAttempts = walletAttempts;
     this.paymentReferenceRepository = paymentReferenceRepository;
     this.applicationPaymentRepository = applicationPaymentRepository;
     this.financeReceiptRepository = financeReceiptRepository;
@@ -161,6 +167,7 @@ public class FinanceApplicationPaymentService {
         ratedPayment.exchangeRate(),
         ratedPayment.baseAmount(),
         ratedPayment.ratingStatus());
+    if (!"ECOCASH".equals(providerCode)) closePendingWalletAttempt(paymentReference);
     paymentReferenceRepository.saveAndFlush(paymentReference);
     var receipt =
         new FinanceReceipt(applicationPayment, financeReferenceGenerator.nextReceiptNumber());
@@ -168,6 +175,27 @@ public class FinanceApplicationPaymentService {
     integrationOutboxService.enqueueApplicationFeeReceipt(receipt);
     integrationOutboxService.enqueuePaymentReferenceUpdated(paymentReference);
     return ApplicationPaymentReferenceSummary.from(paymentReference);
+  }
+
+  // Also cover fees paid before this release and expired requests with no final wallet reply.
+  @Scheduled(fixedDelayString = "${emhare.payments.ecocash.review-interval-ms:60000}")
+  @Transactional
+  public void reviewClosedFees() {
+    paymentReferenceRepository
+        .lockClosedFeesWithPendingWalletAttempts()
+        .forEach(this::closePendingWalletAttempt);
+  }
+
+  private void closePendingWalletAttempt(ApplicationPaymentReference reference) {
+    walletAttempts
+        .findByPaymentReferenceIdAndState(reference.getId(), "PENDING")
+        .ifPresent(
+            attempt -> {
+              boolean paidElsewhere =
+                  reference.getStatus() == PaymentReferenceStatus.PAID
+                      && attempt.providerReference() == null;
+              attempt.record(paidElsewhere ? "PAID_ELSEWHERE" : "RECONCILIATION_REQUIRED", null);
+            });
   }
 
   public record ReceiptView(String receiptNumber, String status, UUID documentId) {}

@@ -156,7 +156,7 @@ public class EcoCashPayments {
   public void verifyNotification(String correlator) {
     attempts
         .findByCorrelator(correlator)
-        .filter(EcoCashAttempt::unresolved)
+        .filter(EcoCashAttempt::acceptsProviderEvidence)
         .ifPresent(attempt -> checkForAccounts(attempt.getId()));
   }
 
@@ -169,7 +169,7 @@ public class EcoCashPayments {
         references
             .findById(attempt.paymentReferenceId())
             .orElseThrow(EcoCashPayments::missingReference);
-    if (!attempt.unresolved()) return view(reference, attempt);
+    if (!attempt.acceptsProviderEvidence()) return view(reference, attempt);
     return record(reference.getSourceApplicationId(), attempt, provider.lookup(attempt));
   }
 
@@ -183,7 +183,10 @@ public class EcoCashPayments {
                   .orElseThrow(EcoCashPayments::missingReference);
           var attempt = attempts.findById(sent.getId()).orElseThrow();
           if (!reference.getId().equals(attempt.paymentReferenceId())) throw missingReference();
-          if (!attempt.unresolved()) return view(reference, attempt);
+          if (!attempt.acceptsProviderEvidence()) return view(reference, attempt);
+          // A delayed lookup or callback must never reopen an obsolete prompt.
+          if ("PAID_ELSEWHERE".equals(attempt.state()) && !"CONFIRMED".equals(received.state()))
+            return view(reference, attempt);
           var result = received;
           if ("CONFIRMED".equals(result.state())) {
             var existing =
@@ -214,7 +217,9 @@ public class EcoCashPayments {
           // Never overwrite an existing provider reference on the strength of a pause.
           if (!"RECONCILIATION_REQUIRED".equals(attempt.state())
               || !java.util.Set.of("PENDING", "FAILED").contains(result.state())
-              || (result.verifiedSubscriberPause() && attempt.providerReference() == null))
+              || (result.verifiedSubscriberPause()
+                  && attempt.providerReference() == null
+                  && acceptingPayment(reference)))
             attempt.record(result.state(), result.providerReference());
           return view(reference, attempt);
         });
@@ -227,8 +232,11 @@ public class EcoCashPayments {
   }
 
   private boolean canStart(ApplicationPaymentReference reference) {
-    return defaults.mobileAvailable(reference.getCurrencyCode())
-        && reference.getStatus() == PaymentReferenceStatus.PENDING
+    return defaults.mobileAvailable(reference.getCurrencyCode()) && acceptingPayment(reference);
+  }
+
+  private boolean acceptingPayment(ApplicationPaymentReference reference) {
+    return reference.getStatus() == PaymentReferenceStatus.PENDING
         && (reference.getExpiresAt() == null || reference.getExpiresAt().isAfter(clock.instant()));
   }
 
