@@ -293,4 +293,61 @@ class WorkflowQueuePostgresqlTest {
     entityManager.persist(task);
     return task;
   }
+
+  @Autowired zw.ac.uz.emhare.coreidentity.audit.LoginFailureStore failures;
+
+  @Test
+  void importedFailuresAreIdempotentAndOnlyVerifiedSubjectsAppearOnProfiles() {
+    var user = new PlatformUser(UUID.randomUUID(), "linked", "linked@example.test", "Linked");
+    entityManager.persist(user);
+    entityManager.flush();
+    var attempt =
+        new zw.ac.uz.emhare.coreidentity.audit.KeycloakLoginError(
+            "known",
+            NOW.toEpochMilli(),
+            "LOGIN_ERROR",
+            "emhare-web",
+            user.getKeycloakUserId().toString(),
+            "192.0.2.11",
+            "invalid_user_credentials");
+    var unknown =
+        new zw.ac.uz.emhare.coreidentity.audit.KeycloakLoginError(
+            "anonymous",
+            NOW.toEpochMilli(),
+            "LOGIN_ERROR",
+            "emhare-web",
+            null,
+            "192.0.2.12",
+            "user_not_found");
+    var missing =
+        new zw.ac.uz.emhare.coreidentity.audit.KeycloakLoginError(
+            "missing",
+            NOW.toEpochMilli(),
+            "LOGIN_ERROR",
+            "emhare-web",
+            UUID.randomUUID().toString(),
+            null,
+            "user_disabled");
+    var batch = List.of(attempt, unknown, missing);
+    failures.save(batch);
+    failures.save(batch);
+    entityManager.flush();
+    entityManager.clear();
+    assertThat(failures.latest()).contains(NOW);
+    var register = new CoreEventRegister(reader);
+    var onlyFailures = Map.of("filter.outcome", "FAILURE");
+    var global = register.loginEvents(onlyFailures).items();
+    assertThat(global).hasSize(3);
+    assertThat(global)
+        .extracting(CoreEventRegister.LoginRow::username)
+        .containsExactlyInAnyOrder("linked", "Unrecognised account", "Unrecognised account");
+    assertThat(register.userLoginEvents(user.getId(), onlyFailures).items())
+        .singleElement()
+        .satisfies(
+            row -> {
+              assertThat(row.outcome()).isEqualTo(LoginOutcome.FAILURE);
+              assertThat(row.ipAddress()).isEqualTo("192.0.2.11");
+              assertThat(row.occurredAt()).isEqualTo(NOW);
+            });
+  }
 }

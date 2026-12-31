@@ -198,4 +198,26 @@ class KeycloakIdentityProvisioningClientTest {
         .andExpect(method(GET))
         .andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
   }
+
+  @Test
+  void requestsOnlyWebLoginErrorsAndIgnoresSensitiveDetails() {
+    expectAccessToken();
+    mockKeycloak
+        .expect(
+            requestTo(
+                "https://keycloak.example.test/admin/realms/emhare/events?type=LOGIN_ERROR&client=emhare-web&dateFrom=1000&dateTo=2000&direction=asc&first=100&max=100"))
+        .andExpect(method(GET))
+        .andRespond(
+            withSuccess(
+                """
+       [{"id":"event-1","time":1234,"type":"LOGIN_ERROR","clientId":"emhare-web","userId":"12345678-1234-1234-1234-123456789012","ipAddress":"192.0.2.35","error":"invalid_user_credentials","sessionId":"private","details":{"username":"private"}}]
+       """,
+                MediaType.APPLICATION_JSON));
+    var event = provisioningClient.loginErrors("emhare-web", 1000, 2000, 100, 100).getFirst();
+    assertEquals("event-1", event.id());
+    assertEquals(1234L, event.time());
+    assertEquals("192.0.2.35", event.ipAddress());
+    assertFalse(event.toString().contains("private"));
+    mockKeycloak.verify();
+  }
 }

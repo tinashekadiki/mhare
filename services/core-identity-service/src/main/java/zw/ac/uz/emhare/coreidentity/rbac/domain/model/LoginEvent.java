@@ -50,7 +50,27 @@ public class LoginEvent extends AuditableEntity {
   @Column(nullable = false, length = 30)
   private LoginOutcome outcome;
 
+  @Column(name = "keycloak_event_id", length = 128)
+  private String keycloakEventId;
+
   protected LoginEvent() {}
+
+  public static LoginEvent failed(
+      PlatformUser account, UUID subject, String eventId, Instant occurredAt, String address) {
+    var attempt =
+        new LoginEvent(
+            account,
+            subject,
+            account == null ? "Unrecognised account" : account.getUsername(),
+            account == null ? null : account.getEmail(),
+            address,
+            null,
+            null,
+            LoginOutcome.FAILURE);
+    attempt.occurredAt = occurredAt;
+    attempt.keycloakEventId = eventId;
+    return attempt;
+  }
 
   public LoginEvent(
       PlatformUser user,

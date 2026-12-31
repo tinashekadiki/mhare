@@ -52,6 +52,7 @@ FROM users u JOIN roles r ON r.code='APPLICANT' WHERE username in ('pending','pr
         Flyway.configure()
             .dataSource(source)
             .locations("classpath:db/migration", "classpath:db/events-test")
+            .target("20.1")
             .load();
     assertThat(events.migrate().migrationsExecuted).isEqualTo(1);
     assertThat(events.migrate().migrationsExecuted).isZero();

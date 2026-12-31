@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import zw.ac.uz.emhare.common.web.ServiceDependencyUnavailableException;
+import zw.ac.uz.emhare.coreidentity.audit.KeycloakLoginError;
 import zw.ac.uz.emhare.coreidentity.rbac.IdentityProvisioningPort;
 
 /**
@@ -243,6 +244,23 @@ public class KeycloakIdentityProvisioningClient implements IdentityProvisioningP
   }
 
   private final ServiceAccountTokens tokens = new ServiceAccountTokens(System::nanoTime);
+
+  public List<KeycloakLoginError> loginErrors(
+      String client, long from, long to, int offset, int limit) {
+    return restClient
+        .get()
+        .uri(
+            "/admin/realms/{realm}/events?type=LOGIN_ERROR&client={client}&dateFrom={from}&dateTo={to}&direction=asc&first={offset}&max={limit}",
+            realm,
+            client,
+            from,
+            to,
+            offset,
+            limit)
+        .header(HttpHeaders.AUTHORIZATION, bearer(accessToken()))
+        .retrieve()
+        .body(new ParameterizedTypeReference<List<KeycloakLoginError>>() {});
+  }
 
   private String accessToken() {
     return tokens.get(this::requestToken);

@@ -85,6 +85,12 @@ test("Edit user stages direct assignments and saves once using the published rol
           totalElements: 1,
         },
       });
+    const failure = {
+      id: "failed-login",
+      occurredAt: "2026-08-01T00:01:00Z",
+      ipAddress: "192.0.2.11",
+      outcome: "FAILURE",
+    };
     if (path === "registers/userLoginEvents") {
       sessionUsers.push(url.searchParams.get("userId"));
       return route.fulfill({
@@ -97,8 +103,9 @@ test("Edit user stages direct assignments and saves once using the published rol
               userAgent: "Mozilla/5.0 (Macintosh) Chrome/130.0 Safari/537.36",
               outcome: "SUCCESS",
             },
+            failure,
           ],
-          totalElements: 1,
+          totalElements: 2,
         },
       });
     }
@@ -141,6 +148,11 @@ test("Edit user stages direct assignments and saves once using the published rol
       });
     let items: unknown[] = [];
     if (path === "registers/users") items = [user];
+    if (path === "registers/loginEvents")
+      items = [
+        { ...failure, username: user.username, email: user.email },
+        { ...failure, id: "unknown-login", username: "Unrecognised account" },
+      ];
     if (path === "registers/workflowTasks")
       items = [
         {
@@ -255,6 +267,8 @@ test("Edit user stages direct assignments and saves once using the published rol
   await editor.getByRole("tab", { name: "Login sessions" }).click();
   await expect(editor.getByText("192.0.2.10")).toBeVisible();
   await expect(editor.getByText("macOS · Chrome")).toBeVisible();
+  await expect(editor.getByText("FAILURE", { exact: true })).toBeVisible();
+  await expect(editor.getByText("Unrecognised account")).toHaveCount(0);
   expect(sessionUsers).toEqual([user.id]);
   await editor.getByRole("tab", { name: "Activity history" }).click();
   await expect(editor.getByRole("region", { name: "Audit history" })).toBeVisible();
@@ -325,6 +339,9 @@ test("Edit user stages direct assignments and saves once using the published rol
   await page.getByRole("tab", { name: "Login sessions" }).click();
   await expect(page.getByRole("region", { name: "Core activity" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Login sessions" })).toBeVisible();
+  const sessions = page.getByRole("region", { name: "Login sessions" });
+  await expect(sessions.getByText("FAILURE", { exact: true })).toHaveCount(2);
+  await expect(sessions.getByText("Unrecognised account")).toBeVisible();
   await page.getByRole("button", { name: "Workflow Tasks" }).click();
   await expect(page.getByRole("region", { name: "Workflow tasks" })).toBeVisible();
   await expect(page.getByText("Review access request")).toBeVisible();
