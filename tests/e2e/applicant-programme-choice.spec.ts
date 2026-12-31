@@ -882,7 +882,7 @@ test("a short programme code shared by older fixtures advances to the next unuse
 });
 
 test.describe("Applicant programme choices", () => {
-  test("limits an applicant to one application in the portal and API", async ({
+  test("limits an applicant to one application per intake in the portal and API", async ({
     page,
   }, testInfo) => {
     test.setTimeout(90_000);
@@ -910,15 +910,12 @@ test.describe("Applicant programme choices", () => {
         data: created.request().postDataJSON(),
       });
       expect(repeated.status()).toBe(409);
-      expect(await repeated.text()).toContain("Only one application is allowed at the moment");
+      expect(await repeated.text()).toContain("You already have an application for this intake.");
       await page.goto(applicantPortalUrl);
       await expect(page.getByText(application.applicationNumber, { exact: true })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Start application", exact: true })).toHaveCount(
-        0,
-      );
-      await page.goto(`${applicantPortalUrl}/applications/new`);
-      await expect(page).toHaveURL(applicationUrl);
-      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "Start application", exact: true }).click();
+      await expect(page).toHaveURL(`${applicantPortalUrl}/applications/new`);
+      await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("single-application.png"),
         fullPage: true,

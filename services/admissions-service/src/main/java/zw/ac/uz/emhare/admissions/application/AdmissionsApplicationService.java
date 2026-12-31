@@ -135,7 +135,7 @@ public class AdmissionsApplicationService {
   @Transactional
   public ApplicationSummary startApplication(
       CreateApplicationCommand command, String authorization) {
-    assertNoExistingApplication(command.applicantUserId());
+    assertIntakeAvailable(command.applicantUserId(), command.intakeId());
     String applicantCategoryCode = categories.requireActive(command.applicantCategoryCode());
     AdmissionsIntakeProjectionService.ResolvedAdmissionsIntake resolvedIntake =
         admissionsIntakeProjectionService.requireOpenIntake(command.intakeId());
@@ -174,7 +174,7 @@ public class AdmissionsApplicationService {
                             command.lastName(),
                             command.primaryEmail())));
     // Recheck after locking the applicant so concurrent starts cannot both create a draft.
-    assertNoExistingApplication(command.applicantUserId());
+    assertIntakeAvailable(command.applicantUserId(), command.intakeId());
     applicant.recordApplicationCategory(applicantCategoryCode);
     applicant.synchronizeRegisteredName(command.firstName(), command.lastName());
     applicantRepository.saveAndFlush(applicant);
@@ -252,6 +252,7 @@ public class AdmissionsApplicationService {
 
   MoveDestination moveDestination(
       Application application, UUID destinationId, String authorization) {
+    assertIntakeAvailable(application.getApplicant().getUserId(), destinationId);
     var destination = admissionsIntakeProjectionService.requireOpenIntake(destinationId);
     var route = application.getApplicationType();
     if (!route.isActive()) throw new IllegalStateException("The application route is inactive.");
@@ -311,12 +312,17 @@ public class AdmissionsApplicationService {
             .toList());
   }
 
-  private void assertNoExistingApplication(UUID applicantUserId) {
-    if (applicationRepository.findByApplicantUserId(applicantUserId).stream()
-        .anyMatch(application -> !application.isDeleted())) {
-      throw new IllegalStateException(
-          "Only one application is allowed at the moment. Continue with your existing"
-              + " application.");
+  List<UUID> occupiedIntakes(UUID applicantUserId) {
+    return applicationRepository.findByApplicantUserId(applicantUserId).stream()
+        .filter(application -> !application.isDeleted())
+        .map(Application::getIntakeId)
+        .distinct()
+        .toList();
+  }
+
+  private void assertIntakeAvailable(UUID applicantUserId, UUID intakeId) {
+    if (occupiedIntakes(applicantUserId).contains(intakeId)) {
+      throw new IllegalStateException("You already have an application for this intake.");
     }
   }
 

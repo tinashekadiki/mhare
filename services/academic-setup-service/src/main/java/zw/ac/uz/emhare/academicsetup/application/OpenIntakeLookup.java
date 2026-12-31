@@ -151,6 +151,12 @@ and exists(select 1 from IntakeProgrammeLevelTarget t where t.intake=r and t.pro
             + " and exists(select 1 from Programme p where p.id in :programmes and "
             + ELIGIBLE
             + ")";
+    if (params.containsKey("excludeIds")) {
+      scope += " and r.id not in :excludeIds";
+      args.put(
+          "excludeIds",
+          Arrays.stream(params.get("excludeIds").split(",")).map(UUID::fromString).toList());
+    }
     if (params.containsKey("ids")) {
       scope += " and r.id in :ids";
       args.put("ids", Arrays.stream(params.get("ids").split(",")).map(UUID::fromString).toList());

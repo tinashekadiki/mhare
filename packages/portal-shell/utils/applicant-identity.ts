@@ -1,11 +1,9 @@
 // Author: Tinashe K
 import type { AdmissionsApplicationSummary } from "../types/admissions";
 export function applicantDisplayNumber(
-  application: Pick<AdmissionsApplicationSummary, "applicationNumber" | "applicantNumber">,
+  application: Partial<Pick<AdmissionsApplicationSummary, "applicationNumber" | "applicantNumber">>,
 ) {
-  return application.applicationNumber?.startsWith("EMH-")
-    ? application.applicantNumber
-    : application.applicationNumber || application.applicantNumber;
+  return application.applicationNumber ?? "";
 }
 export function formatNationalId(value: string) {
   const compact = value.toUpperCase().replace(/[-\s]/g, "");

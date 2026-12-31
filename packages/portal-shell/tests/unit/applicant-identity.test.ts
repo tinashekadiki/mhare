@@ -20,11 +20,13 @@ it.each(["63-12345-A-12", "63-12345678-A-12", "63-123456-2-12", "a123456789", "6
   "rejects %s",
   (value) => expect(validNationalId(formatNationalId(value))).toBe(false),
 );
-it("uses the reference only once", () => {
+it("shows only the application number, even for historical or missing references", () => {
+  expect(applicantDisplayNumber({ applicantNumber: "INTERNAL" })).toBe("");
   expect(
     applicantDisplayNumber({ applicationNumber: "A2700001", applicantNumber: "A001234" }),
   ).toBe("A2700001");
   expect(applicantDisplayNumber({ applicationNumber: "EMH-OLD", applicantNumber: "A001234" })).toBe(
-    "A001234",
+    "EMH-OLD",
   );
+  expect(applicantDisplayNumber({ applicationNumber: "", applicantNumber: "INTERNAL" })).toBe("");
 });

@@ -569,7 +569,6 @@ public class AdmissionsWorkItemService {
               builder.concat(applicant.get("firstName"), " "), applicant.get("lastName"));
       return builder.or(
           builder.like(builder.lower(root.get("applicationNumber")), pattern),
-          builder.like(builder.lower(applicant.get("applicantNumber")), pattern),
           builder.like(builder.lower(displayName), pattern),
           builder.like(builder.lower(applicant.get("primaryEmail")), pattern));
     };

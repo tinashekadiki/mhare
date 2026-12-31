@@ -140,7 +140,23 @@ class AdmissionsApplicationServiceTest {
   }
 
   @Test
-  void rejectsASecondApplicationBeforeResolvingAnotherIntakeOrFee() {
+  void refusesAMoveWhenTheApplicantHasAnotherApplicationForTheDestination() {
+    var user = UUID.randomUUID();
+    var target = UUID.randomUUID();
+    var current = org.mockito.Mockito.mock(Application.class);
+    var applicant = org.mockito.Mockito.mock(Applicant.class);
+    when(current.getApplicant()).thenReturn(applicant);
+    when(applicant.getUserId()).thenReturn(user);
+    var existing = org.mockito.Mockito.mock(Application.class);
+    when(existing.getIntakeId()).thenReturn(target);
+    when(applicationRepository.findByApplicantUserId(user)).thenReturn(List.of(existing));
+    assertThrows(
+        IllegalStateException.class,
+        () -> admissionsApplicationService.moveDestination(current, target, AUTHORIZATION));
+  }
+
+  @Test
+  void rejectsASecondApplicationForTheSameIntakeBeforeResolvingFees() {
     UUID userId = UUID.randomUUID();
     var existing = org.mockito.Mockito.mock(Application.class);
     when(applicationRepository.findByApplicantUserId(userId)).thenReturn(List.of(existing));
@@ -156,13 +172,12 @@ class AdmissionsApplicationServiceTest {
             UUID.randomUUID(),
             UUID.randomUUID(),
             List.of());
+    when(existing.getIntakeId()).thenReturn(command.intakeId());
     var exception =
         assertThrows(
             IllegalStateException.class,
             () -> admissionsApplicationService.startApplication(command, AUTHORIZATION));
-    assertEquals(
-        "Only one application is allowed at the moment. Continue with your existing application.",
-        exception.getMessage());
+    assertEquals("You already have an application for this intake.", exception.getMessage());
     org.mockito.Mockito.verifyNoInteractions(
         admissionsIntakeProjectionService, financeCatalogueClient);
     verify(applicationRepository, org.mockito.Mockito.never()).saveAndFlush(any());
@@ -250,7 +265,10 @@ class AdmissionsApplicationServiceTest {
         .thenAnswer(invocation -> invocation.getArgument(0));
     var deletedHistory = org.mockito.Mockito.mock(Application.class);
     when(deletedHistory.isDeleted()).thenReturn(true);
-    when(applicationRepository.findByApplicantUserId(userId)).thenReturn(List.of(deletedHistory));
+    var previous = org.mockito.Mockito.mock(Application.class);
+    when(previous.getIntakeId()).thenReturn(UUID.randomUUID());
+    when(applicationRepository.findByApplicantUserId(userId))
+        .thenReturn(List.of(deletedHistory, previous));
     ApplicationSummary summary =
         admissionsApplicationService.startApplication(command, AUTHORIZATION);
 

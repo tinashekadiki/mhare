@@ -17,7 +17,7 @@ public record AdmissionOfferSummary(
     String offerNumber,
     UUID applicationId,
     String applicationNumber,
-    String applicantNumber,
+    @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
     String applicantName,
     UUID programmeChoiceId,
     UUID programmeId,

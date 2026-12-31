@@ -437,7 +437,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-APP-024:** The system shall use the applicant's national ID number as a natural key to detect duplicate applications.
 
-**FR-APP-025:** The system shall prevent more than one application per intake for the same national ID. For the current rollout, an applicant account is additionally limited to one non-deleted application across all intakes and application types. Existing applications remain available; the restriction prevents additional creation and does not remove historical records.
+**FR-APP-025:** Each applicant may have one non-deleted application per intake across all application types. A draft counts as an application. An applicant may apply again in a different open intake. Check the applicant account and national ID for duplicates in the selected intake, including when moving an application. Keep previous applications and their application numbers available.
 
 **FR-APP-026:** Authorised admissions staff shall be able to return a submitted or under-review application to draft, with a recorded correction reason, before an eligibility evaluation is recorded. The applicant shall then be able to edit and resubmit the application.
 
@@ -739,7 +739,7 @@ The applicant's first and last name shall initially be prefilled from the authen
 
 **FR-CONV-010:** Conversion shall preserve the full applicant and admissions history.
 
-**FR-CONV-011:** For an accepted returning student, Registry shall be able to verify the previous registration number against the historical identity and link the new enrolment to that student and permanent number. An ambiguous match shall pause conversion for Registry review. A retry shall reuse the same student, enrolment and Finance account. FR-APP-025 still governs application creation. A returning student with a historical student record can use this workflow on an accepted case. An applicant account that already has a non-deleted application cannot start a second application under the current rollout rule.
+**FR-CONV-011:** For an accepted returning student, Registry shall be able to verify the previous registration number against the historical identity and link the new enrolment to that student and permanent number. An ambiguous match shall pause conversion for Registry review. A retry shall reuse the same student, enrolment and Finance account. FR-APP-025 still governs application creation. A returning student with a historical student record can use this workflow on an accepted case. A returning applicant may start an application for a different open intake.
 
 ## 18. Student Records Requirements
 

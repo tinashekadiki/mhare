@@ -132,6 +132,7 @@ describe("Applicant register detail workspace", () => {
     expect(applicantWorkspace.offerForApplication(applicationId)).toEqual(offer);
     expect(applicantWorkspace.offerOutcomeLabel(offer)).toBe("Accepted programme");
     expect(applicantWorkspace.isPublishedOfferLetterAvailable(offer)).toBe(true);
+    expect(wrapper.text()).not.toContain("A000061");
     expect(wrapper.text()).toContain("Accepted programme");
     expect(wrapper.text()).toContain("HCS · Computer Science");
     expect(wrapper.get(`a[href="/operations/admissions/${applicationId}"]`).text()).toContain(
@@ -450,7 +451,7 @@ it("combines applicant header filters and ordering with register criteria", asyn
   const table = wrapper.getComponent({ name: "EmharePaginatedTable" });
   table.vm.$emit("update:columnsQuery", {
     filters: [{ key: "primaryEmail", value: "example.org" }],
-    sort: [{ key: "applicantNumber", direction: "asc" }],
+    sort: [{ key: "displayName", direction: "asc" }],
   });
   table.vm.$emit("update:page", 1);
   await flushPromises();
@@ -458,7 +459,7 @@ it("combines applicant header filters and ordering with register criteria", asyn
     query: expect.objectContaining({
       page: 0,
       size: 25,
-      sort: "applicantNumber",
+      sort: "displayName",
       direction: "asc",
       "filter.primaryEmail": "example.org",
     }),
@@ -488,5 +489,12 @@ it("combines applicant header filters and ordering with register criteria", asyn
   } finally {
     vi.useRealTimers();
   }
+  const identity = mount(() =>
+    table.vm.$slots["displayName-cell"]!({
+      row: { original: { displayName: "Rudo Moyo", applicantNumber: "A-12" } },
+    }),
+  );
+  expect(identity.text()).toBe("Rudo Moyo");
+  identity.unmount();
   wrapper.unmount();
 });

@@ -137,7 +137,7 @@ version,extraction_status
         """
 select g.id as report_id,g.document_number c0,
   case when g.document_type='APPLICATION_FEE_RECEIPT' then g.application_fee_receipt_snapshot->>'paymentReference'
-       else coalesce(g.student_number,o.applicant_number) end c1,
+       else coalesce(g.student_number,o.application_number) end c1,
   g.academic_period_code c2,
   case when g.document_type='APPLICATION_FEE_RECEIPT' then 'Application fee receipt'
        else coalesce(g.registration_report_type,p.decision_label,o.programme_name,g.programme_name) end c3,

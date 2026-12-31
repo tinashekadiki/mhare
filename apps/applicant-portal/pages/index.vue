@@ -656,10 +656,17 @@ function formatDate(value: string | null) {
         <div class="mb-3 flex items-end justify-between gap-3">
           <div>
             <h2 class="mt-1 text-xl font-semibold text-highlighted">My applications</h2>
+            <span class="text-xs text-muted"
+              >{{ applicationTotal }} application{{ applicationTotal === 1 ? "" : "s" }}</span
+            >
           </div>
-          <span class="text-xs text-muted">
-            {{ applicationTotal }} application{{ applicationTotal === 1 ? "" : "s" }}
-          </span>
+          <UButton
+            v-if="applicationListLoaded"
+            icon="i-lucide-plus"
+            label="Start application"
+            color="primary"
+            to="/applications/new"
+          />
         </div>
 
         <div class="space-y-3">
@@ -671,7 +678,8 @@ function formatDate(value: string | null) {
                     {{ applicantDisplayNumber(application) }}
                   </h3>
                   <p class="mt-1 text-sm text-muted">
-                    {{ application.applicationTypeName }}
+                    <span v-if="application.intakeCode">{{ application.intakeCode }} · </span
+                    >{{ application.applicationTypeName }}
                   </p>
                 </div>
                 <div class="flex flex-wrap gap-2 lg:justify-end">

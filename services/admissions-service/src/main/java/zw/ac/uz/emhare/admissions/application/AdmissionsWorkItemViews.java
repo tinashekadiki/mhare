@@ -16,7 +16,7 @@ public final class AdmissionsWorkItemViews {
   public record WorkItemRow(
       UUID applicationId,
       String applicationNumber,
-      String applicantNumber,
+      @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
       String applicantName,
       UUID intakeId,
       String intakeCode,

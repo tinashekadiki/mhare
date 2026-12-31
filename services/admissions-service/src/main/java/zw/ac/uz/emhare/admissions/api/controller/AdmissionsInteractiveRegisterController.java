@@ -138,8 +138,8 @@ public class AdmissionsInteractiveRegisterController {
   @GetMapping("/lookups/startIntakes")
   public zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.LookupPage<
           zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService.OpenIntake>
-      startIntakes(@RequestParam Map<String, String> params) {
-    return register.startIntakes(params);
+      startIntakes(Authentication authentication, @RequestParam Map<String, String> params) {
+    return register.startIntakes(identity.syncCurrentUser(authentication).user().id(), params);
   }
 
   public record Grade(String id, String name) {}

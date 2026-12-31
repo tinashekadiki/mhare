@@ -36,12 +36,12 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
       """;
   private static final Map<String, Column> APPLICANTS =
       Map.of(
-          "applicantNumber",
-              new Column("lower(" + NAME + ")", "concat_ws(' '," + NAME + ",p.applicant_number)"),
+          "displayName", new Column("lower(" + NAME + ")", NAME),
           "applicantCategoryCode",
               new Column(
                   "lower(p.applicant_category_code)",
-                  "concat_ws(' ',p.applicant_category_code,replace(p.applicant_category_code,'_',' '))"),
+                  "concat_ws(' ',p.applicant_category_code,replace(p.applicant_category_code,'_','"
+                      + " '))"),
           "primaryEmail",
               new Column(
                   "lower(p.primary_email)", "concat_ws(' ',p.primary_email,p.primary_phone)"),
@@ -53,59 +53,65 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
   // Select the same highest priority non-rejected choice as AdmissionsWorkItemService.activeChoice.
   private static final String PROGRAMME =
       """
-      (select concat_ws(' ',c.programme_name,c.programme_code) from application_programme_choices c
-       where c.application_id=p.id and c.deleted_at is null and c.choice_status <> 'REJECTED'
-       order by (c.choice_status in ('ADMITTED','OFFERED','CONVERTED','UNDER_ACADEMIC_REVIEW')) desc,
-       c.choice_rank limit 1)
-      """;
+(select concat_ws(' ',c.programme_name,c.programme_code) from application_programme_choices c
+ where c.application_id=p.id and c.deleted_at is null and c.choice_status <> 'REJECTED'
+ order by (c.choice_status in ('ADMITTED','OFFERED','CONVERTED','UNDER_ACADEMIC_REVIEW')) desc,
+ c.choice_rank limit 1)
+""";
   // First current or last completed step in AdmissionsApplicationWorkflowProgressService.
   private static final String STAGE =
       """
-      (select case
-        when not cleared and p.status in ('DRAFT','SUBMITTED') then 'Verification'
-        when p.status in ('UNDER_REVIEW','ELIGIBLE','NOT_ELIGIBLE') then 'Verification'
-        when recommended is not true and (reviewed or eligible) then 'Academic review'
-        when recommended and (not decided or p.status='UNDER_ACADEMIC_REVIEW') and p.status <> 'REJECTED' then 'Admission decision'
-        when offered then case when published then 'Response' else 'Offer' end
-        when p.status='REJECTED' then 'Admission decision'
-        when decided then 'Offer'
-        when pending then 'Verification'
-        else 'Verification' end
-       from (select exists(select from application_clearances where application_id=p.id and deleted_at is null and outcome='CONFIRMED') cleared,
-                    exists(select from programme_choice_decisions where application_id=p.id and deleted_at is null) decided) checks
-       cross join lateral (
-         select coalesce(bool_or(choice_status='REQUIRES_REVIEW'),false) requires_review,
-                coalesce(bool_or(choice_status='PENDING'),false) pending,
-                bool_or(choice_status in ('ELIGIBLE','CONDITIONALLY_ELIGIBLE','UNDER_ACADEMIC_REVIEW','ADMITTED','OFFERED','CONVERTED')) eligible
-         from application_programme_choices where application_id=p.id and deleted_at is null) choices
-       left join lateral (
-         select v.status <> 'CANCELLED' reviewed, v.status in ('RECOMMENDED','COMPLETED') recommended
-         from academic_reviews v where v.application_id=p.id and v.deleted_at is null
-         order by v.created_at desc,v.id desc limit 1) review on true
-       left join lateral (
-         select true offered, current_publication_id is not null and not amendment_pending published from offers
-         where application_id=p.id and deleted_at is null order by created_at desc,id desc limit 1) offer on true)
-      """;
+(select case
+  when not cleared and p.status in ('DRAFT','SUBMITTED') then 'Verification'
+  when p.status in ('UNDER_REVIEW','ELIGIBLE','NOT_ELIGIBLE') then 'Verification'
+  when recommended is not true and (reviewed or eligible) then 'Academic review'
+  when recommended and (not decided or p.status='UNDER_ACADEMIC_REVIEW') and p.status <> 'REJECTED' then 'Admission decision'
+  when offered then case when published then 'Response' else 'Offer' end
+  when p.status='REJECTED' then 'Admission decision'
+  when decided then 'Offer'
+  when pending then 'Verification'
+  else 'Verification' end
+ from (select exists(select from application_clearances where application_id=p.id and deleted_at is null and outcome='CONFIRMED') cleared,
+              exists(select from programme_choice_decisions where application_id=p.id and deleted_at is null) decided) checks
+ cross join lateral (
+   select coalesce(bool_or(choice_status='REQUIRES_REVIEW'),false) requires_review,
+          coalesce(bool_or(choice_status='PENDING'),false) pending,
+          bool_or(choice_status in ('ELIGIBLE','CONDITIONALLY_ELIGIBLE','UNDER_ACADEMIC_REVIEW','ADMITTED','OFFERED','CONVERTED')) eligible
+   from application_programme_choices where application_id=p.id and deleted_at is null) choices
+ left join lateral (
+   select v.status <> 'CANCELLED' reviewed, v.status in ('RECOMMENDED','COMPLETED') recommended
+   from academic_reviews v where v.application_id=p.id and v.deleted_at is null
+   order by v.created_at desc,v.id desc limit 1) review on true
+ left join lateral (
+   select true offered, current_publication_id is not null and not amendment_pending published from offers
+   where application_id=p.id and deleted_at is null order by created_at desc,id desc limit 1) offer on true)
+""";
   private static final Map<String, Column> CASES =
       Map.of(
           "applicantName",
               new Column(
-                  "(select concat_ws(' ',a.first_name,a.middle_names,a.last_name,a.applicant_number) from applicants a where a.id=p.applicant_id)"),
+                  "(select concat_ws(' ',a.first_name,a.middle_names,a.last_name) from applicants a"
+                      + " where a.id=p.applicant_id)"),
           "applicationNumber",
               new Column(
                   "lower(p.application_number)",
-                  "concat_ws(' ',p.application_number,replace(coalesce((select status from offers where application_id=p.id and deleted_at is null order by created_at desc,id desc limit 1),p.status),'_',' '))"),
+                  "concat_ws(' ',p.application_number,replace(coalesce((select status from offers"
+                      + " where application_id=p.id and deleted_at is null order by created_at"
+                      + " desc,id desc limit 1),p.status),'_',' '))"),
           "programmeName", new Column(PROGRAMME),
           "stage", new Column(STAGE),
           "intakeCode",
               new Column(
-                  "concat_ws(' ',p.intake_code,(select name from application_types where id=p.application_type_id))"),
+                  "concat_ws(' ',p.intake_code,(select name from application_types where"
+                      + " id=p.application_type_id))"),
           "points",
               new Column(
                   "p.calculated_total_points", "trim_scale(p.calculated_total_points)::text"),
           "paymentState",
               new Column(
-                  "case when not p.payment_required then 'Not required' when p.payment_confirmed_at is not null then 'Paid' when p.payment_override_by_user_id is not null then 'Waived' else 'Pending' end"),
+                  "case when not p.payment_required then 'Not required' when p.payment_confirmed_at"
+                      + " is not null then 'Paid' when p.payment_override_by_user_id is not null"
+                      + " then 'Waived' else 'Pending' end"),
           "lastActivityAt", new Column("p.updated_at", UPDATED));
 
   private final String table;

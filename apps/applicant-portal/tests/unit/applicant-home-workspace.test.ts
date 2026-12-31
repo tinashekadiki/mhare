@@ -210,7 +210,7 @@ describe("applicant home authenticated workspace", () => {
     applications = [applicationFixture()];
     await refresh();
     expect(wrapper.text()).toContain("APP-001");
-    expect(wrapper.text()).not.toContain("Start application");
+    expect(wrapper.text()).toContain("Start application");
     expect(wrapper.text()).not.toContain("No applications yet");
     await clickButton(wrapper, "Sign out");
     expect(auth.logout).toHaveBeenCalledOnce();
@@ -389,13 +389,18 @@ describe("applicant home authenticated workspace", () => {
     await clickButton(wrapper, "Make payment");
     expect(context.navigateTo).toHaveBeenCalledWith("/applications/application?section=PAYMENT");
   });
-  it("shows only the shorter applicant number for legacy references", async () => {
+  it("shows the original application number for legacy references", async () => {
     applications = [
-      applicationFixture({ applicationNumber: "EMH-AUG2027-00000121", applicantNumber: "A000123" }),
+      applicationFixture({
+        applicationNumber: "EMH-AUG2027-00000121",
+        applicantNumber: "A000123",
+        intakeCode: "AUG2027",
+      }),
     ];
     await render();
-    expect(wrapper.text().split("A000123")).toHaveLength(2);
-    expect(wrapper.text()).not.toContain("EMH-");
+    expect(wrapper.text()).not.toContain("A000123");
+    expect(wrapper.text()).toContain("EMH-AUG2027-00000121");
+    expect(wrapper.text()).toContain("AUG2027 · Undergraduate");
   });
   it.each([null, "Waived for approved scholarship"])(
     "renders authorised waiver reason %s and clears fee guidance",

@@ -97,7 +97,7 @@ const profileForm = reactive({
 });
 
 const columns: TableColumn<ApplicantRegisterRow>[] = [
-  { accessorKey: "applicantNumber", header: "Applicant" },
+  { accessorKey: "displayName", header: "Applicant" },
   { accessorKey: "applicantCategoryCode", header: "Category" },
   { accessorKey: "primaryEmail", header: "Contact" },
   { accessorKey: "profileCompletenessPercentage", header: "Profile" },
@@ -108,7 +108,8 @@ const columns: TableColumn<ApplicantRegisterRow>[] = [
 
 const drawerTitle = computed(() => {
   if (!applicantDetails.value) return "Applicant";
-  const title = applicantDetails.value.profile.applicantNumber;
+  const { firstName, lastName } = applicantDetails.value.profile;
+  const title = [firstName, lastName].filter(Boolean).join(" ");
   return drawerMode.value === "view" ? `Applicant · ${title}` : `Edit profile · ${title}`;
 });
 const drawerDescription = computed(() =>
@@ -300,10 +301,7 @@ async function saveProfile() {
     applicantDetails.value = details;
     await loadApplicationOffers(details);
     drawerMode.value = "view";
-    await showSuccess(
-      "Profile updated",
-      `${applicantDetails.value.profile.applicantNumber} was corrected.`,
-    );
+    await showSuccess("Profile updated", "The applicant’s details have been saved.");
     await loadApplicants();
   } catch (error) {
     await showError("Profile could not be saved", api.errorMessage(error));
@@ -422,7 +420,7 @@ onMounted(async () => {
           v-model="search"
           icon="i-lucide-search"
           aria-label="Search applicants"
-          placeholder="Search name, applicant number, or email"
+          placeholder="Search name, application number or email"
           class="min-w-0 grow basis-full sm:basis-40"
         />
         <USelect
@@ -481,7 +479,7 @@ onMounted(async () => {
             @update:page="page = $event"
             @update:page-size="pageSize = $event"
           >
-            <template #applicantNumber-cell="{ row }">
+            <template #displayName-cell="{ row }">
               <button
                 type="button"
                 class="text-left text-primary"
@@ -490,9 +488,6 @@ onMounted(async () => {
                 <span class="block font-medium underline underline-offset-4">
                   {{ row.original.displayName }}
                 </span>
-                <span class="mt-1 block font-mono text-xs text-muted">{{
-                  row.original.applicantNumber
-                }}</span>
               </button>
             </template>
 
@@ -627,12 +622,6 @@ onMounted(async () => {
                     {{ applicantDetails.profile.firstName }}
                     {{ applicantDetails.profile.middleNames }}
                     {{ applicantDetails.profile.lastName }}
-                  </p>
-                </div>
-                <div>
-                  <p class="text-xs text-muted">Applicant number</p>
-                  <p class="font-mono text-sm text-highlighted">
-                    {{ applicantDetails.profile.applicantNumber }}
                   </p>
                 </div>
                 <div>

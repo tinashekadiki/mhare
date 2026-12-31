@@ -5,7 +5,7 @@ import { installStaffSession } from "./support/staff-session-fixture";
 
 for (const [screen, endpoint, key] of [
   ["admissions", "work-items", "applicantName"],
-  ["applicants", "applicants", "applicantNumber"],
+  ["applicants", "applicants", "displayName"],
   ["core", "workflow-tasks", "applicantName"],
 ] as const) {
   test(screen + " requests sorted and filtered server pages", async ({ page }) => {

@@ -158,6 +158,10 @@ class CatalogueDatabaseImportTest {
       programme.activate(programme.getVersion());
       manager.flush();
       assertThat(pages.startIntakes(selection).items().getFirst().id()).isEqualTo(intake.getId());
+      var excluded =
+          new OpenIntakeLookup.Selection(
+              List.of(programme.getId()), Map.of("excludeIds", intake.getId().toString()));
+      assertThat(pages.startIntakes(excluded).totalElements()).isZero();
       assertThat(pages.openProgrammeIds(0)).contains(programme.getId());
       assertThat(pages.lookup("programmes", offeredIn).items()).hasSize(1);
 

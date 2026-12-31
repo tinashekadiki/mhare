@@ -11,8 +11,7 @@ const props = withDefaults(
   {
     loading: false,
     emptyTitle: "No batches in this stage",
-    emptyDescription:
-      "Batches appear here when applicants reach this workflow stage.",
+    emptyDescription: "Batches appear here when applicants reach this workflow stage.",
   },
 );
 
@@ -46,9 +45,7 @@ function setBatchOpen(batchId: string, open: boolean) {
         @update:open="setBatchOpen(batch.id, $event)"
       >
         <div class="border-l-4 border-primary px-4 py-4 sm:px-5">
-          <div
-            class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
-          >
+          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono text-xs font-semibold text-primary">
@@ -57,14 +54,9 @@ function setBatchOpen(batchId: string, open: boolean) {
                 <UBadge color="primary" variant="subtle" size="sm">
                   {{ batch.stageLabel }}
                 </UBadge>
-                <EmhareStatusPill
-                  :label="batch.statusLabel"
-                  :tone="batch.statusTone"
-                />
+                <EmhareStatusPill :label="batch.statusLabel" :tone="batch.statusTone" />
               </div>
-              <h2
-                class="mt-2 truncate text-base font-semibold text-highlighted"
-              >
+              <h2 class="mt-2 truncate text-base font-semibold text-highlighted">
                 {{ batch.title }}
               </h2>
               <p v-if="batch.subtitle" class="mt-1 text-sm text-muted">
@@ -83,14 +75,8 @@ function setBatchOpen(batchId: string, open: boolean) {
                 </p>
               </div>
               <UButton
-                :label="
-                  batchIsOpen(batch.id) ? 'Hide applicants' : 'View applicants'
-                "
-                :icon="
-                  batchIsOpen(batch.id)
-                    ? 'i-lucide-chevron-up'
-                    : 'i-lucide-chevron-down'
-                "
+                :label="batchIsOpen(batch.id) ? 'Hide applicants' : 'View applicants'"
+                :icon="batchIsOpen(batch.id) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
                 color="neutral"
                 variant="outline"
               />
@@ -100,9 +86,7 @@ function setBatchOpen(batchId: string, open: boolean) {
 
         <template #content>
           <div class="bg-muted/15 p-3 sm:p-4">
-            <div
-              class="overflow-hidden rounded-md border border-muted bg-default"
-            >
+            <div class="overflow-hidden rounded-md border border-muted bg-default">
               <div
                 class="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] gap-4 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted md:grid"
               >
@@ -122,18 +106,9 @@ function setBatchOpen(batchId: string, open: boolean) {
                   <p class="mt-1 truncate font-medium text-highlighted">
                     {{ applicant.applicantName || "Applicant name unavailable" }}
                   </p>
-                  <p
-                    v-if="applicant.applicantNumber"
-                    class="text-xs text-muted"
-                  >
-                    Applicant {{ applicant.applicantNumber }}
-                  </p>
                 </div>
                 <div class="min-w-0">
-                  <p
-                    v-if="applicant.programmeLabel"
-                    class="truncate text-sm text-highlighted"
-                  >
+                  <p v-if="applicant.programmeLabel" class="truncate text-sm text-highlighted">
                     {{ applicant.programmeLabel }}
                   </p>
                   <p v-if="applicant.detail" class="mt-1 text-xs text-muted">
@@ -154,11 +129,7 @@ function setBatchOpen(batchId: string, open: boolean) {
                     variant="outline"
                     :to="applicant.href"
                   />
-                  <slot
-                    name="applicant-actions"
-                    :applicant="applicant"
-                    :batch="batch"
-                  />
+                  <slot name="applicant-actions" :applicant="applicant" :batch="batch" />
                 </div>
               </div>
             </div>

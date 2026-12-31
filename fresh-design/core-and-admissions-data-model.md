@@ -636,7 +636,7 @@ Referee contacts remain reusable applicant-level contacts, but `application_refe
 - `verified_at`
 - `legacy_statu_id`
 - unique `application_number`
-- unique active application guard as appropriate for `intake_id`, `applicant_id`, `application_type_id`
+- unique pair of `applicant_id` and `intake_id` for non-deleted applications across all application types (FR-APP-025)
 
 Constraint: fee-required applications cannot move to `UNDER_REVIEW`, evaluation, or academic review unless `payment_confirmed_at` is present or a payment override is recorded.
 

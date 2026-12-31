@@ -197,16 +197,21 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     org.mockito.Mockito.clearInvocations(academicSetup);
     assertThat(controller.startTypes(Map.of("search", "no-such-route")).items()).isEmpty();
     org.mockito.Mockito.verifyNoInteractions(academicSetup);
-    var selected = Map.of("applicationTypeId", route.toString());
+    var selected =
+        Map.of("applicationTypeId", route.toString(), "excludeIds", app.getIntakeId().toString());
     var intakes =
         new zw.ac.uz.emhare.admissions.integration.AcademicSetupCatalogueClient.LookupPage<
             zw.ac.uz.emhare.admissions.integration.http.AcademicSetupHttpService.OpenIntake>(
             List.of(), 0);
+    var firstApplication = Map.of("applicationTypeId", route.toString());
+    when(academicSetup.startIntakes(List.of(programme), firstApplication)).thenReturn(intakes);
+    assertThat(interactive.startIntakes(UUID.randomUUID(), selected)).isSameAs(intakes);
     when(academicSetup.startIntakes(List.of(programme), selected)).thenReturn(intakes);
-    assertThat(controller.startIntakes(selected)).isSameAs(intakes);
+    assertThat(controller.startIntakes(null, Map.of("applicationTypeId", route.toString())))
+        .isSameAs(intakes);
     assertThat(
             controller
-                .startIntakes(Map.of("applicationTypeId", UUID.randomUUID().toString()))
+                .startIntakes(null, Map.of("applicationTypeId", UUID.randomUUID().toString()))
                 .items())
         .isEmpty();
     assertThat(controller.applications(null, Map.of()).items()).hasSize(1);
@@ -240,7 +245,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     when(academicSetup.openProgrammeIds(0)).thenReturn(List.of(automatic));
     assertThat(controller.startTypes(Map.of("ids", route.toString())).items()).hasSize(1);
     when(academicSetup.startIntakes(List.of(automatic), selected)).thenReturn(intakes);
-    assertThat(controller.startIntakes(selected)).isSameAs(intakes);
+    assertThat(controller.startIntakes(null, Map.of("applicationTypeId", route.toString())))
+        .isSameAs(intakes);
     var snapshot =
         new AcademicProgrammeOption(
             programme,
@@ -734,6 +740,24 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                       .getSingleResult())
               .isEqualTo(0L);
         });
+  }
+
+  @Test
+  void aDifferentRouteCannotCreateAnotherApplicationInTheSameIntake() {
+    var first = application(false);
+    var other = application(false);
+    entityManager.flush();
+    assertThatThrownBy(
+            () ->
+                entityManager
+                    .createNativeQuery(
+                        "update applications set applicant_id = :owner, intake_id = :intake where"
+                            + " id = :other")
+                    .setParameter("owner", first.getApplicant().getId())
+                    .setParameter("intake", first.getIntakeId())
+                    .setParameter("other", other.getId())
+                    .executeUpdate())
+        .hasStackTraceContaining("uk_applications_applicant_intake");
   }
 
   @Test
@@ -1532,6 +1556,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .param("programmeId", review.getProgrammeChoice().getProgrammeId().toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].applicantNumber").doesNotExist())
         .andExpect(jsonPath("$.content[0].choiceRank").value(1));
     var bytes =
         http.perform(
@@ -1688,7 +1713,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .andExpect(jsonPath("$.totalElements").value(0));
     for (String sort :
         List.of(
-            "applicantNumber",
+            "displayName",
             "primaryEmail",
             "applicantCategoryCode",
             "latestApplicationNumber",
@@ -1702,7 +1727,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                   .param("category", "local")
                   .param("applicationStatus", "SUBMITTED")
                   .param("filter.primaryEmail", "@example")
-                  .param("filter.applicantNumber", "task applicant")
+                  .param("filter.displayName", "task applicant")
                   .param("filter.applicantCategoryCode", "local")
                   .param("filter.profileCompletenessPercentage", "30%")
                   .param("filter.latestApplicationNumber", "task26")
@@ -1731,7 +1756,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     http.perform(
             get("/api/admissions/applicants")
                 .with(staffJwt())
-                .param("filter.applicantNumber", "x".repeat(201)))
+                .param("filter.displayName", "x".repeat(201)))
         .andExpect(status().isBadRequest());
     http.perform(get("/api/admissions/workflow-tasks").with(staffJwt()).param("sort", "points"))
         .andExpect(status().isBadRequest());

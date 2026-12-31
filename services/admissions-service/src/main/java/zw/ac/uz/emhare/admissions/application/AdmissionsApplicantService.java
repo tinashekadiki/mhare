@@ -72,7 +72,6 @@ public class AdmissionsApplicantService {
                     Sort.by(
                         Sort.Order.asc("lastName").ignoreCase(),
                         Sort.Order.asc("firstName").ignoreCase(),
-                        Sort.Order.asc("applicantNumber"),
                         Sort.Order.asc("id")))));
 
     List<UUID> applicantIds = applicantPage.getContent().stream().map(Applicant::getId).toList();

@@ -120,18 +120,7 @@ export function useApplicationStartJourney() {
     await auth.loadUser();
     if (!auth.authenticated.value) return;
     await auth.syncCoreUser();
-    try {
-      const { items: applications } = await api.request<{ items: AdmissionsApplicationSummary[] }>(
-        "/api/admissions/registers/myApplications?page=0&size=1",
-      );
-      if (applications.length) {
-        await navigateTo(`/applications/${applications[0]!.id}`, { replace: true });
-        return;
-      }
-      await loadStartOptions();
-    } catch (error) {
-      pageError.value = api.errorMessage(error, "Existing applications could not be checked.");
-    }
+    await loadStartOptions();
   });
   watch(
     () => form.applicantCategoryCode,

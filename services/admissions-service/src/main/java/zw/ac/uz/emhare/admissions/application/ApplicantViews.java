@@ -16,7 +16,7 @@ public final class ApplicantViews {
 
   public record ApplicantRegisterRow(
       UUID id,
-      String applicantNumber,
+      @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
       String displayName,
       String applicantCategoryCode,
       String primaryEmail,
@@ -32,7 +32,7 @@ public final class ApplicantViews {
   public record ApplicantProfile(
       UUID id,
       UUID userId,
-      String applicantNumber,
+      @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
       String applicantCategoryCode,
       String titleCode,
       String firstName,

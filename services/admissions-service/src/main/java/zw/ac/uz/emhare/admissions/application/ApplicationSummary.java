@@ -12,7 +12,7 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 public record ApplicationSummary(
     UUID id,
     String applicationNumber,
-    String applicantNumber,
+    @com.fasterxml.jackson.annotation.JsonIgnore String applicantNumber,
     String applicantName,
     java.time.LocalDate applicationDate,
     Integer ageAtApplication,

@@ -174,7 +174,7 @@ public class AdmissionsInteractiveRegister {
   }
 
   public AcademicSetupCatalogueClient.LookupPage<OpenIntake> startIntakes(
-      Map<String, String> params) {
+      UUID owner, Map<String, String> params) {
     var typeId = UUID.fromString(params.getOrDefault("applicationTypeId", ""));
     var programmes =
         mapping
@@ -184,7 +184,13 @@ public class AdmissionsInteractiveRegister {
                     List.copyOf(RouteProgrammeSelection.load(type, mapping).eligibleIds(academic)))
             .orElseGet(() -> mapping.mappedProgrammeIds(typeId));
     if (programmes.isEmpty()) return new AcademicSetupCatalogueClient.LookupPage<>(List.of(), 0);
-    return academic.startIntakes(programmes, params);
+    var lookup = new HashMap<>(params);
+    lookup.remove("excludeIds");
+    var occupied = applications.occupiedIntakes(owner);
+    if (!occupied.isEmpty()) {
+      lookup.put("excludeIds", String.join(",", occupied.stream().map(UUID::toString).toList()));
+    }
+    return academic.startIntakes(programmes, lookup);
   }
 
   public record Programme(

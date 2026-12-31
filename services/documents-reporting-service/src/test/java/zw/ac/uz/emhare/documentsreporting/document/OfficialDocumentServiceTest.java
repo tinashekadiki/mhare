@@ -47,7 +47,7 @@ class OfficialDocumentServiceTest {
     when(document.getTemplateCode()).thenReturn("OFFICIAL-OFFER-LETTER");
     when(document.getTemplateVersion()).thenReturn(1);
     when(document.getRequestedAt()).thenReturn(Instant.parse("2027-01-12T08:00:00Z"));
-    when(offerLetter.getApplicantNumber()).thenReturn("APP-2027-0001");
+    when(offerLetter.getApplicationNumber()).thenReturn("APP-2027-0001");
     when(offerLetter.getOfferType()).thenReturn("FIRM");
     when(offerLetter.getProgrammeName())
         .thenReturn("Bachelor of Science Honours in Computer Science");

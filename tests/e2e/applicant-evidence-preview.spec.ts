@@ -186,8 +186,8 @@ test("applicants can preview stored PDFs and newly uploaded images in a draft", 
     "src",
     /sample.pdf#view=FitH/,
   );
-  await expect(header.getByText("A000023", { exact: true })).toBeVisible();
-  await expect(page.getByText(/EMH-AUG|Request withdrawal|verification pending/i)).toHaveCount(0);
+  await expect(header.getByText(application.applicationNumber, { exact: true })).toBeVisible();
+  await expect(page.getByText(/A000023|Request withdrawal|verification pending/i)).toHaveCount(0);
   await expect(page.getByLabel("First name")).not.toBeEditable();
   await expect(page.getByLabel("Last name")).not.toBeEditable();
   await expect(page.getByLabel("Applicant category")).toHaveCount(0);
@@ -372,4 +372,93 @@ test("opens the fee step from a submitted application with only the configured o
   await expect(page.getByText(/charged twice/)).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(charges).toBe(1);
+});
+
+test("a returning applicant can start in a different intake without exposing the internal reference", async ({
+  page,
+}) => {
+  const portal = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
+  await installApplicantSession(page);
+  const existing = {
+    id: "previous",
+    intakeCode: "FEB2027",
+    status: "SUBMITTED",
+    applicationNumber: "EMH-FEB2027-00000092",
+    applicantNumber: "A000023",
+    applicationTypeName: "Undergraduate",
+    programmeChoices: [],
+    paymentRequired: false,
+    paymentClearanceStatus: "NOT_REQUIRED",
+  };
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: { user: { id: "user", displayName: "Applicant Example" }, roleAssignments: [] },
+    }),
+  );
+  await page.route("**/registers/myApplications?**", (route) =>
+    route.fulfill({ json: { items: [existing], totalElements: 1 } }),
+  );
+  await page.route("**/applications/previous/documents/mine", (route) =>
+    route.fulfill({
+      json: {
+        requirements: [],
+        pendingRequirementCodes: [],
+        missingRequirementCodes: [],
+        rejectedRequirementCodes: [],
+      },
+    }),
+  );
+  await page.route("**/applications/applicant-categories", (route) =>
+    route.fulfill({ json: [{ code: "LOCAL", label: "Local" }] }),
+  );
+  await page.route("**/lookups/startAvailability?**", (route) =>
+    route.fulfill({ json: { open: true } }),
+  );
+  await page.route("**/lookups/startTypes?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "ug", name: "Undergraduate", code: "UG", fee: { required: false }, sections: [] },
+        ],
+        totalElements: 1,
+      },
+    }),
+  );
+  await page.route("**/lookups/startIntakes?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "aug", name: "August 2027", endsOn: "2027-07-31", maximumProgrammeChoices: 3 },
+        ],
+        totalElements: 1,
+      },
+    }),
+  );
+  await page.route("**/api/admissions/applications", (route) =>
+    route.fulfill({ status: 201, json: { id: "new-august" } }),
+  );
+  await page.goto(portal + "/");
+  await expect(page.getByText(existing.applicationNumber, { exact: true })).toBeVisible();
+  await expect(page.getByText(/A000023/)).toHaveCount(0);
+  await page.getByRole("link", { name: "Start application", exact: true }).click();
+  for (const [label, name] of [
+    ["Application type", "Undergraduate"],
+    ["Intake", "August 2027"],
+  ] as const) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await page.getByRole("option").filter({ hasText: name }).click();
+  }
+  const submitted = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/admissions/applications") && request.method() === "POST",
+  );
+  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    intakeId: "aug",
+    applicationTypeId: "ug",
+  });
+  await expect(page).toHaveURL(/applications\/new-august$/);
 });

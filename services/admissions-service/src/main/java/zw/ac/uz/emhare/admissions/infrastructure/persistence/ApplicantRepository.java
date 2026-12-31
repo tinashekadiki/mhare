@@ -47,7 +47,6 @@ public interface ApplicantRepository
         var matches = new ArrayList<Predicate>();
         for (String field :
             List.of(
-                "applicantNumber",
                 "firstName",
                 "middleNames",
                 "lastName",

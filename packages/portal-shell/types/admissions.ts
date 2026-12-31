@@ -32,7 +32,7 @@ export type AdmissionsApplicationFeePolicySummary = {
 export type AdmissionsApplicationSummary = {
   id: string;
   applicationNumber: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   applicantName: string;
   applicationDate?: string | null;
   ageAtApplication?: number | null;
@@ -63,7 +63,7 @@ export type AdmissionsApplicationSummary = {
 
 export type ApplicantRegisterRow = {
   id: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   displayName: string;
   applicantCategoryCode: string;
   primaryEmail: string;
@@ -95,7 +95,7 @@ export type StaffSponsorship = {
 export type ApplicantProfile = {
   id: string;
   userId: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   applicantCategoryCode: string;
   titleCode: string | null;
   firstName: string;
@@ -243,7 +243,7 @@ export type AcademicReviewSummary = {
   selectionRoundId: string;
   applicationId: string;
   applicationNumber: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   applicantName: string;
   programmeChoiceId: string;
   programmeCode: string;
@@ -309,7 +309,7 @@ export type AdmissionOfferSummary = {
   offerNumber: string;
   applicationId: string;
   applicationNumber: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   applicantName: string;
   programmeChoiceId: string;
   programmeId: string;
@@ -780,7 +780,7 @@ export type AdmissionsApplicationWorkflowStage = {
 export type AdmissionsWorkItemRow = {
   applicationId: string;
   applicationNumber: string;
-  applicantNumber: string;
+  applicantNumber?: string;
   applicantName: string;
   intakeId: string;
   intakeCode: string;

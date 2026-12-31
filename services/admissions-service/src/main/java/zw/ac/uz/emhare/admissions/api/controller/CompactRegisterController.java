@@ -46,7 +46,6 @@ public class CompactRegisterController {
                   Applicant.class,
                   "Applicant",
                   field("Name", Applicant::getDisplayName),
-                  field("Applicant number", Applicant::getApplicantNumber),
                   field("Last name", Applicant::getLastName),
                   field("Middle names", Applicant::getMiddleNames),
                   field("Applicant category code", Applicant::getApplicantCategoryCode),

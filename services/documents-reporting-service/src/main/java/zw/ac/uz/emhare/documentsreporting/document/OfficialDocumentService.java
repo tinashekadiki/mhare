@@ -173,7 +173,7 @@ public class OfficialDocumentService {
       decisionCode = decision.getDecisionCode();
       decisionLabel = decision.getDecisionLabel();
     } else {
-      subjectNumber = offerLetter.getApplicantNumber();
+      subjectNumber = offerLetter.getApplicationNumber();
       decisionCode = offerLetter.getOfferType();
       decisionLabel = offerLetter.getProgrammeName();
     }

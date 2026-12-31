@@ -110,23 +110,12 @@ afterEach(() => {
 });
 
 describe("Authenticated application start journey", () => {
-  it("returns an applicant with an existing application to that application", async () => {
-    existingApplicationsRequest.mockResolvedValue([
-      { id: "existing-application", status: "SUBMITTED" },
-    ]);
+  it("lets a returning applicant select another intake", async () => {
+    existingApplicationsRequest.mockResolvedValue([{ id: "previous", intakeId: "old" }]);
     const journey = await start();
-    expect(navigateTo).toHaveBeenCalledWith("/applications/existing-application", {
-      replace: true,
-    });
-    expect(request).not.toHaveBeenCalled();
-    expect(journey.startOptions.value).toBeNull();
-  });
-
-  it("does not load creation options if existing applications cannot be checked", async () => {
-    existingApplicationsRequest.mockRejectedValue(new Error("Applications unavailable"));
-    const journey = await start();
-    expect(journey.pageError.value).toBe("Applications unavailable");
-    expect(request).not.toHaveBeenCalled();
+    expect(navigateTo).not.toHaveBeenCalled();
+    expect(journey.startOptions.value?.open).toBe(true);
+    expect(existingApplicationsRequest).not.toHaveBeenCalled();
   });
   it("synchronizes identity before loading category-specific routes", async () => {
     const journey = await start();

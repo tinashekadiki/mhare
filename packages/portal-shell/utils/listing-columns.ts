@@ -92,7 +92,7 @@ const parentUnit: Relation = {
 const scalarFields = new Set(
   (
     "name code title status active category type stage outcome priority points credits creditValue totalCredits academicLevel capacity sortOrder levelOrder leafAllowed " +
-    "applicationNumber applicantNumber studentNumber moduleCode programmeCode programmeName applicantName displayName applicantCategoryCode " +
+    "applicationNumber studentNumber moduleCode programmeCode programmeName applicantName displayName applicantCategoryCode " +
     "latestApplicationNumber latestApplicationStatus latestIntakeCode applicationCount profileCompletenessPercentage choiceRank " +
     "createdAt updatedAt lastActivityAt submittedAt approvedAt effectiveFrom effectiveTo startsOn endsOn startDate endDate dueDate publishedAt " +
     "currencyCode baseCurrencyCode amount baseAmount balance paymentState paymentClearanceStatus ratingStatus paymentRequired " +
