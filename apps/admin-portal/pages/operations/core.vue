@@ -4218,7 +4218,10 @@ bindCompactAction(
                 @change="pendingRoles = $event"
               />
               <UButton
-                :to="`/operations/register-records/platform-users/${encodeURIComponent(userForm.id)}?tab=audit`"
+                :to="{
+                  path: `/operations/register-records/platform-users/${encodeURIComponent(userForm.id)}`,
+                  query: { tab: 'audit' },
+                }"
                 target="_blank"
                 label="Audit history"
                 icon="i-lucide-history"

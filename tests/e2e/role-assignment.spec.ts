@@ -121,7 +121,7 @@ test("Edit user stages direct assignments and saves once using the published rol
   expect(detailRequests).toEqual([]);
   await expect(editor.getByRole("link", { name: "Audit history" })).toHaveAttribute(
     "href",
-    new RegExp("/operations/register-records/platform-users/" + user.id + "[?]tab=audit$"),
+    `${userRecordUrl}?tab=audit`,
   );
   const add = editor.getByRole("button", { name: "Add Roles" });
   await add.click();
