@@ -13,7 +13,29 @@ import { checkEcoCashPayment } from "@emhare/portal-shell/utils/application-paym
 import { openRegisterDocument } from "../../../../utils/open-register-document";
 import { resolveAuditActorNames } from "../../../../utils/compact-audit-actors";
 
-definePageMeta({ layout: "dashboard", breadcrumbLabel: "Record details" });
+definePageMeta({
+  layout: "dashboard",
+  breadcrumbLabel: "Record details",
+  middleware: (to) => {
+    if (
+      to.params.kind !== "platform-users" ||
+      to.query.tab === "audit" ||
+      to.query.includeDeleted === "true" ||
+      !useEmhareAuth().hasPermission("CORE_USER_MANAGE")
+    )
+      return;
+
+    return navigateTo({
+      path: "/operations/core",
+      query: {
+        tab: "users",
+        recordKind: "platform-users",
+        recordId: to.params.recordId,
+        recordAction: "edit",
+      },
+    });
+  },
+});
 
 interface CompactRegisterRecord {
   details: {

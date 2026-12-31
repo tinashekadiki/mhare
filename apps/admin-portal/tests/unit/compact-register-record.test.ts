@@ -1,4 +1,5 @@
 // Author: Tinashe K
+import { START_LOCATION } from "vue-router";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, ref, Suspense, watch } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -115,6 +116,38 @@ beforeEach(() => {
 });
 
 describe("Compact register details", () => {
+  it.each([
+    ["platform-users", {}, true, true],
+    ["platform-users", { tab: "audit" }, true, false],
+    ["platform-users", { includeDeleted: "true" }, true, false],
+    ["platform-users", {}, false, false],
+    ["countries", {}, true, false],
+  ] as const)(
+    "routes %s %j to the user editor only when permitted (%s)",
+    async (kind, query, permitted, redirect) => {
+      route.params.kind = kind;
+      route.query = query;
+      permissions = permitted ? ["CORE_USER_MANAGE"] : [];
+      await open();
+      const middleware = vi.mocked(definePageMeta).mock.calls[0]![0]!.middleware;
+      if (typeof middleware !== "function") throw new Error("Missing record route guard");
+      await middleware({ ...START_LOCATION, ...route }, START_LOCATION, vi.fn());
+      if (redirect) {
+        expect(navigateTo).toHaveBeenCalledWith({
+          path: "/operations/core",
+          query: {
+            tab: "users",
+            recordKind: "platform-users",
+            recordId: "id",
+            recordAction: "edit",
+          },
+        });
+      } else {
+        expect(navigateTo).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it.each(["ACTIVE", "ARCHIVED"])(
     "checks application type edit access for %s records",
     async (status) => {

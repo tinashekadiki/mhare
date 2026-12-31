@@ -37,6 +37,7 @@ test("Edit user stages direct assignments and saves once using the published rol
   };
   await installStaffSession(page, administrator, "registry@example.test");
   const writes: Array<{ path?: string; body: unknown }> = [];
+  const detailRequests: string[] = [];
   const classicRequests: string[] = [];
   await page.route("**/api/core/**", async (route) => {
     const url = new URL(route.request().url());
@@ -45,6 +46,7 @@ test("Edit user stages direct assignments and saves once using the published rol
       writes.push({ path, body: route.request().postDataJSON() });
       return route.fulfill({ json: user });
     }
+    if (path?.startsWith("compact-records/platform-users/")) detailRequests.push(path);
     if (path === "me")
       return route.fulfill({
         json: {
@@ -111,8 +113,16 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(drawer.getByText(/Faculty of Science/)).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
   const edit = page.getByRole("button", { name: "Edit profile" });
-  await edit.click();
+  const userName = page.getByRole("link", { name: user.displayName, exact: true });
+  const userRecordUrl = await userName.getAttribute("href");
+  await userName.click();
   const editor = page.getByRole("region", { name: "Edit user" });
+  await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
+  expect(detailRequests).toEqual([]);
+  await expect(editor.getByRole("link", { name: "Audit history" })).toHaveAttribute(
+    "href",
+    new RegExp("/operations/register-records/platform-users/" + user.id + "[?]tab=audit$"),
+  );
   const add = editor.getByRole("button", { name: "Add Roles" });
   await add.click();
   await editor.getByRole("button", { name: "Save changes" }).click();
@@ -130,6 +140,10 @@ test("Edit user stages direct assignments and saves once using the published rol
   await editor.getByRole("button", { name: "Undo" }).click();
   await editor.getByRole("button", { name: "Remove", exact: true }).click();
   await editor.getByRole("button", { name: "Undo" }).click();
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await page.goto(userRecordUrl!);
+  await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
+  expect(detailRequests).toEqual([]);
   await editor.getByRole("button", { name: "Cancel" }).click();
   await edit.click();
   await expect(editor.getByText("Operations officer")).toBeVisible();
