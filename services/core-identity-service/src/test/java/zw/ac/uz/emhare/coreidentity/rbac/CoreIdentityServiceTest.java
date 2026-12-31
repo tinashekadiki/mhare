@@ -91,6 +91,26 @@ class CoreIdentityServiceTest {
   }
 
   @Test
+  void savesOnlyTheSelectedProfileAndRoleChanges() {
+    var userId = UUID.randomUUID();
+    var maker = UUID.randomUUID();
+    var user = new PlatformUser(UUID.randomUUID(), "staff", "staff@test.org", "Staff");
+    when(platformUserRepository.findById(userId)).thenReturn(Optional.of(user));
+    var changes =
+        new zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges(
+            List.of(), List.of(UUID.randomUUID()));
+    assertEquals(
+        "Staff", coreIdentityService.updateUserAccess(userId, null, changes, maker).displayName());
+    assertEquals(
+        "Updated",
+        coreIdentityService
+            .updateUserAccess(
+                userId, new UpdateUserCommand("Updated", null, UserStatus.INVITED), changes, maker)
+            .displayName());
+    verify(governance, times(2)).requestUserChanges(userId, changes, maker);
+  }
+
+  @Test
   void readsOnlyTheRequestedUserForMutationAudit() {
     UUID id = UUID.randomUUID();
     var user = new PlatformUser(UUID.randomUUID(), "name", "user@test.org", "User");

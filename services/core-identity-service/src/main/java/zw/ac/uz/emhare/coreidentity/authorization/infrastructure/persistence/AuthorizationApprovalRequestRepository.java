@@ -10,6 +10,8 @@ import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAppr
  */
 public interface AuthorizationApprovalRequestRepository
     extends JpaRepository<AuthorizationApprovalRequest, UUID> {
+  boolean existsByTargetIdAndStatus(UUID targetId, AuthorizationApprovalRequest.Status status);
+
   List<AuthorizationApprovalRequest> findByStatusAndDeletedAtIsNullOrderByRequestedAtAsc(
       AuthorizationApprovalRequest.Status status);
 }

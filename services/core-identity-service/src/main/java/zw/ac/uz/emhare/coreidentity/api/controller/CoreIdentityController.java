@@ -257,6 +257,36 @@ public class CoreIdentityController {
     return result;
   }
 
+  @PreAuthorize(
+      "hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')")
+  @DeclaresPermissions({"CORE_USER_MANAGE", "CORE_AUTHORIZATION_ASSIGN"})
+  @PostMapping("/users/{userId}/access-changes")
+  public CoreUserSummary updateUserAccess(
+      Authentication authentication,
+      @PathVariable("userId") UUID userId,
+      @Valid @RequestBody UpdateUserAccessRequest request) {
+    var before = coreIdentityService.userSummary(userId);
+    var profile = request.profile();
+    var result =
+        coreIdentityService.updateUserAccess(
+            userId,
+            profile == null
+                ? null
+                : new UpdateUserCommand(
+                    profile.displayName(), profile.phoneNumber(), profile.status()),
+            request.changes(),
+            actorUserId(authentication));
+    recordAudit(
+        authentication,
+        "CORE_USER_ACCESS_UPDATED",
+        "PLATFORM_USER",
+        userId,
+        "Submitted access changes for " + result.username() + ".",
+        before,
+        Map.of("user", result, "changes", request.changes()));
+    return result;
+  }
+
   @RequiresPermission(
       value = "CORE_USER_MANAGE",
       name = "Manage users",

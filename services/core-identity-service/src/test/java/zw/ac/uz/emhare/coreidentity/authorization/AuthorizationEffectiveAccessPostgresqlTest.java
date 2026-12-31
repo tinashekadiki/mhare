@@ -34,6 +34,8 @@ import zw.ac.uz.emhare.coreidentity.authorization.application.command.Authorizat
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges.Selection;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPermissionGroup;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationPrincipalType;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationRiskLevel;
@@ -830,6 +832,130 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
     assertThatThrownBy(() -> governanceService.retrySync(UUID.randomUUID()))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("not found");
+  }
+
+  @Test
+  void inlineChangesStayPendingAndEditsRequireOneDecisionForTheOriginalAssignment() {
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var role = createMixedRole("INLINE_CHANGES");
+    publishRole(role, maker, checker);
+    var initial = requestFloatingAssignment(role, user, maker);
+    var remove = requestFloatingAssignment(role, user, maker);
+    approveAssignment(initial.id(), checker);
+    approveAssignment(remove.id(), checker);
+    var expiry = Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    var updated = Map.of("institution", "INSTITUTION", "faculty", UUID.randomUUID().toString());
+    var added = Map.of("institution", "INSTITUTION", "faculty", UUID.randomUUID().toString());
+    var edit = new Selection(initial.id(), role.id(), updated, expiry);
+    var create = new Selection(null, role.id(), added, null);
+    var changes = new UserAssignmentChanges(List.of(edit, create), List.of(remove.id()));
+    governanceService.requestUserChanges(user, changes, maker);
+    entities.flush();
+    entities.clear();
+    var rows = governanceService.listAssignments(AuthorizationPrincipalType.USER, user.toString());
+    assertThat(rows).hasSize(3);
+    assertThat(
+            register
+                .assignments(AuthorizationPrincipalType.USER, user.toString(), Map.of())
+                .items())
+        .extracting(AuthorizationAssignmentSummary::pendingAction)
+        .containsExactlyInAnyOrder("EDIT_ASSIGNMENT", "REVOKE_ASSIGNMENT", "ACTIVATE_ASSIGNMENT");
+    assertThatThrownBy(() -> governanceService.requestUserChanges(user, changes, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(rows)
+        .filteredOn(a -> a.id().equals(initial.id()))
+        .singleElement()
+        .satisfies(a -> assertThat(a.scopeBindings()).isEqualTo(initial.scopeBindings()));
+    assertThat(rows)
+        .filteredOn(a -> a.scopeBindings().equals(added))
+        .singleElement()
+        .satisfies(a -> assertThat(a.status()).isEqualTo("PENDING_APPROVAL"));
+    var approval = pendingApproval("ASSIGNMENT", initial.id());
+    assertThat(approval.actionCode()).isEqualTo("EDIT_ASSIGNMENT");
+    governanceService.decideApproval(approval.id(), checker, true, "Reviewed");
+    governanceService.decideApproval(
+        pendingApproval("REVOCATION", remove.id()).id(), checker, true, "Reviewed");
+    entities.flush();
+    entities.clear();
+    var after = governanceService.listAssignments(AuthorizationPrincipalType.USER, user.toString());
+    assertThat(after)
+        .filteredOn(a -> a.id().equals(initial.id()))
+        .singleElement()
+        .satisfies(
+            a -> {
+              assertThat(a.endsAt()).isEqualTo(expiry);
+              assertThat(a.scopeBindings()).isEqualTo(updated);
+            });
+    assertThat(after)
+        .filteredOn(a -> a.id().equals(remove.id()))
+        .singleElement()
+        .satisfies(a -> assertThat(a.status()).isEqualTo("REVOKED"));
+    governanceService.requestUserChanges(
+        user,
+        new UserAssignmentChanges(
+            List.of(new Selection(initial.id(), role.id(), initial.scopeBindings(), null)),
+            List.of()),
+        maker);
+    governanceService.decideApproval(
+        pendingApproval("ASSIGNMENT", initial.id()).id(), checker, false, "Declined");
+    assertThat(governanceService.listAssignments(AuthorizationPrincipalType.USER, user.toString()))
+        .filteredOn(a -> a.id().equals(initial.id()))
+        .singleElement()
+        .satisfies(a -> assertThat(a.scopeBindings()).isEqualTo(updated));
+  }
+
+  @Test
+  void inlineRequestsRejectOtherUsersAndDuplicateOrInvalidScopes() {
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var role = createMixedRole("INLINE_VALIDATION");
+    publishRole(role, maker, checker);
+    var pinned =
+        governanceService.requestAssignment(
+            new CreateAssignmentCommand(
+                AuthorizationPrincipalType.USER,
+                user.toString(),
+                role.id(),
+                role.versions().getFirst().id(),
+                AuthorizationVersionPolicy.PINNED,
+                Map.of("institution", "INSTITUTION", "faculty", UUID.randomUUID().toString()),
+                null,
+                null),
+            maker);
+    var extend =
+        new UserAssignmentChanges(
+            List.of(new Selection(pinned.id(), role.id(), pinned.scopeBindings(), null)),
+            List.of());
+    assertThatThrownBy(() -> governanceService.requestUserChanges(user, extend, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    approveAssignment(pinned.id(), checker);
+    governanceService.requestUserChanges(user, extend, maker);
+    approveAssignment(pinned.id(), checker);
+    var initial = requestFloatingAssignment(role, user, maker);
+    approveAssignment(initial.id(), checker);
+    assertThatThrownBy(
+            () ->
+                governanceService.requestUserChanges(
+                    UUID.randomUUID(),
+                    new UserAssignmentChanges(List.of(), List.of(initial.id())),
+                    maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    for (var invalid :
+        List.of(
+            new Selection(null, role.id(), initial.scopeBindings(), null),
+            new Selection(initial.id(), UUID.randomUUID(), initial.scopeBindings(), null),
+            new Selection(initial.id(), role.id(), Map.of("institution", "INSTITUTION"), null),
+            new Selection(initial.id(), role.id(), initial.scopeBindings(), Instant.EPOCH),
+            new Selection(null, role.id(), Map.of("extra", "SELF"), null))) {
+      assertThatThrownBy(
+              () ->
+                  governanceService.requestUserChanges(
+                      user, new UserAssignmentChanges(List.of(invalid), List.of()), maker))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
   }
 
   private void approveAssignment(UUID assignmentId, UUID checkerId) {

@@ -22,8 +22,14 @@ public record AuthorizationAssignmentSummary(
     Instant endsAt,
     String status,
     UUID requestedByUserId,
-    UUID approvedByUserId) {
+    UUID approvedByUserId,
+    String pendingAction) {
   static AuthorizationAssignmentSummary from(AuthorizationAssignment assignment) {
+    return from(assignment, null);
+  }
+
+  static AuthorizationAssignmentSummary from(
+      AuthorizationAssignment assignment, String pendingAction) {
     return new AuthorizationAssignmentSummary(
         assignment.getId(),
         assignment.getPrincipalType().name(),
@@ -38,6 +44,7 @@ public record AuthorizationAssignmentSummary(
         assignment.getEndsAt(),
         assignment.getStatus().name(),
         assignment.getRequestedByUserId(),
-        assignment.getApprovedByUserId());
+        assignment.getApprovedByUserId(),
+        pendingAction);
   }
 }

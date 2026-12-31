@@ -155,6 +155,11 @@ public class AuthorizationAssignment extends MakerCheckerEntity {
     status = AuthorizationAssignmentStatus.REJECTED;
   }
 
+  public void applyApprovedEdit(Map<String, String> bindings, Instant expiry) {
+    scopeBindings = new LinkedHashMap<>(bindings);
+    endsAt = expiry;
+  }
+
   public void revoke(UUID actorId, Instant now) {
     if (status != AuthorizationAssignmentStatus.ACTIVE) {
       throw new IllegalStateException("Only an active assignment can be revoked.");
@@ -221,7 +226,7 @@ public class AuthorizationAssignment extends MakerCheckerEntity {
     }
   }
 
-  private static void validateBinding(
+  public static void validateBinding(
       AuthorizationScopeType scopeType, String value, String principalReference) {
     switch (scopeType) {
       case INSTITUTION -> {

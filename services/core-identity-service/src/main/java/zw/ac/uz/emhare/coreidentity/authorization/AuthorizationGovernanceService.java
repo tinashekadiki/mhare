@@ -26,6 +26,7 @@ import zw.ac.uz.emhare.coreidentity.authorization.application.command.Authorizat
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleBundleCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.CreateRoleVersionCommand;
 import zw.ac.uz.emhare.coreidentity.authorization.application.command.AuthorizationGovernanceCommands.ScopeSlotCommand;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationApprovalRequest;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignment;
 import zw.ac.uz.emhare.coreidentity.authorization.domain.model.AuthorizationAssignmentStatus;
@@ -62,6 +63,7 @@ public class AuthorizationGovernanceService {
   private static final String ASSIGNMENT_TARGET = "ASSIGNMENT";
   private static final String REVOCATION_TARGET = "REVOCATION";
   private static final String PUBLISH_ACTION = "PUBLISH_ROLE_VERSION";
+  private static final String EDIT_ACTION = "EDIT_ASSIGNMENT";
   private static final String ASSIGN_ACTION = "ACTIVATE_ASSIGNMENT";
   private static final String REVOKE_ACTION = "REVOKE_ASSIGNMENT";
 
@@ -395,6 +397,142 @@ public class AuthorizationGovernanceService {
   }
 
   @Transactional
+  public void requestUserChanges(UUID userId, UserAssignmentChanges changes, UUID maker) {
+    var direct =
+        assignmentRepository
+            .findByPrincipalTypeAndPrincipalReferenceAndDeletedAtIsNullOrderByStartsAtDesc(
+                AuthorizationPrincipalType.USER, userId.toString());
+    Set<UUID> changed = new LinkedHashSet<>();
+    for (var id : changes.removals()) {
+      editable(direct, id, changed);
+      requestRevocation(id, maker);
+    }
+    for (var selection : changes.selections()) {
+      var original =
+          selection.assignmentId() == null
+              ? null
+              : editable(direct, selection.assignmentId(), changed);
+      var bundle = requireBundle(selection.roleBundleId());
+      if (original != null && !original.getRoleBundle().getId().equals(bundle.getId())) {
+        throw new IllegalArgumentException(
+            "Remove the old role before changing the responsibility.");
+      }
+      validateSelection(
+          bundle, original, selection.scopeBindings(), selection.endsAt(), userId.toString());
+      if (original == null) {
+        requestAssignment(
+            new CreateAssignmentCommand(
+                AuthorizationPrincipalType.USER,
+                userId.toString(),
+                bundle.getId(),
+                null,
+                AuthorizationVersionPolicy.FLOATING,
+                selection.scopeBindings(),
+                null,
+                selection.endsAt()),
+            maker);
+      } else {
+        var snapshot = new LinkedHashMap<String, Object>();
+        snapshot.put("principalReference", userId.toString());
+        snapshot.put("roleCode", bundle.getCode());
+        snapshot.put("previousScope", original.getScopeBindings());
+        snapshot.put("scopeBindings", selection.scopeBindings());
+        snapshot.put("previousEnd", Objects.toString(original.getEndsAt(), ""));
+        snapshot.put("endsAt", Objects.toString(selection.endsAt(), ""));
+        approvalRequestRepository.save(
+            new AuthorizationApprovalRequest(
+                ASSIGNMENT_TARGET,
+                original.getId(),
+                EDIT_ACTION,
+                maker,
+                clock.instant(),
+                snapshot));
+      }
+    }
+  }
+
+  private AuthorizationAssignment editable(
+      List<AuthorizationAssignment> direct, UUID id, Set<UUID> changed) {
+    var assignment =
+        direct.stream()
+            .filter(row -> row.getId().equals(id))
+            .findFirst()
+            .orElseThrow(
+                () -> new IllegalArgumentException("Choose a direct assignment for this user."));
+    if (!changed.add(id)
+        || !assignment.isActiveAt(clock.instant())
+        || approvalRequestRepository.existsByTargetIdAndStatus(
+            id, AuthorizationApprovalRequest.Status.PENDING)) {
+      throw new IllegalArgumentException("Choose an active assignment without pending changes.");
+    }
+    return assignment;
+  }
+
+  private void validateSelection(
+      AuthorizationRoleBundle bundle,
+      AuthorizationAssignment original,
+      Map<String, String> bindings,
+      Instant expiry,
+      String principal) {
+    if (expiry != null && !expiry.isAfter(clock.instant())) {
+      throw new IllegalArgumentException("The end date must be in the future.");
+    }
+    var version =
+        original != null && original.getRoleVersion() != null
+            ? original.getRoleVersion().getId()
+            : bundle.getCurrentPublishedVersionId();
+    if (version == null
+        || grantRepository.findByRoleVersionIdAndDeletedAtIsNull(version).stream()
+            .noneMatch(grant -> grant.getCapability().isAssignable())) {
+      throw new IllegalArgumentException("Choose a published role with assignable permissions.");
+    }
+    var keys = new LinkedHashSet<>(bindings.keySet());
+    for (var slot :
+        scopeSlotRepository.findByRoleVersionIdAndDeletedAtIsNullOrderBySlotKeyAsc(version)) {
+      if (keys.remove(slot.getSlotKey())) {
+        AuthorizationAssignment.validateBinding(
+            slot.getScopeType(), bindings.get(slot.getSlotKey()), principal);
+      } else if (slot.isRequired()) {
+        throw new IllegalArgumentException("Missing scope: " + slot.getSlotKey());
+      }
+    }
+    if (!keys.isEmpty()) throw new IllegalArgumentException("Unknown role scope.");
+    for (var row :
+        assignmentRepository
+            .findByPrincipalTypeAndPrincipalReferenceAndDeletedAtIsNullOrderByStartsAtDesc(
+                AuthorizationPrincipalType.USER, principal)) {
+      if (row != original
+          && row.getRoleBundle().getId().equals(bundle.getId())
+          && row.getScopeBindings().equals(bindings)
+          && (row.getStatus() == AuthorizationAssignmentStatus.ACTIVE
+              || row.getStatus() == AuthorizationAssignmentStatus.PENDING_APPROVAL)) {
+        throw new IllegalArgumentException(
+            "This role and scope are already assigned or awaiting approval.");
+      }
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private void approveEdit(
+      AuthorizationAssignment assignment, AuthorizationApprovalRequest request, Instant now) {
+    if (!assignment.isActiveAt(now))
+      throw new IllegalStateException("This assignment is no longer active.");
+    var snapshot = request.getRequestSnapshot();
+    var bindings = (Map<String, String>) snapshot.get("scopeBindings");
+    String end = snapshot.get("endsAt").toString();
+    Instant expiry = end.isEmpty() ? null : Instant.parse(end);
+    validateSelection(
+        assignment.getRoleBundle(),
+        assignment,
+        bindings,
+        expiry,
+        assignment.getPrincipalReference());
+    assignment.applyApprovedEdit(bindings, expiry);
+    incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());
+    enqueueAssignmentProjection(assignment, "ASSIGN_CLIENT_ROLE", now);
+  }
+
+  @Transactional
   public AuthorizationApprovalSummary requestRevocation(UUID assignmentId, UUID makerId) {
     AuthorizationAssignment assignment = requireAssignment(assignmentId);
     if (!assignment.isActiveAt(clock.instant())) {
@@ -680,6 +818,10 @@ public class AuthorizationGovernanceService {
   private void decideAssignment(
       AuthorizationApprovalRequest request, UUID checkerId, boolean approved, Instant now) {
     AuthorizationAssignment assignment = requireAssignment(request.getTargetId());
+    if (EDIT_ACTION.equals(request.getActionCode())) {
+      if (approved) approveEdit(assignment, request, now);
+      return;
+    }
     if (approved) {
       assignment.approve(checkerId, now);
       incrementEpoch(assignment.getPrincipalType(), assignment.getPrincipalReference());

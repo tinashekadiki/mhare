@@ -18,6 +18,7 @@ import zw.ac.uz.emhare.common.persistence.DeletedRecords;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationAssignmentSummary;
 import zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService;
+import zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges;
 import zw.ac.uz.emhare.coreidentity.rbac.application.command.*;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.Country;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.InstitutionProfile;
@@ -293,6 +294,14 @@ public class CoreIdentityService {
       }
     }
     return names;
+  }
+
+  @Transactional
+  public CoreUserSummary updateUserAccess(
+      UUID userId, UpdateUserCommand profile, UserAssignmentChanges changes, UUID actorId) {
+    var result = profile == null ? userSummary(userId) : updateUser(userId, profile);
+    governance.requestUserChanges(userId, changes, actorId);
+    return result;
   }
 
   @Transactional

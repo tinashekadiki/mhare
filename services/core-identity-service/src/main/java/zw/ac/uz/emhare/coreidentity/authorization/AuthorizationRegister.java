@@ -310,7 +310,7 @@ where deleted_at is null and is_assignable group by service_code
   public CoreRegisterPage<AuthorizationAssignmentSummary> assignments(
       AuthorizationPrincipalType type, String reference, Map<String, String> params) {
     if (reference.isBlank()) throw new IllegalArgumentException("Choose a principal.");
-    return CoreRegisterPage.from(
+    var assignments =
         reader.read(
             AuthorizationAssignment.class,
             "from AuthorizationAssignment r where r.deletedAt is null and r.principalType=:type and"
@@ -325,8 +325,19 @@ where deleted_at is null and is_assignable group by service_code
                 List.of("r.startsAt", "r.endsAt")),
             "r.startsAt desc",
             params,
-            CoreRegisterPage.request(params)),
-        AuthorizationAssignmentSummary::from);
+            CoreRegisterPage.request(params));
+    if (assignments.isEmpty())
+      return CoreRegisterPage.from(assignments, AuthorizationAssignmentSummary::from);
+    var pending = new HashMap<UUID, String>();
+    manager
+        .createQuery(
+            "select a from AuthorizationApprovalRequest a where a.targetId in :ids and a.status=PENDING",
+            AuthorizationApprovalRequest.class)
+        .setParameter("ids", assignments.stream().map(AuthorizationAssignment::getId).toList())
+        .getResultList()
+        .forEach(a -> pending.put(a.getTargetId(), a.getActionCode()));
+    return CoreRegisterPage.from(
+        assignments, a -> AuthorizationAssignmentSummary.from(a, pending.get(a.getId())));
   }
 
   public Queue<AuthorizationSyncSummary> sync(Map<String, String> params) {

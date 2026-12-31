@@ -70,6 +70,45 @@ class CoreIdentityControllerTest {
   }
 
   @Test
+  void combinedSaveRequiresBothGrantsAndAcceptsRoleOnlyChanges() throws Exception {
+    var method =
+        CoreIdentityController.class.getMethod(
+            "updateUserAccess", Authentication.class, UUID.class, UpdateUserAccessRequest.class);
+    assertThat(
+            method
+                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class)
+                .value())
+        .isEqualTo(
+            "hasAuthority('PERM_CORE_USER_MANAGE') and hasAuthority('PERM_CORE_AUTHORIZATION_ASSIGN')");
+    var userId = UUID.randomUUID();
+    var user =
+        new CoreUserSummary(
+            userId, UUID.randomUUID(), "staff", "staff@test.org", null, "Staff", "ACTIVE", null);
+    var changes =
+        new zw.ac.uz.emhare.coreidentity.authorization.application.command.UserAssignmentChanges(
+            List.of(), List.of(UUID.randomUUID()));
+    when(coreIdentityService.userSummary(userId)).thenReturn(user);
+    when(coreIdentityService.updateUserAccess(
+            org.mockito.ArgumentMatchers.eq(userId),
+            org.mockito.ArgumentMatchers.nullable(
+                zw.ac.uz.emhare.coreidentity.rbac.application.command.UpdateUserCommand.class),
+            org.mockito.ArgumentMatchers.eq(changes),
+            org.mockito.ArgumentMatchers.eq(actorId)))
+        .thenReturn(user);
+    assertThat(
+            controller.updateUserAccess(
+                authentication, userId, new UpdateUserAccessRequest(null, changes)))
+        .isSameAs(user);
+    assertThat(
+            controller.updateUserAccess(
+                authentication,
+                userId,
+                new UpdateUserAccessRequest(
+                    new UpdateUserRequest("Staff", null, UserStatus.ACTIVE), changes)))
+        .isSameAs(user);
+  }
+
+  @Test
   void institutionProfile_readersMayReadButOnlyManagersMayChangeIt() throws Exception {
     String read =
         java.util.Arrays.stream(CoreIdentityController.class.getMethods())

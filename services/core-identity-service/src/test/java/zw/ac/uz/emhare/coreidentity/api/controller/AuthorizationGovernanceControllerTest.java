@@ -213,6 +213,7 @@ class AuthorizationGovernanceControllerTest {
             endsAt,
             "PENDING_APPROVAL",
             actorId,
+            null,
             null);
     CreateAssignmentRequest request =
         new CreateAssignmentRequest(
