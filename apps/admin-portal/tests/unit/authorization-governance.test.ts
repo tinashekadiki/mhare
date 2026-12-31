@@ -45,6 +45,7 @@ const publishedRole = {
           id: "grant-1",
           capabilityCode: "ADMISSIONS_APPLICATION_REVIEW",
           capabilityName: "Review applications",
+          serviceCode: "ADMISSIONS",
           scopeSlotKey: "institution",
         },
         {
@@ -165,22 +166,7 @@ beforeEach(() => {
   request.mockImplementation(async (path: string, options?: { method?: string; body?: any }) => {
     if (options?.method === "POST") {
       if (path === "/api/core/authorization/roles") return publishedRole;
-      if (path === "/api/core/authorization/effective-access/simulations") {
-        return {
-          userId: options.body.userId,
-          grants: [
-            {
-              assignmentId: null,
-              roleCode: "FACULTY_ADMISSIONS",
-              capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
-              scopeType: "ACADEMIC_UNIT",
-              scopeId: "unit-1",
-            },
-          ],
-          conflicts: [],
-          permissionEpoch: 3,
-        };
-      }
+      if (path === "/api/core/authorization/roles/role-1/versions") return { id: "draft-3" };
       return {};
     }
     if (path.startsWith("/api/core/registers/authorisationCapabilities?")) {
@@ -255,29 +241,8 @@ beforeEach(() => {
       return { items: [failedSyncEvent], totalElements: 1, counts: { failed: 1, pending: 1 } };
     if (path.startsWith("/api/core/registers/governedAssignments?"))
       return { items: [activeAssignment], totalElements: 1 };
-    if (path === "/api/core/authorization/effective-access/user-1") {
-      return {
-        userId: "user-1",
-        grants: [
-          {
-            assignmentId: "assignment-1",
-            roleCode: "FACULTY_ADMISSIONS",
-            capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
-            scopeType: "ACADEMIC_UNIT",
-            scopeId: "unit-1",
-          },
-        ],
-        conflicts: [
-          {
-            severity: "HIGH",
-            capabilityACode: "A",
-            capabilityBCode: "B",
-            message: "Separate maker and checker duties.",
-          },
-        ],
-        permissionEpoch: 4,
-      };
-    }
+    if (path.startsWith("/api/core/lookups/permissionServices?"))
+      return { items: [{ id: "ADMISSIONS" }], totalElements: 1 };
     throw new Error(`Unexpected request: ${path}`);
   });
 });
@@ -298,65 +263,53 @@ describe("Authorization governance workspace", () => {
 
     expect(wrapper.text()).toContain("Roles & Permissions");
     expect(wrapper.text()).toContain("Faculty admissions");
-    expect(wrapper.text()).toContain("Institution intake and faculty recommendation work");
+    expect(wrapper.text()).not.toContain("Institution intake and faculty recommendation work");
     expect(request).not.toHaveBeenCalledWith(
       expect.stringContaining("registers/governedRoleVersions"),
     );
     expect(wrapper.text()).not.toContain("Initial controlled role");
-    await clickButton(wrapper, "View versions");
+    await clickButton(wrapper, "Faculty admissions");
     expect(request).toHaveBeenCalledWith(
       "/api/core/registers/governedRoleVersions?page=0&size=25&roleId=role-1",
     );
     expect(wrapper.text()).toContain("Initial controlled role");
     await clickButton(wrapper, "View permissions");
-    expect(wrapper.text()).toContain("2 capabilities");
+    expect(wrapper.text()).toContain("2 permissions");
     await clickButton(wrapper, "Hide permissions");
-    await clickButton(wrapper, "Hide versions");
+    await clickButton(wrapper, "Faculty admissions");
     expect(wrapper.text()).not.toContain("Initial controlled role");
-    expect(wrapper.text()).toContain("Published");
+    expect(wrapper.text()).toContain("Active");
   });
 
-  it("creates a mixed role from semantic capabilities and named scope slots", async () => {
+  it("creates a mixed role by selecting compatible permissions then submits exactly its new draft", async () => {
     await renderPage();
-    await clickButton(wrapper, "Create role bundle");
-    await setField(wrapper, "Role code", "mixed-reviewer");
+    await clickButton(wrapper, "New role");
     await setField(wrapper, "Role name", "Mixed reviewer");
-    await setField(wrapper, "Purpose", "Handles institution and faculty work");
-    await setField(wrapper, "Change summary", "Initial least-privilege role");
-    await setField(wrapper, "Capability", "ADMISSIONS_APPLICATION_REVIEW");
-    await clickButton(wrapper, "Add scope slot");
-    await setField(wrapper, "Scope key", "faculty", 1);
-    await setField(wrapper, "Scope type", "ACADEMIC_UNIT", 1);
-    await clickButton(wrapper, "Add capability");
-    await setField(wrapper, "Capability", "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", 1);
-    await setField(wrapper, "Bound scope", "faculty", 1);
+    await setField(wrapper, "Reason for change", "Faculty admissions");
+    const checks = () => wrapper.findAll('input[type="checkbox"]');
+    expect(checks()[1]!.attributes("disabled")).toBeDefined();
+    await checks()[0]!.setValue(true);
+    await checks()[0]!.setValue(false);
+    await checks()[0]!.setValue(true);
+    await setField(wrapper, "Access scope", "ACADEMIC_UNIT");
+    await checks()[1]!.setValue(true);
+    await setField(wrapper, "Access scope", "INSTITUTION");
+    expect((checks()[0]!.element as HTMLInputElement).checked).toBe(true);
     await wrapper.get("#authorization-role-form").trigger("submit");
     await flushPromises();
-
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/roles",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({
-          code: "MIXED_REVIEWER",
-          scopeSlots: expect.arrayContaining([
-            expect.objectContaining({ slotKey: "institution", scopeType: "INSTITUTION" }),
-            expect.objectContaining({ slotKey: "faculty", scopeType: "ACADEMIC_UNIT" }),
-          ]),
-          grants: expect.arrayContaining([
-            {
-              capabilityCode: "ADMISSIONS_APPLICATION_REVIEW",
-              scopeSlotKey: "institution",
-            },
-            {
-              capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
-              scopeSlotKey: "faculty",
-            },
-          ]),
-        }),
+    expect(request).toHaveBeenCalledWith("/api/core/authorization/roles", {
+      method: "POST",
+      body: expect.objectContaining({
+        code: "MIXED_REVIEWER",
+        grants: [
+          { capabilityCode: "ADMISSIONS_APPLICATION_REVIEW", scopeSlotKey: "institution" },
+          { capabilityCode: "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND", scopeSlotKey: "academicUnit" },
+        ],
       }),
-    );
-    expect(showSuccess).toHaveBeenCalled();
+    });
+    expect(request).toHaveBeenCalledWith("/api/core/authorization/role-versions/version-1/submit", {
+      method: "POST",
+    });
   });
 
   it("routes former individual assignment links to the user profile", async () => {
@@ -380,7 +333,7 @@ describe("Authorization governance workspace", () => {
   it("allows only groups in the assignment form, checking scopes, dates and duplicates", async () => {
     await renderPage();
     const page = wrapper.vm as any;
-    await clickButton(wrapper, "Group assignments");
+    await clickButton(wrapper, "Access settings");
     expect(wrapper.text()).not.toContain("Assign to");
     expect(wrapper.find('[data-label="User"]').exists()).toBe(false);
     await setField(wrapper, "Keycloak group path", "/faculty");
@@ -395,57 +348,17 @@ describe("Authorization governance workspace", () => {
     expect(page.assignmentIssue).toContain("after the start");
     expect(confirmAction).not.toHaveBeenCalled();
   });
-  it("discards an access result when the selected user changes during inspection", async () => {
-    await renderPage();
-    await clickButton(wrapper, "Effective access");
-    await setField(wrapper, "User", "user-1");
-    const page = wrapper.vm as any;
-    const inspection = page.inspectEffectiveAccess();
-    page.accessUserId = "user-2";
-    await inspection;
-    expect(page.effectiveAccess).toBeNull();
-  });
-
-  it("previews the application-owned access result before assignment", async () => {
-    await renderPage();
-    await clickButton(wrapper, "Effective access");
-    await setField(wrapper, "User", "user-1");
-    expect(wrapper.text()).not.toContain("Request assignment");
-    const page = wrapper.vm as any;
-    await page.requestAssignment();
-    await page.requestRevocation({ ...activeAssignment, principalType: "USER" });
-    expect(confirmAction).not.toHaveBeenCalled();
-    await setField(wrapper, "Role", "role-1");
-    await setField(wrapper, "Faculty", "unit-1");
-    await clickButton(wrapper, "Preview effective access");
-
-    expect(request).toHaveBeenCalledWith(
-      "/api/core/authorization/effective-access/simulations",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.objectContaining({
-          userId: "user-1",
-          roleBundleId: "role-1",
-          scopeBindings: { institution: "INSTITUTION", faculty: "unit-1" },
-        }),
-      }),
-    );
-    expect(wrapper.text()).toContain("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
-    await setField(wrapper, "Faculty", "unit-2");
-    expect(wrapper.text()).not.toContain("Effective-access preview");
-  });
-
   it("creates the next immutable version and submits a draft through maker-checker", async () => {
     await renderPage();
-    await clickButton(wrapper, "Create next version");
-    expect(wrapper.text()).toContain("Create role version");
+    await clickButton(wrapper, "Edit");
+    expect(wrapper.text()).toContain("Edit role");
 
-    await clickButton(wrapper, "Add scope slot");
-    await setField(wrapper, "Scope key", "temporary-scope", 2);
-    await clickButton(wrapper, "Remove scope", 2);
-    await clickButton(wrapper, "Add capability");
-    await clickButton(wrapper, "Remove capability", 2);
-    await setField(wrapper, "Change summary", "Clarify the governed scope");
+    expect(
+      wrapper
+        .findAll("input[type=checkbox]")
+        .filter((input) => (input.element as HTMLInputElement).checked),
+    ).toHaveLength(1);
+    await setField(wrapper, "Reason for change", "Clarify the governed scope");
     await wrapper.get("#authorization-role-form").trigger("submit");
     await flushPromises();
 
@@ -454,7 +367,7 @@ describe("Authorization governance workspace", () => {
       expect.objectContaining({ method: "POST" }),
     );
 
-    await clickButton(wrapper, "View versions");
+    await clickButton(wrapper, "Faculty admissions");
     confirmAction.mockResolvedValueOnce(false);
     await clickButton(wrapper, "Submit for approval");
     expect(request).not.toHaveBeenCalledWith(
@@ -470,12 +383,14 @@ describe("Authorization governance workspace", () => {
 
   it("adds a whole permission group to a draft role, skipping incompatible scopes", async () => {
     await renderPage();
-    await clickButton(wrapper, "Capability catalogue");
+    await clickButton(wrapper, "Access settings");
+    await clickButton(wrapper, "Permission catalogue");
     expect(wrapper.text()).toContain("Academic reviews");
-    await clickButton(wrapper, "Create role bundle");
-    await setField(wrapper, "Role code", "applications-reader");
+    await clickButton(wrapper, "Back to roles");
+    await clickButton(wrapper, "New role");
+
     await setField(wrapper, "Role name", "Applications reader");
-    await setField(wrapper, "Change summary", "Grant the applications group");
+    await setField(wrapper, "Reason for change", "Grant the applications group");
     await clickButton(wrapper, "Add group permissions");
     expect(showError).toHaveBeenCalledWith("Choose what to add", expect.any(String));
 
@@ -511,7 +426,7 @@ describe("Authorization governance workspace", () => {
 
   it("validates incomplete role definitions before calling the API", async () => {
     await renderPage();
-    await clickButton(wrapper, "Create role bundle");
+    await clickButton(wrapper, "New role");
     await wrapper.get("#authorization-role-form").trigger("submit");
     await flushPromises();
 
@@ -523,7 +438,7 @@ describe("Authorization governance workspace", () => {
 
   it("requests pinned group assignments, loads the register, and requests revocation", async () => {
     await renderPage();
-    await clickButton(wrapper, "Group assignments");
+    await clickButton(wrapper, "Access settings");
 
     await (wrapper.vm as any).loadAssignments();
     await clickButton(wrapper, "Request assignment");
@@ -575,7 +490,7 @@ describe("Authorization governance workspace", () => {
     );
   });
 
-  it("decides approvals, inspects effective access, retries drift, and synchronizes manifests", async () => {
+  it("decides approvals, retries drift, and synchronizes manifests", async () => {
     await renderPage();
 
     await clickButton(wrapper, "Approvals");
@@ -600,13 +515,7 @@ describe("Authorization governance workspace", () => {
       }),
     );
 
-    await clickButton(wrapper, "Effective access");
-    await clickButton(wrapper, "Inspect effective access");
-    await setField(wrapper, "User", "user-1");
-    await clickButton(wrapper, "Inspect effective access");
-    expect(wrapper.text()).toContain("Separate maker and checker duties");
-    expect(wrapper.text()).toContain("Permission epoch 4");
-
+    await clickButton(wrapper, "Access settings");
     await clickButton(wrapper, "Keycloak sync");
     expect(wrapper.text()).toContain("Keycloak unavailable");
     await clickButton(wrapper, "Retry");
@@ -614,7 +523,7 @@ describe("Authorization governance workspace", () => {
       method: "POST",
     });
 
-    await clickButton(wrapper, "Capability catalogue");
+    await clickButton(wrapper, "Permission catalogue");
     expect(wrapper.text()).toContain("Retired");
     await clickButton(wrapper, "Sync service manifests");
     // ADR-0023: services publish their permissions; Core collects every manifest.
@@ -640,7 +549,7 @@ describe("Authorization governance workspace", () => {
       return normalRequest?.(path, options);
     });
     await renderPage();
-    await clickButton(wrapper, "View versions");
+    await clickButton(wrapper, "Faculty admissions");
     await clickButton(wrapper, "Submit for approval");
     expect(showError).toHaveBeenCalledWith(
       "Authorization operation could not be completed",
@@ -699,17 +608,16 @@ describe("Authorization governance workspace", () => {
     expect(wrapper.find('button[aria-busy="true"]').exists()).toBe(false);
   });
 
-  it("fails closed across role, assignment, inspection, and manifest operations", async () => {
+  it("fails closed across role, assignment and manifest operations", async () => {
     await renderPage();
     const page = wrapper.vm as unknown as Record<string, any>;
 
     page.openRoleVersion({ ...publishedRole, currentPublishedVersionId: null, versions: [] });
     expect(page.roleDrawerOpen).toBe(false);
     page.openRoleCreation();
-    page.removeScopeSlot(0);
-    page.removeCapabilityGrant(0);
+    await flushPromises();
     expect(page.roleForm.scopeSlots).toHaveLength(1);
-    expect(page.roleForm.grants).toHaveLength(1);
+    expect(page.roleForm.grants).toHaveLength(0);
     Object.assign(page.roleForm, {
       code: "ERROR_ROLE",
       name: "Error role",
@@ -727,21 +635,8 @@ describe("Authorization governance workspace", () => {
     page.assignmentForm.groupPath = "/faculty/review";
     page.assignmentForm.roleBundleId = "role-1";
     await nextTick();
-    const callsBeforeInvalidPreview = request.mock.calls.length;
-    await page.previewAssignment();
-    expect(request).toHaveBeenCalledTimes(callsBeforeInvalidPreview);
-    expect(showError).toHaveBeenCalledWith("Choose a user and role", expect.any(String));
-
-    page.accessUserId = "user-1";
     await flushPromises();
     page.assignmentForm.scopeBindings.faculty = "unit-1";
-    request.mockRejectedValueOnce(new Error("preview unavailable"));
-    await page.previewAssignment();
-    expect(showError).toHaveBeenCalledWith(
-      "Effective access could not be previewed",
-      "preview unavailable",
-    );
-
     confirmAction.mockResolvedValueOnce(true);
     request.mockRejectedValueOnce(new Error("assignment unavailable"));
     await page.requestAssignment();
@@ -755,14 +650,6 @@ describe("Authorization governance workspace", () => {
     expect(showError).toHaveBeenCalledWith(
       "Assignments could not be loaded",
       "register unavailable",
-    );
-
-    page.accessUserId = "user-1";
-    request.mockRejectedValueOnce(new Error("access unavailable"));
-    await page.inspectEffectiveAccess();
-    expect(showError).toHaveBeenCalledWith(
-      "Effective access could not be loaded",
-      "access unavailable",
     );
 
     request.mockRejectedValueOnce(new Error("manifest unavailable"));
@@ -880,28 +767,16 @@ it("hydrates a published role outside the current page and ignores stale page re
   expect(showError).toHaveBeenCalledWith("Role unavailable", "No longer assigned");
 });
 
-it("applies typed search, sort, filter and page controls to the governing role queue", async () => {
+it("searches the roles register after typing and skips unscoped assignment requests", async () => {
   await renderPage();
-  expect(wrapper.find('[aria-label="Records per page"]').exists()).toBe(false);
-  request.mockResolvedValueOnce({ items: [publishedRole], totalElements: 26 });
-  await (
-    wrapper.vm as unknown as { roleRegister: { load: () => Promise<void> } }
-  ).roleRegister.load();
-  await flushPromises();
-  await wrapper.get('[aria-label="Search register"]').setValue("Main & Admin");
-  await wrapper.get('[aria-label="Filter column"]').setValue("status");
-  await wrapper.get('[aria-label="Filter value"]').setValue("ACTIVE");
-  await wrapper.get('[aria-label="Sort by"]').setValue("name");
-  await wrapper.get('[aria-label="Direction"]').setValue("desc");
-  await wrapper.get('[aria-label="Records per page"]').setValue("10");
-  await wrapper.get("form").trigger("submit");
-  await flushPromises();
-  expect(request).toHaveBeenCalledWith(
-    "/api/core/registers/governedRoles?page=0&size=10&summary=true&search=Main+%26+Admin&sort=name&direction=desc&filter.status=ACTIVE",
+  await wrapper.get('[aria-label="Search roles"]').setValue("Main & Admin");
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/api/core/registers/governedRoles?page=0&size=25&summary=true&search=Main+%26+Admin",
+    ),
   );
-  const vm = wrapper.vm as unknown as Record<string, any>;
   request.mockClear();
-  await vm.assignmentRegister.load();
+  await (wrapper.vm as any).assignmentRegister.load();
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -999,8 +874,8 @@ it("renders an incomplete role catalogue and empty approvals and sync queues und
     },
   ];
   await nextTick();
-  expect(wrapper.text()).toContain("No purpose recorded.");
-  expect(wrapper.text()).not.toContain("Create next version");
+  expect(wrapper.text()).toContain("Faculty admissions");
+  expect(wrapper.text()).not.toContain("Edit");
   vm.activeDataset = "approvals";
   vm.approvals = [];
   await nextTick();
@@ -1052,20 +927,20 @@ it("keeps active assignments and editor usable across a rolling Core upgrade", a
   vm.roles = [publishedRole];
   await flushPromises();
   request.mockClear();
-  await clickButton(wrapper, "View versions");
+  await clickButton(wrapper, "Faculty admissions");
   expect(wrapper.text()).toContain("Initial controlled role");
   await clickButton(wrapper, "View permissions");
-  expect(wrapper.text()).toContain("2 capabilities");
+  expect(wrapper.text()).toContain("2 permissions");
   vm.assignmentForm.roleBundleId = publishedRole.id;
   await flushPromises();
   expect(vm.selectedAssignmentVersion.id).toBe("version-1");
   await vm.openRoleVersion(publishedRole);
   expect(vm.roleForm.grants).toHaveLength(2);
-  expect(request).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalledWith(expect.stringContaining("governedRoleVersions"));
 });
 it("sends version filters and pagination to the selected role only", async () => {
   await renderPage();
-  await clickButton(wrapper, "View versions");
+  await clickButton(wrapper, "Faculty admissions");
   await wrapper.get('[aria-label="Search role versions"]').setValue("old");
   await wrapper.get('[aria-label="Version status"]').setValue("SUPERSEDED");
   await wrapper.get('[aria-label="Version order"]').setValue("asc");
@@ -1077,7 +952,7 @@ it("sends version filters and pagination to the selected role only", async () =>
   await clickButton(wrapper, "View permissions");
   expect(showError).toHaveBeenCalledWith("Permissions unavailable", "Offline");
   request.mockRejectedValueOnce(Error("Offline"));
-  await clickButton(wrapper, "Create next version");
+  await clickButton(wrapper, "Edit");
   expect(showError).toHaveBeenCalledWith("Role version unavailable", "Offline");
 });
 it("clears published scope bindings when a stale or missing version is selected", async () => {
@@ -1100,11 +975,11 @@ it.each([true, false])(
   "cancels a superseded permission expansion when history closes, rejected=%s",
   async (rejected) => {
     await renderPage();
-    await clickButton(wrapper, "View versions");
+    await clickButton(wrapper, "Faculty admissions");
     const pending = Promise.withResolvers<unknown>();
     request.mockReturnValueOnce(pending.promise);
     await clickButton(wrapper, "View permissions");
-    await clickButton(wrapper, "Hide versions");
+    await clickButton(wrapper, "Faculty admissions");
     if (rejected) pending.reject(Error("Obsolete permissions"));
     else pending.resolve({ items: publishedRole.versions, totalElements: 1 });
     await flushPromises();
@@ -1141,8 +1016,8 @@ it("does not overwrite a newly opened role editor when the previous version requ
   await renderPage();
   const pending = Promise.withResolvers<unknown>();
   request.mockReturnValueOnce(pending.promise);
-  await clickButton(wrapper, "Create next version");
-  await clickButton(wrapper, "Create role bundle");
+  await clickButton(wrapper, "Edit");
+  await clickButton(wrapper, "New role");
   pending.reject(Error("Superseded version"));
   await flushPromises();
   expect(showError).not.toHaveBeenCalled();
@@ -1154,7 +1029,7 @@ it("pages version history independently and resets to the first page on search",
   });
   await flushPromises();
   request.mockResolvedValueOnce({ items: publishedRole.versions, totalElements: 26 });
-  await clickButton(wrapper, "View versions");
+  await clickButton(wrapper, "Faculty admissions");
   request.mockResolvedValueOnce({
     items: [{ ...publishedRole.versions[0], changeSummary: "From earlier page" }],
     totalElements: 26,
@@ -1176,7 +1051,7 @@ it("pages version history independently and resets to the first page on search",
 
 it("rejects partial group paths and shows the actual scope and expiry when reviewing a group", async () => {
   await renderPage();
-  await clickButton(wrapper, "Group assignments");
+  await clickButton(wrapper, "Access settings");
 
   await setField(wrapper, "Keycloak group path", "staff");
   await setField(wrapper, "Role", "role-1");
@@ -1191,23 +1066,111 @@ it("rejects partial group paths and shows the actual scope and expiry when revie
   expect(wrapper.text()).toContain("ends");
 });
 
-it("discards a late access preview when its scope has changed", async () => {
+it("keeps role administration focused on roles and approvals", async () => {
   await renderPage();
-  const page = wrapper.vm as any;
-  page.accessUserId = "user-1";
-  page.assignmentForm.roleBundleId = publishedRole.id;
-  await flushPromises();
-  page.assignmentForm.scopeBindings.faculty = "engineering";
-  let finish!: (data: unknown) => void;
-  request.mockReturnValueOnce(
-    new Promise((resolve) => {
-      finish = resolve;
-    }),
+  expect(wrapper.get("nav").text()).toBe("RolesApprovals");
+  expect(wrapper.text()).not.toMatch(
+    /Effective access|Role bundles|Group assignments|Capability catalogue/i,
   );
-  const loading = page.previewAssignment();
-  page.assignmentForm.scopeBindings.faculty = "science";
-  finish({ grants: [], conflicts: [], permissionEpoch: 1 });
-  await loading;
-  expect(page.assignmentPreview).toBeUndefined();
-  expect(page.saving).toBe(false);
+  expect(wrapper.get("table").text()).toContain("Faculty admissions");
+  await clickButton(wrapper, "New role");
+  expect(wrapper.text()).toContain("Review applications");
+  expect(wrapper.text()).not.toContain("Legacy review");
+});
+
+it("searches permissions across services, handles paging and ignores stale results", async () => {
+  wrapper = mount(AuthorizationPage, {
+    global: { stubs: { ...operationalStubs, UPagination: interactiveTableStubs.UPagination } },
+  });
+  await flushPromises();
+  await clickButton(wrapper, "New role");
+  const vm = wrapper.vm as any;
+  const pending = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(pending.promise);
+  const first = vm.loadChoices("ADMISSIONS");
+  const search = wrapper.get('[aria-label="Search permissions"]');
+  await search.setValue("review");
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/api/core/registers/authorisationCapabilities?page=0&size=50&assignable=true&search=review",
+    ),
+  );
+  pending.resolve({ items: [], totalElements: 0 });
+  await first;
+  expect(wrapper.text()).toContain("Review applications");
+  await search.setValue("");
+  await vi.waitFor(() => expect(vm.selectedService).toBe("ADMISSIONS"));
+  await wrapper.get('button[aria-expanded="true"]').trigger("click");
+  expect(wrapper.text()).not.toContain("Review applications");
+  request.mockResolvedValueOnce({ items: [], totalElements: 51 });
+  await wrapper.get('#authorization-role-form button[aria-expanded="false"]').trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("No matching permissions");
+  await clickButton(wrapper, "Next");
+  expect(request).toHaveBeenCalledWith(
+    expect.stringContaining("page=1&size=50&assignable=true&serviceCode=ADMISSIONS"),
+  );
+  request.mockRejectedValueOnce(Error("Unavailable"));
+  await vm.loadChoices("FINANCE");
+  expect(showError).toHaveBeenCalledWith("Permissions unavailable", "Unavailable");
+});
+it("leaves a recoverable draft on submission failure without saving a second copy", async () => {
+  await renderPage();
+  await clickButton(wrapper, "Edit");
+  await clickButton(wrapper, "Faculty (1)");
+  await clickButton(wrapper, "Remove");
+  await setField(wrapper, "Reason for change", "Correction");
+  request.mockResolvedValueOnce({ id: "saved" }).mockRejectedValueOnce(Error("Offline"));
+  await wrapper.get("#authorization-role-form").trigger("submit");
+  await flushPromises();
+  expect(request).toHaveBeenCalledWith("/api/core/authorization/role-versions/saved/submit", {
+    method: "POST",
+  });
+  expect(showError).toHaveBeenCalledWith("Draft saved, submission failed", expect.any(String));
+});
+it("does not mix permission responses between editor sessions", async () => {
+  await renderPage();
+  const vm = wrapper.vm as any;
+  const pending = Promise.withResolvers<unknown>();
+  request.mockReturnValueOnce(pending.promise);
+  vm.openRoleCreation();
+  request.mockRejectedValueOnce(Error("Offline"));
+  vm.openRoleCreation();
+  pending.resolve({ items: [{ id: "STALE" }] });
+  await flushPromises();
+  expect(vm.services).toEqual([]);
+  expect(wrapper.text()).toContain("Permissions unavailable");
+  request.mockResolvedValueOnce({ items: [] });
+  vm.openRoleCreation();
+  await flushPromises();
+  expect(vm.services).toEqual([]);
+});
+it("shows pending publication permissions in plain language", async () => {
+  await renderPage();
+  const vm = wrapper.vm as any;
+  vm.approvals = [
+    { ...pendingApproval, requestSnapshot: { capabilities: ["REVIEW_APPLICATIONS"] } },
+  ];
+  await clickButton(wrapper, "Approvals");
+  expect(wrapper.text()).toContain("Review Applications");
+});
+
+it("sorts and filters all roles on the server and resizes columns", async () => {
+  await renderPage();
+  await wrapper.get('[aria-label="Sort by Role"]').trigger("click");
+  await wrapper.get('[aria-label="Filter Status"]').trigger("click");
+  await wrapper.get('input[aria-label="Filter Status"]').setValue("Active");
+  await wrapper.get('[aria-label="Resize Users"]').trigger("keydown", { key: "ArrowRight" });
+  expect(wrapper.get('[aria-label="Resize Users"]').attributes("aria-valuenow")).toBe("176");
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      expect.stringContaining("sort=name&direction=asc&filter.status=PUBLISHED"),
+    ),
+  );
+  await wrapper.get('[aria-label="Clear filter for Status"]').trigger("click");
+  await wrapper.get('button[aria-label="Filter Role"]').trigger("click");
+  await wrapper.get('input[aria-label="Filter Role"]').setValue("Faculty");
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledWith(expect.stringContaining("filter.name=Faculty")),
+  );
 });

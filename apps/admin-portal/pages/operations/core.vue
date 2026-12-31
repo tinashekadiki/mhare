@@ -2,6 +2,7 @@
 import { resolveAuditActorNames, resolveActorNamesById } from "../../utils/compact-audit-actors";
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 import type { Ref } from "vue";
+import EmhareUserEffectiveAccess from "@emhare/portal-shell/components/domain/operations/EmhareUserEffectiveAccess.vue";
 import EmhareUserAssignments from "@emhare/portal-shell/components/domain/operations/EmhareUserAssignments.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
@@ -496,10 +497,16 @@ function describeLoginAgent(agent: string) {
       .join(" · ") || "Unknown"
   );
 }
-const userPanels = [
-  { label: "Roles", value: "roles", icon: "i-lucide-shield-check" },
+const canInspectAccess = computed(
+  () => canAssignRoles.value || auth.hasPermission("CORE_AUTHORIZATION_ROLE_MANAGE"),
+);
+const userPanels = computed(() => [
+  ...(canAssignRoles.value
+    ? [{ label: "Roles", value: "roles", icon: "i-lucide-shield-check" }]
+    : []),
+  { label: "Effective access", value: "effective", icon: "i-lucide-key-round" },
   { label: "Audit", value: "audit", icon: "i-lucide-history" },
-];
+]);
 const actorDirectory = {
   currentUser: auth.currentUserProfile?.value?.user,
   canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
@@ -1904,7 +1911,11 @@ async function saveUser() {
 
 function editUser(row: Record<string, unknown>, panel = "roles") {
   userAuditPanel.value = "activity";
-  userPanel.value = canAssignRoles.value ? panel : "audit";
+  userPanel.value = canAssignRoles.value
+    ? panel
+    : canInspectAccess.value && panel === "roles"
+      ? "effective"
+      : "audit";
   Object.assign(userForm, {
     id: row.id,
     username: row.username,
@@ -3639,7 +3650,7 @@ bindCompactAction(
               </EmhareFormSection>
 
               <UTabs
-                v-if="canAssignRoles"
+                v-if="canInspectAccess"
                 v-model="userPanel"
                 :items="userPanels"
                 :content="false"
@@ -3652,6 +3663,10 @@ bindCompactAction(
                 :key="userForm.id"
                 :user-id="userForm.id"
                 @change="pendingRoles = $event"
+              />
+              <EmhareUserEffectiveAccess
+                v-if="canInspectAccess && userPanel === 'effective'"
+                :user-id="userForm.id"
               />
               <template v-if="userPanel === 'audit'">
                 <UTabs

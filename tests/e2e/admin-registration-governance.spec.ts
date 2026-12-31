@@ -77,7 +77,7 @@ test("loads the complete registration governance workspace without horizontal ov
     ["/operations/finance-clearance-policies", "Finance owns clearance"],
     ["/operations/registration-changes", "Registration amendments"],
     ["/operations/registration-reports", "Generate export"],
-    ["/operations/authorization", "Versioned role bundles"],
+    ["/operations/authorization", "Roles & Permissions"],
   ] as const;
 
   for (const [path, title] of workspaces) {

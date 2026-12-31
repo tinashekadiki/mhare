@@ -1030,3 +1030,22 @@ it("keeps user administration separate from the authority to grant access", asyn
   expect(wrapper.text()).not.toContain("Login sessions");
   expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("userLoginEvents"));
 });
+
+it("allows role managers to inspect permissions without editing assignments", async () => {
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: (code: string) =>
+      ["CORE_USER_MANAGE", "CORE_AUTHORIZATION_ROLE_MANAGE"].includes(code),
+    hasRole: () => false,
+  }));
+  await render();
+  const vm = wrapper.vm as any;
+  const row = { id: "user", email: "user@example.test", displayName: "User", status: "ACTIVE" };
+  context.request.mockResolvedValueOnce({ grants: [], conflicts: [] });
+  vm.editUser(row);
+  await flushPromises();
+  expect(vm.userPanel).toBe("effective");
+  expect(vm.userPanels.map((item: any) => item.label)).toEqual(["Effective access", "Audit"]);
+  expect(context.request).toHaveBeenCalledWith("/api/core/users/user/effective-access");
+  vm.editUser(row, "audit");
+  expect(vm.userPanel).toBe("audit");
+});

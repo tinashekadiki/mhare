@@ -15,6 +15,8 @@ test("Edit user stages direct assignments and saves once using the published rol
   };
   const role = {
     id: "00000000-0000-4000-8000-000000000023",
+    permissionCount: 1,
+    userCount: 3,
     code: "ADMISSIONS_REVIEWER",
     name: "Application reviewer",
     status: "PUBLISHED",
@@ -30,6 +32,7 @@ test("Edit user stages direct assignments and saves once using the published rol
     grants: [
       {
         capabilityCode: "ADMISSIONS_APPLICATION_REVIEW",
+        serviceCode: "ADMISSIONS",
         capabilityName: "Review applications",
         scopeSlotKey: "faculty",
       },
@@ -45,6 +48,8 @@ test("Edit user stages direct assignments and saves once using the published rol
     const path = url.pathname.split("/api/core/")[1];
     if (route.request().method() !== "GET") {
       writes.push({ path, body: route.request().postDataJSON() });
+      if (path === "authorization/roles")
+        return route.fulfill({ json: { ...role, versions: [{ ...version, id: "new-draft" }] } });
       return route.fulfill({ json: user });
     }
     if (path?.startsWith("compact-records/platform-users/")) {
@@ -135,6 +140,8 @@ test("Edit user stages direct assignments and saves once using the published rol
           effectivePermissionCodes: [
             "CORE_USER_MANAGE",
             "CORE_AUTHORIZATION_ASSIGN",
+            "CORE_AUTHORIZATION_ROLE_MANAGE",
+            "CORE_AUTHORIZATION_APPROVE",
             "CORE_WORKFLOW_MANAGE",
             "CORE_REFERENCE_MANAGE",
             "CORE_AUDIT_READ",
@@ -146,7 +153,31 @@ test("Edit user stages direct assignments and saves once using the published rol
           realmRoles: [],
         },
       });
+    if (path === "users/" + user.id + "/effective-access")
+      return route.fulfill({
+        json: {
+          grants: [
+            {
+              permissionName: "Review applications",
+              roleName: "Application reviewer",
+              scopeType: "INSTITUTION",
+              groupPath: "/staff/registry",
+            },
+          ],
+          conflicts: [],
+        },
+      });
     let items: unknown[] = [];
+    if (path === "lookups/permissionServices") items = [{ id: "ADMISSIONS", name: "Admissions" }];
+    if (path === "registers/authorisationCapabilities")
+      items = [
+        {
+          code: "ADMISSIONS_APPLICATION_REVIEW",
+          name: "Review applications",
+          assignable: true,
+          allowedScopeTypes: ["INSTITUTION", "ACADEMIC_UNIT"],
+        },
+      ];
     if (path === "registers/users") items = [user];
     if (path === "registers/loginEvents")
       items = [
@@ -249,6 +280,16 @@ test("Edit user stages direct assignments and saves once using the published rol
   expect(detailRequests).toEqual([]);
   await expect(editor.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
   await expect(editor.getByRole("link", { name: "Audit history" })).toHaveCount(0);
+  await editor.getByRole("tab", { name: "Effective access" }).click();
+  await expect(editor.getByRole("cell", { name: "Review applications" })).toBeVisible();
+  await expect(editor.getByText("Group · /staff/registry")).toBeVisible();
+  await expect(editor.getByRole("tab", { name: "Effective access" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await editor.getByPlaceholder("Search permissions").fill("Review");
+  await expect(editor.getByRole("cell", { name: "Review applications" })).toBeVisible();
+  await editor.getByRole("tab", { name: "Roles", exact: true }).click();
   const add = editor.getByRole("button", { name: "Add Roles" });
   await add.click();
   await editor.getByRole("button", { name: "Save changes" }).click();
@@ -381,7 +422,35 @@ test("Edit user stages direct assignments and saves once using the published rol
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
   }
   await page.getByRole("link", { name: "Roles & Permissions" }).click();
-  await page.getByRole("tab", { name: /Group assignments/ }).click();
+  await expect(page.getByRole("tab", { name: "Effective access" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /Group assignments/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit", exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  const roleEditor = page.getByRole("region", { name: "Edit role" });
+  await expect(roleEditor.getByRole("checkbox", { name: "Review applications" })).toBeChecked();
+  await roleEditor.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "New role" }).click();
+  const create = page.getByRole("region", { name: "New role" });
+  await create.getByLabel("Role name").fill("Demo Reviewer");
+  await create.getByRole("checkbox", { name: "Review applications" }).click();
+  await create.getByLabel("Reason for change").fill("Mocked browser check");
+  await create.getByRole("button", { name: "Submit for approval" }).click();
+  await expect
+    .poll(() => writes.map((w) => w.path))
+    .toContain("authorization/role-versions/new-draft/submit");
+  expect(writes.at(-2)?.body).toMatchObject({
+    code: "DEMO_REVIEWER",
+    name: "Demo Reviewer",
+    scopeSlots: [{ scopeType: "INSTITUTION" }],
+    grants: [{ capabilityCode: "ADMISSIONS_APPLICATION_REVIEW" }],
+  });
+  await expect(page.getByText("Role submitted for approval", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Access settings" }).click();
+  await expect(page.getByRole("tab", { name: /Group assignments/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.getByLabel("Keycloak group path")).toBeVisible();
   await expect(page.getByLabel("User", { exact: true })).toHaveCount(0);
   await page.getByLabel("Keycloak group path").fill("/staff");

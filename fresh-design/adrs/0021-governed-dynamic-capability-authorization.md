@@ -61,7 +61,7 @@ Each user and group has a permission epoch. Role publication, assignment activat
 
 ### Administration and audit
 
-The `/operations/authorization` workspace provides paginated role, assignment, approval, effective-access, Keycloak-sync, and capability-catalogue views. SweetAlert confirmation is required for approval, rejection, assignment, and revocation actions. All business records use the standard audit columns, optimistic locking, soft deletion, and Envers tables. Approval snapshots and synchronization attempts retain readable operational evidence.
+The `/operations/authorization` workspace provides Roles and Approvals. Access settings retains paginated group assignments, Keycloak sync and the permission catalogue. The user record provides direct roles, a read-only Effective access tab and Audit. The role editor submits a numbered draft for approval and preserves per-scope permissions. The role name opens its history and any draft that still requires submission. SweetAlert confirmation is required for approval, rejection, assignment, and revocation actions. All business records use the standard audit columns, optimistic locking, soft deletion, and Envers tables. Approval snapshots and synchronization attempts retain readable operational evidence.
 
 ```mermaid
 flowchart LR

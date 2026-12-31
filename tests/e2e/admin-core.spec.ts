@@ -823,9 +823,9 @@ test.describe("Core Identity authentication and RBAC", () => {
 
     await expect(page.getByRole("button", { name: "Legacy access" })).toHaveCount(0);
     await page.goto("/operations/authorization");
-    await page.getByRole("button", { name: "Create role bundle" }).click();
-    const roleDrawer = page.getByRole("region", { name: "Create role bundle" });
-    await expect(roleDrawer.getByLabel("Role code")).toBeVisible();
+    await page.getByRole("button", { name: "New role" }).click();
+    const roleDrawer = page.getByRole("region", { name: "New role" });
+    await expect(roleDrawer.getByLabel("Role name")).toBeVisible();
     await roleDrawer.getByRole("button", { name: "Cancel" }).click();
     await page.goto("/operations/core");
     await page.getByRole("button", { name: "Workflow Tasks" }).click();

@@ -189,6 +189,46 @@ const draft = computed<UserRoleChanges>(() => {
   };
 });
 watch(draft, (state) => emit("change", state), { immediate: true });
+type Preview = {
+  conflicts: { message: string }[];
+  grants: { capabilityCode: string; assignmentId?: string }[];
+};
+const preview = ref<Preview>();
+const previewFailed = ref(false);
+const previewRow = ref("");
+let revision = 0;
+watch(
+  draft,
+  () => {
+    revision++;
+    preview.value = undefined;
+    previewRow.value = "";
+    previewFailed.value = false;
+  },
+  { flush: "sync" },
+);
+async function previewAddition(row: Row) {
+  const ticket = ++revision;
+  preview.value = undefined;
+  previewRow.value = row.key;
+  previewFailed.value = false;
+  try {
+    const result = await api.request<Preview>(
+      "/api/core/authorization/effective-access/simulations",
+      {
+        method: "POST",
+        body: {
+          userId: props.userId,
+          roleBundleId: row.roleId,
+          scopeBindings: { ...row.bindings },
+        },
+      },
+    );
+    if (ticket === revision) preview.value = result;
+  } catch {
+    if (ticket === revision) previewFailed.value = true;
+  }
+}
 function status(row: Row) {
   if (row.mode === "remove") return "To remove";
   if (row.mode === "edit") return "Unsaved";
@@ -348,6 +388,13 @@ function status(row: Row) {
         </div>
         <div role="cell" class="flex flex-wrap items-center gap-1">
           <UButton
+            v-if="row.mode === 'edit' && !row.original && !issue(row)"
+            label="Preview"
+            variant="ghost"
+            size="sm"
+            @click="previewAddition(row)"
+          />
+          <UButton
             v-if="row.mode !== 'view'"
             :label="row.original ? 'Undo' : 'Discard'"
             :icon="row.original ? 'i-lucide-undo-2' : 'i-lucide-x'"
@@ -373,6 +420,24 @@ function status(row: Row) {
               @click="row.mode = 'remove'"
             />
           </template>
+        </div>
+        <div v-if="previewRow === row.key" class="col-span-full text-sm" role="status">
+          <p v-if="previewFailed" class="text-error">Preview unavailable. Try again.</p>
+          <template v-else-if="preview">
+            <p v-for="conflict in preview.conflicts" :key="conflict.message" class="text-warning">
+              {{ conflict.message }}
+            </p>
+            <strong>Permissions from this role</strong>
+            <ul class="mt-1 list-inside list-disc sm:columns-2">
+              <li
+                v-for="grant in row.version?.grants"
+                :key="grant.capabilityCode + grant.scopeSlotKey"
+              >
+                {{ grant.capabilityName || grant.capabilityCode }}
+              </li>
+            </ul>
+          </template>
+          <p v-else>Checking permissions…</p>
         </div>
       </div>
     </div>

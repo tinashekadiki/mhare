@@ -187,3 +187,45 @@ it("holds the current page while edits are pending", async () => {
   await click("Next");
   expect(wrapper.text()).toContain("Page 1 of 2");
 });
+
+it("previews a new role without saving it and clears the preview on scope changes", async () => {
+  const { wrapper, request, click } = await setup([]);
+  await click("Add Roles");
+  const menus = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
+  menus()[0]!.vm.$emit("update:modelValue", "new-role");
+  await flushPromises();
+  menus()[1]!.vm.$emit("update:modelValue", "science");
+  await flushPromises();
+  request.mockResolvedValueOnce({
+    grants: [{ capabilityCode: "READ", roleCode: "STAFF", scopeType: "INSTITUTION" }],
+    conflicts: [{ message: "Check duties" }],
+  } as any);
+  await click("Preview");
+  expect(wrapper.text()).toContain("Check duties");
+  expect(request).toHaveBeenCalledWith("/api/core/authorization/effective-access/simulations", {
+    method: "POST",
+    body: { userId: "user", roleBundleId: "new-role", scopeBindings: { faculty: "science" } },
+  });
+  menus()[1]!.vm.$emit("update:modelValue", "arts");
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("Check duties");
+  request.mockRejectedValueOnce(new Error("offline"));
+  await click("Preview");
+  expect(wrapper.text()).toContain("Preview unavailable");
+});
+it("ignores a delayed preview when the proposed assignment is discarded", async () => {
+  const { wrapper, click, request } = await setup([]);
+  await click("Add Roles");
+  const menus = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
+  menus()[0]!.vm.$emit("update:modelValue", "new-role");
+  await flushPromises();
+  menus()[1]!.vm.$emit("update:modelValue", "science");
+  await flushPromises();
+  const pending = Promise.withResolvers<any>();
+  request.mockReturnValueOnce(pending.promise);
+  await click("Preview");
+  await click("Discard");
+  pending.resolve({ conflicts: [{ message: "Stale conflict" }], grants: [] });
+  await flushPromises();
+  expect(wrapper.text()).not.toContain("Stale conflict");
+});
