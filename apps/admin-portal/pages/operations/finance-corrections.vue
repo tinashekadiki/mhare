@@ -375,80 +375,69 @@ bindWorkflow(
             />
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[720px] text-sm text-left">
-              <thead class="bg-elevated/50">
-                <tr class="*:p-3 *:font-medium">
-                  <th>Invoice line</th>
-                  <th>{{ selectedInvoice?.transactionCurrencyCode || "Transaction" }} amount</th>
-                  <th>USD amount</th>
-                  <th>Line reason</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(line, index) in form.lines"
-                  :key="index"
-                  class="border-t border-default *:p-2"
-                >
-                  <td class="w-1/3">
-                    <UFormField :ui="{ label: 'sr-only' }" label="Invoice line" required
-                      ><EmhareFinanceSelect
-                        role="combobox"
-                        value-key="value"
-                        aria-label="Invoice line"
-                        v-model="line.invoiceLineId"
-                        v-if="form.invoiceId"
-                        resource="invoiceLines"
-                        :params="{ invoiceId: form.invoiceId }"
-                        class="w-full"
-                    /></UFormField>
-                  </td>
-                  <td>
-                    <UFormField
-                      :ui="{ label: 'sr-only' }"
-                      :label="`${selectedInvoice?.transactionCurrencyCode || 'Transaction'} amount`"
-                      required
-                      ><UInput
-                        v-model.number="line.transactionAmount"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                    /></UFormField>
-                  </td>
-                  <td>
-                    <UFormField :ui="{ label: 'sr-only' }" label="USD amount" required
-                      ><UInput
-                        v-model.number="line.baseAmount"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                    /></UFormField>
-                  </td>
-                  <td>
-                    <UFormField :ui="{ label: 'sr-only' }" label="Line reason" required
-                      ><UInput v-model="line.reason"
-                    /></UFormField>
-                  </td>
-                  <td>
-                    <EmhareGuidedActionButton
-                      aria-label="Remove correction line"
-                      icon="i-lucide-trash-2"
-                      color="error"
-                      variant="ghost"
-                      class="self-end"
-                      guidance-title="Journal line cannot be removed"
-                      :guidance-instructions="
-                        form.lines.length === 1
-                          ? ['A correction journal must retain at least one line.']
-                          : []
-                      "
-                      @click="removeLine(index)"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <EmharePaginatedTable
+              manual-pagination
+              :columns="[
+                { accessorKey: 'invoiceLineId', header: 'Invoice line', enableHiding: false },
+                {
+                  accessorKey: 'transactionAmount',
+                  header: (selectedInvoice?.transactionCurrencyCode || 'Transaction') + ' amount',
+                  enableHiding: false,
+                },
+                { accessorKey: 'baseAmount', header: 'USD amount', enableHiding: false },
+                { accessorKey: 'reason', header: 'Line reason', enableHiding: false },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :data="form.lines"
+              :ui="{ td: 'p-2', th: 'px-3 py-2' }"
+              ><template #invoiceLineId-cell="{ row: { original: line } }"
+                ><div class="min-w-52">
+                  <UFormField :ui="{ label: 'sr-only' }" label="Invoice line" required
+                    ><EmhareFinanceSelect
+                      role="combobox"
+                      value-key="value"
+                      aria-label="Invoice line"
+                      v-model="line.invoiceLineId"
+                      v-if="form.invoiceId"
+                      resource="invoiceLines"
+                      :params="{ invoiceId: form.invoiceId }"
+                      class="w-full"
+                  /></UFormField></div></template
+              ><template #transactionAmount-cell="{ row: { original: line } }">
+                <UFormField
+                  :ui="{ label: 'sr-only' }"
+                  :label="`${selectedInvoice?.transactionCurrencyCode || 'Transaction'} amount`"
+                  required
+                  ><UInput
+                    v-model.number="line.transactionAmount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                /></UFormField> </template
+              ><template #baseAmount-cell="{ row: { original: line } }">
+                <UFormField :ui="{ label: 'sr-only' }" label="USD amount" required
+                  ><UInput v-model.number="line.baseAmount" type="number" min="0.01" step="0.01"
+                /></UFormField> </template
+              ><template #reason-cell="{ row: { original: line } }">
+                <UFormField :ui="{ label: 'sr-only' }" label="Line reason" required
+                  ><UInput v-model="line.reason"
+                /></UFormField> </template
+              ><template #actions-cell="{ row: { original: line } }">
+                <EmhareGuidedActionButton
+                  aria-label="Remove correction line"
+                  icon="i-lucide-trash-2"
+                  color="error"
+                  variant="ghost"
+                  class="self-end"
+                  guidance-title="Journal line cannot be removed"
+                  :guidance-instructions="
+                    form.lines.length === 1
+                      ? ['A correction journal must retain at least one line.']
+                      : []
+                  "
+                  @click="removeLine(form.lines.indexOf(line))"
+                /> </template
+            ></EmharePaginatedTable>
           </div>
         </section>
         <div class="flex justify-end gap-5 rounded-lg bg-muted/40 p-3 text-sm">

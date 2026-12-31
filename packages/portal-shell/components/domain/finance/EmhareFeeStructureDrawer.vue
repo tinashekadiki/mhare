@@ -555,116 +555,118 @@ function localDateTimeValue(date: Date) {
             </div>
           </div>
           <div class="overflow-x-auto rounded-lg border border-default bg-default">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-elevated/60 text-highlighted">
-                <tr class="*:px-3 *:py-2 *:font-medium">
-                  <th>Fee definition</th>
-                  <th>Invoice description</th>
-                  <th>Posting accounts</th>
-                  <th class="text-right">Amount ({{ form.transactionCurrencyCode }})</th>
-                  <th class="text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(line, index) in form.lines"
-                  :key="index"
-                  class="border-t border-default *:px-3 *:py-2"
-                >
-                  <td class="min-w-52">
-                    <UFormField
-                      v-if="canReadCatalogue !== false"
-                      label="Reuse definition"
-                      :ui="{ label: 'sr-only' }"
-                      class="min-w-0"
-                    >
-                      <EmhareFinanceSelect
-                        v-model="line.feeCatalogueId"
-                        resource="catalogues"
-                        :params="{
-                          excludeStatus: 'RETIRED',
-                          chargeType: isApplicationFee ? 'APPLICATION' : undefined,
-                        }"
-                        value-key="value"
-                        searchable
-                        clearable
-                        class="w-full"
-                        :placeholder="line.feeName || 'Select definition'"
-                        aria-label="Reuse definition"
-                        @selected="useExistingDefinition(line, $event)"
-                      />
-                    </UFormField>
+            <EmharePaginatedTable
+              manual-pagination
+              :columns="[
+                { accessorKey: 'feeCode', header: 'Fee definition', enableHiding: false },
+                { accessorKey: 'description', header: 'Invoice description', enableHiding: false },
+                {
+                  accessorKey: 'receivableAccountCode',
+                  header: 'Posting accounts',
+                  enableHiding: false,
+                },
+                {
+                  accessorKey: 'amount',
+                  header: 'Amount (' + form.transactionCurrencyCode + ')',
+                  enableHiding: false,
+                },
+                { id: 'actions', header: 'Actions' },
+              ]"
+              :data="form.lines"
+              :ui="{ td: 'p-2', th: 'px-3 py-2' }"
+              ><template #feeCode-cell="{ row: { original: line } }"
+                ><div class="min-w-52">
+                  <UFormField
+                    v-if="canReadCatalogue !== false"
+                    label="Reuse definition"
+                    :ui="{ label: 'sr-only' }"
+                    class="min-w-0"
+                  >
+                    <EmhareFinanceSelect
+                      v-model="line.feeCatalogueId"
+                      resource="catalogues"
+                      :params="{
+                        excludeStatus: 'RETIRED',
+                        chargeType: isApplicationFee ? 'APPLICATION' : undefined,
+                      }"
+                      value-key="value"
+                      searchable
+                      clearable
+                      class="w-full"
+                      :placeholder="line.feeName || 'Select definition'"
+                      aria-label="Reuse definition"
+                      @selected="useExistingDefinition(line, $event)"
+                    />
+                  </UFormField>
 
-                    <button
-                      v-else
-                      type="button"
-                      class="text-primary underline"
-                      @click="editLine(index)"
-                    >
-                      {{ line.feeName || "New line definition" }}
-                    </button>
-                    <p v-if="!line.feeCatalogueId && line.feeCode" class="mt-1 text-xs text-muted">
-                      {{ line.feeCode }}
-                    </p>
-                  </td>
-                  <td class="min-w-44">
-                    <UFormField
-                      :ui="{ label: 'sr-only' }"
-                      label="Invoice description"
-                      class="min-w-0"
-                    >
-                      <UInput
-                        v-model="line.description"
-                        maxlength="500"
-                        :placeholder="line.feeName"
-                        class="w-full"
-                      />
-                    </UFormField>
-                  </td>
-                  <td class="whitespace-nowrap">
-                    {{ line.receivableAccountCode }}
-                    <p class="text-xs text-muted">
-                      {{ line.revenueAccountCode
-                      }}<span v-if="line.taxCode"> · {{ line.taxCode }}</span>
-                    </p>
-                  </td>
-                  <td class="min-w-36">
-                    <UFormField
-                      :ui="{ label: 'sr-only' }"
-                      :label="isApplicationFee ? 'Application fee amount' : 'Amount'"
-                      required
-                      class="min-w-0"
-                    >
-                      <UInput
-                        type="number"
-                        v-model.number="line.amount"
-                        :ui="{ base: 'text-right tabular-nums' }"
-                        :min="0.01"
-                        :step="0.01"
-                        class="w-full"
-                      />
-                    </UFormField>
-                  </td>
-                  <td>
-                    <div class="flex justify-end">
-                      <EmhareRowAction
-                        icon="i-lucide-pencil"
-                        label="Edit line item"
-                        @click="editLine(index)"
-                      />
-                      <EmhareRowAction
-                        v-if="!isApplicationFee"
-                        icon="i-lucide-trash-2"
-                        label="Remove fee line"
-                        color="error"
-                        :disabled="form.lines.length === 1"
-                        @click="removeLine(index)"
-                      />
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  <button
+                    v-else
+                    type="button"
+                    class="text-primary underline"
+                    @click="editLine(form.lines.indexOf(line))"
+                  >
+                    {{ line.feeName || "New line definition" }}
+                  </button>
+                  <p v-if="!line.feeCatalogueId && line.feeCode" class="mt-1 text-xs text-muted">
+                    {{ line.feeCode }}
+                  </p>
+                </div></template
+              ><template #description-cell="{ row: { original: line } }"
+                ><div class="min-w-44">
+                  <UFormField
+                    :ui="{ label: 'sr-only' }"
+                    label="Invoice description"
+                    class="min-w-0"
+                  >
+                    <UInput
+                      v-model="line.description"
+                      maxlength="500"
+                      :placeholder="line.feeName"
+                      class="w-full"
+                    />
+                  </UFormField></div></template
+              ><template #receivableAccountCode-cell="{ row: { original: line } }"
+                ><div class="whitespace-nowrap">
+                  {{ line.receivableAccountCode }}
+                  <p class="text-xs text-muted">
+                    {{ line.revenueAccountCode
+                    }}<span v-if="line.taxCode"> · {{ line.taxCode }}</span>
+                  </p>
+                </div></template
+              ><template #amount-cell="{ row: { original: line } }"
+                ><div class="min-w-36">
+                  <UFormField
+                    :ui="{ label: 'sr-only' }"
+                    :label="isApplicationFee ? 'Application fee amount' : 'Amount'"
+                    required
+                    class="min-w-0"
+                  >
+                    <UInput
+                      type="number"
+                      v-model.number="line.amount"
+                      :ui="{ base: 'text-right tabular-nums' }"
+                      :min="0.01"
+                      :step="0.01"
+                      class="w-full"
+                    />
+                  </UFormField></div></template
+              ><template #actions-cell="{ row: { original: line } }">
+                <div class="flex justify-end">
+                  <EmhareRowAction
+                    icon="i-lucide-pencil"
+                    label="Edit line item"
+                    @click="editLine(form.lines.indexOf(line))"
+                  />
+                  <EmhareRowAction
+                    v-if="!isApplicationFee"
+                    icon="i-lucide-trash-2"
+                    label="Remove fee line"
+                    color="error"
+                    :disabled="form.lines.length === 1"
+                    @click="removeLine(form.lines.indexOf(line))"
+                  />
+                </div> </template
+            ></EmharePaginatedTable>
           </div>
         </section>
       </form>
