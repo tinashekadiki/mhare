@@ -328,6 +328,16 @@ on manual deployment. Verify the GitHub delivery response for each application.
 The unmatched resource reports “Changed files do not match watch paths”.
 Manual redeploys and pushes without a commit list bypass this protection.
 
+### Reconcile legacy role assignments on TEST
+
+Before deploying Core Identity, run the read-only [access check](infrastructure/coolify/verify-role-reconciliation.sql) against the TEST Core Identity database. Save the output. For example, with a configured PostgreSQL service entry, run `psql -X -v ON_ERROR_STOP=1 "service=emhare_test_core" -f infrastructure/coolify/verify-role-reconciliation.sql`.
+
+The College handoff and managed worker both load `db/events-test` alongside `db/migration`. Flyway V20.1 runs once. It copies current grants for active, linked accounts only when the system role, scope and permission sets agree and no prior dynamic decision exists. It preserves the original assignment ID and dates, records an audit revision, advances permission epochs and queues eMhare client role synchronisation. Normal installs omit the TEST location. Keep that location enabled on subsequent TEST releases for Flyway validation.
+
+Rerun the check after deployment. Compare account states, original records, direct permissions by user and scope, and pre-existing dynamic assignments. Investigate any changed digest before accepting the release. Check that the new projections reach `SYNCED`. Group memberships and interactive sessions are outside this report.
+
+Compare unmatched roles in **Legacy access** and **Roles and access**. A different permission set or a prior decision, including expiry, requires individual review. Use the approval workflow for changes. Original grants remain effective during transition, so revoking a dynamic grant alone may leave legacy access. Do not delete original records or reset Flyway history during rollback.
+
 ### TEST monitoring
 
 On College, place both monitoring Compose files and `infrastructure/monitoring`

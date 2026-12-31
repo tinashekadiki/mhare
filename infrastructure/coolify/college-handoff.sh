@@ -82,7 +82,7 @@ warm() {
     shift
     key_mount=
     case "$service" in
-        core-identity-service) port=8081 ;;
+        core-identity-service) port=8081; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
         academic-setup-service) port=8082; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
         admissions-service) port=8083; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test --emhare.http-service-client.client-credentials.group-names=academic-setup-background,confidential-reference-storage,registry-ownership ;;
         finance-service)

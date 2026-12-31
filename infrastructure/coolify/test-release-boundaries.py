@@ -214,6 +214,7 @@ elif command=="run":
         assert "type=volume,src=emhare-college-"+key+"-keys,dst=/keys" in args
         sys.exit(0)
     name=args[args.index("--name")+1]
+    if name=="emhare-handoff-core-identity-service": assert "--spring.flyway.locations=classpath:db/migration,classpath:db/events-test" in args
     assert ("--mount=type=volume,src=emhare-college-finance-keys,dst=/run/payment-keys,readonly" in args)==(name=="emhare-handoff-finance-service")
     assert ("--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly" in args)==(name=="emhare-handoff-notifications-service")
     # The built image itself includes Compose labels. Override both on the temporary containers.
@@ -327,10 +328,10 @@ else:raise ValueError(command)
                 self.assertIsNotNone(groups)
                 self.assertEqual(expected, set(groups.group(1).strip().split(",")))
 
-    def test_events_repairs_are_scoped_to_academic_and_admissions_in_test(self):
+    def test_events_repairs_are_scoped_to_selected_test_workers(self):
         services = render("college")["services"]
         self.assertEqual(
-            {name: "classpath:db/migration,classpath:db/events-test" for name in ("academic-setup-service", "admissions-service")},
+            {name: "classpath:db/migration,classpath:db/events-test" for name in ("academic-setup-service", "admissions-service", "core-identity-service")},
             {name: service["environment"]["SPRING_FLYWAY_LOCATIONS"]
              for name, service in services.items() if "SPRING_FLYWAY_LOCATIONS" in service["environment"]},
         )
