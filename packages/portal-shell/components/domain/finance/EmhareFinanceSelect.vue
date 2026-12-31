@@ -18,7 +18,7 @@ function label(row: Record<string, unknown>) {
     return [
       row.invoiceNumber,
       row.studentNumber,
-      row.transactionCurrencyCode + " " + row.grossTransactionAmount,
+      row.transactionCurrencyCode + " " + Number(row.outstandingAmount).toFixed(2) + " outstanding",
     ].join(" · ");
   if (props.resource === "invoiceLines")
     return [

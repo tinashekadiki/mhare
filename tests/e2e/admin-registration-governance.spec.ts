@@ -74,7 +74,7 @@ test("loads the complete registration governance workspace without horizontal ov
   const workspaces = [
     ["/operations/registration-governance", "Registration windows"],
     ["/operations/academic-registration-rules", "Registration eligibility catalogue"],
-    ["/operations/finance-clearance-policies", "Finance owns clearance"],
+    ["/operations/finance-clearance-policies", "Registration clearance policies"],
     ["/operations/registration-changes", "Registration amendments"],
     ["/operations/registration-reports", "Generate export"],
     ["/operations/authorization", "Roles & Permissions"],

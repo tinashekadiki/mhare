@@ -43,6 +43,7 @@ const payment = (
   paymentChannel: "BANK_TRANSFER",
   transactionCurrencyCode: "USD",
   transactionAmount: 100,
+  availableAmount: 100,
   baseCurrencyCode: "USD",
   baseAmount: 100,
   ratingStatus: "RATED",
@@ -89,6 +90,7 @@ const allocation: FinancePaymentAllocationSummary = {
 const invoice: FinanceInvoiceSummary = {
   id: "invoice",
   invoiceNumber: "INV-001",
+  outstandingAmount: 45,
   studentFinanceAccountId: "account",
   accountNumber: "ACC-001",
   studentId: "student",
@@ -460,6 +462,16 @@ describe("cash collection workflow", () => {
     );
     await clickButton(wrapper, "Allocate payment");
     await setField(wrapper, "Matching posted invoice", "invoice");
+    expect(wrapper.get('[data-label="Transaction amount"] input').element).toHaveProperty(
+      "value",
+      "45",
+    );
+    await setField(wrapper, "Transaction amount", "46");
+    expect(wrapper.text()).toContain("Maximum allocation");
+    await setField(wrapper, "Allocation evidence", "Check limit");
+    await clickButton(wrapper, "Allocate payment");
+    expect(writes()).toHaveLength(0);
+    await setField(wrapper, "Allocation evidence", "");
     await clickButton(wrapper, "Allocate payment");
     await setField(wrapper, "Transaction amount", "30");
     await clickButton(wrapper, "Allocate payment");
@@ -579,4 +591,30 @@ it.each([
   await render();
   expect(wrapper.text()).toContain(label);
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("hides reversal while allocated and allocation once exhausted", async () => {
+  register.payments = [payment({ reconciliationStatus: "RECONCILED", availableAmount: 0 })];
+  await render();
+  expect(wrapper.text()).not.toContain("Allocate to invoice");
+  expect(wrapper.text()).not.toContain("Reverse payment");
+});
+
+it("clears the limit on deselection and blocks stale payment actions", async () => {
+  const settled = payment({ reconciliationStatus: "RECONCILED", availableAmount: 0 });
+  register.payments = [settled];
+  await render();
+  const vm = wrapper.vm as any;
+  vm.selectInvoice(undefined);
+  expect(vm.maximumAllocation).toBe(0);
+  vm.openAllocation(settled);
+  expect(vm.allocationModalOpen).toBe(false);
+  await vm.reversePayment(settled);
+  expect(confirm).not.toHaveBeenCalled();
+  vm.openAllocation(payment({ reconciliationStatus: "RECONCILED", availableAmount: 10 }));
+  vm.selectInvoice({ outstandingAmount: 60 });
+  expect(vm.allocationForm.transactionAmount).toBe(10);
+  vm.selectInvoice(undefined);
+  expect(vm.allocationForm.transactionAmount).toBe(0);
+  expect(writes()).toHaveLength(0);
 });

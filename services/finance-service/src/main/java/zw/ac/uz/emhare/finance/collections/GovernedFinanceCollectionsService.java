@@ -355,14 +355,14 @@ public class GovernedFinanceCollectionsService {
         sum(postedCredits.stream().map(FinanceCreditNote::getBaseAmount).toList());
     BigDecimal paymentRemaining = payment.getTransactionAmount().subtract(paymentAllocated);
     BigDecimal invoiceRemaining =
-        invoice.getGrossTransactionAmount().subtract(invoiceAllocated).subtract(credited);
+        invoice.getNetTransactionAmount().subtract(invoiceAllocated).subtract(credited);
     BigDecimal amount = command.transactionAmount();
     if (amount.compareTo(paymentRemaining) > 0 || amount.compareTo(invoiceRemaining) > 0)
       throw new IllegalArgumentException(
           "Allocation exceeds the available matching payment or invoice balance.");
     BigDecimal paymentBaseRemaining = payment.getBaseAmount().subtract(paymentBaseAllocated);
     BigDecimal invoiceBaseRemaining =
-        invoice.getGrossBaseAmount().subtract(invoiceBaseAllocated).subtract(creditedBase);
+        invoice.getNetBaseAmount().subtract(invoiceBaseAllocated).subtract(creditedBase);
     BigDecimal paymentBasis =
         proportionalBase(
             amount,
@@ -373,8 +373,8 @@ public class GovernedFinanceCollectionsService {
     BigDecimal invoiceBasis =
         proportionalBase(
             amount,
-            invoice.getGrossTransactionAmount(),
-            invoice.getGrossBaseAmount(),
+            invoice.getNetTransactionAmount(),
+            invoice.getNetBaseAmount(),
             invoiceRemaining,
             invoiceBaseRemaining);
     StudentPaymentAllocation allocation =
@@ -620,9 +620,9 @@ public class GovernedFinanceCollectionsService {
                         invoice.getPostedAt(),
                         "Posted student invoice",
                         invoice.getTransactionCurrencyCode(),
-                        invoice.getGrossTransactionAmount(),
+                        invoice.getNetTransactionAmount(),
                         BigDecimal.ZERO,
-                        invoice.getGrossBaseAmount(),
+                        invoice.getNetBaseAmount(),
                         BigDecimal.ZERO)));
     creditNoteRepository
         .findAllByInvoiceStudentFinanceAccountIdAndStatus(
@@ -671,7 +671,42 @@ public class GovernedFinanceCollectionsService {
                                   payment.getBaseAmount(),
                                   BigDecimal.ZERO)));
             });
+    for (var allocation : allocationRepository.exchangeDifferences(account.getId())) {
+      BigDecimal amount = allocation.getRealisedExchangeDifference();
+      entries.add(
+          exchangeMovement(
+              "EXCHANGE_DIFFERENCE",
+              allocation.getAllocationNumber(),
+              allocation.getAllocatedAt(),
+              "Realised exchange difference",
+              amount));
+      allocationReversalRepository
+          .findByAllocationIdAndDeletedAtIsNull(allocation.getId())
+          .ifPresent(
+              reversal ->
+                  entries.add(
+                      exchangeMovement(
+                          "EXCHANGE_REVERSAL",
+                          reversal.getReversalNumber(),
+                          reversal.getReversedAt(),
+                          "Exchange difference reversal",
+                          amount.negate())));
+    }
     return entries;
+  }
+
+  private StatementEntry exchangeMovement(
+      String type, String reference, Instant at, String description, BigDecimal amount) {
+    return new StatementEntry(
+        type,
+        reference,
+        at,
+        description,
+        "USD",
+        BigDecimal.ZERO,
+        BigDecimal.ZERO,
+        amount.max(BigDecimal.ZERO),
+        amount.negate().max(BigDecimal.ZERO));
   }
 
   private StudentAccountSummary accountView(StudentFinanceAccount account, BigDecimal balance) {

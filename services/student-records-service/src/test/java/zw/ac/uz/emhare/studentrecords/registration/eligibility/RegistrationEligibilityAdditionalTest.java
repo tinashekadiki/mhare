@@ -224,6 +224,58 @@ class RegistrationEligibilityAdditionalTest {
   }
 
   @Test
+  void blocksPreviouslyClearedRegistrationWhileWaitingForFreshFinanceEvidence() {
+    Fixture fixture = fixture(List.of(), "[]");
+    when(fixture.registration().getFinancialClearanceRequestedAt()).thenReturn(NOW);
+    var previous = mock(StudentFinancialClearanceProjection.class);
+    when(previous.isCleared()).thenReturn(true);
+    when(previous.getClearanceCode()).thenReturn("CLEARED");
+    when(previous.getSourceClearanceId()).thenReturn(UUID.randomUUID());
+    when(previous.getCheckedAt()).thenReturn(NOW.plusSeconds(1));
+    var registrationId = UUID.randomUUID();
+    when(fixture.registration().getId()).thenReturn(registrationId);
+    when(fixture.registration().getFinancialClearanceRequestSequence()).thenReturn(2);
+    UUID requestId =
+        UUID.nameUUIDFromBytes(
+            ("financial-clearance-requested:v1:" + registrationId + ":2")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    when(fixture
+            .projections()
+            .latestClearance(fixture.studentId(), fixture.enrolmentId(), fixture.periodId()))
+        .thenReturn(previous);
+    when(fixture
+            .projections()
+            .clearanceForRequest(
+                fixture.studentId(), fixture.enrolmentId(), fixture.periodId(), requestId))
+        .thenReturn(null, previous);
+    var window = window("{\"requireFinancialClearance\":true}");
+    var actor = UUID.randomUUID();
+    var failure =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                fixture
+                    .service()
+                    .validate(
+                        fixture.registration(),
+                        List.of(fixture.module()),
+                        fixture.catalogue(),
+                        window,
+                        actor));
+    assertTrue(failure.getMessage().contains("latest Finance clearance"));
+    assertDoesNotThrow(
+        () ->
+            fixture
+                .service()
+                .validate(
+                    fixture.registration(),
+                    List.of(fixture.module()),
+                    fixture.catalogue(),
+                    window,
+                    actor));
+  }
+
+  @Test
   void recordsPublishedProgressionFinancialClearanceAndValidLimits() {
     Fixture fixture = fixture(List.of(), "[]");
     when(fixture.registration().getProgrammePeriodNumber()).thenReturn(2);

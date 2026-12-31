@@ -25,7 +25,7 @@ public class StudentAccountRegister {
   private static final String LEDGER =
       """
 with movements(account_id,amount) as (
-  select student_finance_account_id,gross_base_amount
+  select student_finance_account_id,net_base_amount
   from finance_invoices where deleted_at is null
   union all
   select i.student_finance_account_id,-c.base_amount
@@ -37,6 +37,11 @@ with movements(account_id,amount) as (
   left join student_payment_suspense_resolutions s on s.payment_id=p.id and s.deleted_at is null
   where p.reconciliation_status='RECONCILED' and p.deleted_at is null
     and not exists (select 1 from student_payment_reversals v where v.payment_id=p.id and v.deleted_at is null)
+  union all
+  select i.student_finance_account_id,x.realised_exchange_difference
+  from student_payment_allocations x join finance_invoices i on i.id=x.invoice_id
+  where x.deleted_at is null and i.deleted_at is null and x.realised_exchange_difference<>0
+    and not exists (select 1 from student_payment_allocation_reversals v where v.allocation_id=x.id and v.deleted_at is null)
 ), balances as (
   select account_id,sum(amount) as balance from movements group by account_id
 ), accounts as (
@@ -62,7 +67,33 @@ with movements(account_id,amount) as (
       long active, long debtors, long credits, BigDecimal debit, BigDecimal credit) {}
 
   public record Statement(
-      StudentAccountSummary account, List<StatementLine> lines, long totalElements) {}
+      StudentAccountSummary account,
+      List<StatementLine> lines,
+      long totalElements,
+      ClearanceEvidence latestClearance) {}
+
+  public record ClearanceEvidence(
+      boolean cleared,
+      String reason,
+      BigDecimal outstandingBaseAmount,
+      BigDecimal maximumOutstandingBaseAmount,
+      java.time.Instant evaluatedAt) {}
+
+  private ClearanceEvidence latestClearance(UUID accountId) {
+    return database
+        .sql(
+            """
+        select e.cleared, e.reason, e.outstanding_base_amount, p.maximum_outstanding_base_amount, e.evaluated_at
+        from student_financial_clearance_evaluations e
+        left join student_financial_clearance_policies p on p.id = e.policy_id
+        where e.student_finance_account_id = ? and e.deleted_at is null
+        order by e.evaluated_at desc, e.id desc limit 1
+        """)
+        .param(accountId)
+        .query(ClearanceEvidence.class)
+        .optional()
+        .orElse(null);
+  }
 
   private static final String ACCOUNT_MOVEMENTS =
       """
@@ -70,9 +101,13 @@ with payment as (
 select p.* from student_account_payments p
 left join student_payment_suspense_resolutions s on s.payment_id=p.id and s.deleted_at is null
 where p.reconciliation_status='RECONCILED' and p.deleted_at is null and coalesce(p.student_finance_account_id,s.student_finance_account_id)=?
+), exchange_movements as (
+  select x.id,x.allocation_number,x.allocated_at,x.realised_exchange_difference amount
+  from student_payment_allocations x join payment p on p.id=x.payment_id
+  where x.deleted_at is null and x.realised_exchange_difference<>0
 ), entries(report_id,c0,c1,line_type,c2,c3,c4,c5,c6,c7) as (
 select id,posted_at,invoice_number,'INVOICE','Posted student invoice',
-gross_transaction_amount,0,gross_base_amount,0,transaction_currency_code
+net_transaction_amount,0,net_base_amount,0,transaction_currency_code
 from finance_invoices where student_finance_account_id=? and deleted_at is null
 union all
 select c.id,c.posted_at,c.credit_note_number,'CREDIT_NOTE','Posted invoice correction',
@@ -86,6 +121,13 @@ union all
 select v.id,v.reversed_at,v.reversal_number,'PAYMENT_REVERSAL','Payment reversal',
 p.transaction_amount,0,p.base_amount,0,p.transaction_currency_code
 from payment p join student_payment_reversals v on v.payment_id=p.id and v.deleted_at is null
+union all
+select id,allocated_at,allocation_number,'EXCHANGE_DIFFERENCE','Realised exchange difference',
+0,0,greatest(amount,0),greatest(-amount,0),'USD' from exchange_movements
+union all
+select v.id,v.reversed_at,v.reversal_number,'EXCHANGE_REVERSAL','Exchange difference reversal',
+0,0,greatest(-x.amount,0),greatest(x.amount,0),'USD'
+from exchange_movements x join student_payment_allocation_reversals v on v.allocation_id=x.id and v.deleted_at is null
 ), statement_rows as (
 select *,sum(c5-c6) over(order by c0,c1,report_id) c8 from entries
 )
@@ -155,7 +197,7 @@ c5 as base_debit,c6 as base_credit,c8 as running_base_balance
             .param(pagination.getOffset())
             .query(StatementLine.class)
             .list();
-    return new Statement(account, rows, total);
+    return new Statement(account, rows, total, latestClearance(id));
   }
 
   public long count() {

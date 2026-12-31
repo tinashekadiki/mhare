@@ -55,6 +55,7 @@ export function financeRegisterPage(path: string, fixture: any) {
       (!params.id || params.id === row.id) &&
       (!params.ids || params.ids.split(",").includes(row.id)) &&
       (!params.accountId || params.accountId === row.studentFinanceAccountId) &&
+      (params.openOnly !== "true" || row.outstandingAmount > 0) &&
       (!params.currency || params.currency === row.transactionCurrencyCode) &&
       (!params.reversed || row.reversed) &&
       (!params.application || String(row.feeContext === "APPLICATION") === params.application) &&

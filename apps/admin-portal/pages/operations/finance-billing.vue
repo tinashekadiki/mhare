@@ -38,6 +38,7 @@ const policyForm = reactive({
   effectiveUntil: "",
 });
 const invoiceForm = reactive({ invoiceDate: today(), dueDate: today(30), postingReason: "" });
+const invalidInvoiceDates = computed(() => invoiceForm.dueDate < invoiceForm.invoiceDate);
 const selectionCompatible = computed(
   () =>
     !selectedEvents.value.length ||
@@ -125,10 +126,19 @@ function openInvoice() {
   invoiceModalOpen.value = true;
 }
 async function postInvoice() {
-  if (!selectedEvents.value.length || !invoiceForm.postingReason.trim()) return;
+  if (
+    !selectionCompatible.value ||
+    !selectedEvents.value.length ||
+    !invoiceForm.postingReason.trim() ||
+    !invoiceForm.invoiceDate ||
+    !invoiceForm.dueDate ||
+    invalidInvoiceDates.value ||
+    operatingId.value
+  )
+    return;
   operatingId.value = "invoice";
   try {
-    await api.request("/api/finance/billing/invoices", {
+    const posted = await api.request<{ invoiceNumber: string }>("/api/finance/billing/invoices", {
       method: "POST",
       body: {
         billingEventIds: selectedEventIds.value,
@@ -138,11 +148,12 @@ async function postInvoice() {
       },
     });
     invoiceModalOpen.value = false;
+    activeDataset.value = "invoices";
     selectedEvents.value = [];
     await load();
     toast.add({
       title: "Invoice posted",
-      description: "Approved charge evidence was copied into an immutable receivable document.",
+      description: posted.invoiceNumber,
       color: "success",
     });
   } catch (error) {
@@ -509,8 +520,9 @@ bindWorkflow(
             { accessorKey: 'studentNumber', header: 'Student' },
             { id: 'lines', header: 'Lines' },
             { accessorKey: 'dueDate', header: 'Due date' },
-            { accessorKey: 'grossTransactionAmount', header: 'Invoice total' },
-            { accessorKey: 'grossBaseAmount', header: 'USD base' },
+            { accessorKey: 'netTransactionAmount', header: 'Net total' },
+            { accessorKey: 'outstandingAmount', header: 'Outstanding' },
+            { accessorKey: 'netBaseAmount', header: 'USD base' },
           ]"
           ><template #invoiceNumber-cell="{ row: { original: invoice } }"
             ><EmhareCompactRecordLink kind="invoices" :record-id="invoice.id">{{
@@ -523,13 +535,17 @@ bindWorkflow(
           ><template #dueDate-cell="{ row: { original: invoice } }">{{
             date(invoice.dueDate)
           }}</template
-          ><template #grossTransactionAmount-cell="{ row: { original: invoice } }"
+          ><template #netTransactionAmount-cell="{ row: { original: invoice } }"
             ><div class="text-right font-medium tabular-nums">
-              {{ money(invoice.grossTransactionAmount, invoice.transactionCurrencyCode) }}
+              {{ money(invoice.netTransactionAmount, invoice.transactionCurrencyCode) }}
             </div></template
-          ><template #grossBaseAmount-cell="{ row: { original: invoice } }"
+          ><template #outstandingAmount-cell="{ row: { original: invoice } }">
+            <div class="text-right font-medium tabular-nums">
+              {{ money(invoice.outstandingAmount, invoice.transactionCurrencyCode) }}
+            </div> </template
+          ><template #netBaseAmount-cell="{ row: { original: invoice } }"
             ><div class="text-right tabular-nums">
-              {{ money(invoice.grossBaseAmount) }}
+              {{ money(invoice.netBaseAmount) }}
             </div></template
           ><template #empty>No posted invoices.</template></EmharePaginatedTable
         >
@@ -608,22 +624,61 @@ bindWorkflow(
           @click="createPolicy"
         /></div></template
   ></EmhareRecordDrawer>
-  <EmhareRecordDrawer v-model:open="invoiceModalOpen" title="Post invoice"
+  <EmhareRecordDrawer v-model:open="invoiceModalOpen" presentation="page" title="Post invoice"
     ><template #body
       ><div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="font-medium">Student {{ selectedEvents[0]?.studentNumber }}</p>
+          <p class="font-semibold tabular-nums">
+            Net total {{ money(selectedTotal, selectedEvents[0]?.transactionCurrencyCode) }}
+          </p>
+        </div>
+        <EmharePaginatedTable
+          class="rounded-lg border border-default"
+          :data="selectedEvents"
+          :columns="[
+            { accessorKey: 'eventNumber', header: 'Event' },
+            { accessorKey: 'description', header: 'Charge' },
+            { accessorKey: 'quantity', header: 'Quantity' },
+            { accessorKey: 'grossTransactionAmount', header: 'Gross' },
+            { accessorKey: 'transactionDiscountAmount', header: 'Discount' },
+            { accessorKey: 'transactionAmount', header: 'Net' },
+            { accessorKey: 'baseAmount', header: 'USD base' },
+          ]"
+          :ui="{ th: 'px-3 py-2', td: 'px-3 py-2 tabular-nums' }"
+        >
+          <template #grossTransactionAmount-cell="{ row: { original: line } }">{{
+            money(line.grossTransactionAmount, line.transactionCurrencyCode)
+          }}</template>
+          <template #transactionDiscountAmount-cell="{ row: { original: line } }">{{
+            money(line.transactionDiscountAmount, line.transactionCurrencyCode)
+          }}</template>
+          <template #transactionAmount-cell="{ row: { original: line } }">{{
+            money(line.transactionAmount, line.transactionCurrencyCode)
+          }}</template>
+          <template #baseAmount-cell="{ row: { original: line } }">{{
+            money(line.baseAmount)
+          }}</template>
+        </EmharePaginatedTable>
         <UAlert
           color="warning"
           variant="soft"
-          title="Posting is irreversible"
-          :description="`${selectedEvents.length} approved event(s), ${money(selectedTotal, selectedEvents[0]?.transactionCurrencyCode)} transaction total. Corrections require an independently posted credit note.`"
+          title="Posted invoices can only be corrected by credit note."
         />
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Invoice date" required
             ><UInput v-model="invoiceForm.invoiceDate" type="date" class="w-full" /></UFormField
           ><UFormField label="Due date" required
-            ><UInput v-model="invoiceForm.dueDate" type="date" class="w-full"
+            ><UInput
+              v-model="invoiceForm.dueDate"
+              :min="invoiceForm.invoiceDate"
+              type="date"
+              class="w-full"
           /></UFormField>
         </div>
+        <p v-if="invalidInvoiceDates" role="alert" class="text-sm text-error">
+          Due date cannot precede the invoice date.
+        </p>
         <UFormField label="Posting evidence" required
           ><UTextarea
             v-model="invoiceForm.postingReason"
@@ -639,7 +694,13 @@ bindWorkflow(
           variant="outline"
           @click="invoiceModalOpen = false"
         /><UButton
-          label="Post immutable invoice"
+          label="Post invoice"
+          :disabled="
+            !invoiceForm.postingReason.trim() ||
+            invalidInvoiceDates ||
+            !invoiceForm.invoiceDate ||
+            !invoiceForm.dueDate
+          "
           icon="i-lucide-file-check-2"
           :loading="operatingId === 'invoice'"
           @click="postInvoice"

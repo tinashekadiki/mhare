@@ -22,6 +22,8 @@ const event = (id: string, status = "APPROVED", account = "account", currency = 
   studentFinanceAccountId: account,
   transactionCurrencyCode: currency,
   transactionAmount: 100,
+  transactionDiscountAmount: 15,
+  grossTransactionAmount: 115,
   baseAmount: 100,
   eventNumber: `EV-${id}`,
   description: "Tuition charge",
@@ -75,6 +77,9 @@ beforeEach(() => {
     dueDate: "2026-09-01",
     grossTransactionAmount: count * 100,
     grossBaseAmount: count * 100,
+    netTransactionAmount: count * 90,
+    netBaseAmount: count * 90,
+    outstandingAmount: count * 60,
     transactionCurrencyCode: "USD",
   }));
   catalogues = [
@@ -154,6 +159,8 @@ describe("Finance billing workspace", () => {
     expect(wrapper.text()).toContain("Module Credit");
     await clickButton(wrapper, "Invoices");
     expect(wrapper.get("thead").text()).toContain("Lines");
+    expect(wrapper.text()).toContain("90.00");
+    expect(wrapper.text()).toContain("60.00");
     expect(wrapper.findAll("tbody tr td:nth-child(3)").map((cell) => cell.text())).toEqual([
       "1",
       "2",
@@ -210,15 +217,23 @@ describe("Finance billing workspace", () => {
     expect(wrapper.text()).toContain("2 selected");
     expect(wrapper.text()).not.toContain("Selection cannot be posted together");
     await clickButton(wrapper, "Post selected invoice");
-    await clickButton(wrapper, "Post immutable invoice");
+    const preview = wrapper.get('[role="dialog"]');
+    expect(preview.text()).toContain("R2026");
+    expect(preview.text()).toContain("EV-first");
+    expect(preview.text()).toContain("EV-second");
+    expect(preview.text()).toContain("15.00");
+    await clickButton(wrapper, "Post invoice");
     expect(context.request).not.toHaveBeenCalledWith(
       "/api/finance/billing/invoices",
       expect.anything(),
     );
     await setField(wrapper, "Posting evidence", "  Batch control 200  ");
     await setField(wrapper, "Invoice date", "2026-08-30");
+    await setField(wrapper, "Due date", "2026-08-29");
+    await clickButton(wrapper, "Post invoice");
+    expect(wrapper.text()).toContain("Due date cannot precede the invoice date");
     await setField(wrapper, "Due date", "2026-09-30");
-    await clickButton(wrapper, "Post immutable invoice");
+    await clickButton(wrapper, "Post invoice");
     expect(context.request).toHaveBeenCalledWith("/api/finance/billing/invoices", {
       method: "POST",
       body: {
@@ -353,7 +368,7 @@ describe("Finance billing workspace", () => {
           await clickButton(wrapper, "Post selected invoice");
           await setField(wrapper, "Posting evidence", "Checked");
           context.request.mockRejectedValueOnce(new Error("Unavailable"));
-          await clickButton(wrapper, "Post immutable invoice");
+          await clickButton(wrapper, "Post invoice");
         }
       }
       expect(context.showError).toHaveBeenCalledWith(expect.any(String), "Unavailable");
@@ -416,4 +431,18 @@ it("reports unavailable fee definitions without posting a draft", async () => {
   await fillPolicy();
   await clickButton(wrapper, "Create draft policy");
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
+});
+
+it("does not post when the selection is cleared during invoice review", async () => {
+  await render();
+  await selectEvent("first");
+  await clickButton(wrapper, "Post selected invoice");
+  await setField(wrapper, "Posting evidence", "Approved");
+  const vm = wrapper.vm as any;
+  await vm.load();
+  await vm.postInvoice();
+  expect(context.request).not.toHaveBeenCalledWith(
+    "/api/finance/billing/invoices",
+    expect.anything(),
+  );
 });

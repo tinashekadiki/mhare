@@ -264,11 +264,20 @@ public class RegistrationEligibilityService {
       evidence.put("financialClearance", Map.of("status", "NOT_REQUIRED"));
       return;
     }
-    StudentFinancialClearanceProjection clearance =
-        projections.latestClearance(
-            registration.getStudent().getId(),
-            registration.getProgrammeEnrolment().getId(),
-            registration.getAcademicPeriodId());
+    var studentId = registration.getStudent().getId();
+    var enrolmentId = registration.getProgrammeEnrolment().getId();
+    var periodId = registration.getAcademicPeriodId();
+    StudentFinancialClearanceProjection clearance;
+    if (registration.getFinancialClearanceRequestedAt() != null) {
+      UUID requestId =
+          RegistrationSession.clearanceRequestId(
+              registration.getId(), registration.getFinancialClearanceRequestSequence());
+      clearance = projections.clearanceForRequest(studentId, enrolmentId, periodId, requestId);
+      if (clearance == null)
+        throw new IllegalStateException("Waiting for the latest Finance clearance decision.");
+    } else {
+      clearance = projections.latestClearance(studentId, enrolmentId, periodId);
+    }
     if (clearance == null || !clearance.isCleared()) {
       evidence.put(
           "financialClearance",

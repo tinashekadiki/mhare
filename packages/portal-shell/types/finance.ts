@@ -362,6 +362,7 @@ export interface FinanceInvoiceLineSummary {
 }
 
 export interface FinanceInvoiceSummary {
+  outstandingAmount?: number;
   id: string;
   invoiceNumber: string;
   studentFinanceAccountId: string;
@@ -415,6 +416,7 @@ export interface FinanceExchangeRateSummary {
 }
 
 export interface FinanceStudentPaymentSummary {
+  availableAmount?: number;
   id: string;
   paymentNumber: string;
   studentFinanceAccountId?: string | null;
@@ -519,7 +521,13 @@ export interface FinanceStudentAccountSummary {
 }
 
 export interface FinanceStatementLine {
-  lineType: "INVOICE" | "PAYMENT" | "PAYMENT_REVERSAL" | "CREDIT_NOTE";
+  lineType:
+    | "INVOICE"
+    | "PAYMENT"
+    | "PAYMENT_REVERSAL"
+    | "CREDIT_NOTE"
+    | "EXCHANGE_DIFFERENCE"
+    | "EXCHANGE_REVERSAL";
   reference: string;
   occurredAt: string;
   description: string;
@@ -533,6 +541,13 @@ export interface FinanceStatementLine {
 }
 
 export interface FinanceStudentAccountStatement {
+  latestClearance?: {
+    cleared: boolean;
+    reason: string;
+    outstandingBaseAmount: number;
+    maximumOutstandingBaseAmount: number | null;
+    evaluatedAt: string;
+  } | null;
   account: FinanceStudentAccountSummary;
   lines: FinanceStatementLine[];
 }

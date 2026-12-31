@@ -197,12 +197,9 @@ public class StudentRecordsIntegrationOutboxService {
 
   public void enqueueFinancialClearanceRequested(RegistrationSession registration) {
     Instant occurredAt = clock.instant();
-    String identity =
-        "financial-clearance-requested:v1:"
-            + registration.getId()
-            + ":"
-            + registration.getFinancialClearanceRequestSequence();
-    UUID eventId = UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    UUID eventId =
+        RegistrationSession.clearanceRequestId(
+            registration.getId(), registration.getFinancialClearanceRequestSequence());
     if (repository.existsById(eventId)) return;
     StudentFinancialClearanceRequestedEvent event =
         new StudentFinancialClearanceRequestedEvent(

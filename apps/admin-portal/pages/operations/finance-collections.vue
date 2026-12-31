@@ -285,7 +285,17 @@ async function resolveSuspense() {
     "Suspense payment assigned and receipted",
   );
 }
+const maximumAllocation = ref(0);
+function selectInvoice(invoice?: { outstandingAmount: number }) {
+  maximumAllocation.value = Math.min(
+    selectedPayment.value?.availableAmount ?? 0,
+    invoice?.outstandingAmount ?? 0,
+  );
+  allocationForm.transactionAmount = maximumAllocation.value;
+}
 function openAllocation(payment: FinanceStudentPaymentSummary) {
+  if (!payment.availableAmount) return;
+  maximumAllocation.value = 0;
   selectedPayment.value = payment;
   Object.assign(allocationForm, {
     invoiceId: "",
@@ -298,7 +308,9 @@ async function allocate() {
   if (
     !selectedPayment.value ||
     !allocationForm.invoiceId ||
+    !Number.isFinite(allocationForm.transactionAmount) ||
     allocationForm.transactionAmount <= 0 ||
+    allocationForm.transactionAmount > maximumAllocation.value ||
     !allocationForm.reason.trim()
   )
     return;
@@ -338,6 +350,7 @@ async function reverseAllocation(allocation: FinancePaymentAllocationSummary) {
   );
 }
 async function reversePayment(payment: FinanceStudentPaymentSummary) {
+  if (payment.availableAmount !== payment.transactionAmount) return;
   const reason = await reversalReason(
     "Reverse reconciled payment?",
     "Every active allocation must be reversed first. The receipt and original payment remain visible as historical evidence.",
@@ -546,6 +559,16 @@ bindWorkflow(
             <template #transactionAmount-cell="{ row: { original: payment } }"
               ><div class="font-medium">
                 {{ money(payment.transactionAmount, payment.transactionCurrencyCode) }}
+                <p
+                  v-if="
+                    payment.reconciliationStatus === 'RECONCILED' &&
+                    !payment.inSuspense &&
+                    !payment.reversed
+                  "
+                  class="text-xs text-muted tabular-nums"
+                >
+                  Available {{ money(payment.availableAmount, payment.transactionCurrencyCode) }}
+                </p>
               </div></template
             >
             <template #baseAmount-cell="{ row: { original: payment } }">
@@ -588,7 +611,12 @@ bindWorkflow(
                   :loading="operatingId === payment.id"
                   @click="applyRate(payment)"
                 /><UDropdownMenu
-                  v-if="!payment.reversed"
+                  v-if="
+                    !payment.reversed &&
+                    (payment.reconciliationStatus === 'RECONCILED'
+                      ? payment.inSuspense || !!payment.availableAmount
+                      : payment.reconciliationStatus === 'PENDING')
+                  "
                   :items="[
                     [
                       ...(payment.reconciliationStatus === 'PENDING' &&
@@ -622,11 +650,15 @@ bindWorkflow(
                               icon: 'i-lucide-link',
                               onSelect: () => openAllocation(payment),
                             },
-                            {
-                              label: 'Reverse payment',
-                              icon: 'i-lucide-rotate-ccw',
-                              onSelect: () => reversePayment(payment),
-                            },
+                            ...(payment.availableAmount === payment.transactionAmount
+                              ? [
+                                  {
+                                    label: 'Reverse payment',
+                                    icon: 'i-lucide-rotate-ccw',
+                                    onSelect: () => reversePayment(payment),
+                                  },
+                                ]
+                              : []),
                           ]
                         : []),
                     ],
@@ -898,15 +930,27 @@ bindWorkflow(
   <EmhareRecordDrawer v-model:open="allocationModalOpen" title="Allocate payment to invoice"
     ><template #body
       ><div class="space-y-4">
+        <div class="flex flex-wrap justify-between gap-2 font-medium">
+          <span>{{ selectedPayment?.paymentNumber }} · {{ selectedPayment?.accountNumber }}</span>
+          <span class="tabular-nums"
+            >Available
+            {{
+              money(selectedPayment?.availableAmount, selectedPayment?.transactionCurrencyCode)
+            }}</span
+          >
+        </div>
         <UFormField label="Matching posted invoice" required
           ><EmhareFinanceSelect
             role="combobox"
             value-key="value"
             aria-label="Matching posted invoice"
             v-model="allocationForm.invoiceId"
+            :close-on-select="true"
+            @selected="selectInvoice"
             v-if="selectedPayment?.studentFinanceAccountId"
             resource="invoices"
             :params="{
+              openOnly: true,
               accountId: selectedPayment.studentFinanceAccountId,
               currency: selectedPayment.transactionCurrencyCode,
             }"
@@ -914,11 +958,21 @@ bindWorkflow(
         ><UFormField label="Transaction amount" required
           ><UInput
             v-model.number="allocationForm.transactionAmount"
+            :max="maximumAllocation"
             type="number"
             min="0.01"
             step="0.01"
-            class="w-full" /></UFormField
-        ><UFormField label="Allocation evidence" required
+            class="w-full"
+        /></UFormField>
+        <p
+          v-if="allocationForm.transactionAmount > maximumAllocation"
+          role="alert"
+          class="text-sm text-error"
+        >
+          Maximum allocation
+          {{ money(maximumAllocation, selectedPayment?.transactionCurrencyCode) }}
+        </p>
+        <UFormField label="Allocation evidence" required
           ><UTextarea v-model="allocationForm.reason" :rows="4" class="w-full"
         /></UFormField></div></template
     ><template #footer
@@ -930,6 +984,14 @@ bindWorkflow(
           @click="allocationModalOpen = false"
         /><UButton
           label="Allocate payment"
+          :disabled="
+            !allocationForm.invoiceId ||
+            !allocationForm.reason.trim() ||
+            !(
+              allocationForm.transactionAmount > 0 &&
+              allocationForm.transactionAmount <= maximumAllocation
+            )
+          "
           :loading="operatingId === selectedPayment?.id"
           @click="allocate"
         /></div></template

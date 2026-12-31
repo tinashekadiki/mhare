@@ -141,8 +141,8 @@ class GovernedFinanceCollectionsServiceTest {
     when(invoice.getStudentFinanceAccount()).thenReturn(account);
     when(invoice.getInvoiceNumber()).thenReturn("INV-001");
     when(invoice.getTransactionCurrencyCode()).thenReturn("USD");
-    when(invoice.getGrossTransactionAmount()).thenReturn(new BigDecimal("100"));
-    when(invoice.getGrossBaseAmount()).thenReturn(new BigDecimal("100"));
+    when(invoice.getNetTransactionAmount()).thenReturn(new BigDecimal("100"));
+    when(invoice.getNetBaseAmount()).thenReturn(new BigDecimal("100"));
     when(invoice.getPostedAt()).thenReturn(NOW.minusSeconds(60));
     when(invoices.findLockedByIdAndDeletedAtIsNull(INVOICE)).thenReturn(Optional.of(invoice));
     when(invoices.findAllByDeletedAtIsNullOrderByPostedAtDescInvoiceNumberDesc())
@@ -419,7 +419,7 @@ class GovernedFinanceCollectionsServiceTest {
     service.capture(command(ACCOUNT, "ZWG"), CAPTURER);
     service.decidePayment(PAYMENT, "reconcile", DECISION, REVIEWER);
     when(invoice.getTransactionCurrencyCode()).thenReturn("ZWG");
-    when(invoice.getGrossBaseAmount()).thenReturn(new BigDecimal("5.00"));
+    when(invoice.getNetBaseAmount()).thenReturn(new BigDecimal("5.00"));
     var first =
         service.allocate(
             PAYMENT,
@@ -435,6 +435,8 @@ class GovernedFinanceCollectionsServiceTest {
             CAPTURER);
     assertEquals(new BigDecimal("2.67"), finalPart.paymentBaseAmount());
     assertEquals(new BigDecimal("3.33"), finalPart.invoiceBaseAmount());
+    when(allocations.exchangeDifferences(ACCOUNT)).thenReturn(storedAllocations);
+    assertEquals(0, service.baseBalance(ACCOUNT).compareTo(BigDecimal.ZERO));
     assertThrows(
         IllegalArgumentException.class,
         () ->

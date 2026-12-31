@@ -49,6 +49,13 @@ async function render() {
     if (path.includes("/statement"))
       return {
         account,
+        latestClearance: {
+          cleared: false,
+          reason: "Balance exceeds threshold",
+          outstandingBaseAmount: 93,
+          maximumOutstandingBaseAmount: 15,
+          evaluatedAt: "2026-08-01T09:00:00Z",
+        },
         lines: ["INVOICE", "PAYMENT", "CREDIT_NOTE", "PAYMENT_REVERSAL"].map((lineType, index) => ({
           lineType,
           reference: "REF-" + index,
@@ -87,6 +94,9 @@ it("shows full totals and queries subsequent pages, search and account statement
   await wrapper.get("tbody button").trigger("click");
   await flushPromises();
   expect(wrapper.text()).toContain("USD balance");
+  expect(wrapper.text()).toContain("Balance exceeds threshold");
+  expect(wrapper.text()).toContain("93.00");
+  expect(wrapper.text()).toContain("15.00");
   await clickButton(wrapper, "Refresh");
   expect(request.mock.calls.filter(([path]) => path.endsWith("/statement"))).toHaveLength(2);
   wrapper.unmount();
@@ -208,5 +218,27 @@ it("keeps USD balances visible without duplicating transactions and retains fore
   });
   await clickButton(wrapper, "Refresh statement");
   expect(panel.text()).toContain("Settled");
+  wrapper.unmount();
+});
+
+it("shows clearance history separately from the current balance and omits an unavailable limit", async () => {
+  const { wrapper, request } = await render();
+  request.mockResolvedValueOnce({
+    account,
+    lines: [],
+    totalElements: 0,
+    latestClearance: {
+      cleared: true,
+      reason: "Previously within the limit",
+      outstandingBaseAmount: 0,
+      maximumOutstandingBaseAmount: null,
+      evaluatedAt: "2026-08-01T09:00:00Z",
+    },
+  });
+  await (wrapper.vm as any).selectAccount(account.id);
+  const history = wrapper.get('[aria-label="Latest registration clearance"]');
+  expect(history.text()).toContain("Cleared");
+  expect(history.text()).not.toContain("Limit");
+  expect(wrapper.text()).toContain("62.00");
   wrapper.unmount();
 });

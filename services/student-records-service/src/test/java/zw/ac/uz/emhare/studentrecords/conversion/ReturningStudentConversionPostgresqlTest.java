@@ -262,6 +262,7 @@ class ReturningStudentConversionPostgresqlTest {
     var workspace = selfService.workspaceForUser(user);
     assertThat(workspace.programmeEnrolmentCount()).isOne();
     var enrolment = workspace.defaultProgrammeEnrolment();
+    verifyOutOfOrderClearance(first.studentId(), enrolment.id());
     assertThat(
             selfService
                 .enrolments(
@@ -409,5 +410,62 @@ class ReturningStudentConversionPostgresqlTest {
                 Integer.class,
                 first.studentId()))
         .isEqualTo(2);
+  }
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.integration.StudentFinancialClearanceEvaluatedEventListener
+      clearanceListener;
+
+  @Autowired
+  zw.ac.uz.emhare.studentrecords.registration.eligibility.RegistrationEligibilityProjectionService
+      projections;
+
+  private void verifyOutOfOrderClearance(UUID studentId, UUID enrolmentId) {
+    var session = UUID.randomUUID();
+    var period = UUID.randomUUID();
+    var account = UUID.randomUUID();
+    var latest =
+        zw.ac.uz.emhare.studentrecords.registration.domain.model.RegistrationSession
+            .clearanceRequestId(session, 2);
+    for (int sequence : List.of(2, 1)) {
+      var request =
+          zw.ac.uz.emhare.studentrecords.registration.domain.model.RegistrationSession
+              .clearanceRequestId(session, sequence);
+      var at = Instant.now();
+      var event =
+          new zw.ac.uz.emhare.common.messaging.StudentFinancialClearanceEvaluatedEvent(
+              UUID.randomUUID(),
+              1,
+              at,
+              UUID.randomUUID(),
+              0,
+              request,
+              session,
+              studentId,
+              enrolmentId,
+              period,
+              account,
+              null,
+              "USD",
+              sequence == 2 ? java.math.BigDecimal.TEN : java.math.BigDecimal.ZERO,
+              sequence == 1,
+              sequence == 1 ? "CLEARED" : "OUTSTANDING_BALANCE",
+              "Finance threshold evaluated",
+              at);
+      var message =
+          new org.springframework.amqp.core.Message(
+              new tools.jackson.databind.ObjectMapper().writeValueAsBytes(event));
+      clearanceListener.handle(message);
+      clearanceListener.handle(message);
+      assertThat(
+              projections.clearanceForRequest(studentId, enrolmentId, period, latest).isCleared())
+          .isFalse();
+    }
+    assertThat(
+            database.queryForObject(
+                "select count(*) from student_financial_clearance_projections_aud where request_event_id=?",
+                Long.class,
+                latest))
+        .isOne();
   }
 }
