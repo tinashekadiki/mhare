@@ -159,6 +159,17 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
       },
     }),
   );
+  await page.route("**/api/academic/lookups/intakes?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: "feb", code: "FEB2027", name: "February 2027" },
+          { id: "aug", code: "AUG2027", name: "August 2027" },
+        ],
+        totalElements: 2,
+      },
+    }),
+  );
   await page.route("**/api/admissions/work-items?**", (route) =>
     route.fulfill({
       json: {
@@ -186,6 +197,7 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
     const parent = url.searchParams.get("parentId");
     if (url.pathname.endsWith("/pdf")) {
       expect(parent).toBeNull();
+      expect(url.searchParams.get("intakeId")).toBe("feb");
       expect(url.searchParams.get("academicUnitId")).toBe("dept");
       expect(url.searchParams.get("programmeId")).toBe("hcs");
       return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
@@ -203,6 +215,7 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
   await expect(page.getByText("Choice 1 was rejected.").first()).toBeVisible();
   await page.keyboard.press("Escape");
   for (const [label, name] of [
+    ["Filter by intake", "February 2027"],
     ["Academic unit 1", "Science"],
     ["Academic unit 2", "Computing"],
     ["Programme", "HCS"],

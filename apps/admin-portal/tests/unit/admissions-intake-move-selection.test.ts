@@ -68,7 +68,7 @@ it.each([true, false])(
   },
 );
 
-it("combines headers with the page year filter, pages and ignores superseded responses", async () => {
+it("combines headers with the intake filter, pages and ignores superseded responses", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: { stage: "verification" } }));
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
@@ -85,7 +85,7 @@ it("combines headers with the page year filter, pages and ignores superseded res
   try {
     await flushPromises();
     const vm = wrapper.vm as unknown as { page: number; load: () => Promise<void>; total: number };
-    (wrapper.vm as any).academicYearId = "year";
+    (wrapper.vm as any).intakeId = "february-2027";
     vm.page = 1;
     await vm.load();
     await wrapper.get('[aria-label="Filter Programme"]').trigger("click");
@@ -112,7 +112,7 @@ it("combines headers with the page year filter, pages and ignores superseded res
       direction: "desc",
       "filter.programmeName": "M & E",
       page: "1",
-      academicYearId: "year",
+      intakeId: "february-2027",
       stage: "VERIFICATION",
     });
     await wrapper.get('[aria-label="Resize Points"]').trigger("keydown.right");
@@ -178,7 +178,7 @@ it("queues offer bundles only once and makes errors recoverable", async () => {
   }
 });
 
-it("starts across years, resets paging on a local year change and allows clearing it", async () => {
+it("starts across intakes, resets paging on an intake change and allows clearing it", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: {} }));
   vi.stubGlobal("useEmhareAuth", () => ({ hasPermission: () => false }));
@@ -197,14 +197,15 @@ it("starts across years, resets paging on a local year change and allows clearin
     expect(period).not.toHaveBeenCalled();
     const lastQuery = () =>
       new URL(api.request.mock.calls.at(-1)![0], "https://example.test").searchParams;
-    expect(lastQuery().has("academicYearId")).toBe(false);
+    expect(lastQuery().has("intakeId")).toBe(false);
     (wrapper.vm as any).page = 3;
-    await wrapper.get('[aria-label="Academic year"]').setValue("year-two");
+    await wrapper.get('[aria-label="Filter by intake"]').setValue("august-2027");
     await flushPromises();
-    expect(lastQuery().get("academicYearId")).toBe("year-two");
-    expect(lastQuery().get("page")).toBe("0");
-    await wrapper.get('[aria-label="Academic year"]').setValue("ALL");
     expect(lastQuery().has("academicYearId")).toBe(false);
+    expect(lastQuery().get("intakeId")).toBe("august-2027");
+    expect(lastQuery().get("page")).toBe("0");
+    await wrapper.get('[aria-label="Filter by intake"]').setValue("ALL");
+    expect(lastQuery().has("intakeId")).toBe(false);
   } finally {
     wrapper.unmount();
     vi.unstubAllGlobals();
@@ -238,6 +239,12 @@ it("limits faculty selection to the current branch and exports the same filters 
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
+    const filter = wrapper.findComponent({ name: "EmhareRemoteSelect" });
+    expect(filter.props("resource")).toBe("intakes");
+    expect(filter.props("items")).toEqual([{ label: "All intakes", value: "ALL" }]);
+    const format = filter.props("formatLabel");
+    expect(format({ code: "FEB2027", name: "February 2027" })).toBe("February 2027");
+    expect(format({ code: "AUG2027", name: "" })).toBe("AUG2027");
     expect(api.request.mock.calls.at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
     vm.selectUnit(0, { id: "science", hasChildren: true });
@@ -245,7 +252,7 @@ it("limits faculty selection to the current branch and exports the same filters 
     expect(vm.unitLevels).toBe(2);
     vm.selectUnit(1, { id: "maths", hasChildren: false });
     vm.programmeId = "HFM";
-    vm.academicYearId = "2027";
+    vm.intakeId = "february-2027";
     vm.outcome = "UNDER_ACADEMIC_REVIEW";
     vm.page = 2;
     await flushPromises();
@@ -260,7 +267,7 @@ it("limits faculty selection to the current branch and exports the same filters 
     expect(Object.fromEntries(listed)).toMatchObject({
       academicUnitId: "maths",
       programmeId: "HFM",
-      academicYearId: "2027",
+      intakeId: "february-2027",
     });
     expect(click).toHaveBeenCalledOnce();
     vm.selectUnit(0, undefined);

@@ -14,7 +14,10 @@ definePageMeta({ layout: "dashboard" });
 const route = useRoute();
 const api = useEmhareApi();
 const auth = useEmhareAuth();
-const academicYearId = ref("ALL");
+const intakeId = ref("ALL");
+function intakeLabel(intake: { name?: string; code: string }) {
+  return intake.name?.trim() || intake.code;
+}
 const rows = ref<AdmissionsWorkItemRow[]>([]);
 const selectedForMove = ref<string[]>([]);
 const selectedCases = computed(() =>
@@ -66,7 +69,7 @@ function filters() {
   if (search.value.trim()) query.set("search", search.value.trim());
   if (stage.value !== "ALL") query.set("stage", stage.value);
   if (outcome.value) query.set("outcome", outcome.value);
-  if (academicYearId.value !== "ALL") query.set("academicYearId", academicYearId.value);
+  if (intakeId.value !== "ALL") query.set("intakeId", intakeId.value);
   if (selection.value) query.set("selection", "true");
   if (academicUnitId.value) query.set("academicUnitId", academicUnitId.value);
   if (programmeId.value) query.set("programmeId", programmeId.value);
@@ -114,24 +117,14 @@ const stageOptions = [
 ];
 onMounted(load);
 watch(
-  [selection, academicUnitId, programmeId, stage, outcome, academicYearId, size, columnsQuery],
+  [selection, academicUnitId, programmeId, stage, outcome, intakeId, size, columnsQuery],
   () => {
     page.value = 0;
   },
   { flush: "sync" },
 );
 watch(
-  [
-    selection,
-    academicUnitId,
-    programmeId,
-    stage,
-    outcome,
-    academicYearId,
-    size,
-    columnsQuery,
-    page,
-  ],
+  [selection, academicUnitId, programmeId, stage, outcome, intakeId, size, columnsQuery, page],
   load,
 );
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -250,10 +243,11 @@ function tone(value: string) {
           class="min-w-0 grow basis-full sm:basis-40"
         />
         <EmhareRemoteSelect
-          v-model="academicYearId"
-          aria-label="Academic year"
-          resource="academicYears"
-          :items="[{ label: 'All academic years', value: 'ALL' }]"
+          v-model="intakeId"
+          aria-label="Filter by intake"
+          resource="intakes"
+          :format-label="intakeLabel"
+          :items="[{ label: 'All intakes', value: 'ALL' }]"
           class="w-full sm:w-44"
         />
         <USelect
