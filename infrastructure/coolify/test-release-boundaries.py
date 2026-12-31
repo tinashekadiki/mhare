@@ -189,6 +189,7 @@ args=sys.argv[1:]
 service_ports=json.loads(os.environ["PORTS"])
 project=os.environ["PROJECT"]
 revision=os.environ["REVISION"]
+retained=os.environ.get("RETAINED",revision)
 state=pathlib.Path(os.environ["STATE"])
 def record(message):
     with (state/"events").open("a") as events: print(message,file=events)
@@ -238,7 +239,8 @@ elif command=="inspect":
     elif ".Config.Env" in args[2]:
         print("SERVER_PORT="+service_ports[name.removeprefix("emhare-handoff-")])
     elif not (state/name).exists(): sys.exit(1)
-    else: print(project+" "+revision+" true")
+    elif os.environ.get("FAULT")=="mixed" and name.endswith("finance-service"): print(project+" "+"f"*40+" true")
+    else: print(project+" "+retained+" true")
 elif command=="exec":
     if "cat" in args: print("MemAvailable: 15300000 kB")
     elif "sh" in args:
@@ -252,11 +254,14 @@ elif command=="exec":
                 for temp in (False,True):
                     name="emhare-handoff-"+service if temp else "emhare-managed-"+service
                     if temp and not (state/name).exists():continue
-                    identifier=name+":"+revision if temp else service+":"+port+":123def"
+                    identifier=name+":"+retained if temp else service+":"+port+":123def"
                     status="OUT_OF_SERVICE" if (state/(identifier+".drained")).exists() else "UP"
                     print("<instance>\\n<instanceId>"+identifier+"</instanceId>\\n<hostName>"+name+"</hostName>\\n<status>"+status+"</status>\\n</instance>")
             print("</applications>")
     elif "public/home" in args[-1]:
+        if os.environ.get("FAULT")=="stale" and any(state.glob("*.drained")) and not (state/"retried").exists():
+            (state/"retried").touch()
+            sys.exit(22)
         print('{"latestNews":[],"importantLinks":[]}')
     else:
         assert "127.0.0.1:"+service_ports[args[1].removeprefix("emhare-handoff-")]+"/" in args[-1]
@@ -278,7 +283,8 @@ else:raise ValueError(command)
             self.assertEqual(["build"],events.read_text().splitlines())
             self.assertNotEqual(0,run("prepare","readiness").returncode)
             self.assertNotIn("drain ",events.read_text())
-            warmed=run("prepare")
+            warmed=run("prepare","stale")
+            self.assertTrue((path/"retried").exists())
             self.assertEqual(0,warmed.returncode,warmed.stderr)
             first=events.read_text().splitlines()
             self.assertEqual(12,sum(e.startswith("warm ") for e in first))
@@ -286,6 +292,16 @@ else:raise ValueError(command)
             self.assertLess(max(i for i,e in enumerate(first) if e.startswith("warm ")),
                             min(i for i,e in enumerate(first) if e.startswith("drain ")))
             self.assertFalse(any(e.startswith("stop ") for e in first))
+            # A failed drain can leave the entire previous private fleet serving TEST.
+            environment.update(REVISION="e"*40, RETAINED=revision)
+            self.assertNotEqual(0,run("prepare","mixed").returncode)
+            recovered=run("prepare")
+            self.assertEqual(0,recovered.returncode,recovered.stderr)
+            self.assertIn("Resuming",recovered.stdout)
+            self.assertEqual(12,sum(e.startswith("warm ") for e in events.read_text().splitlines()))
+            self.assertEqual(12,sum(e.startswith("drain ") for e in events.read_text().splitlines()))
+            self.assertNotIn("stop ",events.read_text())
+            first=events.read_text().splitlines()
             for file in path.glob("*.drained"): file.unlink()
             self.assertNotEqual(0,run("finish","compose").returncode)
             self.assertNotIn("stop ",events.read_text())

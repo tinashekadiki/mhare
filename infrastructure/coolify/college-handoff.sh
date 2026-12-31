@@ -43,13 +43,29 @@ managed_ready() {
         state=$(docker inspect --format '{{.State.Health.Status}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$active")
         [ "${state%% *}" = healthy ] || fail "Expected a healthy $service in the TEST project."
         if [ "$phase" = finish ]; then
-            [ "$(owned emhare-handoff-$service)" = "$project ${state#* } true" ] ||
-                fail "Check the handoff owner and image revision for $service."
+            printf '%s\n' "$images" | grep -Fxq "${project}_$service:${state#* }" ||
+                fail "Managed revision does not match the release for $service."
         fi
     done
 }
 owned() {
     docker inspect --format '{{index .Config.Labels "zw.ac.uz.emhare.handoff"}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Running}}' "$1"
+}
+# On a retry the temporary fleet can be one release behind the new managed images.
+# Only resume a complete fleet owned by this project and registered at one revision.
+verify_handoff() {
+    handoff_revision=
+    for service in $services; do
+        name=emhare-handoff-$service
+        identifier=$(instance "$name" UP) || fail "Missing or ambiguous $name."
+        handoff_revision=${handoff_revision:-${identifier#*:}}
+        [ "${#handoff_revision}" -eq 40 ] || fail "Invalid handoff revision."
+        case "$handoff_revision" in *[!0-9a-f]*) fail "Invalid handoff revision." ;; esac
+        [ "$identifier" = "$name:$handoff_revision" ] &&
+            [ "$(owned "$name")" = "$project $handoff_revision true" ] &&
+            [ "$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$name")" = "$project-handoff" ] ||
+            fail "Check the handoff owner and image revision for $service."
+    done
 }
 initialise_key() {
     # Create once on the College host. Never pass key bytes through Compose or logs.
@@ -147,12 +163,15 @@ drain() {
         registry PUT "apps/$app/$identifier/status?value=OUT_OF_SERVICE" >/dev/null ||
             fail "Cannot drain $service. Both fleets retained."
     done
-    # Allow server registry caching to converge before the discovery client drain window.
+    confirm_drain
+}
+confirm_drain() {
+    # Registry and gateway caches can still reference old workers during a rolling change.
     round=0
     while :; do
         members=$(snapshot) || fail "Registry unavailable."
-        ready "$serving" || fail "Lost replacement capacity during drain."
         pending=0
+        ready "$serving" || pending=1
         for service in $services; do
             instance "$leaving-$service" OUT_OF_SERVICE >/dev/null || pending=1
         done
@@ -184,9 +203,21 @@ case "$phase" in
         build_compose build --build-arg "EMHARE_SOURCE_REVISION=$revision"
         managed_ready
         public_ready || fail "Public API unavailable before handoff."
-        docker exec "$gateway" cat /proc/meminfo | awk '/^MemAvailable:/ {ok=($2 >= 7340032)} END {exit !ok}' ||
-            fail "Need at least 7 GiB of available memory to start the private workers."
-        for service in $services; do warm "$service"; done
+        members=$(snapshot) || fail "Registry unavailable."
+        resume=false
+        if instance emhare-managed-academic-setup-service OUT_OF_SERVICE >/dev/null; then
+            for service in $services; do
+                instance "emhare-managed-$service" OUT_OF_SERVICE >/dev/null ||
+                    fail "Partial managed drain. Inspect $service before retrying."
+            done
+            verify_handoff
+            resume=true
+            echo "Resuming handoff from verified private workers at $handoff_revision."
+        else
+            docker exec "$gateway" cat /proc/meminfo | awk '/^MemAvailable:/ {ok=($2 >= 7340032)} END {exit !ok}' ||
+                fail "Need at least 7 GiB of available memory to start the private workers."
+            for service in $services; do warm "$service"; done
+        fi
         managed_ready
         wait_for_fleet emhare-handoff
         for service in $services; do
@@ -194,10 +225,20 @@ case "$phase" in
                 "http://127.0.0.1:$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "emhare-handoff-$service" | sed -n 's/^SERVER_PORT=//p')/actuator/health/readiness" |
                 grep -q '"UP"' || fail "Readiness failed for $service."
         done
-        drain emhare-managed emhare-handoff
-        echo "Private workers serving $revision. Safe for Compose replacement."
+        verify_handoff
+        if [ "$resume" = true ]; then
+            leaving=emhare-managed
+            serving=emhare-handoff
+            confirm_drain
+        else
+            drain emhare-managed emhare-handoff
+        fi
+        echo "Private workers serving $handoff_revision. Safe for Compose replacement."
         ;;
     finish)
+        images=$(docker compose -f "$manifest" --env-file ./.env --project-name "$project" config --images)
+        members=$(snapshot) || fail "Registry unavailable."
+        verify_handoff
         docker compose -f "$manifest" --env-file ./.env --project-name "$project" up -d --no-build --wait
         managed_ready
         wait_for_fleet emhare-managed
