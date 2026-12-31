@@ -310,6 +310,13 @@
   {
     "audience": "staff",
     "topic": "admissions",
+    "process": "faculty-selection",
+    "path": "/operations/admissions/faculty-selection",
+    "detailRoutes": []
+  },
+  {
+    "audience": "staff",
+    "topic": "admissions",
     "process": "verification",
     "path": "/operations/admissions-verification",
     "detailRoutes": []
