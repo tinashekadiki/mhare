@@ -24,6 +24,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.coreidentity.api.controller.CoreAccessRegisterController;
+import zw.ac.uz.emhare.coreidentity.api.controller.CoreEventRegisterController;
+import zw.ac.uz.emhare.coreidentity.audit.CoreEventRegister;
 import zw.ac.uz.emhare.coreidentity.rbac.domain.model.*;
 import zw.ac.uz.emhare.coreidentity.workflow.domain.model.*;
 import zw.ac.uz.emhare.coreidentity.workflow.infrastructure.persistence.WorkflowTaskRepository;
@@ -67,6 +69,75 @@ class WorkflowQueuePostgresqlTest {
   private static final Instant NOW = Instant.parse("2026-08-30T10:00:00Z");
 
   @Autowired org.springframework.jdbc.core.simple.JdbcClient usageDatabase;
+
+  @Test
+  void profileSessionsRequireAnExactUserAndExcludeOtherAccountsBeforePaging() throws Exception {
+    var mvc =
+        MockMvcBuilders.standaloneSetup(
+                new CoreEventRegisterController(new CoreEventRegister(reader)))
+            .build();
+    var first = new PlatformUser(UUID.randomUUID(), "first", "first@example.test", "First");
+    var second = new PlatformUser(UUID.randomUUID(), "second", "second@example.test", "Second");
+    entityManager.persist(first);
+    entityManager.persist(second);
+    for (var user : List.of(first, second)) {
+      for (var outcome : LoginOutcome.values()) {
+        entityManager.persist(
+            new LoginEvent(
+                user,
+                user.getKeycloakUserId(),
+                "shared",
+                "shared@example.test",
+                user == first ? "192.0.2.1" : "192.0.2.2",
+                "Firefox/123",
+                UUID.randomUUID().toString(),
+                outcome));
+      }
+    }
+    entityManager.flush();
+    var path = "/api/core/registers/userLoginEvents";
+    mvc.perform(get(path)).andExpect(status().isBadRequest());
+    mvc.perform(get(path).param("userId", "invalid")).andExpect(status().isBadRequest());
+    mvc.perform(
+            get(path)
+                .param("userId", first.getId().toString())
+                .param("size", "1")
+                .param("page", "1")
+                .param("sort", "outcome")
+                .param("direction", "asc"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(2))
+        .andExpect(jsonPath("$.items[0].outcome").value("SUCCESS"))
+        .andExpect(jsonPath("$.items[0].ipAddress").value("192.0.2.1"))
+        .andExpect(jsonPath("$.items[0].userAgent").value("Firefox/123"))
+        .andExpect(jsonPath("$.items[0].identitySessionId").doesNotExist());
+    mvc.perform(
+            get(path)
+                .param("userId", second.getId().toString())
+                .param("filter.outcome", "FAILURE")
+                .param("search", "Firefox"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].ipAddress").value("192.0.2.2"));
+  }
+
+  @Test
+  void standardReferenceCategoriesAreIndependentOfCustomCollections() {
+    entityManager.persist(new LookupSet("CUSTOM", "Custom", "Private"));
+    entityManager.flush();
+    var categories = access.lookupSets(Map.of("standard", "true", "size", "7"));
+    assertThat(categories.totalElements()).isEqualTo(7);
+    assertThat(categories.items())
+        .extracting("code")
+        .containsExactlyInAnyOrder(
+            "APPLICANT_CATEGORIES",
+            "DISABILITY_STATUSES",
+            "DOCUMENT_TYPES",
+            "GENDERS",
+            "MARITAL_STATUSES",
+            "NEXT_OF_KIN_RELATIONSHIPS",
+            "TITLES");
+  }
 
   @Test
   void applicantLookupsPageActiveOptionsByStableCodeWithoutExposingPrivateSets() throws Exception {

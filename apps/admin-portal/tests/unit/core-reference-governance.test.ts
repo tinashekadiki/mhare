@@ -65,6 +65,15 @@ const country = {
   nationalityName: "Zimbabwean",
 };
 const lookupSet = { id: "set", code: "TITLES", name: "Titles", description: "Managed titles" };
+const categories = [
+  { id: "categories", code: "APPLICANT_CATEGORIES", name: "Applicant categories" },
+  { id: "statuses", code: "DISABILITY_STATUSES", name: "Disability statuses" },
+  { id: "docs", code: "DOCUMENT_TYPES", name: "Document types" },
+  { id: "gender", code: "GENDERS", name: "Genders" },
+  { id: "marital", code: "MARITAL_STATUSES", name: "Marital statuses" },
+  { id: "relations", code: "NEXT_OF_KIN_RELATIONSHIPS", name: "Next of kin relationships" },
+  lookupSet,
+];
 const value = {
   id: "value",
   lookupSetId: "set",
@@ -158,7 +167,21 @@ beforeEach(() => {
     if (path.startsWith("/api/core/registers/countries?"))
       return { items: [country], totalElements: 1 };
     if (path.startsWith("/api/core/registers/lookupSets?"))
-      return { items: [lookupSet], totalElements: 1 };
+      return { items: categories, totalElements: categories.length };
+    if (path.startsWith("/api/core/registers/userLoginEvents?"))
+      return {
+        items: [
+          {
+            id: "login",
+            ipAddress: "192.0.2.10",
+            userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36",
+            occurredAt: "2026-08-12T08:00:00Z",
+            outcome: "SUCCESS",
+          },
+          { id: "failed", occurredAt: "2026-08-12T08:10:00Z", outcome: "FAILURE" },
+        ],
+        totalElements: 2,
+      };
     if (path.startsWith("/api/core/registers/lookupValues?"))
       return {
         items: [value, { ...value, id: "inactive", code: "MRS", name: "Mrs", active: false }],
@@ -293,14 +316,6 @@ async function navigate(tab: string, dataset?: string) {
 const editableDatasets = [
   {
     tab: "Reference Data",
-    dataset: "Lookup sets",
-    create: "Create lookup set",
-    path: "/api/core/lookup-sets",
-    id: "set",
-    fields: { Code: "TEST", Name: "Test lookup" },
-  },
-  {
-    tab: "Reference Data",
     dataset: "Countries",
     create: "Create country",
     path: "/api/core/countries",
@@ -350,16 +365,10 @@ describe("Core reference and access governance", () => {
       "Deleted countries",
     ],
     [
-      "lookup-sets",
-      "",
-      "/api/core/registers/lookupSets?page=0&size=25&deleted=true",
-      "Deleted lookup sets",
-    ],
-    [
       "lookup-values",
       "&lookupSetId=set",
       "/api/core/registers/lookupValues?page=0&size=25&deleted=true&lookupSetId=set",
-      "Deleted lookup values",
+      "Deleted titles",
     ],
   ])("opens deleted %s explicitly from a record", async (kind, scope, path, title) => {
     const priorUrl = window.location.href;
@@ -397,7 +406,7 @@ describe("Core reference and access governance", () => {
     await clickButton(wrapper, "Edit");
     expect(wrapper.get('[role="dialog"]').text()).toContain("Edit");
     await clickButton(wrapper, "Save record");
-    const legacyUpsert = ["/api/core/countries", "/api/core/lookup-sets"].includes(scenario.path);
+    const legacyUpsert = scenario.path === "/api/core/countries";
     expect(context.request).toHaveBeenCalledWith(
       legacyUpsert ? scenario.path : `${scenario.path}/${scenario.id}`,
       expect.objectContaining({ method: legacyUpsert ? "POST" : "PUT" }),
@@ -474,10 +483,10 @@ describe("Core reference and access governance", () => {
 
   it("maintains selected lookup values and their active flags", async () => {
     await render();
-    await navigate("Reference Data", "Lookup values");
-    await setField(wrapper, "Lookup set", "set");
+    await navigate("Reference Data", "Titles");
     expect(wrapper.text()).toContain("Inactive");
-    await clickButton(wrapper, "Create lookup value");
+    await clickButton(wrapper, "Create title");
+    expect(wrapper.text()).not.toContain("Lookup set");
     await setField(wrapper, "Code", "DR");
     await setField(wrapper, "Name", "Doctor");
     await setField(wrapper, "Sort order", "2");
@@ -504,7 +513,19 @@ describe("Core reference and access governance", () => {
     expect(wrapper.text()).toContain("Audit");
   });
   it.each([
-    ["CORE_REFERENCE_MANAGE", ["Countries", "Lookup sets", "Lookup values"]],
+    [
+      "CORE_REFERENCE_MANAGE",
+      [
+        "Applicant categories",
+        "Countries",
+        "Disability statuses",
+        "Document types",
+        "Genders",
+        "Marital statuses",
+        "Next of kin relationships",
+        "Titles",
+      ],
+    ],
     [
       "ADMISSIONS_SETUP_MANAGE",
       [
@@ -528,23 +549,23 @@ describe("Core reference and access governance", () => {
         .map((option) => option.text())
         .slice(1),
     ).toEqual(options);
-    expect(context.request).toHaveBeenCalledTimes(1);
+    expect(context.request).toHaveBeenCalledTimes(permission === "CORE_REFERENCE_MANAGE" ? 2 : 1);
     expect(context.request).toHaveBeenCalledWith(
       expect.stringContaining(
         permission === "CORE_REFERENCE_MANAGE" ? "countries?" : "examBodies?",
       ),
     );
   });
-  it("opens values for the selected lookup set directly", async () => {
+  it.each(categories)("opens $name directly with a scoped register", async ({ id, name }) => {
     await render();
-    await navigate("Reference Data", "Lookup sets");
-    context.request.mockClear();
-    await clickButton(wrapper, "Manage values");
-    expect(
-      context.request.mock.calls.filter(([url]) => url.includes("registers/lookupValues?")),
-    ).toHaveLength(1);
-    expect(wrapper.text()).toContain("Lookup values · Titles");
-    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("lookupSetId=set"));
+    await navigate("Reference Data", name);
+    expect(wrapper.text()).not.toMatch(/Lookup (sets?|values?)/i);
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/core/registers/lookupSets?page=0&size=7&standard=true",
+    );
+    expect(context.request).toHaveBeenCalledWith(
+      "/api/core/registers/lookupValues?page=0&size=25&lookupSetId=" + id,
+    );
   });
   it("keeps a failed save open and reports backend errors", async () => {
     await render();
@@ -560,7 +581,6 @@ describe("Core reference and access governance", () => {
 it.each([
   ["platform-users", "user"],
   ["countries", "country"],
-  ["lookup-sets", "set"],
   ["lookup-values", "value"],
 ])("opens the existing editor from Compact for %s", async (kind, id) => {
   const route = compactRecordActionRoute(kind!, id!, kind === "lookup-values" ? "set" : undefined);
@@ -653,6 +673,43 @@ it("loads a user's history on demand, retries, pages by cursor and resets on clo
   expect(vm.userPanel).toBe("roles");
   expect(vm.userAudit).toBeUndefined();
 });
+it("only fetches sessions on demand and clears the previous user's filters and records", async () => {
+  await render();
+  await navigate("Users");
+  await clickButton(wrapper, "Edit profile");
+  await clickButton(wrapper, "Audit");
+  const vm = wrapper.vm as any;
+  expect(wrapper.text()).toContain("Activity history");
+  expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("userLoginEvents"));
+  await clickButton(wrapper, "Login sessions");
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/userLoginEvents?page=0&size=25&userId=user",
+  );
+  expect(wrapper.text()).toContain("Chrome");
+  expect(wrapper.text()).toContain("Windows");
+  expect(wrapper.text()).toContain("192.0.2.10");
+  expect(wrapper.text()).toContain("FAILURE");
+  vm.userLoginTable.change({ page: 1, pageSize: 10, sort: [{ key: "outcome", direction: "asc" }] });
+  await flushPromises();
+  expect(context.request).toHaveBeenCalledWith(
+    expect.stringContaining("sort=outcome&direction=asc&userId=user"),
+  );
+  await clickButton(wrapper, "Cancel");
+  expect(vm.userLogins).toEqual([]);
+  vm.editUser(
+    { id: "another", email: "test@example.test", displayName: "Other", status: "ACTIVE" },
+    "audit",
+  );
+  await flushPromises();
+  expect(vm.userAuditPanel).toBe("activity");
+  await clickButton(wrapper, "Login sessions");
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/userLoginEvents?page=0&size=10&userId=another",
+  );
+  await clickButton(wrapper, "Activity history");
+  expect(vm.userLogins).toEqual([]);
+});
+
 it("opens old user audit links in the editor's Audit tab", async () => {
   compactRecordActionRoute("platform-users", "user", "audit");
   await render();
@@ -704,41 +761,36 @@ it("loads archived countries using a bounded query, including subsequent sorted 
   );
   vm.referenceStatus = "deleted";
   await flushPromises();
-  vm.activeReferenceDataset = "lookup-sets";
+  vm.activeReferenceDataset = "set";
   await flushPromises();
   release({ items: [country], totalElements: 28 });
   await flushPromises();
-  expect(vm.archiveTotal).toBe(1);
+  expect(vm.archiveTotal).toBe(2);
   const result = await vm.archivePage(1, 10, {
     sort: "code",
     direction: "desc",
     "filter.name": "Titles",
   });
-  expect(result.items).toEqual([{ ...lookupSet, deleted: true }]);
+  expect(result.items[0]).toEqual({ ...value, deleted: true });
   expect(context.request).toHaveBeenCalledWith(
-    "/api/core/registers/lookupSets?page=1&size=10&deleted=true&sort=code&direction=desc&filter.name=Titles",
+    "/api/core/registers/lookupValues?page=1&size=10&deleted=true&lookupSetId=set&sort=code&direction=desc&filter.name=Titles",
   );
 });
 
-it("hydrates off-page lookup sets and clears an unknown selection", async () => {
+it("clears search and paging when switching categories and locks saved codes", async () => {
   await render();
-  await navigate("Reference Data", "Lookup values");
-  const vm = wrapper.vm as unknown as Record<string, any>;
-  const picker = wrapper.getComponent({ name: "CoreUserSelect" });
-  const selected = { ...lookupSet, id: "other", name: "Other titles" };
-  picker.vm.$emit("update:modelValue", "other");
-  picker.vm.$emit("selected", selected);
+  await navigate("Reference Data", "Titles");
+  await clickButton(wrapper, "Edit");
+  expect(wrapper.get('[data-label="Code"] input').attributes("readonly")).toBeDefined();
+  await clickButton(wrapper, "Cancel");
+  const vm = wrapper.vm as any;
+  vm.lookupValueTableState = { page: 3, pageSize: 10, search: "Mr" };
+  vm.activeReferenceDataset = "docs";
   await flushPromises();
-  expect(vm.selectedLookupSet).toEqual(selected);
-  vm.selectedLookupSetId = "missing";
-  expect(vm.selectedLookupSet).toBeFalsy();
-  vm.openDrawer("lookup-value");
-  await flushPromises();
-  const selectors = wrapper.findAllComponents({ name: "CoreUserSelect" });
-  selectors.at(-1)!.vm.$emit("update:modelValue", "other");
-  selectors.at(-1)!.vm.$emit("selected", selected);
-  await flushPromises();
-  expect(vm.selectedLookupSet.id).toBe("other");
+  expect(vm.lookupValueTableState).toEqual({ page: 1, pageSize: 10 });
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/registers/lookupValues?page=0&size=10&lookupSetId=docs",
+  );
 });
 
 const publishedVersion = {
@@ -975,4 +1027,6 @@ it("keeps user administration separate from the authority to grant access", asyn
   vm.editUser({ id: "user", email: "user@example.test", displayName: "User", status: "ACTIVE" });
   await flushPromises();
   expect(wrapper.find('button[aria-label="Manage roles"]').exists()).toBe(false);
+  expect(wrapper.text()).not.toContain("Login sessions");
+  expect(context.request).not.toHaveBeenCalledWith(expect.stringContaining("userLoginEvents"));
 });

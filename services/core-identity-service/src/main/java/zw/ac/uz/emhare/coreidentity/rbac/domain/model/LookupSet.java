@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.Set;
 import org.hibernate.annotations.Filter;
 import org.hibernate.envers.Audited;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
@@ -17,6 +18,16 @@ import zw.ac.uz.emhare.coreidentity.rbac.*;
     name = "lookup_sets",
     uniqueConstraints = @UniqueConstraint(name = "uk_lookup_sets_code", columnNames = "code"))
 public class LookupSet extends AuditableEntity {
+
+  public static final Set<String> STANDARD_CODES =
+      Set.of(
+          "APPLICANT_CATEGORIES",
+          "DISABILITY_STATUSES",
+          "DOCUMENT_TYPES",
+          "GENDERS",
+          "MARITAL_STATUSES",
+          "NEXT_OF_KIN_RELATIONSHIPS",
+          "TITLES");
 
   @Column(nullable = false, length = 80)
   private String code;

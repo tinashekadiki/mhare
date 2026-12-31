@@ -2,6 +2,7 @@ package zw.ac.uz.emhare.coreidentity.rbac;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -82,6 +83,17 @@ class CoreIdentityAdministrationServiceTest {
             lookupValueRepository,
             loginEventRepository,
             mock(zw.ac.uz.emhare.coreidentity.authorization.AuthorizationGovernanceService.class));
+  }
+
+  @Test
+  void standardCategoryCannotBeDeletedThroughTheExistingApi() {
+    var id = UUID.randomUUID();
+    var titles = new LookupSet("TITLES", "Titles", "");
+    when(lookupSetRepository.findById(id)).thenReturn(Optional.of(titles));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> coreIdentityService.softDeleteLookupSet(id, UUID.randomUUID()));
+    assertFalse(titles.isDeleted());
   }
 
   @Test
@@ -241,7 +253,7 @@ class CoreIdentityAdministrationServiceTest {
     UUID lookupSetId = UUID.randomUUID();
     UUID lookupValueId = UUID.randomUUID();
     Country country = new Country("ZW", "ZWE", "Zimbabwe", "Zimbabwean");
-    LookupSet lookupSet = new LookupSet("DOCUMENT_TYPES", "Document types", "Accepted documents");
+    LookupSet lookupSet = new LookupSet("CUSTOM_DOCUMENTS", "Document types", "Accepted documents");
     LookupValue lookupValue = new LookupValue(lookupSet, "PASSPORT", "Passport", 10, true);
     ReflectionTestUtils.setField(country, "id", countryId);
     ReflectionTestUtils.setField(lookupSet, "id", lookupSetId);
@@ -251,7 +263,7 @@ class CoreIdentityAdministrationServiceTest {
     when(countryRepository.save(country)).thenReturn(country);
     when(countryRepository.findByDeletedAtIsNullOrderByNameAsc()).thenReturn(List.of(country));
     when(countryRepository.findById(countryId)).thenReturn(Optional.of(country));
-    when(lookupSetRepository.findByCode("DOCUMENT_TYPES")).thenReturn(Optional.of(lookupSet));
+    when(lookupSetRepository.findByCode("CUSTOM_DOCUMENTS")).thenReturn(Optional.of(lookupSet));
     when(lookupSetRepository.save(lookupSet)).thenReturn(lookupSet);
     when(lookupSetRepository.findByDeletedAtIsNullOrderByCodeAsc()).thenReturn(List.of(lookupSet));
     when(lookupSetRepository.findById(lookupSetId)).thenReturn(Optional.of(lookupSet));
@@ -274,7 +286,7 @@ class CoreIdentityAdministrationServiceTest {
         coreIdentityService
             .upsertLookupSet(
                 new UpsertLookupSetCommand(
-                    "document types", "Identity documents", "Accepted identity documents"))
+                    "custom documents", "Identity documents", "Accepted identity documents"))
             .id());
     assertEquals(1, coreIdentityService.listLookupSets().size());
     assertEquals(

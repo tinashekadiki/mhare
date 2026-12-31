@@ -32,7 +32,6 @@ const editPermissions: Record<string, string> = {
   "notification-consents": "NOTIFICATIONS_CONSENT_RECORD",
   "platform-users": "CORE_USER_MANAGE",
   countries: "CORE_REFERENCE_MANAGE",
-  "lookup-sets": "CORE_REFERENCE_MANAGE",
   "lookup-values": "CORE_REFERENCE_MANAGE",
 };
 
@@ -45,7 +44,6 @@ const deleteRules: Record<string, ActionRule> = {
   },
   "platform-users": { permission: "CORE_USER_MANAGE", label: "Disable user" },
   countries: { permission: "CORE_REFERENCE_MANAGE", label: "Delete" },
-  "lookup-sets": { permission: "CORE_REFERENCE_MANAGE", label: "Delete" },
   "lookup-values": { permission: "CORE_REFERENCE_MANAGE", label: "Delete" },
 };
 

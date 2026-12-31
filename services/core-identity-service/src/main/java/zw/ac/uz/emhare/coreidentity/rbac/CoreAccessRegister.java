@@ -244,6 +244,10 @@ public class CoreAccessRegister {
     }
     if (type == UserRoleAssignment.class && "true".equals(params.get("current")))
       scope.append(" and r.endsAt is null");
+    if (type == LookupSet.class && "true".equals(params.get("standard"))) {
+      scope.append(" and r.code in :standardCodes");
+      bindings.put("standardCodes", LookupSet.STANDARD_CODES);
+    }
     if (type == Country.class) {
       for (String key : List.of("iso2Code", "iso3Code")) {
         if (params.containsKey(key)) {

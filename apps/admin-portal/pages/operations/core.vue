@@ -245,7 +245,6 @@ type CoreDrawer =
   | "profile"
   | "user"
   | "country"
-  | "lookup-set"
   | "lookup-value"
   | "exam-body"
   | "qualification-subject"
@@ -299,13 +298,25 @@ const tabs = computed(() =>
 );
 
 const canManageLookups = computed(() => auth.hasPermission("CORE_REFERENCE_MANAGE"));
+const categoryNames: Record<string, string> = {
+  APPLICANT_CATEGORIES: "applicant category",
+  DISABILITY_STATUSES: "disability status",
+  DOCUMENT_TYPES: "document type",
+  GENDERS: "gender",
+  MARITAL_STATUSES: "marital status",
+  NEXT_OF_KIN_RELATIONSHIPS: "next of kin relationship",
+  TITLES: "title",
+};
 const referenceDatasets = computed(() => [
   ...(canManageLookups.value
     ? [
         { label: "Countries", value: "countries", icon: "i-lucide-globe" },
-        { label: "Lookup sets", value: "lookup-sets", icon: "i-lucide-bookmark" },
-        { label: "Lookup values", value: "lookup-values", icon: "i-lucide-list-checks" },
-      ]
+        ...lookupSets.value.map(({ name, id }) => ({
+          label: name,
+          value: id,
+          icon: "i-lucide-list-checks",
+        })),
+      ].sort((left, right) => left.label.localeCompare(right.label))
     : []),
   ...(auth.hasPermission("ADMISSIONS_SETUP_MANAGE")
     ? [
@@ -372,7 +383,11 @@ const operationalReport = ref<CoreOperationalReport>({
 const workflowTasks = ref<WorkflowTask[]>([]);
 const selectedWorkflowTask = ref<WorkflowTask | null>(null);
 
-const selectedLookupSetId = ref("");
+const selectedCategory = computed(() =>
+  lookupSets.value.find(({ id }) => id === activeReferenceDataset.value),
+);
+const selectedLookupSetId = computed(() => selectedCategory.value?.id);
+const entryLabel = computed(() => categoryNames[selectedCategory.value?.code ?? ""] ?? "entry");
 
 const defaultProfile = {
   code: "UZ",
@@ -444,6 +459,43 @@ function currentProfile() {
 let originalProfile = currentProfile();
 const canAssignRoles = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ASSIGN"));
 const userPanel = ref("roles");
+const canReadSessions = computed(() => auth.hasPermission("CORE_AUDIT_READ"));
+const userAuditPanel = ref("activity");
+const userAuditPanels = [
+  { label: "Activity history", value: "activity", icon: "i-lucide-history" },
+  { label: "Login sessions", value: "sessions", icon: "i-lucide-log-in" },
+];
+const userLogins = ref<LoginEvent[]>([]);
+const userLoginTableState = ref<TableState>({ page: 1, pageSize: 25 });
+const userLoginColumns = [
+  { key: "occurredAt", label: "Date and time", sortable: true, frozen: true },
+  { key: "outcome", label: "Outcome", sortable: true },
+  { key: "ipAddress", label: "IP address", sortable: true },
+  { key: "userAgent", label: "Device / browser", sortable: false },
+];
+function describeLoginAgent(agent: string) {
+  const browsers: [RegExp, string][] = [
+    [/Edg(?:e|A|iOS)?\//i, "Edge"],
+    [/OPR\//i, "Opera"],
+    [/(Firefox|FxiOS)\//i, "Firefox"],
+    [/(Chrome|CriOS)\//i, "Chrome"],
+    [/Safari\//i, "Safari"],
+  ];
+  const devices: [RegExp, string][] = [
+    [/iPhone/i, "iPhone"],
+    [/iPad/i, "iPad"],
+    [/Android/i, "Android"],
+    [/Windows/i, "Windows"],
+    [/Macintosh/i, "macOS"],
+    [/Linux/i, "Linux"],
+  ];
+  return (
+    [devices, browsers]
+      .map((group) => group.find(([pattern]) => pattern.test(agent))?.[1])
+      .filter(Boolean)
+      .join(" · ") || "Unknown"
+  );
+}
 const userPanels = [
   { label: "Roles", value: "roles", icon: "i-lucide-shield-check" },
   { label: "Audit", value: "audit", icon: "i-lucide-history" },
@@ -499,7 +551,6 @@ const countryForm = reactive({
   name: "",
   nationalityName: "",
 });
-const lookupSetForm = reactive({ id: "", code: "", name: "", description: "" });
 const lookupValueForm = reactive({
   id: "",
   code: "",
@@ -551,7 +602,6 @@ const workflowDecisionForm = reactive({
 
 const userTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const countryTableState = ref<TableState>({ page: 1, pageSize: 25 });
-const lookupSetTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const lookupValueTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const oLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const aLevelSubjectTableState = ref<TableState>({ page: 1, pageSize: 25 });
@@ -586,14 +636,8 @@ const countryColumns = [
   { key: "nationalityName", label: "Nationality", sortable: true },
 ];
 
-const lookupSetColumns = [
-  { key: "code", label: "Set code", sortable: true, frozen: true },
-  { key: "name", label: "Name", sortable: true },
-  { key: "description", label: "Description", sortable: true },
-];
-
 const lookupValueColumns = [
-  { key: "code", label: "Value code", sortable: true, frozen: true },
+  { key: "code", label: "Code", sortable: true, frozen: true },
   { key: "name", label: "Name", sortable: true },
   { key: "sortOrder", label: "Sort", sortable: true, align: "right" as const },
   { key: "active", label: "Active", sortable: true },
@@ -642,7 +686,6 @@ const workflowColumns = [
   { key: "status", label: "Status", sortable: true },
 ];
 
-const chosenSet = ref<LookupSet>();
 const baseCurrencyOptions = [{ label: "USD · transaction base currency", value: "USD" }];
 const paymentCurrencyOptions = [
   { label: "USD · Nostro account", value: "USD" },
@@ -652,14 +695,6 @@ const timezoneOptions = [{ label: "Africa/Harare · Zimbabwe", value: "Africa/Ha
 const countryLookupSelected = computed(() => activeReferenceDataset.value === "countries");
 const referenceArchive = computed(() => {
   if (activeTab.value !== "reference") return undefined;
-  if (activeReferenceDataset.value === "lookup-sets") {
-    return {
-      kind: "lookup-sets",
-      title: "Deleted lookup sets",
-      path: "/api/core/registers/lookupSets?page=0&size=25&deleted=true",
-    };
-  }
-
   if (countryLookupSelected.value) {
     return {
       kind: "countries",
@@ -667,15 +702,14 @@ const referenceArchive = computed(() => {
       path: "/api/core/registers/countries?page=0&size=25&deleted=true",
     };
   }
-  if (activeReferenceDataset.value !== "lookup-values" || !selectedLookupSetId.value)
-    return undefined;
+  if (!selectedCategory.value) return undefined;
   return {
     kind: "lookup-values",
-    title: "Deleted lookup values",
-    path: `/api/core/registers/lookupValues?page=0&size=25&deleted=true&lookupSetId=${encodeURIComponent(selectedLookupSetId.value)}`,
+    title: "Deleted " + selectedCategory.value.name.toLowerCase(),
+    path: `/api/core/registers/lookupValues?page=0&size=25&deleted=true&lookupSetId=${encodeURIComponent(selectedCategory.value.id)}`,
   };
 });
-type ReferenceArchivePage = { items: (Country | LookupSet | LookupValue)[]; totalElements: number };
+type ReferenceArchivePage = { items: (Country | LookupValue)[]; totalElements: number };
 const archiveTotal = ref(0);
 async function archivePage(page: number, size: number, parameters: Record<string, string>) {
   const [path, query] = referenceArchive.value!.path.split("?");
@@ -693,7 +727,7 @@ const {
   loading: referenceArchiveLoading,
   error: referenceArchiveError,
   refresh: refreshReferenceArchive,
-} = useDeletedRegisterRecords<Country | LookupSet | LookupValue>(
+} = useDeletedRegisterRecords<Country | LookupValue>(
   () => referenceArchive.value?.path ?? "",
   async (path) => {
     const result = await api.request<ReferenceArchivePage>(path);
@@ -705,17 +739,10 @@ const {
 const referenceArchiveColumns = computed(() => [
   ...(referenceArchive.value?.kind === "countries"
     ? countryColumns
-    : referenceArchive.value?.kind === "lookup-sets"
-      ? lookupSetColumns
-      : lookupValueColumns.filter(({ key }) => key !== "active")
+    : lookupValueColumns.filter(({ key }) => key !== "active")
   ).map(({ key, label }) => ({ accessorKey: key, header: label })),
   { accessorKey: "status", header: "Status", enableSorting: false, enableColumnFilter: false },
 ]);
-const selectedLookupSet = computed(() => {
-  return chosenSet.value?.id === selectedLookupSetId.value
-    ? chosenSet.value
-    : lookupSets.value.find((lookupSet) => lookupSet.id === selectedLookupSetId.value);
-});
 const userProvisioningSteps = computed(() => [
   {
     id: "identity",
@@ -794,10 +821,8 @@ const drawerTitle = computed(() => {
       return userForm.id ? "Edit user" : "Provision user access";
     case "country":
       return countryForm.id ? "Edit country" : "Create country";
-    case "lookup-set":
-      return lookupSetForm.id ? "Edit lookup set" : "Create lookup set";
     case "lookup-value":
-      return lookupValueForm.id ? "Edit lookup value" : "Create lookup value";
+      return (lookupValueForm.id ? "Edit " : "Create ") + entryLabel.value;
     case "exam-body":
       return examBodyForm.id ? "Edit examination body" : "Create examination body";
     case "qualification-subject":
@@ -823,10 +848,8 @@ const drawerDescription = computed(() => {
         : "Enter the account details and select published roles.";
     case "country":
       return "Maintain authoritative country and nationality reference data.";
-    case "lookup-set":
-      return "Create or update a governed reference-data collection.";
     case "lookup-value":
-      return "Maintain one value within the selected lookup set.";
+      return "Only active entries appear in new selections.";
     case "exam-body":
       return "Active examination bodies are available when entering applicant qualifications.";
     case "qualification-subject":
@@ -873,8 +896,6 @@ const drawerSubmitDisabled = computed(() => {
         !countryForm.name.trim() ||
         !countryForm.nationalityName.trim()
       );
-    case "lookup-set":
-      return !lookupSetForm.code.trim() || !lookupSetForm.name.trim();
     case "lookup-value":
       return (
         !selectedLookupSetId.value || !lookupValueForm.code.trim() || !lookupValueForm.name.trim()
@@ -907,10 +928,10 @@ onMounted(() => {
   if (
     query.get("status") === "deleted" &&
     auth.hasPermission("CORE_REFERENCE_MANAGE") &&
-    (reference === "countries" || reference === "lookup-sets" || reference === "lookup-values")
+    (reference === "countries" || reference === "lookup-values")
   ) {
-    activeReferenceDataset.value = reference;
-    selectedLookupSetId.value = query.get("lookupSetId") || "";
+    activeReferenceDataset.value =
+      reference === "countries" ? reference : query.get("lookupSetId") || "countries";
     referenceStatus.value = "deleted";
     if (activeTab.value !== "reference") {
       activeTab.value = "reference";
@@ -941,10 +962,10 @@ watch(activeTab, () => {
   void loadCoreData();
 });
 
-watch([activeReferenceDataset, selectedLookupSetId], ([dataset, id], [previous, oldId]) => {
+watch(activeReferenceDataset, () => {
   if (activeTab.value !== "reference") return;
-  if (dataset === "lookup-values" && id !== oldId) void lookupValueTable.reset();
-  else if (dataset !== previous) void refreshReference();
+  if (selectedCategory.value) void lookupValueTable.reset();
+  else if (referenceTables[activeReferenceDataset.value]) void refreshReference();
 });
 watch(auditPanel, () => {
   void activeAuditTable.value.refresh();
@@ -1346,30 +1367,36 @@ const workflowTable = createCoreTable(
   workflowTableState,
   workflowTasks,
 );
-const lookupSetTable = createCoreTable(
-  "lookupSets",
-  "Lookup sets",
-  lookupSetTableState,
-  lookupSets,
-);
 const countryTable = createCoreTable("countries", "Countries", countryTableState, countries);
 const lookupValueTable = createCoreTable(
   "lookupValues",
-  "Lookup values",
+  "Reference data",
   lookupValueTableState,
   lookupValues,
+  () => (selectedLookupSetId.value ? { lookupSetId: selectedLookupSetId.value } : null),
+);
+const userLoginTable = createCoreTable(
+  "/api/core/registers/userLoginEvents",
+  "Login sessions",
+  userLoginTableState,
+  userLogins,
   () =>
-    selectedLookupSetId.value && !countryLookupSelected.value
-      ? { lookupSetId: selectedLookupSetId.value }
+    userForm.id &&
+    canReadSessions.value &&
+    userPanel.value === "audit" &&
+    userAuditPanel.value === "sessions"
+      ? { userId: userForm.id }
       : null,
+);
+watch(
+  [() => userForm.id, userPanel, userAuditPanel, canReadSessions],
+  () => void userLoginTable.reset(),
 );
 const activeAuditTable = computed(() =>
   auditPanel.value === "activity" ? auditTable : loginTable,
 );
 const referenceTables: Record<string, typeof countryTable> = {
   countries: countryTable,
-  "lookup-sets": lookupSetTable,
-  "lookup-values": lookupValueTable,
   "exam-bodies": examBodyTable,
   "a-level-subjects": aLevelSubjectTable,
   "o-level-subjects": oLevelSubjectTable,
@@ -1377,20 +1404,23 @@ const referenceTables: Record<string, typeof countryTable> = {
   "a-level-grades": aLevelGradeTable,
 };
 function refreshReference() {
-  return referenceTables[activeReferenceDataset.value]!.refresh();
+  if (selectedCategory.value) return lookupValueTable.refresh();
+  return referenceTables[activeReferenceDataset.value]?.refresh();
 }
-function manageLookupValues(row: Record<string, unknown>) {
-  chosenSet.value = row as unknown as LookupSet;
-  selectedLookupSetId.value = String(row.id);
-  activeReferenceDataset.value = "lookup-values";
+async function loadReferenceCategories() {
+  const page = await requestRegisterPage<LookupSet>(api, "lookupSets", {
+    size: Object.keys(categoryNames).length,
+    standard: true,
+  });
+  lookupSets.value = page.items.filter(({ code }) => Object.hasOwn(categoryNames, code));
 }
 function cancelCoreTables() {
   for (const table of [
     userTable,
     loginTable,
+    userLoginTable,
     auditTable,
     workflowTable,
-    lookupSetTable,
     countryTable,
     lookupValueTable,
     examBodyTable,
@@ -1426,6 +1456,8 @@ async function loadCoreData() {
         if (canReadCoreTasks.value) await workflowTable.refresh();
         break;
       case "reference": {
+        if (canManageLookups.value) await loadReferenceCategories();
+        if (generation !== loadGeneration) return;
         await refreshReference();
         break;
       }
@@ -1584,11 +1616,6 @@ function createCountry() {
   openDrawer("country");
 }
 
-function createLookupSet() {
-  resetLookupSetForm();
-  openDrawer("lookup-set");
-}
-
 function createLookupValue() {
   resetLookupValueForm();
   openDrawer("lookup-value");
@@ -1636,9 +1663,6 @@ function handleDrawerClosed() {
     case "country":
       resetCountryForm();
       break;
-    case "lookup-set":
-      resetLookupSetForm();
-      break;
     case "lookup-value":
       resetLookupValueForm();
       break;
@@ -1681,9 +1705,6 @@ async function submitDrawer() {
         break;
       case "country":
         await saveCountry();
-        break;
-      case "lookup-set":
-        await saveLookupSet();
         break;
       case "lookup-value":
         await saveLookupValue();
@@ -1882,6 +1903,7 @@ async function saveUser() {
 }
 
 function editUser(row: Record<string, unknown>, panel = "roles") {
+  userAuditPanel.value = "activity";
   userPanel.value = canAssignRoles.value ? panel : "audit";
   Object.assign(userForm, {
     id: row.id,
@@ -1914,6 +1936,7 @@ async function disableUser(row: Record<string, unknown>) {
 }
 
 function resetUserForm() {
+  userAuditPanel.value = "activity";
   userPanel.value = "roles";
   pendingRoles.value = undefined;
   Object.assign(userForm, {
@@ -1969,42 +1992,6 @@ function resetCountryForm() {
   });
 }
 
-async function saveLookupSet() {
-  await api.request("/api/core/lookup-sets", {
-    method: "POST",
-    body: { ...lookupSetForm },
-  });
-  resetLookupSetForm();
-  await showSuccess("Lookup set saved", "Lookup configuration is updated.");
-  await loadCoreData();
-}
-
-function editLookupSet(row: Record<string, unknown>) {
-  Object.assign(lookupSetForm, row);
-  selectedLookupSetId.value = String(row.id);
-  openDrawer("lookup-set");
-}
-
-async function deleteLookupSet(row: Record<string, unknown>) {
-  if (
-    !(await confirmAction({
-      title: "Delete lookup set?",
-      text: String(row.name),
-      confirmButtonText: "Delete set",
-      destructive: true,
-    }))
-  ) {
-    return;
-  }
-  await api.request(`/api/core/lookup-sets/${row.id}`, { method: "DELETE" });
-  await loadCoreData();
-  refreshReferenceArchive();
-}
-
-function resetLookupSetForm() {
-  Object.assign(lookupSetForm, { id: "", code: "", name: "", description: "" });
-}
-
 async function saveLookupValue() {
   if (!selectedLookupSetId.value) {
     return;
@@ -2015,7 +2002,7 @@ async function saveLookupValue() {
   });
   resetLookupValueForm();
   await lookupValueTable.refresh();
-  await showSuccess("Lookup value saved", "Lookup values are updated.");
+  await showSuccess("Entry saved", selectedCategory.value!.name + " updated.");
 }
 
 async function progressWorkflowTask() {
@@ -2055,9 +2042,9 @@ function editLookupValue(row: Record<string, unknown>) {
 async function deleteLookupValue(row: Record<string, unknown>) {
   if (
     !(await confirmAction({
-      title: "Delete lookup value?",
+      title: "Delete " + entryLabel.value + "?",
       text: String(row.name),
-      confirmButtonText: "Delete value",
+      confirmButtonText: "Delete",
       destructive: true,
     }))
   ) {
@@ -2306,7 +2293,6 @@ function compactRecords<Row extends { id: string }>(resource: string, rows: Ref<
 let requestedUserPanel = "roles";
 const compactUsers = compactRecords("users", users);
 const compactCountries = compactRecords("countries", countries);
-const compactSets = compactRecords("lookupSets", lookupSets);
 const compactValues = compactRecords("lookupValues", lookupValues);
 bindCompactAction(
   "platform-users",
@@ -2329,26 +2315,14 @@ bindCompactAction(
   },
 );
 bindCompactAction(
-  "lookup-sets",
-  compactSets.records,
-  { edit: editLookupSet, delete: deleteLookupSet },
-  (_, id) => {
-    activeTab.value = "reference";
-    activeReferenceDataset.value = "lookup-sets";
-    compactSets.resolve(id);
-  },
-);
-bindCompactAction(
   "lookup-values",
   compactValues.records,
   { edit: editLookupValue, delete: deleteLookupValue },
   (scope, id) => {
+    if (typeof scope !== "string" || !scope) return;
     activeTab.value = "reference";
-    activeReferenceDataset.value = "lookup-values";
-    if (typeof scope === "string") {
-      selectedLookupSetId.value = scope;
-      compactValues.resolve(id, { lookupSetId: scope });
-    }
+    activeReferenceDataset.value = scope;
+    if (selectedCategory.value) compactValues.resolve(id, { lookupSetId: scope });
   },
 );
 </script>
@@ -2459,7 +2433,7 @@ bindCompactAction(
             />
             <EmhareKpiCard
               data-testid="core-stat-lookup-sets"
-              label="Lookup sets"
+              label="Reference categories"
               :value="coreStatistics.lookupSetCount"
               icon="i-lucide-bookmark"
             />
@@ -2520,72 +2494,18 @@ bindCompactAction(
 
         <section v-if="activeTab === 'reference'" class="space-y-4">
           <div class="flex flex-wrap items-end gap-3">
-            <UFormField label="Reference data" class="w-full sm:w-64">
-              <USelect
+            <UFormField label="Reference data" class="w-full sm:w-80">
+              <USelectMenu
                 v-model="activeReferenceDataset"
                 aria-label="Reference data"
                 :items="referenceDatasets"
+                value-key="value"
+                :search-input="{ placeholder: 'Search reference data' }"
                 class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              v-if="activeReferenceDataset === 'lookup-values'"
-              label="Lookup set"
-              class="w-full sm:w-72"
-            >
-              <EmhareRemoteSelect
-                v-model="selectedLookupSetId"
-                class="w-full"
-                aria-label="Lookup set"
-                resource="lookupSets"
-                placeholder="Select a lookup set"
-                @selected="chosenSet = $event"
               />
             </UFormField>
             <EmhareRecordStatusSelect v-if="referenceArchive" v-model="referenceStatus" />
           </div>
-          <EmhareRegisterPanel
-            v-if="activeReferenceDataset === 'lookup-sets' && referenceStatus !== 'deleted'"
-            title="Lookup sets"
-            :record-count="lookupSetTable.total"
-          >
-            <template #actions>
-              <UButton
-                icon="i-lucide-plus"
-                label="Create lookup set"
-                color="primary"
-                @click="createLookupSet"
-              />
-            </template>
-            <EmhareDataTable
-              record-kind="lookup-sets"
-              record-column="name"
-              :columns="lookupSetColumns"
-              :rows="lookupSets as unknown as Record<string, unknown>[]"
-              :total="lookupSetTable.total"
-              :state="lookupSetTableState"
-              :loading="lookupSetTable.pending"
-              :row-actions="[
-                { id: 'values', label: 'Manage values', icon: 'i-lucide-list' },
-                { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
-                {
-                  id: 'delete',
-                  label: 'Delete',
-                  icon: 'i-lucide-x-circle',
-                  tone: 'error',
-                },
-              ]"
-              @update:state="lookupSetTable.change"
-              @row-action="
-                rowAction($event, {
-                  values: manageLookupValues,
-                  edit: editLookupSet,
-                  delete: deleteLookupSet,
-                })
-              "
-            />
-          </EmhareRegisterPanel>
-
           <EmhareRegisterPanel
             v-if="countryLookupSelected && referenceStatus !== 'deleted'"
             title="Countries"
@@ -2615,25 +2535,17 @@ bindCompactAction(
               @row-action="rowAction($event, { edit: editCountry, delete: deleteCountry })"
             />
           </EmhareRegisterPanel>
-          <p
-            v-if="activeReferenceDataset === 'lookup-values' && !selectedLookupSetId"
-            class="text-sm text-muted"
-          >
-            Select a lookup set to manage its values.
-          </p>
           <EmhareRegisterPanel
-            v-if="
-              activeReferenceDataset === 'lookup-values' &&
-              selectedLookupSetId &&
-              referenceStatus !== 'deleted'
-            "
-            :title="
-              selectedLookupSet ? `Lookup values · ${selectedLookupSet.name}` : 'Lookup values'
-            "
+            v-if="selectedCategory && referenceStatus !== 'deleted'"
+            :key="selectedCategory.id"
+            :title="selectedCategory.name"
             :record-count="lookupValueTable.total"
           >
             <template #actions
-              ><UButton icon="i-lucide-plus" label="Create lookup value" @click="createLookupValue"
+              ><UButton
+                icon="i-lucide-plus"
+                :label="'Create ' + entryLabel"
+                @click="createLookupValue"
             /></template>
             <EmhareDataTable
               record-kind="lookup-values"
@@ -3742,8 +3654,56 @@ bindCompactAction(
                 @change="pendingRoles = $event"
               />
               <template v-if="userPanel === 'audit'">
+                <UTabs
+                  v-if="canReadSessions"
+                  v-model="userAuditPanel"
+                  :items="userAuditPanels"
+                  :content="false"
+                  size="sm"
+                  class="w-fit max-w-full"
+                />
+                <EmhareRegisterPanel
+                  v-if="canReadSessions && userAuditPanel === 'sessions'"
+                  title="Login sessions"
+                  :record-count="userLoginTable.total"
+                >
+                  <template #actions>
+                    <UButton
+                      icon="i-lucide-refresh-cw"
+                      label="Refresh sessions"
+                      variant="outline"
+                      :loading="userLoginTable.pending"
+                      @click="userLoginTable.refresh"
+                    />
+                  </template>
+                  <EmhareDataTable
+                    :columns="userLoginColumns"
+                    :rows="userLogins as unknown as Record<string, unknown>[]"
+                    :total="userLoginTable.total"
+                    :state="userLoginTableState"
+                    :loading="userLoginTable.pending"
+                    :export-options="[]"
+                    @update:state="userLoginTable.change"
+                  >
+                    <template #occurredAt-cell="{ value }">{{
+                      new Date(String(value)).toLocaleString()
+                    }}</template>
+                    <template #outcome-cell="{ value }">
+                      <EmhareStatusPill
+                        :label="String(value)"
+                        :tone="value === 'SUCCESS' ? 'success' : 'error'"
+                      />
+                    </template>
+                    <template #ipAddress-cell="{ value }">{{ value || "Unknown" }}</template>
+                    <template #userAgent-cell="{ value }">
+                      <span :title="String(value ?? '')">{{
+                        describeLoginAgent(String(value ?? ""))
+                      }}</span>
+                    </template>
+                  </EmhareDataTable>
+                </EmhareRegisterPanel>
                 <EmhareRecordAuditHistory
-                  v-if="userAudit"
+                  v-else-if="userAudit"
                   v-bind="userAudit"
                   :load-page="loadUserAuditPage"
                 />
@@ -3772,38 +3732,11 @@ bindCompactAction(
             />
           </div>
 
-          <div v-else-if="drawerKind === 'lookup-set'" class="space-y-4">
-            <EmhareFormField
-              v-model="lookupSetForm.code"
-              name="lookupSetCode"
-              label="Code"
-              required
-            />
-            <EmhareFormField
-              v-model="lookupSetForm.name"
-              name="lookupSetName"
-              label="Name"
-              required
-            />
-            <EmhareFormField
-              v-model="lookupSetForm.description"
-              type="textarea"
-              name="lookupSetDescription"
-              label="Description"
-            />
-          </div>
-
           <div v-else-if="drawerKind === 'lookup-value'" class="space-y-4">
-            <UFormField label="Lookup set" required
-              ><EmhareRemoteSelect
-                v-model="selectedLookupSetId"
-                aria-label="Lookup set"
-                resource="lookupSets"
-                @selected="chosenSet = $event"
-            /></UFormField>
             <EmhareFormField
               v-model="lookupValueForm.code"
               name="lookupValueCode"
+              :readonly="Boolean(lookupValueForm.id)"
               label="Code"
               required
             />

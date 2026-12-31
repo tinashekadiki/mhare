@@ -85,6 +85,38 @@ public class CoreEventRegister {
                 event.getIpAddress()));
   }
 
+  public CoreRegisterPage<UserLoginRow> userLoginEvents(UUID userId, Map<String, String> params) {
+    var page =
+        reader.read(
+            LoginEvent.class,
+            "from LoginEvent r where r.deletedAt is null and r.user.id = :userId",
+            Map.of("userId", userId),
+            Map.of(
+                "occurredAt",
+                List.of("r.occurredAt"),
+                "outcome",
+                List.of("r.outcome"),
+                "ipAddress",
+                List.of("r.ipAddress"),
+                "userAgent",
+                List.of("r.userAgent")),
+            "r.occurredAt desc",
+            params,
+            CoreRegisterPage.request(params));
+    return CoreRegisterPage.from(
+        page,
+        event ->
+            new UserLoginRow(
+                event.getId(),
+                event.getOccurredAt(),
+                event.getOutcome(),
+                event.getIpAddress(),
+                event.getUserAgent()));
+  }
+
+  public record UserLoginRow(
+      UUID id, Instant occurredAt, LoginOutcome outcome, String ipAddress, String userAgent) {}
+
   public record AuditRow(
       UUID id,
       Instant occurredAt,

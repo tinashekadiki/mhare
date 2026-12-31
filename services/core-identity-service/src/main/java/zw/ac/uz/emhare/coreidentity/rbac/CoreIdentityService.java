@@ -679,6 +679,9 @@ public class CoreIdentityService {
         lookupSetRepository
             .findById(lookupSetId)
             .orElseThrow(() -> new IllegalArgumentException("Lookup set not found."));
+    if (LookupSet.STANDARD_CODES.contains(lookupSet.getCode())) {
+      throw new IllegalArgumentException("Standard reference categories cannot be deleted.");
+    }
     lookupSet.markDeleted(actorUserId);
   }
 

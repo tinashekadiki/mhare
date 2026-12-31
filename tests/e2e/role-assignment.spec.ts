@@ -39,6 +39,7 @@ test("Edit user stages direct assignments and saves once using the published rol
   const writes: Array<{ path?: string; body: unknown }> = [];
   const detailRequests: string[] = [];
   const classicRequests: string[] = [];
+  const sessionUsers: (string | null)[] = [];
   await page.route("**/api/core/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.split("/api/core/")[1];
@@ -84,10 +85,35 @@ test("Edit user stages direct assignments and saves once using the published rol
           totalElements: 1,
         },
       });
-    if (path === "registers/lookupSets")
+    if (path === "registers/userLoginEvents") {
+      sessionUsers.push(url.searchParams.get("userId"));
       return route.fulfill({
-        json: { items: [{ id: "set", code: "TITLE", name: "Titles" }], totalElements: 1 },
+        json: {
+          items: [
+            {
+              id: "session",
+              occurredAt: "2026-08-01T00:00:00Z",
+              ipAddress: "192.0.2.10",
+              userAgent: "Mozilla/5.0 (Macintosh) Chrome/130.0 Safari/537.36",
+              outcome: "SUCCESS",
+            },
+          ],
+          totalElements: 1,
+        },
       });
+    }
+    if (path === "registers/lookupSets") {
+      const items = [
+        { id: "set", code: "TITLES", name: "Titles" },
+        { id: "categories", code: "APPLICANT_CATEGORIES", name: "Applicant categories" },
+        { id: "statuses", code: "DISABILITY_STATUSES", name: "Disability statuses" },
+        { id: "docs", code: "DOCUMENT_TYPES", name: "Document types" },
+        { id: "gender", code: "GENDERS", name: "Genders" },
+        { id: "marital", code: "MARITAL_STATUSES", name: "Marital statuses" },
+        { id: "relations", code: "NEXT_OF_KIN_RELATIONSHIPS", name: "Next of kin relationships" },
+      ];
+      return route.fulfill({ json: { items, totalElements: items.length } });
+    }
     if (path === "registers/lookupValues")
       return route.fulfill({
         json: {
@@ -115,7 +141,6 @@ test("Edit user stages direct assignments and saves once using the published rol
       });
     let items: unknown[] = [];
     if (path === "registers/users") items = [user];
-    if (path === "lookups/lookupSets") items = [{ id: "set", code: "TITLE", name: "Titles" }];
     if (path === "registers/workflowTasks")
       items = [
         {
@@ -226,6 +251,13 @@ test("Edit user stages direct assignments and saves once using the published rol
   await editor.getByRole("tab", { name: "Audit" }).click();
   await expect(editor.getByRole("region", { name: "Audit history" })).toBeVisible();
   await expect(add).toBeHidden();
+  expect(sessionUsers).toEqual([]);
+  await editor.getByRole("tab", { name: "Login sessions" }).click();
+  await expect(editor.getByText("192.0.2.10")).toBeVisible();
+  await expect(editor.getByText("macOS · Chrome")).toBeVisible();
+  expect(sessionUsers).toEqual([user.id]);
+  await editor.getByRole("tab", { name: "Activity history" }).click();
+  await expect(editor.getByRole("region", { name: "Audit history" })).toBeVisible();
   expect(page.url()).toBe(editorUrl);
   await editor.getByRole("tab", { name: "Roles" }).click();
   await expect(drafts).toHaveCount(2);
@@ -303,11 +335,24 @@ test("Edit user stages direct assignments and saves once using the published rol
   await expect(page.getByText("Zimbabwe", { exact: true })).toBeVisible();
   const reference = page.getByLabel("Reference data", { exact: true });
   await reference.click();
-  await expect(page.getByRole("option")).toHaveCount(8);
-  await page.getByRole("option", { name: "Lookup sets", exact: true }).click();
-  await page.getByRole("button", { name: "Manage values" }).click();
+  await expect(page.getByRole("option")).toHaveCount(13);
+  await expect(page.getByRole("option", { name: /lookup/i })).toHaveCount(0);
+  await page.getByPlaceholder("Search reference data").fill("Titl");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: "Titles", exact: true }).click();
   await expect(page.getByText("Doctor", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Create title", exact: true }).click();
+  const titleEditor = page.getByRole("dialog");
+  await expect(titleEditor.getByText("Create title", { exact: true })).toBeVisible();
+  await expect(titleEditor.getByLabel("Lookup set")).toHaveCount(0);
+  await titleEditor.getByRole("button", { name: "Cancel" }).click();
   for (const name of [
+    "Applicant categories",
+    "Disability statuses",
+    "Document types",
+    "Genders",
+    "Marital statuses",
+    "Next of kin relationships",
     "Examination bodies",
     "O Level subjects",
     "A Level subjects",

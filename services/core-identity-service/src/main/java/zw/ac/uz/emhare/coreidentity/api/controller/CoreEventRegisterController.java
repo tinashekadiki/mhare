@@ -1,6 +1,7 @@
 package zw.ac.uz.emhare.coreidentity.api.controller;
 
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,5 +36,12 @@ public class CoreEventRegisterController {
   @GetMapping("/loginEvents")
   public CoreRegisterPage<LoginRow> loginEvents(@RequestParam Map<String, String> params) {
     return register.loginEvents(params);
+  }
+
+  @RequiresPermission(value = "CORE_AUDIT_READ", name = "Read Core audit records")
+  @GetMapping("/userLoginEvents")
+  public CoreRegisterPage<CoreEventRegister.UserLoginRow> userLoginEvents(
+      @RequestParam UUID userId, @RequestParam Map<String, String> params) {
+    return register.userLoginEvents(userId, params);
   }
 }
