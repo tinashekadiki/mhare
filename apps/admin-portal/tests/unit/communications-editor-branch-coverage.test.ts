@@ -34,8 +34,12 @@ async function mountEditor() {
         UDashboardPanel: { template: "<div><slot name='header'/><slot name='body'/></div>" },
         UDashboardNavbar: { template: "<div><slot name='leading'/><slot name='right'/></div>" },
         UButton: { props: ["label"], template: "<button>{{ label }}</button>" },
-        UInput: true,
-        USelect: true,
+        UInput: {
+          name: "UInput",
+          props: ["modelValue", "maxlength", "type"],
+          template: "<input/>",
+        },
+        USelect: { name: "USelect", props: ["modelValue", "items"], template: "<select/>" },
         UTextarea: true,
         UFileUpload: true,
         USwitch: true,
@@ -66,6 +70,78 @@ describe("Communications editor release-gate branches", () => {
     });
   });
 
+  it("saves and reopens a homepage card with its own presentation and destination", async () => {
+    const wrapper = await mountEditor();
+    const editor = wrapper.vm as any;
+    editor.startDraft();
+    editor.form.kind = "SERVICE_CARD";
+    editor.form.title = "Exams";
+    editor.form.summary = "Exam schedule";
+    editor.form.heroMediaAssetId = "photo-id";
+    await flushPromises();
+    const select = (value: string) =>
+      wrapper
+        .findAllComponents({ name: "USelect" })
+        .find((field) =>
+          field.props("items").some((option: { value: string }) => option.value === value),
+        )!
+        .vm.$emit("update:modelValue", value);
+    const input = (maxlength: number) =>
+      wrapper
+        .findAllComponents({ name: "UInput" })
+        .find((field) => field.props("maxlength") === maxlength)!;
+    expect(input(22).exists()).toBe(true);
+    select("/mhare/student#sign-in");
+    select("student-community");
+    select("gold");
+    await flushPromises();
+    input(8).vm.$emit("update:modelValue", "EXAMS");
+    input(12).vm.$emit("update:modelValue", "at UZ");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("Article body");
+    expect(editor.publicRoutePreview).toBe("/mhare/student#sign-in");
+    const item = {
+      itemId: "card-id",
+      kind: "SERVICE_CARD",
+      title: "Exams",
+      workflowStatus: "DRAFT",
+    };
+    request
+      .mockResolvedValueOnce(item)
+      .mockResolvedValueOnce({ items: [item] })
+      .mockResolvedValueOnce({ item, structuredContent: [{ ...editor.card }] });
+    await editor.save();
+    const body = request.mock.calls.find(
+      ([url, options]) => url.endsWith("/items") && options?.method === "POST",
+    )![1].body;
+    expect(body).toMatchObject({
+      kind: "SERVICE_CARD",
+      heroMediaAssetId: "photo-id",
+      externalUrl: "/mhare/student#sign-in",
+      structuredContent: [
+        {
+          type: "SERVICE_CARD",
+          image: "student-community",
+          style: "gold",
+          label: "EXAMS",
+          caption: "at UZ",
+        },
+      ],
+    });
+    editor.startDraft();
+    expect(editor.card.label).toBe("");
+    request.mockResolvedValueOnce({ item, ...body });
+    await editor.openItem(item);
+    expect(editor.card.label).toBe("EXAMS");
+    expect(editor.form.externalUrl).toBe("/mhare/student#sign-in");
+    editor.selected.item.workflowStatus = "APPROVED";
+    await flushPromises();
+    wrapper
+      .findAllComponents({ name: "UInput" })
+      .find((field) => field.props("type") === "number")!
+      .vm.$emit("update:modelValue", 5);
+    expect(editor.cardPosition).toBe(5);
+  });
   it("opens the existing editor from a compact-details edit link", async () => {
     const item = {
       itemId: "item-1",

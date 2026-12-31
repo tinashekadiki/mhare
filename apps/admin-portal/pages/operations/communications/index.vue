@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareServiceCardArtwork from "@emhare/portal-shell/components/public/EmhareServiceCardArtwork.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import type {
@@ -64,10 +65,58 @@ const kindItems: Array<{ label: string; value: CommunicationContentKind }> = [
   { label: "Notice", value: "NOTICE" },
   { label: "Alert", value: "ALERT" },
   { label: "Campaign", value: "CAMPAIGN" },
+  { label: "Homepage service card", value: "SERVICE_CARD" },
   { label: "Important link", value: "LINK" },
   { label: "Event", value: "EVENT" },
 ];
 
+function defaultCard() {
+  return {
+    type: "SERVICE_CARD" as const,
+    image: "student-laptop",
+    style: "ribbon",
+    label: "",
+    caption: "",
+  };
+}
+const card = reactive(defaultCard());
+const cardPosition = ref(0);
+const cardImages = [
+  { label: "Laptop", value: "student-laptop" },
+  { label: "Library", value: "library-learning" },
+  { label: "Research", value: "research-innovation" },
+  { label: "Campus", value: "student-community" },
+];
+const cardStyles = [
+  { label: "Gold ribbon", value: "ribbon" },
+  { label: "Navy circle", value: "navy" },
+  { label: "Gold circle", value: "gold" },
+];
+const cardDestinations = [
+  { label: "Applicants", value: "/mhare/applicant" },
+  { label: "Students", value: "/mhare/student#sign-in" },
+  { label: "Staff & Faculty", value: "/mhare/staff#sign-in" },
+  {
+    label: "Registration",
+    value: "https://www.uz.ac.zw/index.php/current-students/student-records/registration",
+  },
+  {
+    label: "Examinations",
+    value: "https://www.uz.ac.zw/index.php/current-students/student-records/examinations",
+  },
+  {
+    label: "Graduation",
+    value: "https://www.uz.ac.zw/index.php/current-students/student-records/graduations",
+  },
+  { label: "Fees", value: "https://www.uz.ac.zw/index.php/current-students/undergraduates/fees" },
+  {
+    label: "Accommodation",
+    value:
+      "https://www.uz.ac.zw/index.php/current-students/student-affairs/student-residential-services",
+  },
+  { label: "News", value: "https://www.uz.ac.zw/index.php/news/uz-main-news" },
+  { label: "University contacts", value: "https://www.uz.ac.zw/index.php/contact-uz" },
+];
 const parsedBlocks = computed<StructuredContentBlock[]>(() => form.structuredContent);
 const canEdit = computed(
   () => creating.value || ["DRAFT", "REJECTED"].includes(selected.value?.item.workflowStatus ?? ""),
@@ -85,6 +134,7 @@ const needsNewPublicationEnd = computed(() => {
 const supportsHeroImage = computed(() => form.kind !== "LINK");
 const generatedSlug = computed(() => form.slug || communicationSlugPreview(form.title));
 const publicRoutePreview = computed(() => {
+  if (form.kind === "SERVICE_CARD") return form.externalUrl;
   if (form.kind === "LINK") return `Internal key: ${generatedSlug.value}`;
   const routePrefix =
     form.kind === "NEWS"
@@ -139,6 +189,8 @@ async function loadQueuePage(page: number, size: number, parameters: Record<stri
 }
 
 function startDraft() {
+  Object.assign(card, defaultCard());
+  cardPosition.value = 0;
   creating.value = true;
   selected.value = null;
   decisionReason.value = "";
@@ -177,6 +229,9 @@ async function openItem(item: EditorialCommunicationItem | string) {
       `/api/communications/editorial/items/${encodeURIComponent(typeof item === "string" ? item : item.itemId)}`,
     );
     selected.value = detail;
+    cardPosition.value = 0;
+    if (detail.item.kind === "SERVICE_CARD")
+      Object.assign(card, defaultCard(), detail.structuredContent[0]);
     creating.value = false;
     decisionReason.value = "";
     publishFrom.value = toLocalDateTime(new Date());
@@ -210,7 +265,10 @@ async function openItem(item: EditorialCommunicationItem | string) {
 async function save() {
   saving.value = true;
   try {
-    const structuredContent = form.structuredContent.map((block) => normalizeBlock(block));
+    const structuredContent =
+      form.kind === "SERVICE_CARD"
+        ? [{ ...card }]
+        : form.structuredContent.map((block) => normalizeBlock(block));
     const body = {
       kind: form.kind,
       slug: creating.value ? null : form.slug,
@@ -356,7 +414,7 @@ async function schedule() {
           publishUntil: publishUntil.value ? new Date(publishUntil.value).toISOString() : null,
           pinned: false,
           featured: form.kind === "CAMPAIGN",
-          displayOrder: 0,
+          displayOrder: cardPosition.value,
         },
       },
     );
@@ -644,6 +702,7 @@ function statusTone(status: string) {
                   ><UInput v-model="form.title" :disabled="!canEdit" class="w-full"
                 /></UFormField>
                 <UFormField
+                  v-if="form.kind !== 'SERVICE_CARD'"
                   label="Public address"
                   description="Generated automatically from the title; duplicate titles receive a numeric suffix."
                   class="sm:col-span-2"
@@ -664,6 +723,44 @@ function statusTone(status: string) {
                   class="sm:col-span-2"
                   ><UInput v-model="form.externalUrl" :disabled="!canEdit" class="w-full"
                 /></UFormField>
+                <template v-if="form.kind === 'SERVICE_CARD'">
+                  <UFormField label="Read more destination" required class="sm:col-span-2"
+                    ><USelect
+                      v-model="form.externalUrl"
+                      :items="cardDestinations"
+                      :disabled="!canEdit"
+                      placeholder="Choose a portal or UZ page"
+                      class="w-full"
+                  /></UFormField>
+                  <UFormField label="Default image"
+                    ><USelect
+                      v-model="card.image"
+                      :items="cardImages"
+                      :disabled="!canEdit"
+                      class="w-full"
+                  /></UFormField>
+                  <UFormField label="Badge style"
+                    ><USelect
+                      v-model="card.style"
+                      :items="cardStyles"
+                      :disabled="!canEdit"
+                      class="w-full"
+                  /></UFormField>
+                  <UFormField label="Badge text" required
+                    ><UInput
+                      v-model="card.label"
+                      :maxlength="card.style === 'ribbon' ? 22 : 8"
+                      :disabled="!canEdit"
+                      class="w-full"
+                  /></UFormField>
+                  <UFormField v-if="card.style !== 'ribbon'" label="Badge caption"
+                    ><UInput
+                      v-model="card.caption"
+                      :maxlength="12"
+                      :disabled="!canEdit"
+                      class="w-full"
+                  /></UFormField>
+                </template>
                 <template v-if="form.kind === 'EVENT'">
                   <UFormField label="Starts" required
                     ><UInput
@@ -712,7 +809,7 @@ function statusTone(status: string) {
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 class="font-semibold text-highlighted">Cover image</h3>
-                      <p class="mt-1 text-sm text-muted">
+                      <p v-if="form.kind !== 'SERVICE_CARD'" class="mt-1 text-sm text-muted">
                         Used on the gateway card and at the top of the public article.
                       </p>
                     </div>
@@ -757,7 +854,7 @@ function statusTone(status: string) {
                 </div>
               </div>
 
-              <div class="mt-6 border-t border-default pt-6">
+              <div v-if="form.kind !== 'SERVICE_CARD'" class="mt-6 border-t border-default pt-6">
                 <div class="mb-4">
                   <h3 class="text-lg font-semibold text-highlighted">Article body</h3>
                   <p class="mt-1 text-sm text-muted">
@@ -816,6 +913,12 @@ function statusTone(status: string) {
                   v-if="selected.item.workflowStatus === 'APPROVED' && !selected.item.publicationId"
                   class="mt-4 grid gap-3 sm:grid-cols-2"
                 >
+                  <UFormField
+                    v-if="form.kind === 'SERVICE_CARD'"
+                    label="Display order (lowest first)"
+                    class="sm:col-span-2"
+                    ><UInput v-model.number="cardPosition" type="number" :min="0"
+                  /></UFormField>
                   <UFormField label="Publish from" required
                     ><UInput
                       v-model="publishFrom"
@@ -874,24 +977,41 @@ function statusTone(status: string) {
               <p class="text-xs font-bold uppercase tracking-[0.18em] text-uzazure-700">
                 Responsive public preview
               </p>
-              <h2 class="mt-3 font-serif text-3xl font-semibold text-slate-950">
-                {{ form.title || "Untitled public item" }}
-              </h2>
-              <p class="mt-3 text-sm leading-6 text-slate-600">
-                {{ form.summary || "Add a concise summary for the public listing." }}
-              </p>
-              <img
-                v-if="heroImageUrl"
-                :src="heroImageUrl"
-                :alt="heroAlternativeText || form.title"
-                class="mt-6 max-h-80 w-full rounded-xl object-cover"
-              />
-              <div class="mt-6 rounded-2xl bg-white p-5">
-                <EmhareStructuredContent :blocks="parsedBlocks" />
-                <p v-if="!parsedBlocks.length" class="text-sm text-slate-500">
-                  Add a content block to preview the article body.
-                </p>
+              <div
+                v-if="form.kind === 'SERVICE_CARD'"
+                class="mt-4 rounded-md bg-white p-4 text-slate-950"
+              >
+                <EmhareServiceCardArtwork :layout="card" :cover="heroImageUrl" />
+                <p class="my-4">{{ form.summary }}</p>
+                <a
+                  v-if="form.externalUrl"
+                  :href="form.externalUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-block rounded-md bg-[#001f6e] px-4 py-2 text-white"
+                  >Read more</a
+                >
               </div>
+              <template v-else>
+                <h2 class="mt-3 font-serif text-3xl font-semibold text-slate-950">
+                  {{ form.title || "Untitled public item" }}
+                </h2>
+                <p class="mt-3 text-sm leading-6 text-slate-600">
+                  {{ form.summary || "Add a concise summary for the public listing." }}
+                </p>
+                <img
+                  v-if="heroImageUrl"
+                  :src="heroImageUrl"
+                  :alt="heroAlternativeText || form.title"
+                  class="mt-6 max-h-80 w-full rounded-xl object-cover"
+                />
+                <div class="mt-6 rounded-2xl bg-white p-5">
+                  <EmhareStructuredContent :blocks="parsedBlocks" />
+                  <p v-if="!parsedBlocks.length" class="text-sm text-slate-500">
+                    Add a content block to preview the article body.
+                  </p>
+                </div>
+              </template>
             </aside>
           </section>
         </template>

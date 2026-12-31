@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareServiceCardArtwork from "@emhare/portal-shell/components/public/EmhareServiceCardArtwork.vue";
 import EmhareGatewayMasthead from "@emhare/portal-shell/components/public/EmhareGatewayMasthead.vue";
 import { mountedPublicPath } from "@emhare/portal-shell/utils/public-path";
 import { portalDestinationUrl } from "@emhare/portal-shell/utils/portal-routing";
@@ -15,7 +16,6 @@ const {
 } = await useAsyncData("public-communications-home", communications.home);
 const university = "https://www.uz.ac.zw/index.php/";
 const students = university + "current-students/";
-const records = students + "student-records/";
 const terms = mountedPublicPath("/information/terms");
 const privacy = mountedPublicPath("/information/privacy");
 const wordmark = mountedPublicPath("/images/brand/emhare-wordmark-blue-gold.png");
@@ -25,42 +25,15 @@ const images = [
   "research-innovation",
   "student-laptop",
 ].map((name) => mountedPublicPath("/images/gateway/" + name + ".webp"));
-const services = [
-  {
-    title: "Registration",
-    image: images[3],
-    label: "REGISTER",
-    caption: "at UZ",
-    body: "Find the registration requirements and steps for the new academic year at UZ.",
-    href: records + "registration",
-  },
-  {
-    title: "Examinations",
-    image: images[1],
-    body: "View your examination timetable and check what to bring on the day of your exam.",
-    href: records + "examinations",
-  },
-  {
-    title: "Applications",
-    image: images[2],
-    label: "APPLY",
-    caption: "to UZ",
-    body: "Explore available programmes and find out how to apply to the University of Zimbabwe.",
-    href: portalDestinationUrl("applicant"),
-  },
-  {
-    title: "Graduation",
-    image: images[0],
-    body: "Check graduation requirements, ceremony arrangements and how to collect your certificate.",
-    href: records + "graduations",
-  },
-];
+const services = computed(() => home.value?.serviceCards ?? []);
 const firstService = ref(0);
-const featuredServices = computed(() =>
-  [...services.slice(firstService.value), ...services.slice(0, firstService.value)].slice(0, 3),
-);
+const featuredServices = computed(() => {
+  const cards = services.value;
+  return [...cards.slice(firstService.value), ...cards.slice(0, firstService.value)].slice(0, 3);
+});
 function moveService(step: number) {
-  firstService.value = (firstService.value + step + services.length) % services.length;
+  const count = services.value.length;
+  firstService.value = (firstService.value + step + count) % count;
 }
 const showAllNews = ref(false);
 const showAllNotices = ref(false);
@@ -74,9 +47,11 @@ const destinations = {
   EVENT: "events",
   CAMPAIGN: "campaigns",
   LINK: "notices",
+  SERVICE_CARD: "notices",
 };
 function communicationHref(item: PublicCommunicationItem) {
-  if (item.kind === "LINK" && item.externalUrl) return item.externalUrl;
+  if ((item.kind === "LINK" || item.kind === "SERVICE_CARD") && item.externalUrl)
+    return item.externalUrl;
   return mountedPublicPath("/" + destinations[item.kind] + "/" + item.slug);
 }
 const sampleContent = computed(() =>
@@ -113,26 +88,27 @@ const sampleContent = computed(() =>
             >Read more</a
           >
         </section>
-        <section aria-label="Featured services" aria-roledescription="carousel">
+        <section
+          v-if="services.length"
+          aria-label="Featured services"
+          aria-roledescription="carousel"
+        >
           <div class="track" aria-live="polite">
-            <article class="card" v-for="service in featuredServices" :key="service.title">
-              <div class="photo">
-                <img :src="service.image" alt="" />
-                <span
-                  v-if="service.label"
-                  class="badge"
-                  :class="{ gold: service.title === 'Applications' }"
-                  ><img :src="wordmark" alt="" />{{ service.label
-                  }}<small>{{ service.caption }}</small></span
-                ><span v-else class="ribbon">{{ service.title }}</span>
-              </div>
-              <p>{{ service.body }}</p>
-              <a :href="service.href" class="btn" :aria-label="'Read more about ' + service.title"
+            <article class="card" v-for="service in featuredServices" :key="service.publicationId">
+              <EmhareServiceCardArtwork
+                :layout="service.structuredContent[0]!"
+                :cover="service.mediaUrl ? mountedPublicPath(service.mediaUrl) : undefined"
+              />
+              <p>{{ service.summary }}</p>
+              <a
+                :href="service.externalUrl"
+                class="btn"
+                :aria-label="'Read more about ' + service.title"
                 >Read more</a
               >
             </article>
           </div>
-          <div class="arrows">
+          <div v-if="services.length > 1" class="arrows">
             <button class="circle" aria-label="Previous service" @click="moveService(-1)">
               <UIcon name="i-lucide-arrow-left" /></button
             ><button class="circle" aria-label="Next service" @click="moveService(1)">
@@ -437,7 +413,6 @@ h1 {
 .track .btn {
   margin-left: 16px;
 }
-.photo,
 .news img {
   display: block;
   position: relative;
@@ -446,58 +421,6 @@ h1 {
   aspect-ratio: 1.79;
   object-fit: cover;
   border-radius: 8px;
-}
-.photo > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.photo {
-  container-type: inline-size;
-}
-.badge {
-  position: absolute;
-  left: 13%;
-  top: 9%;
-  width: 46%;
-  aspect-ratio: 1;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  border: 5.4cqw solid var(--navy);
-  box-shadow:
-    0 7px 18px #0004,
-    inset 0 0 0 1.4cqw white;
-  background: #f6f6f6;
-  border-radius: 50%;
-  font-size: 6cqw;
-  font-weight: 900;
-  letter-spacing: -0.18cqw;
-  line-height: 1;
-  color: var(--navy);
-}
-.badge img {
-  width: 18cqw;
-  margin: 0 auto 1.5cqw;
-}
-.badge small {
-  font-size: 4.7cqw;
-  color: #976b00;
-  margin-top: 1cqw;
-}
-.gold {
-  border-color: #bc8308;
-}
-.ribbon {
-  position: absolute;
-  right: -3%;
-  top: -12%;
-  padding: 12% 12% 9%;
-  border-radius: 0 0 50% 55%;
-  font-weight: 800;
-  background: #daa018e8;
-  color: #091f54;
-  font-size: 5cqw;
 }
 .arrows {
   justify-content: center;

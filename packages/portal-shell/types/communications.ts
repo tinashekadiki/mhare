@@ -1,10 +1,11 @@
-export type CommunicationContentKind = "NEWS" | "NOTICE" | "ALERT" | "CAMPAIGN" | "LINK" | "EVENT";
+export type CommunicationContentKind =
+  "NEWS" | "NOTICE" | "ALERT" | "CAMPAIGN" | "LINK" | "SERVICE_CARD" | "EVENT";
 export type CommunicationWorkflowStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "REJECTED";
 export type CommunicationPublicationStatus = "SCHEDULED" | "LIVE" | "EXPIRED" | "WITHDRAWN";
 export type EventAttendanceMode = "IN_PERSON" | "ONLINE" | "HYBRID";
 
 export type StructuredContentBlock = {
-  type: "HEADING" | "PARAGRAPH" | "LIST" | "QUOTE" | "CALLOUT" | "IMAGE" | "LINKS";
+  type: "HEADING" | "PARAGRAPH" | "LIST" | "QUOTE" | "CALLOUT" | "IMAGE" | "LINKS" | "SERVICE_CARD";
   [key: string]: unknown;
 };
 
@@ -41,6 +42,7 @@ export type PublicCommunicationItem = {
 export type PublicCommunicationHome = {
   urgentNotices: PublicCommunicationItem[];
   importantLinks: PublicCommunicationItem[];
+  serviceCards: PublicCommunicationItem[];
   featuredCampaign?: PublicCommunicationItem;
   upcomingEvents: PublicCommunicationItem[];
   latestNews: PublicCommunicationItem[];

@@ -150,6 +150,35 @@ beforeEach(() => {
 });
 
 describe("Compact admin record details", () => {
+  it.each(["cover", null])(
+    "previews approved service card artwork with cover %s",
+    async (heroMediaAssetId) => {
+      selected = {
+        ...article,
+        item: { ...article.item, kind: "SERVICE_CARD" },
+        heroMediaAssetId,
+        externalUrl: "/mhare/applicant",
+        event: null,
+        structuredContent: [
+          {
+            type: "SERVICE_CARD",
+            image: "student-laptop",
+            style: "navy",
+            label: "APPLY",
+            caption: "at UZ",
+          },
+        ],
+      };
+      const page = await open();
+      expect(page.text()).toContain("Create correction");
+      expect(page.text()).toContain("/mhare/applicant");
+      expect(page.get(".badge").text()).toContain("APPLY");
+      expect(page.get(".photo > img").attributes("src")).toContain(
+        heroMediaAssetId ? "/media/cover" : "/images/gateway/student-laptop.webp",
+      );
+      expect(page.text()).not.toContain("View public page");
+    },
+  );
   it("renders article facts with a clear publication link and governed correction action", async () => {
     const page = await open();
     expect(page.text()).toContain("General");

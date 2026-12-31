@@ -25,8 +25,9 @@ const blockChoices = [
   { type: "LINKS", label: "Links", icon: "i-lucide-link" },
 ] as const;
 
-function addBlock(type: StructuredContentBlock["type"]) {
-  const defaults: Record<StructuredContentBlock["type"], StructuredContentBlock> = {
+type ArticleBlockType = (typeof blockChoices)[number]["type"];
+function addBlock(type: ArticleBlockType) {
+  const defaults: Record<ArticleBlockType, StructuredContentBlock> = {
     HEADING: { type, text: "" },
     PARAGRAPH: { type, text: "" },
     LIST: { type, ordered: false, items: [""] },

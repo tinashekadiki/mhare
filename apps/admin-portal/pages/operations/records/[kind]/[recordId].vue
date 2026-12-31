@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Author: Tinashe K
+import EmhareServiceCardArtwork from "@emhare/portal-shell/components/public/EmhareServiceCardArtwork.vue";
 import type { AcademicModuleSummary, ProgrammeSummary } from "@emhare/portal-shell/types/academic";
 import type { EditorialCommunicationDetail } from "@emhare/portal-shell/types/communications";
 import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
@@ -113,7 +114,7 @@ const categories = await useAsyncData(
 
 const contentRoute = computed(() => {
   const item = article.value?.item;
-  if (!item || item.kind === "LINK") return "";
+  if (!item || item.kind === "LINK" || item.kind === "SERVICE_CARD") return "";
   const sections = {
     NEWS: "news",
     EVENT: "events",
@@ -345,15 +346,26 @@ async function discardDraft() {
           from-programme-record
         />
         <section v-if="article" class="rounded-lg border border-default bg-default p-4">
-          <h2 class="font-semibold text-highlighted">Article content</h2>
-          <p class="my-3 text-sm text-muted">{{ article.item.summary }}</p>
-          <img
-            v-if="article.heroMediaAssetId"
-            class="mb-4 max-h-72 max-w-full rounded object-contain"
-            :src="media.mediaUrl(article.heroMediaAssetId)"
-            alt="Article cover image"
-          />
-          <EmhareStructuredContent :blocks="article.structuredContent" />
+          <div v-if="article.item.kind === 'SERVICE_CARD'" class="max-w-sm">
+            <EmhareServiceCardArtwork
+              :layout="article.structuredContent[0]!"
+              :cover="
+                article.heroMediaAssetId ? media.mediaUrl(article.heroMediaAssetId) : undefined
+              "
+            />
+            <p class="my-3 text-sm text-muted">{{ article.item.summary }}</p>
+          </div>
+          <template v-else>
+            <h2 class="font-semibold text-highlighted">Article content</h2>
+            <p class="my-3 text-sm text-muted">{{ article.item.summary }}</p>
+            <img
+              v-if="article.heroMediaAssetId"
+              class="mb-4 max-h-72 max-w-full rounded object-contain"
+              :src="media.mediaUrl(article.heroMediaAssetId)"
+              alt="Article cover image"
+            />
+            <EmhareStructuredContent :blocks="article.structuredContent" />
+          </template>
           <dl
             v-if="article.event"
             class="mt-4 grid gap-3 border-t border-default pt-4 sm:grid-cols-3"

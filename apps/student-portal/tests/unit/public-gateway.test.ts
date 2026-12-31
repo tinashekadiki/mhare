@@ -22,6 +22,27 @@ const homePayload = {
       featured: false,
     },
   ],
+  serviceCards: ["Registration", "Examinations", "Applications", "Graduation"].map(
+    (title, index) => ({
+      publicationId: "card-" + index,
+      title,
+      summary: "Learn about " + title,
+      kind: "SERVICE_CARD",
+      externalUrl:
+        "https://www.uz.ac.zw/index.php/current-students/student-records/" +
+        ["registration", "examinations", "applications", "graduations"][index],
+      mediaUrl: index === 0 ? "/api/communications/public/media/cover" : null,
+      structuredContent: [
+        {
+          type: "SERVICE_CARD",
+          image: "library-learning",
+          style: ["navy", "ribbon", "gold", "ribbon"][index],
+          label: ["REGISTER", "Examinations", "APPLY", "Graduation"][index],
+          caption: ["at UZ", "", "to UZ", ""][index],
+        },
+      ],
+    }),
+  ),
   importantLinks: [
     {
       publicationId: "link-publication",
@@ -119,6 +140,25 @@ describe("public gateway", () => {
     expect(page.get("#notices a").attributes("href")).toBe("/notices/registration-deadline");
     expect(page.get("#news a").attributes("href")).toBe("/news/research-week");
     expect(page.get("footer").text()).toContain("University library");
+  });
+  it("reflects published cover images, badge changes and withdrawals without static cards", async () => {
+    const page = await renderHome();
+    expect(page.get(".track .photo > img").attributes("src")).toContain("/media/cover");
+    expect(page.get(".track .gold").text()).toContain("APPLY");
+    expect(page.get(".track .ribbon").text()).toBe("Examinations");
+    publicHome.value = {
+      ...homePayload,
+      serviceCards: [
+        { ...homePayload.serviceCards[1], summary: "New service", externalUrl: "/mhare/applicant" },
+      ],
+    };
+    await flushPromises();
+    expect(page.get(".track a").attributes("href")).toBe("/mhare/applicant");
+    expect(page.get(".track").text()).toContain("New service");
+    expect(page.find(".arrows").exists()).toBe(false);
+    publicHome.value = { ...homePayload, serviceCards: [] };
+    await flushPromises();
+    expect(page.find(".track").exists()).toBe(false);
   });
   it("expands announcements and news and rotates all four service destinations", async () => {
     publicHome.value = {

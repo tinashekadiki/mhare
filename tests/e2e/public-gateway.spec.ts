@@ -1,6 +1,7 @@
 // Author: Tinashe K
 
 import { expect, test, type Page } from "@playwright/test";
+import { installStaffSession } from "./support/staff-session-fixture";
 
 const studentPortalUrl = process.env.STUDENT_PORTAL_URL ?? "http://localhost:3002";
 const applicantPortalUrl = process.env.APPLICANT_PORTAL_URL ?? "http://localhost:3001";
@@ -121,11 +122,38 @@ const campaign = {
 
 test.describe("single public eMhare gateway", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("**/api/communications/public/media/cover", (route) =>
+      route.fulfill({
+        path: "apps/student-portal/public/images/gateway/student-laptop.webp",
+        contentType: "image/webp",
+      }),
+    );
     await page.route("**/api/communications/public/home", (route) =>
       route.fulfill({
         contentType: "application/json",
         body: JSON.stringify({
           urgentNotices: [notice, alert],
+          serviceCards: ["Registration", "Examinations", "Applications", "Graduation"].map(
+            (title, index) => ({
+              publicationId: "card-" + index,
+              title,
+              summary: "Learn about " + title,
+              kind: "SERVICE_CARD",
+              externalUrl:
+                "https://www.uz.ac.zw/index.php/current-students/student-records/" +
+                ["registration", "examinations", "applications", "graduations"][index],
+              mediaUrl: index === 0 ? "/api/communications/public/media/cover" : null,
+              structuredContent: [
+                {
+                  type: "SERVICE_CARD",
+                  image: "library-learning",
+                  style: ["navy", "ribbon", "gold", "ribbon"][index],
+                  label: ["REGISTER", "Examinations", "APPLY", "Graduation"][index],
+                  caption: ["at UZ", "", "to UZ", ""][index],
+                },
+              ],
+            }),
+          ),
           importantLinks: [
             importantLink,
             {
@@ -346,5 +374,79 @@ test.describe("single public eMhare gateway", () => {
       "color",
       "rgb(16, 33, 61)",
     );
+  });
+});
+
+test("staff can preview and save a homepage service card", async ({ page }, testInfo) => {
+  const id = "00000000-0000-4000-8000-000000000172";
+  const email = "publisher@example.test";
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ status: 503, json: { detail: "Outside the editor fixture" } }),
+  );
+  await installStaffSession(page, id, email);
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, email, displayName: "Publisher", status: "ACTIVE" },
+        realmRoles: ["system-admin"],
+        roleAssignments: [],
+        effectivePermissionCodes: ["COMMUNICATIONS_AUTHOR"],
+        operationalAccess: true,
+      },
+    }),
+  );
+  const item = {
+    itemId: "card-id",
+    versionId: "version-id",
+    kind: "SERVICE_CARD",
+    title: "Student registration",
+    workflowStatus: "DRAFT",
+    versionNumber: 1,
+  };
+  let draft: Record<string, unknown> | undefined;
+  await page.route("**/api/communications/editorial/**", (route) => {
+    if (route.request().method() === "POST") {
+      draft = route.request().postDataJSON();
+      return route.fulfill({ json: item });
+    }
+    if (route.request().url().endsWith("/items/card-id"))
+      return route.fulfill({ json: { ...draft, item } });
+    return route.fulfill({ json: { items: [], page: 0, size: 25, totalItems: 0, totalPages: 0 } });
+  });
+  await page.goto(adminPortalUrl + "/operations/communications", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "New public item" }).click();
+  async function choose(field: string, option: string) {
+    await page.getByLabel(field).first().click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await choose("Content kind", "Homepage service card");
+  await page.getByLabel("Title", { exact: true }).fill(item.title);
+  await page
+    .getByLabel("Summary", { exact: true })
+    .fill("Check registration requirements and dates.");
+  await choose("Read more destination", "Registration");
+  await choose("Badge style", "Navy circle");
+  await page.getByLabel("Badge text").fill("REGISTER");
+  await page.getByLabel("Badge caption").fill("at UZ");
+  await expect(page.locator("aside .badge")).toContainText("REGISTER");
+  await expect(page.locator("aside .photo > img")).toHaveJSProperty("complete", true);
+  await expect
+    .poll(() =>
+      page.locator("aside .photo > img").evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.locator("aside").getByRole("link", { name: "Read more" })).toHaveAttribute(
+    "href",
+    /student-records\/registration$/,
+  );
+  await page.screenshot({ path: testInfo.outputPath("service-card-editor.png"), fullPage: true });
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("button", { name: "Submit for review" })).toBeVisible();
+  expect(draft).toMatchObject({
+    kind: "SERVICE_CARD",
+    title: item.title,
+    structuredContent: [
+      { type: "SERVICE_CARD", label: "REGISTER", style: "navy", caption: "at UZ" },
+    ],
   });
 });
