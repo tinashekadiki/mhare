@@ -599,3 +599,22 @@ it("hides reversal while allocated and allocation once exhausted", async () => {
   expect(wrapper.text()).not.toContain("Allocate to invoice");
   expect(wrapper.text()).not.toContain("Reverse payment");
 });
+
+it("clears the limit on deselection and blocks stale payment actions", async () => {
+  const settled = payment({ reconciliationStatus: "RECONCILED", availableAmount: 0 });
+  register.payments = [settled];
+  await render();
+  const vm = wrapper.vm as any;
+  vm.selectInvoice(undefined);
+  expect(vm.maximumAllocation).toBe(0);
+  vm.openAllocation(settled);
+  expect(vm.allocationModalOpen).toBe(false);
+  await vm.reversePayment(settled);
+  expect(confirm).not.toHaveBeenCalled();
+  vm.openAllocation(payment({ reconciliationStatus: "RECONCILED", availableAmount: 10 }));
+  vm.selectInvoice({ outstandingAmount: 60 });
+  expect(vm.allocationForm.transactionAmount).toBe(10);
+  vm.selectInvoice(undefined);
+  expect(vm.allocationForm.transactionAmount).toBe(0);
+  expect(writes()).toHaveLength(0);
+});

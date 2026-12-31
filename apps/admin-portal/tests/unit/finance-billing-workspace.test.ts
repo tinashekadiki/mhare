@@ -432,3 +432,17 @@ it("reports unavailable fee definitions without posting a draft", async () => {
   await clickButton(wrapper, "Create draft policy");
   expect(context.request.mock.calls.some(([, options]) => options?.method)).toBe(false);
 });
+
+it("does not post when the selection is cleared during invoice review", async () => {
+  await render();
+  await selectEvent("first");
+  await clickButton(wrapper, "Post selected invoice");
+  await setField(wrapper, "Posting evidence", "Approved");
+  const vm = wrapper.vm as any;
+  await vm.load();
+  await vm.postInvoice();
+  expect(context.request).not.toHaveBeenCalledWith(
+    "/api/finance/billing/invoices",
+    expect.anything(),
+  );
+});
