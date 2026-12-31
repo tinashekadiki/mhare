@@ -103,11 +103,7 @@ final class AdmissionsApplicationRegister {
                 .toList());
     return String.join(
         "\n",
-        Stream.of(
-                row.applicantName(),
-                row.primaryEmail(),
-                row.primaryPhone(),
-                category)
+        Stream.of(row.applicantName(), row.primaryEmail(), row.primaryPhone(), category)
             .map(AdmissionsApplicationRegister::text)
             .filter(value -> !value.isBlank())
             .toList());
