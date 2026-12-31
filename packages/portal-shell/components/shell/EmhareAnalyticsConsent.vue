@@ -104,6 +104,7 @@ onUnmounted(() => {
     <section
       v-if="editing || (!preference && eligible)"
       aria-label="Optional analytics"
+      :class="{ 'analytics-prompt': !editing }"
       class="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-3xl flex-wrap items-center gap-3 rounded-lg border border-uzazure-200 bg-white p-4 text-sm text-slate-900 shadow-lg"
     >
       <div class="min-w-0 flex-1 basis-72">
@@ -141,3 +142,10 @@ onUnmounted(() => {
     </button>
   </div>
 </template>
+
+<style scoped>
+/* Keep the form footer usable without making a consent choice on the visitor’s behalf. */
+:global(body:has([data-emhare-form-presentation="page"]) .analytics-prompt) {
+  display: none;
+}
+</style>

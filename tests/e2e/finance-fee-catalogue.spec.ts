@@ -246,7 +246,10 @@ for (const viewport of [
     await page.goto("/operations/finance-fees");
     await login(page);
     await page.getByRole("tab", { name: /Student fee structures/ }).click();
+    const analytics = page.getByRole("region", { name: "Optional analytics" });
+    const consentPending = await analytics.isVisible();
     await page.getByRole("button", { name: "New student fee structure" }).click();
+    await expect(analytics).toBeHidden();
     const workspace = page.getByRole("region", { name: "Create fee structure" });
     const workspaceBounds = await workspace.boundingBox();
     for (const section of ["header", "main", "footer"]) {
@@ -283,6 +286,7 @@ for (const viewport of [
     ).toBe(true);
     await workspace.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(workspace).toBeHidden();
+    if (consentPending) await expect(analytics).toBeVisible();
   });
 
   test(`presents governed fee definitions and effective pricing on ${viewport.name}`, async ({
