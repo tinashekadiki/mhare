@@ -31,13 +31,18 @@ final class ReportPage implements AutoCloseable {
   private final PDFont serif = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
   private final PDDocument document;
   private final ReportHeader header;
+  private final ReportSignatureRows signatureRows;
   private final PDRectangle size;
   private final PDImageXObject crest, wordmark;
   final float right, width, bottom;
   private PDPageContentStream stream;
   float y, contentStart;
 
-  ReportPage(PDDocument document, ReportHeader header, List<List<ReportPdf.Column>> tables)
+  ReportPage(
+      PDDocument document,
+      ReportHeader header,
+      List<List<ReportPdf.Column>> tables,
+      boolean useSignatureRows)
       throws IOException {
     this.document = document;
     this.header = header;
@@ -48,6 +53,7 @@ final class ReportPage implements AutoCloseable {
     right = size.getWidth() - LEFT;
     width = right - LEFT;
     bottom = size.getHeight() - 62;
+    signatureRows = useSignatureRows ? new ReportSignatureRows(this, header.signatories()) : null;
     crest = image("university-of-zimbabwe-logo.png");
     wordmark = image("emhare-wordmark-blue-gold.png");
   }
@@ -144,6 +150,7 @@ final class ReportPage implements AutoCloseable {
   }
 
   float signatureSpace() {
+    if (signatureRows != null) return signatureRows.space();
     return header.signatories().isEmpty() ? 0 : 101;
   }
 
@@ -151,30 +158,8 @@ final class ReportPage implements AutoCloseable {
     var people = header.signatories();
     if (!people.isEmpty()) {
       if (y > bottom - signatureSpace()) next();
-      float slot = (width + 22) / Math.max(people.size(), 2) - 22;
-      float top = bottom - 89;
-      for (int i = 0; i < people.size(); i++) {
-        var signer = people.get(i);
-        float x = LEFT + i * (slot + 22);
-        rule(x, top, x + slot, top, RULE, .7f);
-        text(signer.role().toUpperCase(Locale.ROOT), x, top + 16, bold, 8, NAVY);
-        float baseline = top + 31;
-        for (String name : wrap(signer.name(), bold, 10, slot)) {
-          text(name, x, baseline, bold, 10, INK);
-          baseline += 11;
-        }
-        for (String office : wrap(signer.office(), regular, 8.5f, slot)) {
-          text(office, x, baseline, regular, 8.5f, MUTED);
-          baseline += 10;
-        }
-        if (baseline > top + 72)
-          throw new IllegalArgumentException("Signatory exceeds signature space");
-        float date = x + slot * .65f;
-        rule(x, top + 76, date - 12, top + 76, MUTED, .6f);
-        rule(date, top + 76, x + slot, top + 76, MUTED, .6f);
-        text("Signature", x, top + 87, regular, 8, MUTED);
-        text("Date", date, top + 87, regular, 8, MUTED);
-      }
+      if (signatureRows != null) signatureRows.draw();
+      else drawSignatureColumns(people);
     }
     close();
     int count = document.getNumberOfPages();
@@ -196,6 +181,33 @@ final class ReportPage implements AutoCloseable {
           MUTED);
       aligned("Page " + (++number) + " of " + count, right, top + 21, bold, 8.8f, NAVY);
       close();
+    }
+  }
+
+  private void drawSignatureColumns(List<Signatory> people) throws IOException {
+    float slot = (width + 22) / Math.max(people.size(), 2) - 22;
+    float top = bottom - 89;
+    for (int i = 0; i < people.size(); i++) {
+      var signer = people.get(i);
+      float x = LEFT + i * (slot + 22);
+      rule(x, top, x + slot, top, RULE, .7f);
+      text(signer.role().toUpperCase(Locale.ROOT), x, top + 16, bold, 8, NAVY);
+      float baseline = top + 31;
+      for (String name : wrap(signer.name(), bold, 10, slot)) {
+        text(name, x, baseline, bold, 10, INK);
+        baseline += 11;
+      }
+      for (String office : wrap(signer.office(), regular, 8.5f, slot)) {
+        text(office, x, baseline, regular, 8.5f, MUTED);
+        baseline += 10;
+      }
+      if (baseline > top + 72)
+        throw new IllegalArgumentException("Signatory exceeds signature space");
+      float date = x + slot * .65f;
+      rule(x, top + 76, date - 12, top + 76, MUTED, .6f);
+      rule(date, top + 76, x + slot, top + 76, MUTED, .6f);
+      text("Signature", x, top + 87, regular, 8, MUTED);
+      text("Date", date, top + 87, regular, 8, MUTED);
     }
   }
 

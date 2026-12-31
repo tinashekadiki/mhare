@@ -26,7 +26,14 @@ public final class ReportPdf {
     private final List<Section> sections = new ArrayList<>();
     private final List<List<Column>> tables = new ArrayList<>();
 
+    private boolean signatureRows;
+
     private Contents() {}
+
+    /** Place each signer on a separate full-width line at the bottom of the final page. */
+    public void signatureRows() {
+      signatureRows = true;
+    }
 
     public void summary(List<Field> fields) {
       sections.add(writer -> writer.summary(fields));
@@ -64,7 +71,7 @@ public final class ReportPdf {
     Contents contents = new Contents();
     body.accept(contents);
     try (var document = new PDDocument();
-        var page = new ReportPage(document, header, contents.tables)) {
+        var page = new ReportPage(document, header, contents.tables, contents.signatureRows)) {
       var info = document.getDocumentInformation();
       info.setAuthor("Tinashe K");
       info.setTitle(header.title());

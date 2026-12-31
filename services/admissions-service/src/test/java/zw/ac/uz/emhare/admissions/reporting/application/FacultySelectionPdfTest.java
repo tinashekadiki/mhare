@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.stream.IntStream;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Test;
 import zw.ac.uz.emhare.admissions.reporting.application.FacultySelectionSignatories.Appointment;
 import zw.ac.uz.emhare.common.report.ReportHeader.Signatory;
@@ -28,8 +29,8 @@ class FacultySelectionPdfTest {
         .hasSize(2)
         .allSatisfy(
             person -> {
-              assertThat(person.name()).startsWith("Name ");
-              assertThat(person.office()).startsWith("Designation ");
+              assertThat(person.name()).isEmpty();
+              assertThat(person.office()).isEmpty();
             });
     policy.setAppointments(
         List.of(
@@ -108,7 +109,7 @@ class FacultySelectionPdfTest {
               "Signature",
               "Date")
           .containsOnlyOnce("February 2027")
-          .containsOnlyOnce("HCS")
+          .containsPattern("(?s)HCS.*HCS.*HCS")
           .containsOnlyOnce("Decision")
           .doesNotContain(
               "Report detail",
@@ -153,6 +154,83 @@ class FacultySelectionPdfTest {
       assertThat(new PDFTextStripper().getText(pdf))
           .contains("No records match")
           .doesNotContain("Signature");
+    }
+  }
+
+  @Test
+  void stacksDetailsAndSubjectsWithinTheirColumnsAndUsesOneFullWidthRowPerSigner()
+      throws Exception {
+    var rows =
+        List.of(
+            row(1, 1, "February 2027", "2025 · ZIMSEC\nAccounting A\nGeography B"),
+            new FacultySelectionPdf.Row(
+                2,
+                "EMH-AUG2027-00000002",
+                "Farai Dube\nMale",
+                "August 2027",
+                "Engineering",
+                "ENG · Civil Engineering",
+                2,
+                "English C (0)",
+                "Physics B",
+                "",
+                "11"));
+    var bytes =
+        new FacultySelectionPdf(rows)
+            .render(
+                SNAPSHOT,
+                List.of(
+                    new Signatory("Faculty review", "A. Example", "Chairperson"),
+                    new Signatory("Selection", "B. Example", "Dean")));
+    Files.write(Path.of("target/faculty-selection-mixed.pdf"), bytes);
+    try (var pdf = Loader.loadPDF(bytes)) {
+      var starts = new HashMap<String, TextPosition>();
+      var reader =
+          new PDFTextStripper() {
+            @Override
+            protected void writeString(String text, List<TextPosition> positions) {
+              for (String key :
+                  List.of(
+                      "EMH-FEB",
+                      "Tariro",
+                      "Female",
+                      "Engineering",
+                      "ENG ·",
+                      "Mathematics",
+                      "English Language",
+                      "Accounting",
+                      "Geography",
+                      "A. Example",
+                      "B. Example",
+                      "Chairperson",
+                      "Dean",
+                      "Signature",
+                      "Date")) {
+                if (text.startsWith(key)) starts.putIfAbsent(key, positions.getFirst());
+              }
+            }
+          };
+      reader.getText(pdf);
+      for (var stack :
+          List.of(
+              List.of("EMH-FEB", "Tariro", "Female"),
+              List.of("Engineering", "ENG ·"),
+              List.of("Mathematics", "English Language"),
+              List.of("Accounting", "Geography"),
+              List.of("A. Example", "B. Example"))) {
+        assertThat(starts.keySet()).containsAll(stack);
+        assertThat(stack.stream().map(k -> starts.get(k).getXDirAdj()))
+            .containsOnly(starts.get(stack.getFirst()).getXDirAdj());
+        assertThat(stack.stream().map(k -> starts.get(k).getYDirAdj()))
+            .isSorted()
+            .doesNotHaveDuplicates();
+      }
+      assertThat(starts.get("Accounting").getXDirAdj())
+          .isGreaterThan(starts.get("Mathematics").getXDirAdj());
+      assertThat(starts.get("Chairperson").getYDirAdj())
+          .isEqualTo(starts.get("A. Example").getYDirAdj());
+      assertThat(starts.get("Dean").getYDirAdj()).isEqualTo(starts.get("B. Example").getYDirAdj());
+      assertThat(starts.get("Date").getXDirAdj()).isGreaterThan(680);
     }
   }
 }

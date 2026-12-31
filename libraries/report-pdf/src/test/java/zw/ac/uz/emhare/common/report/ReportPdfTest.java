@@ -199,4 +199,51 @@ class ReportPdfTest {
       }
     }
   }
+
+  @Test
+  void keepsSignatureRowsOnTheLastPageWithWrappedOfficesInBothOrientations() throws Exception {
+    for (var orientation : Orientation.values()) {
+      var output = new ByteArrayOutputStream();
+      var header =
+          ReportHeader.snapshot("Selections", orientation, NOW, NOW, List.of())
+              .withSignatories(
+                  List.of(
+                      PEOPLE.getFirst(),
+                      new Signatory(
+                          "Faculty representative",
+                          "Tariro Example",
+                          "Department of Engineering and Applied Mathematics"),
+                      new Signatory("Selection", "", "")));
+      ReportPdf.write(
+          header,
+          output,
+          body -> {
+            body.signatureRows();
+            body.table(
+                List.of(new Column("Applicant", 1)),
+                Collections.nCopies(45, List.of("Example applicant")),
+                List.of());
+          });
+      try (var document = Loader.loadPDF(output.toByteArray())) {
+        var reader = new PDFTextStripper();
+        int last = document.getNumberOfPages();
+        assertThat(last).isGreaterThan(1);
+        reader.setEndPage(last - 1);
+        assertThat(reader.getText(document)).doesNotContain("Signature", "Tariro Example");
+        reader.setStartPage(last);
+        reader.setEndPage(last);
+        assertThat(reader.getText(document))
+            .contains(
+                "Example applicant",
+                "A. Officer",
+                "Tariro Example",
+                "Mathematics",
+                "Selection",
+                "Name",
+                "Designation",
+                "Date")
+            .containsOnlyOnce("Signature");
+      }
+    }
+  }
 }

@@ -20,19 +20,12 @@ public class FacultySelectionSignatories implements ReportSignatories<UUID> {
     this.appointments = List.copyOf(appointments);
   }
 
-  private static Signatory manual(String role) {
-    return new Signatory(
-        role,
-        "Name ____________________________________",
-        "Designation __________________________________");
-  }
-
   @Override
   public List<Signatory> resolve(String reportCode, Instant asAt, UUID unitId) {
     if (!AdmissionsReportCode.SELECTION_SCHEDULES.name().equals(reportCode)) return List.of();
     // Faculty selection is signed on paper until the university supplies appointments.
     if (appointments.isEmpty()) {
-      return List.of(manual("Faculty review"), manual("Selection"));
+      return List.of(new Signatory("Faculty review", "", ""), new Signatory("Selection", "", ""));
     }
     if (unitId == null) return List.of();
     var date = asAt.atZone(ZoneId.of("Africa/Harare")).toLocalDate();

@@ -190,11 +190,11 @@ class AdmissionsWorkItemQueryTest {
     when(builder.or(any(Predicate[].class))).thenReturn(predicate);
     service.list("  TARIRO ", null, null, null, null, null, null, 0, 10, global());
     verify(root).get("applicationNumber");
-    verify(applicant).get("applicantNumber");
+    verify(applicant, never()).get("applicantNumber");
     verify(applicant).get("primaryEmail");
     verify(applicant).get("firstName");
     verify(applicant).get("lastName");
-    verify(builder, times(4)).like(text, "%tariro%");
+    verify(builder, times(3)).like(text, "%tariro%");
   }
 
   @ParameterizedTest

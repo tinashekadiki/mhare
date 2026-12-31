@@ -40,15 +40,14 @@ final class FacultySelectionPdf {
   FacultySelectionPdf(List<Row> rows) {
     this.rows = rows;
     column("No.", 30, row -> Integer.toString(row.sequence()));
-    column("Application no.", 138, Row::number);
-    column("Applicant", 126, Row::applicant);
+    column("Applicant", 156, row -> row.number() + "\n" + row.applicant());
     scope("Intake", 80, Row::intake);
-    scope("Academic unit", 95, Row::unit);
-    scope("Programme", 122, Row::programme);
+    column("Academic unit / Programme", 170, row -> row.unit() + "\n" + row.programme());
     column("Choice", rows.stream().anyMatch(r -> r.rank() > 1) ? 88 : 48, Row::choice);
-    qualifications("O Level", Row::ordinary);
-    qualifications("A Level", Row::advanced);
-    qualifications("Other qualifications", Row::other);
+    column("O Level", 156, Row::ordinary);
+    column("A Level", 148, Row::advanced);
+    if (rows.stream().anyMatch(row -> !row.other().isBlank()))
+      column("Other qualifications", 123, Row::other);
     column("Points", 48, Row::points);
     column("Decision (Y/N)", 78, row -> "");
   }
@@ -57,10 +56,6 @@ final class FacultySelectionPdf {
     var distinct = rows.stream().map(value).distinct().limit(2).toList();
     if (distinct.size() == 1) filters.add(new Field(label, distinct.getFirst()));
     else column(label, width, value);
-  }
-
-  private void qualifications(String label, Function<Row, String> value) {
-    if (rows.stream().map(value).anyMatch(s -> !s.isBlank())) column(label, 140, value);
   }
 
   private void column(String label, int width, Function<Row, String> value) {
@@ -74,7 +69,13 @@ final class FacultySelectionPdf {
             .withSignatories(signers);
     var data = rows.stream().map(row -> values.stream().map(f -> f.apply(row)).toList()).toList();
     var output = new ReportOutput();
-    ReportPdf.write(header, output, body -> body.table(columns, data, List.of()));
+    ReportPdf.write(
+        header,
+        output,
+        body -> {
+          body.signatureRows();
+          body.table(columns, data, List.of());
+        });
     return output.toByteArray();
   }
 }
