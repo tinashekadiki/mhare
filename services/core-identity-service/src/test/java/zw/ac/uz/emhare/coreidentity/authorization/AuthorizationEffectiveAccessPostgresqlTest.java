@@ -912,6 +912,7 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
     var checker = UUID.randomUUID();
     var user = UUID.randomUUID();
     var role = createMixedRole("INLINE_VALIDATION");
+    var unpublished = createMixedRole("NOT_PUBLISHED");
     publishRole(role, maker, checker);
     var pinned =
         governanceService.requestAssignment(
@@ -946,16 +947,146 @@ values(?,?,?,?,'Admissions test','ACTIVE',now(),now(),0)
     for (var invalid :
         List.of(
             new Selection(null, role.id(), initial.scopeBindings(), null),
-            new Selection(initial.id(), UUID.randomUUID(), initial.scopeBindings(), null),
+            new Selection(initial.id(), unpublished.id(), initial.scopeBindings(), null),
+            new Selection(null, unpublished.id(), initial.scopeBindings(), null),
             new Selection(initial.id(), role.id(), Map.of("institution", "INSTITUTION"), null),
             new Selection(initial.id(), role.id(), initial.scopeBindings(), Instant.EPOCH),
-            new Selection(null, role.id(), Map.of("extra", "SELF"), null))) {
+            new Selection(
+                null,
+                role.id(),
+                Map.of(
+                    "faculty",
+                    UUID.randomUUID().toString(),
+                    "institution",
+                    "INSTITUTION",
+                    "extra",
+                    "SELF"),
+                null))) {
       assertThatThrownBy(
               () ->
                   governanceService.requestUserChanges(
                       user, new UserAssignmentChanges(List.of(invalid), List.of()), maker))
           .isInstanceOf(IllegalArgumentException.class);
     }
+  }
+
+  @Test
+  void rejectsRepeatedRemovalAndConflictingPendingAssignments() {
+    var maker = UUID.randomUUID();
+    var checker = UUID.randomUUID();
+    var user = UUID.randomUUID();
+    var role = createMixedRole("INLINE_CONFLICT");
+    publishRole(role, maker, checker);
+    var first = requestFloatingAssignment(role, user, maker);
+    approveAssignment(first.id(), checker);
+    var second = requestFloatingAssignment(role, user, maker);
+    var duplicate = new Selection(null, role.id(), second.scopeBindings(), null);
+    var attempt = new UserAssignmentChanges(List.of(duplicate), List.of());
+    assertThatThrownBy(() -> governanceService.requestUserChanges(user, attempt, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+    governanceService.decideApproval(
+        pendingApproval("ASSIGNMENT", second.id()).id(), checker, false, "Rejected");
+    governanceService.requestUserChanges(user, attempt, maker);
+    var repeated = new UserAssignmentChanges(List.of(), List.of(first.id(), first.id()));
+    assertThatThrownBy(() -> governanceService.requestUserChanges(user, repeated, maker))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void acceptsTheInlinePortalContractThroughTheSecuredUserEndpoint() throws Exception {
+    var maker = UUID.randomUUID();
+    var role = createMixedRole("INLINE_CONTRACT");
+    publishRole(role, maker, UUID.randomUUID());
+    var account =
+        identity.registerUser(
+            new zw.ac.uz.emhare.coreidentity.rbac.application.command.RegisterUserCommand(
+                UUID.randomUUID(), "contract", "contract@example.test", "Before"));
+    var token =
+        org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+            .header("alg", "test")
+            .subject(maker.toString())
+            .build();
+    var auth =
+        new org.springframework.security.oauth2.server.resource.authentication
+            .JwtAuthenticationToken(
+            token,
+            org.springframework.security.core.authority.AuthorityUtils.createAuthorityList(
+                "PERM_CORE_USER_MANAGE", "PERM_CORE_AUTHORIZATION_ASSIGN"));
+    var previous = org.springframework.security.core.context.SecurityContextHolder.getContext();
+    var context =
+        org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+    context.setAuthentication(auth);
+    org.springframework.security.core.context.SecurityContextHolder.setContext(context);
+    try {
+      var mvc =
+          org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(webContext)
+              .build();
+      var json =
+          """
+          {"profile":{"displayName":"After","phoneNumber":"","status":"INVITED"},
+           "changes":{"selections":[{"roleBundleId":"%s","scopeBindings":{"institution":"INSTITUTION","faculty":"%s"},"endsAt":null}],"removals":[]}}
+          """
+              .formatted(role.id(), UUID.randomUUID());
+      mvc.perform(
+              org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                      "/api/core/users/{id}/access-changes", account.id())
+                  .principal(auth)
+                  .contentType("application/json")
+                  .content(json))
+          .andExpect(status().isOk());
+      entities.flush();
+      entities.clear();
+      assertThat(identity.userSummary(account.id()).displayName()).isEqualTo("After");
+      assertThat(
+              governanceService.listAssignments(
+                  AuthorizationPrincipalType.USER, account.id().toString()))
+          .singleElement()
+          .satisfies(a -> assertThat(a.status()).isEqualTo("PENDING_APPROVAL"));
+    } finally {
+      org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+    }
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void failureInALaterRowRollsBackBothProfileAndEarlierRoleRequests() {
+    var maker = UUID.randomUUID();
+    var user =
+        identity.registerUser(
+            new zw.ac.uz.emhare.coreidentity.rbac.application.command.RegisterUserCommand(
+                UUID.randomUUID(), "rollback", "rollback@example.test", "Original"));
+    var applicant =
+        register.roles(Map.of("search", "APPLICANT", "summary", "true")).items().stream()
+            .filter(r -> r.code().equals("APPLICANT"))
+            .findFirst()
+            .orElseThrow();
+    var definition =
+        register
+            .versions(applicant.id(), Map.of("size", "1", "published", "true", "detail", "true"))
+            .items()
+            .getFirst();
+    var scope =
+        definition.scopeSlots().stream()
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    AuthorizationScopeSlotSummary::slotKey, slot -> "SELF"));
+    var changes =
+        new UserAssignmentChanges(
+            List.of(
+                new Selection(null, applicant.id(), scope, null),
+                new Selection(null, UUID.randomUUID(), scope, null)),
+            List.of());
+    var update =
+        new zw.ac.uz.emhare.coreidentity.rbac.application.command.UpdateUserCommand(
+            "Changed", null, zw.ac.uz.emhare.coreidentity.rbac.domain.model.UserStatus.INVITED);
+    assertThatThrownBy(() -> identity.updateUserAccess(user.id(), update, changes, maker))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("not found");
+    assertThat(identity.userSummary(user.id()).displayName()).isEqualTo("Original");
+    assertThat(
+            governanceService.listAssignments(
+                AuthorizationPrincipalType.USER, user.id().toString()))
+        .isEmpty();
   }
 
   private void approveAssignment(UUID assignmentId, UUID checkerId) {

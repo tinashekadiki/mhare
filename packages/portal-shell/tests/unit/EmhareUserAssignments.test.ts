@@ -1,0 +1,189 @@
+// Author: Tinashe K
+import { mount, flushPromises } from "@vue/test-utils";
+import { it, expect, vi } from "vitest";
+import Editor from "../../components/domain/operations/EmhareUserAssignments.vue";
+const role = {
+  roleBundleId: "role",
+  roleCode: "STAFF",
+  roleName: "Staff",
+  id: "assignment",
+  scopeBindings: { faculty: "science" },
+  status: "ACTIVE",
+  startsAt: "2020-01-01",
+};
+const version = {
+  scopeSlots: [{ slotKey: "faculty", scopeType: "ACADEMIC_UNIT", required: true }],
+  grants: [{}],
+};
+async function setup(items: any[] = [role], fail = false) {
+  const request = vi.fn(async (path: string) => {
+    if (fail) throw Error("unavailable");
+    if (path.includes("governedAssignments")) return { items, totalElements: items.length };
+    if (path.includes("governedRoleVersions")) return { items: [version] };
+    return { items: [{ id: "science", name: "Science" }] };
+  });
+  vi.stubGlobal("useEmhareApi", () => ({ request }));
+  const wrapper = mount(Editor, {
+    props: { userId: "user" },
+    global: {
+      stubs: {
+        UButton: {
+          props: ["label", "disabled"],
+          template: '<button :disabled="disabled">{{label}}</button>',
+        },
+        UIcon: true,
+        EmhareRemoteSelect: true,
+      },
+    },
+  });
+  await flushPromises();
+  const click = async (label: string) => {
+    await wrapper
+      .findAll("button")
+      .find((b) => b.text() === label)!
+      .trigger("click");
+    await flushPromises();
+  };
+  const state = () => wrapper.emitted("change")!.at(-1)![0] as any;
+  return { wrapper, click, state, request };
+}
+it("stages scoped additions, edits and removals without mutations", async () => {
+  const { click, wrapper, state, request } = await setup();
+  expect(wrapper.text()).toContain("Science");
+  await click("Add Roles");
+  expect(state().invalid).toBe(true);
+  const menus = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
+  menus()[0]!.vm.$emit("update:modelValue", "role");
+  await flushPromises();
+  expect(state().invalid).toBe(true);
+  menus()[1]!.vm.$emit("update:modelValue", "science");
+  await flushPromises();
+  expect(wrapper.text()).toContain("already");
+  menus()[1]!.vm.$emit("update:modelValue", "commerce");
+  await flushPromises();
+  expect(state().invalid).toBe(false);
+  expect(state().selections[0].scopeBindings).toEqual({ faculty: "commerce" });
+  await click("Discard");
+  await click("Edit");
+  menus()[0]!.vm.$emit("update:modelValue", "arts");
+  await flushPromises();
+  expect(state().selections[0].assignmentId).toBe("assignment");
+  await click("Undo");
+  await click("Remove");
+  expect(state().removals).toEqual(["assignment"]);
+  await click("Undo");
+  expect(state().removals).toEqual([]);
+  expect(
+    request.mock.calls.every(([path]) => path.includes("registers") || path.includes("lookups")),
+  ).toBe(true);
+});
+
+it("shows pending, inactive and scheduled assignments without edit actions", async () => {
+  const { wrapper } = await setup([
+    {
+      ...role,
+      id: "a",
+      pendingAction: "REVOKE_ASSIGNMENT",
+      scopeBindings: { campus: "INSTITUTION" },
+    },
+    {
+      ...role,
+      id: "b",
+      pendingAction: "EDIT_ASSIGNMENT",
+      scopeBindings: { owner: "SELF", campus: "INSTITUTION" },
+    },
+    { ...role, id: "c", status: "PENDING_APPROVAL", scopeBindings: { faculty: "missing" } },
+    { ...role, id: "d", status: "REVOKED" },
+    { ...role, id: "e", status: "REJECTED" },
+    { ...role, id: "f", startsAt: "2099-01-01" },
+    { ...role, id: "g", endsAt: "2021-01-01" },
+  ]);
+  for (const label of [
+    "Removal pending",
+    "Institution-wide",
+    "Own records",
+    "Edit pending",
+    "Pending approval",
+    "Academic unit unavailable",
+    "Revoked",
+    "Rejected",
+    "Scheduled",
+    "Expired",
+  ])
+    expect(wrapper.text()).toContain(label);
+  expect(wrapper.findAll("button").map((b) => b.text())).toEqual(["Add Roles"]);
+});
+it("retains existing scope and dates until changed, including a pinned version", async () => {
+  const { wrapper, click, state, request } = await setup([
+    { ...role, roleVersionId: "definition", endsAt: "2099-01-01T10:10:17Z" },
+  ]);
+  await click("Edit");
+  expect(request.mock.calls.at(-1)![0]).toContain("ids=definition");
+  expect(state().selections).toEqual([]);
+  const date = wrapper.get("input");
+  await date.setValue("2021-01-02T10:00");
+  expect(state().invalid).toBe(true);
+  await date.setValue("2099-02-02T10:00");
+  expect(state().selections[0].endsAt).toBe(new Date("2099-02-02T10:00").toISOString());
+  await date.setValue("");
+  expect(state().selections[0].endsAt).toBeNull();
+  await click("Undo");
+  await click("Edit");
+  wrapper.findComponent({ name: "EmhareRemoteSelect" }).vm.$emit("update:modelValue", "arts");
+  await flushPromises();
+  expect(state().selections[0].endsAt).toBe("2099-01-01T10:10:17Z");
+});
+it("retries failed lookups, handles empty versions and never submits a stale scope", async () => {
+  const { wrapper, click, state, request } = await setup([], true);
+  expect(wrapper.text()).toContain("Could not load assignments");
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await click("Retry");
+  expect(wrapper.text()).toContain("No direct roles");
+  await click("Add Roles");
+  const menu = wrapper.findComponent({ name: "EmhareRemoteSelect" });
+  menu.vm.$emit("update:modelValue", "role");
+  await flushPromises();
+  expect(wrapper.text()).toContain("Could not load this role");
+  request.mockResolvedValueOnce({ items: [], totalElements: 0 });
+  await click("Retry");
+  expect(state().invalid).toBe(true);
+  expect(wrapper.text()).toContain("published role");
+  request.mockResolvedValueOnce({ items: [version] });
+  menu.vm.$emit("update:modelValue", "role");
+  menu.vm.$emit("update:modelValue", "");
+  await flushPromises();
+  expect(wrapper.text()).toContain("Select a role first");
+  request.mockResolvedValueOnce({
+    items: [
+      {
+        ...version,
+        scopeSlots: [
+          { slotKey: "all", scopeType: "INSTITUTION", required: true },
+          ...version.scopeSlots,
+        ],
+      },
+    ],
+  });
+  menu.vm.$emit("update:modelValue", "mixed");
+  await flushPromises();
+  expect(wrapper.text()).toContain("Institution-wide");
+  const unit = wrapper.findAllComponents({ name: "EmhareRemoteSelect" })[1]!;
+  unit.vm.$emit("update:modelValue", "science");
+  await flushPromises();
+  expect(state().selections[0].scopeBindings).toEqual({ all: "INSTITUTION", faculty: "science" });
+  unit.vm.$emit("update:modelValue", "");
+  await flushPromises();
+  expect(state().invalid).toBe(true);
+});
+it("holds the current page while edits are pending", async () => {
+  const { wrapper, click } = await setup(
+    Array.from({ length: 26 }, (_, index) => ({ ...role, id: String(index) })),
+  );
+  await click("Next");
+  expect(wrapper.text()).toContain("Page 2 of 2");
+  await click("Previous");
+  await click("Add Roles");
+  expect(wrapper.text()).toContain("Save or undo");
+  await click("Next");
+  expect(wrapper.text()).toContain("Page 1 of 2");
+});

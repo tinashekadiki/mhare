@@ -77,6 +77,9 @@ describe("Core user edit access assignments", () => {
     const viewModel = wrapper.vm as unknown as {
       editUser: (row: Record<string, unknown>) => Promise<void>;
       saveUser: () => Promise<void>;
+      pendingRoles: { invalid: boolean; selections: unknown[]; removals: string[] };
+      userForm: { displayName: string };
+      drawerSubmitDisabled: boolean;
     };
     await viewModel.editUser({
       id: userId,
@@ -96,5 +99,36 @@ describe("Core user edit access assignments", () => {
         .map(([path]) => path)
         .filter((path) => /userAssignments|role-assignments|lookups\/roles/.test(path)),
     ).toEqual([]);
+
+    const row = {
+      id: userId,
+      displayName: "Review Clerk",
+      email: "clerk@example.test",
+      status: "ACTIVE",
+    };
+    await viewModel.editUser(row);
+    viewModel.pendingRoles = { invalid: true, selections: [], removals: [] };
+    expect(viewModel.drawerSubmitDisabled).toBe(true);
+    viewModel.pendingRoles = { invalid: false, selections: [], removals: ["assignment"] };
+    expect(viewModel.drawerSubmitDisabled).toBe(false);
+    await viewModel.saveUser();
+    expect(request).toHaveBeenCalledWith(`/api/core/users/${userId}/access-changes`, {
+      method: "POST",
+      body: { profile: null, changes: { selections: [], removals: ["assignment"] } },
+    });
+    await viewModel.editUser(row);
+    viewModel.userForm.displayName = "New name";
+    const selections = [
+      { roleBundleId: "role", scopeBindings: { institution: "INSTITUTION" }, endsAt: null },
+    ];
+    viewModel.pendingRoles = { invalid: false, selections, removals: [] };
+    await viewModel.saveUser();
+    expect(request).toHaveBeenCalledWith(`/api/core/users/${userId}/access-changes`, {
+      method: "POST",
+      body: {
+        profile: { displayName: "New name", phoneNumber: "", status: "ACTIVE" },
+        changes: { selections, removals: [] },
+      },
+    });
   });
 });

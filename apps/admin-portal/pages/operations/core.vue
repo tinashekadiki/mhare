@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Ref } from "vue";
+import EmhareUserAssignments from "@emhare/portal-shell/components/domain/operations/EmhareUserAssignments.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import {
   registerRecordsById,
@@ -15,6 +16,7 @@ import {
   publishedRoleLabel,
   sameBindings,
   type PublishedRoleVersion,
+  type UserRoleChanges,
 } from "@emhare/portal-shell/utils/role-assignment";
 
 // ADR-0023: roles are composed, approved, and assigned in Roles and access; the classic
@@ -468,6 +470,15 @@ const userForm = reactive({
 });
 const userProvisioningStep = ref("identity");
 const userAccessDrafts = ref<UserAccessDraft[]>([]);
+const pendingRoles = ref<UserRoleChanges>();
+function currentProfile() {
+  return {
+    displayName: userForm.displayName,
+    phoneNumber: userForm.phoneNumber,
+    status: userForm.status,
+  };
+}
+let originalProfile = currentProfile();
 const canAssignRoles = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ASSIGN"));
 async function manageUserRoles(row: Record<string, unknown>) {
   await navigateTo({
@@ -975,7 +986,7 @@ const drawerDescription = computed(() => {
       return "Maintain the single-institution identity and official document defaults.";
     case "user":
       return userForm.id
-        ? "Edit personal details and account status. Manage roles separately under Roles and access."
+        ? "Update personal details and account status."
         : "Enter the account details and select published roles.";
     case "role":
       return "Define a reusable responsibility boundary for operational access.";
@@ -1027,7 +1038,7 @@ const drawerSubmitDisabled = computed(() => {
         }
         return !userIdentityStepComplete() || !userAccessStepComplete();
       }
-      return !userIdentityStepComplete();
+      return !userIdentityStepComplete() || !!pendingRoles.value?.invalid;
     case "role":
       return !roleForm.code.trim() || !roleForm.name.trim();
     case "permission":
@@ -1870,7 +1881,7 @@ function handleDrawerClosed() {
 }
 
 async function submitDrawer() {
-  if (!drawerKind.value || drawerSubmitDisabled.value) {
+  if (drawerSaving.value || !drawerKind.value || drawerSubmitDisabled.value) {
     return;
   }
   if (drawerKind.value === "user" && !userForm.id && userProvisioningStep.value !== "review") {
@@ -2026,7 +2037,27 @@ async function saveUser() {
     phoneNumber: userForm.phoneNumber,
     status: userForm.status,
   };
-  if (userForm.id) {
+  const changes = pendingRoles.value;
+  const submitRoles =
+    editingExistingUser &&
+    canAssignRoles.value &&
+    changes &&
+    (changes.selections.length || changes.removals.length);
+  if (submitRoles && changes) {
+    const profile = currentProfile();
+    await api.request(`/api/core/users/${userForm.id}/access-changes`, {
+      method: "POST",
+      body: {
+        profile:
+          profile.displayName === originalProfile.displayName &&
+          profile.phoneNumber === originalProfile.phoneNumber &&
+          profile.status === originalProfile.status
+            ? null
+            : profile,
+        changes: { selections: changes.selections, removals: changes.removals },
+      },
+    });
+  } else if (userForm.id) {
     await api.request(`/api/core/users/${userForm.id}`, {
       method: "PUT",
       body,
@@ -2067,7 +2098,12 @@ async function saveUser() {
   }
   resetUserForm();
   if (editingExistingUser) {
-    await showSuccess("User saved", "The Core user catalogue is updated.");
+    await showSuccess(
+      "User saved",
+      submitRoles
+        ? "Role changes were submitted for approval."
+        : "The Core user catalogue is updated.",
+    );
   }
   await loadCoreData();
 }
@@ -2081,6 +2117,8 @@ function editUser(row: Record<string, unknown>) {
     displayName: row.displayName,
     status: row.status,
   });
+  originalProfile = currentProfile();
+  pendingRoles.value = undefined;
   activeTab.value = "users";
   openDrawer("user");
 }
@@ -2102,6 +2140,7 @@ async function disableUser(row: Record<string, unknown>) {
 }
 
 function resetUserForm() {
+  pendingRoles.value = undefined;
   Object.assign(userForm, {
     id: "",
     username: "",
@@ -3557,8 +3596,10 @@ bindCompactAction(
           :title="drawerTitle"
           :description="drawerDescription"
           :submit-label="
-            drawerKind === 'user' && !userForm.id
-              ? userProvisioningSubmitLabel
+            drawerKind === 'user'
+              ? userForm.id
+                ? 'Save changes'
+                : userProvisioningSubmitLabel
               : drawerKind === 'grant'
                 ? 'Grant permission'
                 : drawerKind === 'workflow-task'
@@ -3582,6 +3623,11 @@ bindCompactAction(
           "
           :busy="drawerSaving"
           :submit-disabled="drawerSubmitDisabled"
+          :submit-disabled-reason="
+            pendingRoles?.invalid
+              ? 'Complete the role and required academic units, or discard the incomplete row.'
+              : undefined
+          "
           :show-back="drawerKind === 'user' && !userForm.id && userProvisioningStep !== 'identity'"
           :width="drawerKind === 'profile' || drawerKind === 'user' ? 'xl' : 'lg'"
           @submit="submitDrawer"
@@ -4129,10 +4175,10 @@ bindCompactAction(
               </div>
             </template>
 
-            <div v-else class="space-y-8">
+            <div v-else :inert="drawerSaving" class="space-y-5">
               <EmhareFormSection
                 title="User identity"
-                description="Update the local profile while Keycloak continues to govern sign-in credentials."
+                description="Keycloak manages sign-in credentials."
                 icon="i-lucide-user-round"
               >
                 <EmhareFormField
@@ -4159,22 +4205,17 @@ bindCompactAction(
                   v-model="userForm.status"
                   type="select"
                   name="status"
-                  label="Status"
+                  label="Account status"
                   :items="userStatuses"
                   required
                 />
               </EmhareFormSection>
 
-              <UButton
+              <EmhareUserAssignments
                 v-if="canAssignRoles"
-                color="primary"
-                variant="outline"
-                icon="i-lucide-user-round-cog"
-                label="Manage roles"
-                :to="{
-                  path: '/operations/authorization',
-                  query: { tab: 'assignments', userId: userForm.id },
-                }"
+                :key="userForm.id"
+                :user-id="userForm.id"
+                @change="pendingRoles = $event"
               />
             </div>
           </div>

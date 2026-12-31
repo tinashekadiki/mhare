@@ -33,3 +33,14 @@ export function sameBindings(left: Record<string, string>, right: Record<string,
 export function publishedRoleLabel(role: { name: string; code: string }) {
   return [role.name, role.code].join(" · ");
 }
+
+export type UserRoleChanges = {
+  invalid: boolean;
+  removals: string[];
+  selections: Array<{
+    assignmentId?: string;
+    roleBundleId: string;
+    scopeBindings: Record<string, string>;
+    endsAt: string | null;
+  }>;
+};

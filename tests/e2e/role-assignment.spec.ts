@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
 
-test("Manage roles opens the selected user and uses the same published roles as Create user", async ({
+test("Edit user stages direct assignments and saves once using the published role catalogue", async ({
   page,
 }) => {
   const administrator = "00000000-0000-4000-8000-000000000097";
@@ -36,10 +36,15 @@ test("Manage roles opens the selected user and uses the same published roles as 
     ],
   };
   await installStaffSession(page, administrator, "registry@example.test");
+  const writes: Array<{ path?: string; body: unknown }> = [];
   const classicRequests: string[] = [];
   await page.route("**/api/core/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.split("/api/core/")[1];
+    if (route.request().method() !== "GET") {
+      writes.push({ path, body: route.request().postDataJSON() });
+      return route.fulfill({ json: user });
+    }
     if (path === "me")
       return route.fulfill({
         json: {
@@ -61,6 +66,15 @@ test("Manage roles opens the selected user and uses the same published roles as 
       url.searchParams.get("principalReference") === user.id
     )
       items = [
+        {
+          id: "existing",
+          roleBundleId: "other-role",
+          roleName: "Operations officer",
+          roleCode: "OPERATIONS",
+          status: "ACTIVE",
+          startsAt: "2026-05-01T00:00:00Z",
+          scopeBindings: { institution: "INSTITUTION" },
+        },
         {
           id: "request-1",
           roleCode: "REGISTRY",
@@ -96,6 +110,69 @@ test("Manage roles opens the selected user and uses the same published roles as 
   await drawer.getByRole("button", { name: "Review profile" }).click();
   await expect(drawer.getByText(/Faculty of Science/)).toBeVisible();
   await drawer.getByRole("button", { name: "Cancel" }).click();
+  const edit = page.getByRole("button", { name: "Edit profile" });
+  await edit.click();
+  const editor = page.getByRole("region", { name: "Edit user" });
+  const add = editor.getByRole("button", { name: "Add Roles" });
+  await add.click();
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".swal2-confirm")).toBeVisible();
+  await page.locator(".swal2-confirm").click();
+  expect(writes).toEqual([]);
+  await add.click();
+  const drafts = editor.getByRole("row").filter({ hasText: "Unsaved" });
+  await expect(drafts).toHaveCount(2);
+  await expect(drafts.last().getByRole("button", { name: "Role", exact: true })).toBeFocused();
+  await drafts.last().getByRole("button", { name: "Discard" }).click();
+  await editor.getByRole("button", { name: "Discard" }).click();
+  await editor.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(editor.getByLabel("Ends at (optional)")).toBeVisible();
+  await editor.getByRole("button", { name: "Undo" }).click();
+  await editor.getByRole("button", { name: "Remove", exact: true }).click();
+  await editor.getByRole("button", { name: "Undo" }).click();
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await edit.click();
+  await expect(editor.getByText("Operations officer")).toBeVisible();
+  await add.click();
+  await editor.getByText("Select role").click();
+  await page.getByRole("option", { name: /Application reviewer/ }).click();
+  await editor.getByText("Select academic unit").click();
+  await page.getByRole("option", { name: /Faculty of Science/ }).click();
+  await editor.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await editor.getByLabel("Display name").click();
+  await editor.getByLabel("Display name").fill("Tariro Example");
+  await expect(editor.getByLabel("Display name")).toHaveValue("Tariro Example");
+  expect(writes).toEqual([]);
+  const table = editor.getByRole("table", { name: "Assignments" });
+  for (const width of [1442, 1050, 850]) {
+    await page.setViewportSize({ width, height: 870 });
+    await expect
+      .poll(() =>
+        table.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth &&
+            Array.from(el.querySelectorAll('[role="cell"]')).every(
+              (cell) => cell.scrollWidth <= cell.clientWidth + 1,
+            ),
+        ),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 1442, height: 870 });
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    path: "users/" + user.id + "/access-changes",
+    body: {
+      profile: { displayName: "Tariro Example" },
+      changes: {
+        selections: [{ roleBundleId: role.id, scopeBindings: { faculty: "faculty-1" } }],
+        removals: ["existing"],
+      },
+    },
+  });
+  await page.locator(".swal2-confirm").click();
   await page.getByRole("button", { name: "Manage roles" }).click();
   await expect(page.getByRole("heading", { name: "Role assignments" })).toBeVisible();
   await expect(page.getByText("Registry officer")).toBeVisible();
