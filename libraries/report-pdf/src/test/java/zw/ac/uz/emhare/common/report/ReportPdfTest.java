@@ -1,0 +1,202 @@
+package zw.ac.uz.emhare.common.report;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.io.ByteArrayOutputStream;
+import java.time.*;
+import java.util.*;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import zw.ac.uz.emhare.common.report.ReportHeader.*;
+import zw.ac.uz.emhare.common.report.ReportPdf.Column;
+
+/**
+ * @author Tinashe K
+ */
+class ReportPdfTest {
+  static final Instant NOW = Instant.parse("2026-09-30T22:15:00Z");
+  static final List<Signatory> PEOPLE =
+      List.of(
+          new Signatory("Prepared by", "A. Officer", "Registration Officer"),
+          new Signatory("Checked by", "B. Officer", "Assistant Registrar"),
+          new Signatory("Approved by", "C. Officer", "Deputy Registrar (Academic)"));
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1, 2, 3})
+  void repeatsBrandingAndColumnsAndSignsOnlyAtTheEnd(int n) throws Exception {
+    for (var layout : Orientation.values()) {
+      var report =
+          new ReportHeader(
+              "Registration by programme",
+              layout,
+              NOW,
+              PeriodLabel.range(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 8, 31)),
+              List.of(new Field("Intake", "August 2026"), new Field("Campus", "Main campus")),
+              PEOPLE.subList(0, n));
+      var output = new ByteArrayOutputStream();
+      var rows = new ArrayList<List<String>>();
+      for (int i = 0; i < 92; i++) rows.add(List.of("Programme " + i, "100"));
+      int pages =
+          ReportPdf.write(
+              report,
+              output,
+              pdf ->
+                  pdf.table(
+                      List.of(new Column("Programme name", 3), new Column("Registered", 1)),
+                      rows,
+                      List.of("Total", "9200")));
+      try (var doc = Loader.loadPDF(output.toByteArray())) {
+        assertThat(pages).isEqualTo(doc.getNumberOfPages()).isGreaterThan(1);
+        for (int i = 1; i <= pages; i++) {
+          var page = doc.getPage(i - 1);
+          assertThat(page.getMediaBox().getWidth() > page.getMediaBox().getHeight())
+              .isEqualTo(layout == Orientation.LANDSCAPE);
+          assertThat(page.getResources().getXObjectNames()).hasSize(2);
+          var reader = new PDFTextStripper();
+          reader.setStartPage(i);
+          reader.setEndPage(i);
+          var text = reader.getText(doc);
+          assertThat(text)
+              .contains(
+                  "UNIVERSITY OF ZIMBABWE",
+                  "Registration by programme",
+                  "REPORTING PERIOD",
+                  "1 May 2026 – 31 Aug 2026",
+                  "August 2026",
+                  "Page " + i + " of " + pages,
+                  "Generated 1 Oct 2026, 00:15 CAT",
+                  "Programme name");
+          assertThat(text.contains("Continued")).isEqualTo(i > 1);
+          assertThat(text.split("Signature", -1).length - 1).isEqualTo(i == pages ? n : 0);
+          if (i == pages) assertThat(text).contains("Total", "9200");
+        }
+      }
+    }
+  }
+
+  @Test
+  void wrapsOversizeRowsAndLongTitlesWithoutLosingValues() throws Exception {
+    var report =
+        ReportHeader.snapshot(
+            "Status changes for all registered applicants in a very long programme name",
+            Orientation.PORTRAIT,
+            NOW,
+            NOW,
+            List.of(
+                new Field("Programme", "Applied Sciences ".repeat(6)),
+                new Field("Academic year", "2026/27")));
+    var output = new ByteArrayOutputStream();
+    ReportPdf.write(
+        report,
+        output,
+        pdf ->
+            pdf.table(
+                List.of(new Column("Number", 1), new Column("Student", 2)),
+                List.of(List.of("APP-101", "ABC".repeat(1500) + " END")),
+                List.of()));
+    try (var doc = Loader.loadPDF(output.toByteArray())) {
+      assertThat(doc.getNumberOfPages()).isGreaterThan(1);
+      assertThat(new PDFTextStripper().getText(doc))
+          .contains("AS AT", "1 Oct 2026", "END", "2026/27");
+      var reader = new PDFTextStripper();
+      for (int number = 1; number <= doc.getNumberOfPages(); number++) {
+        reader.setStartPage(number);
+        reader.setEndPage(number);
+        assertThat(reader.getText(doc)).contains("APP-101");
+      }
+    }
+  }
+
+  @Test
+  void coversChartsEmptyTablesAndUnsupportedGlyphs() throws Exception {
+    var report =
+        ReportHeader.snapshot("Applicants", Orientation.PORTRAIT, NOW, NOW, List.of())
+            .withSignatories(PEOPLE);
+    var output = new ByteArrayOutputStream();
+    ReportPdf.write(
+        report,
+        output,
+        pdf -> {
+          pdf.summary(List.of());
+          pdf.summary(List.of(new Field("Applications", "3")));
+          pdf.chart("No values", List.of());
+          pdf.chart(
+              "Accepted",
+              List.of(new ReportPdf.Bar("Science", 3), new ReportPdf.Bar("Engineering", 0)));
+          pdf.paragraph("Long – name 📈");
+          pdf.table(List.of(), List.of(), List.of());
+          pdf.table(
+              List.of(new Column("Programme", 1)), List.of(List.of("Final record")), List.of());
+        });
+    try (var doc = Loader.loadPDF(output.toByteArray())) {
+      assertThat(new PDFTextStripper().getText(doc))
+          .contains(
+              "Accepted",
+              "Science",
+              "Long – name ?",
+              "No records match",
+              "Final record",
+              "APPROVED BY")
+          .doesNotContain("No values");
+    }
+  }
+
+  @Test
+  void promotesWideTablesToLandscapeEvenWithSummaryContent() throws Exception {
+    var report = ReportHeader.snapshot("Register", Orientation.PORTRAIT, NOW, NOW, List.of());
+    var out = new ByteArrayOutputStream();
+    ReportPdf.write(
+        report,
+        out,
+        pdf -> {
+          pdf.summary(List.of(new Field("Applications", "1")));
+          pdf.table(
+              Collections.nCopies(12, new Column("Application", 1)),
+              List.of(Collections.nCopies(12, "APP-2026-0001")),
+              List.of());
+        });
+    try (var doc = Loader.loadPDF(out.toByteArray())) {
+      var box = doc.getPage(0).getMediaBox();
+      assertThat(box.getWidth()).isGreaterThan(box.getHeight());
+      assertThat(new PDFTextStripper().getText(doc)).contains("APP-2026-0001", "Applications");
+    }
+  }
+
+  @Test
+  void rejectsInvalidPeriodsAndTooManySigners() {
+    var date = LocalDate.of(2026, 9, 30);
+    assertThatThrownBy(() -> PeriodLabel.range(date, date.minusDays(1)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () ->
+                ReportHeader.snapshot("Applicants", Orientation.PORTRAIT, NOW, NOW, List.of())
+                    .withSignatories(Collections.nCopies(4, PEOPLE.getFirst())))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void wrapsColumnHeadingsAndKeepsLastRowWithSignatories() throws Exception {
+    for (int count : List.of(17, 18, 19, 20)) {
+      var report =
+          ReportHeader.snapshot("Applicants", Orientation.LANDSCAPE, NOW, NOW, List.of())
+              .withSignatories(PEOPLE);
+      var output = new ByteArrayOutputStream();
+      ReportPdf.write(
+          report,
+          output,
+          pdf ->
+              pdf.table(
+                  List.of(new Column("Programme", 12), new Column("Applications", 1)),
+                  Collections.nCopies(count, List.of("Science", "13")),
+                  List.of()));
+      try (var doc = Loader.loadPDF(output.toByteArray())) {
+        var reader = new PDFTextStripper();
+        reader.setStartPage(doc.getNumberOfPages());
+        assertThat(reader.getText(doc)).contains("Applications", "Science", "Signature");
+      }
+    }
+  }
+}

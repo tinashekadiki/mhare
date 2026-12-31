@@ -29,6 +29,7 @@
 
     <modules>
         <module>libraries/service-foundation</module>
+        <module>libraries/report-pdf</module>
         <module>libraries/persistence-audit</module>
         <module>libraries/integration-contracts</module>
         <module>libraries/test-support</module>

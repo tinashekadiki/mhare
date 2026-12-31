@@ -366,7 +366,7 @@ public class GeneratedDocument extends AuditableEntity {
     this.registrationReportColumns = List.copyOf(request.columns());
     this.registrationReportRows = request.rows().stream().map(Map::copyOf).toList();
     this.templateCode = "REGISTRATION-REPORT-" + parsedReportType.name();
-    this.templateVersion = 1;
+    this.templateVersion = parsedOutputFormat == RegistrationReportOutputFormat.PDF ? 2 : 1;
     this.status = Status.REQUESTED;
     this.requestedAt = requestedAt;
     this.nextGenerationAttemptAt = requestedAt;

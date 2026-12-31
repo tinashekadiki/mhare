@@ -1,36 +1,35 @@
 package zw.ac.uz.emhare.documentsreporting.document;
 
-import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.time.Clock;
+import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDDocumentInformation;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import zw.ac.uz.emhare.common.report.ReportHeader;
+import zw.ac.uz.emhare.common.report.ReportHeader.*;
+import zw.ac.uz.emhare.common.report.ReportPdf;
+import zw.ac.uz.emhare.common.report.ReportSignatories;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument;
 import zw.ac.uz.emhare.documentsreporting.document.infrastructure.persistence.model.GeneratedDocument.RegistrationReportOutputFormat;
 
 /** Renders immutable operational registration snapshots as PDF, CSV, or XLSX. @author Tinashe K */
 @Component
 public class RegistrationOperationalReportRenderer {
-  private static final PDType1Font REGULAR = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
-  private static final PDType1Font BOLD = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-  private static final Color UZ_GREEN = new Color(0, 91, 65);
-  private static final DateTimeFormatter GENERATED_AT =
-      DateTimeFormatter.ofPattern("dd MMM uuuu HH:mm z", Locale.ENGLISH)
-          .withZone(ZoneId.of("Africa/Harare"));
+  private final Clock clock;
+  private final ObjectMapper json;
+  private final Optional<ReportSignatories<GeneratedDocument>> signatories;
+
+  public RegistrationOperationalReportRenderer(
+      Clock clock, ObjectMapper json, Optional<ReportSignatories<GeneratedDocument>> signatories) {
+    this.clock = clock;
+    this.json = json;
+    this.signatories = signatories;
+  }
 
   public RenderedDocument render(GeneratedDocument document) {
     if (document.getDocumentType() != GeneratedDocument.DocumentType.REGISTRATION_REPORT) {
@@ -49,108 +48,72 @@ public class RegistrationOperationalReportRenderer {
   }
 
   private RenderedDocument renderPdf(GeneratedDocument document) {
-    List<String> columns = document.getRegistrationReportColumns();
-    List<Map<String, String>> rows = document.getRegistrationReportRows();
-    PDRectangle pageSize = new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth());
-    float margin = 28;
-    float headerHeight = 18;
-    float rowHeight = 16;
-    float tableTop = pageSize.getHeight() - 94;
-    int rowsPerPage = Math.max(1, (int) ((tableTop - margin) / rowHeight) - 1);
-    int pageCount = Math.max(1, (rows.size() + rowsPerPage - 1) / rowsPerPage);
-    try (PDDocument pdf = new PDDocument();
-        ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-      PDDocumentInformation information = new PDDocumentInformation();
-      information.setTitle(reportTitle(document));
-      information.setAuthor("Tinashe K");
-      information.setSubject("University of Zimbabwe operational registration report");
-      information.setKeywords(document.getDocumentNumber());
-      pdf.setDocumentInformation(information);
-      for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-        PDPage page = new PDPage(pageSize);
-        pdf.addPage(page);
-        try (PDPageContentStream content = new PDPageContentStream(pdf, page)) {
-          renderPdfHeader(content, document, pageSize, pageIndex + 1, pageCount);
-          float tableWidth = pageSize.getWidth() - (margin * 2);
-          float columnWidth = tableWidth / columns.size();
-          float fontSize = Math.max(4.5f, Math.min(7.5f, columnWidth / 11f));
-          fill(content, margin, tableTop - headerHeight, tableWidth, headerHeight, UZ_GREEN);
-          for (int columnIndex = 0; columnIndex < columns.size(); columnIndex++) {
-            float x = margin + (columnIndex * columnWidth);
-            drawCellBorder(content, x, tableTop - headerHeight, columnWidth, headerHeight);
-            text(
-                content,
-                BOLD,
-                fontSize,
-                x + 3,
-                tableTop - 12,
-                limited(label(columns.get(columnIndex)), columnWidth, fontSize));
-          }
-          int from = pageIndex * rowsPerPage;
-          int to = Math.min(rows.size(), from + rowsPerPage);
-          for (int rowIndex = from; rowIndex < to; rowIndex++) {
-            float y = tableTop - headerHeight - ((rowIndex - from + 1) * rowHeight);
-            if ((rowIndex - from) % 2 == 1) {
-              fill(content, margin, y, tableWidth, rowHeight, new Color(241, 246, 244));
-            }
-            Map<String, String> row = rows.get(rowIndex);
-            for (int columnIndex = 0; columnIndex < columns.size(); columnIndex++) {
-              float x = margin + (columnIndex * columnWidth);
-              drawCellBorder(content, x, y, columnWidth, rowHeight);
-              text(
-                  content,
-                  REGULAR,
-                  fontSize,
-                  x + 3,
-                  y + 5,
-                  limited(value(row.get(columns.get(columnIndex))), columnWidth, fontSize));
-            }
-          }
-          if (rows.isEmpty()) {
-            text(content, REGULAR, 8, margin, tableTop - 38, "No records match this scope.");
-          }
-        }
-      }
-      pdf.save(output);
+    var columns = document.getRegistrationReportColumns();
+    var rows = document.getRegistrationReportRows();
+    var scope = json.readTree(document.getRegistrationReportScopeJson());
+    var filters = new ArrayList<Field>();
+    addFilter(filters, scope, rows, "academicPeriodId", "Academic period", "Academic period");
+    addFilter(filters, scope, rows, "programmeId", "Programme", "Programme code");
+    addFilter(filters, scope, rows, "academicUnitId", "Academic unit", "Academic unit");
+    addFilter(filters, scope, rows, "moduleId", "Module", "Module code");
+    var header =
+        ReportHeader.snapshot(
+                reportTitle(document),
+                Orientation.LANDSCAPE,
+                document.getRequestedAt(),
+                clock.instant(),
+                filters)
+            .withSignatories(
+                signatories
+                    .map(
+                        policy ->
+                            policy.resolve(
+                                document.getRegistrationReportType().name(),
+                                document.getRequestedAt(),
+                                document))
+                    .orElseGet(List::of));
+    var output = new ByteArrayOutputStream();
+    try {
+      int pages =
+          ReportPdf.write(
+              header,
+              output,
+              pdf ->
+                  pdf.table(
+                      columns.stream()
+                          .map(column -> new ReportPdf.Column(label(column), 1))
+                          .toList(),
+                      rows.stream()
+                          .map(
+                              row ->
+                                  columns.stream().map(column -> value(row.get(column))).toList())
+                          .toList(),
+                      List.of()));
       return new RenderedDocument(
-          output.toByteArray(), RegistrationReportOutputFormat.PDF.contentType(), pageCount);
+          output.toByteArray(), RegistrationReportOutputFormat.PDF.contentType(), pages);
     } catch (IOException exception) {
       throw new IllegalStateException("Registration report PDF could not be rendered.", exception);
     }
   }
 
-  private void renderPdfHeader(
-      PDPageContentStream content,
-      GeneratedDocument document,
-      PDRectangle pageSize,
-      int pageNumber,
-      int pageCount)
-      throws IOException {
-    content.setNonStrokingColor(UZ_GREEN);
-    text(content, BOLD, 15, 28, pageSize.getHeight() - 30, "UNIVERSITY OF ZIMBABWE");
-    content.setNonStrokingColor(Color.DARK_GRAY);
-    text(content, BOLD, 11, 28, pageSize.getHeight() - 49, reportTitle(document));
-    text(
-        content,
-        REGULAR,
-        7,
-        28,
-        pageSize.getHeight() - 64,
-        "Generated " + GENERATED_AT.format(document.getRequestedAt()));
-    text(
-        content,
-        REGULAR,
-        7,
-        28,
-        pageSize.getHeight() - 77,
-        limited("Scope: " + document.getRegistrationReportScopeJson(), 120));
-    text(
-        content,
-        REGULAR,
-        7,
-        pageSize.getWidth() - 104,
-        pageSize.getHeight() - 64,
-        "Page " + pageNumber + " of " + pageCount);
+  private static void addFilter(
+      List<Field> fields,
+      JsonNode scope,
+      List<Map<String, String>> rows,
+      String key,
+      String label,
+      String column) {
+    var id = scope.path(key);
+    if (!id.isString() || id.asString().isBlank()) return;
+    var values =
+        rows.stream()
+            .map(row -> row.get(column))
+            .filter(Objects::nonNull)
+            .filter(value -> !value.isBlank())
+            .distinct()
+            .limit(2)
+            .toList();
+    fields.add(new Field(label, values.size() == 1 ? values.getFirst() : id.asString()));
   }
 
   private byte[] renderCsv(GeneratedDocument document) {
@@ -315,63 +278,6 @@ public class RegistrationOperationalReportRenderer {
 
   private String value(String value) {
     return value == null ? "" : value;
-  }
-
-  private String limited(String value, float availableWidth, float fontSize) {
-    int maxCharacters = Math.max(1, (int) (availableWidth / Math.max(2.5f, fontSize * 0.52f)));
-    return limited(value, maxCharacters);
-  }
-
-  private String limited(String value, int maxCharacters) {
-    if (value == null) return "";
-    if (value.length() <= maxCharacters) return value;
-    if (maxCharacters <= 1) return value.substring(0, 1);
-    if (maxCharacters <= 3) return value.substring(0, maxCharacters);
-    return value.substring(0, maxCharacters - 3) + "...";
-  }
-
-  private void text(
-      PDPageContentStream content, PDType1Font font, float fontSize, float x, float y, String value)
-      throws IOException {
-    content.beginText();
-    content.setFont(font, fontSize);
-    content.newLineAtOffset(x, y);
-    content.showText(pdfSafe(font, value.replace('\n', ' ')));
-    content.endText();
-  }
-
-  private String pdfSafe(PDType1Font font, String value) {
-    StringBuilder safe = new StringBuilder(value.length());
-    value
-        .codePoints()
-        .forEach(
-            codePoint -> {
-              String character = new String(Character.toChars(codePoint));
-              try {
-                font.encode(character);
-                safe.append(character);
-              } catch (IllegalArgumentException | IOException exception) {
-                safe.append('?');
-              }
-            });
-    return safe.toString();
-  }
-
-  private void fill(
-      PDPageContentStream content, float x, float y, float width, float height, Color colour)
-      throws IOException {
-    content.setNonStrokingColor(colour);
-    content.addRect(x, y, width, height);
-    content.fill();
-    content.setNonStrokingColor(Color.WHITE);
-  }
-
-  private void drawCellBorder(
-      PDPageContentStream content, float x, float y, float width, float height) throws IOException {
-    content.setStrokingColor(new Color(199, 211, 206));
-    content.setLineWidth(0.4f);
-    content.addRect(x, y, width, height);
-    content.stroke();
   }
 
   public record RenderedDocument(byte[] content, String contentType, int pageCount) {

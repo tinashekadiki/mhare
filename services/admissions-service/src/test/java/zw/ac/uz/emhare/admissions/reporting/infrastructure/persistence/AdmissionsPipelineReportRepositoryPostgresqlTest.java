@@ -193,6 +193,116 @@ UPDATE applications
   }
 
   @Test
+  void detailedRegisterRetainsEachSittingGradeMarkAndAwardWithoutMultiplyingChoices()
+      throws Exception {
+    var type =
+        jdbcTemplate.queryForObject(
+            "select id from application_types where code='UNDERGRAD'", UUID.class);
+    var applicant = insertApplicant("LOCAL", "FEMALE", "Tariro");
+    var application = insertApplication(applicant, type, UUID.randomUUID(), "APP-RESULT");
+    var another = insertApplication(applicant, type, UUID.randomUUID(), "APP-OTHER");
+    var programme = UUID.randomUUID();
+    insertChoice(application, programme, 1, "HCS", "Computing");
+    insertChoice(application, UUID.randomUUID(), 2, "HACC", "Accounting");
+    try {
+      var first = sitting(application, "O_LEVEL", 2019, null, null);
+      result(first, "English", "B", 70.0);
+      result(first, "Mathematics", "C", null);
+      result(sitting(application, "O_LEVEL", 2020, null, null), "Mathematics", "A", null);
+      result(sitting(application, "A_LEVEL", 2022, null, null), "Physics", "B", 72.5);
+      result(
+          sitting(application, "DIPLOMA", 2023, "DIPLOMA", "Business Studies"),
+          "Accounting",
+          "A",
+          82.5);
+      result(sitting(application, "DEGREE", 2024, "DEGREE", "Computing"), "Programming", "F", 0.0);
+      sitting(application, "DEGREE", 2025, "MASTERS", "Information Systems");
+      result(sitting(another, "A_LEVEL", 2022, null, null), "Excluded subject", "C", null);
+      result(first, "Deleted subject", "A", null);
+      jdbcTemplate.update(
+          "update applicant_qualification_results set deleted_at=now() where subject_name_snapshot='Deleted subject'");
+      var deleted = sitting(application, "OTHER", 2025, "CERTIFICATE", "Deleted certificate");
+      jdbcTemplate.update(
+          "update applicant_qualification_sittings set deleted_at=now() where id=?", deleted);
+      var query = AdmissionsPipelineReportQuery.of(null, programme, null, null, null);
+      var export =
+          new zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportService(
+              repository, java.time.Clock.systemUTC(), java.util.Optional.empty());
+      var bytes =
+          export
+              .export(
+                  query,
+                  zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExportFormat
+                      .PDF)
+              .content();
+      try (var document = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+        var text = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        org.assertj.core.api.Assertions.assertThat(text)
+            .contains(
+                "O Level",
+                "A Level",
+                "Other qualifications",
+                "2019",
+                "2020",
+                "Mathematics C",
+                "Mathematics A",
+                "English B (70)",
+                "Physics B (72.5)",
+                "Accounting A (82.5)",
+                "Programming F (0)",
+                "Masters",
+                "Information Systems",
+                "HCS",
+                "HACC",
+                "August 2026")
+            .doesNotContain("Deleted", "Excluded subject", "null", "Contact:", "Payment:");
+        assertEquals(1, text.split("APP-RESULT", -1).length - 1);
+        assertEquals(1, text.split("1\\. HCS", -1).length - 1);
+        assertEquals(1, text.split("2\\. HACC", -1).length - 1);
+      }
+    } finally {
+      jdbcTemplate.update(
+          "delete from applicant_qualification_results where qualification_sitting_id in (select id from applicant_qualification_sittings where application_id in (?,?))",
+          application,
+          another);
+      jdbcTemplate.update(
+          "delete from applicant_qualification_sittings where application_id in (?,?)",
+          application,
+          another);
+    }
+  }
+
+  private UUID sitting(UUID application, String level, int year, String award, String title) {
+    var id = UUID.randomUUID();
+    jdbcTemplate.update(
+        """
+      insert into applicant_qualification_sittings
+      (id,application_id,level,year_written,award_type_code,qualification_name,institution_name,created_at,updated_at,version)
+      values (?,?,?,?,?,?,'Example College',now(),now(),0)
+      """,
+        id,
+        application,
+        level,
+        year,
+        award,
+        title);
+    return id;
+  }
+
+  private void result(UUID sitting, String subject, String grade, Double mark) {
+    jdbcTemplate.update(
+        """
+      insert into applicant_qualification_results
+      (id,qualification_sitting_id,subject_name_snapshot,grade,mark,result_status,created_at,updated_at,version)
+      values(gen_random_uuid(),?,?,?,?,'CAPTURED',now(),now(),0)
+      """,
+        sitting,
+        subject,
+        grade,
+        mark);
+  }
+
+  @Test
   void operationalProjection_shouldExposeCanonicalApplicantChoiceAndWorkflowEvidence() {
     UUID intakeId = UUID.randomUUID();
     UUID applicationTypeId =

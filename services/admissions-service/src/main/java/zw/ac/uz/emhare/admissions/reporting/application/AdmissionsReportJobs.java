@@ -145,7 +145,7 @@ public class AdmissionsReportJobs {
                   rows,
                   first.chart(),
                   first.notes());
-          snapshots.saveFile(job.id(), exports.render(result, format));
+          snapshots.saveFile(job.id(), exports.render(result, format, source.filters()));
         });
   }
 

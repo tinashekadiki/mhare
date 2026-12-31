@@ -17,6 +17,11 @@
     <dependencies>
         <dependency>
             <groupId>zw.ac.uz.emhare</groupId>
+            <artifactId>report-pdf</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>zw.ac.uz.emhare</groupId>
             <artifactId>service-foundation</artifactId>
             <version>${project.version}</version>
         </dependency>

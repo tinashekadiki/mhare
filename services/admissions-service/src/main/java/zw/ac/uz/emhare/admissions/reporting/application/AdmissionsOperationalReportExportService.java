@@ -6,6 +6,7 @@ import java.time.Clock;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.IndexedColors;
@@ -13,6 +14,10 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.stereotype.Service;
+import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsPipelineReportRepository;
+import zw.ac.uz.emhare.common.report.ReportHeader;
+import zw.ac.uz.emhare.common.report.ReportHeader.*;
+import zw.ac.uz.emhare.common.report.ReportSignatories;
 
 /** Reusable governed XLSX/PDF renderer for operational report datasets. @author Tinashe K */
 @Service
@@ -21,9 +26,16 @@ public class AdmissionsOperationalReportExportService {
   private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
   private final AdmissionsOperationalReportService reportService;
   private final Clock clock;
+  private final AdmissionsPipelineReportRepository filters;
+  private final Optional<ReportSignatories<AdmissionsPipelineReportQuery>> signatories;
 
   public AdmissionsOperationalReportExportService(
-      AdmissionsOperationalReportService reportService, Clock clock) {
+      AdmissionsOperationalReportService reportService,
+      Clock clock,
+      AdmissionsPipelineReportRepository filters,
+      Optional<ReportSignatories<AdmissionsPipelineReportQuery>> signatories) {
+    this.filters = filters;
+    this.signatories = signatories;
     this.reportService = reportService;
     this.clock = clock;
   }
@@ -32,11 +44,13 @@ public class AdmissionsOperationalReportExportService {
       AdmissionsReportCode reportCode,
       AdmissionsPipelineReportQuery query,
       AdmissionsDetailedExportFormat format) {
-    return render(reportService.generate(reportCode, query), format);
+    return render(reportService.generate(reportCode, query), format, query);
   }
 
   public AdmissionsDetailedExport render(
-      AdmissionsOperationalReport report, AdmissionsDetailedExportFormat format) {
+      AdmissionsOperationalReport report,
+      AdmissionsDetailedExportFormat format,
+      AdmissionsPipelineReportQuery filters) {
     AdmissionsReportCode reportCode = report.definition().code();
     if (reportCode == AdmissionsReportCode.OFFER_LETTERS) {
       throw new IllegalArgumentException(
@@ -60,7 +74,8 @@ public class AdmissionsOperationalReportExportService {
               xlsx(report),
               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
               stem + ".xlsx");
-      case PDF -> new AdmissionsDetailedExport(pdf(report), "application/pdf", stem + ".pdf");
+      case PDF ->
+          new AdmissionsDetailedExport(pdf(report, filters), "application/pdf", stem + ".pdf");
       case CSV -> throw new IllegalArgumentException("CSV is not enabled for this report family.");
     };
   }
@@ -104,9 +119,25 @@ public class AdmissionsOperationalReportExportService {
     }
   }
 
-  private static byte[] pdf(AdmissionsOperationalReport report) {
+  private byte[] pdf(AdmissionsOperationalReport report, AdmissionsPipelineReportQuery query) {
     try {
-      return AdmissionsOperationalReportPdfRenderer.render(report);
+      var scope =
+          java.util.Objects.requireNonNullElse(query, AdmissionsPipelineReportQuery.empty());
+      var header =
+          ReportHeader.snapshot(
+                  report.definition().title(),
+                  Orientation.LANDSCAPE,
+                  report.generatedAt(),
+                  clock.instant(),
+                  AdmissionsReportFilters.labels(scope, filters))
+              .withSignatories(
+                  signatories
+                      .map(
+                          policy ->
+                              policy.resolve(
+                                  report.definition().code().name(), report.generatedAt(), scope))
+                      .orElseGet(List::of));
+      return AdmissionsOperationalReportPdfRenderer.render(report, header);
     } catch (IOException exception) {
       throw new IllegalStateException(
           "The PDF admissions report could not be generated.", exception);

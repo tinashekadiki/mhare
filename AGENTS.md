@@ -104,6 +104,16 @@ Keep each service's database private to that service. Cross-service access must 
 - Use the standard shared table layout. When a row or action group has more than three actions, keep the primary actions visible and put the rest in a labelled More (…) menu. Count the More icon toward the three visible controls.
 - Make approval mockups interactive. Include creation, line items and the actions under review so users can try the workflow before approving it.
 
+## Report PDF Standard
+
+- Use the shared `libraries/report-pdf` writer (`ReportHeader` and `ReportPdf.write`) for every existing and future report PDF, including background exports. Use A4 portrait only when the table fits comfortably. Switch to A4 landscape for wide tables before reducing legibility. Keep report data, calculations, permissions and storage in the owning service.
+- Render report data in proper tables with one row per record, aligned columns and repeated column headings. Never stack labelled record details, cards or paragraphs in place of a table. Wrap long values inside cells without clipping. Use the shared table writer for the detailed application register in landscape. Group personal details in one applicant column. Include each application’s O Level, A Level and other captured qualifications by sitting with subjects, grades and recorded marks. Preserve repeat sittings and zero marks.
+- Apply this layout only to reports. Offer letters (including merged exports), receipts, statements, transcripts, result slips, identity cards, certificates and other dedicated documents keep their own templates. Keep CSV and spreadsheet exports usable as data.
+- Use the UZ crest, University of Zimbabwe, the report name, and the actual reporting period or an “As at” snapshot date. Show relevant filters with readable labels. Repeat a compact header and the table headings on continuation pages. Wrap long values and keep the body clear of the footer.
+- Use UZ navy `#001F6E` and gold `#CB920E`, dark text, white space and subtle row shading. Keep wording factual and concise. Omit filler, decorative cards, redundant counts or headings, raw JSON, sample text and instructions about using the screen. Preserve material counting rules and data availability warnings.
+- Show the eMhare wordmark, generation time in Harare (CAT) and Page X of Y on every page. Signatories are optional and appear only at the bottom of the final page. Supply the required role, effective office holder and designation through the report's `ReportSignatories` policy with space for signature and date. Never hardcode names or imply approval. Omit the entire block when unsigned.
+- Test the actual generated PDF, including empty data, long rows, page breaks, scope, page counts and any signatories. Check both orientations when changing the shared layout. Keep previously stored documents unchanged.
+
 ## Documentation Rules
 
 - Only create new Markdown files when they materially help implementation or decision-making.

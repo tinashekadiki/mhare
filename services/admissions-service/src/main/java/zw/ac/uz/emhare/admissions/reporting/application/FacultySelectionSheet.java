@@ -15,6 +15,8 @@ import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionsRegisterC
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport.Column;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
+import zw.ac.uz.emhare.common.report.ReportHeader;
+import zw.ac.uz.emhare.common.report.ReportHeader.*;
 
 /** Scoped academic unit lookups and the printable manual selection record. @author Tinashe K */
 @Service
@@ -148,12 +150,12 @@ public class FacultySelectionSheet {
     database
         .sql(
             """
-       select s.application_id,string_agg(concat_ws(' ',replace(s.level,'_',' '),s.qualification_name,s.year_written,r.subject_name_snapshot,r.grade),
-           ', ' order by s.year_written desc,s.level,r.subject_name_snapshot) results
-       from applicant_qualification_sittings s left join applicant_qualification_results r
-       on r.qualification_sitting_id=s.id and r.deleted_at is null
-       where s.deleted_at is null and s.application_id in (:ids) group by s.application_id
-       """)
+select s.application_id,string_agg(concat_ws(' ',replace(s.level,'_',' '),s.qualification_name,s.year_written,r.subject_name_snapshot,r.grade),
+    ', ' order by s.year_written desc,s.level,r.subject_name_snapshot) results
+from applicant_qualification_sittings s left join applicant_qualification_results r
+on r.qualification_sitting_id=s.id and r.deleted_at is null
+where s.deleted_at is null and s.application_id in (:ids) group by s.application_id
+""")
         .param("ids", entries.stream().map(e -> e.application.getId()).toList())
         .query(
             rs -> {
@@ -226,7 +228,24 @@ public class FacultySelectionSheet {
             List.of(),
             List.of());
     try {
-      byte[] pdf = AdmissionsOperationalReportPdfRenderer.render(report);
+      // Faculty decisions are completed by hand, with two blank sign-off spaces.
+      var signer =
+          new Signatory(
+              "Name ____________________________________",
+              "",
+              "Designation __________________________________");
+      var header =
+          ReportHeader.snapshot(
+                  definition.title(),
+                  Orientation.LANDSCAPE,
+                  report.generatedAt(),
+                  report.generatedAt(),
+                  List.of(
+                      new Field("Academic unit", heading(units, "academic units")),
+                      new Field("Programme", heading(programmes, "programmes")),
+                      new Field("Intake", heading(intakes, "intakes"))))
+              .withSignatories(List.of(signer, signer));
+      byte[] pdf = AdmissionsOperationalReportPdfRenderer.render(report, header);
       var job = snapshots.create("faculty-selection/" + profile.user().id(), code, "PDF");
       snapshots.running(job.id());
       snapshots.saveFile(

@@ -46,7 +46,13 @@ class AdmissionsReportJobsTest {
     var storage = mock(AdmissionsReportSnapshots.class);
     var reports = mock(AdmissionsOperationalReportService.class);
     var exporter =
-        new AdmissionsOperationalReportExportService(reports, java.time.Clock.systemUTC());
+        new AdmissionsOperationalReportExportService(
+            reports,
+            java.time.Clock.systemUTC(),
+            mock(
+                zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence
+                    .AdmissionsPipelineReportRepository.class),
+            Optional.empty());
     var details = mock(AdmissionsDetailedExportService.class);
     var jobs = new AdmissionsReportJobs(storage, reports, exporter, details);
     var id = UUID.randomUUID();

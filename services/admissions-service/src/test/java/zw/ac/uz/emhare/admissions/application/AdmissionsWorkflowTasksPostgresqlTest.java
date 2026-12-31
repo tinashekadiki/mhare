@@ -1460,7 +1460,11 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             .getContentAsByteArray();
     try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
       assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", ""))
-          .contains(first.getApplication().getApplicationNumber(), "Signatories");
+          .contains(
+              first.getApplication().getApplicationNumber(),
+              "UNIVERSITY OF ZIMBABWE",
+              "Signature",
+              "Designation");
     }
   }
 
@@ -1520,7 +1524,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
           .contains(
               "Faculty selection",
               review.getApplication().getApplicationNumber(),
-              "DECISION",
+              "Decision",
               "Signature",
               "Designation",
               "Mathematics A")

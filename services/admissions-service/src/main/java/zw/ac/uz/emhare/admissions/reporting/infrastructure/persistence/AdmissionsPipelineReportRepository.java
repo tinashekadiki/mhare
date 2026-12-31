@@ -77,12 +77,50 @@ public class AdmissionsPipelineReportRepository {
     return jdbcTemplate.query(sql.toString(), REPORT_ROW_MAPPER, arguments.toArray());
   }
 
+  // Restrict qualification aggregation to the current application page. Programme choices have
+  // already been aggregated, so additional subjects and repeat sittings cannot duplicate them.
+  private static final String DETAILED_PAGE =
+      """
+      WITH page AS MATERIALIZED (%s LIMIT 100 OFFSET ?),
+      sittings AS (
+        SELECT s.application_id, s.id, s.level, s.year_written, s.created_at,
+               concat_ws(chr(10),
+                 nullif(concat_ws(' · ',
+                   CASE WHEN s.level NOT IN ('O_LEVEL','A_LEVEL')
+                        THEN initcap(replace(coalesce(s.award_type_code,s.level),'_',' ')) END,
+                   s.year_written::text,
+                   CASE WHEN s.verification_status='REJECTED' THEN 'Rejected' END), ''),
+                 nullif(s.qualification_name,''),
+                 CASE WHEN s.level NOT IN ('O_LEVEL','A_LEVEL') THEN nullif(s.institution_name,'') END,
+                 string_agg(
+                    concat_ws(' ', nullif(r.subject_name_snapshot,''),nullif(r.grade,''),
+                       '(' || trim_scale(r.mark)::text || ')',
+                       CASE WHEN r.result_status='REJECTED' THEN '[Rejected]' END),
+                    chr(10) ORDER BY r.subject_name_snapshot,r.created_at,r.id)
+                    FILTER (WHERE r.id IS NOT NULL)) AS details
+          FROM page p
+          JOIN applicant_qualification_sittings s ON s.application_id=p.application_id AND s.deleted_at IS NULL
+          LEFT JOIN applicant_qualification_results r ON r.qualification_sitting_id=s.id AND r.deleted_at IS NULL
+         GROUP BY s.id
+      ), qualifications AS (
+        SELECT application_id,
+          string_agg(details, chr(10) ORDER BY year_written,created_at,id) FILTER (WHERE level='O_LEVEL') AS o_level,
+          string_agg(details, chr(10) ORDER BY year_written,created_at,id) FILTER (WHERE level='A_LEVEL') AS a_level,
+          string_agg(details, chr(10) ORDER BY year_written,created_at,id) FILTER (WHERE level NOT IN ('O_LEVEL','A_LEVEL')) AS other_awards
+        FROM sittings GROUP BY application_id
+      )
+      SELECT p.*, q.o_level, q.a_level, q.other_awards
+      FROM page p LEFT JOIN qualifications q ON q.application_id=p.application_id
+      ORDER BY p.last_name, p.first_name, p.application_number, p.application_id
+      """;
+
   public List<AdmissionsDetailedExportRow> findDetailedExportRows(
       AdmissionsPipelineReportQuery query) {
     StringBuilder sql =
         new StringBuilder(
             """
 SELECT application_record.id AS application_id,
+       applicant.last_name, applicant.first_name,
        application_record.application_number,
        application_record.submitted_at,
        application_record.status AS application_status,
@@ -148,7 +186,7 @@ SELECT application_record.id AS application_id,
                   applicant.last_name, applicant.primary_email, applicant.primary_phone,
                   applicant.applicant_category_code, applicant.gender_code,
                   application_record.calculated_total_points
-         ORDER BY applicant.last_name, applicant.first_name, application_record.application_number
+         ORDER BY applicant.last_name, applicant.first_name, application_record.application_number, application_record.id
         """);
     String source = sql.toString();
     int count =
@@ -171,7 +209,7 @@ SELECT application_record.id AS application_id,
           params.add(100 * (index / 100));
           loaded =
               jdbcTemplate.query(
-                  source + " limit 100 offset ?",
+                  DETAILED_PAGE.formatted(source),
                   AdmissionsPipelineReportRepository::mapDetailedExportRow,
                   params.toArray());
           page = index / 100;
@@ -472,7 +510,10 @@ from summary where programme_id is not null group by programme_id order by 7 des
         resultSet.getString("applicant_category_code"),
         resultSet.getString("gender_code"),
         resultSet.getBigDecimal("calculated_total_points"),
-        resultSet.getString("programme_choices"));
+        resultSet.getString("programme_choices"),
+        resultSet.getString("o_level"),
+        resultSet.getString("a_level"),
+        resultSet.getString("other_awards"));
   }
 
   private static FilterOption mapFilterOption(ResultSet resultSet, int rowNumber)
