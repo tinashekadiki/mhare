@@ -172,7 +172,7 @@ function fixture() {
         requiredDocumentsVerified: false,
       },
       workflowProgress: {
-        currentStageCode: "ELIGIBILITY",
+        currentStageCode: "ACADEMIC_REVIEW",
         stages: [
           {
             code: "VERIFICATION",
@@ -184,9 +184,9 @@ function fixture() {
             occurredAt: "2026-08-20T10:00:00Z",
           },
           {
-            code: "ELIGIBILITY",
+            code: "ACADEMIC_REVIEW",
             sequence: 2,
-            label: "Eligibility",
+            label: "Academic review",
             state: "CURRENT",
             statusLabel: "Under review",
             detail: "Academic threshold review",
@@ -432,7 +432,6 @@ describe("admissions case evidence and boundaries", () => {
 
   it.each([
     ["VERIFICATION", "Documents"],
-    ["ELIGIBILITY", "Programmes"],
     ["ACADEMIC_REVIEW", "Academics"],
     ["ADMISSION_DECISION", "Programmes"],
     ["OFFER", "Programmes"],
@@ -448,7 +447,7 @@ describe("admissions case evidence and boundaries", () => {
     expect(button.attributes("aria-pressed")).toBe("true");
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe(label);
     expect(wrapper.get("main #workflow-action").classes()).toContain("ring-2");
-    expect(progress.currentStageCode).toBe("ELIGIBILITY");
+    expect(progress.currentStageCode).toBe("ACADEMIC_REVIEW");
     expect(wrapper.find("[aria-current=step]").exists()).toBe(true);
   });
   it.each(["OFFER", "RESPONSE"])("opens the existing offer for %s", async (code) => {
@@ -848,28 +847,15 @@ describe("admissions workflow decisions through staff actions", () => {
     }) as any);
   }
 
-  it("targets the unresolved choice from the active step even after a cancelled review", async () => {
-    enable("RESOLVE_ELIGIBILITY");
-    workItem.academicReview = { status: "CANCELLED", programmeChoiceId: "prior" };
+  it("never exposes eligibility actions on a legacy case", async () => {
+    enable("RESOLVE_ELIGIBILITY", "RECALCULATE_ELIGIBILITY");
     await render();
-    chooseDecision("ELIGIBLE");
-    await clickButton(wrapper, "Review BSC eligibility");
-    expect(writes()[0]![0]).toContain("/choices/choice/eligibility-resolution");
-  });
-  it("recalculates eligibility through the server action and reports failures", async () => {
-    enable("RECALCULATE_ELIGIBILITY");
-    await render();
-    await clickButton(wrapper, "Recalculate eligibility");
-    expect(writes()[0]).toEqual([
-      "/api/admissions/applications/application/eligibility/recalculate",
-      { method: "POST" },
-    ]);
-    context.request.mockRejectedValueOnce(new Error("Rules changed"));
-    await clickButton(wrapper, "Recalculate eligibility");
-    expect(context.showError).toHaveBeenCalledWith("Admissions action failed", "Rules changed");
+    expect(wrapper.text()).not.toMatch(
+      /Resolve eligibility|Recalculate eligibility|Recorded eligibility/,
+    );
+    expect(writes()).toHaveLength(0);
   });
   it.each([
-    ["RESOLVE_ELIGIBILITY", "Resolve eligibility", "ELIGIBLE", "eligibility-resolution", "outcome"],
     [
       "RECORD_ACADEMIC_RECOMMENDATION",
       "Record recommendation",
@@ -920,7 +906,7 @@ describe("admissions workflow decisions through staff actions", () => {
   it("does not submit a cancelled decision", async () => {
     enable("RESOLVE_ELIGIBILITY", "RECORD_ACADEMIC_RECOMMENDATION", "RECORD_ADMISSION_DECISION");
     await render();
-    for (const label of ["Resolve eligibility", "Record recommendation", "Record final decision"]) {
+    for (const label of ["Record recommendation", "Record final decision"]) {
       vi.mocked(Swal.fire).mockResolvedValueOnce({ isConfirmed: false } as any);
       await clickButton(wrapper, label);
     }

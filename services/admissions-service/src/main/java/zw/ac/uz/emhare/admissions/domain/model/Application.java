@@ -462,8 +462,8 @@ public class Application extends AuditableEntity {
   }
 
   public void enterAcademicReview(String reason) {
-    if (status != ApplicationStatus.ELIGIBLE) {
-      throw new IllegalStateException("Only an eligible application can enter academic review.");
+    if (!permitsEligibilityEvaluation() || !canEnterReview()) {
+      throw new IllegalStateException("Only a verified application can enter academic review.");
     }
     status = ApplicationStatus.UNDER_ACADEMIC_REVIEW;
     statusReason = reason;

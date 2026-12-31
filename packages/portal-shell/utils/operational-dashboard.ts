@@ -512,7 +512,7 @@ async function loadAdmissionsDashboard(
       action(
         "Academic review",
         value(status, "UNDER_ACADEMIC_REVIEW"),
-        "Eligible choices awaiting academic recommendation or decision.",
+        "Verified applications awaiting academic recommendation or decision.",
         "/operations/admissions?stage=ACADEMIC_REVIEW",
         "i-lucide-building-2",
         "warning",

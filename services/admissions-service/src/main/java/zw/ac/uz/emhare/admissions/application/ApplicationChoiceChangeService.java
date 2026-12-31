@@ -209,7 +209,7 @@ public class ApplicationChoiceChangeService {
     history.save(
         new ApplicationStatusEvent(
             application, previous, application.getStatus(), reason.strip(), actor));
-    workflow.recalculateEligibility(caseId, actor);
+    workflow.advance(caseId, actor);
   }
 
   private boolean undecided(Application application) {

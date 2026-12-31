@@ -702,22 +702,17 @@ describe("Release 1 Core and Admissions operator usability", () => {
     };
     const workflowProgress = {
       currentStageCode: "VERIFICATION",
-      stages: [
-        "VERIFICATION",
-        "ELIGIBILITY",
-        "ACADEMIC_REVIEW",
-        "ADMISSION_DECISION",
-        "OFFER",
-        "RESPONSE",
-      ].map((code, index) => ({
-        sequence: index + 1,
-        code,
-        label: code,
-        state: index === 0 ? "CURRENT" : "PENDING",
-        statusLabel: "Waiting",
-        detail: "Workflow detail",
-        occurredAt: null,
-      })),
+      stages: ["VERIFICATION", "ACADEMIC_REVIEW", "ADMISSION_DECISION", "OFFER", "RESPONSE"].map(
+        (code, index) => ({
+          sequence: index + 1,
+          code,
+          label: code,
+          state: index === 0 ? "CURRENT" : "PENDING",
+          statusLabel: "Waiting",
+          detail: "Workflow detail",
+          occurredAt: null,
+        }),
+      ),
     };
     const workItem = {
       workspace: {
@@ -835,10 +830,10 @@ describe("Release 1 Core and Admissions operator usability", () => {
     });
     await flushPromises();
     expect(wrapper.text()).toContain("Current Admissions action");
-    expect(wrapper.text()).toContain("Step 1 of 6");
+    expect(wrapper.text()).toContain("Step 1 of 5");
     expect(
       wrapper.get('[aria-label="Applicant Admissions workflow progress"]').findAll("li"),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     await wrapper
       .findAll("button")
       .find((button) => button.text() === "Verify qualification")!
@@ -888,10 +883,10 @@ describe("Release 1 Core and Admissions operator usability", () => {
     expect(wrapper.text()).toContain("Processing blockers");
     expect(
       wrapper.findAll("button").some((button) => button.text() === "Recalculate eligibility"),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       wrapper.findAll("button").some((button) => button.text() === "Resolve eligibility"),
-    ).toBe(true);
+    ).toBe(false);
     admissionsViewModel.workspace.application.programmeChoices[0]!.choiceStatus =
       "UNDER_ACADEMIC_REVIEW";
     admissionsViewModel.workItem.academicReview = {
@@ -916,10 +911,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
       },
     ];
     await nextTick();
-    const recordedEligibility = wrapper.get('[data-testid="recorded-eligibility"]');
-    expect(recordedEligibility.text()).toContain("Recorded eligibility");
-    expect(recordedEligibility.text()).toContain("Eligible");
-    expect(recordedEligibility.text()).toContain("Meets the entry requirements.");
+    expect(wrapper.text()).not.toContain("Recorded eligibility");
     await (
       wrapper.vm as unknown as {
         recordQualificationDecision: (

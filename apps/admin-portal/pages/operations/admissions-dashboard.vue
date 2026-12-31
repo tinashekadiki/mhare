@@ -58,7 +58,14 @@ const actionMetrics = computed<ActionMetric[]>(() => [
   metric(
     "VERIFICATION",
     "Verification",
-    statusTotal("SUBMITTED", "PAYMENT_PENDING", "INCOMPLETE"),
+    statusTotal(
+      "SUBMITTED",
+      "PAYMENT_PENDING",
+      "INCOMPLETE",
+      "UNDER_REVIEW",
+      "ELIGIBLE",
+      "NOT_ELIGIBLE",
+    ),
     "Submitted cases still completing Admissions clearance checks.",
     "i-lucide-shield-check",
     "primary",
@@ -66,20 +73,10 @@ const actionMetrics = computed<ActionMetric[]>(() => [
     "/operations/admissions?stage=VERIFICATION",
   ),
   metric(
-    "ELIGIBILITY",
-    "Eligibility processing",
-    statusTotal("UNDER_REVIEW"),
-    "Payment-cleared cases being evaluated against governed requirements.",
-    "i-lucide-list-checks",
-    "info",
-    "Open eligibility queue",
-    "/operations/admissions?stage=ELIGIBILITY",
-  ),
-  metric(
     "ACADEMIC_REVIEW",
     "Academic review",
     statusTotal("UNDER_ACADEMIC_REVIEW"),
-    "Eligible choices awaiting academic recommendation or Admissions decision.",
+    "Verified applications awaiting academic recommendation or Admissions decision.",
     "i-lucide-building-2",
     "warning",
     "Open academic review queue",
@@ -129,8 +126,17 @@ const actionMetrics = computed<ActionMetric[]>(() => [
 
 const currentPositions = computed(() => [
   { label: "Application preparation", count: statusTotal("DRAFT") },
-  { label: "Verification", count: statusTotal("SUBMITTED", "PAYMENT_PENDING", "INCOMPLETE") },
-  { label: "Eligibility", count: statusTotal("UNDER_REVIEW", "ELIGIBLE", "NOT_ELIGIBLE") },
+  {
+    label: "Verification",
+    count: statusTotal(
+      "SUBMITTED",
+      "PAYMENT_PENDING",
+      "INCOMPLETE",
+      "UNDER_REVIEW",
+      "ELIGIBLE",
+      "NOT_ELIGIBLE",
+    ),
+  },
   { label: "Academic review", count: statusTotal("UNDER_ACADEMIC_REVIEW") },
   { label: "Admissions decision", count: statusTotal("ADMITTED", "REJECTED") },
   { label: "Offer", count: statusTotal("OFFERED") },

@@ -763,24 +763,13 @@ export type ApplicantApplicationWorkspace = {
 
 export type AdmissionsApplicationWorkflowProgress = {
   currentStageCode:
-    | "VERIFICATION"
-    | "ELIGIBILITY"
-    | "ACADEMIC_REVIEW"
-    | "ADMISSION_DECISION"
-    | "OFFER"
-    | "RESPONSE";
+    "VERIFICATION" | "ACADEMIC_REVIEW" | "ADMISSION_DECISION" | "OFFER" | "RESPONSE";
   stages: AdmissionsApplicationWorkflowStage[];
 };
 
 export type AdmissionsApplicationWorkflowStage = {
   sequence: number;
-  code:
-    | "VERIFICATION"
-    | "ELIGIBILITY"
-    | "ACADEMIC_REVIEW"
-    | "ADMISSION_DECISION"
-    | "OFFER"
-    | "RESPONSE";
+  code: "VERIFICATION" | "ACADEMIC_REVIEW" | "ADMISSION_DECISION" | "OFFER" | "RESPONSE";
   label: string;
   state: "COMPLETED" | "CURRENT" | "PENDING" | "NOT_APPLICABLE";
   statusLabel: string;
@@ -800,6 +789,7 @@ export type AdmissionsWorkItemRow = {
   programmeId: string | null;
   programmeCode: string | null;
   programmeName: string | null;
+  choiceRank?: number | null;
   points: number | null;
   paymentState: string;
   stage: string;

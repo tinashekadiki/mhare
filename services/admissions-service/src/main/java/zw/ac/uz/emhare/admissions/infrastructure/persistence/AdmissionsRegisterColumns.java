@@ -63,15 +63,14 @@ public final class AdmissionsRegisterColumns<T> implements Specification<T> {
       """
       (select case
         when not cleared and p.status in ('DRAFT','SUBMITTED') then 'Verification'
-        when (p.status in ('UNDER_REVIEW','ELIGIBLE','NOT_ELIGIBLE') and requires_review)
-          or (pending and cleared) then 'Eligibility'
+        when p.status in ('UNDER_REVIEW','ELIGIBLE','NOT_ELIGIBLE') then 'Verification'
         when recommended is not true and (reviewed or eligible) then 'Academic review'
         when recommended and (not decided or p.status='UNDER_ACADEMIC_REVIEW') and p.status <> 'REJECTED' then 'Admission decision'
         when offered then case when published then 'Response' else 'Offer' end
         when p.status='REJECTED' then 'Admission decision'
         when decided then 'Offer'
         when pending then 'Verification'
-        else 'Eligibility' end
+        else 'Verification' end
        from (select exists(select from application_clearances where application_id=p.id and deleted_at is null and outcome='CONFIRMED') cleared,
                     exists(select from programme_choice_decisions where application_id=p.id and deleted_at is null) decided) checks
        cross join lateral (

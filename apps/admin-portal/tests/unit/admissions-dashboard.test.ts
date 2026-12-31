@@ -232,7 +232,7 @@ describe("Admissions operational dashboard", () => {
     expect(wrapper.text()).toContain("22 distinct people");
     expect(wrapper.text()).toContain("Payment attention");
     expect(wrapper.text()).toContain("Verification");
-    expect(wrapper.text()).toContain("Eligibility processing");
+    expect(wrapper.text()).not.toContain("Eligibility processing");
     expect(wrapper.text()).toContain("Academic review");
     expect(wrapper.text()).toContain("Offer preparation");
     expect(wrapper.text()).toContain("Awaiting response");

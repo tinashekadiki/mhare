@@ -112,7 +112,8 @@ final class AdmissionsOperationalReportPdfRenderer {
       } else {
         drawTableHeader();
         for (List<String> row : report.rows()) drawTableRow(row);
-        drawTotalsRow();
+        if (report.columns().getLast().key().equals("manualDecision")) drawSignatures();
+        else drawTotalsRow();
       }
       content.close();
     }
@@ -332,6 +333,22 @@ final class AdmissionsOperationalReportPdfRenderer {
       cursorY -= rowHeight;
     }
 
+    private void drawSignatures() throws IOException {
+      ensureSpace(86, false);
+      cursorY -= 20;
+      text("Signatories", MARGIN, cursorY, BOLD, 9, UZ_GREEN);
+      for (int index = 0; index < 2; index++) {
+        cursorY -= 28;
+        text(
+            "Name ____________________________________      Designation ____________________________      Signature ________________________      Date __________________",
+            MARGIN,
+            cursorY,
+            REGULAR,
+            8,
+            INK);
+      }
+    }
+
     private void drawTotalsRow() throws IOException {
       if (report.rows().size() < 2 || report.columns().isEmpty()) return;
       Map<Integer, Long> totals = new HashMap<>();
@@ -436,7 +453,13 @@ final class AdmissionsOperationalReportPdfRenderer {
       List<List<String>> cells = new ArrayList<>();
       for (int column = 0; column < report.columns().size(); column++) {
         String value = column < values.size() ? values.get(column) : "";
-        cells.add(wrap(value, column == 0 ? BOLD : REGULAR, fontSize, columnWidths[column] - 8, 5));
+        cells.add(
+            wrap(
+                value,
+                column == 0 ? BOLD : REGULAR,
+                fontSize,
+                columnWidths[column] - 8,
+                report.columns().getLast().key().equals("manualDecision") ? 50 : 5));
       }
       return cells;
     }
@@ -489,6 +512,8 @@ final class AdmissionsOperationalReportPdfRenderer {
       String key = columns.get(index).key();
       float weight =
           switch (key) {
+            case "subjects" -> 5.5f;
+            case "manualDecision", "previous", "intake" -> 1.3f;
             case "programme" -> 3.0f;
             case "academicUnit" -> 2.25f;
             case "applicant", "value" -> 2.0f;

@@ -102,6 +102,7 @@ class AdmissionsApplicationServiceTest {
   @Mock private QualificationEligibilityService qualificationEligibilityService;
 
   @Mock private ApplicationDuplicateCheckService duplicateCheckService;
+  @Mock private AdmissionsRollingWorkflowService rollingWorkflow;
 
   private AdmissionsApplicationService admissionsApplicationService;
   private final Instant currentInstant = Instant.parse("2027-01-15T10:00:00Z");
@@ -134,7 +135,8 @@ class AdmissionsApplicationServiceTest {
             qualificationEligibilityService,
             clock,
             new ObjectMapper(),
-            duplicateCheckService);
+            duplicateCheckService,
+            rollingWorkflow);
   }
 
   @Test
@@ -818,10 +820,18 @@ class AdmissionsApplicationServiceTest {
             new ApplicationDuplicateCheckService.DuplicateCheckResult(
                 true, "Applicant identity, intake application and programme choices are unique."));
 
+    org.mockito.Mockito.doAnswer(
+            invocation -> {
+              application.enterAcademicReview("First preference");
+              return null;
+            })
+        .when(rollingWorkflow)
+        .advance(applicationId, actorUserId);
     ApplicationSummary summary =
         admissionsApplicationService.moveToReview(applicationId, actorUserId, "Documents verified");
 
-    assertEquals("UNDER_REVIEW", summary.status());
+    assertEquals("UNDER_ACADEMIC_REVIEW", summary.status());
+    verify(rollingWorkflow).advance(applicationId, actorUserId);
     verify(admissionsDocumentService).assertReadyForReview(application);
     verify(statusEventRepository).save(any(ApplicationStatusEvent.class));
     verify(integrationOutboxService).enqueueVerificationDecisionNotification(application);

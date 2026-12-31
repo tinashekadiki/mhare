@@ -1,13 +1,11 @@
 package zw.ac.uz.emhare.admissions.application;
 
 import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Subquery;
 import jakarta.transaction.Transactional;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -116,21 +114,37 @@ public class AdmissionsWorkItemService {
       java.util.Map<String, String> columns) {
     int safePage = Math.max(0, page);
     int safeSize = Math.min(100, Math.max(1, size));
-    Specification<Application> specification =
-        Specification.where(notDeleted())
-            .and(search(search))
-            .and(academicYear(academicYearId))
+    var unit = columns.get("academicUnitId");
+    boolean selection =
+        "true".equals(columns.get("selection")) || unit != null || programmeId != null;
+    var specification =
+        filtered(search, stage, academicYearId, intakeId, applicationTypeId, outcome)
             .and(
-                intakeId == null
-                    ? unrestricted()
-                    : (root, query, builder) -> builder.equal(root.get("intakeId"), intakeId))
-            .and(equalsId("applicationType", "id", applicationTypeId))
-            .and(programme(programmeId))
-            .and(outcome(outcome))
-            .and(stage(stage))
-            .and(scope(profile));
+                selection
+                    ? FacultySelection.current(
+                        profile, unit == null ? null : UUID.fromString(unit), programmeId)
+                    : scope(profile));
     return registerPage(
         specification, safePage, safeSize, AdmissionsRegisterColumns.cases(columns, false));
+  }
+
+  public Specification<Application> filtered(
+      String search,
+      String stage,
+      UUID academicYearId,
+      UUID intakeId,
+      UUID applicationTypeId,
+      String outcome) {
+    return Specification.where(notDeleted())
+        .and(search(search))
+        .and(academicYear(academicYearId))
+        .and(
+            intakeId == null
+                ? unrestricted()
+                : (root, query, builder) -> builder.equal(root.get("intakeId"), intakeId))
+        .and(equalsId("applicationType", "id", applicationTypeId))
+        .and(outcome(outcome))
+        .and(stage(stage));
   }
 
   @Transactional
@@ -361,6 +375,7 @@ public class AdmissionsWorkItemService {
         choice == null ? null : choice.getProgrammeId(),
         choice == null ? null : choice.getProgrammeCode(),
         choice == null ? null : choice.getProgrammeName(),
+        choice == null ? null : choice.getChoiceRank(),
         application.getCalculatedTotalPoints(),
         paymentState(application),
         currentStage,
@@ -399,21 +414,9 @@ public class AdmissionsWorkItemService {
     }
     if (application.getStatus() == ApplicationStatus.INCOMPLETE)
       blockers.add("Applicant correction is required.");
-    unresolvedChoice(application)
-        .ifPresent(
-            choice ->
-                blockers.add(
-                    choice.getProgrammeCode() + " requires a reasoned eligibility resolution."));
     if (offer != null && offer.isAmendmentPending())
       blockers.add("The replacement offer letter must be published before response.");
     return List.copyOf(blockers);
-  }
-
-  private Optional<ApplicationProgrammeChoice> unresolvedChoice(Application application) {
-    if (!application.permitsEligibilityEvaluation()) return Optional.empty();
-    return choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()).stream()
-        .filter(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)
-        .findFirst();
   }
 
   private List<String> caseBlockers(Application application, AdmissionOffer offer) {
@@ -435,13 +438,6 @@ public class AdmissionsWorkItemService {
       AdmissionOffer offer,
       CoreCurrentUserProfile profile) {
     List<String> actions = new ArrayList<>();
-    if (profile.hasEffectivePermission("ADMISSIONS_ELIGIBILITY_REVIEW")
-        && application.permitsEligibilityEvaluation()) {
-      actions.add("RECALCULATE_ELIGIBILITY");
-      if (unresolvedChoice(application).isPresent()) {
-        actions.add("RESOLVE_ELIGIBILITY");
-      }
-    }
     if (review != null
         && isAcademicReviewer(profile, review)
         && review.canRecordRecommendation(profile.user().id())
@@ -493,17 +489,21 @@ public class AdmissionsWorkItemService {
 
   private void requireCaseScope(
       CoreCurrentUserProfile profile, Application application, AcademicReview review) {
-    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
-        || profile.hasCapability("ADMISSIONS_CASE_READ")) return;
+    if (FacultySelection.central(profile)) return;
     if (application.isResearchCase() && profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ"))
       return;
-    if (review == null || !isAcademicReviewer(profile, review)) {
+    if (review == null
+        || review.getStatus() == AcademicReviewStatus.COMPLETED
+        || review.getStatus() == AcademicReviewStatus.CANCELLED
+        || application.getStatus() != ApplicationStatus.UNDER_ACADEMIC_REVIEW
+        || !isAcademicReviewer(profile, review)
+        || !FacultySelection.priorRejections(review, decisionRepository)) {
       throw new AccessDeniedException("The application is outside the assigned academic unit.");
     }
   }
 
   private boolean isAcademicReviewer(CoreCurrentUserProfile profile, AcademicReview review) {
-    return profile.canReviewAcademicUnit(review.getRecommendationAcademicUnitId());
+    return FacultySelection.mayRecommend(profile, review);
   }
 
   private AcademicReviewView reviewView(AcademicReview review) {
@@ -604,20 +604,6 @@ public class AdmissionsWorkItemService {
         : (root, query, builder) -> builder.equal(root.get(relation).get(property), value);
   }
 
-  private Specification<Application> programme(UUID programmeId) {
-    if (programmeId == null) return unrestricted();
-    return (root, query, builder) -> {
-      Subquery<UUID> subquery = query.subquery(UUID.class);
-      var choice = subquery.from(ApplicationProgrammeChoice.class);
-      subquery
-          .select(choice.get("application").get("id"))
-          .where(
-              builder.equal(choice.get("programmeId"), programmeId),
-              builder.isNull(choice.get("deletedAt")));
-      return root.get("id").in(subquery);
-    };
-  }
-
   private Specification<Application> outcome(String value) {
     if (value == null || value.isBlank()) return unrestricted();
     try {
@@ -637,9 +623,7 @@ public class AdmissionsWorkItemService {
                   ApplicationStatus.DRAFT,
                   ApplicationStatus.SUBMITTED,
                   ApplicationStatus.PAYMENT_PENDING,
-                  ApplicationStatus.INCOMPLETE);
-          case "ELIGIBILITY" ->
-              EnumSet.of(
+                  ApplicationStatus.INCOMPLETE,
                   ApplicationStatus.UNDER_REVIEW,
                   ApplicationStatus.ELIGIBLE,
                   ApplicationStatus.NOT_ELIGIBLE);
@@ -663,24 +647,11 @@ public class AdmissionsWorkItemService {
   }
 
   private Specification<Application> scope(CoreCurrentUserProfile profile) {
-    if (profile.hasCapability("ADMISSIONS_APPLICATION_REVIEW")
-        || profile.hasCapability("ADMISSIONS_CASE_READ")) return unrestricted();
-    List<UUID> unitIds = profile.academicUnitScopes("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND");
-    return (root, query, builder) -> {
-      var researchAccess =
-          profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ")
-              ? builder.isTrue(root.get("researchCase"))
-              : builder.disjunction();
-      if (unitIds.isEmpty()) return researchAccess;
-      Subquery<UUID> subquery = query.subquery(UUID.class);
-      var review = subquery.from(AcademicReview.class);
-      subquery
-          .select(review.get("application").get("id"))
-          .where(
-              review.get("recommendationAcademicUnitId").in(unitIds),
-              builder.isNull(review.get("deletedAt")));
-      return builder.or(researchAccess, root.get("id").in(subquery));
-    };
+    if (FacultySelection.central(profile)) return unrestricted();
+    var selection = FacultySelection.current(profile, null, null);
+    if (profile.hasCapability("ADMISSIONS_RESEARCH_CASE_READ"))
+      return selection.or((root, query, builder) -> builder.isTrue(root.get("researchCase")));
+    return selection;
   }
 
   private Specification<Application> unrestricted() {

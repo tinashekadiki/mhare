@@ -25,6 +25,7 @@ public final class AdmissionsWorkItemViews {
       UUID programmeId,
       String programmeCode,
       String programmeName,
+      Integer choiceRank,
       BigDecimal points,
       String paymentState,
       String stage,

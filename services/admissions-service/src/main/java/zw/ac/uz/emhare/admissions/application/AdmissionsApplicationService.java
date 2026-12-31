@@ -77,6 +77,7 @@ public class AdmissionsApplicationService {
   private final Clock clock;
   private final ObjectMapper objectMapper;
   private final ApplicationDuplicateCheckService duplicateCheckService;
+  private final AdmissionsRollingWorkflowService rollingWorkflow;
 
   public AdmissionsApplicationService(
       ApplicantCategoryLookup categories,
@@ -102,7 +103,8 @@ public class AdmissionsApplicationService {
       QualificationEligibilityService qualificationEligibilityService,
       Clock clock,
       ObjectMapper objectMapper,
-      ApplicationDuplicateCheckService duplicateCheckService) {
+      ApplicationDuplicateCheckService duplicateCheckService,
+      AdmissionsRollingWorkflowService rollingWorkflow) {
     this.categories = categories;
     this.applicantRepository = applicantRepository;
     this.academic = academic;
@@ -127,6 +129,7 @@ public class AdmissionsApplicationService {
     this.clock = clock;
     this.objectMapper = objectMapper;
     this.duplicateCheckService = duplicateCheckService;
+    this.rollingWorkflow = rollingWorkflow;
   }
 
   @Transactional
@@ -440,6 +443,7 @@ public class AdmissionsApplicationService {
         new ApplicationStatusEvent(
             application, fromStatus, application.getStatus(), reason, actorUserId));
     integrationOutboxService.enqueueVerificationDecisionNotification(application);
+    rollingWorkflow.advance(applicationId, actorUserId);
     return summary(application, findPaymentReference(application.getId()));
   }
 

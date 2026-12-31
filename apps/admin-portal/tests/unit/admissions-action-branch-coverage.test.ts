@@ -74,7 +74,7 @@ const workItem = {
       requiredDocumentsUploaded: false,
       requiredDocumentsVerified: false,
     },
-    workflowProgress: { currentStageCode: "ELIGIBILITY", stages: [] },
+    workflowProgress: { currentStageCode: "ACADEMIC_REVIEW", stages: [] },
   },
   academicReview: { programmeChoiceId: "choice-1" },
   academicRecommendation: null,
@@ -91,7 +91,7 @@ const workItem = {
     },
   ],
   blockers: [],
-  availableActions: ["RECALCULATE_ELIGIBILITY", "RESOLVE_ELIGIBILITY"],
+  availableActions: ["RECORD_ACADEMIC_RECOMMENDATION"],
 };
 
 async function mountAdmissionsPage() {
@@ -131,7 +131,7 @@ describe("Admissions action release-gate branches", () => {
     confirmAction.mockResolvedValue(true);
   });
 
-  it("resolves eligibility, recommendation, decision, and email retry with validated reasons", async () => {
+  it("records recommendation, decision, and email retry with validated reasons", async () => {
     const wrapper = await mountAdmissionsPage();
     const page = wrapper.vm as unknown as Record<string, any>;
     expect(page.applicationId).toBe("application-1");
@@ -148,10 +148,9 @@ describe("Admissions action release-gate branches", () => {
     expect(page.latestStoredOfferDocument.generatedDocumentId).toBe("generated-1");
     expect(page.applicantInitials).toBe("AO");
     expect(page.currentChoiceId).toBe("choice-1");
-    expect(page.can("RESOLVE_ELIGIBILITY")).toBe(true);
+    expect(page.can("RECORD_ACADEMIC_RECOMMENDATION")).toBe(true);
 
     for (const action of [
-      ["resolveEligibility", "ELIGIBLE", "Eligibility evidence is complete."],
       ["recordRecommendation", "RECOMMEND_ADMIT", "Strong academic evidence recorded."],
       ["recordDecision", "ADMIT", "Admission requirements are satisfied."],
     ] as const) {
@@ -176,7 +175,6 @@ describe("Admissions action release-gate branches", () => {
     const page = wrapper.vm as unknown as Record<string, any>;
 
     sweetAlertFire.mockResolvedValue({ isConfirmed: false });
-    await page.resolveEligibility();
     await page.recordRecommendation();
     await page.recordDecision();
     await page.retryOfferEmail();

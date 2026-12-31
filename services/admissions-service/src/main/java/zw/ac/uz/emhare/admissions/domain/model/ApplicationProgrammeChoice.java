@@ -181,10 +181,12 @@ public class ApplicationProgrammeChoice extends AuditableEntity {
   }
 
   public void enterAcademicReview() {
-    if (choiceStatus != ProgrammeChoiceStatus.ELIGIBLE
-        && choiceStatus != ProgrammeChoiceStatus.CONDITIONALLY_ELIGIBLE) {
-      throw new IllegalStateException(
-          "Only an eligible programme choice can enter academic review.");
+    if (choiceStatus != ProgrammeChoiceStatus.PENDING
+        && choiceStatus != ProgrammeChoiceStatus.ELIGIBLE
+        && choiceStatus != ProgrammeChoiceStatus.CONDITIONALLY_ELIGIBLE
+        && choiceStatus != ProgrammeChoiceStatus.REQUIRES_REVIEW
+        && choiceStatus != ProgrammeChoiceStatus.INELIGIBLE) {
+      throw new IllegalStateException("Only an undecided choice can enter academic review.");
     }
     choiceStatus = ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW;
   }

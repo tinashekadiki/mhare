@@ -86,7 +86,11 @@ final class AdmissionsWorkflowTaskScope {
                 builder.isNull(review.get("deletedAt")),
                 allUnits
                     ? builder.isNotNull(review.get("recommendationAcademicUnitId"))
-                    : review.get("recommendationAcademicUnitId").in(assignedUnits),
+                    : FacultySelection.within(builder, review, assignedUnits),
+                FacultySelection.preference(builder, review),
+                builder.equal(
+                    review.get("programmeChoice").get("choiceSource"),
+                    ProgrammeChoiceSource.APPLICANT_CHOICE),
                 builder.equal(
                     review.get("programmeChoice").get("choiceStatus"),
                     ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW),

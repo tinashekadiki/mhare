@@ -98,8 +98,7 @@ class AdmissionsWorkItemQueryTest {
 
   @ParameterizedTest
   @CsvSource({
-    "VERIFICATION,4,DRAFT",
-    "ELIGIBILITY,3,UNDER_REVIEW",
+    "VERIFICATION,7,DRAFT",
     "ACADEMIC_REVIEW,1,UNDER_ACADEMIC_REVIEW",
     "ADMISSION_DECISION,3,ADMITTED",
     "OFFER,2,OFFERED",
@@ -198,24 +197,6 @@ class AdmissionsWorkItemQueryTest {
     verify(builder, times(4)).like(text, "%tariro%");
   }
 
-  @Test
-  void programmeFilterUsesNonDeletedChoiceSubquery() {
-    UUID programme = UUID.randomUUID();
-    Subquery<UUID> subquery = mock(Subquery.class);
-    Root<ApplicationProgrammeChoice> choiceRoot = mock(Root.class);
-    when(query.subquery(UUID.class)).thenReturn(subquery);
-    when(subquery.from(ApplicationProgrammeChoice.class)).thenReturn(choiceRoot);
-    when(choiceRoot.get(anyString())).thenReturn(path);
-    when(subquery.select(any())).thenReturn(subquery);
-    when(path.in(subquery)).thenReturn(predicate);
-    service.list(null, null, null, null, null, programme, null, 0, 10, global());
-    verify(builder).equal(path, programme);
-    verify(choiceRoot).get("deletedAt");
-    verify(choiceRoot).get("application");
-    verify(subquery).where(any(Predicate.class), any(Predicate.class));
-    verify(path).in(subquery);
-  }
-
   @ParameterizedTest
   @ValueSource(strings = {"nullRoles", "emptyRoles", "wrongRole", "nullUnit"})
   void unassignedStaffReceiveFailClosedQuery(String kind) {
@@ -229,38 +210,6 @@ class AdmissionsWorkItemQueryTest {
     service.list(null, null, null, null, null, null, null, 0, 10, profile(roles, null));
     verify(builder).disjunction();
     verifyNoInteractions(query);
-  }
-
-  @Test
-  void scopedStaffUseDistinctExactRecommendationUnitsInNonDeletedReviewSubquery() {
-    UUID unit = UUID.randomUUID();
-    Subquery<UUID> subquery = mock(Subquery.class);
-    Root<AcademicReview> reviewRoot = mock(Root.class);
-    when(query.subquery(UUID.class)).thenReturn(subquery);
-    when(subquery.from(AcademicReview.class)).thenReturn(reviewRoot);
-    when(reviewRoot.get(anyString())).thenReturn(path);
-    when(subquery.select(any())).thenReturn(subquery);
-    when(path.in(subquery)).thenReturn(predicate);
-    service.list(
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        0,
-        10,
-        profile(
-            List.of(
-                role("ACADEMIC_UNIT_STAFF", unit),
-                role("ACADEMIC_UNIT_STAFF", unit),
-                role("OTHER", UUID.randomUUID())),
-            List.of()));
-    verify(path).in(List.of(unit));
-    verify(reviewRoot).get("recommendationAcademicUnitId");
-    verify(reviewRoot).get("deletedAt");
-    verify(subquery).where(any(Predicate.class), any(Predicate.class));
   }
 
   private CoreCurrentUserProfile global() {

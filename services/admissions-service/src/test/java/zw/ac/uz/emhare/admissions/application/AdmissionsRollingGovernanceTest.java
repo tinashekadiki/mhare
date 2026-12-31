@@ -5,14 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -75,15 +72,12 @@ class AdmissionsRollingGovernanceTest {
         new AdmissionsRollingWorkflowService(
             applications,
             choices,
-            requirements,
-            evaluations,
             reviews,
             recommendations,
             decisions,
             offers,
             applicationEvents,
             offerEvents,
-            eligibility,
             academic,
             identifiers,
             new ObjectMapper(),
@@ -93,8 +87,7 @@ class AdmissionsRollingGovernanceTest {
             qualifications,
             clearances,
             outbox,
-            duplicates,
-            reassignments);
+            duplicates);
     type = identified(new ApplicationType("UNDERGRAD", "Undergraduate", false, false));
     application = newApplication(false);
     programmeChoices = new ArrayList<>();
@@ -113,27 +106,26 @@ class AdmissionsRollingGovernanceTest {
     lenient()
         .when(offers.saveAndFlush(any()))
         .thenAnswer(invocation -> identified(invocation.getArgument(0)));
-    lenient()
-        .when(reassignments.routeAfterRejection(any(), any(), any()))
-        .thenReturn(
-            new ProgrammeReassignmentService.RouteResult(
-                Optional.empty(), ProgrammeReassignmentOutcome.APPLICATION_REJECTED));
   }
 
   @Test
   void advanceClearsVerifiedEvidenceAndPersistsDuplicateEvidenceOnce() {
     application.submit(REASON);
-    choice(EvaluationStatus.REQUIRES_REVIEW);
+    hierarchy(choice(null));
+    var second = choice(null);
     readyEvidence();
     service.advance(application.getId(), actor);
     service.advance(application.getId(), actor);
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_REVIEW);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
+    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.PENDING);
+    verifyNoInteractions(requirements, eligibility, evaluations, reassignments);
+    verify(reviews).saveAndFlush(any());
     ArgumentCaptor<ApplicationClearance> capture =
         ArgumentCaptor.forClass(ApplicationClearance.class);
     verify(clearances).save(capture.capture());
     assertThat(capture.getValue().getOutcome()).isEqualTo(ApplicationClearanceOutcome.CONFIRMED);
     verify(outbox).enqueueVerificationDecisionNotification(application);
-    verify(applicationEvents).save(any());
+    verify(applicationEvents, org.mockito.Mockito.times(2)).save(any());
   }
 
   @ParameterizedTest
@@ -179,7 +171,8 @@ class AdmissionsRollingGovernanceTest {
   @Test
   void advancePreservesExistingClearanceWhileIgnoringOptionalIncompleteSections() {
     application.submit(REASON);
-    choice(EvaluationStatus.REQUIRES_REVIEW);
+    hierarchy(choice(null));
+    var second = choice(null);
     readyEvidence();
     when(sections.findAllByApplicationIdAndDeletedAtIsNullOrderBySortOrderAsc(application.getId()))
         .thenReturn(List.of(section(false, false), section(true, true)));
@@ -189,94 +182,19 @@ class AdmissionsRollingGovernanceTest {
             Optional.of(
                 new ApplicationClearance(application, actor, REASON, "Checks passed.", NOW)));
     service.advance(application.getId(), actor);
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_REVIEW);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     verify(clearances, never()).save(any());
   }
 
   @ParameterizedTest
-  @CsvSource({
-    "false,false,ELIGIBLE,UNDER_ACADEMIC_REVIEW",
-    "true,false,NOT_ELIGIBLE,REJECTED",
-    "false,true,REQUIRES_REVIEW,UNDER_REVIEW"
-  })
-  void advanceEvaluatesRequirementsAndRecordsAuditableOutcome(
-      boolean missing, boolean advancedRules, String outcome, String status) {
+  @org.junit.jupiter.params.provider.EnumSource(EvaluationStatus.class)
+  void resumeClearedApplicationWithLegacyEvaluation(EvaluationStatus status) {
     underReview();
-    ApplicationProgrammeChoice choice = choice(null);
-    AdmissionRequirementSet requirement =
-        requirement(choice, advancedRules, LocalDate.of(2026, 1, 1));
-    when(requirements.findApprovedApplicableForUpdate(
-            choice.getProgrammeId(), type.getId(), application.getIntakeId()))
-        .thenReturn(List.of(requirement));
-    when(eligibility.evaluateRequirements(application, requirement))
-        .thenReturn(
-            new QualificationEligibilityService.RequirementEvaluation(
-                new BigDecimal("12"),
-                missing ? List.of("ENGLISH") : List.of(),
-                List.of(Map.of("code", "ENGLISH")),
-                Map.of("points", 12)));
-    if (!missing && !advancedRules) hierarchy(choice);
+    var first = choice(status);
+    hierarchy(first);
     service.advance(application.getId(), actor);
-    assertThat(application.getStatus().name()).isEqualTo(status);
-    ArgumentCaptor<ApplicationEvaluation> capture =
-        ArgumentCaptor.forClass(ApplicationEvaluation.class);
-    verify(evaluations).save(capture.capture());
-    assertThat(capture.getValue().getStatus().name()).isEqualTo(outcome);
-    assertThat(capture.getValue().getTotalPoints()).isEqualByComparingTo("12");
-    assertThat(capture.getValue().getRequirementSet()).isSameAs(requirement);
-    if (missing) assertThat(choice.getEvaluationSummary()).contains("ENGLISH");
-    if (!missing && !advancedRules) {
-      assertThat(choice.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
-      ArgumentCaptor<AcademicReview> reviewCapture = ArgumentCaptor.forClass(AcademicReview.class);
-      verify(reviews).saveAndFlush(reviewCapture.capture());
-      assertThat(reviewCapture.getValue().getRecommendationAcademicUnitId()).isEqualTo(unit);
-      assertThat(reviewCapture.getValue().getHierarchyPathJson()).contains("SCI");
-    }
-  }
-
-  @Test
-  void advanceSelectsLatestEffectiveRequirementAndDoesNotDuplicateEvaluation() {
-    underReview();
-    ApplicationProgrammeChoice choice = choice(null);
-    AdmissionRequirementSet old = requirement(choice, false, LocalDate.of(2025, 1, 1));
-    AdmissionRequirementSet latest = requirement(choice, false, LocalDate.of(2026, 1, 1));
-    AdmissionRequirementSet future = requirement(choice, false, LocalDate.of(2027, 1, 1));
-    when(requirements.findApprovedApplicableForUpdate(
-            choice.getProgrammeId(), type.getId(), application.getIntakeId()))
-        .thenReturn(List.of(old, future, latest));
-    when(eligibility.evaluateRequirements(application, latest))
-        .thenReturn(
-            new QualificationEligibilityService.RequirementEvaluation(
-                BigDecimal.ZERO, List.of("POINTS"), List.of(), Map.of()));
-    when(evaluations.existsByProgrammeChoiceIdAndRequirementSetIdAndDeletedAtIsNull(
-            choice.getId(), latest.getId()))
-        .thenReturn(true);
-    service.advance(application.getId(), actor);
-    verify(eligibility).evaluateRequirements(application, latest);
-    verify(evaluations, never()).save(any());
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
-  }
-
-  @ParameterizedTest
-  @CsvSource({"true", "false"})
-  void advanceAppliesAllIntakeRequirementsButPrefersAnIntakeBoundVersion(
-      boolean intakeBoundExists) {
-    underReview();
-    ApplicationProgrammeChoice choice = choice(null);
-    AdmissionRequirementSet allIntakes = requirement(choice, false, LocalDate.of(2026, 1, 1), null);
-    AdmissionRequirementSet intakeBound =
-        requirement(choice, false, LocalDate.of(2025, 1, 1), application.getIntakeId());
-    when(requirements.findApprovedApplicableForUpdate(
-            choice.getProgrammeId(), type.getId(), application.getIntakeId()))
-        .thenReturn(intakeBoundExists ? List.of(allIntakes, intakeBound) : List.of(allIntakes));
-    AdmissionRequirementSet expected = intakeBoundExists ? intakeBound : allIntakes;
-    when(eligibility.evaluateRequirements(application, expected))
-        .thenReturn(
-            new QualificationEligibilityService.RequirementEvaluation(
-                BigDecimal.ZERO, List.of("POINTS"), List.of(), Map.of()));
-    service.advance(application.getId(), actor);
-    verify(eligibility).evaluateRequirements(application, expected);
-    assertThat(choice.getEvaluationSummary()).doesNotContain("No approved requirement set applies");
+    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
+    verifyNoInteractions(requirements, evaluations, eligibility);
   }
 
   @Test
@@ -286,7 +204,7 @@ class AdmissionsRollingGovernanceTest {
     when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
         .thenReturn(List.of(review(choice)));
     service.advance(application.getId(), actor);
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ELIGIBLE);
+    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_REVIEW);
     verifyNoInteractions(requirements, eligibility, academic);
   }
 
@@ -307,109 +225,6 @@ class AdmissionsRollingGovernanceTest {
     service.advance(application.getId(), actor);
     assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
     verify(reviews).saveAndFlush(any());
-  }
-
-  @Test
-  void recalculationStoresServerCalculatedPointsBeforeResolvingChoices() {
-    underReview();
-    choice(EvaluationStatus.REQUIRES_REVIEW);
-    when(eligibility.recalculateApplicationPoints(application.getId()))
-        .thenReturn(
-            new QualificationPointsCalculator.EligibilitySnapshot(
-                new BigDecimal("15"), List.of(), List.of()));
-    service.recalculateEligibility(application.getId(), actor);
-    assertThat(application.getCalculatedTotalPoints()).isEqualByComparingTo("15");
-    assertThat(application.getPointsCalculatedAt()).isEqualTo(NOW);
-  }
-
-  @Test
-  void recalculationRejectsDraftBeforeCallingTheCalculator() {
-    assertThatThrownBy(() -> service.recalculateEligibility(application.getId(), actor))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("under review");
-    verifyNoInteractions(eligibility);
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {" eligible ", "CONDITIONALLY_ELIGIBLE", "NOT_ELIGIBLE"})
-  void manualResolutionRecordsReasonAndOpensOnlyEligibleReview(String outcome) {
-    underReview();
-    ApplicationProgrammeChoice choice = choice(EvaluationStatus.REQUIRES_REVIEW);
-    if (!outcome.equals("NOT_ELIGIBLE")) hierarchy(choice);
-    service.resolveEligibility(
-        application.getId(), choice.getId(), outcome, "  " + REASON + "  ", actor);
-    assertThat(choice.getEvaluationSummary()).isEqualTo(REASON);
-    assertThat(application.getStatus())
-        .isEqualTo(
-            outcome.equals("NOT_ELIGIBLE")
-                ? ApplicationStatus.REJECTED
-                : ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-  }
-
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {"REQUIRES_REVIEW", "unsupported"})
-  void manualResolutionRejectsUnsupportedOutcomes(String outcome) {
-    underReview();
-    ApplicationProgrammeChoice choice = choice(EvaluationStatus.REQUIRES_REVIEW);
-    assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), choice.getId(), outcome, REASON, actor))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThat(choice.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW);
-  }
-
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {" "})
-  void manualResolutionRequiresReason(String reason) {
-    underReview();
-    ApplicationProgrammeChoice choice = choice(EvaluationStatus.REQUIRES_REVIEW);
-    assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), choice.getId(), "ELIGIBLE", reason, actor))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("A reason is required.");
-  }
-
-  @Test
-  void applicationRejectsNewEvaluationOutcomesAfterEnteringAcademicReview() {
-    underReview();
-    application.applyEvaluationOutcome(true, false, REASON);
-    application.enterAcademicReview(REASON);
-
-    assertThatThrownBy(() -> application.applyEvaluationOutcome(false, true, REASON))
-        .isInstanceOf(IllegalStateException.class);
-    assertThat(application.getStatus()).isEqualTo(ApplicationStatus.UNDER_ACADEMIC_REVIEW);
-  }
-
-  @Test
-  void staleManualResolutionDoesNotModifyALowerChoiceDuringAcademicReview() {
-    underReview();
-    var first = choice(EvaluationStatus.REQUIRES_REVIEW);
-    var second = choice(EvaluationStatus.REQUIRES_REVIEW);
-    hierarchy(first);
-    service.resolveEligibility(application.getId(), first.getId(), "ELIGIBLE", REASON, actor);
-
-    assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), second.getId(), "NOT_ELIGIBLE", REASON, actor))
-        .isInstanceOf(IllegalStateException.class);
-    assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW);
-    assertThat(first.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
-  }
-
-  @Test
-  void manualResolutionCannotOverrideAlreadyEligibleChoice() {
-    ApplicationProgrammeChoice choice = choice(EvaluationStatus.ELIGIBLE);
-    assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), choice.getId(), "NOT_ELIGIBLE", REASON, actor))
-        .isInstanceOf(IllegalStateException.class);
   }
 
   @ParameterizedTest
@@ -556,11 +371,7 @@ class AdmissionsRollingGovernanceTest {
     application.enterAcademicReview(REASON);
     ApplicationProgrammeChoice first = choice(EvaluationStatus.ELIGIBLE);
     first.enterAcademicReview();
-    ApplicationProgrammeChoice lower =
-        choice(
-            decision == DecisionOutcome.ADMIT
-                ? EvaluationStatus.ELIGIBLE
-                : EvaluationStatus.NOT_ELIGIBLE);
+    var lower = decision == DecisionOutcome.ADMIT ? choice(null) : null;
     AcademicReview review = recommendedReview(first);
     AcademicRecommendation recommendation = pendingRecommendation(review, recommended);
     if (decision == DecisionOutcome.ADMIT)
@@ -596,10 +407,6 @@ class AdmissionsRollingGovernanceTest {
     ApplicationProgrammeChoice second = choice(EvaluationStatus.CONDITIONALLY_ELIGIBLE);
     pendingRecommendation(recommendedReview(first), RecommendationOutcome.RECOMMEND_REJECT);
     hierarchy(second);
-    when(reassignments.routeAfterRejection(application, first, actor))
-        .thenReturn(
-            new ProgrammeReassignmentService.RouteResult(
-                Optional.of(second), ProgrammeReassignmentOutcome.LOWER_PREFERENCE));
     assertThat(service.decide(application.getId(), first.getId(), "REJECT", REASON, actor))
         .isNull();
     assertThat(second.getChoiceStatus()).isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
@@ -635,9 +442,7 @@ class AdmissionsRollingGovernanceTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Application not found.");
     assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), UUID.randomUUID(), "ELIGIBLE", REASON, actor))
+            () -> service.decide(application.getId(), UUID.randomUUID(), "ELIGIBLE", REASON, actor))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Programme choice not found.");
     Application other = newApplication(false);
@@ -645,9 +450,7 @@ class AdmissionsRollingGovernanceTest {
         identified(new ApplicationProgrammeChoice(other, snapshot(), 1));
     when(choices.findById(foreign.getId())).thenReturn(Optional.of(foreign));
     assertThatThrownBy(
-            () ->
-                service.resolveEligibility(
-                    application.getId(), foreign.getId(), "ELIGIBLE", REASON, actor))
+            () -> service.decide(application.getId(), foreign.getId(), "ELIGIBLE", REASON, actor))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("does not belong");
   }
@@ -714,6 +517,42 @@ class AdmissionsRollingGovernanceTest {
             feeRequired));
   }
 
+  @Test
+  void missingPreferenceCannotOpenAnAcademicReview() {
+    underReview();
+    assertThatThrownBy(() -> service.advance(application.getId(), actor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("No applicant choice");
+    verifyNoInteractions(academic);
+  }
+
+  @Test
+  void prematureSecondChoiceBlocksBothRecommendationAndFinalDecision() {
+    choice(null);
+    var second = choice(null);
+    underReview();
+    application.enterAcademicReview(REASON);
+    second.enterAcademicReview();
+    assertThatThrownBy(second::enterAcademicReview).isInstanceOf(IllegalStateException.class);
+    var review = review(second);
+    lookupReview(second, review);
+    var staff = profile(actor, unit, "ACTIVE", "ACADEMIC_UNIT_STAFF");
+    assertThatThrownBy(
+            () ->
+                service.recommend(
+                    application.getId(), second.getId(), "RECOMMEND_ADMIT", REASON, staff))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("no longer available");
+    review.claim(actor, NOW, 0);
+    review.markRecommended(actor, 0);
+    pendingRecommendation(review, RecommendationOutcome.RECOMMEND_ADMIT);
+    assertThatThrownBy(
+            () -> service.decide(application.getId(), second.getId(), "ADMIT", REASON, actor))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("higher preference");
+    verify(decisions, never()).saveAndFlush(any());
+  }
+
   private void underReview() {
     application.submit(REASON);
     application.moveToUnderReview(actor, REASON);
@@ -777,33 +616,6 @@ class AdmissionsRollingGovernanceTest {
             review.getId(), AcademicRecommendationReviewStatus.PENDING))
         .thenReturn(Optional.of(recommendation));
     return recommendation;
-  }
-
-  private AdmissionRequirementSet requirement(
-      ApplicationProgrammeChoice choice, boolean advanced, LocalDate effectiveFrom) {
-    return requirement(choice, advanced, effectiveFrom, application.getIntakeId());
-  }
-
-  private AdmissionRequirementSet requirement(
-      ApplicationProgrammeChoice choice, boolean advanced, LocalDate effectiveFrom, UUID intakeId) {
-    AdmissionRequirementSet set =
-        identified(
-            new AdmissionRequirementSet(
-                choice.getProgrammeId(),
-                type,
-                intakeId,
-                effectiveFrom.toString(),
-                effectiveFrom,
-                null,
-                BigDecimal.TEN,
-                null,
-                null,
-                false,
-                false,
-                advanced ? "{}" : null,
-                advanced ? "advanced_rules_v1" : null));
-    set.approve(actor, NOW);
-    return set;
   }
 
   private void hierarchy(ApplicationProgrammeChoice choice) {

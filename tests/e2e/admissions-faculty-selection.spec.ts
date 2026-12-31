@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { installStaffSession } from "./support/staff-session-fixture";
 
-test("resolving the first choice moves the case to academic review while alternatives await rules", async ({
+test("verification opens academic review directly while lower preferences remain pending", async ({
   page,
 }) => {
   const id = "00000000-0000-4000-8000-000000000096";
@@ -17,10 +17,7 @@ test("resolving the first choice moves the case to academic review while alterna
         realmRoles: [],
         roleAssignments: [],
         operationalAccess: true,
-        effectivePermissionCodes: [
-          "ADMISSIONS_APPLICATION_REVIEW",
-          "ADMISSIONS_ELIGIBILITY_REVIEW",
-        ],
+        effectivePermissionCodes: ["ADMISSIONS_APPLICATION_REVIEW"],
       },
     }),
   );
@@ -28,7 +25,7 @@ test("resolving the first choice moves the case to academic review while alterna
     expect(new URL(route.request().url()).searchParams.get("unit")).toBe(id);
     return route.fulfill({ json: ["Science Reviewer"] });
   });
-  const reason = "Entry requirements met.";
+  const reason = "Verification completed.";
   let resolved = false;
   await page.route("**/api/admissions/work-items/" + id, (route) =>
     route.fulfill({
@@ -48,11 +45,7 @@ test("resolving the first choice moves the case to academic review while alterna
               programmeCode,
               programmeName: "Programme " + programmeCode,
               choiceRank: index + 1,
-              choiceStatus: resolved && index === 0 ? "UNDER_ACADEMIC_REVIEW" : "REQUIRES_REVIEW",
-              evaluationSummary:
-                resolved && index === 0
-                  ? reason
-                  : "No approved requirement set applies to this programme choice.",
+              choiceStatus: resolved && index === 0 ? "UNDER_ACADEMIC_REVIEW" : "PENDING",
             })),
           },
           profile: {
@@ -75,31 +68,21 @@ test("resolving the first choice moves the case to academic review while alterna
             rejectedRequirementCodes: [],
           },
           workflowProgress: {
-            currentStageCode: resolved ? "ACADEMIC_REVIEW" : "ELIGIBILITY",
+            currentStageCode: resolved ? "ACADEMIC_REVIEW" : "VERIFICATION",
             stages: [
               {
                 sequence: 1,
                 code: "VERIFICATION",
                 label: "Verification",
-                state: "COMPLETED",
-                statusLabel: "Checks cleared",
+                state: resolved ? "COMPLETED" : "CURRENT",
+                statusLabel: resolved ? "Checks cleared" : "Checks in progress",
               },
               {
                 sequence: 2,
-                code: "ELIGIBILITY",
-                label: "Eligibility",
-                state: resolved ? "COMPLETED" : "CURRENT",
-                statusLabel: resolved ? "Eligible choice found" : "Admissions review required",
-                detail: resolved
-                  ? "HFM advanced to academic review."
-                  : "HFM · No approved requirement set applies to this programme choice.",
-              },
-              {
-                sequence: 3,
                 code: "ACADEMIC_REVIEW",
                 label: "Academic review",
                 state: resolved ? "CURRENT" : "PENDING",
-                statusLabel: resolved ? "Open" : "Waiting for eligibility",
+                statusLabel: resolved ? "Open" : "Waiting for verification",
               },
             ],
           },
@@ -112,10 +95,10 @@ test("resolving the first choice moves the case to academic review while alterna
               recommendationAcademicUnitName: "Science",
             }
           : null,
-        availableActions: resolved ? [] : ["RESOLVE_ELIGIBILITY", "RECALCULATE_ELIGIBILITY"],
-        blockers: resolved ? [] : ["HFM requires a reasoned eligibility resolution."],
+        availableActions: [],
+        blockers: [],
         auditHistory: resolved
-          ? [{ fromStatus: "UNDER_REVIEW", toStatus: "ELIGIBLE", reason }]
+          ? [{ fromStatus: "UNDER_REVIEW", toStatus: "UNDER_ACADEMIC_REVIEW", reason }]
           : [],
         documentVersions: [],
         publications: [],
@@ -123,19 +106,15 @@ test("resolving the first choice moves the case to academic review while alterna
     }),
   );
   await page.route(
-    "**/api/admissions/applications/" + id + "/choices/*/eligibility-resolution",
+    "**/api/admissions/applications/" + id + "/verification/recheck",
     async (route) => {
       expect(route.request().method()).toBe("POST");
-      expect(route.request().url()).toContain("/choices/choice-0/");
-      expect(route.request().postDataJSON()).toEqual({ outcome: "ELIGIBLE", reason });
       resolved = true;
       await route.fulfill({ status: 204 });
     },
   );
   await page.goto("/operations/admissions/" + id);
-  await expect(page.getByText("HFM requires a reasoned eligibility resolution.")).toBeVisible({
-    timeout: 30000,
-  });
+  await expect(page.getByTestId("next-admissions-action")).toBeVisible({ timeout: 30000 });
   const tracker = page.getByTestId("application-workflow-progress");
   const action = page.getByTestId("next-admissions-action");
   expect((await tracker.boundingBox())!.x).toBeLessThan((await action.boundingBox())!.x);
@@ -154,35 +133,84 @@ test("resolving the first choice moves the case to academic review while alterna
   const current = page
     .getByTestId("application-workflow-progress")
     .locator('[aria-current="step"]');
-  await current.getByRole("button", { name: "View Eligibility" }).click();
-  await expect(tab("Programmes")).toHaveAttribute("aria-selected", "true");
-  await expect(action.getByRole("region", { name: "Next required action" })).toBeFocused();
-  await action.getByRole("button", { name: "Review HFM eligibility" }).click({ timeout: 6000 });
-  const decision = page.getByRole("dialog", { name: "Resolve eligibility" });
-  await expect(page.getByRole("dialog")).toHaveCount(1);
-  await expect(decision.getByLabel("Note (optional)")).toHaveValue("");
-  const save = decision.getByRole("button", { name: "Save decision" });
-  await save.click();
-  await expect(decision).toContainText("Select a decision.");
-  await decision.getByRole("radio", { name: /^Eligible / }).check();
-  await save.click();
-  await expect(decision).toBeHidden();
-  await tab("Audit").click();
-  await expect(page.getByRole("region", { name: "Audit history" })).toContainText(reason);
-  await tab("Programmes").click();
-  await expect(page.getByTestId("recorded-eligibility")).toContainText(reason);
-  await expect(page.getByTestId("application-workflow-progress")).toContainText(
-    "HFM advanced to academic review.",
-  );
+  await action.getByRole("button", { name: "Recheck verification" }).click();
+  await expect(current).toContainText("Academic review");
+  await expect(tracker).not.toContainText("Eligibility");
   await expect(action).toContainText("Science Reviewer");
-  await expect(current.getByRole("button")).toHaveCount(1);
   await expect(page.getByText("Processing blockers")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: /Resolve eligibility|Recalculate eligibility/ }),
-  ).toHaveCount(0);
-  await expect(
-    page
-      .getByRole("region", { name: "Programme choices" })
-      .getByText("No approved requirement set applies to this programme choice."),
-  ).toHaveCount(2);
+});
+
+test("faculty selection cascades, shows prior rejections and downloads the filtered list", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000096";
+  await installStaffSession(page, id, "faculty@example.test");
+  await page.route("**/api/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/core/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id, keycloakUserId: id, displayName: "Reviewer", status: "ACTIVE" },
+        realmRoles: [],
+        roleAssignments: [],
+        operationalAccess: true,
+        effectivePermissionCodes: ["ADMISSIONS_ACADEMIC_UNIT_RECOMMEND"],
+      },
+    }),
+  );
+  await page.route("**/api/admissions/work-items?**", (route) =>
+    route.fulfill({
+      json: {
+        content: [
+          {
+            applicationId: id,
+            applicationNumber: "APP-96",
+            applicantName: "Test Applicant",
+            programmeName: "Computer Science",
+            programmeCode: "HCS",
+            choiceRank: 2,
+            stage: "ACADEMIC_REVIEW",
+            outcome: "UNDER_ACADEMIC_REVIEW",
+            paymentState: "PAID",
+            blockers: [],
+            lastActivityAt: "2026-12-31T12:00:00Z",
+          },
+        ],
+        totalElements: 1,
+      },
+    }),
+  );
+  await page.route("**/api/admissions/work-items/selection/*", (route) => {
+    const url = new URL(route.request().url());
+    const parent = url.searchParams.get("parentId");
+    if (url.pathname.endsWith("/pdf")) {
+      expect(parent).toBeNull();
+      expect(url.searchParams.get("academicUnitId")).toBe("dept");
+      expect(url.searchParams.get("programmeId")).toBe("hcs");
+      return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
+    }
+    const option = url.pathname.endsWith("/programmes")
+      ? { id: "hcs", name: "HCS" }
+      : parent
+        ? { id: "dept", name: "Computing" }
+        : { id: "faculty", name: "Science", hasChildren: true };
+    return route.fulfill({ json: { items: [option], totalElements: 1 } });
+  });
+  await page.goto("/operations/admissions");
+  await expect(page.getByText("Choice 2", { exact: true })).toBeVisible({ timeout: 30000 });
+  await page.getByLabel("Previous choice outcome").click();
+  await expect(page.getByText("Choice 1 was rejected.").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const [label, name] of [
+    ["Academic unit 1", "Science"],
+    ["Academic unit 2", "Computing"],
+    ["Programme", "HCS"],
+  ] as const) {
+    await page.getByLabel(label, { exact: true }).first().click();
+    await page.getByRole("option", { name, exact: true }).click();
+  }
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download selection list" }).click();
+  expect((await download).suggestedFilename()).toBe("faculty-selection.pdf");
 });

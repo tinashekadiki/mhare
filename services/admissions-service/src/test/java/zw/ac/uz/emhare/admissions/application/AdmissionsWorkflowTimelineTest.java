@@ -93,15 +93,15 @@ class AdmissionsWorkflowTimelineTest {
     assertThat(draft.stages().get(0).statusLabel()).isEqualTo("Awaiting submission");
     assertThat(draft.stages())
         .extracting(AdmissionsApplicationWorkflowProgress.WorkflowStage::state)
-        .containsExactly("CURRENT", "PENDING", "PENDING", "PENDING", "PENDING", "PENDING");
+        .containsExactly("CURRENT", "PENDING", "PENDING", "PENDING", "PENDING");
     application.submit(REASON);
     assertThat(service.progress(application.getId()).stages().get(0).statusLabel())
         .isEqualTo("Checks in progress");
     verified();
     var cleared = service.progress(application.getId());
-    assertThat(cleared.currentStageCode()).isEqualTo("ELIGIBILITY");
+    assertThat(cleared.currentStageCode()).isEqualTo("VERIFICATION");
     assertThat(cleared.stages().get(0).occurredAt()).isEqualTo(NOW);
-    assertThat(cleared.stages().get(1).statusLabel()).isEqualTo("Ready to evaluate");
+    assertThat(cleared.stages().get(1).statusLabel()).isEqualTo("Waiting for verification");
   }
 
   @Test
@@ -124,10 +124,7 @@ class AdmissionsWorkflowTimelineTest {
     when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
         .thenReturn(List.of(cancelled));
     var timeline = service.progress(application.getId());
-    assertThat(timeline.currentStageCode()).isEqualTo("ELIGIBILITY");
-    assertThat(timeline.stages().get(1).statusLabel()).isEqualTo("Admissions review required");
-    assertThat(timeline.stages().get(1).detail()).contains("BSC", REASON);
-    assertThat(timeline.stages().get(1).occurredAt()).isEqualTo(NOW);
+    assertThat(timeline.currentStageCode()).isEqualTo("VERIFICATION");
   }
 
   @ParameterizedTest
@@ -141,9 +138,7 @@ class AdmissionsWorkflowTimelineTest {
     choice.recordEvaluation(status, REASON);
     application.applyEvaluationOutcome(true, true, REASON);
     var timeline = service.progress(application.getId());
-    assertThat(timeline.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
-    assertThat(timeline.stages().get(1).statusLabel()).isEqualTo("Eligible choice found");
-    assertThat(timeline.stages().get(2).statusLabel()).isEqualTo("Ready for academic review");
+    assertThat(timeline.currentStageCode()).isEqualTo("VERIFICATION");
   }
 
   @Test
@@ -169,8 +164,6 @@ class AdmissionsWorkflowTimelineTest {
                 "2026"),
             2);
     lowerChoice.recordEvaluation(EvaluationStatus.REQUIRES_REVIEW, REASON);
-    when(choices.findAllByApplicationIdOrderByChoiceRankAsc(application.getId()))
-        .thenReturn(List.of(choice, lowerChoice));
     AcademicReview review = review();
     when(reviews.findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(application.getId()))
         .thenReturn(List.of(review));
@@ -178,11 +171,9 @@ class AdmissionsWorkflowTimelineTest {
     var opened = service.progress(application.getId());
     assertThat(opened.stages().get(1).occurredAt()).isEqualTo(NOW);
     assertThat(opened.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
-    assertThat(opened.stages().get(1).state()).isEqualTo("COMPLETED");
-    assertThat(opened.stages().get(1).detail()).contains("BSC");
-    assertThat(opened.stages().get(2).detail()).isEqualTo("Science");
+    assertThat(opened.stages().get(1).detail()).isEqualTo("Science");
     review.claim(actor, NOW, 0);
-    assertThat(service.progress(application.getId()).stages().get(2).occurredAt()).isEqualTo(NOW);
+    assertThat(service.progress(application.getId()).stages().get(1).occurredAt()).isEqualTo(NOW);
     review.markRecommended(actor, 0);
     AcademicRecommendation recommendation =
         new AcademicRecommendation(
@@ -198,13 +189,13 @@ class AdmissionsWorkflowTimelineTest {
         .thenReturn(List.of(mock(ProgrammeChoiceDecision.class)));
     var recommended = service.progress(application.getId());
     assertThat(recommended.currentStageCode()).isEqualTo("ADMISSION_DECISION");
-    assertThat(recommended.stages().get(2).statusLabel()).isEqualTo("Recommend admit");
-    assertThat(recommended.stages().get(3).statusLabel()).isEqualTo("Awaiting Admissions decision");
+    assertThat(recommended.stages().get(1).statusLabel()).isEqualTo("Recommend admit");
+    assertThat(recommended.stages().get(2).statusLabel()).isEqualTo("Awaiting Admissions decision");
     recommendation.returnForReconsideration(actor, REASON, NOW);
     review.returnForReconsideration();
     var returned = service.progress(application.getId());
     assertThat(returned.currentStageCode()).isEqualTo("ACADEMIC_REVIEW");
-    assertThat(returned.stages().get(3).state()).isEqualTo("PENDING");
+    assertThat(returned.stages().get(2).state()).isEqualTo("PENDING");
   }
 
   @ParameterizedTest
@@ -239,7 +230,7 @@ class AdmissionsWorkflowTimelineTest {
         .thenReturn(List.of(offer));
     var drafted = service.progress(application.getId());
     assertThat(drafted.currentStageCode()).isEqualTo("OFFER");
-    assertThat(drafted.stages().get(4).detail()).isEqualTo("OFFER-1 · BSC");
+    assertThat(drafted.stages().get(3).detail()).isEqualTo("OFFER-1 · BSC");
     offer.updateTerms(
         OfferType.FIRM, null, NOW.plusSeconds(3600), null, null, LocalDate.of(2026, 9, 1), NOW);
     OfferDocumentVersion document = identified(new OfferDocumentVersion(offer, 1, actor, NOW));
@@ -250,15 +241,15 @@ class AdmissionsWorkflowTimelineTest {
     offer.publish(publication, actor, NOW);
     var published = service.progress(application.getId());
     assertThat(published.currentStageCode()).isEqualTo("RESPONSE");
-    assertThat(published.stages().get(4).state()).isEqualTo("COMPLETED");
-    assertThat(published.stages().get(5).statusLabel()).isEqualTo("Awaiting applicant response");
+    assertThat(published.stages().get(3).state()).isEqualTo("COMPLETED");
+    assertThat(published.stages().get(4).statusLabel()).isEqualTo("Awaiting applicant response");
     offer.updateTerms(
         OfferType.FIRM, null, NOW.plusSeconds(7200), null, null, LocalDate.of(2026, 9, 1), NOW);
     var amended = service.progress(application.getId());
     assertThat(amended.currentStageCode()).isEqualTo("OFFER");
-    assertThat(amended.stages().get(5).state()).isEqualTo("PENDING");
-    assertThat(amended.stages().get(4).statusLabel()).isEqualTo("Amendment pending");
-    assertThat(amended.stages().get(5).statusLabel()).isEqualTo("Blocked by pending amendment");
+    assertThat(amended.stages().get(4).state()).isEqualTo("PENDING");
+    assertThat(amended.stages().get(3).statusLabel()).isEqualTo("Amendment pending");
+    assertThat(amended.stages().get(4).statusLabel()).isEqualTo("Blocked by pending amendment");
     offer.publish(publication, actor, NOW);
     offer.respond(responseType);
     when(responses.findByOfferId(offer.getId()))
@@ -269,7 +260,7 @@ class AdmissionsWorkflowTimelineTest {
     var answered = service.progress(application.getId());
     assertThat(answered.currentStageCode()).isEqualTo("RESPONSE");
     assertThat(answered.stages()).allMatch(stage -> stage.state().equals("COMPLETED"));
-    assertThat(answered.stages().get(5).occurredAt()).isEqualTo(NOW);
+    assertThat(answered.stages().get(4).occurredAt()).isEqualTo(NOW);
   }
 
   @Test
@@ -282,10 +273,9 @@ class AdmissionsWorkflowTimelineTest {
     var timeline = service.progress(application.getId());
     assertThat(timeline.currentStageCode()).isEqualTo("ADMISSION_DECISION");
     assertThat(timeline.stages().get(0).state()).isEqualTo("COMPLETED");
-    assertThat(timeline.stages().get(1).statusLabel()).isEqualTo("No eligible choice");
-    assertThat(timeline.stages().get(3).statusLabel()).isEqualTo("Rejected");
-    assertThat(timeline.stages().get(3).detail()).isEqualTo(REASON);
-    assertThat(timeline.stages().get(4).state()).isEqualTo("NOT_APPLICABLE");
+    assertThat(timeline.stages().get(2).statusLabel()).isEqualTo("Rejected");
+    assertThat(timeline.stages().get(2).detail()).isEqualTo(REASON);
+    assertThat(timeline.stages().get(3).state()).isEqualTo("NOT_APPLICABLE");
   }
 
   private void verified() {

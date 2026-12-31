@@ -186,32 +186,6 @@ public class AdmissionsRollingWorkflowController {
   }
 
   @RequiresPermission(
-      value = "ADMISSIONS_ELIGIBILITY_REVIEW",
-      name = "Resolve admissions eligibility")
-  @PostMapping("/applications/{applicationId}/eligibility/recalculate")
-  public WorkItemCase recalculate(
-      Authentication authentication, @PathVariable("applicationId") UUID applicationId) {
-    var profile = coreIdentityClient.syncCurrentUser(authentication);
-    workflowService.recalculateEligibility(applicationId, profile.user().id());
-    return workItemService.get(applicationId, profile);
-  }
-
-  @RequiresPermission(
-      value = "ADMISSIONS_ELIGIBILITY_REVIEW",
-      name = "Resolve admissions eligibility")
-  @PostMapping("/applications/{applicationId}/choices/{choiceId}/eligibility-resolution")
-  public WorkItemCase resolve(
-      Authentication authentication,
-      @PathVariable("applicationId") UUID applicationId,
-      @PathVariable("choiceId") UUID choiceId,
-      @Valid @RequestBody EligibilityResolutionRequest request) {
-    var profile = coreIdentityClient.syncCurrentUser(authentication);
-    workflowService.resolveEligibility(
-        applicationId, choiceId, request.outcome(), request.reason(), profile.user().id());
-    return workItemService.get(applicationId, profile);
-  }
-
-  @RequiresPermission(
       value = "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
       name = "Record academic unit recommendations",
       scopes = {"ACADEMIC_UNIT"})

@@ -101,8 +101,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     String lookup = "/api/admissions/lookups/examBodies";
     String body =
         """
-      {"code":"regional","name":"Regional Board","active":true,"expectedVersion":0}
-      """;
+        {"code":"regional","name":"Regional Board","active":true,"expectedVersion":0}
+        """;
     http.perform(post(url).with(jwt()).contentType("application/json").content(body))
         .andExpect(status().isForbidden());
     http.perform(get(register).with(jwt())).andExpect(status().isForbidden());
@@ -135,8 +135,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 .contentType("application/json")
                 .content(
                     """
-        {"code":"zimsec","name":"Duplicate","active":true,"expectedVersion":0}
-        """))
+                    {"code":"zimsec","name":"Duplicate","active":true,"expectedVersion":0}
+                    """))
         .andExpect(status().isBadRequest());
   }
 
@@ -496,7 +496,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     assertThat(
             usageDatabase
                 .sql(
-                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
+                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on"
+                        + " a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
                 .param(draftCode)
                 .query(String.class)
                 .single())
@@ -504,7 +505,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     assertThat(
             usageDatabase
                 .sql(
-                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
+                    "select coalesce(r.reason, '') from application_types_aud a join revinfo r on"
+                        + " a.rev=r.rev where a.code=upper(?) order by a.rev desc limit 1")
                 .param(code)
                 .query(String.class)
                 .single())
@@ -947,10 +949,8 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             org.mockito.ArgumentMatchers.eq(actor),
             org.mockito.ArgumentMatchers.eq(proposal),
             any());
-    when(eligibility.recalculateApplicationPoints(caseId))
-        .thenReturn(
-            new QualificationPointsCalculator.EligibilitySnapshot(
-                BigDecimal.TEN, List.of(), List.of()));
+    when(academicSetup.getProgrammeHierarchy(alternate.programmeId()))
+        .thenReturn(hierarchy(alternate.programmeId(), unit, "NEW"));
     var requestId = UUID.randomUUID();
     amendments.request(caseId, owner, requestId, proposal, REASON);
     amendments.request(caseId, owner, requestId, proposal, REASON);
@@ -984,7 +984,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         .satisfies(
             choice ->
                 assertThat(choice.getChoiceStatus())
-                    .isEqualTo(ProgrammeChoiceStatus.REQUIRES_REVIEW));
+                    .isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW));
   }
 
   @ParameterizedTest
@@ -1434,6 +1434,112 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
+  void centralSelectionDeduplicatesRootsFiltersIdsAndRespectsLeafUnits() throws Exception {
+    var first = academicReview(unit);
+    academicReview(unit);
+    academicReview(UUID.randomUUID());
+    entityManager.flush();
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
+    String url = "/api/admissions/work-items/selection";
+    http.perform(
+            get(url + "/units")
+                .with(staffJwt())
+                .param("ids", unit.toString())
+                .param("search", " review "))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].hasChildren").value(false));
+    http.perform(get(url + "/units").with(staffJwt()).param("parentId", unit.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items").isEmpty());
+    var bytes =
+        http.perform(post(url + "/pdf").with(staffJwt()))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", ""))
+          .contains(first.getApplication().getApplicationNumber(), "Signatories");
+    }
+  }
+
+  @Test
+  void selectionSheetFollowsTheScopedHierarchyAndTheActiveChoice() throws Exception {
+    var review = academicReview(unit);
+    var other = academicReview(UUID.randomUUID());
+    var sitting =
+        new ApplicantQualificationSitting(
+            review.getApplication(), QualificationLevel.A_LEVEL, null, null, null, 2026);
+    entityManager.persist(sitting);
+    entityManager.persist(new ApplicantQualificationResult(sitting, null, "Mathematics", "A"));
+    UUID school = UUID.randomUUID();
+    var path =
+        List.of(
+            Map.of("id", unit, "name", "Faculty", "code", "FAC"),
+            Map.of("id", school, "name", "Computing", "code", "CS"));
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        review,
+        "hierarchyPathJson",
+        new tools.jackson.databind.ObjectMapper().writeValueAsString(path));
+    entityManager.flush();
+    var profile = academicProfile(actor, school);
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(profile);
+    String url = "/api/admissions/work-items/selection";
+    http.perform(get(url + "/units").with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.items[0].name").value("Computing"));
+    http.perform(get(url + "/programmes").param("parentId", school.toString()).with(staffJwt()))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.items[0].id")
+                .value(review.getProgrammeChoice().getProgrammeId().toString()));
+    http.perform(
+            get("/api/admissions/work-items")
+                .with(staffJwt())
+                .param("selection", "true")
+                .param("academicUnitId", school.toString())
+                .param("programmeId", review.getProgrammeChoice().getProgrammeId().toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1))
+        .andExpect(jsonPath("$.content[0].choiceRank").value(1));
+    var bytes =
+        http.perform(
+                post(url + "/pdf")
+                    .with(staffJwt())
+                    .param("academicUnitId", school.toString())
+                    .param("filter.programmeName", "Task")
+                    .param("sort", "applicationNumber"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+      assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replace("\n", ""))
+          .contains(
+              "Faculty selection",
+              review.getApplication().getApplicationNumber(),
+              "DECISION",
+              "Signature",
+              "Designation",
+              "Mathematics A")
+          .doesNotContain(other.getApplication().getApplicationNumber());
+    }
+    http.perform(
+            post(url + "/pdf")
+                .with(staffJwt())
+                .param("programmeId", other.getProgrammeChoice().getProgrammeId().toString()))
+        .andExpect(status().isBadRequest());
+    workflow.recommend(
+        review.getApplication().getId(),
+        review.getProgrammeChoice().getId(),
+        "RECOMMEND_ADMIT",
+        REASON,
+        profile);
+  }
+
+  @Test
   void lowerPreferencesDoNotMoveAcademicWorkBackToEligibility() throws Exception {
     when(coreIdentity.syncCurrentUser(any())).thenReturn(academicProfile(actor, unit));
     var application = application(false, 3);
@@ -1655,18 +1761,30 @@ class AdmissionsWorkflowTasksPostgresqlTest {
   }
 
   @Test
-  void approvedRejectionRoutesToLowerEligibleChoiceWithCapacityAndPersistsAuditEvidence()
-      throws Exception {
+  void approvedRejectionTransfersVisibilityOnlyToNextPreferenceWithoutQuota() throws Exception {
     RejectionFixture fixture = recommendedRejection(true);
-    entityManager.persist(
-        new AdmissionQuota(
-            fixture.application().getIntakeId(),
-            fixture.lowerChoice().getProgrammeId(),
-            fixture.lowerChoice().getProgrammeCode(),
-            fixture.lowerChoice().getProgrammeName(),
-            "GENERAL",
-            1,
-            0));
+    var previousFaculty = academicProfile(actor, unit);
+    var nextFaculty = academicProfile(actor, fixture.lowerChoice().getOwningAcademicUnitId());
+    assertThat(
+            workItems
+                .list(null, null, null, null, null, null, null, 0, 10, nextFaculty)
+                .totalElements())
+        .isZero();
+    assertThat(
+            workItems
+                .list(
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    fixture.lowerChoice().getProgrammeId(),
+                    null,
+                    0,
+                    10,
+                    previousFaculty)
+                .totalElements())
+        .isZero();
     when(coreIdentity.syncCurrentUser(any())).thenReturn(admissionsProfile());
     http.perform(
             post("/api/admissions/applications/"
@@ -1693,105 +1811,98 @@ class AdmissionsWorkflowTasksPostgresqlTest {
     assertThat(fixture.lowerChoice().getChoiceStatus())
         .isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
     assertThat(
-            reassignmentEvents.findAllByApplicationIdOrderByRoutedAtAsc(
-                fixture.application().getId()))
+            workItems
+                .list(null, null, null, null, null, null, null, 0, 10, previousFaculty)
+                .totalElements())
+        .isZero();
+    assertThat(
+            workItems.list(null, null, null, null, null, null, null, 0, 10, nextFaculty).content())
         .singleElement()
-        .satisfies(
-            event -> {
-              assertThat(event.getOutcome())
-                  .isEqualTo(ProgrammeReassignmentOutcome.LOWER_PREFERENCE);
-              assertThat(event.getSelectedProgrammeChoice()).isEqualTo(fixture.lowerChoice());
-              assertThat(event.getEvidenceJson()).contains("GENERAL", "available");
-            });
+        .satisfies(row -> assertThat(row.programmeCode()).isEqualTo("LOWER"));
+    assertThatThrownBy(
+            () -> workItems.requireReadableCase(fixture.application().getId(), previousFaculty))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
   }
 
   @Test
-  void approvedRejectionAppendsEligibleInstitutionAlternativeBeyondApplicantChoiceLimit() {
-    RejectionFixture fixture = recommendedRejection(false);
-    UUID candidateProgrammeId = UUID.randomUUID();
-    UUID candidateUnitId = UUID.randomUUID();
-    AcademicProgrammeOption candidate =
-        new AcademicProgrammeOption(
-            candidateProgrammeId,
-            "ALT",
-            "Alternative Programme",
-            "BSc Alternative",
-            UUID.randomUUID(),
-            "2026",
-            candidateUnitId,
-            "Alternative Unit",
-            6,
-            12);
-    entityManager.persist(
-        new AdmissionQuota(
-            fixture.application().getIntakeId(),
-            candidateProgrammeId,
-            "ALT",
-            "Alternative Programme",
-            "GENERAL",
-            1,
-            0));
-    AdmissionRequirementSet requirement =
-        new AdmissionRequirementSet(
-            candidateProgrammeId,
-            fixture.application().getApplicationType(),
-            fixture.application().getIntakeId(),
-            "ALT-2026",
-            LocalDate.of(2026, 1, 1),
-            null,
-            BigDecimal.TEN,
-            null,
-            null,
-            false,
-            false,
-            null,
-            null);
-    requirement.approve(actor, Instant.parse("2026-08-01T10:00:00Z"));
-    entityManager.persist(requirement);
-    when(academicSetup.getAdmissionsIntake(fixture.application().getIntakeId()))
-        .thenReturn(
-            new AcademicAdmissionsIntake(
-                fixture.application().getIntakeId(),
-                UUID.randomUUID(),
-                "2026",
-                "TASK26",
-                "Task test intake",
-                LocalDate.of(2026, 1, 1),
-                LocalDate.of(2026, 12, 31),
-                "OPEN",
-                1,
-                List.of(candidate)));
-    when(academicSetup.getProgrammeHierarchy(fixture.rejectedChoice().getProgrammeId()))
-        .thenReturn(hierarchy(fixture.rejectedChoice().getProgrammeId(), unit, "TASK"));
-    when(academicSetup.getProgrammeHierarchy(candidateProgrammeId))
-        .thenReturn(hierarchy(candidateProgrammeId, candidateUnitId, "ALT"));
-    when(eligibility.evaluateRequirements(fixture.application(), requirement))
-        .thenReturn(
-            new QualificationEligibilityService.RequirementEvaluation(
-                new BigDecimal("15"), List.of(), List.of(), Map.of("qualified", true)));
+  void eachRejectionOpensExactlyOnePendingChoiceAndMovesTheSelectionSheet() throws Exception {
+    var applicant = application(false, 3);
+    var preferences = new java.util.ArrayList<ApplicationProgrammeChoice>();
+    for (int rank = 1; rank <= 3; rank++) {
+      var programme = UUID.randomUUID();
+      var choice =
+          new ApplicationProgrammeChoice(
+              applicant,
+              new ProgrammeSelectionSnapshot(
+                  programme,
+                  UUID.randomUUID(),
+                  "CS" + rank,
+                  "Computing " + rank,
+                  "BSc",
+                  unit,
+                  "Science",
+                  "2026"),
+              rank);
+      entityManager.persist(choice);
+      preferences.add(choice);
+      when(academicSetup.getProgrammeHierarchy(programme))
+          .thenReturn(hierarchy(programme, unit, "CS"));
+    }
+    entityManager.flush();
+    applicant.submit(REASON);
+    applicant.moveToUnderReview(actor, REASON);
+    entityManager.flush();
+    workflow.advance(applicant.getId(), actor);
+    var staff = academicProfile(actor, unit);
+    when(coreIdentity.syncCurrentUser(any())).thenReturn(staff);
+    for (var choice : preferences) {
+      var rank = choice.getChoiceRank();
+      var list = workItems.list(null, null, null, null, null, null, null, 0, 10, staff);
+      assertThat(list.totalElements()).isEqualTo(1);
+      assertThat(list.content().getFirst().choiceRank()).isEqualTo(rank);
+      assertThat(preferences.stream().skip(rank))
+          .allMatch(c -> c.getChoiceStatus() == ProgrammeChoiceStatus.PENDING);
+      var content =
+          http.perform(
+                  post("/api/admissions/work-items/selection/pdf")
+                      .with(staffJwt())
+                      .param("programmeId", choice.getProgrammeId().toString()))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsByteArray();
+      try (var pdf = org.apache.pdfbox.Loader.loadPDF(content)) {
+        var text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+        assertThat(text).contains("Computing " + rank);
+        if (rank > 1) assertThat(text).contains("rejected");
+      }
+      workflow.recommend(applicant.getId(), choice.getId(), "RECOMMEND_REJECT", REASON, staff);
+      assertThat(
+              workItems
+                  .list(null, null, null, null, null, null, null, 0, 10, staff)
+                  .content()
+                  .getFirst()
+                  .choiceRank())
+          .isEqualTo(rank);
+      workflow.decide(applicant.getId(), choice.getId(), "REJECT", REASON, actor);
+    }
+    assertThat(applicant.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+    assertThat(workItems.list(null, null, null, null, null, null, null, 0, 10, staff).content())
+        .isEmpty();
+  }
 
+  @Test
+  void lastRejectionEndsSelectionWithoutAddingAnUnrequestedProgramme() {
+    RejectionFixture fixture = recommendedRejection(false);
     workflow.decide(
         fixture.application().getId(), fixture.rejectedChoice().getId(), "REJECT", REASON, actor);
-    entityManager.flush();
-
+    assertThat(fixture.application().getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     assertThat(choices.findAllByApplicationIdOrderByChoiceRankAsc(fixture.application().getId()))
-        .hasSize(2)
-        .last()
-        .satisfies(
-            generated -> {
-              assertThat(generated.getProgrammeId()).isEqualTo(candidateProgrammeId);
-              assertThat(generated.getChoiceRank()).isEqualTo(2);
-              assertThat(generated.getChoiceSource())
-                  .isEqualTo(ProgrammeChoiceSource.ADMISSIONS_REASSIGNMENT);
-              assertThat(generated.getChoiceStatus())
-                  .isEqualTo(ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW);
-            });
+        .hasSize(1);
     assertThat(
             reassignmentEvents.findAllByApplicationIdOrderByRoutedAtAsc(
                 fixture.application().getId()))
-        .singleElement()
-        .extracting(event -> event.getOutcome())
-        .isEqualTo(ProgrammeReassignmentOutcome.INSTITUTION_ALTERNATIVE);
+        .isEmpty();
   }
 
   @Test
@@ -2053,7 +2164,9 @@ class AdmissionsWorkflowTasksPostgresqlTest {
             Instant.parse("2026-08-20T10:01:00Z"));
     entityManager.persist(recommendation);
     currentReview.markRecommended(actor, currentReview.getVersion());
-    if (lower != null) review(application, lower, lower.getOwningAcademicUnitId());
+    if (lower != null)
+      when(academicSetup.getProgrammeHierarchy(lower.getProgrammeId()))
+          .thenReturn(hierarchy(lower.getProgrammeId(), lower.getOwningAcademicUnitId(), "LOWER"));
     return new RejectionFixture(application, rejected, lower);
   }
 

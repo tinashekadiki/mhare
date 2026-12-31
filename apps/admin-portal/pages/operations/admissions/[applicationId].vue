@@ -203,19 +203,6 @@ const programmeRequirementsRoute = computed(() => ({
     intakeId: application.value?.intakeId,
   },
 }));
-const recordedEligibility = computed(
-  () =>
-    workItem.value?.auditHistory.find(
-      (event) =>
-        event.fromStatus === "UNDER_REVIEW" &&
-        ["ELIGIBLE", "NOT_ELIGIBLE"].includes(event.toStatus),
-    ) ??
-    workItem.value?.auditHistory.find((event) =>
-      ["ELIGIBLE", "NOT_ELIGIBLE"].includes(event.toStatus),
-    ) ??
-    null,
-);
-
 const activeDetailTab = ref("personal");
 const detailTabs = computed(() => [
   { slot: "personal", label: "Personal Details" },
@@ -267,7 +254,6 @@ function stageTab(code: string) {
         qualificationsAwaitingDecision.value.length
         ? "academics"
         : "documents";
-    case "ELIGIBILITY":
     case "ADMISSION_DECISION":
       return "programmes";
     case "ACADEMIC_REVIEW":
@@ -369,8 +355,6 @@ const workflowHandlers = {
   reviewQualifications: () => reviewEvidence("academics"),
   verifyAllDetails,
   recheckVerification,
-  RESOLVE_ELIGIBILITY: resolveEligibility,
-  RECALCULATE_ELIGIBILITY: recalculateEligibility,
   RECORD_ACADEMIC_RECOMMENDATION: recordRecommendation,
   RECORD_ADMISSION_DECISION: recordDecision,
   UPDATE_OFFER: updateOfferTerms,
@@ -378,13 +362,9 @@ const workflowHandlers = {
   PUBLISH_AND_SEND: publishAndSend,
   RETRY_EMAIL: retryOfferEmail,
 };
-const unresolvedChoice = computed(() =>
-  application.value?.programmeChoices.find((choice) => choice.choiceStatus === "REQUIRES_REVIEW"),
-);
 const currentChoiceId = computed(
   () =>
     workItem.value?.academicReview?.programmeChoiceId ??
-    unresolvedChoice.value?.id ??
     application.value?.programmeChoices[0]?.id ??
     "",
 );
@@ -409,17 +389,11 @@ async function runWorkflowAction(path: string, body?: Record<string, unknown>) {
   }
 }
 
-async function recalculateEligibility() {
-  await runWorkflowAction(
-    `/api/admissions/applications/${applicationId.value}/eligibility/recalculate`,
-  );
-}
-
 async function recordWorkflowDecision(
   title: string,
   choiceId: string,
   endpoint: string,
-  field: "outcome" | "recommendation" | "decision",
+  field: "recommendation" | "decision",
   options: { code: string; label: string; reason: string }[],
 ) {
   const result = await Swal.fire({
@@ -471,24 +445,6 @@ async function recordWorkflowDecision(
   await runWorkflowAction(
     `/api/admissions/applications/${applicationId.value}/choices/${choiceId}/${endpoint}`,
     result.value,
-  );
-}
-
-async function resolveEligibility() {
-  await recordWorkflowDecision(
-    "Resolve eligibility",
-    unresolvedChoice.value?.id ?? currentChoiceId.value,
-    "eligibility-resolution",
-    "outcome",
-    [
-      { code: "ELIGIBLE", label: "Eligible", reason: "Entry requirements met." },
-      {
-        code: "CONDITIONALLY_ELIGIBLE",
-        label: "Conditionally eligible",
-        reason: "Admission depends on outstanding conditions.",
-      },
-      { code: "NOT_ELIGIBLE", label: "Not eligible", reason: "Entry requirements not met." },
-    ],
   );
 }
 
@@ -551,7 +507,7 @@ async function recordDecision() {
       },
       {
         code: "REJECT",
-        label: "Reject and continue to next eligible choice",
+        label: "Reject this choice",
         reason:
           recommendation === "RECOMMEND_REJECT"
             ? "Accept the academic recommendation to reject."
@@ -1777,7 +1733,9 @@ function formatDateTime(value: string | null | undefined) {
                 />
                 <UButton
                   v-if="
-                    ['SUBMITTED', 'UNDER_REVIEW', 'ELIGIBLE'].includes(application.status) &&
+                    ['SUBMITTED', 'UNDER_REVIEW', 'ELIGIBLE', 'NOT_ELIGIBLE'].includes(
+                      application.status,
+                    ) &&
                     canVerifyQualifications &&
                     !isAcademicRecommendationProfile
                   "
@@ -1789,20 +1747,6 @@ function formatDateTime(value: string | null | undefined) {
                   @click="recheckVerification"
                 />
               </div>
-              <div
-                v-if="recordedEligibility"
-                class="mt-3 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4"
-                data-testid="recorded-eligibility"
-              >
-                <div>
-                  <p class="text-sm font-semibold text-highlighted">Recorded eligibility</p>
-                  <p class="mt-1 text-sm text-muted">{{ recordedEligibility.reason }}</p>
-                </div>
-                <EmhareStatusPill
-                  :label="formatStatus(recordedEligibility.toStatus)"
-                  :tone="recordedEligibility.toStatus === 'ELIGIBLE' ? 'success' : 'error'"
-                />
-              </div>
               <UAlert
                 v-if="qualificationsAwaitingDecision.length && canVerifyQualifications"
                 class="mt-3"
@@ -1810,7 +1754,7 @@ function formatDateTime(value: string | null | undefined) {
                 variant="soft"
                 icon="i-lucide-graduation-cap"
                 :title="`Verify ${qualificationsAwaitingDecision.length} qualification ${qualificationsAwaitingDecision.length === 1 ? 'sitting' : 'sittings'}`"
-                description="Open Academics to verify or reject each sitting before eligibility checks."
+                description="Open Academics to verify or reject each sitting before faculty selection."
               /><UAlert
                 v-else-if="application.status === 'SUBMITTED' && !workItem.blockers.length"
                 class="mt-3"
@@ -1836,26 +1780,6 @@ function formatDateTime(value: string | null | undefined) {
                   color="neutral"
                   variant="outline"
                   :to="programmeRequirementsRoute"
-                /><UButton
-                  v-if="
-                    workspace.workflowProgress.currentStageCode === 'ELIGIBILITY' &&
-                    can('RECALCULATE_ELIGIBILITY')
-                  "
-                  label="Recalculate eligibility"
-                  icon="i-lucide-calculator"
-                  color="neutral"
-                  variant="outline"
-                  :loading="workflowActionLoading"
-                  @click="recalculateEligibility"
-                /><UButton
-                  v-if="
-                    workspace.workflowProgress.currentStageCode === 'ELIGIBILITY' &&
-                    can('RESOLVE_ELIGIBILITY')
-                  "
-                  label="Resolve eligibility"
-                  icon="i-lucide-list-checks"
-                  :loading="workflowActionLoading"
-                  @click="resolveEligibility"
                 />
                 <UButton
                   v-if="can('RECORD_ACADEMIC_RECOMMENDATION')"

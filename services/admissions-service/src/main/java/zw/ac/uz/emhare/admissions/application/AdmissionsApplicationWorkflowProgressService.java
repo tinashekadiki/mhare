@@ -15,29 +15,25 @@ import zw.ac.uz.emhare.admissions.domain.model.AdmissionOffer;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearance;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationClearanceOutcome;
-import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.OfferResponse;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceDecision;
-import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicRecommendationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicReviewRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionOfferRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationClearanceRepository;
-import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationProgrammeChoiceRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ApplicationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.OfferResponseRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.ProgrammeChoiceDecisionRepository;
 
 /**
- * Builds the six-stage rolling applicant workflow from authoritative case records. @author Tinashe
+ * Builds the five-stage rolling applicant workflow from authoritative case records. @author Tinashe
  * K
  */
 @Service
 public class AdmissionsApplicationWorkflowProgressService {
   private final ApplicationRepository applicationRepository;
   private final ApplicationClearanceRepository clearanceRepository;
-  private final ApplicationProgrammeChoiceRepository choiceRepository;
   private final AcademicReviewRepository reviewRepository;
   private final AcademicRecommendationRepository recommendationRepository;
   private final ProgrammeChoiceDecisionRepository decisionRepository;
@@ -47,7 +43,6 @@ public class AdmissionsApplicationWorkflowProgressService {
   public AdmissionsApplicationWorkflowProgressService(
       ApplicationRepository applicationRepository,
       ApplicationClearanceRepository clearanceRepository,
-      ApplicationProgrammeChoiceRepository choiceRepository,
       AcademicReviewRepository reviewRepository,
       AcademicRecommendationRepository recommendationRepository,
       ProgrammeChoiceDecisionRepository decisionRepository,
@@ -55,7 +50,6 @@ public class AdmissionsApplicationWorkflowProgressService {
       OfferResponseRepository responseRepository) {
     this.applicationRepository = applicationRepository;
     this.clearanceRepository = clearanceRepository;
-    this.choiceRepository = choiceRepository;
     this.reviewRepository = reviewRepository;
     this.recommendationRepository = recommendationRepository;
     this.decisionRepository = decisionRepository;
@@ -74,8 +68,6 @@ public class AdmissionsApplicationWorkflowProgressService {
             .findByApplicationIdAndOutcomeAndDeletedAtIsNull(
                 applicationId, ApplicationClearanceOutcome.CONFIRMED)
             .orElse(null);
-    List<ApplicationProgrammeChoice> choices =
-        choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId);
     AcademicReview review =
         reviewRepository
             .findAllByApplicationIdAndDeletedAtIsNullOrderByCreatedAtDesc(applicationId)
@@ -115,8 +107,7 @@ public class AdmissionsApplicationWorkflowProgressService {
 
     List<WorkflowStage> stages = new ArrayList<>();
     stages.add(verificationStage(application, clearance));
-    stages.add(eligibilityStage(application, clearance, choices, review));
-    stages.add(academicStage(choices, review, recommendation));
+    stages.add(academicStage(review, recommendation));
     stages.add(decisionStage(review, recommendation, decision, application));
     stages.add(offerStage(decision, offer, application));
     stages.add(responseStage(offer, response));
@@ -160,68 +151,11 @@ public class AdmissionsApplicationWorkflowProgressService {
         null);
   }
 
-  private WorkflowStage eligibilityStage(
-      Application application,
-      ApplicationClearance clearance,
-      List<ApplicationProgrammeChoice> choices,
-      AcademicReview review) {
-    if (review != null) {
-      return stage(
-          2,
-          "ELIGIBILITY",
-          "Eligibility",
-          "COMPLETED",
-          "Eligible choice found",
-          review.getProgrammeChoice().getProgrammeCode() + " advanced to academic review.",
-          review.getCreatedAt());
-    }
-    if (application.permitsEligibilityEvaluation()) {
-      var unresolved =
-          choices.stream()
-              .filter(choice -> choice.getChoiceStatus() == ProgrammeChoiceStatus.REQUIRES_REVIEW)
-              .findFirst();
-      if (unresolved.isPresent()) {
-        var choice = unresolved.get();
-        return stage(
-            2,
-            "ELIGIBILITY",
-            "Eligibility",
-            "CURRENT",
-            "Admissions review required",
-            choice.getProgrammeCode() + " · " + choice.getEvaluationSummary(),
-            choice.getUpdatedAt());
-      }
-    }
-    boolean evaluated =
-        choices.stream()
-            .allMatch(choice -> choice.getChoiceStatus() != ProgrammeChoiceStatus.PENDING);
-    boolean eligible = choices.stream().anyMatch(this::eligible);
-    if (evaluated)
-      return stage(
-          2,
-          "ELIGIBILITY",
-          "Eligibility",
-          "COMPLETED",
-          eligible ? "Eligible choice found" : "No eligible choice",
-          "Choices were evaluated in applicant preference order.",
-          application.getPointsCalculatedAt());
-    return stage(
-        2,
-        "ELIGIBILITY",
-        "Eligibility",
-        clearance == null ? "PENDING" : "CURRENT",
-        clearance == null ? "Waiting for verification" : "Ready to evaluate",
-        "Configured server-side points and requirement rules determine eligibility.",
-        null);
-  }
-
   private WorkflowStage academicStage(
-      List<ApplicationProgrammeChoice> choices,
-      AcademicReview review,
-      AcademicRecommendation recommendation) {
+      AcademicReview review, AcademicRecommendation recommendation) {
     if (recommendation != null)
       return stage(
-          3,
+          2,
           "ACADEMIC_REVIEW",
           "Academic review",
           "COMPLETED",
@@ -230,20 +164,19 @@ public class AdmissionsApplicationWorkflowProgressService {
           recommendation.getRecommendedAt());
     if (review != null)
       return stage(
-          3,
+          2,
           "ACADEMIC_REVIEW",
           "Academic review",
           "CURRENT",
           readable(review.getStatus().name()),
           review.getRecommendationAcademicUnitName(),
-          review.getClaimedAt());
-    boolean eligible = choices.stream().anyMatch(this::eligible);
+          review.getClaimedAt() == null ? review.getCreatedAt() : review.getClaimedAt());
     return stage(
-        3,
+        2,
         "ACADEMIC_REVIEW",
         "Academic review",
-        eligible ? "CURRENT" : "PENDING",
-        eligible ? "Ready for academic review" : "Waiting for eligibility",
+        "PENDING",
+        "Waiting for verification",
         "The assigned academic unit records an advisory recommendation.",
         null);
   }
@@ -255,7 +188,7 @@ public class AdmissionsApplicationWorkflowProgressService {
       Application application) {
     if (decision != null)
       return stage(
-          4,
+          3,
           "ADMISSION_DECISION",
           "Admission decision",
           "COMPLETED",
@@ -264,7 +197,7 @@ public class AdmissionsApplicationWorkflowProgressService {
           decision.getDecidedAt());
     if (application.getStatus() == ApplicationStatus.REJECTED)
       return stage(
-          4,
+          3,
           "ADMISSION_DECISION",
           "Admission decision",
           "COMPLETED",
@@ -272,7 +205,7 @@ public class AdmissionsApplicationWorkflowProgressService {
           application.getStatusReason(),
           application.getUpdatedAt());
     return stage(
-        4,
+        3,
         "ADMISSION_DECISION",
         "Admission decision",
         recommendation == null ? "PENDING" : "CURRENT",
@@ -286,7 +219,7 @@ public class AdmissionsApplicationWorkflowProgressService {
     if (offer != null) {
       boolean published = offer.getCurrentPublication() != null && !offer.isAmendmentPending();
       return stage(
-          5,
+          4,
           "OFFER",
           "Offer",
           published ? "COMPLETED" : "CURRENT",
@@ -296,7 +229,7 @@ public class AdmissionsApplicationWorkflowProgressService {
     }
     if (application.getStatus() == ApplicationStatus.REJECTED)
       return stage(
-          5,
+          4,
           "OFFER",
           "Offer",
           "NOT_APPLICABLE",
@@ -304,7 +237,7 @@ public class AdmissionsApplicationWorkflowProgressService {
           "All programme choices were rejected.",
           null);
     return stage(
-        5,
+        4,
         "OFFER",
         "Offer",
         decision == null ? "PENDING" : "CURRENT",
@@ -316,7 +249,7 @@ public class AdmissionsApplicationWorkflowProgressService {
   private WorkflowStage responseStage(AdmissionOffer offer, OfferResponse response) {
     if (response != null)
       return stage(
-          6,
+          5,
           "RESPONSE",
           "Response",
           "COMPLETED",
@@ -325,7 +258,7 @@ public class AdmissionsApplicationWorkflowProgressService {
           response.getRespondedAt());
     if (offer != null && offer.getCurrentPublication() != null)
       return stage(
-          6,
+          5,
           "RESPONSE",
           "Response",
           offer.isAmendmentPending() ? "PENDING" : "CURRENT",
@@ -335,23 +268,13 @@ public class AdmissionsApplicationWorkflowProgressService {
           "Portal publication remains authoritative even if email delivery fails.",
           offer.getCurrentPublication().getPortalPublishedAt());
     return stage(
-        6,
+        5,
         "RESPONSE",
         "Response",
         "PENDING",
         "Waiting for publication",
         "Accept and decline are available only for the current published letter.",
         null);
-  }
-
-  private boolean eligible(ApplicationProgrammeChoice choice) {
-    return choice.getChoiceStatus() == ProgrammeChoiceStatus.ELIGIBLE
-        || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONDITIONALLY_ELIGIBLE
-        || choice.getChoiceStatus() == ProgrammeChoiceStatus.UNDER_ACADEMIC_REVIEW
-        || choice.getChoiceStatus() == ProgrammeChoiceStatus.ADMITTED
-        // Later stages only follow an eligible choice.
-        || choice.getChoiceStatus() == ProgrammeChoiceStatus.OFFERED
-        || choice.getChoiceStatus() == ProgrammeChoiceStatus.CONVERTED;
   }
 
   private WorkflowStage stage(

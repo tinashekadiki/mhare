@@ -19,9 +19,7 @@ import zw.ac.uz.emhare.admissions.application.*;
 import zw.ac.uz.emhare.common.persistence.AuditableEntity;
 
 /**
- * Successor to {@link AcademicReviewAssignment} per ADR-0014: created automatically as soon as a
- * programme choice becomes eligible, scoped directly to the application and programme choice
- * instead of a selection round. @author Tinashe K
+ * Active faculty assignment for one verified applicant preference under ADR-0032. @author Tinashe K
  */
 @Audited
 @Entity

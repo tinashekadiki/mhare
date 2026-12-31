@@ -8,8 +8,6 @@ type Action =
   | "reviewQualifications"
   | "verifyAllDetails"
   | "recheckVerification"
-  | "RESOLVE_ELIGIBILITY"
-  | "RECALCULATE_ELIGIBILITY"
   | "RECORD_ACADEMIC_RECOMMENDATION"
   | "RECORD_ADMISSION_DECISION"
   | "UPDATE_OFFER"
@@ -80,14 +78,6 @@ const step = computed<Step | null>(() => {
   switch (task) {
     case "VERIFICATION":
       return verification();
-    case "ELIGIBILITY": {
-      const choice = application.programmeChoices.find(
-        (choice) => choice.choiceStatus === "REQUIRES_REVIEW",
-      );
-      return choice
-        ? staff("Review " + choice.programmeCode + " eligibility", "RESOLVE_ELIGIBILITY")
-        : staff("Evaluate programme choices", "RECALCULATE_ELIGIBILITY");
-    }
     case "ACADEMIC_REVIEW":
       if (!academicReview || academicReview.status === "CANCELLED")
         return { label: "Awaiting automatic routing to the academic unit." };

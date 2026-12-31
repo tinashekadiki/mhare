@@ -19,7 +19,6 @@ import zw.ac.uz.emhare.admissions.domain.model.AcademicReview;
 import zw.ac.uz.emhare.admissions.domain.model.Application;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
-import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceStatus;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicRecommendationRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicReviewRepository;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionOfferRepository;
@@ -160,19 +159,13 @@ class AdmissionsWorkItemServiceTest {
     AcademicReview review = mock(AcademicReview.class);
     UUID applicationId = UUID.randomUUID();
     UUID academicUnitId = UUID.randomUUID();
-    when(application.getId()).thenReturn(applicationId);
-    when(application.permitsEligibilityEvaluation()).thenReturn(true);
-    when(choice.getChoiceStatus()).thenReturn(ProgrammeChoiceStatus.REQUIRES_REVIEW);
     when(review.getRecommendationAcademicUnitId()).thenReturn(academicUnitId);
     when(review.canRecordRecommendation(any())).thenReturn(true);
-    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
-        .thenReturn(List.of(choice));
 
     assertThat(availableActions(application, null, null, noAccessProfile())).isEmpty();
     assertThat(availableActions(application, review, null, academicReviewerProfile(academicUnitId)))
         .containsExactly("RECORD_ACADEMIC_RECOMMENDATION");
-    assertThat(availableActions(application, null, null, eligibilityProfile()))
-        .containsExactly("RECALCULATE_ELIGIBILITY", "RESOLVE_ELIGIBILITY");
+    assertThat(availableActions(application, null, null, eligibilityProfile())).isEmpty();
   }
 
   @Test

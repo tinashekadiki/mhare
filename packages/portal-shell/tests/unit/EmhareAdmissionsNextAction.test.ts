@@ -36,14 +36,6 @@ function render(record: AdmissionsWorkItemCase, checks = {}) {
 it.each([
   ["VERIFICATION", "verifyAllDetails", { all: true }, {}, {}],
   ["VERIFICATION", "recheckVerification", { qualifications: true }, {}, {}],
-  ["ELIGIBILITY", "RECALCULATE_ELIGIBILITY", {}, {}, {}],
-  [
-    "ELIGIBILITY",
-    "RESOLVE_ELIGIBILITY",
-    {},
-    { programmeChoices: [{ choiceStatus: "REQUIRES_REVIEW", programmeCode: "HFM" }] },
-    {},
-  ],
   ["ACADEMIC_REVIEW", "RECORD_ACADEMIC_RECOMMENDATION", {}, {}, { academicReview: review }],
   ["ADMISSION_DECISION", "RECORD_ADMISSION_DECISION", {}, {}, {}],
   ["OFFER", "UPDATE_OFFER", {}, {}, { offer: {} }],
@@ -95,7 +87,7 @@ it("limits the handoff to the claimed unit, removes stale names and handles unav
   expect(wrapper.text()).toContain("unavailable");
   let finish!: (names: string[]) => void;
   request.mockReturnValueOnce(new Promise<string[]>((resolve) => (finish = resolve)));
-  await wrapper.setProps({ item: item("ELIGIBILITY", "") });
+  await wrapper.setProps({ item: item("VERIFICATION", "") });
   await wrapper.setProps({ item: item("OFFER", "", {}, { offer: terms }) });
   finish(["Old reviewer"]);
   await flushPromises();

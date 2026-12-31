@@ -301,7 +301,7 @@ class ApplicationChoiceChangeServiceTest {
         .thenReturn(prior);
     service.decide(caseId, requestId, officer, true, reason);
     service.decide(caseId, requestId, officer, true, reason);
-    verify(workflow).recalculateEligibility(caseId, officer.user().id());
+    verify(workflow).advance(caseId, officer.user().id());
     for (var review : prior) {
       boolean closed =
           Set.of(AcademicReviewStatus.CANCELLED, AcademicReviewStatus.COMPLETED)

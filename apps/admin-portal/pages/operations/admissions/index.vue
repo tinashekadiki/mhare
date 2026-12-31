@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmhareInfoTip from "@emhare/portal-shell/components/actions/EmhareInfoTip.vue";
 import EmhareRowAction from "@emhare/portal-shell/components/actions/EmhareRowAction.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
 import { columnParameters, type ColumnQuery } from "@emhare/portal-shell/utils/table-records";
@@ -29,7 +30,72 @@ const loading = ref(false);
 const errorMessage = ref("");
 const search = ref("");
 const stage = ref(typeof route.query.stage === "string" ? route.query.stage.toUpperCase() : "ALL");
+if (stage.value === "ELIGIBILITY") stage.value = "VERIFICATION";
 const outcome = ref("");
+const selectionResource = "/api/admissions/work-items/selection";
+const facultyOnly =
+  auth.hasPermission("ADMISSIONS_ACADEMIC_UNIT_RECOMMEND") &&
+  !auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW");
+const canSelect =
+  facultyOnly ||
+  auth.hasPermission("ADMISSIONS_APPLICATION_REVIEW") ||
+  auth.hasPermission("ADMISSIONS_CASE_READ");
+const selection = ref(facultyOnly);
+const programmeId = ref("");
+type UnitOption = { id: string; hasChildren: boolean };
+const units = ref<UnitOption[]>([]);
+const unitLevels = computed(
+  () => units.value.length + (units.value.at(-1)?.hasChildren === false ? 0 : 1),
+);
+const academicUnitId = computed(() => units.value.at(-1)?.id);
+const downloading = ref(false);
+function selectUnit(index: number, unit?: UnitOption) {
+  units.value = units.value.slice(0, index);
+  if (unit) units.value.push(unit);
+  programmeId.value = "";
+}
+function changeSelection(value: boolean) {
+  selection.value = value;
+  selectUnit(0);
+  stage.value = "ALL";
+  outcome.value = "";
+  columnsQuery.value = { filters: [], sort: [] };
+}
+function filters() {
+  const query = new URLSearchParams(columnParameters(columnsQuery.value));
+  if (search.value.trim()) query.set("search", search.value.trim());
+  if (stage.value !== "ALL") query.set("stage", stage.value);
+  if (outcome.value) query.set("outcome", outcome.value);
+  if (academicYearId.value !== "ALL") query.set("academicYearId", academicYearId.value);
+  if (selection.value) query.set("selection", "true");
+  if (academicUnitId.value) query.set("academicUnitId", academicUnitId.value);
+  if (programmeId.value) query.set("programmeId", programmeId.value);
+  return query;
+}
+async function downloadSelection() {
+  if (downloading.value) return;
+  downloading.value = true;
+  try {
+    const file = await api.request<Blob>(selectionResource + "/pdf?" + filters(), {
+      method: "POST",
+      responseType: "blob",
+      retry: 0,
+    });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "faculty-selection.pdf";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    toast.add({
+      title: "Selection list unavailable",
+      description: api.errorMessage(error, "Check the filters and retry."),
+      color: "error",
+    });
+  } finally {
+    downloading.value = false;
+  }
+}
 const printOpen = ref(false);
 const printIntakeId = ref("");
 const printProgrammeId = ref("");
@@ -41,7 +107,6 @@ const toast = useToast();
 const stageOptions = [
   { label: "All stages", value: "ALL" },
   { label: "Verification", value: "VERIFICATION" },
-  { label: "Eligibility", value: "ELIGIBILITY" },
   { label: "Academic review", value: "ACADEMIC_REVIEW" },
   { label: "Admission decision", value: "ADMISSION_DECISION" },
   { label: "Offer", value: "OFFER" },
@@ -49,13 +114,26 @@ const stageOptions = [
 ];
 onMounted(load);
 watch(
-  [stage, outcome, academicYearId, size, columnsQuery],
+  [selection, academicUnitId, programmeId, stage, outcome, academicYearId, size, columnsQuery],
   () => {
     page.value = 0;
   },
   { flush: "sync" },
 );
-watch([stage, outcome, academicYearId, size, columnsQuery, page], load);
+watch(
+  [
+    selection,
+    academicUnitId,
+    programmeId,
+    stage,
+    outcome,
+    academicYearId,
+    size,
+    columnsQuery,
+    page,
+  ],
+  load,
+);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(searchTimer));
 watch(search, () => {
@@ -71,15 +149,9 @@ async function load() {
   loading.value = true;
   errorMessage.value = "";
   try {
-    const query = new URLSearchParams({
-      page: String(page.value),
-      size: String(size.value),
-      ...columnParameters(columnsQuery.value),
-    });
-    if (search.value.trim()) query.set("search", search.value.trim());
-    if (stage.value !== "ALL") query.set("stage", stage.value);
-    if (outcome.value) query.set("outcome", outcome.value);
-    if (academicYearId.value !== "ALL") query.set("academicYearId", academicYearId.value);
+    const query = filters();
+    query.set("page", String(page.value));
+    query.set("size", String(size.value));
     const response = await api.request<AdmissionsWorkItemPage>(
       `/api/admissions/work-items?${query}`,
     );
@@ -218,6 +290,50 @@ function tone(value: string) {
     </template>
     <template #body>
       <div class="min-w-0 space-y-3">
+        <div v-if="canSelect" class="flex flex-wrap items-center gap-2">
+          <UCheckbox
+            v-if="!facultyOnly"
+            :model-value="selection"
+            label="Faculty selection"
+            @update:model-value="changeSelection($event === true)"
+          />
+          <template v-if="selection">
+            <EmhareRemoteSelect
+              v-for="level in unitLevels"
+              :key="units[level - 2]?.id ?? 'root'"
+              :model-value="units[level - 1]?.id ?? 'ALL'"
+              :resource="selectionResource + '/units'"
+              :params="{ parentId: units[level - 2]?.id }"
+              :items="[
+                { label: level === 1 ? 'All academic units' : 'All subunits', value: 'ALL' },
+              ]"
+              :aria-label="'Academic unit ' + level"
+              class="w-full sm:w-52"
+              @selected="selectUnit(level - 1, $event)"
+            />
+            <EmhareRemoteSelect
+              :model-value="programmeId || 'ALL'"
+              :resource="selectionResource + '/programmes'"
+              :params="{ parentId: academicUnitId }"
+              :items="[{ label: 'All programmes', value: 'ALL' }]"
+              aria-label="Programme"
+              class="min-w-0 grow basis-52"
+              @update:model-value="programmeId = $event === 'ALL' ? '' : $event"
+            />
+            <UButton
+              label="Download selection list"
+              icon="i-lucide-file-down"
+              color="primary"
+              variant="outline"
+              :disabled="loading || !total || total > 5000"
+              :loading="downloading"
+              @click="downloadSelection"
+            />
+            <span v-if="total > 5000" class="text-sm text-warning"
+              >Narrow the list to 5,000 applications per PDF.</span
+            >
+          </template>
+        </div>
         <UAlert
           v-if="errorMessage"
           color="error"
@@ -286,7 +402,29 @@ function tone(value: string) {
               <p class="text-xs text-muted">{{ row.applicationTypeName }}</p>
             </template>
             <template #programmeName-cell="{ row: { original: row } }">
-              <p>{{ row.programmeCode ?? "—" }}</p>
+              <div class="flex items-center gap-1">
+                {{ row.programmeCode ?? "—" }}
+                <UBadge
+                  v-if="row.choiceRank"
+                  :color="row.choiceRank > 1 ? 'warning' : 'neutral'"
+                  variant="subtle"
+                  size="sm"
+                  >Choice {{ row.choiceRank }}</UBadge
+                >
+                <EmhareInfoTip
+                  v-if="
+                    row.choiceRank &&
+                    row.choiceRank > 1 &&
+                    ['ACADEMIC_REVIEW', 'ADMISSION_DECISION'].includes(row.stage)
+                  "
+                  label="Previous choice outcome"
+                  :text="
+                    row.choiceRank === 2
+                      ? 'Choice 1 was rejected.'
+                      : 'Choices 1 to ' + (row.choiceRank - 1) + ' were rejected.'
+                  "
+                />
+              </div>
               <p class="text-xs text-muted">{{ row.programmeName }}</p>
             </template>
             <template #points-cell="{ row: { original: row } }"

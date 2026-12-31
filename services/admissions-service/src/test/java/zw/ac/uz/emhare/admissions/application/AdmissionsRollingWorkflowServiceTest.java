@@ -28,7 +28,6 @@ import zw.ac.uz.emhare.admissions.domain.model.ApplicationProgrammeChoice;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationSection;
 import zw.ac.uz.emhare.admissions.domain.model.ApplicationStatus;
 import zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceDecision;
-import zw.ac.uz.emhare.admissions.domain.model.ProgrammeReassignmentOutcome;
 import zw.ac.uz.emhare.admissions.domain.model.QualificationResultStatus;
 import zw.ac.uz.emhare.admissions.domain.model.RecommendationOutcome;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AcademicRecommendationRepository;
@@ -80,15 +79,12 @@ class AdmissionsRollingWorkflowServiceTest {
         new AdmissionsRollingWorkflowService(
             applicationRepository,
             choiceRepository,
-            requirementSetRepository,
-            evaluationRepository,
             reviewRepository,
             recommendationRepository,
             decisionRepository,
             offerRepository,
             applicationStatusEventRepository,
             offerStatusEventRepository,
-            eligibilityService,
             academicSetupCatalogueClient,
             identifierGenerator,
             new ObjectMapper(),
@@ -98,8 +94,7 @@ class AdmissionsRollingWorkflowServiceTest {
             qualificationRepository,
             clearanceRepository,
             outboxService,
-            duplicateCheckService,
-            reassignmentService);
+            duplicateCheckService);
   }
 
   @Test
@@ -136,10 +131,10 @@ class AdmissionsRollingWorkflowServiceTest {
     when(recommendation.getRecommendation()).thenReturn(RecommendationOutcome.RECOMMEND_REJECT);
     when(decisionRepository.saveAndFlush(any(ProgrammeChoiceDecision.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    when(reassignmentService.routeAfterRejection(application, rejectedChoice, actorUserId))
-        .thenReturn(
-            new ProgrammeReassignmentService.RouteResult(
-                Optional.of(nextChoice), ProgrammeReassignmentOutcome.LOWER_PREFERENCE));
+    when(choiceRepository.findAllByApplicationIdOrderByChoiceRankAsc(applicationId))
+        .thenReturn(List.of(nextChoice));
+    when(nextChoice.getChoiceSource())
+        .thenReturn(zw.ac.uz.emhare.admissions.domain.model.ProgrammeChoiceSource.APPLICANT_CHOICE);
 
     service.decide(
         applicationId,

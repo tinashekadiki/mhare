@@ -226,6 +226,12 @@ class AdmissionsWorkItemCaseTest {
     if (status.equals("COMPLETED")) review.complete(NOW);
     if (status.equals("CANCELLED")) review.cancel(NOW);
     givenReview(review);
+    if (status.equals("CANCELLED") || status.equals("COMPLETED")) {
+      assertThatThrownBy(
+              () -> service.get(application.getId(), reviewer(academicUnit, "ACADEMIC_UNIT_STAFF")))
+          .isInstanceOf(AccessDeniedException.class);
+      return;
+    }
     assertThat(
             service
                 .get(application.getId(), reviewer(academicUnit, "ACADEMIC_UNIT_STAFF"))
@@ -324,10 +330,9 @@ class AdmissionsWorkItemCaseTest {
     application.moveToUnderReview(actor, REASON);
     choice(requiresReview ? EvaluationStatus.REQUIRES_REVIEW : EvaluationStatus.ELIGIBLE);
     var result = service.get(application.getId(), officer("ADMISSIONS_ELIGIBILITY_REVIEW"));
-    assertThat(result.availableActions()).contains("RECALCULATE_ELIGIBILITY");
-    assertThat(result.availableActions().contains("RESOLVE_ELIGIBILITY")).isEqualTo(requiresReview);
-    assertThat(result.blockers().stream().anyMatch(value -> value.contains("reasoned eligibility")))
-        .isEqualTo(requiresReview);
+    assertThat(result.availableActions())
+        .doesNotContain("RECALCULATE_ELIGIBILITY", "RESOLVE_ELIGIBILITY");
+    assertThat(result.blockers()).noneMatch(value -> value.contains("eligibility"));
   }
 
   @ParameterizedTest

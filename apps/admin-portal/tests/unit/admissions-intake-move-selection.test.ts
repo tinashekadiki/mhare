@@ -210,3 +210,123 @@ it("starts across years, resets paging on a local year change and allows clearin
     vi.unstubAllGlobals();
   }
 });
+
+it("limits faculty selection to the current branch and exports the same filters across pages", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: {} }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: (code: string) => code === "ADMISSIONS_ACADEMIC_UNIT_RECOMMEND",
+  }));
+  api.request.mockResolvedValue({
+    content: [
+      {
+        applicationId: "case",
+        applicationNumber: "APP",
+        choiceRank: 2,
+        paymentState: "PAID",
+        stage: "ACADEMIC_REVIEW",
+        outcome: "UNDER_ACADEMIC_REVIEW",
+        blockers: [],
+      },
+    ],
+    totalElements: 72,
+  });
+  const wrapper = mount(WorkList, {
+    global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
+  });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    await flushPromises();
+    const vm = wrapper.vm as any;
+    expect(api.request.mock.calls.at(-1)![0]).toContain("selection=true");
+    expect(wrapper.text()).toContain("Choice 2");
+    vm.selectUnit(0, { id: "science", hasChildren: true });
+    await flushPromises();
+    expect(vm.unitLevels).toBe(2);
+    vm.selectUnit(1, { id: "maths", hasChildren: false });
+    vm.programmeId = "HFM";
+    vm.academicYearId = "2027";
+    vm.outcome = "UNDER_ACADEMIC_REVIEW";
+    vm.page = 2;
+    await flushPromises();
+    const listed = new URL(api.request.mock.calls.at(-1)![0], "https://test").searchParams;
+    api.request.mockResolvedValueOnce(new Blob(["pdf"]));
+    await Promise.all([vm.downloadSelection(), vm.downloadSelection()]);
+    const downloaded = new URL(api.request.mock.calls.at(-1)![0], "https://test");
+    expect(downloaded.pathname).toBe("/api/admissions/work-items/selection/pdf");
+    listed.delete("page");
+    listed.delete("size");
+    expect(Object.fromEntries(downloaded.searchParams)).toEqual(Object.fromEntries(listed));
+    expect(Object.fromEntries(listed)).toMatchObject({
+      academicUnitId: "maths",
+      programmeId: "HFM",
+      academicYearId: "2027",
+    });
+    expect(click).toHaveBeenCalledOnce();
+    vm.selectUnit(0, undefined);
+    await flushPromises();
+    expect(vm.unitLevels).toBe(1);
+    expect(vm.programmeId).toBe("");
+    expect(vm.page).toBe(0);
+    api.request.mockRejectedValueOnce(Error());
+    await vm.downloadSelection();
+    expect(api.notify).toHaveBeenCalledWith(expect.objectContaining({ color: "error" }));
+  } finally {
+    click.mockRestore();
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("switches from the central queue to faculty selection and clears dependent filters", async () => {
+  const api = operationalContext();
+  vi.stubGlobal("useRoute", () => ({ query: { stage: "eligibility" } }));
+  vi.stubGlobal("useEmhareAuth", () => ({
+    hasPermission: (code: string) => code === "ADMISSIONS_APPLICATION_REVIEW",
+  }));
+  api.request.mockResolvedValue({
+    content: [1, 3].map((choiceRank) => ({
+      applicationId: "case" + choiceRank,
+      applicationNumber: "ID" + choiceRank,
+      choiceRank,
+      stage: "ADMISSION_DECISION",
+      outcome: "UNDER_ACADEMIC_REVIEW",
+      paymentState: "PAID",
+      blockers: [],
+    })),
+    totalElements: 5010,
+  });
+  const wrapper = mount(WorkList, {
+    global: {
+      stubs: {
+        ...operationalStubs,
+        EmhareRemoteSelect: true,
+        EmhareInfoTip: true,
+        UCheckbox: true,
+      },
+    },
+  });
+  try {
+    await flushPromises();
+    const vm = wrapper.vm as any;
+    expect(vm.stage).toBe("VERIFICATION");
+    expect(wrapper.text()).not.toContain("Download selection list");
+    vm.changeSelection(true);
+    await flushPromises();
+    expect(vm.stage).toBe("ALL");
+    expect(wrapper.text()).toContain("Narrow the list");
+    expect(wrapper.text()).toContain("Choice 3");
+    vm.selectUnit(0, { id: "unit", hasChildren: false });
+    vm.programmeId = "p";
+    vm.search = "  Alice ";
+    expect(vm.filters().get("search")).toBe("Alice");
+    vm.changeSelection(false);
+    await flushPromises();
+    expect(vm.filters().has("programmeId")).toBe(false);
+    expect(vm.filters().has("academicUnitId")).toBe(false);
+    expect(wrapper.text()).not.toContain("Download selection list");
+  } finally {
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});
