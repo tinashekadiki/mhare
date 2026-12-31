@@ -229,16 +229,26 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
     await page.getByRole("option", { name, exact: true }).click();
   }
   await expect(page.getByLabel("Filter by intake", { exact: true })).toHaveCount(0);
+  const controls = page.getByRole("group", { name: "Selection list download" });
+  const intakeSelector = controls.getByLabel("Selection list intake", { exact: true });
+  const downloadButton = controls.getByRole("button", { name: "Download selection list" });
+  await expect(intakeSelector).toBeVisible();
+  await expect(downloadButton).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const selector = await intakeSelector.boundingBox();
+    const button = await downloadButton.boundingBox();
+    expect(Math.abs(selector!.y - button!.y)).toBeLessThan(6);
+  }
   for (const [name, code] of [
     ["February 2027", "FEB2027"],
     ["August 2027", "AUG2027"],
     ["All intakes", "ALL"],
   ] as const) {
-    await page.getByLabel("Selection list intake", { exact: true }).click();
+    await intakeSelector.click();
     await page.getByRole("option", { name, exact: true }).click();
     await expect(page.getByText(code, { exact: true })).toBeVisible();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download selection list" }).click();
+    await downloadButton.click();
     expect((await download).suggestedFilename()).toBe("faculty-selection.pdf");
   }
   expect(downloadIntakes).toEqual(["feb", "aug", null]);

@@ -293,23 +293,29 @@ function tone(value: string) {
             class="min-w-0 grow basis-52"
             @update:model-value="programmeId = $event === 'ALL' ? '' : $event"
           />
-          <EmhareRemoteSelect
-            v-model="intakeId"
-            aria-label="Selection list intake"
-            resource="intakes"
-            :format-label="intakeLabel"
-            :items="[{ label: 'All intakes', value: 'ALL' }]"
-            class="w-full sm:w-44"
-          />
-          <UButton
-            label="Download selection list"
-            icon="i-lucide-file-down"
-            color="primary"
-            variant="outline"
-            :disabled="loading || !total || total > 5000"
-            :loading="downloading"
-            @click="downloadSelection"
-          />
+          <div
+            role="group"
+            aria-label="Selection list download"
+            class="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center"
+          >
+            <EmhareRemoteSelect
+              v-model="intakeId"
+              aria-label="Selection list intake"
+              resource="intakes"
+              :format-label="intakeLabel"
+              :items="[{ label: 'All intakes', value: 'ALL' }]"
+              class="w-full sm:w-44"
+            />
+            <UButton
+              label="Download selection list"
+              icon="i-lucide-file-down"
+              color="primary"
+              variant="outline"
+              :disabled="loading || !total || total > 5000"
+              :loading="downloading"
+              @click="downloadSelection"
+            />
+          </div>
           <span v-if="total > 5000" class="text-sm text-warning"
             >Narrow the list to 5,000 applications per PDF.</span
           >
