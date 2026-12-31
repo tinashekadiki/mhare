@@ -852,6 +852,12 @@
     "topic": "public-information",
     "process": "read",
     "path": "/",
-    "detailRoutes": ["/campaigns/[slug]", "/events/[slug]", "/news/[slug]", "/notices/[slug]"]
+    "detailRoutes": [
+      "/campaigns/[slug]",
+      "/events/[slug]",
+      "/news/[slug]",
+      "/notices/[slug]",
+      "/information/[topic]"
+    ]
   }
 ]

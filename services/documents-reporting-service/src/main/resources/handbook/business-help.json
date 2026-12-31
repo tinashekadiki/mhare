@@ -1554,11 +1554,17 @@
         "title": "Find a published notice, event, campaign or news article",
         "path": "/",
         "steps": [
-          "Open the public home page and choose a listing or featured item.",
+          "Open the public home page. Select Student Email, a link in the footer, an announcement or a featured item.",
           "Open the item, check its dates and read any instructions from the publishing office."
         ],
         "outcome": "The detail page shows the selected published item and its current information.",
-        "detailRoutes": ["/campaigns/[slug]", "/events/[slug]", "/news/[slug]", "/notices/[slug]"]
+        "detailRoutes": [
+          "/campaigns/[slug]",
+          "/events/[slug]",
+          "/news/[slug]",
+          "/notices/[slug]",
+          "/information/[topic]"
+        ]
       }
     ],
     "guides": [],
