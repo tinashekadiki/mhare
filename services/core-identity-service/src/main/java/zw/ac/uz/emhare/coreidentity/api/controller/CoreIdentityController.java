@@ -1,5 +1,6 @@
 package zw.ac.uz.emhare.coreidentity.api.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -88,14 +89,17 @@ public class CoreIdentityController {
 
   @PublicEndpoint("Public or token-based endpoint; unchanged by ADR-0023.")
   @GetMapping("/me")
-  public CurrentUserProfile me(Authentication authentication) {
+  public CurrentUserProfile me(Authentication authentication, HttpServletRequest request) {
     EmhareCurrentUser currentUser =
         currentUserResolver
             .fromAuthentication(authentication)
             .orElseThrow(() -> new IllegalStateException("Authenticated user is required."));
     CurrentUserProfile profile =
         coreIdentityService.syncAuthenticatedUser(
-            currentUser, null, null, identitySessionId(authentication));
+            currentUser,
+            loginHeader(request, "X-Emhare-Client-IP", 80),
+            loginHeader(request, "User-Agent", 500),
+            identitySessionId(authentication));
     return authorizationCurrentUserProfileService.enrich(profile, authentication);
   }
 
@@ -708,6 +712,11 @@ public class CoreIdentityController {
       Object after) {
     coreAuditService.record(
         actorUserId(authentication), eventType, subjectType, subjectId, summary, before, after);
+  }
+
+  private static String loginHeader(HttpServletRequest request, String name, int limit) {
+    String value = request.getHeader(name);
+    return value == null ? null : value.substring(0, Math.min(limit, value.length()));
   }
 
   private String identitySessionId(Authentication authentication) {

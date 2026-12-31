@@ -87,6 +87,12 @@ class ReleaseBoundaries(unittest.TestCase):
                 variable = dashboard["templating"]["list"][0]
                 self.assertEqual(set(services), set(variable["query"].split(",")))
 
+    def test_login_address_is_replaced_at_the_loopback_edge(self):
+        edge = (ROOT / "infrastructure/coolify/nginx.conf").read_text()
+        self.assertIn("map $http_x_forwarded_for $emhare_client_address", edge)
+        self.assertIn("proxy_set_header X-Emhare-Client-IP $emhare_client_address;", edge)
+        self.assertNotIn("$http_x_emhare_client_ip", edge)
+
     def test_support_logging_across_the_edge_and_all_services(self):
         edge = (ROOT / "infrastructure/coolify/nginx.conf").read_text()
         self.assertIn("proxy_set_header X-Correlation-ID $request_id", edge)

@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -19,9 +21,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUser;
 import zw.ac.uz.emhare.common.security.EmhareCurrentUserResolver;
 import zw.ac.uz.emhare.coreidentity.api.model.*;
@@ -165,9 +169,29 @@ class CoreIdentityControllerTest {
 
     assertThat(controller.auditEvents()).isEmpty();
     assertThat(controller.operationalReport()).isSameAs(report);
-    controller.me(authentication);
+    controller.me(authentication, new MockHttpServletRequest());
 
     verify(coreIdentityService).syncAuthenticatedUser(any(), any(), any(), any());
+  }
+
+  @Test
+  void capturesBoundedBrowserAndEdgeAddressForNewLoginSessions() throws Exception {
+    var token = jwtAuthentication(Map.of("sid", "session-metadata"));
+    var user =
+        new EmhareCurrentUser(
+            UUID.randomUUID(), actorId, "admin@uz.ac.zw", "admin", "Admin", Set.of());
+    when(currentUserResolver.fromAuthentication(token)).thenReturn(Optional.of(user));
+    var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+    String browser = "Mozilla/5.0 Firefox/122 " + "a".repeat(500);
+    mvc.perform(
+            get("/api/core/me")
+                .principal(token)
+                .header("X-Forwarded-For", "192.0.2.12, 10.1.1.1")
+                .header("X-Emhare-Client-IP", "2001:db8::10")
+                .header("User-Agent", browser))
+        .andExpect(status().isOk());
+    verify(coreIdentityService)
+        .syncAuthenticatedUser(user, "2001:db8::10", browser.substring(0, 500), "session-metadata");
   }
 
   @Test
@@ -187,9 +211,9 @@ class CoreIdentityControllerTest {
     when(currentUserResolver.fromAuthentication(blankSessionAuthentication))
         .thenReturn(Optional.of(currentUser));
 
-    controller.me(sessionAuthentication);
-    controller.me(tokenAuthentication);
-    controller.me(blankSessionAuthentication);
+    controller.me(sessionAuthentication, new MockHttpServletRequest());
+    controller.me(tokenAuthentication, new MockHttpServletRequest());
+    controller.me(blankSessionAuthentication, new MockHttpServletRequest());
 
     verify(coreIdentityService).syncAuthenticatedUser(currentUser, null, null, "session-1");
     verify(coreIdentityService).syncAuthenticatedUser(currentUser, null, null, "token-2");
