@@ -44,6 +44,7 @@ public final class CommunicationViews {
   public record PublicHomeView(
       List<PublicItemView> urgentNotices,
       List<PublicItemView> importantLinks,
+      List<PublicItemView> serviceCards,
       PublicItemView featuredCampaign,
       List<PublicItemView> upcomingEvents,
       List<PublicItemView> latestNews) {}

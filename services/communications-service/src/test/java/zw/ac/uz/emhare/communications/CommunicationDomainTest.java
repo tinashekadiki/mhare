@@ -36,6 +36,28 @@ class CommunicationDomainTest {
   private static final Instant NOW = Instant.parse("2026-08-17T10:00:00Z");
 
   @Test
+  void requiresOneCardLayoutAndAnApprovedDestination() {
+    StructuredContentValidator validator = new StructuredContentValidator(new ObjectMapper());
+    String layout =
+        """
+        [{"type":"SERVICE_CARD","image":"student-laptop","style":"navy","label":"APPLY","caption":"at UZ"}]
+        """;
+    String portal = "/mhare/applicant";
+    assertTrue(validator.validateServiceCard(layout, portal).contains("APPLY"));
+    assertThrows(IllegalArgumentException.class, () -> validator.validateServiceCard(layout, null));
+    assertThrows(IllegalArgumentException.class, () -> validator.validateServiceCard("[]", portal));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            validator.validateServiceCard(layout.replace("at UZ", "Caption far too long"), portal));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            validator.validateServiceCard(
+                layout, "https://www.uz.ac.zw.example.org/index.php/fees"));
+  }
+
+  @Test
   void requiresIndependentApprovalAndMakesApprovedVersionUneditable() {
     CommunicationItemVersion version = draft();
     version.submit(AUTHOR_ID, NOW, 0);

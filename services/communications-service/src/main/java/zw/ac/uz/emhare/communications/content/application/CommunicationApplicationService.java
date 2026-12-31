@@ -154,7 +154,9 @@ public class CommunicationApplicationService {
             .sorted(Comparator.comparing(PublicItemView::publishFrom).reversed())
             .limit(6)
             .toList();
-    return new PublicHomeView(urgent, links, campaign, events, news);
+    List<PublicItemView> serviceCards =
+        items.stream().filter(item -> item.kind() == ContentKind.SERVICE_CARD).toList();
+    return new PublicHomeView(urgent, links, serviceCards, campaign, events, news);
   }
 
   @Transactional(readOnly = true)
@@ -345,7 +347,8 @@ order by event.occurredAt desc,event.id
   @Transactional
   public EditorialItemView createDraft(CreateDraftCommand command, UUID actorUserId) {
     validateKindSpecificFields(command.kind(), command.externalUrl(), command.event());
-    String content = contentValidator.validateAndNormalize(command.structuredContent());
+    String content =
+        validateContent(command.kind(), command.structuredContent(), command.externalUrl());
     String slug =
         command.slug() == null || command.slug().isBlank()
             ? generateAvailableSlug(command.title())
@@ -407,7 +410,8 @@ order by event.occurredAt desc,event.id
     CommunicationItemVersion version = requiredVersion(versionId);
     CommunicationItem item = requiredItem(version.getItemId());
     validateKindSpecificFields(item.getKind(), command.externalUrl(), command.event());
-    String content = contentValidator.validateAndNormalize(command.structuredContent());
+    String content =
+        validateContent(item.getKind(), command.structuredContent(), command.externalUrl());
     version.edit(
         command.title(),
         command.summary(),
@@ -816,6 +820,12 @@ order by event.occurredAt desc,event.id
             actor,
             reason,
             clock.instant()));
+  }
+
+  private String validateContent(ContentKind kind, String content, String destination) {
+    return kind == ContentKind.SERVICE_CARD
+        ? contentValidator.validateServiceCard(content, destination)
+        : contentValidator.validateAndNormalize(content);
   }
 
   private void validateKindSpecificFields(

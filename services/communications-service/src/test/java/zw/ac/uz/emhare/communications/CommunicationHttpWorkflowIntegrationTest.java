@@ -95,6 +95,9 @@ class CommunicationHttpWorkflowIntegrationTest {
             .perform(get("/api/communications/public/home"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.featuredCampaign.slug").value("demo-registration-2027"))
+            .andExpect(jsonPath("$.serviceCards[0].title").value("Registration"))
+            .andExpect(jsonPath("$.serviceCards[2].externalUrl").value("/mhare/applicant"))
+            .andExpect(jsonPath("$.serviceCards[3].title").value("Graduation"))
             .andExpect(jsonPath("$.urgentNotices.length()").value(5))
             .andExpect(jsonPath("$.latestNews.length()").value(6))
             .andReturn();
@@ -112,6 +115,84 @@ class CommunicationHttpWorkflowIntegrationTest {
         .perform(get("/api/communications/public/items/demo-registration-2027"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.kind").value("CAMPAIGN"));
+  }
+
+  @Test
+  void publishesReviewedServiceCardsSeparatelyFromFooterLinks() throws Exception {
+    String draft =
+        """
+        {"kind":"SERVICE_CARD","title":"Check fees","summary":"Find current fees.",
+        "externalUrl":"https://www.uz.ac.zw/index.php/current-students/undergraduates/fees",
+        "structuredContent":[{"type":"SERVICE_CARD","image":"student-laptop","style":"ribbon","label":"Fees","caption":""}]}
+        """;
+    String items = "/api/communications/editorial/items";
+    String versions = "/api/communications/editorial/versions/{versionId}/";
+    for (String invalid :
+        java.util.List.of(
+            draft.replace("www.uz.ac.zw", "outside.invalid"),
+            draft.replace("student-laptop", "bad-image"),
+            draft.replace("ribbon", "unknown"),
+            draft.replace("Fees", "An excessively long overlay label"),
+            draft.replace(
+                "https://www.uz.ac.zw/index.php/current-students/undergraduates/fees", ""),
+            draft.replace("SERVICE_CARD", "NEWS").replaceFirst("NEWS", "SERVICE_CARD"))) {
+      mockMvc
+          .perform(
+              post(items).with(author()).contentType(MediaType.APPLICATION_JSON).content(invalid))
+          .andExpect(status().isBadRequest());
+    }
+    JsonNode created =
+        responseJson(
+            mockMvc
+                .perform(
+                    post(items)
+                        .with(author())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(draft))
+                .andExpect(status().isOk())
+                .andReturn());
+    String id = created.path("versionId").asText();
+    JsonNode submitted = submit(created);
+    mockMvc
+        .perform(get("/api/communications/public/home"))
+        .andExpect(jsonPath("$.serviceCards.length()").value(4));
+    mockMvc
+        .perform(
+            post(versions + "approve", id)
+                .with(approver())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(expectedVersion(submitted)))
+        .andExpect(status().isOk());
+    JsonNode published =
+        responseJson(
+            mockMvc
+                .perform(
+                    post(versions + "publications", id)
+                        .with(approver())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleNow()))
+                .andExpect(status().isOk())
+                .andReturn());
+    mockMvc
+        .perform(get("/api/communications/public/home"))
+        .andExpect(jsonPath("$.serviceCards[0].title").value("Check fees"))
+        .andExpect(jsonPath("$.serviceCards[0].structuredContent[0].label").value("Fees"))
+        .andExpect(jsonPath("$.importantLinks.length()").value(0));
+    mockMvc
+        .perform(
+            post(
+                    "/api/communications/editorial/publications/{publicationId}/withdraw",
+                    published.path("publicationId").asText())
+                .with(approver())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"expectedVersion\":"
+                        + published.path("publicationExpectedVersion").asLong()
+                        + ",\"reason\":\"End card test\"}"))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/communications/public/home"))
+        .andExpect(jsonPath("$.serviceCards.length()").value(4));
   }
 
   @Test

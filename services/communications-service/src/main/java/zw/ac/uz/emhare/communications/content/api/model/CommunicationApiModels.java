@@ -152,6 +152,7 @@ public final class CommunicationApiModels {
   public record PublicHomeResponse(
       List<PublicItemResponse> urgentNotices,
       List<PublicItemResponse> importantLinks,
+      List<PublicItemResponse> serviceCards,
       PublicItemResponse featuredCampaign,
       List<PublicItemResponse> upcomingEvents,
       List<PublicItemResponse> latestNews) {
@@ -159,6 +160,7 @@ public final class CommunicationApiModels {
       return new PublicHomeResponse(
           view.urgentNotices().stream().map(PublicItemResponse::from).toList(),
           view.importantLinks().stream().map(PublicItemResponse::from).toList(),
+          view.serviceCards().stream().map(PublicItemResponse::from).toList(),
           PublicItemResponse.from(view.featuredCampaign()),
           view.upcomingEvents().stream().map(PublicItemResponse::from).toList(),
           view.latestNews().stream().map(PublicItemResponse::from).toList());

@@ -23,6 +23,35 @@ public class StructuredContentValidator {
     this.objectMapper = objectMapper;
   }
 
+  private static final Pattern CARD_DESTINATION =
+      Pattern.compile(
+          "/mhare/(?:applicant|(?:student|staff)#sign-in)|https://www[.]uz[.]ac[.]zw/index[.]php/[a-zA-Z0-9/-]+");
+  private static final Set<String> CARD_IMAGES =
+      Set.of("student-laptop", "library-learning", "research-innovation", "student-community");
+  private static final Set<String> CARD_STYLES = Set.of("navy", "gold", "ribbon");
+
+  public String validateServiceCard(String content, String destination) {
+    if (destination == null || !CARD_DESTINATION.matcher(destination).matches()) {
+      throw new IllegalArgumentException("Choose a portal or a University of Zimbabwe page.");
+    }
+    JsonNode blocks = read(content);
+    JsonNode card = blocks.path(0);
+    if (blocks.size() != 1 || !"SERVICE_CARD".equals(card.path("type").asString())) {
+      throw new IllegalArgumentException("A service card requires one layout.");
+    }
+    rejectRawHtml(card);
+    if (!CARD_IMAGES.contains(requiredText(card, "image"))
+        || !CARD_STYLES.contains(requiredText(card, "style"))) {
+      throw new IllegalArgumentException("Choose a card image and badge style.");
+    }
+    int labelLimit = "ribbon".equals(card.path("style").asString()) ? 22 : 8;
+    if (requiredText(card, "label").length() > labelLimit
+        || card.path("caption").asString("").length() > 12) {
+      throw new IllegalArgumentException("Shorten the badge label or caption.");
+    }
+    return objectMapper.writeValueAsString(blocks);
+  }
+
   public String validateAndNormalize(String content) {
     try {
       JsonNode root = objectMapper.readTree(content);

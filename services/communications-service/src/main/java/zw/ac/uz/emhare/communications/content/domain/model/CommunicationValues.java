@@ -11,6 +11,7 @@ public final class CommunicationValues {
     ALERT,
     CAMPAIGN,
     LINK,
+    SERVICE_CARD,
     EVENT
   }
 
