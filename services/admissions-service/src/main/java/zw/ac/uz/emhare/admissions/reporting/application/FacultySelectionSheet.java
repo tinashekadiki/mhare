@@ -13,10 +13,8 @@ import zw.ac.uz.emhare.admissions.application.*;
 import zw.ac.uz.emhare.admissions.domain.model.*;
 import zw.ac.uz.emhare.admissions.infrastructure.persistence.AdmissionsRegisterColumns;
 import zw.ac.uz.emhare.admissions.integration.CoreIdentityClient.CoreCurrentUserProfile;
-import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport.Column;
 import zw.ac.uz.emhare.admissions.reporting.infrastructure.persistence.AdmissionsReportSnapshots;
-import zw.ac.uz.emhare.common.report.ReportHeader;
-import zw.ac.uz.emhare.common.report.ReportHeader.*;
+import zw.ac.uz.emhare.common.report.ReportSignatories;
 
 /** Scoped academic unit lookups and the printable manual selection record. @author Tinashe K */
 @Service
@@ -26,11 +24,19 @@ public class FacultySelectionSheet {
   private final JdbcClient database;
   private final AdmissionsReportSnapshots snapshots;
 
+  private final ReportSignatories<UUID> signatories;
+
+  private record Qualifications(String ordinary, String advanced, String other) {
+    static final Qualifications EMPTY = new Qualifications("", "", "");
+  }
+
   public FacultySelectionSheet(
       EntityManager entities,
       AdmissionsWorkItemService cases,
       JdbcClient database,
-      AdmissionsReportSnapshots snapshots) {
+      AdmissionsReportSnapshots snapshots,
+      FacultySelectionSignatories signatories) {
+    this.signatories = signatories;
     this.entities = entities;
     this.cases = cases;
     this.database = database;
@@ -146,106 +152,84 @@ public class FacultySelectionSheet {
     if (entries.isEmpty())
       throw new IllegalArgumentException("No applications match the selection list.");
     AdmissionsReportJobs.checkLimit(AdmissionsDetailedExportFormat.PDF, entries.size());
-    var evidence = new HashMap<UUID, String>();
-    database
-        .sql(
-            """
-select s.application_id,string_agg(concat_ws(' ',replace(s.level,'_',' '),s.qualification_name,s.year_written,r.subject_name_snapshot,r.grade),
-    ', ' order by s.year_written desc,s.level,r.subject_name_snapshot) results
-from applicant_qualification_sittings s left join applicant_qualification_results r
-on r.qualification_sitting_id=s.id and r.deleted_at is null
-where s.deleted_at is null and s.application_id in (:ids) group by s.application_id
+    var qualifications =
+        database
+            .sql(
+                """
+with sittings as (
+  select s.application_id, s.id, s.level, s.year_written, s.created_at,
+    concat_ws(chr(10),
+      nullif(concat_ws(' · ',
+          case when s.level not in ('O_LEVEL','A_LEVEL') then
+            initcap(replace(coalesce(s.award_type_code,s.level),'_',' ')) end,
+          s.year_written::text, b.code,
+          case when s.verification_status='REJECTED' then 'Rejected' end), ''),
+      nullif(s.qualification_name, ''), nullif(s.institution_name,''),
+      string_agg(concat_ws(' ',r.subject_name_snapshot, r.grade,
+                          '(' || trim_scale(r.mark)::text || ')',
+                          case when r.result_status='REJECTED' then '[Rejected]' end),
+                 chr(10) order by r.subject_name_snapshot,r.created_at,r.id)
+        filter (where r.id is not null)) as results
+  from applicant_qualification_sittings s
+  left join exam_bodies b on b.id=s.exam_body_id and b.deleted_at is null
+  left join applicant_qualification_results r
+    on r.qualification_sitting_id=s.id and r.deleted_at is null
+  where s.deleted_at is null and s.application_id in (:ids)
+  group by s.id,b.code
+)
+select application_id,
+  string_agg(results, chr(10) order by year_written,created_at,id) filter(where level='O_LEVEL') as ordinary,
+  string_agg(results, chr(10) order by year_written,created_at,id) filter(where level='A_LEVEL') as advanced,
+  string_agg(results, chr(10) order by year_written,created_at,id) filter(where level not in ('O_LEVEL','A_LEVEL')) as other
+from sittings group by application_id
 """)
-        .param("ids", entries.stream().map(e -> e.application.getId()).toList())
-        .query(
-            rs -> {
-              while (rs.next()) evidence.put(rs.getObject(1, UUID.class), rs.getString(2));
-              return evidence.size();
-            });
-    var rows = new ArrayList<List<String>>();
-    var units = new LinkedHashSet<String>();
-    var programmes = new LinkedHashSet<String>();
-    var intakes = new LinkedHashSet<String>();
+            .param("ids", entries.stream().map(e -> e.application.getId()).toList())
+            .query(
+                rs -> {
+                  var evidence = new HashMap<UUID, Qualifications>();
+                  while (rs.next())
+                    evidence.put(
+                        rs.getObject(1, UUID.class),
+                        new Qualifications(
+                            Objects.toString(rs.getString(2), ""),
+                            Objects.toString(rs.getString(3), ""),
+                            Objects.toString(rs.getString(4), "")));
+                  return evidence;
+                });
+    var rows = new ArrayList<FacultySelectionPdf.Row>();
+    var units = new HashSet<UUID>();
     for (var entry : entries) {
       var app = entry.application;
       var applicant = app.getApplicant();
       var preference = entry.choice;
-      var unit = entry.review.getOwningAcademicUnitName();
-      var programme = preference.getProgrammeCode() + " · " + preference.getProgrammeName();
-      units.add(unit);
-      programmes.add(programme);
-      intakes.add(app.getIntakeCode());
-      int rank = preference.getChoiceRank();
+      units.add(entry.review.getOwningAcademicUnitId());
+      var evidence = qualifications.getOrDefault(app.getId(), Qualifications.EMPTY);
+      var gender = Objects.toString(applicant.getGenderCode(), "").strip();
+      String person = applicant.getDisplayName();
+      if (!gender.isBlank())
+        person += "\n" + gender.charAt(0) + gender.substring(1).toLowerCase(Locale.ENGLISH);
+      var points = app.getCalculatedTotalPoints();
       rows.add(
-          List.of(
-              Integer.toString(rows.size() + 1),
+          new FacultySelectionPdf.Row(
+              rows.size() + 1,
               app.getApplicationNumber(),
-              applicant.getDisplayName(),
-              Objects.toString(applicant.getGenderCode(), "-"),
-              app.getIntakeCode(),
-              unit,
-              programme,
-              Integer.toString(rank),
-              evidence.getOrDefault(app.getId(), "-"),
-              Objects.toString(app.getCalculatedTotalPoints(), "-"),
-              rank == 1
-                  ? "-"
-                  : rank == 2 ? "Choice 1 rejected" : "Choices 1 to " + (rank - 1) + " rejected",
-              ""));
+              person,
+              Objects.requireNonNullElse(app.getIntakeName(), app.getIntakeCode()),
+              entry.review.getOwningAcademicUnitName(),
+              preference.getProgrammeCode() + " · " + preference.getProgrammeName(),
+              preference.getChoiceRank(),
+              evidence.ordinary(),
+              evidence.advanced(),
+              evidence.other(),
+              points == null ? "—" : points.stripTrailingZeros().toPlainString()));
     }
     var code = AdmissionsReportCode.SELECTION_SCHEDULES;
-    var definition =
-        new AdmissionsReportDefinition(
-            code,
-            "Admissions",
-            "Faculty selection list",
-            heading(units, "academic units")
-                + " · "
-                + heading(programmes, "programmes")
-                + " · "
-                + heading(intakes, "intakes"),
-            List.of("PDF"),
-            List.of());
-    var report =
-        new AdmissionsOperationalReport(
-            definition,
-            Instant.now(),
-            List.of(),
-            List.of(
-                new Column("sequence", "No."),
-                new Column("applicationNumber", "Application no."),
-                new Column("applicant", "Applicant"),
-                new Column("gender", "Gender"),
-                new Column("intake", "Intake"),
-                new Column("academicUnit", "Academic unit"),
-                new Column("programme", "Programme"),
-                new Column("choice", "Choice"),
-                new Column("subjects", "Qualifications, subjects and grades"),
-                new Column("points", "Points"),
-                new Column("previous", "Previous outcome"),
-                new Column("manualDecision", "Decision (Y/N)")),
-            rows,
-            List.of(),
-            List.of());
+    var now = Instant.now();
+    var unit = id(params, "academicUnitId");
+    if (unit == null && units.size() == 1) unit = units.iterator().next();
     try {
-      // Faculty decisions are completed by hand, with two blank sign-off spaces.
-      var signer =
-          new Signatory(
-              "Name ____________________________________",
-              "",
-              "Designation __________________________________");
-      var header =
-          ReportHeader.snapshot(
-                  definition.title(),
-                  Orientation.LANDSCAPE,
-                  report.generatedAt(),
-                  report.generatedAt(),
-                  List.of(
-                      new Field("Academic unit", heading(units, "academic units")),
-                      new Field("Programme", heading(programmes, "programmes")),
-                      new Field("Intake", heading(intakes, "intakes"))))
-              .withSignatories(List.of(signer, signer));
-      byte[] pdf = AdmissionsOperationalReportPdfRenderer.render(report, header);
+      byte[] pdf =
+          new FacultySelectionPdf(rows).render(now, signatories.resolve(code.name(), now, unit));
       var job = snapshots.create("faculty-selection/" + profile.user().id(), code, "PDF");
       snapshots.running(job.id());
       snapshots.saveFile(
@@ -254,10 +238,6 @@ where s.deleted_at is null and s.application_id in (:ids) group by s.application
     } catch (IOException failure) {
       throw new IllegalStateException("Could not generate the selection sheet.", failure);
     }
-  }
-
-  private static String heading(Set<String> labels, String kind) {
-    return labels.size() == 1 ? labels.iterator().next() : labels.size() + " " + kind;
   }
 
   private static UUID id(Map<String, String> params, String key) {

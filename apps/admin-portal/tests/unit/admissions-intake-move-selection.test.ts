@@ -3,8 +3,10 @@ import { interactiveTableStubs } from "../../../../tests/unit/support/operationa
 import { mount, flushPromises } from "@vue/test-utils";
 import { defineComponent, ref } from "vue";
 import { it, expect, vi } from "vitest";
-import WorkList from "../../pages/operations/admissions/index.vue";
+import ApplicationsPage from "../../pages/operations/admissions/index.vue";
+import WorkList from "@emhare/portal-shell/components/domain/admissions/EmhareAdmissionsWorkItems.vue";
 import {
+  clickButton,
   operationalContext,
   operationalStubs,
 } from "../../../../tests/unit/support/operational-page";
@@ -149,14 +151,35 @@ it("queues offer bundles only once and makes errors recoverable", async () => {
       printCount: number | null;
       printIntakeId: string;
       printProgrammeId: string;
+      previewPrintCount: () => Promise<void>;
       exportLetters: (format: string) => Promise<void>;
     };
-    vm.printOpen = true;
+    await clickButton(wrapper, "Print offer letters");
     api.request.mockClear();
     await vm.exportLetters("ZIP");
-    vm.printIntakeId = "a";
-    vm.printProgrammeId = "b";
-    vm.printCount = 4;
+    await vm.previewPrintCount();
+    expect(api.request).not.toHaveBeenCalled();
+    const choices = wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
+    const setChoice = (label: string, value: string) =>
+      choices
+        .find((field) => field.attributes("aria-label") === label)!
+        .vm.$emit("update:modelValue", value);
+    setChoice("Intake", "a");
+    await vm.previewPrintCount();
+    expect(api.request).not.toHaveBeenCalled();
+    setChoice("Programme", "b");
+    api.request.mockResolvedValueOnce({ count: 1 });
+    await flushPromises();
+    await clickButton(wrapper, "Preview count");
+    expect(vm.printCount).toBe(1);
+    setChoice("Intake", "c");
+    expect(vm.printCount).toBeNull();
+    expect(vm.printProgrammeId).toBe("");
+    setChoice("Intake", "a");
+    setChoice("Programme", "b");
+    api.request.mockResolvedValueOnce({ count: 4 });
+    await vm.previewPrintCount();
+    expect(vm.printCount).toBe(4);
     await Promise.all([vm.exportLetters("ZIP"), vm.exportLetters("ZIP")]);
     expect(
       api.request.mock.calls.filter(([path]) => path.includes("/offer-letters/jobs")),
@@ -169,7 +192,8 @@ it("queues offer bundles only once and makes errors recoverable", async () => {
     expect(api.notify).toHaveBeenCalledOnce();
     vm.printOpen = true;
     api.request.mockRejectedValueOnce(new Error("unavailable"));
-    await vm.exportLetters("MERGED_PDF");
+    await flushPromises();
+    await clickButton(wrapper, "Merged PDF");
     expect(vm.printOpen).toBe(true);
     expect(api.notify).toHaveBeenLastCalledWith(expect.objectContaining({ color: "error" }));
   } finally {
@@ -233,13 +257,16 @@ it("limits faculty selection to the current branch and exports the same filters 
     totalElements: 72,
   });
   const wrapper = mount(WorkList, {
+    props: { selection: true },
     global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
   });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   try {
     await flushPromises();
     const vm = wrapper.vm as any;
-    const filter = wrapper.findComponent({ name: "EmhareRemoteSelect" });
+    const filter = wrapper
+      .findAllComponents({ name: "EmhareRemoteSelect" })
+      .find((select) => select.attributes("aria-label") === "Selection list intake")!;
     expect(filter.props("resource")).toBe("intakes");
     expect(filter.props("items")).toEqual([{ label: "All intakes", value: "ALL" }]);
     const format = filter.props("formatLabel");
@@ -247,12 +274,18 @@ it("limits faculty selection to the current branch and exports the same filters 
     expect(format({ code: "AUG2027", name: "" })).toBe("AUG2027");
     expect(api.request.mock.calls.at(-1)![0]).toContain("selection=true");
     expect(wrapper.text()).toContain("Choice 2");
-    vm.selectUnit(0, { id: "science", hasChildren: true });
+    const fields = () => wrapper.findAllComponents({ name: "EmhareRemoteSelect" });
+    fields()
+      .find((field) => field.attributes("aria-label") === "Academic unit 1")!
+      .vm.$emit("selected", { id: "science", hasChildren: true });
     await flushPromises();
     expect(vm.unitLevels).toBe(2);
     vm.selectUnit(1, { id: "maths", hasChildren: false });
-    vm.programmeId = "HFM";
-    vm.intakeId = "february-2027";
+    const programme = fields().find((field) => field.attributes("aria-label") === "Programme")!;
+    programme.vm.$emit("update:modelValue", "ALL");
+    expect(vm.programmeId).toBe("");
+    programme.vm.$emit("update:modelValue", "HFM");
+    filter.vm.$emit("update:modelValue", "february-2027");
     vm.outcome = "UNDER_ACADEMIC_REVIEW";
     vm.page = 2;
     await flushPromises();
@@ -285,7 +318,7 @@ it("limits faculty selection to the current branch and exports the same filters 
   }
 });
 
-it("switches from the central queue to faculty selection and clears dependent filters", async () => {
+it("opens the selection tab independently of the central verification queue", async () => {
   const api = operationalContext();
   vi.stubGlobal("useRoute", () => ({ query: { stage: "eligibility" } }));
   vi.stubGlobal("useEmhareAuth", () => ({
@@ -303,7 +336,7 @@ it("switches from the central queue to faculty selection and clears dependent fi
     })),
     totalElements: 5010,
   });
-  const wrapper = mount(WorkList, {
+  const wrapper = mount(ApplicationsPage, {
     global: {
       stubs: {
         ...operationalStubs,
@@ -315,23 +348,29 @@ it("switches from the central queue to faculty selection and clears dependent fi
   });
   try {
     await flushPromises();
-    const vm = wrapper.vm as any;
+    const vm = wrapper.getComponent(WorkList).vm as any;
     expect(vm.stage).toBe("VERIFICATION");
     expect(wrapper.text()).not.toContain("Download selection list");
-    vm.changeSelection(true);
-    await flushPromises();
-    expect(vm.stage).toBe("ALL");
-    expect(wrapper.text()).toContain("Narrow the list");
-    expect(wrapper.text()).toContain("Choice 3");
-    vm.selectUnit(0, { id: "unit", hasChildren: false });
-    vm.programmeId = "p";
-    vm.search = "  Alice ";
-    expect(vm.filters().get("search")).toBe("Alice");
-    vm.changeSelection(false);
-    await flushPromises();
-    expect(vm.filters().has("programmeId")).toBe(false);
-    expect(vm.filters().has("academicUnitId")).toBe(false);
-    expect(wrapper.text()).not.toContain("Download selection list");
+    expect(wrapper.find("u-checkbox-stub").exists()).toBe(false);
+    expect(vm.filters().has("selection")).toBe(false);
+    const tab = (await import("../../pages/operations/admissions/faculty-selection.vue")).default;
+    const faculty = mount(tab, {
+      global: { stubs: { ...operationalStubs, EmhareRemoteSelect: true, EmhareInfoTip: true } },
+    });
+    try {
+      await flushPromises();
+      const active = faculty.getComponent(WorkList).vm as any;
+      expect(active.stage).toBe("ALL");
+      expect(faculty.text()).toContain("Narrow the list");
+      expect(faculty.text()).toContain("Choice 3");
+      expect(faculty.find('[aria-label="Stage"]').exists()).toBe(false);
+      active.search = "  Alice ";
+      expect(active.filters().get("search")).toBe("Alice");
+      expect(active.filters().get("selection")).toBe("true");
+      expect(vm.filters().has("selection")).toBe(false);
+    } finally {
+      faculty.unmount();
+    }
   } finally {
     wrapper.unmount();
     vi.unstubAllGlobals();

@@ -94,6 +94,12 @@ const navigationGroups = [
       },
       {
         workspace: "Applications",
+        label: "Faculty selection",
+        icon: "i-lucide-list-checks",
+        to: "/operations/admissions/faculty-selection",
+      },
+      {
+        workspace: "Applications",
         label: "Applicant register",
         icon: "i-lucide-users",
         to: "/operations/applicants",

@@ -1463,6 +1463,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
           .contains(
               first.getApplication().getApplicationNumber(),
               "UNIVERSITY OF ZIMBABWE",
+              "Decision",
               "Signature",
               "Designation");
     }
@@ -1476,7 +1477,29 @@ class AdmissionsWorkflowTasksPostgresqlTest {
         new ApplicantQualificationSitting(
             review.getApplication(), QualificationLevel.A_LEVEL, null, null, null, 2026);
     entityManager.persist(sitting);
-    entityManager.persist(new ApplicantQualificationResult(sitting, null, "Mathematics", "A"));
+    entityManager.persist(
+        new ApplicantQualificationResult(
+            sitting, null, "Mathematics", "A", java.math.BigDecimal.ZERO, null, null));
+    for (int year : List.of(2023, 2024)) {
+      var schoolExam =
+          new ApplicantQualificationSitting(
+              review.getApplication(), QualificationLevel.O_LEVEL, null, null, null, year);
+      entityManager.persist(schoolExam);
+      entityManager.persist(
+          new ApplicantQualificationResult(
+              schoolExam,
+              null,
+              "English",
+              year == 2023 ? "C" : "A",
+              new BigDecimal("72.50"),
+              null,
+              null));
+    }
+    var diploma =
+        new ApplicantQualificationSitting(
+            review.getApplication(), QualificationLevel.DIPLOMA, null, null, null, 2025);
+    diploma.updateAwardDetails(QualificationAwardType.DIPLOMA, "Computing");
+    entityManager.persist(diploma);
     UUID school = UUID.randomUUID();
     var path =
         List.of(
@@ -1513,6 +1536,7 @@ class AdmissionsWorkflowTasksPostgresqlTest {
                 post(url + "/pdf")
                     .with(staffJwt())
                     .param("academicUnitId", school.toString())
+                    .param("intakeId", review.getApplication().getIntakeId().toString())
                     .param("filter.programmeName", "Task")
                     .param("sort", "applicationNumber"))
             .andExpect(status().isOk())
@@ -1525,11 +1549,27 @@ class AdmissionsWorkflowTasksPostgresqlTest {
               "Faculty selection",
               review.getApplication().getApplicationNumber(),
               "Decision",
+              "O Level",
+              "A Level",
+              "2023",
+              "2024",
+              "English C (72.5)",
+              "English A (72.5)",
+              "Diploma",
+              "Computing",
+              "Mathematics A (0)",
               "Signature",
               "Designation",
-              "Mathematics A")
+              "CAT",
+              "Page 1 of 1",
+              "AS AT")
+          .doesNotContain(
+              "OPERATIONAL REPORT", "Report detail", "Internal operational report", "report row")
           .doesNotContain(other.getApplication().getApplicationNumber());
     }
+    http.perform(
+            post(url + "/pdf").with(staffJwt()).param("intakeId", UUID.randomUUID().toString()))
+        .andExpect(status().isBadRequest());
     http.perform(
             post(url + "/pdf")
                 .with(staffJwt())

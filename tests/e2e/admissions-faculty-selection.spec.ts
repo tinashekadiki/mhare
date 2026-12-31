@@ -170,13 +170,16 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
       },
     }),
   );
-  await page.route("**/api/admissions/work-items?**", (route) =>
-    route.fulfill({
+  const downloadIntakes: (string | null)[] = [];
+  await page.route("**/api/admissions/work-items?**", (route) => {
+    const intake = new URL(route.request().url()).searchParams.get("intakeId");
+    return route.fulfill({
       json: {
         content: [
           {
             applicationId: id,
             applicationNumber: "APP-96",
+            intakeCode: intake === "feb" ? "FEB2027" : intake === "aug" ? "AUG2027" : "ALL",
             applicantName: "Test Applicant",
             programmeName: "Computer Science",
             programmeCode: "HCS",
@@ -190,14 +193,14 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
         ],
         totalElements: 1,
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/admissions/work-items/selection/*", (route) => {
     const url = new URL(route.request().url());
     const parent = url.searchParams.get("parentId");
     if (url.pathname.endsWith("/pdf")) {
       expect(parent).toBeNull();
-      expect(url.searchParams.get("intakeId")).toBe("feb");
+      downloadIntakes.push(url.searchParams.get("intakeId"));
       expect(url.searchParams.get("academicUnitId")).toBe("dept");
       expect(url.searchParams.get("programmeId")).toBe("hcs");
       return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
@@ -210,12 +213,14 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
     return route.fulfill({ json: { items: [option], totalElements: 1 } });
   });
   await page.goto("/operations/admissions");
+  await expect(page.getByRole("checkbox", { name: "Faculty selection" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Faculty selection", exact: true }).click();
+  await expect(page).toHaveURL(/admissions\/faculty-selection\/?$/);
   await expect(page.getByText("Choice 2", { exact: true })).toBeVisible({ timeout: 30000 });
   await page.getByLabel("Previous choice outcome").click();
   await expect(page.getByText("Choice 1 was rejected.").first()).toBeVisible();
   await page.keyboard.press("Escape");
   for (const [label, name] of [
-    ["Filter by intake", "February 2027"],
     ["Academic unit 1", "Science"],
     ["Academic unit 2", "Computing"],
     ["Programme", "HCS"],
@@ -223,7 +228,18 @@ test("faculty selection cascades, shows prior rejections and downloads the filte
     await page.getByLabel(label, { exact: true }).first().click();
     await page.getByRole("option", { name, exact: true }).click();
   }
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download selection list" }).click();
-  expect((await download).suggestedFilename()).toBe("faculty-selection.pdf");
+  await expect(page.getByLabel("Filter by intake", { exact: true })).toHaveCount(0);
+  for (const [name, code] of [
+    ["February 2027", "FEB2027"],
+    ["August 2027", "AUG2027"],
+    ["All intakes", "ALL"],
+  ] as const) {
+    await page.getByLabel("Selection list intake", { exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(page.getByText(code, { exact: true })).toBeVisible();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download selection list" }).click();
+    expect((await download).suggestedFilename()).toBe("faculty-selection.pdf");
+  }
+  expect(downloadIntakes).toEqual(["feb", "aug", null]);
 });
