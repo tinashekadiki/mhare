@@ -186,7 +186,7 @@ test.describe("single public eMhare gateway", () => {
     });
   });
 
-  test("aligns the identity and login controls above the gold portal bar", async ({ page }) => {
+  test("aligns the identity and login controls above the navy portal bar", async ({ page }) => {
     await openPublicGateway(page);
     const header = page.getByRole("banner");
     await expect(header.getByRole("img")).toHaveCount(2);
@@ -210,6 +210,35 @@ test.describe("single public eMhare gateway", () => {
     await expect(page.getByRole("heading", { name: "Student email" })).toBeVisible();
     await page.getByRole("link", { name: "Return to eMhare" }).click();
     await expect(page.locator("#news")).toBeVisible();
+  });
+
+  test("keeps portal text and update messages legible with and without a feed", async ({
+    page,
+  }) => {
+    await openPublicGateway(page);
+    const bar = page.locator("#portal-access");
+    const first = bar.getByRole("link").first();
+    await expect(bar).toHaveCSS("background-color", "rgb(0, 31, 110)", { timeout: 2500 });
+    await expect(bar).toHaveCSS("border-bottom-color", "rgb(203, 146, 14)");
+    await expect(first.locator("strong")).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(first.locator("span")).toHaveCSS("color", "rgb(232, 240, 255)");
+    await first.hover();
+    await expect(first).toHaveCSS("background-color", "rgb(18, 61, 142)");
+    await page.locator("header .login").focus();
+    await page.keyboard.press("Tab");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveCSS("outline-width", "3px");
+    const update = page.locator(".announcement");
+    await expect(update).toHaveCSS("background-color", "rgb(255, 249, 232)");
+    await expect(update.locator("h2")).toHaveCSS("color", "rgb(0, 31, 110)");
+    await page.route("**/api/communications/public/home", (route) =>
+      route.fulfill({ status: 503, json: { detail: "Offline" } }),
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(update).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(update.locator("p")).toHaveCSS("color", "rgb(31, 46, 69)");
+    await expect(update.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(bar.getByRole("link")).toHaveCount(3);
   });
 
   test("keeps both brands and all portal destinations within a narrow desktop window", async ({

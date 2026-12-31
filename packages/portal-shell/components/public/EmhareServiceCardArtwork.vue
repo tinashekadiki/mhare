@@ -63,7 +63,7 @@ const wordmark = mountedPublicPath("/images/brand/emhare-wordmark-blue-gold.png"
 }
 .badge small {
   font-size: 4.7cqw;
-  color: #976b00;
+  color: #795200;
   margin-top: 1cqw;
 }
 .gold {
@@ -76,8 +76,9 @@ const wordmark = mountedPublicPath("/images/brand/emhare-wordmark-blue-gold.png"
   padding: 12% 12% 9%;
   border-radius: 0 0 50% 55%;
   font-weight: 800;
-  background: #daa018e8;
-  color: #091f54;
+  background: #001f6e;
+  border-bottom: 3px solid #cb920e;
+  color: white;
   max-width: 100%;
   overflow-wrap: anywhere;
   font-size: 5cqw;

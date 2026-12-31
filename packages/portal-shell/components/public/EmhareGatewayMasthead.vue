@@ -174,8 +174,9 @@ const portals = [
   position: sticky;
   top: 0;
   z-index: 9;
-  background: #cb920e;
-  color: #061b46;
+  background: #001f6e;
+  color: white;
+  border-bottom: 4px solid #cb920e;
 }
 .portal-bar > div {
   display: grid;
@@ -189,22 +190,36 @@ const portals = [
   align-items: center;
   justify-content: center;
   padding: 11px 8px;
-  gap: 2px;
+  gap: 3px;
+  color: white;
   text-align: center;
   line-height: 1.35;
 }
 .portal-bar a + a {
-  border-left: 1px solid #ffffffa6;
+  border-left: 1px solid #ffffff54;
 }
 .portal-bar strong {
   font-size: 18px;
 }
 .portal-bar span {
-  font-size: 14px;
+  color: #e8f0ff;
+  font-weight: 500;
+  font-size: 15px;
 }
 .portal-bar a:is(:hover, :focus-visible) {
-  background: #001f6e;
-  color: white;
+  background: #123d8e;
+}
+.portal-bar a:focus-visible {
+  outline: 3px solid #ffda78;
+  outline-offset: -4px;
+}
+.gateway-header :is(a, button):focus-visible,
+#gateway-login a:focus-visible {
+  outline: 3px solid #001f6e;
+  outline-offset: 3px;
+}
+#gateway-login a:focus-visible {
+  outline-offset: -3px;
 }
 @media (max-width: 1150px) {
   .utilities {
@@ -248,7 +263,7 @@ const portals = [
     font-size: 14px;
   }
   .portal-bar span {
-    font-size: 12px;
+    font-size: 13px;
   }
   #gateway-login {
     top: 65px;

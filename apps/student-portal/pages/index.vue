@@ -240,7 +240,7 @@ const sampleContent = computed(() =>
 .gateway {
   --navy: #001f6e;
   --gold: #cb920e;
-  --muted: #565656;
+  --muted: #344256;
   min-height: 100vh;
   background: #ededed;
   color: #212529;
@@ -263,7 +263,7 @@ button {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 3px solid #2484ea;
+  outline: 3px solid var(--navy);
   outline-offset: 3px;
 }
 .wrap {
@@ -345,7 +345,7 @@ button:focus-visible {
   background: var(--hero-image) center 51% / cover;
 }
 .hero:after {
-  background: linear-gradient(90deg, #bbcbd4f2, #dce4ecd9 27%, #edf1f400 50%);
+  background: linear-gradient(90deg, #edf4fb 0%, #edf4fbf5 29%, #edf4fbd9 39%, #edf4fb00 58%);
 }
 h1 {
   font-size: 41px;
@@ -356,20 +356,25 @@ h1 {
 .hero p {
   font-size: 23px;
   line-height: 1.25;
-  font-weight: 300;
+  font-weight: 400;
   margin-top: 21px;
   max-width: 395px;
 }
 .announcement {
-  background: var(--gold);
-  color: #081b45;
+  background: #fff9e8;
+  color: #1f2e45;
+  border-left: 6px solid var(--gold);
   margin: 48px 0;
   border-radius: 8px;
-  padding: 28px 48px;
+  padding: 28px 48px 28px 42px;
   min-height: 128px;
   gap: 18px;
 }
+.announcement[role="status"] {
+  background: white;
+}
 .announcement h2 {
+  color: var(--navy);
   font-size: 24px;
   margin-bottom: 6px;
 }
@@ -436,13 +441,14 @@ h1 {
   color: var(--muted);
 }
 .title h2 {
+  color: var(--navy);
   font-size: 27px;
   letter-spacing: -0.6px;
   line-height: 40px;
 }
 .title button {
   text-transform: uppercase;
-  color: #906500;
+  color: var(--navy);
   font-weight: 500;
 }
 .list a {
@@ -521,7 +527,7 @@ footer {
 }
 .foot h3 {
   font-size: 20px;
-  color: #906500;
+  color: var(--navy);
   margin-bottom: 7px;
 }
 .foot a {
@@ -532,6 +538,9 @@ footer {
   background: #303030;
   color: white;
   padding: 25px 0;
+}
+.base a:focus-visible {
+  outline-color: white;
 }
 .base .row {
   gap: 20px;
@@ -554,7 +563,7 @@ footer {
     padding-left: 12px;
   }
   .hero:after {
-    background: linear-gradient(90deg, #c2d2dcfa, #e6ecf4df 38%, transparent 67%);
+    background: linear-gradient(90deg, #eef4fb 0%, #eef4fbf5 43%, #eef4fbdb 51%, transparent 72%);
   }
   .hero p {
     font-size: 21px;
@@ -609,7 +618,7 @@ footer {
     background-repeat: no-repeat;
   }
   .hero:after {
-    background: linear-gradient(0deg, #dce6ef 0%, #dce6ef 35%, transparent 62%);
+    background: linear-gradient(0deg, #edf4fb 0%, #edf4fb 46%, #edf4fbe6 53%, transparent 71%);
   }
   h1 {
     font-size: 26px;
@@ -690,7 +699,7 @@ footer {
     height: 355px;
   }
   .hero:after {
-    background: linear-gradient(0deg, #dce6ef 0%, #dce6ef 41%, transparent 67%);
+    background: linear-gradient(0deg, #edf4fb 0%, #edf4fb 51%, #edf4fbe6 60%, transparent 75%);
   }
 }
 </style>
