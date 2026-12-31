@@ -54,9 +54,6 @@ function communicationHref(item: PublicCommunicationItem) {
     return item.externalUrl;
   return mountedPublicPath("/" + destinations[item.kind] + "/" + item.slug);
 }
-const sampleContent = computed(() =>
-  [...notices.value, ...news.value, campaign.value].some((item) => item?.slug.startsWith("demo-")),
-);
 </script>
 <template>
   <div class="gateway">
@@ -229,8 +226,7 @@ const sampleContent = computed(() =>
       <div class="base">
         <div class="wrap row">
           © {{ new Date().getFullYear() }} University of Zimbabwe
-          <a :href="terms">• &nbsp; Terms and conditions</a><a :href="privacy">• &nbsp; Privacy</a
-          ><small v-if="sampleContent">TEST · Sample content</small>
+          <a :href="terms">• &nbsp; Terms and conditions</a><a :href="privacy">• &nbsp; Privacy</a>
         </div>
       </div>
     </footer>
@@ -546,11 +542,6 @@ footer {
   gap: 20px;
   flex-wrap: wrap;
 }
-.base small {
-  margin-left: auto;
-  color: #eee;
-  font-size: 13px;
-}
 @media (max-width: 1150px) {
   .track {
     gap: 24px;
@@ -685,9 +676,6 @@ footer {
   }
   .foot a {
     margin-bottom: 10px;
-  }
-  .base small {
-    margin: 0;
   }
   .base .row {
     gap: 10px;

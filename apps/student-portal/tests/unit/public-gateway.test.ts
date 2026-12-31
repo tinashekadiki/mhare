@@ -184,7 +184,7 @@ describe("public gateway", () => {
     const page = await renderHome();
     expect(page.get("#events time").text()).toContain("2027");
     expect(page.get("#news img").attributes("src")).toBe("/media/photo");
-    expect(page.get("footer").text()).toContain("Sample content");
+    expect(page.get("footer").text()).not.toContain("Sample content");
     for (const [section, initial] of [
       ["#notices", 5],
       ["#news", 3],
