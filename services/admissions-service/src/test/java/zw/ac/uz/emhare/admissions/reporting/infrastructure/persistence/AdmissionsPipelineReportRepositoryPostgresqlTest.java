@@ -18,6 +18,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import zw.ac.uz.emhare.admissions.reporting.api.controller.AdmissionsReportController;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsDetailedExport;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport;
+import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsOperationalReport.Column;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsPipelineReportQuery;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCatalogueService;
 import zw.ac.uz.emhare.admissions.reporting.application.AdmissionsReportCode;
@@ -220,7 +222,8 @@ UPDATE applications
       result(sitting(another, "A_LEVEL", 2022, null, null), "Excluded subject", "C", null);
       result(first, "Deleted subject", "A", null);
       jdbcTemplate.update(
-          "update applicant_qualification_results set deleted_at=now() where subject_name_snapshot='Deleted subject'");
+          "update applicant_qualification_results set deleted_at=now() where"
+              + " subject_name_snapshot='Deleted subject'");
       var deleted = sitting(application, "OTHER", 2025, "CERTIFICATE", "Deleted certificate");
       jdbcTemplate.update(
           "update applicant_qualification_sittings set deleted_at=now() where id=?", deleted);
@@ -262,7 +265,8 @@ UPDATE applications
       }
     } finally {
       jdbcTemplate.update(
-          "delete from applicant_qualification_results where qualification_sitting_id in (select id from applicant_qualification_sittings where application_id in (?,?))",
+          "delete from applicant_qualification_results where qualification_sitting_id in (select id"
+              + " from applicant_qualification_sittings where application_id in (?,?))",
           application,
           another);
       jdbcTemplate.update(
@@ -276,10 +280,10 @@ UPDATE applications
     var id = UUID.randomUUID();
     jdbcTemplate.update(
         """
-      insert into applicant_qualification_sittings
-      (id,application_id,level,year_written,award_type_code,qualification_name,institution_name,created_at,updated_at,version)
-      values (?,?,?,?,?,?,'Example College',now(),now(),0)
-      """,
+insert into applicant_qualification_sittings
+(id,application_id,level,year_written,award_type_code,qualification_name,institution_name,created_at,updated_at,version)
+values (?,?,?,?,?,?,'Example College',now(),now(),0)
+""",
         id,
         application,
         level,
@@ -292,10 +296,10 @@ UPDATE applications
   private void result(UUID sitting, String subject, String grade, Double mark) {
     jdbcTemplate.update(
         """
-      insert into applicant_qualification_results
-      (id,qualification_sitting_id,subject_name_snapshot,grade,mark,result_status,created_at,updated_at,version)
-      values(gen_random_uuid(),?,?,?,?,'CAPTURED',now(),now(),0)
-      """,
+insert into applicant_qualification_results
+(id,qualification_sitting_id,subject_name_snapshot,grade,mark,result_status,created_at,updated_at,version)
+values(gen_random_uuid(),?,?,?,?,'CAPTURED',now(),now(),0)
+""",
         sitting,
         subject,
         grade,
@@ -467,6 +471,43 @@ INSERT INTO application_programme_choices (
         rank,
         code,
         name);
+  }
+
+  @Test
+  void olderRegisterSnapshotsOmitInternalReferencesBeforeFilteringAndDownloading() {
+    var jobs =
+        new AdmissionsReportSnapshots(jdbcTemplate, new tools.jackson.databind.ObjectMapper());
+    var code = AdmissionsReportCode.APPLICANT_REGISTERS;
+    var job = jobs.create("officer", code, null);
+    jobs.running(job.id());
+    var layout =
+        new AdmissionsOperationalReport(
+            new AdmissionsReportCatalogueService().require(code),
+            java.time.Instant.now(),
+            List.of(),
+            List.of(
+                new Column("register", "Register"),
+                new Column("applicationNumber", "Application"),
+                new Column("applicantNumber", "Applicant number"),
+                new Column("applicant", "Applicant")),
+            List.of(),
+            List.of(),
+            List.of());
+    jobs.add(job.id(), code, List.of(List.of("Applied", "APP-1", "A987654", "Example Person")));
+    jobs.complete(job.id(), layout, 1, 1, false);
+    var page = jobs.page(job.id(), "officer", code, java.util.Map.of());
+    assertEquals(
+        List.of("register", "applicationNumber", "applicant"),
+        page.columns().stream().map(Column::key).toList());
+    assertEquals(List.of("Applied", "APP-1", "Example Person"), page.rows().getFirst());
+    assertEquals(
+        0,
+        jobs.page(job.id(), "officer", code, java.util.Map.of("search", "A987654"))
+            .totalElements());
+    assertEquals(
+        1,
+        jobs.page(job.id(), "officer", code, java.util.Map.of("filter.2", "Example"))
+            .totalElements());
   }
 
   @Test

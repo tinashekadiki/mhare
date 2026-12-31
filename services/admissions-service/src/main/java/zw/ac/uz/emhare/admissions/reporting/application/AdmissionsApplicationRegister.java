@@ -105,7 +105,6 @@ final class AdmissionsApplicationRegister {
         "\n",
         Stream.of(
                 row.applicantName(),
-                row.applicantNumber(),
                 row.primaryEmail(),
                 row.primaryPhone(),
                 category)

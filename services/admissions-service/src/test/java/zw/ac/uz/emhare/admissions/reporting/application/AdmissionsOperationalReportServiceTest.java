@@ -161,6 +161,14 @@ class AdmissionsOperationalReportServiceTest {
         service.generate(
             AdmissionsReportCode.SPECIAL_CATEGORY_REGISTERS, AdmissionsPipelineReportQuery.empty());
 
+    for (var view : List.of(registers, special)) {
+      assertThat(view.columns())
+          .extracting(AdmissionsOperationalReport.Column::key)
+          .contains("applicationNumber", "applicant")
+          .doesNotContain("applicantNumber");
+      assertThat(view.rows())
+          .allSatisfy(row -> assertThat(row).doesNotContain(acceptedDisabled.applicantNumber()));
+    }
     assertThat(registers.rows())
         .extracting(values -> values.getFirst())
         .contains("Applied", "Selected", "Accepted");
@@ -188,8 +196,8 @@ class AdmissionsOperationalReportServiceTest {
         .hasSize(3)
         .allSatisfy(
             values -> {
-              assertThat(values.get(7)).isEqualTo("1");
-              assertThat(values.get(9)).isEqualTo("ADMIT");
+              assertThat(values.get(6)).isEqualTo("1");
+              assertThat(values.get(8)).isEqualTo("ADMIT");
             });
   }
 
@@ -240,7 +248,9 @@ class AdmissionsOperationalReportServiceTest {
             "Undergraduate rolling admissions",
             "Trimmed Programme list",
             "Selected-applicant education report");
-    assertThat(report.rows()).allSatisfy(values -> assertThat(values).hasSize(15));
+    assertThat(report.columns()).hasSize(14);
+    assertThat(report.rows())
+        .allSatisfy(values -> assertThat(values).hasSameSizeAs(report.columns()));
   }
 
   @Test
@@ -620,7 +630,7 @@ class AdmissionsOperationalReportServiceTest {
         .containsExactly(
             "International transfer", "Local postgraduate", "International undergraduate");
     assertThat(report.rows())
-        .extracting(values -> values.get(8))
+        .extracting(values -> values.get(7))
         .contains("Published", "Not published");
   }
 

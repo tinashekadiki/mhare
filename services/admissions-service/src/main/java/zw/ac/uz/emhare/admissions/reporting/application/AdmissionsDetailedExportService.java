@@ -32,7 +32,6 @@ public class AdmissionsDetailedExportService {
 
   private static final String[] HEADERS = {
     "Application number",
-    "Applicant number",
     "Applicant name",
     "Email",
     "Phone",
@@ -163,10 +162,12 @@ public class AdmissionsDetailedExportService {
   }
 
   private static int columnWidth(int index) {
-    if (index == 2 || index == 6 || index == 8) return 28 * 256;
-    if (index == 3) return 32 * 256;
-    if (index >= 15) return 72 * 256;
-    return 20 * 256;
+    return switch (HEADERS[index]) {
+      case "Applicant name", "Intake name", "Application route" -> 28 * 256;
+      case "Email" -> 32 * 256;
+      case "Programme choices", "O Level", "A Level", "Other qualifications" -> 72 * 256;
+      default -> 20 * 256;
+    };
   }
 
   private byte[] pdf(
@@ -202,7 +203,6 @@ public class AdmissionsDetailedExportService {
   private static List<String> values(AdmissionsDetailedExportRow row) {
     return List.of(
         text(row.applicationNumber()),
-        text(row.applicantNumber()),
         text(row.applicantName()),
         text(row.primaryEmail()),
         text(row.primaryPhone()),

@@ -45,9 +45,9 @@ class AdmissionsDetailedExportServiceTest {
     String csv = new String(export.content(), StandardCharsets.UTF_8);
     assertEquals("text/csv;charset=UTF-8", export.contentType());
     assertEquals("admissions-applications-20260814-103000.csv", export.fileName());
-    assertTrue(
-        csv.startsWith("\uFEFF\"Application number\",\"Applicant number\",\"Applicant name\""));
+    assertTrue(csv.startsWith("\uFEFF\"Application number\",\"Applicant name\""));
     assertTrue(csv.contains("'=A123456"));
+    org.assertj.core.api.Assertions.assertThat(csv).doesNotContain("A987654", "Applicant number");
     assertTrue(csv.contains("\"Doe, Jane\""));
     assertTrue(csv.contains("Other qualifications"));
     assertTrue(csv.contains("English B"));
@@ -72,6 +72,8 @@ class AdmissionsDetailedExportServiceTest {
     String sharedStrings = zipEntry(export.content(), "xl/sharedStrings.xml");
     assertTrue(sheetXml.contains("<autoFilter"));
     assertTrue(sharedStrings.contains("Application number"));
+    org.assertj.core.api.Assertions.assertThat(sharedStrings)
+        .doesNotContain("A987654", "Applicant number");
     assertTrue(sharedStrings.contains("Doe, Jane"));
     assertTrue(sharedStrings.contains("Other qualifications"));
     assertTrue(sharedStrings.contains("English B"));
@@ -113,7 +115,7 @@ class AdmissionsDetailedExportServiceTest {
       reader.setStartPage(pdf.getNumberOfPages());
       org.assertj.core.api.Assertions.assertThat(reader.getText(pdf))
           .contains("A006", "Signature", "13 Aug 2026", "12:15", "Under review")
-          .doesNotContain("UNDER_REVIEW", "2026-08-13T");
+          .doesNotContain("A987654", "UNDER_REVIEW", "2026-08-13T");
     }
   }
 
@@ -156,7 +158,7 @@ class AdmissionsDetailedExportServiceTest {
             null,
             null,
             null,
-            "-A123",
+            "A987654",
             "@Applicant 📄",
             "\tmail@example.test",
             "\r077",
@@ -166,7 +168,7 @@ class AdmissionsDetailedExportServiceTest {
             null,
             null,
             null,
-            null);
+            "-A123");
     when(reportRepository.findDetailedExportRows(query)).thenReturn(List.of(sparseRow));
     AdmissionsDetailedExportService service = service();
 
@@ -214,7 +216,8 @@ class AdmissionsDetailedExportServiceTest {
         Loader.loadPDF(service().export(query, AdmissionsDetailedExportFormat.PDF).content())) {
       var text = new PDFTextStripper().getText(pdf);
       org.assertj.core.api.Assertions.assertThat(text)
-          .contains("Intake", "Route", "JAN27", "PG", "A0002", "S. Dube", "English B", "Physics A")
+          .contains(
+              "Intake", "Route", "JAN27", "PG", "APP-SECOND", "S. Dube", "English B", "Physics A")
           .doesNotContain("null");
       assertEquals(1, text.split("JAN27", -1).length - 1);
     }
@@ -274,10 +277,10 @@ class AdmissionsDetailedExportServiceTest {
         reportRepository, Clock.fixed(GENERATED_AT, ZoneOffset.ofHours(2)), Optional.empty());
   }
 
-  private static AdmissionsDetailedExportRow row(String applicantNumber) {
+  private static AdmissionsDetailedExportRow row(String applicationNumber) {
     return new AdmissionsDetailedExportRow(
         UUID.randomUUID(),
-        "APP-2026-0001",
+        applicationNumber,
         Instant.parse("2026-08-13T10:15:00Z"),
         "UNDER_REVIEW",
         "PAID",
@@ -285,7 +288,7 @@ class AdmissionsDetailedExportServiceTest {
         "August 2026",
         "UNDERGRAD",
         "Undergraduate",
-        applicantNumber,
+        "A987654",
         "Doe, Jane",
         "jane@example.test",
         "+263771234567",

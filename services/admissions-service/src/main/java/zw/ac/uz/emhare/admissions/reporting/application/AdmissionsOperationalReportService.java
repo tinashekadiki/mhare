@@ -349,7 +349,6 @@ public class AdmissionsOperationalReportService {
                     List.of(
                         register,
                         application.applicationNumber(),
-                        application.applicantNumber(),
                         application.applicantName(),
                         display(application.intakeCode()),
                         display(application.applicationTypeCode()),
@@ -359,7 +358,7 @@ public class AdmissionsOperationalReportService {
               }
             });
     rows.sort(
-        Comparator.comparing((List<String> row) -> row.get(0)).thenComparing(row -> row.get(3)));
+        Comparator.comparing((List<String> row) -> row.get(0)).thenComparing(row -> row.get(2)));
     return report(
         definition,
         generatedAt,
@@ -371,8 +370,6 @@ public class AdmissionsOperationalReportService {
             "Register",
             "applicationNumber",
             "Application",
-            "applicantNumber",
-            "Applicant number",
             "applicant",
             "Applicant",
             "intake",
@@ -417,7 +414,6 @@ public class AdmissionsOperationalReportService {
                           List.of(
                               category,
                               application.applicationNumber(),
-                              application.applicantNumber(),
                               application.applicantName(),
                               display(application.disabilityStatusCode()),
                               display(application.sponsorTypeCode()),
@@ -435,8 +431,6 @@ public class AdmissionsOperationalReportService {
             "Register",
             "applicationNumber",
             "Application",
-            "applicantNumber",
-            "Applicant number",
             "applicant",
             "Applicant",
             "disability",
@@ -478,7 +472,6 @@ public class AdmissionsOperationalReportService {
                           List.of(
                               schedule,
                               row.applicationNumber(),
-                              row.applicantNumber(),
                               row.applicantName(),
                               display(row.intakeCode()),
                               text(row.programmeCode(), row.programmeId()),
@@ -503,8 +496,6 @@ public class AdmissionsOperationalReportService {
             "Schedule",
             "applicationNumber",
             "Application",
-            "applicantNumber",
-            "Applicant number",
             "applicant",
             "Applicant",
             "intake",
@@ -547,7 +538,6 @@ public class AdmissionsOperationalReportService {
                             ? "Accepted applicants moved"
                             : "Undecided applicants moved",
                         row.applicationNumber(),
-                        row.applicantNumber(),
                         row.applicantName(),
                         row.applicationStatus(),
                         display(row.previousIntakeCode()),
@@ -565,8 +555,6 @@ public class AdmissionsOperationalReportService {
             "Movement",
             "applicationNumber",
             "Application",
-            "applicantNumber",
-            "Applicant number",
             "applicant",
             "Applicant",
             "status",
@@ -686,7 +674,6 @@ public class AdmissionsOperationalReportService {
                         offerCategory(row),
                         row.offerNumber(),
                         row.applicationNumber(),
-                        row.applicantNumber(),
                         row.applicantName(),
                         text(row.programmeCode(), row.programmeId()),
                         display(row.offerType()),
@@ -708,8 +695,6 @@ public class AdmissionsOperationalReportService {
             "Offer",
             "applicationNumber",
             "Application",
-            "applicantNumber",
-            "Applicant number",
             "applicant",
             "Applicant",
             "programme",

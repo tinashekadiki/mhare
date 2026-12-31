@@ -344,14 +344,22 @@ public class AdmissionsReportSnapshots {
         RegisterQuery.page(
             Integer.parseInt(params.getOrDefault("page", "0")),
             Integer.parseInt(params.getOrDefault("size", "25")));
-    var fields = IntStream.range(0, metadata.columns().size()).mapToObj(Integer::toString).toList();
+    // Earlier snapshots may still contain the internal applicant number. Exclude it from
+    // columns, searches and rows before serving the register or preparing an export.
+    var visible =
+        IntStream.range(0, metadata.columns().size())
+            .filter(index -> !"applicantNumber".equals(metadata.columns().get(index).key()))
+            .boxed()
+            .toList();
+    var columns = visible.stream().map(metadata.columns()::get).toList();
+    var fields = IntStream.range(0, visible.size()).mapToObj(Integer::toString).toList();
     var query = RegisterQuery.sql(fields, params);
     var projection =
         fields.stream()
-            .map(key -> "cells[" + (Integer.parseInt(key) + 1) + "] c" + key)
+            .map(key -> "cells[" + (visible.get(Integer.parseInt(key)) + 1) + "] c" + key)
             .collect(Collectors.joining(","));
     String source =
-        " from (select cells,id report_id,"
+        " from (select id report_id,"
             + projection
             + " from admissions_report_cells where job_id=? and not partial) d where true "
             + query.where();
@@ -361,7 +369,7 @@ public class AdmissionsReportSnapshots {
     long count = db.queryForObject("select count(*)" + source, Long.class, args.toArray());
     String order =
         code == AdmissionsReportCode.APPLICANT_REGISTERS
-            ? " order by c0,c3,report_id"
+            ? " order by c0,c2,report_id"
             : " order by report_id";
     if (params.containsKey("sort")) {
       String key = "c" + params.get("sort");
@@ -382,16 +390,18 @@ public class AdmissionsReportSnapshots {
     }
     args.add(page.getPageSize());
     args.add(page.getOffset());
+    var cells =
+        fields.stream().map(key -> "c" + key).collect(Collectors.joining(",", "array[", "]"));
     var rows =
         db.query(
-            "select cells" + source + order + " limit ? offset ?",
+            "select " + cells + source + order + " limit ? offset ?",
             (rs, n) -> List.of((String[]) rs.getArray(1).getArray()),
             args.toArray());
     return new Results(
         metadata.definition(),
         metadata.generatedAt(),
         metadata.metrics(),
-        metadata.columns(),
+        columns,
         rows,
         metadata.chart(),
         metadata.notes(),
