@@ -24,7 +24,7 @@ if (clarityProjectId) provide("openAnalyticsSettings", () => consent.value?.open
       <NuxtPage />
     </NuxtLayout>
     <footer
-      v-if="$router.hasRoute('help')"
+      v-if="$router.hasRoute('help') && !$route.meta.ownFooter"
       class="flex flex-wrap justify-center gap-x-5 gap-y-2 border-t border-emhare-border bg-default px-5 py-3 text-sm"
     >
       <NuxtLink to="/help" class="font-semibold text-uzazure-800 underline"

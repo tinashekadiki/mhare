@@ -44,6 +44,7 @@ import zw.ac.uz.emhare.communications.media.infrastructure.CommunicationMediaSto
 @SpringBootTest(
     properties = {
       "eureka.client.enabled=false",
+      "spring.flyway.locations=classpath:db/migration,classpath:db/events-test",
       "spring.cloud.discovery.enabled=false",
       "management.tracing.enabled=false"
     })
@@ -85,6 +86,32 @@ class CommunicationHttpWorkflowIntegrationTest {
   void configureMediaStorage() {
     when(mediaStorage.maximumBytes()).thenReturn(10_485_760L);
     when(mediaStorage.read(anyString())).thenReturn("image".getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void testGatewayPublishesReadableSampleItems() throws Exception {
+    MvcResult response =
+        mockMvc
+            .perform(get("/api/communications/public/home"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.featuredCampaign.slug").value("demo-registration-2027"))
+            .andExpect(jsonPath("$.urgentNotices.length()").value(5))
+            .andExpect(jsonPath("$.latestNews.length()").value(6))
+            .andReturn();
+    JsonNode home = objectMapper.readTree(response.getResponse().getContentAsString());
+    for (String group : java.util.List.of("urgentNotices", "latestNews")) {
+      for (JsonNode item : home.path(group)) {
+        mockMvc
+            .perform(get("/api/communications/public/items/{slug}", item.path("slug").asString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.structuredContent[0].text").isNotEmpty())
+            .andExpect(jsonPath("$.structuredContent[1].links[0].url").isNotEmpty());
+      }
+    }
+    mockMvc
+        .perform(get("/api/communications/public/items/demo-registration-2027"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.kind").value("CAMPAIGN"));
   }
 
   @Test

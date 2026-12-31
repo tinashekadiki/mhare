@@ -103,7 +103,7 @@ warm() {
             initialise_key emhare-college-notification-keys channel.key
             key_mount=--mount=type=volume,src=emhare-college-notification-keys,dst=/run/notification-keys,readonly
             ;;
-        communications-service) port=8092 ;;
+        communications-service) port=8092; set -- --spring.flyway.locations=classpath:db/migration,classpath:db/events-test ;;
     esac
     # Override Compose labels baked into the image. Project-based removal must
     # never include the temporary workers, even when the old project is down.

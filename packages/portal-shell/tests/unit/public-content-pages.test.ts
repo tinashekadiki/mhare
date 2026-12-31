@@ -67,7 +67,7 @@ vi.stubGlobal("useAsyncData", async (_key: string, handler: () => Promise<unknow
 });
 
 const commonStubs = {
-  EmharePublicGatewayHeader: true,
+  EmhareGatewayMasthead: true,
   EmharePublicGatewayFooter: {
     template: '<footer data-testid="institutional-public-footer">Institutional footer</footer>',
   },
@@ -117,7 +117,7 @@ describe("public content pages", () => {
     const PublicHome = (await import("../../../../apps/student-portal/pages/index.vue")).default;
     const homeWrapper = await mountAsync(PublicHome);
     expect(home).toHaveBeenCalled();
-    expect(homeWrapper.text()).toContain("Choose your portal");
+    expect(homeWrapper.text()).toContain("Your UZ journey starts here");
     expect(homeWrapper.find('[data-testid="institutional-public-footer"]').exists()).toBe(false);
 
     const PublicDetail = (

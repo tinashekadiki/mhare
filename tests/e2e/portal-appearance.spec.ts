@@ -55,7 +55,7 @@ test("staff workspaces carry the Operations canvas and register treatment", asyn
   await page.screenshot({ path: testInfo.outputPath("staff-register.png") });
 });
 
-test("applicant and student entry pages use the same navy and card surfaces", async ({
+test("applicant entry and the gold public portal bar retain UZ colours", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/communications/public/home", (route) =>
@@ -80,8 +80,8 @@ test("applicant and student entry pages use the same navy and card surfaces", as
 
   await page.screenshot({ path: testInfo.outputPath("applicant-entry.png") });
   await page.goto(studentUrl);
-  const gateway = page.getByRole("region", { name: "Choose your portal" });
-  await expect(gateway).toHaveCSS("background-color", dashboardNavy);
+  const gateway = page.getByRole("navigation", { name: "Portals" });
+  await expect(gateway).toHaveCSS("background-color", "rgb(203, 146, 14)");
   for (const portal of ["Student", "Applicant", "Staff"]) {
     await expect(gateway.getByRole("link", { name: new RegExp(portal, "i") })).toBeVisible();
   }

@@ -114,6 +114,7 @@ services:
     environment:
       SERVER_PORT: "8092"
       EMHARE_COLLEGE_HOSTNAME: emhare-managed-communications-service
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/events-test
     networks:
       default:
         aliases: [emhare-managed-communications-service]

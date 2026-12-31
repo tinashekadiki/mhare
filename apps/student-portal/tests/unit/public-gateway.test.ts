@@ -71,171 +71,144 @@ const homePayload = {
     },
   ],
 };
+const feedError = ref<Error | null>(null);
 const loadingPublicHome = ref(false);
-const publicHome = ref<Record<string, any>>(homePayload);
+const publicHome = ref<Record<string, any> | null>(homePayload);
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("definePageMeta", vi.fn());
-vi.stubGlobal("portalDestinationUrl", (portal: string) => `/${portal}`);
+
 vi.stubGlobal("usePublicCommunications", () => ({ home: vi.fn() }));
 vi.stubGlobal("useAsyncData", async () => ({
   data: publicHome,
   pending: loadingPublicHome,
-  error: ref(null),
+  error: feedError,
   refresh,
 }));
 
-describe("student public gateway", () => {
+vi.stubGlobal("ref", ref);
+async function renderHome() {
+  const PublicGateway = (await import("../../pages/index.vue")).default;
+  const wrapper = mount(
+    { components: { PublicGateway }, template: "<Suspense><PublicGateway /></Suspense>" },
+    { global: { stubs: { UIcon: true } } },
+  );
+  await flushPromises();
+  return wrapper;
+}
+describe("public gateway", () => {
   beforeEach(() => {
-    loadingPublicHome.value = false;
     publicHome.value = homePayload;
+    loadingPublicHome.value = false;
+    feedError.value = null;
   });
-
-  it("keeps the Azure public gateway and all three portal routes on the public page", async () => {
-    const PublicGateway = (await import("../../pages/index.vue")).default;
-    const wrapper = mount(
-      {
-        components: { PublicGateway },
-        template: "<Suspense><PublicGateway /></Suspense>",
-      },
-      {
-        global: {
-          stubs: {
-            EmharePublicGatewayHeader: true,
-            EmharePublicGatewayFooter: {
-              template:
-                '<footer data-testid="institutional-public-footer">Institutional footer</footer>',
-            },
-            EmharePublicContentCard: {
-              props: ["item"],
-              template: '<article data-testid="public-content-card">{{ item.title }}</article>',
-            },
-            EmharePublicEventCard: true,
-            EmharePublicGatewaySlider: {
-              props: ["slides"],
-              template:
-                '<div data-testid="gateway-slider">{{ slides.length }} {{ slides[0]?.title }}</div>',
-            },
-            EmharePortalDestinationCard: {
-              props: ["title", "href", "actionLabel"],
-              template: '<a :href="href">{{ title }} {{ actionLabel }}</a>',
-            },
-            NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
-            UIcon: true,
-            USkeleton: true,
-          },
-        },
-      },
-    );
-    await flushPromises();
-
-    expect(wrapper.text()).toContain("Choose your portal");
-    expect(wrapper.get('a[href="/applicant"]').text()).toContain("Applicants");
-    expect(wrapper.get('a[href="/student#sign-in"]').text()).toContain("Students");
-    expect(wrapper.get('a[href="/staff#sign-in"]').text()).toContain("Staff & Faculty");
-    expect(wrapper.get("#portal-access").classes()).toContain("bg-emhare-navy");
-    expect(wrapper.find(".bg-uzorange-500").exists()).toBe(true);
-    expect(wrapper.findAll("#notices ul > li")).toHaveLength(1);
-    expect(wrapper.get('[data-testid="gateway-slider"]').text()).toContain(
-      "3 New student orientation",
-    );
-    expect(wrapper.get('[data-testid="gateway-slider"]').text()).not.toContain(
-      "Research week opens",
-    );
-    expect(wrapper.find("#news").exists()).toBe(true);
-    expect(wrapper.text()).toContain("Research week opens");
-    expect(wrapper.text()).not.toContain("Public notices and university information stay here");
-    expect(wrapper.find('[data-testid="institutional-public-footer"]').exists()).toBe(false);
+  it("provides a single header and three direct portal links", async () => {
+    const page = await renderHome();
+    expect(
+      page
+        .get("header")
+        .findAll("img")
+        .map((image) => image.attributes("alt")),
+    ).toEqual(["eMhare", "University of Zimbabwe"]);
+    expect(page.findAll("#portal-access a").map((link) => link.attributes("href"))).toEqual([
+      "http://localhost:3001/",
+      "http://localhost:3002/student#sign-in",
+      "http://localhost:3000/#sign-in",
+    ]);
+    expect(page.get(".announcement a").attributes("href")).toBe("/campaigns/orientation");
+    expect(page.get("#notices a").attributes("href")).toBe("/notices/registration-deadline");
+    expect(page.get("#news a").attributes("href")).toBe("/news/research-week");
+    expect(page.get("footer").text()).toContain("University library");
   });
-
-  it("does not render public content sections that have no published content", async () => {
-    publicHome.value = {
-      urgentNotices: [],
-      importantLinks: [],
-      featuredCampaign: null,
-      upcomingEvents: [],
-      latestNews: [],
-    };
-    const PublicGateway = (await import("../../pages/index.vue")).default;
-    const wrapper = mount(
-      {
-        components: { PublicGateway },
-        template: "<Suspense><PublicGateway /></Suspense>",
-      },
-      {
-        global: {
-          stubs: {
-            EmharePublicGatewayHeader: true,
-            EmharePublicGatewayFooter: {
-              template:
-                '<footer data-testid="institutional-public-footer">Institutional footer</footer>',
-            },
-            EmharePublicContentCard: true,
-            EmharePublicEventCard: true,
-            EmharePublicGatewaySlider: {
-              props: ["slides"],
-              template: '<div data-testid="gateway-slider">{{ slides.length }}</div>',
-            },
-            EmharePortalDestinationCard: true,
-            UIcon: true,
-            USkeleton: true,
-          },
-        },
-      },
-    );
-    await flushPromises();
-
-    expect(wrapper.find("#notices").exists()).toBe(false);
-    expect(wrapper.find("#services").exists()).toBe(false);
-    expect(wrapper.find("#events").exists()).toBe(false);
-    expect(wrapper.find("#news").exists()).toBe(false);
-    expect(wrapper.get('[data-testid="gateway-slider"]').text()).toBe("3");
-  });
-
-  it("replaces loading placeholders with full-width notice rows when there are no links", async () => {
-    loadingPublicHome.value = true;
+  it("expands announcements and news and rotates all four service destinations", async () => {
     publicHome.value = {
       ...homePayload,
-      importantLinks: [],
-      urgentNotices: [
-        ...homePayload.urgentNotices,
+      urgentNotices: Array.from({ length: 6 }, (_, i) => ({
+        ...homePayload.urgentNotices[0],
+        publicationId: String(i),
+        slug: "demo-" + i,
+      })),
+      latestNews: Array.from({ length: 6 }, (_, i) => ({
+        ...homePayload.latestNews[0],
+        publicationId: String(i),
+        mediaUrl: i === 0 ? "/media/photo" : null,
+      })),
+      upcomingEvents: [
         {
-          ...homePayload.urgentNotices[0],
-          publicationId: "second-notice-publication",
-          itemId: "second-notice-item",
-          versionId: "second-notice-version",
-          slug: "second-notice",
-          title: "Second notice",
+          ...homePayload.latestNews[0],
+          kind: "EVENT",
+          event: { startsAt: "2027-02-02T09:30:00Z", timezone: "Africa/Harare" },
         },
       ],
     };
-    const PublicGateway = (await import("../../pages/index.vue")).default;
-    const wrapper = mount(
-      {
-        components: { PublicGateway },
-        template: "<Suspense><PublicGateway /></Suspense>",
-      },
-      {
-        global: {
-          stubs: {
-            EmharePublicGatewayHeader: true,
-            EmharePublicContentCard: true,
-            EmharePublicEventCard: true,
-            EmharePublicGatewaySlider: true,
-            EmharePortalDestinationCard: true,
-            UIcon: true,
-            USkeleton: true,
-          },
-        },
-      },
-    );
-    await flushPromises();
-
-    expect(wrapper.findAll("#notices u-skeleton-stub")).toHaveLength(2);
-    expect(wrapper.find("#notices ul").exists()).toBe(false);
+    const page = await renderHome();
+    expect(page.get("#events time").text()).toContain("2027");
+    expect(page.get("#news img").attributes("src")).toBe("/media/photo");
+    expect(page.get("footer").text()).toContain("Sample content");
+    for (const [section, initial] of [
+      ["#notices", 5],
+      ["#news", 3],
+    ] as const) {
+      const toggle = page.get(section + " button");
+      expect(page.findAll(section + " a")).toHaveLength(initial);
+      await toggle.trigger("click");
+      expect(page.findAll(section + " a")).toHaveLength(6);
+      await toggle.trigger("click");
+      expect(page.findAll(section + " a")).toHaveLength(initial);
+    }
+    await page.get('[aria-label="Previous service"]').trigger("click");
+    expect(page.get(".track a").attributes("href")).toContain("graduations");
+    await page.get('[aria-label="Next service"]').trigger("click");
+    expect(page.get(".track a").attributes("href")).toContain("registration");
+  });
+  it("keeps access during loading, empty and failed feed responses", async () => {
+    publicHome.value = {
+      urgentNotices: [],
+      latestNews: [],
+      upcomingEvents: [],
+      importantLinks: [],
+    };
+    loadingPublicHome.value = true;
+    const page = await renderHome();
+    expect(page.get(".content").attributes("aria-busy")).toBe("true");
+    publicHome.value = null;
     loadingPublicHome.value = false;
     await flushPromises();
-    expect(wrapper.findAll("#notices ul > li")).toHaveLength(2);
-    expect(wrapper.get("#notices").element.parentElement?.className).not.toContain("lg:grid-cols-");
+    expect(page.find("#news,#notices,#events,.announcement").exists()).toBe(false);
+    feedError.value = new Error("offline");
+    await flushPromises();
+    await page.get('[role="status"] button').trigger("click");
+    expect(refresh).toHaveBeenCalled();
+    expect(page.findAll("#portal-access a")).toHaveLength(3);
+  });
+  it("resolves all three direct links under the TEST mount and exposes the same login choices", async () => {
+    vi.stubEnv("VITE_EMHARE_MOUNT_PATH", "/mhare");
+    try {
+      const page = await renderHome();
+      for (const selector of ["#portal-access", "#gateway-login"]) {
+        expect(page.findAll(selector + " a").map((link) => link.attributes("href"))).toEqual([
+          "/mhare/applicant",
+          "/mhare/student#sign-in",
+          "/mhare/staff#sign-in",
+        ]);
+      }
+      expect(page.get(".email").attributes("href")).toBe("/mhare/information/student-email");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("provides each information page with a destination and rejects unknown topics", async () => {
+    const route = { params: { topic: "terms" } };
+    vi.stubGlobal("useRoute", () => route);
+    vi.stubGlobal("createError", () => new Error("missing"));
+    const component = (await import("../../pages/information/[topic].vue")).default;
+    for (const topic of ["terms", "privacy", "student-email"]) {
+      route.params.topic = topic;
+      const wrapper = mount(component);
+      expect(wrapper.get("h1").text()).toBeTruthy();
+      expect(wrapper.get("article a").attributes("href")).toMatch(/^https?:\/\//);
+    }
+    route.params.topic = "missing";
+    expect(() => mount(component)).toThrow("missing");
   });
 });

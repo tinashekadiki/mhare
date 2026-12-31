@@ -8,7 +8,7 @@ const adminPortalUrl = process.env.ADMIN_PORTAL_URL ?? "http://localhost:3000";
 
 async function openPublicGateway(page: Page) {
   await page.goto(studentPortalUrl, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Choose your portal" })).toBeVisible({
+  await expect(page.getByRole("navigation", { name: "Portals" })).toBeVisible({
     timeout: 15_000,
   });
 }
@@ -158,28 +158,43 @@ test.describe("single public eMhare gateway", () => {
     });
   });
 
-  test("shows the UZ crest above the portal cards without a navigation strip", async ({ page }) => {
+  test("aligns the identity and login controls above the gold portal bar", async ({ page }) => {
     await openPublicGateway(page);
     const header = page.getByRole("banner");
-    await expect(header.locator("nav, button")).toHaveCount(0);
-    const crest = header.getByRole("img", { name: "University of Zimbabwe" });
-    await expect(crest).toBeVisible();
-    await expect(crest).toHaveCSS("height", "120px");
-    await expect(crest).toHaveCSS("width", "135px");
+    await expect(header.getByRole("img")).toHaveCount(2);
+    await expect(header.getByRole("img").first()).toHaveAttribute("alt", "eMhare");
     await expect(page.locator("#portal-access a")).toHaveCount(3);
+    await expect(page.locator("footer")).toHaveCount(1);
+    await expect(page.locator("#portal-access")).toHaveCSS("position", "sticky");
+    const centres = await header.locator("img, .email, button").evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top + box.height / 2;
+      }),
+    );
+    expect(Math.max(...centres) - Math.min(...centres)).toBeLessThan(1);
+    await header.getByRole("button", { name: "Login" }).click();
+    await expect(page.locator("#gateway-login")).toBeVisible();
+    await expect(page.locator("#gateway-login a")).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#gateway-login")).not.toBeVisible();
+    await header.getByRole("link", { name: "Student Email" }).click();
+    await expect(page.getByRole("heading", { name: "Student email" })).toBeVisible();
+    await page.getByRole("link", { name: "Return to eMhare" }).click();
+    await expect(page.locator("#news")).toBeVisible();
   });
 
-  test("keeps the crest and Powered by eMhare visible on narrow screens", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
+  test("keeps both brands and all portal destinations within a narrow desktop window", async ({
+    page,
+  }) => {
     await openPublicGateway(page);
-    const header = page.getByRole("banner");
-    for (const width of [375, 320]) {
+    for (const width of [510, 375, 320]) {
       await page.setViewportSize({ width, height: 812 });
-      const crest = header.locator("[data-emhare-institution-logo]");
-      await expect(crest).toHaveCSS("width", "135px");
-      await expect(header.getByText("Powered by", { exact: true })).toBeInViewport({ ratio: 1 });
-      await expect(header.locator("[data-emhare-product-logo]")).toBeInViewport({ ratio: 1 });
-      expect(await header.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(width);
+      await expect(page.locator("[data-emhare-institution-logo]")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("[data-emhare-product-logo]")).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(1);
     }
   });
 
@@ -188,6 +203,12 @@ test.describe("single public eMhare gateway", () => {
       page,
     }) => {
       await page.addInitScript(() => localStorage.setItem("emhare:explicitSignOut", "signed-out"));
+      await page.route("**/.well-known/openid-configuration", (route) => {
+        const issuer = route.request().url().split("/.well-known/")[0];
+        return route.fulfill({
+          json: { issuer, authorization_endpoint: issuer + "/protocol/openid-connect/auth" },
+        });
+      });
       await page.route("**/protocol/openid-connect/auth?**", (route) =>
         route.fulfill({ contentType: "text/html", body: "<h1>Keycloak sign-in</h1>" }),
       );
@@ -202,7 +223,7 @@ test.describe("single public eMhare gateway", () => {
       );
       await page.goBack();
       await expect(page).toHaveURL(new URL(studentPortalUrl + "/").href);
-      await expect(page.getByRole("heading", { name: "Choose your portal" })).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Portals" })).toBeVisible();
     });
   }
 
@@ -217,10 +238,9 @@ test.describe("single public eMhare gateway", () => {
     );
 
     await openPublicGateway(page);
-    await expect(page.getByRole("img", { name: "University of Zimbabwe" })).toHaveAttribute(
-      "src",
-      "/images/brand/university-of-zimbabwe-logo.png",
-    );
+    await expect(
+      page.getByRole("banner").getByRole("img", { name: "University of Zimbabwe" }),
+    ).toHaveAttribute("src", "/images/brand/university-of-zimbabwe-logo.png");
     await expect
       .poll(() =>
         page
@@ -251,36 +271,35 @@ test.describe("single public eMhare gateway", () => {
     await expect(page.locator("#notices .emhare-panel")).toHaveCount(0);
     await expect(page.getByText("Registration deadline reminder")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Important links" })).toBeVisible();
-    await expect(page.locator('img[src="/images/gateway/student-community.webp"]')).toBeVisible();
-    const featuredUpdatesRegion = page.getByRole("region", {
-      name: "Featured university updates",
-    });
-    const researchImageSelector = 'img[src="/images/gateway/research-innovation.webp"]';
-    await expect(featuredUpdatesRegion.locator(researchImageSelector)).toHaveCount(1);
-    await expect(latestNewsRegion.locator(researchImageSelector)).toHaveCount(2);
-    await expect(
-      featuredUpdatesRegion.locator('img[src="/images/gateway/library-learning.webp"]'),
-    ).toBeVisible();
+    const services = page.getByRole("region", { name: "Featured services" });
+    await expect(services.locator("article")).toHaveCount(3);
+    await expect(services.getByRole("link", { name: /Registration/ })).toHaveAttribute(
+      "href",
+      /student-records\/registration$/,
+    );
+    await services.getByRole("button", { name: "Next service" }).click();
+    await expect(services.getByRole("link", { name: /Graduation/ })).toHaveAttribute(
+      "href",
+      /student-records\/graduations$/,
+    );
+    await services.getByRole("button", { name: "Previous service" }).click();
+    await expect(services.locator("article").first()).toContainText("REGISTER");
+    await expect(page.locator(".announcement a")).toHaveAttribute(
+      "href",
+      `/campaigns/${campaign.slug}`,
+    );
+    await page.screenshot({ path: testInfo.outputPath("public-gateway.png"), fullPage: true });
     await expect
       .poll(() =>
         page
-          .locator('img[src="/images/gateway/student-community.webp"]')
-          .evaluate((image: HTMLImageElement) => image.naturalWidth),
+          .locator("main img")
+          .evaluateAll((images) =>
+            images.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+          ),
       )
-      .toBeGreaterThan(0);
-    const libraryImage = featuredUpdatesRegion.locator(
-      'img[src="/images/gateway/library-learning.webp"]',
-    );
-    await libraryImage.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => libraryImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBeGreaterThan(0);
-
-    await page.screenshot({ path: testInfo.outputPath("public-gateway.png"), fullPage: true });
-
-    const sliderTrack = page.locator('[aria-roledescription="carousel"] > div').first();
-    await page.getByRole("button", { name: "Show next image" }).click();
-    await expect(sliderTrack).toHaveAttribute("style", /translateX\(-100%\)/);
+      .toBe(true);
+    await latestNewsRegion.getByRole("link", { name: /Research week opens/ }).click();
+    await expect(page.getByRole("heading", { name: "Research week opens" })).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
     expect(failedRequests).toEqual([]);

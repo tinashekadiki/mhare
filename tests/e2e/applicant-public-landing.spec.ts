@@ -79,7 +79,7 @@ test.describe("applicant public entry", () => {
 
     await crest.click();
     await expect(page).toHaveURL(new URL(studentPortalUrl.replace(/\/$/, "") + "/").href);
-    await expect(page.getByRole("heading", { name: "Choose your portal" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Portals" })).toBeVisible();
     await expect(page.locator("[data-emhare-institution-logo]")).toHaveAttribute(
       "src",
       applicantCrestPath!,

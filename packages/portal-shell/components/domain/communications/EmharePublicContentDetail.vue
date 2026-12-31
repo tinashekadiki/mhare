@@ -30,7 +30,7 @@ function formatDate(value: string) {
 
 <template>
   <div class="min-h-screen bg-emhare-canvas text-emhare-ink">
-    <EmharePublicGatewayHeader />
+    <EmhareGatewayMasthead />
     <main>
       <div v-if="pending" class="mx-auto max-w-4xl px-5 py-20 sm:px-8">
         <USkeleton class="h-12 w-3/4" />
