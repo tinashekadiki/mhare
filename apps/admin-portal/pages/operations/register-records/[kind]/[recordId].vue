@@ -19,7 +19,6 @@ definePageMeta({
   middleware: (to) => {
     if (
       to.params.kind !== "platform-users" ||
-      to.query.tab === "audit" ||
       to.query.includeDeleted === "true" ||
       !useEmhareAuth().hasPermission("CORE_USER_MANAGE")
     )
@@ -32,6 +31,7 @@ definePageMeta({
         recordKind: "platform-users",
         recordId: to.params.recordId,
         recordAction: "edit",
+        recordScope: to.query.tab === "audit" ? "audit" : undefined,
       },
     });
   },

@@ -365,8 +365,8 @@ test.describe("Core Identity authentication and RBAC", () => {
     await expect.poll(() => coreUsersRequests.length).toBe(1);
     expect(coreRolesRequests).toHaveLength(0);
 
-    await page.getByRole("button", { name: "Legacy access" }).click();
-    await expect.poll(() => coreRolesRequests.length).toBe(1);
+    await expect(page.getByRole("button", { name: "Legacy access" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Manage roles" })).toHaveCount(0);
   });
 
   test("provisions one user in Keycloak and Core or leaves neither", async ({
@@ -821,16 +821,7 @@ test.describe("Core Identity authentication and RBAC", () => {
     await userDrawer.getByRole("button", { name: "Cancel" }).click();
     await expect(userDrawer).not.toBeVisible();
 
-    await page.getByRole("button", { name: "Legacy access" }).click();
-    await expect(page.getByText("System Admin").first()).toBeVisible();
-    await page.getByRole("tab", { name: /Permissions/ }).click();
-    await expect(page.getByText("Manage users").first()).toBeVisible();
-    await page.getByRole("tab", { name: /Roles/ }).click();
-    await expect(page.getByText("Legacy access records")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create role" })).toHaveCount(0);
-    await page.getByRole("tab", { name: /User assignments/ }).click();
-    await expect(page.getByRole("button", { name: "Assign role" })).toHaveCount(0);
-
+    await expect(page.getByRole("button", { name: "Legacy access" })).toHaveCount(0);
     await page.goto("/operations/authorization");
     await page.getByRole("button", { name: "Create role bundle" }).click();
     const roleDrawer = page.getByRole("region", { name: "Create role bundle" });
@@ -844,19 +835,16 @@ test.describe("Core Identity authentication and RBAC", () => {
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Reference Data" }).click();
-    await expect(page.getByRole("tab", { name: /Countries/ })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /Lookup values/ })).toBeVisible();
-    const countryLookupValues = page.getByRole("region", {
-      name: "Lookup values · Countries",
-    });
-    await expect(countryLookupValues).toBeVisible();
-    await expect(countryLookupValues.getByLabel("Lookup set")).toContainText("Countries");
+    await expect(page.getByLabel("Reference data", { exact: true })).toContainText("Countries");
+    const countryLookupValues = page.getByRole("region", { name: "Countries" });
     await expect(countryLookupValues.getByText("Zimbabwe", { exact: true })).toBeVisible();
     await expect(countryLookupValues.getByRole("button", { name: "Create country" })).toBeVisible();
 
     await page.getByRole("button", { name: "Audit & Reports" }).click();
     await expect(page.getByText("Audit activity · 24h", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Core activity" })).toBeVisible();
+    await page.getByRole("tab", { name: "Login sessions" }).click();
+    await expect(page.getByRole("region", { name: "Core activity" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Login sessions" })).toBeVisible();
 
     let createdApplicationTypeRequest: Record<string, unknown> | null = null;

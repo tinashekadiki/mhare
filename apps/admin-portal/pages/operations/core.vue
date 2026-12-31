@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { resolveAuditActorNames, resolveActorNamesById } from "../../utils/compact-audit-actors";
+import type { RecordAudit } from "@emhare/portal-shell/types/record-audit";
 import type { Ref } from "vue";
 import EmhareUserAssignments from "@emhare/portal-shell/components/domain/operations/EmhareUserAssignments.vue";
 import EmhareRemoteSelect from "@emhare/portal-shell/components/forms/EmhareRemoteSelect.vue";
@@ -19,19 +21,13 @@ import {
   type UserRoleChanges,
 } from "@emhare/portal-shell/utils/role-assignment";
 
-// ADR-0023: roles are composed, approved, and assigned in Roles and access; the classic
-// Roles and permissions tab stays for reference only.
-const classicRbacEditable = false;
-
 definePageMeta({
   layout: "dashboard",
   requiredAnyPermissions: [
     "CORE_INSTITUTION_MANAGE",
     "CORE_USER_MANAGE",
-    "CORE_ROLE_MANAGE",
-    "CORE_PERMISSION_MANAGE",
-    "CORE_ROLE_ASSIGN",
     "CORE_REFERENCE_MANAGE",
+    "ADMISSIONS_SETUP_MANAGE",
     "CORE_AUDIT_READ",
     "CORE_WORKFLOW_MANAGE",
     "CORE_WORKFLOW_TASK",
@@ -58,42 +54,6 @@ type CoreUser = {
   displayName: string;
   status: string;
   lastLoginAt?: string;
-};
-
-type CoreRole = {
-  id: string;
-  code: string;
-  name: string;
-  scope: "SYSTEM" | "ACADEMIC_UNIT";
-  systemManaged: boolean;
-};
-
-type CorePermission = {
-  id: string;
-  code: string;
-  name: string;
-  category: string;
-  description?: string;
-};
-
-type RolePermissionGrant = {
-  id: string;
-  roleId: string;
-  permissionId: string;
-  permissionCode: string;
-  permissionName: string;
-  category: string;
-};
-
-type UserRoleAssignment = {
-  id: string;
-  roleId: string;
-  roleCode: string;
-  roleName: string;
-  academicUnitId?: string | null;
-  academicUnitName?: string;
-  startsAt: string;
-  endsAt?: string;
 };
 
 type ProvisionedUserAccess = {
@@ -284,9 +244,6 @@ type WorkflowTask = {
 type CoreDrawer =
   | "profile"
   | "user"
-  | "role"
-  | "permission"
-  | "grant"
   | "country"
   | "lookup-set"
   | "lookup-value"
@@ -315,17 +272,6 @@ const coreWorkspaceTabs = [
     requiredPermissions: ["CORE_USER_MANAGE"],
   },
   {
-    id: "rbac",
-    label: "Legacy access",
-    icon: "i-lucide-shield-check",
-    requiredPermissions: [
-      "CORE_USER_MANAGE",
-      "CORE_ROLE_MANAGE",
-      "CORE_PERMISSION_MANAGE",
-      "CORE_ROLE_ASSIGN",
-    ],
-  },
-  {
     id: "workflow",
     label: "Workflow Tasks",
     icon: "i-lucide-list-todo",
@@ -339,7 +285,7 @@ const coreWorkspaceTabs = [
     id: "reference",
     label: "Reference Data",
     icon: "i-lucide-list-checks",
-    requiredPermissions: ["CORE_REFERENCE_MANAGE"],
+    requiredPermissions: ["CORE_REFERENCE_MANAGE", "ADMISSIONS_SETUP_MANAGE"],
   },
   {
     id: "audit",
@@ -349,13 +295,34 @@ const coreWorkspaceTabs = [
   },
 ];
 const tabs = computed(() =>
-  coreWorkspaceTabs.filter((tab) =>
-    tab.id === "workflow"
-      ? tab.requiredPermissions.some(auth.hasPermission)
-      : tab.requiredPermissions.every(auth.hasPermission),
-  ),
+  coreWorkspaceTabs.filter((tab) => tab.requiredPermissions.some(auth.hasPermission)),
 );
 
+const canManageLookups = computed(() => auth.hasPermission("CORE_REFERENCE_MANAGE"));
+const referenceDatasets = computed(() => [
+  ...(canManageLookups.value
+    ? [
+        { label: "Countries", value: "countries", icon: "i-lucide-globe" },
+        { label: "Lookup sets", value: "lookup-sets", icon: "i-lucide-bookmark" },
+        { label: "Lookup values", value: "lookup-values", icon: "i-lucide-list-checks" },
+      ]
+    : []),
+  ...(auth.hasPermission("ADMISSIONS_SETUP_MANAGE")
+    ? [
+        { label: "Examination bodies", value: "exam-bodies", icon: "i-lucide-building-2" },
+        { label: "O Level subjects", value: "o-level-subjects", icon: "i-lucide-book-open" },
+        { label: "A Level subjects", value: "a-level-subjects", icon: "i-lucide-book-open" },
+        { label: "O Level grades", value: "o-level-grades", icon: "i-lucide-graduation-cap" },
+        { label: "A Level grades", value: "a-level-grades", icon: "i-lucide-graduation-cap" },
+      ]
+    : []),
+]);
+const activeReferenceDataset = ref(canManageLookups.value ? "countries" : "exam-bodies");
+const auditPanel = ref("activity");
+const auditPanels = [
+  { label: "Core activity", value: "activity", icon: "i-lucide-activity" },
+  { label: "Login sessions", value: "logins", icon: "i-lucide-log-in" },
+];
 const canReadCoreTasks = computed(
   () => auth.hasPermission("CORE_WORKFLOW_MANAGE") || auth.hasPermission("CORE_WORKFLOW_TASK"),
 );
@@ -364,14 +331,17 @@ const workflowTaskEndpoint = computed(() =>
   auth.hasPermission("CORE_WORKFLOW_MANAGE") ? "workflowTasks" : "myWorkflowTasks",
 );
 
+const workflowPanel = ref(canReadCoreTasks.value ? "core" : "admissions");
+const workflowPanels = [
+  { label: "Core tasks", value: "core", icon: "i-lucide-list-checks" },
+  { label: "Admissions tasks", value: "admissions", icon: "i-lucide-graduation-cap" },
+];
 const requestedWorkspaceTab = typeof route.query.tab === "string" ? route.query.tab : "";
 const activeTab = ref(
   tabs.value.some((tab) => tab.id === requestedWorkspaceTab)
     ? requestedWorkspaceTab
     : (tabs.value[0]?.id ?? "profile"),
 );
-const activeRbacDataset = ref("roles");
-const activeReferenceDataset = ref("lookup-values");
 const loading = ref(false);
 const error = ref("");
 const drawerOpen = ref(false);
@@ -379,10 +349,6 @@ const drawerSaving = ref(false);
 const drawerKind = ref<CoreDrawer | null>(null);
 
 const users = ref<CoreUser[]>([]);
-const roles = ref<CoreRole[]>([]);
-const permissions = ref<CorePermission[]>([]);
-const rolePermissions = ref<RolePermissionGrant[]>([]);
-const assignments = ref<UserRoleAssignment[]>([]);
 const countries = ref<Country[]>([]);
 const lookupSets = ref<LookupSet[]>([]);
 const lookupValues = ref<LookupValue[]>([]);
@@ -406,10 +372,7 @@ const operationalReport = ref<CoreOperationalReport>({
 const workflowTasks = ref<WorkflowTask[]>([]);
 const selectedWorkflowTask = ref<WorkflowTask | null>(null);
 
-const selectedRoleId = ref("");
-const selectedUserId = ref("");
 const selectedLookupSetId = ref("");
-const countryReferenceSelectionId = "__countries__";
 
 const defaultProfile = {
   code: "UZ",
@@ -480,28 +443,55 @@ function currentProfile() {
 }
 let originalProfile = currentProfile();
 const canAssignRoles = computed(() => auth.hasPermission("CORE_AUTHORIZATION_ASSIGN"));
-async function manageUserRoles(row: Record<string, unknown>) {
-  await navigateTo({
-    path: "/operations/authorization",
-    query: { tab: "assignments", userId: String(row.id) },
-  });
+const userPanel = ref("roles");
+const userPanels = [
+  { label: "Roles", value: "roles", icon: "i-lucide-shield-check" },
+  { label: "Audit", value: "audit", icon: "i-lucide-history" },
+];
+const actorDirectory = {
+  currentUser: auth.currentUserProfile?.value?.user,
+  canReadDirectory: auth.hasPermission("CORE_AUDIT_READ"),
+  lookup: (ids: string[]) =>
+    api.request<Record<string, string>>(
+      "/api/core/audit-actors?ids=" + encodeURIComponent(ids.join(",")),
+    ),
+};
+const auditActors = ref<Record<string, string>>({});
+watch(auditEvents, async (events) => {
+  const names = await resolveActorNamesById(
+    events.map((event) => event.actorUserId ?? null),
+    actorDirectory,
+  );
+  if (auditEvents.value === events) auditActors.value = names;
+});
+async function loadUserAuditPage(cursor = "") {
+  const id = encodeURIComponent(userForm.id);
+  const { audit } = await api.request<{ audit: RecordAudit | null }>(
+    `/api/core/compact-records/platform-users/${id}?audit=true` +
+      (cursor ? "&auditCursor=" + encodeURIComponent(cursor) : ""),
+  );
+  if (!audit) return null;
+  return { history: audit, actorNames: await resolveAuditActorNames(audit, actorDirectory) };
 }
+const userAudit = shallowRef<Awaited<ReturnType<typeof loadUserAuditPage>>>();
+const auditFailed = ref(false);
+const auditRetry = ref(0);
+watch([() => userForm.id, userPanel, auditRetry], async ([id, panel], _, onCleanup) => {
+  userAudit.value = undefined;
+  auditFailed.value = false;
+  if (!id || panel !== "audit") return;
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  try {
+    const result = await loadUserAuditPage();
+    if (!stale) userAudit.value = result;
+  } catch {
+    if (!stale) auditFailed.value = true;
+  }
+});
 let userAccessDraftSequence = 0;
-const roleForm = reactive({
-  id: "",
-  code: "",
-  name: "",
-  scope: "SYSTEM" as "SYSTEM" | "ACADEMIC_UNIT",
-  systemManaged: false,
-});
-const permissionForm = reactive({
-  id: "",
-  code: "",
-  name: "",
-  category: "CORE",
-  description: "",
-});
-const grantForm = reactive({ permissionId: "" });
 const countryForm = reactive({
   id: "",
   iso2Code: "",
@@ -560,8 +550,6 @@ const workflowDecisionForm = reactive({
 });
 
 const userTableState = ref<TableState>({ page: 1, pageSize: 25 });
-const roleTableState = ref<TableState>({ page: 1, pageSize: 25 });
-const permissionTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const countryTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const lookupSetTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const lookupValueTableState = ref<TableState>({ page: 1, pageSize: 25 });
@@ -571,12 +559,9 @@ const oLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const aLevelGradeTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const loginTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const auditTableState = ref<TableState>({ page: 1, pageSize: 25 });
-const grantTableState = ref<TableState>({ page: 1, pageSize: 25 });
-const assignmentTableState = ref<TableState>({ page: 1, pageSize: 25 });
 const workflowTableState = ref<TableState>({ page: 1, pageSize: 25 });
 
 const userStatuses = ["INVITED", "ACTIVE", "LOCKED", "DISABLED"];
-const roleScopes = ["SYSTEM", "ACADEMIC_UNIT"];
 const qualificationSubjectGroups = [
   "ARTS",
   "COMMERCIAL",
@@ -586,40 +571,12 @@ const qualificationSubjectGroups = [
   "SCIENCE",
   "TECHNICAL",
 ];
-const permissionCategories = [
-  "CORE",
-  "ACADEMIC_SETUP",
-  "ADMISSIONS",
-  "FINANCE",
-  "STUDENT_RECORDS",
-  "ASSESSMENT_RESULTS",
-  "EXAMS",
-  "ACCOMMODATION",
-  "DINING",
-  "DOCUMENTS",
-  "NOTIFICATIONS",
-];
-
 const userColumns = [
   { key: "displayName", label: "Name", sortable: true, frozen: true },
   { key: "email", label: "Email", sortable: true },
   { key: "phoneNumber", label: "Phone", sortable: true },
   { key: "status", label: "Status", sortable: true },
   { key: "lastLoginAt", label: "Last login", sortable: true },
-];
-
-const roleColumns = [
-  { key: "name", label: "Role", sortable: true, frozen: true },
-  { key: "code", label: "Code", sortable: true },
-  { key: "scope", label: "Scope", sortable: true },
-  { key: "systemManaged", label: "Managed", sortable: true },
-];
-
-const permissionColumns = [
-  { key: "name", label: "Permission", sortable: true, frozen: true },
-  { key: "code", label: "Code", sortable: true },
-  { key: "category", label: "Category", sortable: true },
-  { key: "description", label: "Description", sortable: true },
 ];
 
 const countryColumns = [
@@ -675,20 +632,6 @@ const auditColumns = [
   { key: "actorUserId", label: "Actor", sortable: true },
 ];
 
-const grantColumns = [
-  { key: "permissionName", label: "Permission", sortable: true, frozen: true },
-  { key: "permissionCode", label: "Code", sortable: true },
-  { key: "category", label: "Category", sortable: true },
-];
-
-const assignmentColumns = [
-  { key: "roleName", label: "Role", sortable: true, frozen: true },
-  { key: "roleCode", label: "Code", sortable: true },
-  { key: "academicUnitName", label: "Academic unit", sortable: true },
-  { key: "startsAt", label: "Starts", sortable: true },
-  { key: "endsAt", label: "Ends", sortable: true },
-];
-
 const workflowColumns = [
   { key: "taskReference", label: "Task", sortable: true, frozen: true },
   { key: "title", label: "Title", sortable: true },
@@ -699,13 +642,6 @@ const workflowColumns = [
   { key: "status", label: "Status", sortable: true },
 ];
 
-const selectedRoles = ref<Record<string, CoreRole>>({});
-function rememberRole(role?: CoreRole) {
-  if (role) selectedRoles.value[role.id] = role;
-}
-function roleById(id: string) {
-  return selectedRoles.value[id] ?? roles.value.find((role) => role.id === id);
-}
 const chosenSet = ref<LookupSet>();
 const baseCurrencyOptions = [{ label: "USD · transaction base currency", value: "USD" }];
 const paymentCurrencyOptions = [
@@ -713,11 +649,7 @@ const paymentCurrencyOptions = [
   { label: "ZWG · Local-currency account", value: "ZWG" },
 ];
 const timezoneOptions = [{ label: "Africa/Harare · Zimbabwe", value: "Africa/Harare" }];
-const selectedRole = computed(() => roleById(selectedRoleId.value));
-const selectedUser = ref<{ code: string }>();
-const countryLookupSelected = computed(
-  () => selectedLookupSetId.value === countryReferenceSelectionId,
-);
+const countryLookupSelected = computed(() => activeReferenceDataset.value === "countries");
 const referenceArchive = computed(() => {
   if (activeTab.value !== "reference") return undefined;
   if (activeReferenceDataset.value === "lookup-sets") {
@@ -727,7 +659,7 @@ const referenceArchive = computed(() => {
       path: "/api/core/registers/lookupSets?page=0&size=25&deleted=true",
     };
   }
-  if (activeReferenceDataset.value !== "lookup-values") return undefined;
+
   if (countryLookupSelected.value) {
     return {
       kind: "countries",
@@ -735,7 +667,8 @@ const referenceArchive = computed(() => {
       path: "/api/core/registers/countries?page=0&size=25&deleted=true",
     };
   }
-  if (!selectedLookupSetId.value) return undefined;
+  if (activeReferenceDataset.value !== "lookup-values" || !selectedLookupSetId.value)
+    return undefined;
   return {
     kind: "lookup-values",
     title: "Deleted lookup values",
@@ -779,14 +712,6 @@ const referenceArchiveColumns = computed(() => [
   { accessorKey: "status", header: "Status", enableSorting: false, enableColumnFilter: false },
 ]);
 const selectedLookupSet = computed(() => {
-  if (countryLookupSelected.value) {
-    return {
-      id: countryReferenceSelectionId,
-      code: "COUNTRIES",
-      name: "Countries",
-      description: "Authoritative country codes and nationality labels.",
-    };
-  }
   return chosenSet.value?.id === selectedLookupSetId.value
     ? chosenSet.value
     : lookupSets.value.find((lookupSet) => lookupSet.id === selectedLookupSetId.value);
@@ -834,16 +759,6 @@ const activeProfileLogoUrl = computed(
 const activeProfileRegistrarSignatureUrl = computed(
   () => profileRegistrarSignaturePreviewUrl.value || storedProfileRegistrarSignatureUrl.value,
 );
-const assignmentRows = computed(() =>
-  assignments.value.map((assignment) => ({
-    ...assignment,
-    academicUnitName: assignment.academicUnitId
-      ? (academicSetup.overview.value?.academicUnits.find(
-          (unit) => unit.id === assignment.academicUnitId,
-        )?.name ?? assignment.academicUnitId)
-      : "Institution-wide",
-  })),
-);
 const workflowRows = computed(() =>
   workflowTasks.value.map((task) => ({
     ...task,
@@ -856,82 +771,6 @@ const workflowRows = computed(() =>
           )?.name ?? "Academic unit"),
   })),
 );
-
-const rbacDatasets = computed(() => [
-  {
-    label: "Roles",
-    value: "roles",
-    icon: "i-lucide-shield-check",
-    badge: roleTable.total,
-  },
-  {
-    label: "Permissions",
-    value: "permissions",
-    icon: "i-lucide-list-checks",
-    badge: permissionTable.total,
-  },
-  {
-    label: "Role grants",
-    value: "grants",
-    icon: "i-lucide-check-circle",
-    badge: grantTable.total,
-  },
-  {
-    label: "User assignments",
-    value: "assignments",
-    icon: "i-lucide-user-plus",
-    badge: assignmentTable.total,
-  },
-]);
-
-const referenceDatasets = computed(() => [
-  {
-    label: "Lookup sets",
-    value: "lookup-sets",
-    icon: "i-lucide-bookmark",
-    badge: lookupSetTable.total,
-  },
-  {
-    label: "Lookup values",
-    value: "lookup-values",
-    icon: "i-lucide-list-checks",
-    badge: countryLookupSelected.value ? countryTable.total : lookupValueTable.total,
-  },
-  ...(auth.hasPermission("ADMISSIONS_SETUP_MANAGE")
-    ? [
-        {
-          label: "Examination bodies",
-          value: "exam-bodies",
-          icon: "i-lucide-building-2",
-          badge: examBodyTable.total,
-        },
-      ]
-    : []),
-  {
-    label: "O Level subjects",
-    value: "o-level-subjects",
-    icon: "i-lucide-book-open-check",
-    badge: oLevelSubjectTable.total,
-  },
-  {
-    label: "A Level subjects",
-    value: "a-level-subjects",
-    icon: "i-lucide-book-open-check",
-    badge: aLevelSubjectTable.total,
-  },
-  {
-    label: "O Level grades",
-    value: "o-level-grades",
-    icon: "i-lucide-graduation-cap",
-    badge: oLevelGradeTable.total,
-  },
-  {
-    label: "A Level grades",
-    value: "a-level-grades",
-    icon: "i-lucide-graduation-cap",
-    badge: aLevelGradeTable.total,
-  },
-]);
 
 const profileDetails = computed(() => [
   { label: "Institution code", value: institutionProfile.value.code },
@@ -953,12 +792,6 @@ const drawerTitle = computed(() => {
       return "Edit institution profile";
     case "user":
       return userForm.id ? "Edit user" : "Provision user access";
-    case "role":
-      return roleForm.id ? "Edit role" : "Create role";
-    case "permission":
-      return permissionForm.id ? "Edit permission" : "Create permission";
-    case "grant":
-      return "Grant permission to role";
     case "country":
       return countryForm.id ? "Edit country" : "Create country";
     case "lookup-set":
@@ -988,12 +821,6 @@ const drawerDescription = computed(() => {
       return userForm.id
         ? "Update personal details and account status."
         : "Enter the account details and select published roles.";
-    case "role":
-      return "Define a reusable responsibility boundary for operational access.";
-    case "permission":
-      return "Maintain a named business capability in the permission catalogue.";
-    case "grant":
-      return "Attach one permission to the selected role.";
     case "country":
       return "Maintain authoritative country and nationality reference data.";
     case "lookup-set":
@@ -1039,12 +866,6 @@ const drawerSubmitDisabled = computed(() => {
         return !userIdentityStepComplete() || !userAccessStepComplete();
       }
       return !userIdentityStepComplete() || !!pendingRoles.value?.invalid;
-    case "role":
-      return !roleForm.code.trim() || !roleForm.name.trim();
-    case "permission":
-      return !permissionForm.code.trim() || !permissionForm.name.trim();
-    case "grant":
-      return !selectedRoleId.value || !grantForm.permissionId;
     case "country":
       return (
         !countryForm.iso2Code.trim() ||
@@ -1088,8 +909,8 @@ onMounted(() => {
     auth.hasPermission("CORE_REFERENCE_MANAGE") &&
     (reference === "countries" || reference === "lookup-sets" || reference === "lookup-values")
   ) {
-    activeReferenceDataset.value = reference === "lookup-sets" ? "lookup-sets" : "lookup-values";
-    selectedLookupSetId.value = query.get("lookupSetId") || countryReferenceSelectionId;
+    activeReferenceDataset.value = reference;
+    selectedLookupSetId.value = query.get("lookupSetId") || "";
     referenceStatus.value = "deleted";
     if (activeTab.value !== "reference") {
       activeTab.value = "reference";
@@ -1106,7 +927,7 @@ onBeforeUnmount(() => {
 });
 
 watch(
-  () => [...assignments.value, ...workflowTasks.value].map((row) => row.academicUnitId),
+  () => workflowTasks.value.map((row) => row.academicUnitId),
   async (ids) => {
     try {
       await academicSetup.ensureOverview({ academicUnits: ids });
@@ -1120,11 +941,14 @@ watch(activeTab, () => {
   void loadCoreData();
 });
 
-watch(selectedRoleId, () => grantTable.reset());
-watch(selectedUserId, () => {
-  void assignmentTable.reset();
+watch([activeReferenceDataset, selectedLookupSetId], ([dataset, id], [previous, oldId]) => {
+  if (activeTab.value !== "reference") return;
+  if (dataset === "lookup-values" && id !== oldId) void lookupValueTable.reset();
+  else if (dataset !== previous) void refreshReference();
 });
-watch(selectedLookupSetId, () => lookupValueTable.reset());
+watch(auditPanel, () => {
+  void activeAuditTable.value.refresh();
+});
 
 function parseProfileJson(value?: string) {
   if (!value?.trim()) {
@@ -1484,9 +1308,6 @@ const examBodyTable = createCoreTable(
   examBodyTableState,
   examBodies,
 );
-watch(activeReferenceDataset, (dataset) => {
-  if (dataset === "exam-bodies") void examBodyTable.refresh();
-});
 
 const aLevelSubjectTable = createCoreTable(
   "/api/admissions/registers/subjects",
@@ -1519,27 +1340,6 @@ const oLevelGradeTable = createCoreTable(
 const userTable = createCoreTable("users", "Users", userTableState, users);
 const loginTable = createCoreTable("loginEvents", "Login sessions", loginTableState, loginEvents);
 const auditTable = createCoreTable("auditEvents", "Core activity", auditTableState, auditEvents);
-const roleTable = createCoreTable("roles", "Roles", roleTableState, roles);
-const permissionTable = createCoreTable(
-  "permissions",
-  "Permissions",
-  permissionTableState,
-  permissions,
-);
-const grantTable = createCoreTable(
-  "roleGrants",
-  "Role grants",
-  grantTableState,
-  rolePermissions,
-  () => (selectedRoleId.value ? { roleId: selectedRoleId.value } : null),
-);
-const assignmentTable = createCoreTable(
-  "userAssignments",
-  "Assignments",
-  assignmentTableState,
-  assignments,
-  () => (selectedUserId.value ? { userId: selectedUserId.value } : null),
-);
 const workflowTable = createCoreTable(
   workflowTaskEndpoint.value,
   "Workflow tasks",
@@ -1563,15 +1363,32 @@ const lookupValueTable = createCoreTable(
       ? { lookupSetId: selectedLookupSetId.value }
       : null,
 );
+const activeAuditTable = computed(() =>
+  auditPanel.value === "activity" ? auditTable : loginTable,
+);
+const referenceTables: Record<string, typeof countryTable> = {
+  countries: countryTable,
+  "lookup-sets": lookupSetTable,
+  "lookup-values": lookupValueTable,
+  "exam-bodies": examBodyTable,
+  "a-level-subjects": aLevelSubjectTable,
+  "o-level-subjects": oLevelSubjectTable,
+  "o-level-grades": oLevelGradeTable,
+  "a-level-grades": aLevelGradeTable,
+};
+function refreshReference() {
+  return referenceTables[activeReferenceDataset.value]!.refresh();
+}
+function manageLookupValues(row: Record<string, unknown>) {
+  chosenSet.value = row as unknown as LookupSet;
+  selectedLookupSetId.value = String(row.id);
+  activeReferenceDataset.value = "lookup-values";
+}
 function cancelCoreTables() {
   for (const table of [
     userTable,
     loginTable,
     auditTable,
-    roleTable,
-    permissionTable,
-    grantTable,
-    assignmentTable,
     workflowTable,
     lookupSetTable,
     countryTable,
@@ -1605,36 +1422,17 @@ async function loadCoreData() {
       case "users":
         await userTable.refresh();
         break;
-      case "rbac":
-        await Promise.all([
-          roleTable.refresh(),
-          permissionTable.refresh(),
-          grantTable.refresh(),
-          assignmentTable.refresh(),
-        ]);
-        break;
       case "workflow":
         if (canReadCoreTasks.value) await workflowTable.refresh();
         break;
       case "reference": {
-        selectedLookupSetId.value ||= countryReferenceSelectionId;
-        await Promise.all([
-          countryTable.refresh(),
-          lookupSetTable.refresh(),
-          lookupValueTable.refresh(),
-          activeReferenceDataset.value === "exam-bodies" ? examBodyTable.refresh() : undefined,
-          aLevelSubjectTable.refresh(),
-          aLevelGradeTable.refresh(),
-          oLevelSubjectTable.refresh(),
-          oLevelGradeTable.refresh(),
-        ]);
+        await refreshReference();
         break;
       }
       case "audit": {
         const [reportResult] = await Promise.all([
           api.request<CoreOperationalReport>("/api/core/reports/overview"),
-          auditTable.refresh(),
-          loginTable.refresh(),
+          activeAuditTable.value.refresh(),
         ]);
         if (generation !== loadGeneration) return;
         operationalReport.value = reportResult;
@@ -1781,16 +1579,6 @@ function returnToPreviousUserProvisioningStep() {
   }
 }
 
-function createRole() {
-  resetRoleForm();
-  openDrawer("role");
-}
-
-function createPermission() {
-  resetPermissionForm();
-  openDrawer("permission");
-}
-
 function createCountry() {
   resetCountryForm();
   openDrawer("country");
@@ -1845,12 +1633,6 @@ function handleDrawerClosed() {
     case "user":
       resetUserForm();
       break;
-    case "role":
-      resetRoleForm();
-      break;
-    case "permission":
-      resetPermissionForm();
-      break;
     case "country":
       resetCountryForm();
       break;
@@ -1896,15 +1678,6 @@ async function submitDrawer() {
         break;
       case "user":
         await saveUser();
-        break;
-      case "role":
-        await saveRole();
-        break;
-      case "permission":
-        await savePermission();
-        break;
-      case "grant":
-        await grantPermission();
         break;
       case "country":
         await saveCountry();
@@ -2086,7 +1859,7 @@ async function saveUser() {
       provisionedAccess.keycloakIdentityCreated ? "User provisioned" : "User access linked",
       [
         pending
-          ? "Role requests are awaiting approval in Roles and access."
+          ? "Role requests are awaiting approval in Roles & Permissions."
           : "The requested roles are active.",
         provisionedAccess.temporaryPassword
           ? `Sign in with ${provisionedAccess.user.email}. Temporary password: ${provisionedAccess.temporaryPassword} The user must change it at first sign-in.`
@@ -2108,7 +1881,8 @@ async function saveUser() {
   await loadCoreData();
 }
 
-function editUser(row: Record<string, unknown>) {
+function editUser(row: Record<string, unknown>, panel = "roles") {
+  userPanel.value = canAssignRoles.value ? panel : "audit";
   Object.assign(userForm, {
     id: row.id,
     username: row.username,
@@ -2140,6 +1914,7 @@ async function disableUser(row: Record<string, unknown>) {
 }
 
 function resetUserForm() {
+  userPanel.value = "roles";
   pendingRoles.value = undefined;
   Object.assign(userForm, {
     id: "",
@@ -2151,139 +1926,6 @@ function resetUserForm() {
   });
   userProvisioningStep.value = "identity";
   userAccessDrafts.value = [createUserAccessDraft()];
-}
-
-async function saveRole() {
-  const body = {
-    code: roleForm.code,
-    name: roleForm.name,
-    scope: roleForm.scope,
-    systemManaged: roleForm.systemManaged,
-  };
-  if (roleForm.id) {
-    await api.request(`/api/core/roles/${roleForm.id}`, {
-      method: "PUT",
-      body,
-    });
-  } else {
-    await api.request("/api/core/roles", { method: "POST", body });
-  }
-  resetRoleForm();
-  await showSuccess("Role saved", "RBAC roles are updated.");
-  await loadCoreData();
-}
-
-function editRole(row: Record<string, unknown>) {
-  Object.assign(roleForm, row);
-  selectedRoleId.value = String(row.id);
-  openDrawer("role");
-}
-
-async function deleteRole(row: Record<string, unknown>) {
-  if (
-    !(await confirmAction({
-      title: "Delete role?",
-      text: `Soft delete ${row.name}?`,
-      confirmButtonText: "Delete role",
-      destructive: true,
-    }))
-  ) {
-    return;
-  }
-  await api.request(`/api/core/roles/${row.id}`, { method: "DELETE" });
-  await showSuccess("Role deleted", "The role was soft-deleted.");
-  await loadCoreData();
-}
-
-function resetRoleForm() {
-  Object.assign(roleForm, {
-    id: "",
-    code: "",
-    name: "",
-    scope: "SYSTEM",
-    systemManaged: false,
-  });
-}
-
-async function savePermission() {
-  const body = {
-    code: permissionForm.code,
-    name: permissionForm.name,
-    category: permissionForm.category,
-    description: permissionForm.description,
-  };
-  if (permissionForm.id) {
-    await api.request(`/api/core/permissions/${permissionForm.id}`, {
-      method: "PUT",
-      body,
-    });
-  } else {
-    await api.request("/api/core/permissions", { method: "POST", body });
-  }
-  resetPermissionForm();
-  await showSuccess("Permission saved", "Permission catalogue is updated.");
-  await loadCoreData();
-}
-
-function editPermission(row: Record<string, unknown>) {
-  Object.assign(permissionForm, row);
-  openDrawer("permission");
-}
-
-async function deletePermission(row: Record<string, unknown>) {
-  if (
-    !(await confirmAction({
-      title: "Delete permission?",
-      text: `Soft delete ${row.name}?`,
-      confirmButtonText: "Delete permission",
-      destructive: true,
-    }))
-  ) {
-    return;
-  }
-  await api.request(`/api/core/permissions/${row.id}`, { method: "DELETE" });
-  await showSuccess("Permission deleted", "The permission was soft-deleted.");
-  await loadCoreData();
-}
-
-function resetPermissionForm() {
-  Object.assign(permissionForm, {
-    id: "",
-    code: "",
-    name: "",
-    category: "CORE",
-    description: "",
-  });
-}
-
-async function grantPermission() {
-  if (!selectedRoleId.value || !grantForm.permissionId) {
-    return;
-  }
-  await api.request(`/api/core/roles/${selectedRoleId.value}/permissions`, {
-    method: "POST",
-    body: { permissionId: grantForm.permissionId },
-  });
-  grantForm.permissionId = "";
-  await grantTable.refresh();
-  await showSuccess("Permission granted", "The role permission matrix is updated.");
-}
-
-async function revokePermission(grant: RolePermissionGrant) {
-  if (
-    !(await confirmAction({
-      title: "Revoke permission?",
-      text: grant.permissionName,
-      confirmButtonText: "Revoke",
-      destructive: true,
-    }))
-  ) {
-    return;
-  }
-  await api.request(`/api/core/roles/${grant.roleId}/permissions/${grant.permissionId}`, {
-    method: "DELETE",
-  });
-  await grantTable.refresh();
 }
 
 async function saveCountry() {
@@ -2632,10 +2274,6 @@ function resetQualificationGradeForm(level: "O_LEVEL" | "A_LEVEL" = "O_LEVEL") {
   });
 }
 
-function revokeGrantRow(row: Record<string, unknown>) {
-  return revokePermission(row as unknown as RolePermissionGrant);
-}
-
 function rowAction(
   payload: { action: { id: string }; row: Record<string, unknown> },
   handlers: Record<string, (row: Record<string, unknown>) => void | Promise<void>>,
@@ -2665,6 +2303,7 @@ function compactRecords<Row extends { id: string }>(resource: string, rows: Ref<
     },
   };
 }
+let requestedUserPanel = "roles";
 const compactUsers = compactRecords("users", users);
 const compactCountries = compactRecords("countries", countries);
 const compactSets = compactRecords("lookupSets", lookupSets);
@@ -2672,8 +2311,9 @@ const compactValues = compactRecords("lookupValues", lookupValues);
 bindCompactAction(
   "platform-users",
   compactUsers.records,
-  { edit: editUser, delete: disableUser },
-  (_, id) => {
+  { edit: (row) => editUser(row, requestedUserPanel), delete: disableUser },
+  (scope, id) => {
+    requestedUserPanel = scope === "audit" ? "audit" : "roles";
     activeTab.value = "users";
     compactUsers.resolve(id);
   },
@@ -2684,8 +2324,7 @@ bindCompactAction(
   { edit: editCountry, delete: deleteCountry },
   (_, id) => {
     activeTab.value = "reference";
-    activeReferenceDataset.value = "lookup-values";
-    selectedLookupSetId.value = countryReferenceSelectionId;
+    activeReferenceDataset.value = "countries";
     compactCountries.resolve(id);
   },
 );
@@ -2720,6 +2359,7 @@ bindCompactAction(
       <UDashboardNavbar title="Core Identity">
         <template #right>
           <UButton
+            v-if="activeTab !== 'workflow' || workflowPanel === 'core'"
             icon="i-lucide-refresh-cw"
             label="Refresh"
             color="primary"
@@ -2846,9 +2486,6 @@ bindCompactAction(
               :state="userTableState"
               :loading="userTable.pending"
               :row-actions="[
-                ...(canAssignRoles
-                  ? [{ id: 'access', label: 'Manage roles', icon: 'i-lucide-user-round-cog' }]
-                  : []),
                 { id: 'edit', label: 'Edit profile', icon: 'i-lucide-pencil' },
                 {
                   id: 'disable',
@@ -2858,9 +2495,7 @@ bindCompactAction(
                 },
               ]"
               @update:state="userTable.change"
-              @row-action="
-                rowAction($event, { edit: editUser, access: manageUserRoles, disable: disableUser })
-              "
+              @row-action="rowAction($event, { edit: editUser, disable: disableUser })"
             >
               <template #status-cell="{ value }">
                 <EmhareStatusPill
@@ -2883,171 +2518,32 @@ bindCompactAction(
           </EmhareRegisterPanel>
         </section>
 
-        <section v-if="activeTab === 'rbac'" class="space-y-4">
-          <UAlert
-            color="primary"
-            variant="soft"
-            icon="i-lucide-key-round"
-            title="Legacy access records"
-            description="These records are read-only. Older grants can still provide access. Use Roles and access for published roles, assignments and approvals."
-          />
-          <UTabs
-            v-model="activeRbacDataset"
-            :items="rbacDatasets"
-            :content="false"
-            color="primary"
-            variant="pill"
-          />
-
-          <EmhareRegisterPanel
-            v-if="activeRbacDataset === 'roles'"
-            title="Roles"
-            :record-count="roleTable.total"
-          >
-            <template #actions>
-              <UButton
-                v-if="classicRbacEditable"
-                icon="i-lucide-plus"
-                label="Create role"
-                color="primary"
-                @click="createRole"
-              />
-            </template>
-            <EmhareDataTable
-              record-kind="roles"
-              record-column="name"
-              :columns="roleColumns"
-              :rows="roles as unknown as Record<string, unknown>[]"
-              :total="roleTable.total"
-              :state="roleTableState"
-              :loading="roleTable.pending"
-              :row-actions="[]"
-              @update:state="roleTable.change"
-              @row-action="rowAction($event, { edit: editRole, delete: deleteRole })"
-            />
-          </EmhareRegisterPanel>
-
-          <EmhareRegisterPanel
-            v-if="activeRbacDataset === 'permissions'"
-            title="Permissions"
-            :record-count="permissionTable.total"
-          >
-            <template #actions>
-              <UButton
-                v-if="classicRbacEditable"
-                icon="i-lucide-plus"
-                label="Create permission"
-                color="primary"
-                @click="createPermission"
-              />
-            </template>
-            <EmhareDataTable
-              record-kind="permissions"
-              record-column="name"
-              :columns="permissionColumns"
-              :rows="permissions as unknown as Record<string, unknown>[]"
-              :total="permissionTable.total"
-              :state="permissionTableState"
-              :loading="permissionTable.pending"
-              :row-actions="[]"
-              @update:state="permissionTable.change"
-              @row-action="
-                rowAction($event, {
-                  edit: editPermission,
-                  delete: deletePermission,
-                })
-              "
-            />
-          </EmhareRegisterPanel>
-
-          <EmhareRegisterPanel
-            v-if="activeRbacDataset === 'grants'"
-            :title="selectedRole ? `Role grants · ${selectedRole.name}` : 'Role grants'"
-            :record-count="grantTable.total"
-          >
-            <template #actions>
-              <EmhareGuidedActionButton
-                v-if="classicRbacEditable"
-                icon="i-lucide-plus"
-                label="Grant permission"
-                color="primary"
-                guidance-title="Select a role first"
-                :guidance-instructions="
-                  selectedRoleId ? [] : ['Select the role that should receive the permission.']
-                "
-                @click="openDrawer('grant')"
-              />
-            </template>
-            <div class="mb-3 max-w-xl">
-              <UFormField label="Role"
-                ><EmhareRemoteSelect
-                  v-model="selectedRoleId"
-                  aria-label="Role"
-                  resource="roles"
-                  @selected="rememberRole"
-              /></UFormField>
-            </div>
-            <EmhareDataTable
-              record-kind="role-permissions"
-              record-column="permissionName"
-              :columns="grantColumns"
-              :rows="rolePermissions as unknown as Record<string, unknown>[]"
-              :total="grantTable.total"
-              :state="grantTableState"
-              :loading="grantTable.pending"
-              :row-actions="[]"
-              @update:state="grantTable.change"
-              @row-action="rowAction($event, { revoke: revokeGrantRow })"
-            />
-          </EmhareRegisterPanel>
-
-          <EmhareRegisterPanel
-            v-if="activeRbacDataset === 'assignments'"
-            :title="selectedUser ? `User assignments · ${selectedUser.code}` : 'User assignments'"
-            :record-count="assignmentTable.total"
-          >
-            <div class="mb-3 max-w-xl">
-              <UFormField label="User" name="selectedUser"
-                ><EmhareRemoteSelect
-                  v-model="selectedUserId"
-                  resource="users"
-                  aria-label="User"
-                  @selected="selectedUser = $event"
-              /></UFormField>
-            </div>
-            <EmhareDataTable
-              record-kind="user-role-assignments"
-              record-column="roleName"
-              :columns="assignmentColumns"
-              :rows="assignmentRows as unknown as Record<string, unknown>[]"
-              :total="assignmentTable.total"
-              :state="assignmentTableState"
-              :loading="assignmentTable.pending"
-              :row-actions="[]"
-              @update:state="assignmentTable.change"
-            >
-              <template #endsAt-cell="{ value }">
-                <EmhareStatusPill
-                  :label="value ? 'Expired' : 'Active'"
-                  :tone="value ? 'neutral' : 'success'"
-                />
-              </template>
-            </EmhareDataTable>
-          </EmhareRegisterPanel>
-        </section>
-
         <section v-if="activeTab === 'reference'" class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <UTabs
-              v-model="activeReferenceDataset"
-              :items="referenceDatasets"
-              :content="false"
-              color="primary"
-              variant="pill"
-            />
+          <div class="flex flex-wrap items-end gap-3">
+            <UFormField label="Reference data" class="w-full sm:w-64">
+              <USelect
+                v-model="activeReferenceDataset"
+                aria-label="Reference data"
+                :items="referenceDatasets"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              v-if="activeReferenceDataset === 'lookup-values'"
+              label="Lookup set"
+              class="w-full sm:w-72"
+            >
+              <EmhareRemoteSelect
+                v-model="selectedLookupSetId"
+                class="w-full"
+                aria-label="Lookup set"
+                resource="lookupSets"
+                placeholder="Select a lookup set"
+                @selected="chosenSet = $event"
+              />
+            </UFormField>
             <EmhareRecordStatusSelect v-if="referenceArchive" v-model="referenceStatus" />
           </div>
-
           <EmhareRegisterPanel
             v-if="activeReferenceDataset === 'lookup-sets' && referenceStatus !== 'deleted'"
             title="Lookup sets"
@@ -3070,6 +2566,7 @@ bindCompactAction(
               :state="lookupSetTableState"
               :loading="lookupSetTable.pending"
               :row-actions="[
+                { id: 'values', label: 'Manage values', icon: 'i-lucide-list' },
                 { id: 'edit', label: 'Edit', icon: 'i-lucide-pencil' },
                 {
                   id: 'delete',
@@ -3081,6 +2578,7 @@ bindCompactAction(
               @update:state="lookupSetTable.change"
               @row-action="
                 rowAction($event, {
+                  values: manageLookupValues,
                   edit: editLookupSet,
                   delete: deleteLookupSet,
                 })
@@ -3089,43 +2587,16 @@ bindCompactAction(
           </EmhareRegisterPanel>
 
           <EmhareRegisterPanel
-            v-if="activeReferenceDataset === 'lookup-values'"
-            :title="
-              selectedLookupSet ? `Lookup values · ${selectedLookupSet.name}` : 'Lookup values'
-            "
-            :description="
-              selectedLookupSet?.description || 'Ordered values in the selected reference-data set.'
-            "
-            :record-count="countryLookupSelected ? countryTable.total : lookupValueTable.total"
+            v-if="countryLookupSelected && referenceStatus !== 'deleted'"
+            title="Countries"
+            :record-count="countryTable.total"
           >
-            <template v-if="referenceStatus !== 'deleted'" #actions>
-              <EmhareGuidedActionButton
-                icon="i-lucide-plus"
-                :label="countryLookupSelected ? 'Create country' : 'Create lookup value'"
-                color="primary"
-                guidance-title="Select a lookup set first"
-                :guidance-instructions="
-                  selectedLookupSetId
-                    ? []
-                    : ['Select the lookup set that should contain the new value.']
-                "
-                @click="countryLookupSelected ? createCountry() : createLookupValue()"
-              />
-            </template>
-            <div class="mb-3 max-w-xl">
-              <UFormField label="Lookup set"
-                ><EmhareRemoteSelect
-                  v-model="selectedLookupSetId"
-                  aria-label="Lookup set"
-                  resource="lookupSets"
-                  @selected="chosenSet = $event"
-                  :items="[{ label: 'Countries', value: countryReferenceSelectionId }]"
-              /></UFormField>
-            </div>
+            <template #actions
+              ><UButton icon="i-lucide-plus" label="Create country" @click="createCountry"
+            /></template>
             <EmhareDataTable
               record-kind="countries"
               record-column="name"
-              v-if="countryLookupSelected && referenceStatus !== 'deleted'"
               :columns="countryColumns"
               :rows="countries as unknown as Record<string, unknown>[]"
               :total="countryTable.total"
@@ -3143,10 +2614,30 @@ bindCompactAction(
               @update:state="countryTable.change"
               @row-action="rowAction($event, { edit: editCountry, delete: deleteCountry })"
             />
+          </EmhareRegisterPanel>
+          <p
+            v-if="activeReferenceDataset === 'lookup-values' && !selectedLookupSetId"
+            class="text-sm text-muted"
+          >
+            Select a lookup set to manage its values.
+          </p>
+          <EmhareRegisterPanel
+            v-if="
+              activeReferenceDataset === 'lookup-values' &&
+              selectedLookupSetId &&
+              referenceStatus !== 'deleted'
+            "
+            :title="
+              selectedLookupSet ? `Lookup values · ${selectedLookupSet.name}` : 'Lookup values'
+            "
+            :record-count="lookupValueTable.total"
+          >
+            <template #actions
+              ><UButton icon="i-lucide-plus" label="Create lookup value" @click="createLookupValue"
+            /></template>
             <EmhareDataTable
               record-kind="lookup-values"
               record-column="name"
-              v-else-if="referenceStatus !== 'deleted'"
               :columns="lookupValueColumns"
               :rows="lookupValues as unknown as Record<string, unknown>[]"
               :total="lookupValueTable.total"
@@ -3453,8 +2944,18 @@ bindCompactAction(
         </section>
 
         <section v-if="activeTab === 'workflow'" class="space-y-4">
-          <EmhareAdmissionsWorkflowTasks v-if="canReadAdmissionsTasks" />
-          <template v-if="canReadCoreTasks">
+          <UTabs
+            v-if="canReadCoreTasks && canReadAdmissionsTasks"
+            v-model="workflowPanel"
+            :items="workflowPanels"
+            :content="false"
+            variant="link"
+            class="w-fit max-w-full"
+          />
+          <EmhareAdmissionsWorkflowTasks
+            v-if="canReadAdmissionsTasks && workflowPanel === 'admissions'"
+          />
+          <template v-if="canReadCoreTasks && workflowPanel === 'core'">
             <dl class="emhare-register-counts">
               <div>
                 <dt>Open</dt>
@@ -3494,10 +2995,12 @@ bindCompactAction(
                     <p class="text-xs text-muted">{{ row.workflowCode }}</p>
                   </div>
                 </template>
-                <template #dueAt-cell="{ value }">
+                <template #dueAt-cell="{ value, row }">
                   <span
                     :class="
-                      value && new Date(String(value)).getTime() < Date.now()
+                      value &&
+                      ['OPEN', 'CLAIMED'].includes(String(row.status)) &&
+                      new Date(String(value)).getTime() < Date.now()
                         ? 'font-medium text-error'
                         : ''
                     "
@@ -3525,7 +3028,14 @@ bindCompactAction(
         </section>
 
         <section v-if="activeTab === 'audit'">
-          <div class="space-y-5">
+          <div class="space-y-4">
+            <UTabs
+              v-model="auditPanel"
+              :items="auditPanels"
+              :content="false"
+              variant="link"
+              class="w-fit max-w-full"
+            />
             <dl class="emhare-register-counts">
               <div>
                 <dt>Users</dt>
@@ -3545,7 +3055,11 @@ bindCompactAction(
               </div>
             </dl>
 
-            <EmhareRegisterPanel title="Core activity" :record-count="auditTable.total">
+            <EmhareRegisterPanel
+              v-if="auditPanel === 'activity'"
+              title="Core activity"
+              :record-count="auditTable.total"
+            >
               <EmhareDataTable
                 record-kind="audit-events"
                 record-column="occurredAt"
@@ -3563,12 +3077,14 @@ bindCompactAction(
                   <span class="font-mono text-xs">{{ String(value) }}</span>
                 </template>
                 <template #actorUserId-cell="{ value }">
-                  <span class="font-mono text-xs">{{ value || "System" }}</span>
+                  <span class="break-words">{{
+                    value ? (auditActors[String(value)] ?? value) : "System"
+                  }}</span>
                 </template>
               </EmhareDataTable>
             </EmhareRegisterPanel>
 
-            <EmhareRegisterPanel title="Login sessions" :record-count="loginTable.total">
+            <EmhareRegisterPanel v-else title="Login sessions" :record-count="loginTable.total">
               <EmhareDataTable
                 record-kind="login-events"
                 record-column="occurredAt"
@@ -3583,7 +3099,10 @@ bindCompactAction(
                   <span>{{ new Date(String(value)).toLocaleString() }}</span>
                 </template>
                 <template #outcome-cell="{ value }">
-                  <EmhareStatusPill :label="String(value)" tone="success" />
+                  <EmhareStatusPill
+                    :label="String(value)"
+                    :tone="value === 'SUCCESS' ? 'success' : 'error'"
+                  />
                 </template>
               </EmhareDataTable>
             </EmhareRegisterPanel>
@@ -3600,13 +3119,11 @@ bindCompactAction(
               ? userForm.id
                 ? 'Save changes'
                 : userProvisioningSubmitLabel
-              : drawerKind === 'grant'
-                ? 'Grant permission'
-                : drawerKind === 'workflow-task'
-                  ? selectedWorkflowTask?.status === 'OPEN'
-                    ? 'Claim task'
-                    : 'Record decision'
-                  : 'Save record'
+              : drawerKind === 'workflow-task'
+                ? selectedWorkflowTask?.status === 'OPEN'
+                  ? 'Claim task'
+                  : 'Record decision'
+                : 'Save record'
           "
           :submit-icon="
             drawerKind === 'user' && !userForm.id
@@ -3617,9 +3134,7 @@ bindCompactAction(
                 ? selectedWorkflowTask?.status === 'OPEN'
                   ? 'i-lucide-hand'
                   : 'i-lucide-gavel'
-                : drawerKind === 'grant'
-                  ? 'i-lucide-plus'
-                  : 'i-lucide-save'
+                : 'i-lucide-save'
           "
           :busy="drawerSaving"
           :submit-disabled="drawerSubmitDisabled"
@@ -4211,94 +3726,38 @@ bindCompactAction(
                 />
               </EmhareFormSection>
 
+              <UTabs
+                v-if="canAssignRoles"
+                v-model="userPanel"
+                :items="userPanels"
+                :content="false"
+                class="w-fit max-w-full"
+                variant="link"
+              />
               <EmhareUserAssignments
                 v-if="canAssignRoles"
+                v-show="userPanel === 'roles'"
                 :key="userForm.id"
                 :user-id="userForm.id"
                 @change="pendingRoles = $event"
               />
-              <UButton
-                :to="{
-                  path: `/operations/register-records/platform-users/${encodeURIComponent(userForm.id)}`,
-                  query: { tab: 'audit' },
-                }"
-                target="_blank"
-                label="Audit history"
-                icon="i-lucide-history"
-                trailing-icon="i-lucide-external-link"
-                color="neutral"
-                variant="link"
-              />
+              <template v-if="userPanel === 'audit'">
+                <EmhareRecordAuditHistory
+                  v-if="userAudit"
+                  v-bind="userAudit"
+                  :load-page="loadUserAuditPage"
+                />
+                <div v-else-if="auditFailed" role="alert" class="emhare-panel p-4 text-sm">
+                  Audit history could not be loaded.
+                  <UButton label="Retry audit history" variant="link" @click="auditRetry++" />
+                </div>
+                <p v-else class="emhare-panel p-4 text-sm text-muted" role="status">
+                  {{
+                    userAudit === null ? "No audit history available." : "Loading audit history…"
+                  }}
+                </p>
+              </template>
             </div>
-          </div>
-
-          <div v-else-if="drawerKind === 'role'" class="space-y-4">
-            <EmhareFormField
-              v-model="roleForm.code"
-              name="roleCode"
-              label="Code"
-              required
-              :readonly="Boolean(roleForm.id)"
-            />
-            <EmhareFormField v-model="roleForm.name" name="roleName" label="Name" required />
-            <EmhareFormField
-              v-model="roleForm.scope"
-              type="select"
-              name="scope"
-              label="Scope"
-              :items="roleScopes"
-            />
-            <EmhareFormField
-              v-model="roleForm.systemManaged"
-              type="toggle"
-              name="systemManaged"
-              label="System managed"
-            />
-          </div>
-
-          <div v-else-if="drawerKind === 'permission'" class="space-y-4">
-            <EmhareFormField
-              v-model="permissionForm.code"
-              name="permissionCode"
-              label="Code"
-              required
-              :readonly="Boolean(permissionForm.id)"
-            />
-            <EmhareFormField
-              v-model="permissionForm.name"
-              name="permissionName"
-              label="Name"
-              required
-            />
-            <EmhareFormField
-              v-model="permissionForm.category"
-              type="select"
-              name="category"
-              label="Category"
-              :items="permissionCategories"
-            />
-            <EmhareFormField
-              v-model="permissionForm.description"
-              type="textarea"
-              name="description"
-              label="Description"
-            />
-          </div>
-
-          <div v-else-if="drawerKind === 'grant'" class="space-y-4">
-            <UFormField label="Role" required
-              ><EmhareRemoteSelect
-                v-model="selectedRoleId"
-                aria-label="Role"
-                resource="roles"
-                @selected="rememberRole"
-            /></UFormField>
-            <UFormField label="Permission" required
-              ><EmhareRemoteSelect
-                v-model="grantForm.permissionId"
-                aria-label="Permission"
-                resource="permissions"
-            /></UFormField>
           </div>
 
           <div v-else-if="drawerKind === 'country'" class="grid gap-4 sm:grid-cols-2">

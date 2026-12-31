@@ -395,7 +395,7 @@ describe("Release 1 Core and Admissions operator usability", () => {
     expect(oversizedSidepanelForms()).toEqual([]);
   });
 
-  it("loads the Core audit register, session report and operational KPIs together", async () => {
+  it("loads Core activity and KPIs first and fetches login sessions on demand", async () => {
     const request = vi.fn(async (path: string) => {
       if (path.startsWith("/api/core/registers/auditEvents?"))
         return {
@@ -461,6 +461,9 @@ describe("Release 1 Core and Admissions operator usability", () => {
     await flushPromises();
 
     expect(request).toHaveBeenCalledWith("/api/core/registers/auditEvents?page=0&size=25");
+    expect(request).not.toHaveBeenCalledWith("/api/core/registers/loginEvents?page=0&size=25");
+    (wrapper.vm as unknown as { auditPanel: string }).auditPanel = "logins";
+    await flushPromises();
     expect(request).toHaveBeenCalledWith("/api/core/registers/loginEvents?page=0&size=25");
     expect(request).toHaveBeenCalledWith("/api/core/reports/overview");
     expect(wrapper.exists()).toBe(true);

@@ -448,9 +448,7 @@ test("publishes, assigns, enforces, and projects a mixed-scope role", async ({
   );
 
   await maker.page.reload();
-  await expect(
-    maker.page.getByRole("heading", { name: "Roles and access governance" }),
-  ).toBeVisible();
+  await expect(maker.page.getByRole("heading", { name: "Roles & Permissions" })).toBeVisible();
   await maker.page.getByLabel("Search register").fill(roleCode);
   const applySearch = maker.page.getByRole("button", { name: "Apply", exact: true });
   // The unfiltered list can already contain the role. Replacing it closes expanded versions.

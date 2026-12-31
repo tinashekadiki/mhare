@@ -152,8 +152,6 @@ const roleForm = reactive({
   grants: [] as CapabilityGrant[],
 });
 const assignmentForm = reactive({
-  principalType: "USER" as PrincipalType,
-  userId: "",
   groupPath: "",
   roleBundleId: "",
   versionPolicy: "FLOATING" as VersionPolicy,
@@ -179,7 +177,7 @@ const datasets = computed(() =>
       : null,
     canAssign.value
       ? {
-          label: "Assignments",
+          label: "Group assignments",
           value: "assignments",
           icon: "i-lucide-user-round-cog",
           badge: assignmentRegister.total,
@@ -245,10 +243,6 @@ const scopeTypeItems = [
   { label: "Institution", value: "INSTITUTION" },
   { label: "Academic unit", value: "ACADEMIC_UNIT" },
   { label: "Self", value: "SELF" },
-];
-const principalTypeItems = [
-  { label: "User", value: "USER" },
-  { label: "Keycloak group", value: "GROUP" },
 ];
 const versionPolicyItems = [
   { label: "Follow published versions", value: "FLOATING" },
@@ -499,27 +493,28 @@ function clearRequestedRole() {
     scopeBindings: {},
   });
 }
-watch(
-  () => [assignmentForm.principalType, principalReference()],
-  ([type, reference], previous) => {
-    assignmentRegister.reset({});
-    assignmentLoadFailed.value = false;
-    if (
-      previous[1] &&
-      (previous[0] !== type || type === "USER") &&
-      activeDataset.value === "assignments"
-    )
-      clearRequestedRole();
-    if (type === "USER" && reference) void loadAssignments();
-  },
-);
+const simulating = computed(() => activeDataset.value === "effective");
+watch(simulating, clearRequestedRole);
+watch(accessUserId, () => {
+  effectiveAccess.value = null;
+  assignmentPreview.value = undefined;
+  previewRevision++;
+});
+watch(principalReference, () => {
+  assignmentRegister.reset({});
+  assignmentLoadFailed.value = false;
+});
 watch(
   () => route.query.userId,
   (id) => {
-    if (!canAssign.value || typeof id !== "string" || !id) return;
-    activeDataset.value = "assignments";
-    assignmentForm.principalType = "USER";
-    assignmentForm.userId = id;
+    if (!auth.hasPermission("CORE_USER_MANAGE") || typeof id !== "string" || !id) return;
+    void navigateTo(
+      {
+        path: "/operations/core",
+        query: { tab: "users", recordKind: "platform-users", recordId: id, recordAction: "edit" },
+      },
+      { replace: true },
+    );
   },
   { immediate: true },
 );
@@ -550,7 +545,7 @@ function scopeName(value: string) {
 }
 const assignmentIssue = computed(() => {
   if (!selectedAssignmentVersion.value) return "";
-  if (assignmentForm.principalType === "GROUP" && !principalReference().startsWith("/"))
+  if (!simulating.value && !principalReference().startsWith("/"))
     return "Enter the full group path starting with /.";
   if (missingUnit(selectedAssignmentVersion.value.scopeSlots, assignmentForm.scopeBindings))
     return "Choose an academic unit for each required scope.";
@@ -561,6 +556,7 @@ const assignmentIssue = computed(() => {
   )
     return "The end must be after the start.";
   if (
+    !simulating.value &&
     assignments.value.some(
       (item) =>
         item.roleBundleId === assignmentForm.roleBundleId &&
@@ -829,9 +825,7 @@ async function decideApproval(approval: Approval, approved: boolean) {
 }
 
 function principalReference() {
-  return assignmentForm.principalType === "USER"
-    ? assignmentForm.userId
-    : assignmentForm.groupPath.trim();
+  return assignmentForm.groupPath.trim();
 }
 
 function resolvedScopeBindings() {
@@ -846,11 +840,7 @@ function resolvedScopeBindings() {
 }
 
 async function previewAssignment() {
-  if (
-    assignmentForm.principalType !== "USER" ||
-    !assignmentForm.userId ||
-    !selectedAssignmentVersion.value
-  ) {
+  if (!accessUserId.value || !selectedAssignmentVersion.value) {
     await showError(
       "Choose a user and role",
       "Effective-access preview requires a Core user. Group assignments can be inspected after approval through a group member.",
@@ -866,7 +856,7 @@ async function previewAssignment() {
       {
         method: "POST",
         body: {
-          userId: assignmentForm.userId,
+          userId: accessUserId.value,
           groups: [],
           roleBundleId: assignmentForm.roleBundleId,
           roleVersionId:
@@ -885,10 +875,11 @@ async function previewAssignment() {
 }
 
 async function requestAssignment() {
+  if (simulating.value) return;
   if (!principalReference() || !selectedAssignmentVersion.value) {
     await showError(
       "Choose a principal and role",
-      "A user or Keycloak group and a published role bundle are required.",
+      "A Keycloak group and a published role are required.",
     );
     return;
   }
@@ -905,7 +896,7 @@ async function requestAssignment() {
     await api.request("/api/core/authorization/assignments", {
       method: "POST",
       body: {
-        principalType: assignmentForm.principalType,
+        principalType: "GROUP",
         principalReference: principalReference(),
         roleBundleId: assignmentForm.roleBundleId,
         roleVersionId:
@@ -932,13 +923,13 @@ async function requestAssignment() {
 
 async function loadAssignments() {
   if (!principalReference()) {
-    await showError("Choose a principal", "Select a user or enter a Keycloak group path first.");
+    await showError("Choose a principal", "Enter a Keycloak group path first.");
     return;
   }
   try {
     assignmentLoadFailed.value = false;
     assignmentRegister.reset({
-      principalType: assignmentForm.principalType,
+      principalType: "GROUP",
       principalReference: principalReference(),
     });
     await assignmentRegister.load();
@@ -949,6 +940,11 @@ async function loadAssignments() {
 }
 
 async function requestRevocation(assignment: Assignment) {
+  if (
+    assignment.principalType !== "GROUP" ||
+    assignment.principalReference !== principalReference()
+  )
+    return;
   const confirmed = await confirmAction({
     title: `Request revocation of ${assignment.roleName}?`,
     text: "Application access changes when the revocation is approved.",
@@ -970,9 +966,11 @@ async function inspectEffectiveAccess() {
   if (!accessUserId.value) return;
   saving.value = true;
   try {
-    effectiveAccess.value = await api.request<EffectiveAccess>(
-      `/api/core/authorization/effective-access/${accessUserId.value}`,
+    const user = accessUserId.value;
+    const result = await api.request<EffectiveAccess>(
+      `/api/core/authorization/effective-access/${user}`,
     );
+    if (user === accessUserId.value) effectiveAccess.value = result;
   } catch (error) {
     await showError("Effective access could not be loaded", api.errorMessage(error));
   } finally {
@@ -1093,7 +1091,7 @@ function statusColour(status: string) {
 <template>
   <UDashboardPanel>
     <template #header>
-      <UDashboardNavbar title="Roles and access governance">
+      <UDashboardNavbar title="Roles &amp; Permissions">
         <template #right>
           <UButton
             label="Refresh"
@@ -1411,37 +1409,98 @@ function statusColour(status: string) {
         </UCard>
 
         <div
-          v-if="activeDataset === 'assignments'"
+          v-if="activeDataset === 'effective'"
+          class="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]"
+        >
+          <UCard
+            ><template #header
+              ><div>
+                <p class="text-xs uppercase text-primary">Explainable authorization</p>
+                <h2 class="mt-1 text-lg font-semibold">Inspect a user</h2>
+              </div></template
+            ><UFormField label="User" required
+              ><EmhareRemoteSelect
+                aria-label="User"
+                v-model="accessUserId"
+                resource="userPrincipals"
+                class="w-full" /></UFormField
+            ><UButton
+              label="Inspect effective access"
+              icon="i-lucide-scan-search"
+              class="mt-4 w-full justify-center"
+              :loading="saving"
+              @click="inspectEffectiveAccess"
+          /></UCard>
+          <UCard
+            ><template #header
+              ><div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-xs uppercase text-primary">Application source of truth</p>
+                  <h2 class="mt-1 text-lg font-semibold">Resolved capabilities and scopes</h2>
+                </div>
+                <UBadge
+                  v-if="effectiveAccess"
+                  :label="`Permission epoch ${effectiveAccess.permissionEpoch}`"
+                  color="primary"
+                  variant="subtle"
+                /></div></template
+            ><UAlert
+              v-for="conflict in effectiveAccess?.conflicts ?? []"
+              :key="`${conflict.capabilityACode}:${conflict.capabilityBCode}`"
+              color="warning"
+              variant="soft"
+              :title="`${title(conflict.severity)} conflict`"
+              :description="conflict.message"
+              class="mb-3"
+            /><EmharePaginatedCollection
+              v-if="effectiveAccess"
+              v-slot="{ items: paginatedGrants }"
+              :items="effectiveAccess.grants"
+              ><div class="grid gap-3 md:grid-cols-2">
+                <div
+                  v-for="grant in paginatedGrants"
+                  :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
+                  class="rounded-lg border border-muted p-3"
+                >
+                  <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
+                  <p class="mt-1 font-medium">{{ grant.roleCode }}</p>
+                  <p class="mt-1 text-xs text-muted">
+                    {{ title(grant.scopeType)
+                    }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
+                  </p>
+                </div>
+              </div></EmharePaginatedCollection
+            >
+            <p v-else class="text-sm text-muted">
+              Select a user to see the exact application-owned result used at runtime.
+            </p></UCard
+          >
+        </div>
+
+        <div
+          v-if="activeDataset === 'assignments' || (simulating && canAssign && accessUserId)"
           class="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]"
         >
           <UCard>
             <template #header
               ><div>
-                <p class="text-xs uppercase text-primary">Published roles</p>
-                <h2 class="mt-1 text-lg font-semibold">Assign a role</h2>
-                <p class="mt-1 text-sm text-muted">
-                  Select a user or group, then choose a role and where it applies. Access starts
-                  after approval.
+                <h2 class="text-lg font-semibold">
+                  {{ simulating ? "Preview a role" : "Assign a group role" }}
+                </h2>
+                <p v-if="simulating" class="mt-1 text-sm text-muted">
+                  See how this role would change the selected user’s access. This preview makes no
+                  changes.
+                </p>
+                <p v-else class="mt-1 text-sm text-muted">
+                  Assign published roles to Keycloak groups. Manage individual roles on the user
+                  profile.
                 </p>
               </div></template
             >
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField label="Assign to" required
-                ><USelect
-                  v-model="assignmentForm.principalType"
-                  :items="principalTypeItems"
-                  class="w-full"
-              /></UFormField>
-              <UFormField v-if="assignmentForm.principalType === 'USER'" label="User" required
-                ><EmhareRemoteSelect
-                  aria-label="User"
-                  v-model="assignmentForm.userId"
-                  resource="userPrincipals"
-                  placeholder="Search by name or email"
-                  class="w-full"
-              /></UFormField>
               <UFormField
-                v-else
+                v-if="!simulating"
+                class="sm:col-span-2"
                 label="Keycloak group path"
                 required
                 description="Use the full realm group path, for example /faculties/engineering/admissions."
@@ -1461,7 +1520,9 @@ function statusColour(status: string) {
               /></UFormField>
             </div>
             <details class="mt-4 text-sm">
-              <summary class="cursor-pointer text-primary font-medium">Version and dates</summary>
+              <summary class="cursor-pointer text-primary font-medium">
+                {{ simulating ? "Role version" : "Version and dates" }}
+              </summary>
               <div class="mt-3 grid gap-4 sm:grid-cols-2">
                 <UFormField label="Version policy" required
                   ><USelect
@@ -1483,10 +1544,10 @@ function statusColour(status: string) {
                     :params="{ roleId: assignmentForm.roleBundleId }"
                     class="w-full"
                 /></UFormField>
-                <UFormField label="Starts at"
+                <UFormField v-if="!simulating" label="Starts at"
                   ><UInput v-model="assignmentForm.startsAt" type="datetime-local" class="w-full"
                 /></UFormField>
-                <UFormField label="Ends at"
+                <UFormField v-if="!simulating" label="Ends at"
                   ><UInput v-model="assignmentForm.endsAt" type="datetime-local" class="w-full"
                 /></UFormField>
               </div>
@@ -1522,13 +1583,13 @@ function statusColour(status: string) {
             </p>
             <div class="mt-5 flex flex-wrap justify-end gap-2">
               <UButton
-                v-if="assignmentForm.principalType === 'GROUP' || assignmentLoadFailed"
+                v-if="!simulating"
                 label="Review assignments"
                 color="neutral"
                 variant="outline"
                 @click="loadAssignments"
               /><UButton
-                v-if="assignmentForm.principalType === 'USER'"
+                v-if="simulating"
                 label="Preview effective access"
                 icon="i-lucide-scan-search"
                 color="neutral"
@@ -1536,6 +1597,7 @@ function statusColour(status: string) {
                 :loading="saving"
                 @click="previewAssignment"
               /><UButton
+                v-else
                 label="Request assignment"
                 color="primary"
                 icon="i-lucide-send"
@@ -1545,14 +1607,13 @@ function statusColour(status: string) {
             </div>
           </UCard>
 
-          <UCard class="min-w-0">
+          <UCard v-if="!simulating" class="min-w-0">
             <template #header
               ><div>
-                <p class="text-xs uppercase text-primary">Selected account</p>
+                <p class="text-xs uppercase text-primary">Selected group</p>
                 <h2 class="mt-1 text-lg font-semibold">Role assignments</h2>
                 <p class="mt-1 text-sm text-muted">
-                  Direct assignments only. Group membership and legacy grants may also provide
-                  access.
+                  Review the roles assigned to this group and their scope.
                 </p>
               </div></template
             >
@@ -1598,7 +1659,7 @@ function statusColour(status: string) {
                   </p>
                 </div>
                 <UButton
-                  v-if="assignment.status === 'ACTIVE'"
+                  v-if="assignment.status === 'ACTIVE' && assignment.principalType === 'GROUP'"
                   label="Request revocation"
                   size="xs"
                   color="error"
@@ -1614,15 +1675,15 @@ function statusColour(status: string) {
                     : assignmentLoadFailed
                       ? "Unable to load roles. Try again."
                       : !principalReference()
-                        ? "Choose a user or group to see their roles."
-                        : assignmentForm.principalType === "GROUP" && !assignmentRegister.total
+                        ? "Enter a group path to see its roles."
+                        : !assignmentRegister.total
                           ? "Use Review assignments to check this group."
                           : "No matching role assignments."
                 }}
               </p>
             </div>
           </UCard>
-          <UCard v-if="assignmentPreview" class="xl:col-span-2">
+          <UCard v-if="assignmentPreview" class="min-w-0">
             <template #header
               ><div>
                 <p class="text-xs uppercase text-primary">Before approval</p>
@@ -1720,75 +1781,6 @@ function statusColour(status: string) {
             </p>
           </div>
         </UCard>
-
-        <div
-          v-if="activeDataset === 'effective'"
-          class="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]"
-        >
-          <UCard
-            ><template #header
-              ><div>
-                <p class="text-xs uppercase text-primary">Explainable authorization</p>
-                <h2 class="mt-1 text-lg font-semibold">Inspect a user</h2>
-              </div></template
-            ><UFormField label="User" required
-              ><EmhareRemoteSelect
-                aria-label="User"
-                v-model="accessUserId"
-                resource="userPrincipals"
-                class="w-full" /></UFormField
-            ><UButton
-              label="Inspect effective access"
-              icon="i-lucide-scan-search"
-              class="mt-4 w-full justify-center"
-              :loading="saving"
-              @click="inspectEffectiveAccess"
-          /></UCard>
-          <UCard
-            ><template #header
-              ><div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p class="text-xs uppercase text-primary">Application source of truth</p>
-                  <h2 class="mt-1 text-lg font-semibold">Resolved capabilities and scopes</h2>
-                </div>
-                <UBadge
-                  v-if="effectiveAccess"
-                  :label="`Permission epoch ${effectiveAccess.permissionEpoch}`"
-                  color="primary"
-                  variant="subtle"
-                /></div></template
-            ><UAlert
-              v-for="conflict in effectiveAccess?.conflicts ?? []"
-              :key="`${conflict.capabilityACode}:${conflict.capabilityBCode}`"
-              color="warning"
-              variant="soft"
-              :title="`${title(conflict.severity)} conflict`"
-              :description="conflict.message"
-              class="mb-3"
-            /><EmharePaginatedCollection
-              v-if="effectiveAccess"
-              v-slot="{ items: paginatedGrants }"
-              :items="effectiveAccess.grants"
-              ><div class="grid gap-3 md:grid-cols-2">
-                <div
-                  v-for="grant in paginatedGrants"
-                  :key="`${grant.assignmentId}:${grant.capabilityCode}:${grant.scopeId}`"
-                  class="rounded-lg border border-muted p-3"
-                >
-                  <p class="font-mono text-xs text-primary">{{ grant.capabilityCode }}</p>
-                  <p class="mt-1 font-medium">{{ grant.roleCode }}</p>
-                  <p class="mt-1 text-xs text-muted">
-                    {{ title(grant.scopeType)
-                    }}<span v-if="grant.scopeId"> · {{ grant.scopeId }}</span>
-                  </p>
-                </div>
-              </div></EmharePaginatedCollection
-            >
-            <p v-else class="text-sm text-muted">
-              Select a user to see the exact application-owned result used at runtime.
-            </p></UCard
-          >
-        </div>
 
         <UCard v-if="activeDataset === 'sync'" :ui="{ body: 'p-0' }">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4">

@@ -36,7 +36,7 @@ const sidebarPaths = [
 const coreItems = [
   { label: "Core overview", to: "/operations/dashboard/core" },
   { label: "Core Identity", to: "/operations/core" },
-  { label: "Roles and access", to: "/operations/authorization" },
+  { label: "Roles & Permissions", to: "/operations/authorization" },
 ];
 
 const financeItems = [
@@ -92,7 +92,17 @@ describe("useOperationsAccess", () => {
     expect(access.visibleItems("Finance", [{ to: "/operations/finance" }])).toEqual([]);
   });
 
-  it("shows Core overview and Roles and access once the backing permissions are granted", () => {
+  it("keeps the role approval workspace available to an approver without user access", () => {
+    permissions.value = ["CORE_AUTHORIZATION_APPROVE"];
+    const access = useOperationsAccess();
+    expect(access.visibleItems("Core and Identity", coreItems).map((item) => item.label)).toEqual([
+      "Roles & Permissions",
+    ]);
+    permissions.value = ["CORE_ROLE_ASSIGN"];
+    expect(access.visibleItems("Core and Identity", coreItems)).toEqual([]);
+  });
+
+  it("shows Core overview and Roles & Permissions once the backing permissions are granted", () => {
     permissions.value = [...permissions.value, "CORE_AUDIT_READ", "CORE_AUTHORIZATION_ASSIGN"];
     const access = useOperationsAccess();
 

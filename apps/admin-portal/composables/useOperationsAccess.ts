@@ -15,18 +15,18 @@ export const admissionsTaskPermissions = [
 const coreIdentityPermissions = [
   "CORE_INSTITUTION_MANAGE",
   "CORE_USER_MANAGE",
-  "CORE_ROLE_MANAGE",
-  "CORE_PERMISSION_MANAGE",
-  "CORE_ROLE_ASSIGN",
+  "ADMISSIONS_SETUP_MANAGE",
   "CORE_REFERENCE_MANAGE",
   "CORE_AUDIT_READ",
   "CORE_WORKFLOW_MANAGE",
   "CORE_WORKFLOW_TASK",
+  ...admissionsTaskPermissions,
+];
+const authorizationPermissions = [
   "CORE_AUTHORIZATION_ROLE_MANAGE",
   "CORE_AUTHORIZATION_ASSIGN",
   "CORE_AUTHORIZATION_APPROVE",
   "CORE_AUTHORIZATION_SYNC",
-  ...admissionsTaskPermissions,
 ];
 /**
  * Permission prefixes that open each sidebar group. Access follows the permissions of the user's
@@ -60,14 +60,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
   // Core Identity workspace: users, roles, reference data, audit and workflow tasks.
   "/operations/core": { permissions: coreIdentityPermissions },
   // GET /api/core/authorization/**
-  "/operations/authorization": {
-    permissions: [
-      "CORE_AUTHORIZATION_ROLE_MANAGE",
-      "CORE_AUTHORIZATION_ASSIGN",
-      "CORE_AUTHORIZATION_APPROVE",
-      "CORE_AUTHORIZATION_SYNC",
-    ],
-  },
+  "/operations/authorization": { permissions: authorizationPermissions },
   // Admissions: setup pages need setup rights; case pages need review (or faculty recommendation).
   "/operations/admissions-dashboard": { permissions: ["ADMISSIONS_APPLICATION_REVIEW"] },
   "/operations/admissions": {
@@ -98,7 +91,7 @@ const pageAccessByNavigationPath: Record<string, PageAccessRule> = {
     ],
   },
   // Finance pages need the permissions behind the data they load (ADR-0023). A system
-  // administrator grants any of these to a role in "Roles and access".
+  // administrator grants any of these to a role in "Roles & Permissions".
   "/operations/dashboard/finance": {
     permissions: ["FINANCE_FEE_CATALOGUE_READ", "FINANCE_BILLING_READ", "FINANCE_COLLECTIONS_READ"],
   },
@@ -263,7 +256,10 @@ export function useOperationsAccess() {
       return true;
     }
     if (groupLabel === "Core and Identity") {
-      return coreIdentityPermissions.some(auth.hasPermission);
+      return (
+        coreIdentityPermissions.some(auth.hasPermission) ||
+        authorizationPermissions.some(auth.hasPermission)
+      );
     }
     return (navigationPermissionPrefixesByGroupLabel[groupLabel] ?? []).some(
       auth.hasPermissionPrefix,

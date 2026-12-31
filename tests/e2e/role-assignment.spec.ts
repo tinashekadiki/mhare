@@ -46,12 +46,68 @@ test("Edit user stages direct assignments and saves once using the published rol
       writes.push({ path, body: route.request().postDataJSON() });
       return route.fulfill({ json: user });
     }
-    if (path?.startsWith("compact-records/platform-users/")) detailRequests.push(path);
+    if (path?.startsWith("compact-records/platform-users/")) {
+      detailRequests.push(path);
+      if (url.searchParams.get("audit") === "true")
+        return route.fulfill({
+          json: {
+            audit: {
+              createdAt: "2026-08-01T00:00:00Z",
+              updatedAt: "2026-08-02T00:00:00Z",
+              createdBy: administrator,
+              updatedBy: administrator,
+              entries: [],
+            },
+          },
+        });
+    }
+    if (path === "reports/overview")
+      return route.fulfill({
+        json: {
+          inventory: { userCount: 1, roleCount: 2 },
+          auditEventsLast24Hours: 2,
+          loginSessionsLast24Hours: 1,
+        },
+      });
+    if (path === "registers/countries")
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "country",
+              name: "Zimbabwe",
+              iso2Code: "ZW",
+              iso3Code: "ZWE",
+              nationalityName: "Zimbabwean",
+            },
+          ],
+          totalElements: 1,
+        },
+      });
+    if (path === "registers/lookupSets")
+      return route.fulfill({
+        json: { items: [{ id: "set", code: "TITLE", name: "Titles" }], totalElements: 1 },
+      });
+    if (path === "registers/lookupValues")
+      return route.fulfill({
+        json: {
+          items: [{ id: "value", name: "Doctor", code: "DR", active: true }],
+          totalElements: 1,
+        },
+      });
     if (path === "me")
       return route.fulfill({
         json: {
           user: { ...user, id: administrator, displayName: "Registry administrator" },
-          effectivePermissionCodes: ["CORE_USER_MANAGE", "CORE_AUTHORIZATION_ASSIGN"],
+          effectivePermissionCodes: [
+            "CORE_USER_MANAGE",
+            "CORE_AUTHORIZATION_ASSIGN",
+            "CORE_WORKFLOW_MANAGE",
+            "CORE_REFERENCE_MANAGE",
+            "CORE_AUDIT_READ",
+            "ADMISSIONS_SETUP_MANAGE",
+            "ADMISSIONS_APPLICATION_REVIEW",
+          ],
           operationalAccess: true,
           roleAssignments: [],
           realmRoles: [],
@@ -59,6 +115,33 @@ test("Edit user stages direct assignments and saves once using the published rol
       });
     let items: unknown[] = [];
     if (path === "registers/users") items = [user];
+    if (path === "lookups/lookupSets") items = [{ id: "set", code: "TITLE", name: "Titles" }];
+    if (path === "registers/workflowTasks")
+      items = [
+        {
+          id: "task",
+          taskReference: "TASK-123",
+          workflowCode: "USER_ACCESS",
+          title: "Review access request",
+          subjectReference: "Tariro Moyo",
+          assigneeType: "ROLE",
+          assignedRoleName: "Registry officer",
+          scopeType: "INSTITUTION",
+          status: "OPEN",
+          dueAt: "2026-08-01T00:00:00Z",
+        },
+      ];
+    if (path === "registers/auditEvents")
+      items = [
+        {
+          id: "activity",
+          occurredAt: "2026-08-01T00:00:00Z",
+          summary: "Updated user profile.",
+          subjectType: "PLATFORM_USER",
+          eventType: "CORE_USER_UPDATED",
+          actorUserId: administrator,
+        },
+      ];
     if (path === "lookups/userPrincipals")
       items = [{ id: user.id, code: user.displayName, name: user.email }];
     if (path === "lookups/governedRoles" || path === "registers/governedRoles") items = [role];
@@ -98,7 +181,15 @@ test("Edit user stages direct assignments and saves once using the published rol
       },
     }),
   );
+  await page.route("**/api/admissions/workflow-tasks?**", (route) =>
+    route.fulfill({ json: { content: [], totalElements: 0 } }),
+  );
+  await page.route("**/api/admissions/registers/**", (route) =>
+    route.fulfill({ json: { items: [], totalElements: 0 } }),
+  );
   await page.goto("/operations/core?tab=users");
+  await expect(page.getByRole("button", { name: "Legacy access" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage roles" })).toHaveCount(0);
   await page.getByRole("button", { name: "Create user" }).click();
   const drawer = page.getByRole("region", { name: "Provision user access" });
   await drawer.getByLabel("Email").fill("ruzivo@example.test");
@@ -119,10 +210,8 @@ test("Edit user stages direct assignments and saves once using the published rol
   const editor = page.getByRole("region", { name: "Edit user" });
   await expect(editor.getByLabel("Display name")).toHaveValue(user.displayName);
   expect(detailRequests).toEqual([]);
-  await expect(editor.getByRole("link", { name: "Audit history" })).toHaveAttribute(
-    "href",
-    `${userRecordUrl}?tab=audit`,
-  );
+  await expect(editor.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
+  await expect(editor.getByRole("link", { name: "Audit history" })).toHaveCount(0);
   const add = editor.getByRole("button", { name: "Add Roles" });
   await add.click();
   await editor.getByRole("button", { name: "Save changes" }).click();
@@ -133,6 +222,15 @@ test("Edit user stages direct assignments and saves once using the published rol
   const drafts = editor.getByRole("row").filter({ hasText: "Unsaved" });
   await expect(drafts).toHaveCount(2);
   await expect(drafts.last().getByRole("button", { name: "Role", exact: true })).toBeFocused();
+  const editorUrl = page.url();
+  await editor.getByRole("tab", { name: "Audit" }).click();
+  await expect(editor.getByRole("region", { name: "Audit history" })).toBeVisible();
+  await expect(add).toBeHidden();
+  expect(page.url()).toBe(editorUrl);
+  await editor.getByRole("tab", { name: "Roles" }).click();
+  await expect(drafts).toHaveCount(2);
+  expect(detailRequests).toEqual(["compact-records/platform-users/" + user.id]);
+  detailRequests.length = 0;
   await drafts.last().getByRole("button", { name: "Discard" }).click();
   await editor.getByRole("button", { name: "Discard" }).click();
   await editor.getByRole("button", { name: "Edit", exact: true }).click();
@@ -187,10 +285,44 @@ test("Edit user stages direct assignments and saves once using the published rol
     },
   });
   await page.locator(".swal2-confirm").click();
-  await page.getByRole("button", { name: "Manage roles" }).click();
-  await expect(page.getByRole("heading", { name: "Role assignments" })).toBeVisible();
-  await expect(page.getByText("Registry officer")).toBeVisible();
-  await expect(page.getByText(/Tariro Moyo/).first()).toBeVisible();
+  await page.goto(userRecordUrl + "?tab=audit");
+  await expect(editor.getByRole("region", { name: "Audit history" })).toBeVisible();
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Audit & Reports" }).click();
+  await expect(page.getByRole("region", { name: "Core activity" })).toBeVisible();
+  await page.getByRole("tab", { name: "Login sessions" }).click();
+  await expect(page.getByRole("region", { name: "Core activity" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Login sessions" })).toBeVisible();
+  await page.getByRole("button", { name: "Workflow Tasks" }).click();
+  await expect(page.getByRole("region", { name: "Workflow tasks" })).toBeVisible();
+  await expect(page.getByText("Review access request")).toBeVisible();
+  await page.getByRole("tab", { name: "Admissions tasks" }).click();
+  await expect(page.getByTestId("admissions-workflow-tasks")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Workflow tasks" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reference Data" }).click();
+  await expect(page.getByText("Zimbabwe", { exact: true })).toBeVisible();
+  const reference = page.getByLabel("Reference data", { exact: true });
+  await reference.click();
+  await expect(page.getByRole("option")).toHaveCount(8);
+  await page.getByRole("option", { name: "Lookup sets", exact: true }).click();
+  await page.getByRole("button", { name: "Manage values" }).click();
+  await expect(page.getByText("Doctor", { exact: true })).toBeVisible();
+  for (const name of [
+    "Examination bodies",
+    "O Level subjects",
+    "A Level subjects",
+    "O Level grades",
+    "A Level grades",
+  ]) {
+    await reference.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Roles & Permissions" }).click();
+  await page.getByRole("tab", { name: /Group assignments/ }).click();
+  await expect(page.getByLabel("Keycloak group path")).toBeVisible();
+  await expect(page.getByLabel("User", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Keycloak group path").fill("/staff");
   await page.getByLabel("Role", { exact: true }).first().click();
   await page.getByRole("option", { name: /Application reviewer/ }).click();
   await expect(page.getByText("Choose an academic unit for each required scope.")).toBeVisible();

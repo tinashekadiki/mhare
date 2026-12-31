@@ -30,7 +30,7 @@ const navigationGroups = [
         to: "/operations/core",
       },
       {
-        label: "Roles and access",
+        label: "Roles & Permissions",
         icon: "i-lucide-key-round",
         to: "/operations/authorization",
       },
@@ -540,7 +540,7 @@ const visibleQuickActions = computed(() =>
 );
 
 // The sidebar follows the user's current roles: refresh the Core profile when the tab regains focus
-// and periodically, so a role granted or revoked in "Roles and access" shows without signing in.
+// and periodically, so a role granted or revoked in "Roles & Permissions" shows without signing in.
 const profileRefreshIntervalMs = 120_000;
 const minimumProfileRefreshGapMs = 30_000;
 let lastProfileRefreshAt = Date.now();

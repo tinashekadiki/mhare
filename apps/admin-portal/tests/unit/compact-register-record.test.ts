@@ -118,7 +118,7 @@ beforeEach(() => {
 describe("Compact register details", () => {
   it.each([
     ["platform-users", {}, true, true],
-    ["platform-users", { tab: "audit" }, true, false],
+    ["platform-users", { tab: "audit" }, true, true],
     ["platform-users", { includeDeleted: "true" }, true, false],
     ["platform-users", {}, false, false],
     ["countries", {}, true, false],
@@ -140,6 +140,7 @@ describe("Compact register details", () => {
             recordKind: "platform-users",
             recordId: "id",
             recordAction: "edit",
+            recordScope: route.query.tab,
           },
         });
       } else {

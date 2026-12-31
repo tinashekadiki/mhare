@@ -259,6 +259,8 @@ async function render() {
           template: "<div>{{title}} {{rows.length}}</div>",
         },
         EmhareRecordStatusSelect: true,
+        EmhareRecordAuditHistory: true,
+        EmhareUserAssignments: true,
         EmhareDataTable: Table,
         EmhareRemoteSelect: defineComponent({
           name: "CoreUserSelect",
@@ -281,25 +283,14 @@ async function render() {
 }
 async function navigate(tab: string, dataset?: string) {
   await clickButton(wrapper, tab);
-  if (dataset) await clickButton(wrapper, dataset);
+  if (dataset) {
+    const picker = wrapper.get('select[aria-label="Reference data"]');
+    const option = picker.findAll("option").find((item) => item.text() === dataset)!;
+    await picker.setValue(option.attributes("value"));
+    await flushPromises();
+  }
 }
-const datasets = [
-  {
-    tab: "Legacy access",
-    dataset: "Roles",
-    create: "Create role",
-    path: "/api/core/roles",
-    id: "role",
-    fields: { Code: "TEST", Name: "Test role" },
-  },
-  {
-    tab: "Legacy access",
-    dataset: "Permissions",
-    create: "Create permission",
-    path: "/api/core/permissions",
-    id: "permission",
-    fields: { Code: "TEST", Name: "Test permission" },
-  },
+const editableDatasets = [
   {
     tab: "Reference Data",
     dataset: "Lookup sets",
@@ -310,7 +301,7 @@ const datasets = [
   },
   {
     tab: "Reference Data",
-    dataset: "Lookup values",
+    dataset: "Countries",
     create: "Create country",
     path: "/api/core/countries",
     id: "country",
@@ -349,9 +340,6 @@ const datasets = [
     fields: { Grade: "B" },
   },
 ];
-
-// ADR-0023: classic roles and permissions are read-only; they are managed in Roles and access.
-const editableDatasets = datasets.filter((scenario) => scenario.tab !== "Legacy access");
 
 describe("Core reference and access governance", () => {
   it.each([
@@ -506,29 +494,57 @@ describe("Core reference and access governance", () => {
       method: "DELETE",
     });
   });
-  it("shows classic roles and permissions read-only, pointing to Roles and access", async () => {
+  it("keeps role changes on profiles and drops the legacy register", async () => {
     await render();
-    await navigate("Legacy access", "Roles");
-    expect(wrapper.text()).toContain("Legacy access records");
-    expect(wrapper.text()).not.toContain("Create role");
-    expect(wrapper.text()).not.toContain("Edit");
-    await navigate("Legacy access", "Role grants");
-    expect(wrapper.text()).not.toContain("Grant permission");
+    await navigate("Users");
+    expect(wrapper.text()).not.toContain("Legacy access");
+    expect(wrapper.text()).not.toContain("Manage roles");
+    await clickButton(wrapper, "Edit profile");
+    expect(wrapper.text()).toContain("Roles");
+    expect(wrapper.text()).toContain("Audit");
   });
-  it("filters and sorts displayed records while retaining the matching total", async () => {
+  it.each([
+    ["CORE_REFERENCE_MANAGE", ["Countries", "Lookup sets", "Lookup values"]],
+    [
+      "ADMISSIONS_SETUP_MANAGE",
+      [
+        "Examination bodies",
+        "O Level subjects",
+        "A Level subjects",
+        "O Level grades",
+        "A Level grades",
+      ],
+    ],
+  ] as const)("offers the registers managed by %s only", async (permission, options) => {
+    vi.stubGlobal("useEmhareAuth", () => ({
+      hasPermission: (value: string) => value === permission,
+      hasRole: () => false,
+    }));
     await render();
-    await navigate("Legacy access", "Roles");
-    await clickButton(wrapper, "Sort ascending");
-    expect(wrapper.findAll(".register-table article")[0]!.text()).toContain("ACADEMIC");
-    await clickButton(wrapper, "Sort descending");
-    expect(wrapper.findAll(".register-table article")[0]!.text()).toContain("REGISTRY");
-    await wrapper.get('[aria-label="Search records"]').setValue(" Academic ");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(
+      wrapper
+        .get('[aria-label="Reference data"]')
+        .findAll("option")
+        .map((option) => option.text())
+        .slice(1),
+    ).toEqual(options);
+    expect(context.request).toHaveBeenCalledTimes(1);
     expect(context.request).toHaveBeenCalledWith(
-      "/api/core/registers/roles?page=0&size=25&search=Academic&sort=name&direction=desc",
+      expect.stringContaining(
+        permission === "CORE_REFERENCE_MANAGE" ? "countries?" : "examBodies?",
+      ),
     );
-    expect(wrapper.text()).toContain("1 records");
-    expect(wrapper.findAll(".register-table article")).toHaveLength(1);
+  });
+  it("opens values for the selected lookup set directly", async () => {
+    await render();
+    await navigate("Reference Data", "Lookup sets");
+    context.request.mockClear();
+    await clickButton(wrapper, "Manage values");
+    expect(
+      context.request.mock.calls.filter(([url]) => url.includes("registers/lookupValues?")),
+    ).toHaveLength(1);
+    expect(wrapper.text()).toContain("Lookup values · Titles");
+    expect(context.request).toHaveBeenCalledWith(expect.stringContaining("lookupSetId=set"));
   });
   it("keeps a failed save open and reports backend errors", async () => {
     await render();
@@ -615,31 +631,36 @@ it.each([false, true])("discards old user page responses, rejection=%s", async (
   expect(context.showError).not.toHaveBeenCalled();
 });
 
-it("reads assignments only after selection, clearing stale users and reporting errors", async () => {
+it("loads a user's history on demand, retries, pages by cursor and resets on close", async () => {
   await render();
-  await navigate("Legacy access", "User assignments");
-  expect(context.request).not.toHaveBeenCalledWith(
-    expect.stringContaining("/api/core/registers/users"),
-  );
-  const select = wrapper.getComponent({ name: "CoreUserSelect" });
-  expect(select.props("resource")).toBe("users");
-  select.vm.$emit("update:modelValue", "user");
-  select.vm.$emit("selected", { code: "Selected Officer" });
-  await flushPromises();
-  expect(context.request).toHaveBeenCalledWith(
-    "/api/core/registers/userAssignments?page=0&size=25&userId=user",
-  );
-  expect(wrapper.text()).toContain("User assignments · Selected Officer");
-  expect(wrapper.text()).toContain("2 records");
-  select.vm.$emit("update:modelValue", "");
-  await flushPromises();
-  expect(wrapper.text()).toContain("0 records");
-  context.request.mockRejectedValueOnce(new Error("Unavailable"));
-  select.vm.$emit("update:modelValue", "second");
-  await flushPromises();
-  expect(context.showError).toHaveBeenCalledWith("Assignments unavailable", "Unavailable");
+  await navigate("Users");
+  await clickButton(wrapper, "Edit profile");
+  const vm = wrapper.vm as any;
+  const endpoint = "/api/core/compact-records/platform-users/user?audit=true";
+  expect(context.request).not.toHaveBeenCalledWith(endpoint);
+  context.request.mockRejectedValueOnce(new Error("Offline"));
+  await clickButton(wrapper, "Audit");
+  expect(context.request).toHaveBeenCalledWith(endpoint);
+  const audit = { entries: [{ actor: "actor" }], createdBy: null, updatedBy: null };
+  context.request.mockResolvedValueOnce({ audit }).mockResolvedValueOnce({ actor: "Registry" });
+  await clickButton(wrapper, "Retry audit history");
+  expect(vm.userAudit.actorNames.actor).toBe("Registry");
+  context.request.mockResolvedValueOnce({ audit: null });
+  expect(await vm.loadUserAuditPage("one+two")).toBeNull();
+  expect(context.request).toHaveBeenCalledWith(endpoint + "&auditCursor=one%2Btwo");
+  await clickButton(wrapper, "Cancel");
+  await clickButton(wrapper, "Edit profile");
+  expect(vm.userPanel).toBe("roles");
+  expect(vm.userAudit).toBeUndefined();
 });
-
+it("opens old user audit links in the editor's Audit tab", async () => {
+  compactRecordActionRoute("platform-users", "user", "audit");
+  await render();
+  expect((wrapper.vm as any).userPanel).toBe("audit");
+  expect(context.request).toHaveBeenCalledWith(
+    "/api/core/compact-records/platform-users/user?audit=true",
+  );
+});
 it("reports an unavailable targeted Compact record without selecting another user", async () => {
   compactRecordActionRoute("platform-users", "missing");
   const original = context.request.getMockImplementation()!;
@@ -672,8 +693,7 @@ it("loads archived countries using a bounded query, including subsequent sorted 
   await render();
   const vm = wrapper.vm as unknown as Record<string, any>;
   vm.activeTab = "reference";
-  vm.activeReferenceDataset = "lookup-values";
-  vm.selectedLookupSetId = vm.countryReferenceSelectionId;
+  vm.activeReferenceDataset = "countries";
   await flushPromises();
   let release!: (value: unknown) => void;
   context.request.mockImplementationOnce(
@@ -727,15 +747,8 @@ const publishedVersion = {
   grants: [{ capabilityCode: "ADMISSIONS_REVIEW", scopeSlotKey: "institution" }],
 };
 it("uses the published definition for each new role, including its named academic units", async () => {
-  const navigateTo = vi.fn();
-  vi.stubGlobal("navigateTo", navigateTo);
   await render();
   const vm = wrapper.vm as any;
-  vm.manageUserRoles({ id: "user" });
-  expect(navigateTo).toHaveBeenCalledWith({
-    path: "/operations/authorization",
-    query: { tab: "assignments", userId: "user" },
-  });
   vm.createUser();
   const draft = vm.userAccessDrafts[0];
   const version = {
@@ -808,23 +821,6 @@ it("ignores late versions and rejects withdrawn roles", async () => {
   expect(vm.userAccessStepComplete()).toBe(false);
 });
 
-it("refreshes each affected scoped register after access mutations", async () => {
-  await render();
-  const vm = wrapper.vm as unknown as Record<string, any>;
-  vm.openDrawer("grant");
-  await flushPromises();
-  const [roles, permissions] = wrapper.findAllComponents({ name: "CoreUserSelect" });
-  roles!.vm.$emit("update:modelValue", role.id);
-  roles!.vm.$emit("selected", role);
-  permissions!.vm.$emit("update:modelValue", permission.id);
-  await flushPromises();
-  await vm.grantPermission();
-  await vm.revokePermission({ permissionName: "Read", permissionId: "permission", roleId: "role" });
-  expect(context.request).toHaveBeenCalledWith(
-    "/api/core/registers/roleGrants?page=0&size=25&roleId=role",
-  );
-});
-
 it("does not open a task no longer returned by the scoped lookup", async () => {
   await render();
   const vm = wrapper.vm as unknown as Record<string, any>;
@@ -848,7 +844,7 @@ it("reports an unavailable country without displaying an unrelated record", asyn
   expect(context.showError).toHaveBeenCalledWith("Record unavailable", "Removed");
 });
 
-it("resolves off-page role and country selections by ID and clears a role grant scope", async () => {
+it("resolves off-page country selections by ID", async () => {
   await render();
   const vm = wrapper.vm as unknown as Record<string, any>;
   vm.openDrawer("profile");
@@ -857,19 +853,6 @@ it("resolves off-page role and country selections by ID and clears a role grant 
   countrySelect.vm.$emit("update:modelValue", "ZA");
   expect(vm.profileForm.countryCode).toBe("ZA");
   vm.drawerOpen = false;
-  await navigate("Legacy access", "Role grants");
-  const selector = wrapper.getComponent({ name: "CoreUserSelect" });
-  selector.vm.$emit("update:modelValue", "remote");
-  selector.vm.$emit("selected", { ...role, id: "remote" });
-  await flushPromises();
-  expect(vm.selectedRole.id).toBe("remote");
-  expect(vm.grantTable.total).toBe(1);
-  context.request.mockClear();
-  selector.vm.$emit("update:modelValue", "");
-  selector.vm.$emit("selected", undefined);
-  await flushPromises();
-  expect(vm.grantTable.total).toBe(0);
-  expect(context.request).not.toHaveBeenCalled();
 });
 
 it("drives the user access step through the remote role picker", async () => {
@@ -934,15 +917,7 @@ it("reviews self-service and faculty scopes and reports existing accounts with a
   await render();
   const vm = wrapper.vm as any;
   expect(vm.activeTab).toBe("users");
-  const navigate = vi.fn();
-  vi.stubGlobal("navigateTo", navigate);
-  wrapper
-    .getComponent(Table)
-    .vm.$emit("row-action", { action: { id: "access" }, row: { id: "clerk" } });
-  expect(navigate).toHaveBeenCalledWith({
-    path: "/operations/authorization",
-    query: { tab: "assignments", userId: "clerk" },
-  });
+  expect(wrapper.text()).not.toContain("Manage roles");
   vm.createUser();
   vm.userProvisioningStep = "access";
   vm.addUserAccessDraft();

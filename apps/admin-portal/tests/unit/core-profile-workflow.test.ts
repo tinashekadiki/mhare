@@ -665,13 +665,29 @@ describe("Core workflow and audit evidence", () => {
     expect(context.showError).toHaveBeenCalledWith("Save failed", "Unavailable");
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
   });
+  it("switches between Core and Admissions queues without stacking tables", async () => {
+    await render();
+    await clickButton(wrapper, "Workflow Tasks");
+    expect(wrapper.text()).toContain("TASK-001");
+    expect(wrapper.find("emhare-admissions-workflow-tasks-stub").exists()).toBe(false);
+    await clickButton(wrapper, "Admissions tasks");
+    expect(wrapper.text()).not.toContain("TASK-001");
+    expect(wrapper.find("emhare-admissions-workflow-tasks-stub").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("Refresh");
+    await clickButton(wrapper, "Core tasks");
+    expect(wrapper.text()).toContain("Refresh");
+    expect(wrapper.text()).toContain("TASK-001");
+  });
   it("renders actor/system audit records and login history without mutations", async () => {
     await render();
     await clickButton(wrapper, "Audit & Reports");
     expect(wrapper.text()).toContain("Branding updated");
     expect(wrapper.text()).toContain("System");
     expect(wrapper.text()).toContain("user");
+    expect(wrapper.text()).not.toContain("SUCCESS");
+    await clickButton(wrapper, "Login sessions");
     expect(wrapper.text()).toContain("SUCCESS");
+    expect(wrapper.text()).not.toContain("Branding updated");
     expect(registerCount(wrapper, "Audit activity · 24h")).toBe("2");
     expect(writes()).toHaveLength(0);
   });
@@ -680,9 +696,9 @@ describe("Core workflow and audit evidence", () => {
 it("pages and searches Core history without reloading unrelated registers", async () => {
   await render();
   await clickButton(wrapper, "Audit & Reports");
-  const [audit, login] = wrapper.findAllComponents(registerStubs.EmhareDataTable);
+  const [audit] = wrapper.findAllComponents(registerStubs.EmhareDataTable);
   expect(audit!.props("total")).toBe(320);
-  expect(login!.props("total")).toBe(320);
+  expect(wrapper.findAllComponents(registerStubs.EmhareDataTable)).toHaveLength(1);
   context.request.mockClear();
   audit!.vm.$emit("update:state", {
     page: 11,
@@ -690,9 +706,14 @@ it("pages and searches Core history without reloading unrelated registers", asyn
     sort: [{ key: "eventType", direction: "asc" }],
   });
   await flushPromises();
-  expect(context.request).toHaveBeenCalledExactlyOnceWith(
+  expect(context.request).toHaveBeenCalledWith("/api/core/audit-actors?ids=user");
+  expect(context.request).toHaveBeenCalledTimes(2);
+  expect(context.request).toHaveBeenCalledWith(
     "/api/core/registers/auditEvents?page=10&size=25&sort=eventType&direction=asc",
   );
+  await clickButton(wrapper, "Login sessions");
+  const login = wrapper.getComponent(registerStubs.EmhareDataTable);
+  expect(login.props("total")).toBe(320);
   context.request.mockClear();
   login!.vm.$emit("update:state", {
     page: 1,
@@ -704,21 +725,22 @@ it("pages and searches Core history without reloading unrelated registers", asyn
   expect(context.request).toHaveBeenCalledExactlyOnceWith(
     "/api/core/registers/loginEvents?page=0&size=50&search=officer&filter.outcome=SUCCESS",
   );
-  expect(wrapper.text()).toContain("Branding updated");
   expect(wrapper.text()).toContain("SUCCESS");
+  await clickButton(wrapper, "Core activity");
+  expect(wrapper.text()).toContain("Branding updated");
 });
 
 it("keeps audit evidence visible when a login query fails", async () => {
   await render();
   await clickButton(wrapper, "Audit & Reports");
   context.request.mockRejectedValueOnce(new Error("Login register unavailable"));
-  const login = wrapper.findAllComponents(registerStubs.EmhareDataTable)[1]!;
-  login.vm.$emit("update:state", { page: 2, pageSize: 25 });
+  await clickButton(wrapper, "Login sessions");
   await flushPromises();
   expect(context.showError).toHaveBeenCalledWith(
     "Login sessions unavailable",
     "Login register unavailable",
   );
+  await clickButton(wrapper, "Core activity");
   expect(wrapper.text()).toContain("Branding updated");
   expect(wrapper.text()).not.toContain("SUCCESS");
 });
